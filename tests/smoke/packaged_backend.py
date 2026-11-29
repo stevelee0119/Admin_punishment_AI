@@ -78,12 +78,15 @@ def main() -> int:
         st, r = call("GET", "/v1/system/check")
         assert st == 200, r
         print("system:", json.dumps({i["key"]: i["value"] for i in r["data"]["items"]}), "ai:", r["data"]["ai"]["available"], r["data"]["ai"]["reason"])
+        if os.environ.get("DA_MODEL_MANIFEST"):
+            assert r["data"]["ai"]["available"] and r["data"]["ai"]["kind"] == "kanana", r["data"]["ai"]  # 모델을 지정했으면 반드시 로딩
         if r["data"]["ai"]["available"]:
             t1 = time.time()
             st, r = call("POST", f"/v1/cases/{cid}/messages", {"text": "제3보병대대 병장 홍가상입니다.", "mode": "auto", "step": 1,
                                                               "guide_item": "s01_subject"}, idem=True)
             assert st == 201, r
             cand = next(m for m in r["data"] if m["type"] == "candidate_review")["payload"]
+            assert cand["model_kind"] == "kanana" and cand["fields"], cand
             print(f"kanana extraction {time.time() - t1:.1f}s:", cand["model_kind"], [(f["path"], f["proposed_value"]) for f in cand["fields"]])
         st, r = call("GET", "/v1/settings")
         print("cipher:", r["data"]["cipher_version"], "backups:", [b["kind"] for b in r["data"]["backups"]])
