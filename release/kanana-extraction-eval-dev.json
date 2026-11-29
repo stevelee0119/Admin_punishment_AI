@@ -1,14 +1,14 @@
 {
- "cases": 31,
+ "cases": 53,
  "rules_only": {
-  "expected": 56,
-  "correct": 41,
+  "expected": 107,
+  "correct": 70,
   "wrong_value": 2,
-  "missed": 13,
-  "extra": 1,
+  "missed": 35,
+  "extra": 2,
   "forbidden": 0,
-  "recall": 0.732,
-  "precision": 0.932
+  "recall": 0.654,
+  "precision": 0.946
  },
  "rules_only_by_item": {
   "s01_subject": {
@@ -60,20 +60,85 @@
    "expected": 2,
    "correct": 0,
    "extra": 0
+  },
+  "s05_hearing": {
+   "expected": 7,
+   "correct": 3,
+   "extra": 0
+  },
+  "s05_surcharge": {
+   "expected": 2,
+   "correct": 2,
+   "extra": 0
+  },
+  "s05_delivery": {
+   "expected": 5,
+   "correct": 2,
+   "extra": 0
+  },
+  "s05_ballot": {
+   "expected": 2,
+   "correct": 0,
+   "extra": 0
+  },
+  "s06_record": {
+   "expected": 3,
+   "correct": 1,
+   "extra": 0
+  },
+  "s06_vote": {
+   "expected": 8,
+   "correct": 8,
+   "extra": 0
+  },
+  "s06_members": {
+   "expected": 5,
+   "correct": 0,
+   "extra": 0
+  },
+  "s07_legality": {
+   "expected": 2,
+   "correct": 2,
+   "extra": 1
+  },
+  "s07_final": {
+   "expected": 6,
+   "correct": 4,
+   "extra": 0
+  },
+  "s07_approval": {
+   "expected": 1,
+   "correct": 1,
+   "extra": 0
+  },
+  "s08_delivery": {
+   "expected": 6,
+   "correct": 5,
+   "extra": 0
+  },
+  "s09_edu": {
+   "expected": 2,
+   "correct": 1,
+   "extra": 0
+  },
+  "s10_result": {
+   "expected": 2,
+   "correct": 0,
+   "extra": 0
   }
  },
  "kanana_build": "kakaocorp/kanana-1.5-2.1b-instruct-2505@7df4bc35ccd610e451809d7106e1c3cf82bfd44c:Q4_K_M",
  "rules_plus_kanana": {
-  "expected": 56,
-  "correct": 53,
+  "expected": 107,
+  "correct": 102,
   "wrong_value": 2,
-  "missed": 1,
-  "extra": 1,
+  "missed": 3,
+  "extra": 2,
   "forbidden": 0,
-  "recall": 0.946,
-  "precision": 0.946,
-  "llm_median_s": 4.68,
-  "llm_p95_s": 9.47
+  "recall": 0.953,
+  "precision": 0.962,
+  "llm_median_s": 6.23,
+  "llm_p95_s": 14.32
  },
  "rules_plus_kanana_by_item": {
   "s01_subject": {
@@ -122,6 +187,71 @@
    "extra": 0
   },
   "s04_schedule": {
+   "expected": 2,
+   "correct": 1,
+   "extra": 0
+  },
+  "s05_hearing": {
+   "expected": 7,
+   "correct": 7,
+   "extra": 0
+  },
+  "s05_surcharge": {
+   "expected": 2,
+   "correct": 2,
+   "extra": 0
+  },
+  "s05_delivery": {
+   "expected": 5,
+   "correct": 5,
+   "extra": 0
+  },
+  "s05_ballot": {
+   "expected": 2,
+   "correct": 2,
+   "extra": 0
+  },
+  "s06_record": {
+   "expected": 3,
+   "correct": 2,
+   "extra": 0
+  },
+  "s06_vote": {
+   "expected": 8,
+   "correct": 8,
+   "extra": 0
+  },
+  "s06_members": {
+   "expected": 5,
+   "correct": 5,
+   "extra": 0
+  },
+  "s07_legality": {
+   "expected": 2,
+   "correct": 2,
+   "extra": 1
+  },
+  "s07_final": {
+   "expected": 6,
+   "correct": 6,
+   "extra": 0
+  },
+  "s07_approval": {
+   "expected": 1,
+   "correct": 1,
+   "extra": 0
+  },
+  "s08_delivery": {
+   "expected": 6,
+   "correct": 6,
+   "extra": 0
+  },
+  "s09_edu": {
+   "expected": 2,
+   "correct": 2,
+   "extra": 0
+  },
+  "s10_result": {
    "expected": 2,
    "correct": 1,
    "extra": 0
@@ -430,6 +560,237 @@
    "missed": [
     "/case/schedule_note"
    ],
+   "extra": []
+  },
+  {
+   "item": "s05_hearing",
+   "text": "2026년 12월 1일에 의결을 요구했고, 위원회는 2026년 12월 1",
+   "got": {
+    "/case/referral_date": "2026-12-01",
+    "/case/hearing_datetime": "2026-12-10 14:00",
+    "/case/hearing_place": "대대 본부 회의실"
+   },
+   "missed": [],
+   "extra": []
+  },
+  {
+   "item": "s05_hearing",
+   "text": "개최는 2026년 12월 15일 오전 10시 30분, 장소는 제3대대 작",
+   "got": {
+    "/case/hearing_datetime": "2026-12-15 10:30",
+    "/case/hearing_place": "제3대대 작전과 회의실"
+   },
+   "missed": [],
+   "extra": []
+  },
+  {
+   "item": "s05_hearing",
+   "text": "관할 위원회는 제7보병대대 징계위원회이고 징계권자는 대대장입니다.",
+   "got": {
+    "/case/committee_name": "제7보병대대 징계위원회",
+    "/case/authority_title": "대대장"
+   },
+   "missed": [],
+   "extra": []
+  },
+  {
+   "item": "s05_surcharge",
+   "text": "부가금 부과 대상은 아닙니다.",
+   "got": {
+    "/case/surcharge_applicable": "no"
+   },
+   "missed": [],
+   "extra": []
+  },
+  {
+   "item": "s05_surcharge",
+   "text": "아직 확인하지 못했어요.",
+   "got": {
+    "/case/surcharge_applicable": "unknown"
+   },
+   "missed": [],
+   "extra": []
+  },
+  {
+   "item": "s05_delivery",
+   "text": "고지서는 2026년 12월 3일 10시에 직접 줬고 출석통지서는 2026",
+   "got": {
+    "/case/notice_doc_status": "delivered",
+    "/case/notice_received_at": "2026-12-03 10:00",
+    "/case/attend_doc_status": "delivered",
+    "/case/attend_received_at": "2026-12-04 09:00"
+   },
+   "missed": [],
+   "extra": []
+  },
+  {
+   "item": "s05_delivery",
+   "text": "고지서는 휴가 중이라 교부하지 못했습니다.",
+   "got": {
+    "/case/notice_doc_status": "undeliverable"
+   },
+   "missed": [],
+   "extra": []
+  },
+  {
+   "item": "s05_ballot",
+   "text": "위원은 5명이고 여분은 2장 준비할게요.",
+   "got": {
+    "/case/ballot_members": "5",
+    "/case/ballot_spare": "2"
+   },
+   "missed": [],
+   "extra": []
+  },
+  {
+   "item": "s06_record",
+   "text": "2026년 12월 10일 14시에 개최했고 심의대상자는 출석해 진술했으며",
+   "got": {
+    "/case/hearing_held_at": "2026-12-10 14:00",
+    "/case/fact_admission": "사실을 모두 인정했습니다."
+   },
+   "missed": [
+    "/case/participation"
+   ],
+   "extra": []
+  },
+  {
+   "item": "s06_vote",
+   "text": "군기교육 10일 2표, 근신 7일 1표입니다.",
+   "got": {
+    "/votes/+1/disposition": "군기교육",
+    "/votes/+1/period": "10일",
+    "/votes/+1/count": "2",
+    "/votes/+2/disposition": "근신",
+    "/votes/+2/period": "7일",
+    "/votes/+2/count": "1"
+   },
+   "missed": [],
+   "extra": []
+  },
+  {
+   "item": "s06_vote",
+   "text": "견책 의견이 3표였습니다.",
+   "got": {
+    "/votes/+1/disposition": "견책",
+    "/votes/+1/count": "3"
+   },
+   "missed": [],
+   "extra": []
+  },
+  {
+   "item": "s06_members",
+   "text": "위원장은 중령 대대장이고 위원은 상사 1명입니다.",
+   "got": {
+    "/members/+1/role": "위원장",
+    "/members/+1/rank": "중령",
+    "/members/+1/position": "대대장",
+    "/members/+2/role": "위원",
+    "/members/+2/rank": "상사"
+   },
+   "missed": [],
+   "extra": []
+  },
+  {
+   "item": "s07_legality",
+   "text": "적법성심사 대상은 아닙니다.",
+   "got": {
+    "/case/legality_review": "not_applicable"
+   },
+   "missed": [],
+   "extra": []
+  },
+  {
+   "item": "s07_legality",
+   "text": "2026년 12월 12일에 군인권지키미로 요청했습니다.",
+   "got": {
+    "/case/legality_review": "applicable",
+    "/case/legality_requested_date": "2026-12-12"
+   },
+   "missed": [],
+   "extra": [
+    "/case/legality_review"
+   ]
+  },
+  {
+   "item": "s07_final",
+   "text": "징계권자는 군기교육 10일로 정했습니다.",
+   "got": {
+    "/case/final_disposition": "군기교육",
+    "/case/final_period": "10일"
+   },
+   "missed": [],
+   "extra": []
+  },
+  {
+   "item": "s07_final",
+   "text": "표창 공적이 있어 근신 7일로 감경했습니다.",
+   "got": {
+    "/case/final_disposition": "근신",
+    "/case/final_period": "7일",
+    "/case/reduction": "reduced",
+    "/case/reduction_reason": "표창 공적이 있어"
+   },
+   "missed": [],
+   "extra": []
+  },
+  {
+   "item": "s07_approval",
+   "text": "승인은 필요 없습니다.",
+   "got": {
+    "/case/approval_needed": "no"
+   },
+   "missed": [],
+   "extra": []
+  },
+  {
+   "item": "s08_delivery",
+   "text": "2026년 12월 20일 처분했고 2026년 12월 21일 9시 30분에",
+   "got": {
+    "/case/disposition_date": "2026-12-20",
+    "/case/delivery_status": "delivered",
+    "/case/delivered_at": "2026-12-21 09:30"
+   },
+   "missed": [],
+   "extra": []
+  },
+  {
+   "item": "s08_delivery",
+   "text": "2026년 12월 20일 처분했지만 입원 중이라 처분서를 교부하지 못했습",
+   "got": {
+    "/case/disposition_date": "2026-12-20",
+    "/case/delivery_status": "undeliverable",
+    "/case/undeliverable_reason": "입원 중이라 처분서를 교부하지 못했습니다."
+   },
+   "missed": [],
+   "extra": []
+  },
+  {
+   "item": "s09_edu",
+   "text": "입소 의뢰는 사단 군기교육대로 보내고 2027년 1월 5일 입소 예정입니",
+   "got": {
+    "/case/edu_planned_date": "2027-01-05",
+    "/case/recipient_edu": "사단 군기교육대"
+   },
+   "missed": [],
+   "extra": []
+  },
+  {
+   "item": "s10_result",
+   "text": "군기교육 10일 처분을 마쳤고 항고 기간이 남아 있습니다.",
+   "got": {
+    "/case/result_summary": "군기교육 10일 처분을 마쳤고 항고 기간이 남아 있습니다."
+   },
+   "missed": [
+    "/case/remaining_procedures"
+   ],
+   "extra": []
+  },
+  {
+   "item": "s07_final",
+   "text": "만약 강등으로 정하면 승인이 필요한가요?",
+   "got": {},
+   "missed": [],
    "extra": []
   }
  ]
