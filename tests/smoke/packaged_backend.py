@@ -18,6 +18,7 @@ import uuid
 
 
 def main() -> int:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # Windows 콘솔(cp1252)에서 한글 출력 오류 방지
     exe, data = sys.argv[1], sys.argv[2]
     tok = secrets.token_urlsafe(48)
     env = {**os.environ, "DA_PROFILE": "production", "DA_DATA_DIR": data}
