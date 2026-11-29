@@ -17,14 +17,14 @@
 | E: 다른 설치에 복원(당시 비밀번호 필요, 안전 백업, journal, 이전 vault 보관), 중단된 복원 시작 시 되돌림 | `tests/test_e.py` | 통과 |
 | E: Ed25519 서명 업데이트(신뢰 키 없음·서명 변조·다른 키·경로 탈출·하위 버전 거절, 적용 전 안전 백업) | `tests/test_e.py` | 통과 |
 | 화면 흐름 1단계(walkthrough), 2~4단계(b2), 5~10단계(later: 채팅 답→확인 카드, 입력 카드, 위원·표결 집계·채택, 중지·재개, 문서 초안, 종결, 설정 PC 점검·삭제 범위) | `node tests/e2e/*.mjs` (Mock AI) | 3개 모두 통과, 콘솔 오류 0 |
+| Windows 러너 CI(GitHub Actions, Windows Server 2025, Python 3.11) | `.github/workflows/ci.yml` | 백엔드 65 통과·bridge 4 통과·웹 빌드 통과(run 46309897027). 이 과정에서 Windows 전용 결함 2건 발견·수정: ① `sqlcipher3-binary`에 Windows 배포본이 없어 설치 불가 → `sqlcipher3` 0.6.5 ② Windows에 시간대 DB가 없어 `Asia/Seoul` 실패 → `tzdata` 추가·설치본 포함 |
 | Electron(Xvfb) 실행·백엔드 연결 | Playwright `_electron` | 최초 설정 화면 표시. Chromium 구성요소 업데이트 외부 연결을 발견해 차단 스위치 추가 후 재실행에서 외부 연결 없음 |
 | 질문별 추출(규칙+Kanana), 1~10단계 가상 53문장·기대값 107 | `scripts/eval_extraction.py` | 규칙만 재현율 0.654·정밀도 0.946 → 규칙+Kanana 0.953·0.962, 금지 위반 0, 응답 중앙값 6.2초·p95 14.3초 (`release/kanana-extraction-eval-dev.json`). 개선 전 0.935·0.943. 개선 규칙을 같은 세트에서 만들었으므로 낙관적 |
 
 ## 미실시
 | 항목 | 이유 |
 |---|---|
-| Windows 러너 CI(백엔드 시험·웹 빌드) | `.github/workflows/ci.yml` 추가. 결과는 저장소 Actions에서 확인(이 세션에서 조회 불가) |
-| Windows 11 설치·실행, 한컴 한글에서 별지6·6의2·9·16·16의2·17 채움 결과 열기·인쇄 | Windows·한글 없음 |
+| Windows 11 클라이언트 오프라인 설치(설치본 실행)·한컴 한글에서 별지6·6의2·9·16·16의2·17 채움 결과 열기·인쇄 | Windows·한글 없음 |
 | 운영 PC에서 Kanana 응답 시간·메모리 실측(권장 사양 확정) | 운영 PC 없음. 권장 사양은 개발 실측 기반 잠정값 |
 | 실제 업무 문장 기준 추출 평가 | 가상 문장으로 측정함. 실제 업무 문장 예시 확보 후 별도 세트로 재측정 |
 | 법무 검토(통지 기간·정족수·경중 순서·적법성심사 적용·집행 계산) | 검토 결과 없음 → 모두 '확인 필요' |
