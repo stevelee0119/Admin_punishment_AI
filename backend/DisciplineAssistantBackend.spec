@@ -3,10 +3,26 @@ from PyInstaller.utils.hooks import collect_data_files
 # -*- mode: python ; coding: utf-8 -*-
 from PyInstaller.utils.hooks import collect_dynamic_libs, collect_submodules
 
+import os, sys
+
+
+def _vcomp():
+    if sys.platform != 'win32':
+        return []
+    # VC++ 재배포 가능 런타임 중 llama.cpp가 쓰는 파일(OpenMP·C++ 표준 라이브러리)
+    out = []
+    for n in ('vcomp140.dll', 'msvcp140.dll'):
+        p = os.path.join(os.environ.get('SystemRoot', 'C:/Windows'), 'System32', n)
+        if os.path.exists(p):
+            out += [(p, '.'), (p, 'llama_cpp/lib')]
+    return out
+
+
 a = Analysis(
     ['run_backend.py'],
     pathex=['.'],
-    binaries=collect_dynamic_libs('llama_cpp') + collect_dynamic_libs('sqlcipher3'),
+    # Windows: llama.cpp OpenMP 런타임(vcomp140.dll)을 동봉해 대상 PC의 VC++ 재배포 패키지 설치 여부에 의존하지 않는다.
+    binaries=collect_dynamic_libs('llama_cpp') + collect_dynamic_libs('sqlcipher3') + _vcomp(),
     # Windows에는 IANA 시간대 DB가 없으므로 tzdata 패키지 자료를 함께 묶는다(Asia/Seoul).
     datas=[('migrations', 'migrations')] + collect_data_files('tzdata') + [
         # 초기 자료 패키지와 공개 서식 원본(오프라인 설치본에 포함, §13.1)

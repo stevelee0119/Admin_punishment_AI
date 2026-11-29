@@ -88,6 +88,14 @@ def main() -> int:
             cand = next(m for m in r["data"] if m["type"] == "candidate_review")["payload"]
             assert cand["model_kind"] == "kanana" and cand["fields"], cand
             print(f"kanana extraction {time.time() - t1:.1f}s:", cand["model_kind"], [(f["path"], f["proposed_value"]) for f in cand["fields"]])
+            times = []
+            for txt in ("이름은 최가상이고 계급은 이병입니다.", "대상자는 김가상 상병이고 소속은 제12보병대대입니다.", "일병 박가상, 제7포병대대 통신병입니다."):
+                cs = call("POST", "/v1/cases", {}, idem=True)[1]["data"]["id"]
+                t2 = time.time()
+                st, _ = call("POST", f"/v1/cases/{cs}/messages", {"text": txt, "mode": "auto", "step": 1, "guide_item": "s01_subject"}, idem=True)
+                assert st == 201
+                times.append(time.time() - t2)
+            print("kanana timings(s):", [round(x, 1) for x in times])
         st, r = call("GET", "/v1/settings")
         print("cipher:", r["data"]["cipher_version"], "backups:", [b["kind"] for b in r["data"]["backups"]])
         print("SMOKE OK")
