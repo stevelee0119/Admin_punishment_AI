@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import hashlib
+import contextlib
 import json
 import sys
 import threading
@@ -55,6 +56,7 @@ class KananaAdapter:
         self._llm = None
         self.lock = threading.Lock()  # llama.cpp 인스턴스는 동시에 한 요청만 처리한다(예열 스레드와 요청 직렬화)
         self.warm = False
+        self.waiting = 0  # 실제 요청이 기다리는 중이면 예열을 멈춘다
         self._status = AdapterStatus(False, "none", "kanana", "모델 manifest가 지정되지 않았습니다.")
         if manifest_path is None:
             return
@@ -99,6 +101,8 @@ class KananaAdapter:
             return
         try:
             for system_prompt, schema in prompts or []:
+                if self.waiting:
+                    return  # 사용자 요청이 우선. 예열은 중단한다.
                 with self.lock:
                     self._llm.create_chat_completion(
                         messages=[{"role": "system", "content": system_prompt}, {"role": "user", "content": "."}],
@@ -106,6 +110,19 @@ class KananaAdapter:
             self.warm = True
         except Exception:  # noqa: BLE001
             pass
+
+    @contextlib.contextmanager
+    def use(self):
+        """사용자 요청용 모델 사용 권한. 기다리는 동안 waiting을 올려 예열이 다음 단계로 넘어가지 않게 한다."""
+        self.waiting += 1
+        try:
+            self.lock.acquire()
+        finally:
+            self.waiting -= 1
+        try:
+            yield
+        finally:
+            self.lock.release()
 
     def start_warmup(self, prompts: list[tuple[str, dict]] | None = None) -> None:
         if self._llm is not None:
@@ -116,7 +133,7 @@ class KananaAdapter:
             raise RuntimeError("model not loaded")
         last_err = None
         for _attempt in range(2):  # 최초 1회 + 제한된 재시도 1회
-            with self.lock:
+            with self.use():
                 out = self._llm.create_chat_completion(
                 messages=[{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": text}],
                 temperature=0, max_tokens=384,
@@ -154,7 +171,7 @@ def extract_items(adapter: "KananaAdapter", system_prompt: str, schema: dict, te
         raise RuntimeError("model not loaded")
     last = None
     for _ in range(2):
-        with adapter.lock:
+        with adapter.use():
             out = adapter._llm.create_chat_completion(  # noqa: SLF001
                 messages=[{"role": "system", "content": system_prompt}, {"role": "user", "content": text}],
                 temperature=0, max_tokens=max_tokens, response_format={"type": "json_object", "schema": schema})
