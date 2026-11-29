@@ -66,6 +66,13 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
     app = FastAPI(title="DisciplineAssistant local API", version="0.1.0", docs_url=None, redoc_url=None, openapi_url="/v1/openapi.json")
     state = AppState(settings, kdf_overrides)
     adapter = adapter or select_adapter(settings)
+    if isinstance(adapter, KananaAdapter):
+        # 첫 질문 지연을 줄이기 위해 1단계 질문의 지시문을 시작 직후 미리 처리(백그라운드)
+        from ..inference import extract as _X  # noqa: PLC0415
+        from ..services import guide as _G  # noqa: PLC0415
+        texts = {it.id: it.text for it in _G.GUIDE[1]["items"]}
+        adapter.start_warmup([(_X.prompt_for(_X.SPECS[i], texts.get(i, i)), _X.llm_schema(_X.SPECS[i]))
+                              for i in ("s01_subject", "s01_acts", "s01_notice")])
     capabilities: dict[str, dict] = {}  # main이 OS 대화상자로 고른 경로에 발급한 만료형 ID
     restore_tokens: dict[str, dict] = {}
     app.state.da = state

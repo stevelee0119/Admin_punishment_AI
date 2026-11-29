@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sys
+import threading
 from pathlib import Path
 
 from .base import AdapterStatus, Candidate, Extraction, INTENTS
@@ -52,6 +53,8 @@ OUTPUT_SCHEMA = {
 class KananaAdapter:
     def __init__(self, manifest_path: Path | None):
         self._llm = None
+        self.lock = threading.Lock()  # llama.cpp 인스턴스는 동시에 한 요청만 처리한다(예열 스레드와 요청 직렬화)
+        self.warm = False
         self._status = AdapterStatus(False, "none", "kanana", "모델 manifest가 지정되지 않았습니다.")
         if manifest_path is None:
             return
@@ -72,6 +75,11 @@ class KananaAdapter:
 
             self._llm = Llama(model_path=str(gguf), n_ctx=int(m.get("n_ctx", 2048)), n_gpu_layers=0,
                               n_threads=m.get("n_threads"), verbose=False)
+            try:  # 질문마다 다른 지시문(프롬프트 앞부분) 처리 결과를 메모리에 보관해 같은 질문의 재처리를 줄인다
+                from llama_cpp import LlamaRAMCache  # noqa: PLC0415
+                self._llm.set_cache(LlamaRAMCache(capacity_bytes=512 * 1024 * 1024))
+            except Exception:  # noqa: BLE001
+                pass
             self._status = AdapterStatus(True, f"{MODEL_ID}@{m.get('source_revision')}:{m.get('quantization')}", "kanana")
         except ModuleNotFoundError:
             self._status = AdapterStatus(False, "none", "kanana", "llama-cpp-python이 설치되지 않았습니다.")
@@ -84,12 +92,32 @@ class KananaAdapter:
     def status(self) -> AdapterStatus:
         return self._status
 
+    def warmup(self, prompts: list[tuple[str, dict]] | None = None) -> None:
+        """시작 직후 백그라운드에서 자주 쓰는 질문의 지시문을 미리 처리해 둔다(사건 정보 없음).
+        첫 질문 응답이 지시문 처리 시간을 기다리지 않게 한다. 실패해도 기능에는 영향이 없다."""
+        if self._llm is None:
+            return
+        try:
+            for system_prompt, schema in prompts or []:
+                with self.lock:
+                    self._llm.create_chat_completion(
+                        messages=[{"role": "system", "content": system_prompt}, {"role": "user", "content": "."}],
+                        temperature=0, max_tokens=1, response_format={"type": "json_object", "schema": schema})
+            self.warm = True
+        except Exception:  # noqa: BLE001
+            pass
+
+    def start_warmup(self, prompts: list[tuple[str, dict]] | None = None) -> None:
+        if self._llm is not None:
+            threading.Thread(target=self.warmup, args=(prompts,), name="kanana-warmup", daemon=True).start()
+
     def extract(self, text: str, context: dict) -> Extraction:
         if self._llm is None:
             raise RuntimeError("model not loaded")
         last_err = None
         for _attempt in range(2):  # 최초 1회 + 제한된 재시도 1회
-            out = self._llm.create_chat_completion(
+            with self.lock:
+                out = self._llm.create_chat_completion(
                 messages=[{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": text}],
                 temperature=0, max_tokens=384,
                 # llama.cpp 문법 제약으로 JSON 형태를 강제한다. 값의 사실성은 원문 범위 검증으로 따로 확인한다.
@@ -126,9 +154,10 @@ def extract_items(adapter: "KananaAdapter", system_prompt: str, schema: dict, te
         raise RuntimeError("model not loaded")
     last = None
     for _ in range(2):
-        out = adapter._llm.create_chat_completion(  # noqa: SLF001
-            messages=[{"role": "system", "content": system_prompt}, {"role": "user", "content": text}],
-            temperature=0, max_tokens=max_tokens, response_format={"type": "json_object", "schema": schema})
+        with adapter.lock:
+            out = adapter._llm.create_chat_completion(  # noqa: SLF001
+                messages=[{"role": "system", "content": system_prompt}, {"role": "user", "content": text}],
+                temperature=0, max_tokens=max_tokens, response_format={"type": "json_object", "schema": schema})
         ch = out["choices"][0]
         if ch.get("finish_reason") == "length":
             last = "truncated"
