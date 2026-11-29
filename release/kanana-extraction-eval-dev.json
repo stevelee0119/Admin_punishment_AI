@@ -2,13 +2,13 @@
  "cases": 53,
  "rules_only": {
   "expected": 107,
-  "correct": 70,
-  "wrong_value": 2,
-  "missed": 35,
+  "correct": 75,
+  "wrong_value": 0,
+  "missed": 32,
   "extra": 2,
   "forbidden": 0,
-  "recall": 0.654,
-  "precision": 0.946
+  "recall": 0.701,
+  "precision": 0.974
  },
  "rules_only_by_item": {
   "s01_subject": {
@@ -58,7 +58,7 @@
   },
   "s04_schedule": {
    "expected": 2,
-   "correct": 0,
+   "correct": 2,
    "extra": 0
   },
   "s05_hearing": {
@@ -83,7 +83,7 @@
   },
   "s06_record": {
    "expected": 3,
-   "correct": 1,
+   "correct": 2,
    "extra": 0
   },
   "s06_vote": {
@@ -123,27 +123,27 @@
   },
   "s10_result": {
    "expected": 2,
-   "correct": 0,
+   "correct": 2,
    "extra": 0
   }
  },
  "kanana_build": "kakaocorp/kanana-1.5-2.1b-instruct-2505@7df4bc35ccd610e451809d7106e1c3cf82bfd44c:Q4_K_M",
  "rules_plus_kanana": {
   "expected": 107,
-  "correct": 102,
-  "wrong_value": 2,
-  "missed": 3,
+  "correct": 107,
+  "wrong_value": 0,
+  "missed": 0,
   "extra": 2,
   "forbidden": 0,
-  "recall": 0.953,
-  "precision": 0.962,
-  "llm_median_s": 6.23,
-  "llm_p95_s": 14.32
+  "recall": 1.0,
+  "precision": 0.982,
+  "llm_median_s": 6.21,
+  "llm_p95_s": 14.7
  },
  "rules_plus_kanana_by_item": {
   "s01_subject": {
    "expected": 13,
-   "correct": 11,
+   "correct": 13,
    "extra": 0
   },
   "s01_acts": {
@@ -188,7 +188,7 @@
   },
   "s04_schedule": {
    "expected": 2,
-   "correct": 1,
+   "correct": 2,
    "extra": 0
   },
   "s05_hearing": {
@@ -213,7 +213,7 @@
   },
   "s06_record": {
    "expected": 3,
-   "correct": 2,
+   "correct": 3,
    "extra": 0
   },
   "s06_vote": {
@@ -253,7 +253,7 @@
   },
   "s10_result": {
    "expected": 2,
-   "correct": 1,
+   "correct": 2,
    "extra": 0
   }
  },
@@ -274,8 +274,8 @@
    "text": "대상자는 김가상 상병이고 소속은 제12보병대대 2중대입니다.",
    "got": {
     "/subject/rank": "상병",
-    "/subject/name": "이고",
-    "/subject/unit": "제12보병대대"
+    "/subject/unit": "제12보병대대",
+    "/subject/name": "김가상"
    },
    "missed": [],
    "extra": []
@@ -297,7 +297,7 @@
    "text": "이름은 최가상이고 계급은 이병입니다.",
    "got": {
     "/subject/rank": "이병",
-    "/subject/name": "입니다"
+    "/subject/name": "최가상"
    },
    "missed": [],
    "extra": []
@@ -555,11 +555,10 @@
    "item": "s04_schedule",
    "text": "다음 주 훈련이 있고 남은 휴가는 10일입니다.",
    "got": {
-    "/case/leave_note": "남은 휴가는 10일입니다."
+    "/case/schedule_note": "다음 주 훈련이 있고",
+    "/case/leave_note": "남은 휴가는 10일입니다"
    },
-   "missed": [
-    "/case/schedule_note"
-   ],
+   "missed": [],
    "extra": []
   },
   {
@@ -647,11 +646,10 @@
    "text": "2026년 12월 10일 14시에 개최했고 심의대상자는 출석해 진술했으며",
    "got": {
     "/case/hearing_held_at": "2026-12-10 14:00",
+    "/case/participation": "심의대상자는 출석해 진술했으며",
     "/case/fact_admission": "사실을 모두 인정했습니다."
    },
-   "missed": [
-    "/case/participation"
-   ],
+   "missed": [],
    "extra": []
   },
   {
@@ -779,11 +777,10 @@
    "item": "s10_result",
    "text": "군기교육 10일 처분을 마쳤고 항고 기간이 남아 있습니다.",
    "got": {
-    "/case/result_summary": "군기교육 10일 처분을 마쳤고 항고 기간이 남아 있습니다."
+    "/case/remaining_procedures": "항고 기간이 남아 있습니다",
+    "/case/result_summary": "군기교육 10일 처분을 마쳤고"
    },
-   "missed": [
-    "/case/remaining_procedures"
-   ],
+   "missed": [],
    "extra": []
   },
   {
