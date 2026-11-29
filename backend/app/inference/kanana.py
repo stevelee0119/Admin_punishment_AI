@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sys
 from pathlib import Path
 
 from .base import AdapterStatus, Candidate, Extraction, INTENTS
@@ -75,7 +76,10 @@ class KananaAdapter:
         except ModuleNotFoundError:
             self._status = AdapterStatus(False, "none", "kanana", "llama-cpp-python이 설치되지 않았습니다.")
         except (OSError, KeyError, ValueError) as exc:
-            self._status = AdapterStatus(False, "none", "kanana", f"모델을 불러오지 못했습니다: {type(exc).__name__}")
+            # 원인 파악용 상세(경로·오류 문구, 사건 정보 없음)를 상태와 표준오류에 남긴다.
+            detail = str(exc).replace("\n", " ")[:300]
+            print(f"DA_KANANA_LOAD_ERROR {type(exc).__name__}: {detail}", file=sys.stderr, flush=True)
+            self._status = AdapterStatus(False, "none", "kanana", f"모델을 불러오지 못했습니다: {type(exc).__name__}: {detail}")
 
     def status(self) -> AdapterStatus:
         return self._status

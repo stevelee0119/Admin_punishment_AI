@@ -31,7 +31,7 @@ export function ErrorBanner({ error, onRetry }: { error: unknown; onRetry?: () =
   return (
     <div className="banner e" role="alert">
       <Warn />
-      <span style={{ flex: 1 }}>{e.message}</span>
+      <span style={{ flex: 1 }}>{e.message}{e.code && e.code !== 'UNKNOWN' && <span className="nt" style={{ marginLeft: 6, fontSize: 12 }}>(오류 코드: {e.code})</span>}</span>
       {onRetry && (e.retryable || e.status >= 500 || e.status === 409) && (
         <button type="button" className="btn sm" onClick={onRetry}>다시 시도</button>
       )}

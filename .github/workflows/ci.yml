@@ -5,6 +5,7 @@ name: ci
 on:
   push:
     branches: [main, "claude/**"]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 jobs:
@@ -78,6 +79,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 60
     needs: [windows, model]
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -90,7 +93,9 @@ jobs:
         run: |
           python -m venv .venv
           .venv\Scripts\pip install -r requirements.lock.txt pyinstaller==6.11.1
-          .venv\Scripts\pip install llama-cpp-python==0.3.38 --only-binary=:all: --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+          # 고정 옵션 소스 빌드(scripts/windows/build.ps1과 동일): 특정 CPU 최적화 끔, AVX2, OpenMP 끔(VC 런타임 vcomp 의존 제거)
+          $env:CMAKE_ARGS = "-DGGML_NATIVE=OFF -DGGML_AVX2=ON -DGGML_BLAS=OFF -DGGML_OPENMP=OFF"
+          .venv\Scripts\pip install --no-cache-dir --no-binary llama-cpp-python llama-cpp-python==0.3.38
       - name: PyInstaller backend
         working-directory: backend
         shell: pwsh
@@ -130,3 +135,15 @@ jobs:
           name: DisciplineAssistant-win-x64-with-kanana
           path: apps/desktop/dist/*.exe
           retention-days: 14
+      - name: publish GitHub Release (version tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $exe = Get-ChildItem apps\desktop\dist\*.exe | Select-Object -First 1
+          $name = "DisciplineAssistant-Setup-${{ github.ref_name }}-x64.exe"
+          Copy-Item $exe.FullName "apps\desktop\dist\$name"
+          $hash = (Get-FileHash "apps\desktop\dist\$name" -Algorithm SHA256).Hash
+          Add-Content docs\설치_안내.md "`n`n## 설치 파일 확인값`n$name SHA-256: $hash"
+          gh release create "${{ github.ref_name }}" "apps\desktop\dist\$name" --prerelease --title "징계업무 보조 AI ${{ github.ref_name }} (시범 설치본)" --notes-file docs\설치_안내.md
