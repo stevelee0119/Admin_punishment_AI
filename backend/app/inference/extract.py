@@ -18,7 +18,8 @@ from .base import Candidate
 RANKS = ("이병", "일병", "상병", "병장")
 _DATE_FULL = re.compile(r"(\d{4})\s*[년.\-/]\s*(\d{1,2})\s*[월.\-/]\s*(\d{1,2})\s*일?")
 _UNIT = re.compile(r"(제?\d+[가-힣]*(?:대대|중대|여단|사단|연대|소대|대))")
-_RANK_NAME = re.compile(r"(" + "|".join(RANKS) + r")\s*([가-힣]{2,4}?)(?=입니다|이고|이며|이다|[\s,.(]|은|는|이|가|$)")
+# 계급과 성명 사이에 띄어쓰기를 요구한다('상병이고'·'이병입니다'의 조사를 성명으로 읽지 않음).
+_RANK_NAME = re.compile(r"(" + "|".join(RANKS) + r")\s+([가-힣]{2,4}?)(?=입니다|이고|이며|이다|[\s,.(]|은|는|이|가|$)")
 # 날짜+시각: '2026년 12월 10일 14시', '2026-12-10 14:00', '12월 10일 오후 2시 30분'(연도 없으면 버림)
 _DT = re.compile(r"(\d{4})\s*[년.\-/]\s*(\d{1,2})\s*[월.\-/]\s*(\d{1,2})\s*일?\s*(?:\(.\)\s*)?(오전|오후)?\s*(\d{1,2})\s*(?:시|:)\s*(?:(\d{1,2})\s*분?|(반))?")
 _NEG = re.compile(r"(없습니다|없어요|없음|없다|없었|아니|않|안\s*했|모릅니다|모름|미확인)")
@@ -257,6 +258,12 @@ def rule_extract(text: str, spec: QuestionSpec, context: dict) -> list[Candidate
         m = _RANK_NAME.search(text)
         if m:
             out += [c for c in (_cand(text, "/subject/rank", m.group(1), m.group(1)), _cand(text, "/subject/name", m.group(2), m.group(2))) if c]
+        else:
+            r = re.search(r"(" + "|".join(RANKS) + r")(?=이고|이며|입니다|이다|[\s,.)]|$)", text)
+            if r:  # 성명 없이 계급만 말한 경우
+                c = _cand(text, "/subject/rank", r.group(1), r.group(1))
+                if c:
+                    out.append(c)
         u = _UNIT.search(text)
         if u:
             c = _cand(text, "/subject/unit", u.group(1), u.group(1))
@@ -312,7 +319,70 @@ def rule_extract(text: str, spec: QuestionSpec, context: dict) -> list[Candidate
         _act_rule(text, out)
     if spec.id in ("s06_vote", "s07_final"):
         _disp_rule(text, spec.id, out)
+    if spec.id in _CLAUSE_RULES:
+        _clause_rule(text, spec.id, out)
     return out
+
+
+# '~고', '~며'로 이어진 두 정보를 절 단위로 나눈다(예: '처분을 마쳤고 항고 기간이 남아 있습니다').
+def _is_connective(word: str) -> bool:
+    """'마쳤고·있고·했으며'처럼 용언 연결 어미인지(명사 '항고·보고'와 구별). 앞 음절 받침 ㅆ 또는 있/없/되/하/이."""
+    if word.endswith("며"):
+        return len(word) >= 2
+    if not word.endswith("고") or len(word) < 2:
+        return False
+    prev = word[-2]
+    if prev in "있없되하이":
+        return True
+    code = ord(prev) - 0xAC00
+    return 0 <= code < 11172 and code % 28 == 20  # 받침 ㅆ(과거형)
+
+
+def _clauses(text: str) -> list[str]:
+    out, cur = [], []
+    for w in re.split(r"(\s+)", text.strip().rstrip(".")):
+        cur.append(w)
+        if w.strip() and _is_connective(w.strip(",")):
+            out.append("".join(cur).strip())
+            cur = []
+    if "".join(cur).strip():
+        out.append("".join(cur).strip())
+    return [c for part in out for c in [p.strip() for p in part.split(",")] if c]
+_CLAUSE_RULES = {
+    # 질문: [(경로, 절 키워드)] — 앞에서부터 처음 맞는 절을 쓴다. 키워드가 없으면 만들지 않는다.
+    "s04_schedule": [("/case/schedule_note", ("훈련", "교육", "파견", "근무", "일정", "출장")), ("/case/leave_note", ("휴가",))],
+    "s06_record": [("/case/participation", ("출석", "불출석", "참석", "서면", "포기"))],
+    "s10_result": [("/case/remaining_procedures", ("남아", "남은", "예정", "진행 중", "필요"))],
+}
+
+
+def _clause_rule(text: str, spec_id: str, out: list[Candidate]) -> None:
+    clauses = _clauses(text)
+    if len(clauses) < 2 and spec_id != "s06_record":
+        return
+    taken = set()
+    for path, kws in _CLAUSE_RULES[spec_id]:
+        for cl in clauses:
+            if cl in taken or not any(k in cl for k in kws) or _DT.search(cl) and spec_id == "s06_record" and not any(k in cl.split("에")[-1] for k in kws):
+                continue
+            q = cl
+            if spec_id == "s06_record":  # 일시 절과 붙어 있으면 일시 뒤 부분만 쓴다
+                m = _DT.search(q)
+                if m:
+                    q = q[m.end():].lstrip("에 ").strip()
+                    if not any(k in q for k in kws):
+                        continue
+            c = _cand(text, path, q, q)
+            if c:
+                out.append(c)
+                taken.add(cl)
+            break
+    if spec_id == "s10_result" and taken:
+        first = next((cl for cl in clauses if cl not in taken), None)
+        if first:
+            c = _cand(text, "/case/result_summary", first, first)
+            if c:
+                out.append(c)
 
 
 _DISP_RE = re.compile(r"(강등|군기교육|감봉|휴가단축|근신|견책|불문)\s*(\d{1,3}\s*(?:일|개월))?(?:[^.,\d]{0,12}?(\d{1,3})\s*표)?")
