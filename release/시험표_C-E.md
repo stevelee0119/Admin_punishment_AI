@@ -20,6 +20,8 @@
 | Windows 러너 CI(GitHub Actions, Windows Server 2025, Python 3.11) | `.github/workflows/ci.yml` | 백엔드 65 통과·bridge 4 통과·웹 빌드 통과(run 46309897027). 이 과정에서 Windows 전용 결함 2건 발견·수정: ① `sqlcipher3-binary`에 Windows 배포본이 없어 설치 불가 → `sqlcipher3` 0.6.5 ② Windows에 시간대 DB가 없어 `Asia/Seoul` 실패 → `tzdata` 추가·설치본 포함 |
 | Windows 설치본 빌드·설치본 백엔드 실행(CI `windows-package`, Windows Server 2025, 2코어·8GB) | PyInstaller → `tests/smoke/packaged_backend.py` → electron-builder NSIS | 통과(run 46311161909): DA_READY 1.3초, 운영 프로필 최초 설정, 번들 자료 9종, 별지1 원본 저장, PC 점검, 자동 백업, SQLCipher 4.20. 설치 파일 `DisciplineAssistant Setup 0.1.0.exe`(산출물 117MB, 14일 보관, **모델 미포함**·코드 서명 없음) |
 | **Windows 설치본 + Kanana**(CI run 46311946524, Windows Server 2025 · 2코어 · 8GB · AVX2) | model 작업(공식 리비전 변환·캐시) → windows-package | 통과: 설치본 백엔드 DA_READY 2.8초(모델 로딩 포함), Kanana 사용 상태, 채팅 문장 추출 동작(첫 응답 11.0초). 모델 포함 설치 파일 산출물 1,605MB(14일 보관) |
+| Kanana 응답 시간 개선(Windows CI, 2코어·8GB, 설치본 백엔드) | `tests/smoke/packaged_backend.py` | 시작 직후 첫 질문: pilot.16 24.4초 → pilot.18 42.2초(예열 대기 결함) → **pilot.19 13.0초**. 이후 질문: 5.6·9.2·11.0초 → **3.4·5.0·6.0초**. 원인은 질문별 지시문 첫 처리. 지시문 캐시(512MB)·1단계 예열·사용자 요청 우선으로 개선. OpenMP는 원인이 아님(24.4 vs 24.5초) |
+| 시범 설치본 배포 | GitHub Release | v0.1.0-pilot.19(모델 포함, 1.6GB, SHA-256 44579660…1C15) |
 | 변환 재현성 | CI 변환 결과와 로컬 변환 결과 비교 | 크기 동일(1,522,796,896바이트), sha256 다름(로컬 c06a9c02…, CI 76bc2f0d…). 각 설치본은 자기 manifest의 해시로 무결성을 확인하므로 동작에는 문제없음. 바이트 단위 재현 변환은 확인 필요 |
 | 설치본 백엔드 + Kanana(Linux) | 같은 점검 + 모델 지정 | 통과: DA_READY 2.6초, Kanana 추출 동작(첫 응답 10.3초, 로딩 포함) |
 | 설치본 결함 수정 | — | 설치본을 실제로 만들어 발견: 운영 프로필 초기 자료 미설치, 자원 경로, pkg_resources 시작 실패, 진입점 상대 import, numpy·llama_cpp 모듈 누락 → 모두 수정 |
