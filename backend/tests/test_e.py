@@ -183,3 +183,14 @@ def test_system_check_reports_recommended_spec(api):
     keys = {i["key"] for i in d["items"]}
     assert {"cpu_cores", "ram_gb", "avx2", "free_disk_gb"} <= keys
     assert d["recommended"]["ram_gb"] == 16 and "Windows 11" in d["recommended"]["os"]
+
+
+def test_malformed_dev_key_is_ignored_not_500(api, tmp_path, monkeypatch):
+    """형식이 틀린 신뢰 키는 무시하고 '신뢰하지 않는 키'로 거절한다(서버 오류가 아님)."""
+    priv = Ed25519PrivateKey.generate()
+    monkeypatch.setenv("DA_UPDATE_DEV_PUBKEY", "not-base64!!")
+    upd = tmp_path / "updates"
+    upd.mkdir(exist_ok=True)
+    (upd / "x.daup").write_bytes(_package(priv))
+    r = api.post("/v1/updates/inspect", {"file_name": "x.daup"}, mutate=False)
+    assert r.status_code == 422 and r.json()["error"]["code"] == "UPDATE_UNTRUSTED_KEY"

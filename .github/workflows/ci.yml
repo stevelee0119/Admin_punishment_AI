@@ -1,0 +1,51 @@
+# 비공개 저장소 CI. 가상 시험 자료만 사용한다(실제 사건 정보 없음).
+# Windows 작업은 Windows 러너에서 백엔드 시험·웹 빌드를 실제로 실행한다.
+# 한컴 한글 열기·운영 PC 성능·오프라인 설치는 러너에서 확인할 수 없으므로 여전히 '미실시'다.
+name: ci
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+  workflow_dispatch:
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: backend tests
+        working-directory: backend
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install -r requirements.lock.txt
+          .venv/bin/python -m pytest -q
+      - name: bridge tests
+        run: node --test tests/unit/bridge.test.mjs
+      - name: web typecheck + build
+        working-directory: apps/web
+        run: npm ci && npx tsc -b --noEmit && npx vite build
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: backend tests (Windows)
+        working-directory: backend
+        shell: pwsh
+        run: |
+          python -m venv .venv
+          .venv\Scripts\pip install -r requirements.lock.txt
+          .venv\Scripts\python -m pytest -q
+      - name: bridge tests (Windows)
+        run: node --test tests/unit/bridge.test.mjs
+      - name: web build (Windows)
+        working-directory: apps/web
+        run: npm ci && npx tsc -b --noEmit && npx vite build

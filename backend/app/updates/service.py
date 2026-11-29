@@ -32,12 +32,26 @@ MAX_TOTAL = 200 * 1024 * 1024
 _TOKENS: dict[str, dict] = {}
 
 
+def _decode_key(v: str) -> bytes | None:
+    """32바이트 Ed25519 공개키(base64)만 받는다. 형식이 틀린 키는 신뢰 목록에 넣지 않는다."""
+    try:
+        raw = base64.b64decode(v.strip(), validate=True)
+    except (ValueError, TypeError):
+        return None
+    return raw if len(raw) == 32 else None
+
+
 def trusted_keys(development: bool) -> dict[str, bytes]:
     p = Path(__file__).with_name("trusted_keys.json")
-    keys = {k: base64.b64decode(v) for k, v in json.loads(p.read_text("utf-8")).get("keys", {}).items()} if p.exists() else {}
+    keys: dict[str, bytes] = {}
+    if p.exists():
+        for k, v in json.loads(p.read_text("utf-8")).get("keys", {}).items():
+            raw = _decode_key(v)
+            if raw:
+                keys[k] = raw
     dev = os.environ.get("DA_UPDATE_DEV_PUBKEY")
-    if development and dev:
-        keys["dev-test"] = base64.b64decode(dev)
+    if development and dev and _decode_key(dev):
+        keys["dev-test"] = _decode_key(dev)
     return keys
 
 

@@ -3,7 +3,7 @@ dist
 backend/.venv
 backend/build
 backend/dist
-models/
+/models
 .devdata/
 .devdata-*/
 **/__pycache__
