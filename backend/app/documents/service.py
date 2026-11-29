@@ -399,7 +399,9 @@ def export(db: Database, blobs_dir: Path, blob_key: bytes, version_id: str, case
             "notice": "내보낸 파일은 앱 암호화·자동 백업 범위 밖입니다. 허용된 위치에 보관해 주세요."}
 
 
-FORMS_DIR = Path(__file__).resolve().parents[3] / "packages/content/raw/forms"
+from ..resources import content_root  # noqa: E402
+
+FORMS_DIR = content_root() / "raw/forms"
 
 
 def export_public_form(db: Database, form_id: str, dest_dir: Path, internal_number: str) -> dict:

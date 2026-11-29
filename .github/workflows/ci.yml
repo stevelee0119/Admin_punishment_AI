@@ -49,3 +49,46 @@ jobs:
       - name: web build (Windows)
         working-directory: apps/web
         run: npm ci && npx tsc -b --noEmit && npx vite build
+  windows-package:
+    # Windows 설치본 빌드와 설치본 백엔드 실행 점검. 모델 파일은 저장소에 없으므로 이 설치본에는 Kanana가 빠져 있다.
+    runs-on: windows-latest
+    timeout-minutes: 60
+    needs: windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: backend packages
+        working-directory: backend
+        shell: pwsh
+        run: |
+          python -m venv .venv
+          .venv\Scripts\pip install -r requirements.lock.txt pyinstaller==6.11.1
+          .venv\Scripts\pip install llama-cpp-python==0.3.38 --only-binary=:all: --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+      - name: PyInstaller backend
+        working-directory: backend
+        shell: pwsh
+        run: .venv\Scripts\pyinstaller --noconfirm DisciplineAssistantBackend.spec --distpath dist --workpath build
+      - name: packaged backend smoke (production profile)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path $env:RUNNER_TEMP\da-data | Out-Null
+          backend\.venv\Scripts\python tests\smoke\packaged_backend.py backend\dist\DisciplineAssistantBackend\DisciplineAssistantBackend.exe $env:RUNNER_TEMP\da-data
+      - name: web bundle
+        working-directory: apps/web
+        run: npm ci && npx vite build
+      - name: Electron installer (NSIS)
+        working-directory: apps/desktop
+        shell: pwsh
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: "false" }
+        run: |
+          New-Item -ItemType Directory -Force -Path ..\..\models\kanana | Out-Null
+          npm ci
+          npx electron-builder --win --x64 --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DisciplineAssistant-win-x64-no-model
+          path: apps/desktop/dist/*.exe
+          retention-days: 14

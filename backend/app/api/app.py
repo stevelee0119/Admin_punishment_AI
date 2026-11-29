@@ -139,10 +139,10 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
 
     def after_unlock(ov_session: str) -> None:
         ov = state.require(ov_session)
-        if settings.is_development:
-            for d in knowledge.DEV_PACKAGE_DIRS:
-                if d.exists():
-                    knowledge.install_package(ov.db, d)
+        # 설치본에 포함된 초기 자료 패키지(공개 법령·훈령 원문, 법무 검토 전)를 설치한다(§13.1). 같은 내용이면 건너뛴다.
+        for d in knowledge.DEV_PACKAGE_DIRS:
+            if d.exists():
+                knowledge.install_package(ov.db, d)
         deletion.cleanup_blobs(ov.db, settings.data_dir, settings.blobs_dir)  # 중단된 삭제 정리
         # 사용하는 날 첫 잠금 해제 후 자동 백업(§12.3). 실패해도 사용을 막지 않는다.
         backup_svc.daily_backup_if_needed(ov.db, state.header, ov.keys, settings.blobs_dir, settings.backups_dir)

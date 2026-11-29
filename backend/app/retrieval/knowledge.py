@@ -16,7 +16,9 @@ from ..domain.errors import ApiError, not_found
 from ..domain.util import dumps, loads, now_utc
 from ..repositories.db import Database
 
-_CONTENT = Path(__file__).resolve().parents[3] / "packages/content"
+from ..resources import content_root  # noqa: E402
+
+_CONTENT = content_root()
 # development 프로필에서 설치하는 패키지: 공개 법령 원문, 인사혁신처 편람(참고), 사용자 제공 통계(참고)
 DEV_PACKAGE_DIRS = [_CONTENT / "dev-package", _CONTENT / "dev-package-forms", _CONTENT / "dev-package-yegyu",
                     _CONTENT / "dev-package-manual", _CONTENT / "dev-package-stats"]
