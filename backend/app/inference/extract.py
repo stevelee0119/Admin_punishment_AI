@@ -124,7 +124,7 @@ SPECS.update({s.id: s for s in [
         examples=(("2026년 12월 1일에 요구했고 2026년 12월 10일 14시에 대대 본부 회의실에서 열립니다.",
                    '{"items":[{"field":"referral_date","entity":"","quote":"2026년 12월 1일"},{"field":"hearing","entity":"","quote":"2026년 12월 10일 14시"},{"field":"place","entity":"","quote":"대대 본부 회의실"}]}'),)),
     QuestionSpec("s05_surcharge", (FieldDef("surcharge", "징계부가금 부과 대상 여부", "/case/surcharge_applicable", "enum",
-                                            {"no": ("해당 없", "아닙니다", "대상 아님", "없습니다"), "yes": ("해당됨", "대상입니다", "해당합니다"), "unknown": ("모르", "미확인", "확인 안")}),)),
+                                            {"no": ("해당 없", "아닙니다", "대상 아님", "없습니다"), "yes": ("해당됨", "대상입니다", "해당합니다"), "unknown": ("모르", "미확인", "확인 안", "확인하지 못", "확인 못")}),)),
     QuestionSpec("s05_delivery", (
         FieldDef("notice_status", "징계의결등 요구 고지서 교부 상태", "/case/notice_doc_status", "enum", DELIV),
         FieldDef("notice_at", "고지서를 실제 받은 일시", "/case/notice_received_at", "datetime"),
@@ -310,7 +310,27 @@ def rule_extract(text: str, spec: QuestionSpec, context: dict) -> list[Candidate
                                 _cand(text, f"/parties/+{k + 1}/relation", rel, m.group(0))) if c]
     if spec.id == "s01_acts":
         _act_rule(text, out)
+    if spec.id in ("s06_vote", "s07_final"):
+        _disp_rule(text, spec.id, out)
     return out
+
+
+_DISP_RE = re.compile(r"(강등|군기교육|감봉|휴가단축|근신|견책|불문)\s*(\d{1,3}\s*(?:일|개월))?(?:[^.,\d]{0,12}?(\d{1,3})\s*표)?")
+
+
+def _disp_rule(text: str, spec_id: str, out: list[Candidate]) -> None:
+    """'군기교육 10일 2표', '근신 7일로' 같은 처분·기간·표 수(정형 표현)."""
+    hits = list(_DISP_RE.finditer(text))
+    if spec_id == "s07_final":
+        hits = hits[-1:]  # 감경 문장 등에서는 마지막에 말한 처분이 최종 조치다
+    for k, m in enumerate(hits):
+        base = f"/votes/+{k + 1}" if spec_id == "s06_vote" else "/case"
+        names = ("disposition", "period", "count") if spec_id == "s06_vote" else ("final_disposition", "final_period", None)
+        for g, name in zip((1, 2, 3), names):
+            if name and m.group(g):
+                c = _cand(text, f"{base}/{name}", m.group(g).replace(" ", "") if g == 2 else m.group(g), m.group(g))
+                if c:
+                    out.append(c)
 
 
 def _enum_ok(spec: QuestionSpec, fd: FieldDef) -> bool:
@@ -376,17 +396,24 @@ def plausible(spec_id: str, key: str, quote: str) -> bool:
             return len(q) >= 6
     if spec_id in ("s01_acts", "s04_change") and key == "location":
         return not q.endswith(_NOT_PLACE)
+    if key == "recipient":  # 수신처는 부대·기관 이름이다. 서술 문장을 수신처로 받지 않는다.
+        return len(q) <= 40 and not re.search(r"(다|요|고|며)$", q)
     return True
 
 
 def from_llm_items(text: str, spec: QuestionSpec, items: list[dict], context: dict) -> list[Candidate]:
     fds = {f.key: f for f in spec.fields}
     out = []
+    used_text_quotes: set[str] = set()
     for it in items:
         fd = fds.get(str(it.get("field")))
         quote = str(it.get("quote") or "")
         if fd is None or not quote or quote not in text or not plausible(spec.id, fd.key, quote):
             continue
+        if fd.kind == "text" and not spec.multi:
+            if quote in used_text_quotes:
+                continue  # 같은 구절을 여러 서술 항목에 동시에 넣지 않는다(항목 구분 실패)
+            used_text_quotes.add(quote)
         val = normalize(fd, quote)
         p = resolve_path(fd, str(it.get("entity") or ""), context)
         if val is None or p is None:
