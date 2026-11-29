@@ -1,0 +1,721 @@
+"""로컬 전용 FastAPI 앱 (PRD §5.2, §8).
+
+- 모든 요청은 실행별 프로세스 토큰(X-DA-Token)과 loopback Host 헤더를 검증한다. CORS를 열지 않는다.
+- 로그인 세션(X-DA-Session)은 프로세스 토큰과 별개다. main(또는 개발용 bridge)만 보관한다.
+- 변경 요청은 Idempotency-Key(UUID)가 필요하다. 같은 키·같은 본문은 최초 응답을 재사용, 다른 본문은 409.
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import secrets
+import time
+from pathlib import Path
+from typing import Any, Callable
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+
+from ..backup import service as backup_svc
+from ..config import Settings
+from ..documents import service as doc_svc
+from ..domain.errors import ApiError, not_found
+from ..domain.steps import IMPLEMENTED_STEPS, STEP_MILESTONE, STEPS
+from ..domain.util import dumps, is_uuid, loads, new_id, now_utc
+from ..inference.base import InferenceAdapter, UnavailableAdapter
+from ..inference.kanana import KananaAdapter
+from ..inference.mock import MockInferenceAdapter
+from ..retrieval import knowledge
+from ..rules import engine
+from ..services import cases as case_svc
+from ..services import conversation as conv
+from ..services import advice, committee, deletion, guide, investigation, system
+from ..updates import service as update_svc
+from ..services.state import AppState, OpenVault
+from ..workflow import transitions
+
+LOOPBACK = ("127.0.0.1", "localhost")
+
+
+def select_adapter(settings: Settings) -> InferenceAdapter:
+    """지정 Kanana만 운영에 사용. 개발 프로필에서 모델이 없으면 Mock을 명확히 구분해 사용한다."""
+    kanana = KananaAdapter(settings.model_manifest)
+    if kanana.status().available:
+        return kanana
+    if settings.is_development:
+        return MockInferenceAdapter()
+    return UnavailableAdapter(kanana.status().reason or "AI 모델이 없습니다.")
+
+
+def _ok(data: Any, request_id: str, revision: int | None = None, status: int = 200) -> JSONResponse:
+    meta = {"request_id": request_id}
+    if revision is not None:
+        meta["case_revision"] = revision
+    return JSONResponse({"data": data, "meta": meta}, status_code=status)
+
+
+def _err(e: ApiError, request_id: str) -> JSONResponse:
+    body = {"error": {"code": e.code, "message": e.message, "field_errors": e.field_errors, "retryable": e.retryable,
+                      **({"details": e.details} if e.details else {})}, "meta": {"request_id": request_id}}
+    return JSONResponse(body, status_code=e.status)
+
+
+def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | None = None,
+               adapter: InferenceAdapter | None = None) -> FastAPI:
+    app = FastAPI(title="DisciplineAssistant local API", version="0.1.0", docs_url=None, redoc_url=None, openapi_url="/v1/openapi.json")
+    state = AppState(settings, kdf_overrides)
+    adapter = adapter or select_adapter(settings)
+    capabilities: dict[str, dict] = {}  # main이 OS 대화상자로 고른 경로에 발급한 만료형 ID
+    restore_tokens: dict[str, dict] = {}
+    app.state.da = state
+    backup_svc.rollback_restore(settings.data_dir)  # 중단된 복원이 있으면 이전 vault로 되돌린다(§12.4)
+
+    @app.middleware("http")
+    async def guard(request: Request, call_next):
+        rid = request.headers.get("X-Request-Id") or new_id()
+        request.state.rid = rid
+        host = (request.headers.get("host") or "").rsplit(":", 1)[0]
+        if host not in LOOPBACK:
+            return _err(ApiError(400, "BAD_HOST", "허용되지 않은 호스트입니다."), rid)
+        tok = request.headers.get("X-DA-Token") or ""
+        if not hmac.compare_digest(tok.encode(), process_token.encode()):
+            return _err(ApiError(401, "BAD_PROCESS_TOKEN", "허용되지 않은 요청입니다."), rid)
+        if request.headers.get("origin"):
+            return _err(ApiError(403, "ORIGIN_NOT_ALLOWED", "허용되지 않은 요청입니다."), rid)
+        try:
+            return await call_next(request)
+        except ApiError as e:
+            return _err(e, rid)
+
+    @app.exception_handler(ApiError)
+    async def api_error(request: Request, e: ApiError):
+        return _err(e, getattr(request.state, "rid", new_id()))
+
+    async def body_of(request: Request) -> dict:
+        raw = await request.body()
+        if not raw:
+            return {}
+        try:
+            d = json.loads(raw)
+        except ValueError as exc:
+            raise ApiError(400, "BAD_JSON", "요청 형식이 올바르지 않습니다.") from exc
+        if not isinstance(d, dict):
+            raise ApiError(400, "BAD_JSON", "요청 형식이 올바르지 않습니다.")
+        return d
+
+    def session(request: Request) -> OpenVault:
+        return state.require(request.headers.get("X-DA-Session"))
+
+    def idem(request: Request, ov: OpenVault, op: str, body: dict, fn: Callable[[], tuple[Any, int | None]], status: int = 200):
+        key = request.headers.get("Idempotency-Key")
+        if not key or not is_uuid(key):
+            raise ApiError(400, "IDEMPOTENCY_KEY_REQUIRED", "Idempotency-Key(UUID)가 필요합니다.")
+        h = hashlib.sha256((op + "|" + request.url.path + "|" + dumps(body)).encode()).hexdigest()
+        row = ov.db.q1("SELECT * FROM idempotency_keys WHERE key = ?", (key,))
+        if row:
+            if row["payload_hash"] != h:
+                raise ApiError(409, "IDEMPOTENCY_KEY_REUSED", "같은 요청 키에 다른 내용이 전달되었습니다.")
+            return JSONResponse(loads(row["response_json"]), status_code=row["status_code"])
+        try:
+            data, rev = fn()
+            resp = {"data": data, "meta": {"request_id": request.state.rid, **({"case_revision": rev} if rev is not None else {})}}
+            code = status
+        except ApiError as e:
+            if e.status in (409, 401) or e.status >= 500:
+                raise  # 재시도 가능한 충돌·잠금은 저장하지 않는다.
+            resp = {"error": {"code": e.code, "message": e.message, "field_errors": e.field_errors, "retryable": e.retryable,
+                              **({"details": e.details} if e.details else {})}, "meta": {"request_id": request.state.rid}}
+            code = e.status
+        ov.db.x("INSERT INTO idempotency_keys(key, operation, payload_hash, status_code, response_json, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (key, op, h, code, dumps(resp), now_utc()))
+        return JSONResponse(resp, status_code=code)
+
+    def dev_ctx(ov: OpenVault) -> dict:
+        if not settings.is_development:
+            return {}
+        r = ov.db.q1("SELECT value_json FROM settings WHERE key = 'dev.demo_block_step'")
+        return {"dev_demo_block_step": loads(r["value_json"])} if r else {}
+
+    def after_unlock(ov_session: str) -> None:
+        ov = state.require(ov_session)
+        if settings.is_development:
+            for d in knowledge.DEV_PACKAGE_DIRS:
+                if d.exists():
+                    knowledge.install_package(ov.db, d)
+        deletion.cleanup_blobs(ov.db, settings.data_dir, settings.blobs_dir)  # 중단된 삭제 정리
+        # 사용하는 날 첫 잠금 해제 후 자동 백업(§12.3). 실패해도 사용을 막지 않는다.
+        backup_svc.daily_backup_if_needed(ov.db, state.header, ov.keys, settings.blobs_dir, settings.backups_dir)
+
+    # ---------- 상태·인증 ----------
+    @app.get("/health")
+    async def health(request: Request):
+        return _ok({"status": "ok"}, request.state.rid)
+
+    @app.get("/v1/auth/status")
+    async def auth_status(request: Request):
+        st = adapter.status()
+        return _ok({**state.status(), "ai": {"available": st.available, "kind": st.kind, "build_id": st.build_id, "reason": st.reason}},
+                   request.state.rid)
+
+    @app.post("/v1/auth/setup")
+    async def auth_setup(request: Request):
+        b = await body_of(request)
+        sid, rk = state.setup(b.get("password", ""))
+        after_unlock(sid)
+        # 복구키는 이 응답에서 한 번만 표시한다. 서버는 원문을 저장하지 않는다.
+        return _ok({"session": sid, "recovery_key": rk}, request.state.rid, status=201)
+
+    @app.post("/v1/auth/unlock")
+    async def auth_unlock(request: Request):
+        b = await body_of(request)
+        sid = state.unlock(b.get("password", ""))
+        after_unlock(sid)
+        return _ok({"session": sid}, request.state.rid)
+
+    @app.post("/v1/auth/lock")
+    async def auth_lock(request: Request):
+        state.lock()
+        return _ok({"locked": True}, request.state.rid)
+
+    @app.post("/v1/auth/recover")
+    async def auth_recover(request: Request):
+        b = await body_of(request)
+        sid, rk = state.recover(b.get("recovery_key", ""), b.get("new_password", ""))
+        after_unlock(sid)
+        return _ok({"session": sid, "recovery_key": rk}, request.state.rid)
+
+    @app.post("/v1/auth/change-password")
+    async def auth_change(request: Request):
+        session(request)
+        b = await body_of(request)
+        state.change_password(b.get("current_password", ""), b.get("new_password", ""))
+        return _ok({"changed": True, "notice": "이전 백업은 당시 비밀번호 또는 당시 복구키로 복원합니다."}, request.state.rid)
+
+    # ---------- 사건 ----------
+    @app.get("/v1/cases")
+    async def cases_list(request: Request):
+        ov = session(request)
+        qp = request.query_params
+        step = qp.get("step")
+        return _ok(case_svc.list_cases(ov.db, qp.get("q"), qp.get("lifecycle"), int(step) if step and step.isdigit() else None),
+                   request.state.rid)
+
+    @app.post("/v1/cases")
+    async def cases_create(request: Request):
+        ov = session(request)
+        b = await body_of(request)
+
+        def run():
+            c = case_svc.create_case(ov.db)
+            return c, c["revision"]
+        return idem(request, ov, "cases.create", b, run, status=201)
+
+    @app.get("/v1/cases/{case_id}")
+    async def cases_get(request: Request, case_id: str):
+        ov = session(request)
+        c = case_svc.get_case(ov.db, case_id)
+        return _ok(c, request.state.rid, c["revision"])
+
+    @app.patch("/v1/cases/{case_id}/facts")
+    async def cases_patch(request: Request, case_id: str):
+        ov = session(request)
+        b = await body_of(request)
+
+        def run():
+            rev = case_svc.patch_facts(ov.db, case_id, b.get("expected_revision"), b.get("changes") or [])
+            return case_svc.get_case(ov.db, case_id), rev
+        return idem(request, ov, "cases.patchFacts", b, run)
+
+    @app.post("/v1/cases/{case_id}/entities")
+    async def entity_add(request: Request, case_id: str):
+        ov = session(request)
+        b = await body_of(request)
+
+        def run():
+            eid, rev = case_svc.add_entity(ov.db, case_id, str(b.get("kind", "")), b.get("expected_revision"))
+            return {"entity_id": eid, "case": case_svc.get_case(ov.db, case_id)}, rev
+        return idem(request, ov, "entities.add", b, run, status=201)
+
+    @app.post("/v1/cases/{case_id}/entities/{entity_id}/archive")
+    async def entity_archive(request: Request, case_id: str, entity_id: str):
+        ov = session(request)
+        b = await body_of(request)
+
+        def run():
+            rev = case_svc.archive_entity(ov.db, case_id, entity_id, b.get("expected_revision"))
+            return case_svc.get_case(ov.db, case_id), rev
+        return idem(request, ov, "entities.archive", b, run)
+
+    @app.post("/v1/cases/{case_id}/lifecycle")
+    async def lifecycle(request: Request, case_id: str):
+        ov = session(request)
+        b = await body_of(request)
+
+        def run():
+            rev = case_svc.set_lifecycle(ov.db, case_id, b)
+            return case_svc.get_case(ov.db, case_id), rev
+        return idem(request, ov, "cases.lifecycle", b, run)
+
+    @app.post("/v1/cases/{case_id}/allegation-snapshots")
+    async def snapshot(request: Request, case_id: str):
+        ov = session(request)
+        b = await body_of(request)
+
+        def run():
+            res = case_svc.create_allegation_snapshot(ov.db, case_id, b.get("expected_revision"))
+            return res, res["case_revision"]
+        return idem(request, ov, "allegations.snapshot", b, run, status=201)
+
+    # ---------- 사건 이벤트·표결·수신처 (C) ----------
+    @app.get("/v1/cases/{case_id}/events")
+    async def events_list(request: Request, case_id: str):
+        ov = session(request)
+        return _ok(case_svc.list_events(ov.db, case_id), request.state.rid)
+
+    @app.post("/v1/cases/{case_id}/events")
+    async def events_add(request: Request, case_id: str):
+        ov = session(request)
+        b = await body_of(request)
+
+        def run():
+            res = case_svc.add_event(ov.db, case_id, b)
+            return res, res["case_revision"]
+        return idem(request, ov, "cases.event", b, run, status=201)
+
+    @app.post("/v1/cases/{case_id}/vote-calculations")
+    async def vote_calc(request: Request, case_id: str):
+        ov = session(request)
+        b = await body_of(request)
+
+        def run():
+            return committee.calculate(ov.db, case_id), None
+        return idem(request, ov, "votes.calculate", b, run, status=201)
+
+    @app.post("/v1/cases/{case_id}/vote-calculations/{calc_id}/accept")
+    async def vote_accept(request: Request, case_id: str, calc_id: str):
+        ov = session(request)
+        b = await body_of(request)
+
+        def run():
+            rev = committee.accept(ov.db, case_id, calc_id, b.get("expected_revision"))
+            return case_svc.get_case(ov.db, case_id), rev
+        return idem(request, ov, "votes.accept", b, run)
+
+    @app.get("/v1/recipient-routes")
+    async def recipient_routes(request: Request):
+        ov = session(request)
+        return _ok(committee.routes(ov.db, request.query_params.get("purpose", "")), request.state.rid)
+
+    @app.post("/v1/cases/{case_id}/recipients/confirm")
+    async def recipients_confirm(request: Request, case_id: str):
+        ov = session(request)
+        b = await body_of(request)
+        keys = {"approval": "recipient_approval", "order": "recipient_order", "edu": "recipient_edu", "report": "recipient_report"}
+
+        def run():
+            purpose = b.get("purpose")
+            if purpose not in keys:
+                raise ApiError(400, "BAD_PURPOSE", "지원하지 않는 목적입니다.")
+            dest = b.get("destination")
+            if b.get("route_id"):
+                hit = next((r for r in committee.routes(ov.db, purpose)["routes"] if r["id"] == b["route_id"]), None)
+                if hit is None:
+                    raise not_found("수신처 후보")
+                dest = hit["destination"]
+            rev = case_svc.patch_facts(ov.db, case_id, b.get("expected_revision"),
+                                       [{"path": "/case/" + keys[purpose], "value": dest, "knowledge_state": "known"}])
+            return case_svc.get_case(ov.db, case_id), rev
+        return idem(request, ov, "recipients.confirm", b, run)
+
+    @app.post("/v1/cases/{case_id}/steps/{step}/acknowledge")
+    async def step_ack(request: Request, case_id: str, step: int):
+        ov = session(request)
+        b = await body_of(request)
+
+        def run():
+            rev = case_svc.acknowledge_review(ov.db, case_id, step, b.get("expected_revision"))
+            return {"acknowledged": True}, rev
+        return idem(request, ov, "steps.acknowledge", b, run)
+
+    @app.post("/v1/cases/{case_id}/investigation-suggestions")
+    async def suggestions(request: Request, case_id: str):
+        ov = session(request)
+        c = case_svc.get_case(ov.db, case_id)
+        return _ok(investigation.suggest(c), request.state.rid, c["revision"])  # 확정 데이터 변경 없음
+
+    @app.post("/v1/cases/{case_id}/public-forms/{form_id}/export")
+    async def public_form_export(request: Request, case_id: str, form_id: str):
+        ov = session(request)
+        b = await body_of(request)
+        c = case_svc.get_case(ov.db, case_id)
+        cap_id = b.get("capability_id")
+        if cap_id:
+            cap = capabilities.get(cap_id)
+            if not cap or cap["expires"] < time.time():
+                raise ApiError(409, "CAPABILITY_EXPIRED", "저장 위치를 다시 선택해 주세요.")
+            dest = Path(cap["path"])
+        elif settings.is_development:
+            dest = settings.exports_dir
+        else:
+            raise ApiError(400, "CAPABILITY_REQUIRED", "저장 위치를 먼저 선택해 주세요.")
+        return _ok(doc_svc.export_public_form(ov.db, form_id, dest, c["internal_number"]), request.state.rid)
+
+    @app.get("/v1/cases/{case_id}/draft-inputs")
+    async def drafts_get(request: Request, case_id: str):
+        ov = session(request)
+        step = int(request.query_params.get("step", "1"))
+        return _ok(case_svc.get_drafts(ov.db, case_id, step), request.state.rid)
+
+    @app.patch("/v1/cases/{case_id}/draft-inputs/{widget}")
+    async def drafts_put(request: Request, case_id: str, widget: str):
+        ov = session(request)
+        b = await body_of(request)
+        if not widget.replace("-", "").replace("_", "").isalnum() or len(widget) > 64:
+            raise ApiError(400, "BAD_WIDGET", "입력 위치가 올바르지 않습니다.")
+        if len(dumps(b.get("content"))) > 64_000:
+            raise ApiError(422, "DRAFT_TOO_LARGE", "임시 입력이 너무 큽니다.")
+        ts = case_svc.save_draft(ov.db, case_id, int(b.get("step", 1)), widget, b.get("content"))
+        return _ok({"saved_at": ts}, request.state.rid)  # 확정 revision은 바뀌지 않는다.
+
+    @app.get("/v1/cases/{case_id}/steps/{step}")
+    async def step_get(request: Request, case_id: str, step: int):
+        ov = session(request)
+        if step not in STEPS:
+            raise not_found("단계")
+        c = case_svc.get_case(ov.db, case_id)
+        meta = STEPS[step]
+        drafts = case_svc.get_drafts(ov.db, case_id, step)
+        return _ok({
+            "step": step, "code": meta["code"], "title": meta["title"], "questions": meta["questions"],
+            "implemented": step in IMPLEMENTED_STEPS, "milestone": STEP_MILESTONE.get(step),
+            "documents": doc_svc.list_for_case(ov.db, c, step, settings.is_development),
+            "drafts": drafts,
+            # 챗봇 대화 순서(StepIntro·GuidedQuestion). 건너뛴 보조 질문은 임시 입력(guide)에 둔다.
+            "guide": guide.build(c, step, ((drafts.get("guide") or {}).get("content") or {}).get("skipped", []),
+                                 ((drafts.get("guide") or {}).get("content") or {}).get("confirmed", [])),
+            "can_enter": step <= c["current_step"],  # 미래 단계는 미리보기만
+            # 절차별 유의사항(근거 조문 발췌 포함, 법무 검토 전 원문)
+            "advice": [{**a, "sources": knowledge.get_articles(ov.db, a["source_ids"])} for a in advice.for_step(c, step)],
+        }, request.state.rid, c["revision"])
+
+    @app.post("/v1/cases/{case_id}/evaluate")
+    async def evaluate(request: Request, case_id: str):
+        ov = session(request)
+        b = await body_of(request)
+        purpose = b.get("purpose", "general")
+        if purpose not in ("general", "transition", "document"):
+            raise ApiError(400, "BAD_PURPOSE", "purpose가 올바르지 않습니다.")
+        c = case_svc.get_case(ov.db, case_id)
+        ev = engine.evaluate(ov.db, c, int(b.get("step", c["current_step"])), purpose,
+                             development=settings.is_development, ctx=dev_ctx(ov))
+        for r in ev["results"]:
+            r["sources"] = knowledge.get_articles(ov.db, r["source_ids"])
+        return _ok(ev, request.state.rid, c["revision"])
+
+    @app.post("/v1/cases/{case_id}/transitions")
+    async def transition(request: Request, case_id: str):
+        ov = session(request)
+        b = await body_of(request)
+
+        def run():
+            res = transitions.transition(ov.db, case_id, b, development=settings.is_development, ctx=dev_ctx(ov))
+            return res, res["case_revision"]
+        return idem(request, ov, "cases.transition", b, run)
+
+    # ---------- 대화·후보 ----------
+    @app.get("/v1/cases/{case_id}/messages")
+    async def messages_get(request: Request, case_id: str):
+        ov = session(request)
+        case_svc.get_case(ov.db, case_id)
+        step = request.query_params.get("step")
+        return _ok(conv.list_messages(ov.db, case_id, int(step) if step else None), request.state.rid)
+
+    @app.post("/v1/cases/{case_id}/messages")
+    async def messages_post(request: Request, case_id: str):
+        ov = session(request)
+        b = await body_of(request)
+
+        def run():
+            c = case_svc.get_case(ov.db, case_id)
+            msgs = conv.post_message(ov.db, c, int(b.get("step", c["current_step"])), b.get("text", ""), b.get("mode", "auto"),
+                                     adapter, request.state.rid, guide_item=b.get("guide_item"))
+            return msgs, c["revision"]
+        return idem(request, ov, "messages.post", b, run, status=201)
+
+    @app.post("/v1/cases/{case_id}/candidates/{cs_id}/confirm")
+    async def cand_confirm(request: Request, case_id: str, cs_id: str):
+        ov = session(request)
+        b = await body_of(request)
+
+        def run():
+            res = conv.confirm(ov.db, case_id, cs_id, b)
+            return {**res, "case": case_svc.get_case(ov.db, case_id)}, res["case_revision"]
+        return idem(request, ov, "candidates.confirm", b, run)
+
+    @app.post("/v1/cases/{case_id}/candidates/{cs_id}/reject")
+    async def cand_reject(request: Request, case_id: str, cs_id: str):
+        ov = session(request)
+        b = await body_of(request)
+        return idem(request, ov, "candidates.reject", b, lambda: (conv.reject(ov.db, case_id, cs_id), None))
+
+    # ---------- 문서 ----------
+    @app.post("/v1/cases/{case_id}/documents")
+    async def doc_create(request: Request, case_id: str):
+        ov = session(request)
+        b = await body_of(request)
+
+        def run():
+            c = case_svc.get_case(ov.db, case_id)
+            v = doc_svc.generate(ov.db, settings.blobs_dir, ov.keys["blob"], c, b.get("type_id", ""), b.get("expected_revision"),
+                                 settings.is_development)
+            return v, c["revision"]
+        return idem(request, ov, "documents.create", b, run, status=201)
+
+    @app.get("/v1/document-versions/{version_id}/preview")
+    async def doc_preview(request: Request, version_id: str):
+        ov = session(request)
+        return _ok(doc_svc.preview(ov.db, version_id), request.state.rid)
+
+    @app.post("/v1/document-versions/{version_id}/complete")
+    async def doc_complete(request: Request, version_id: str):
+        ov = session(request)
+        b = await body_of(request)
+
+        def run():
+            v = ov.db.q1("SELECT d.case_id FROM document_versions dv JOIN documents d ON d.id = dv.document_id WHERE dv.id = ?", (version_id,))
+            if v is None:
+                raise not_found("문서 버전")
+            c = case_svc.get_case(ov.db, v["case_id"])
+            return doc_svc.complete(ov.db, version_id, c, b), c["revision"]
+        return idem(request, ov, "documents.complete", b, run)
+
+    @app.post("/v1/document-versions/{version_id}/export")
+    async def doc_export(request: Request, version_id: str):
+        ov = session(request)
+        b = await body_of(request)
+
+        def run():
+            v = ov.db.q1("SELECT d.case_id FROM document_versions dv JOIN documents d ON d.id = dv.document_id WHERE dv.id = ?", (version_id,))
+            if v is None:
+                raise not_found("문서 버전")
+            cap_id = b.get("capability_id")
+            if cap_id:
+                cap = capabilities.get(cap_id)
+                if not cap or cap["expires"] < time.time() or cap["kind"] != "export_dir":
+                    raise ApiError(409, "CAPABILITY_EXPIRED", "저장 위치를 다시 선택해 주세요.")
+                dest = Path(cap["path"])
+            elif settings.is_development:
+                cap_id, dest = "dev-exports", settings.exports_dir
+            else:
+                raise ApiError(400, "CAPABILITY_REQUIRED", "저장 위치를 먼저 선택해 주세요.")
+            c = case_svc.get_case(ov.db, v["case_id"])
+            return doc_svc.export(ov.db, settings.blobs_dir, ov.keys["blob"], version_id, c, dest, cap_id), None
+        return idem(request, ov, "documents.export", b, run)
+
+    # ---------- main 전용(renderer 허용 목록에 없음) ----------
+    @app.post("/v1/internal/capabilities")
+    async def cap_issue(request: Request):
+        session(request)
+        b = await body_of(request)
+        p = Path(str(b.get("path", "")))
+        kind = b.get("kind")
+        if kind == "export_dir":
+            if not p.is_absolute() or not p.is_dir():
+                raise ApiError(400, "BAD_CAPABILITY", "저장 위치가 올바르지 않습니다.")
+        elif kind == "import_file":
+            if not p.is_absolute() or not p.is_file() or p.suffix not in (".dabk", ".daup"):
+                raise ApiError(400, "BAD_CAPABILITY", "선택한 파일이 올바르지 않습니다.")
+        else:
+            raise ApiError(400, "BAD_CAPABILITY", "지원하지 않는 요청입니다.")
+        cid = secrets.token_urlsafe(16)
+        capabilities[cid] = {"kind": kind, "path": str(p), "expires": time.time() + 600}
+        return _ok({"capability_id": cid, "expires_in": 600}, request.state.rid)
+
+    @app.get("/v1/internal/document-exports/{export_id}")
+    async def export_resolve(request: Request, export_id: str):
+        ov = session(request)
+        r = ov.db.q1("SELECT * FROM document_exports WHERE id = ?", (export_id,))
+        if r is None:
+            raise not_found("내보낸 파일")
+        base = settings.exports_dir if r["export_capability_id"] == "dev-exports" else None
+        cap = capabilities.get(r["export_capability_id"])
+        base = Path(cap["path"]) if cap else base
+        if base is None:
+            raise ApiError(409, "LOCATION_UNKNOWN", "저장 위치를 확인할 수 없습니다. 저장 위치 보기를 이용해 주세요.")
+        return _ok({"path": str(base / r["file_name"]), "file_name": r["file_name"]}, request.state.rid)
+
+    # ---------- 법령·서식 ----------
+    @app.get("/v1/knowledge/documents")
+    async def kn_docs(request: Request):
+        ov = session(request)
+        return _ok(knowledge.list_documents(ov.db), request.state.rid)
+
+    @app.get("/v1/knowledge/search")
+    async def kn_search(request: Request):
+        ov = session(request)
+        qp = request.query_params
+        return _ok(knowledge.search(ov.db, qp.get("q", ""), qp.get("doc_id") or None, qp.get("effective_date") or None),
+                   request.state.rid)
+
+    @app.get("/v1/knowledge/articles/{article_id:path}")
+    async def kn_article(request: Request, article_id: str):
+        ov = session(request)
+        return _ok(knowledge.get_article(ov.db, article_id), request.state.rid)
+
+    @app.get("/v1/knowledge/forms")
+    async def kn_forms(request: Request):
+        ov = session(request)
+        mapping = json.loads(knowledge.FORM_CANDIDATES.read_text("utf-8")) if knowledge.FORM_CANDIDATES.exists() else {"candidates": []}
+        return _ok({"attachments": knowledge.list_attachments(ov.db), "mapping": mapping}, request.state.rid)
+
+    # ---------- 설정·백업 ----------
+    @app.get("/v1/settings")
+    async def settings_get(request: Request):
+        ov = session(request)
+        rows = {r["key"]: loads(r["value_json"]) for r in ov.db.q("SELECT * FROM settings")}
+        st = adapter.status()
+        backups = [{**dict(r), "file_name": backup_svc.file_name_for(r["created_at"], r["id"])}
+                   for r in ov.db.q("SELECT id, created_at, kind, app_version, schema_version, verified_state FROM backup_history "
+                                    "ORDER BY created_at DESC LIMIT 20")]
+        return _ok({"profile": settings.profile, "auto_lock_minutes": settings.auto_lock_minutes, "values": rows,
+                    "ai": {"available": st.available, "kind": st.kind, "build_id": st.build_id, "reason": st.reason},
+                    "cipher_version": ov.db.cipher_version(), "schema_version": ov.db.schema_version, "backups": backups},
+                   request.state.rid)
+
+    @app.patch("/v1/settings")
+    async def settings_patch(request: Request):
+        ov = session(request)
+        b = await body_of(request)
+        allowed = {"unit.name": str, "recipient.routes": list}
+        if settings.is_development:
+            allowed["dev.demo_block_step"] = (int, type(None))
+        for k, v in (b.get("values") or {}).items():
+            if k not in allowed or not isinstance(v, allowed[k]):
+                raise ApiError(400, "SETTING_NOT_ALLOWED", f"변경할 수 없는 설정입니다: {k}")
+            if k == "recipient.routes":
+                v = committee.validate_route_settings(v)
+            ov.db.x("INSERT INTO settings(key, value_json) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json",
+                    (k, dumps(v)))
+        return _ok({"updated": list((b.get("values") or {}).keys())}, request.state.rid)
+
+    @app.post("/v1/backups")
+    async def backup_create(request: Request):
+        ov = session(request)
+        b = await body_of(request)
+
+        def run():
+            return backup_svc.create_backup(ov.db, state.header, ov.keys, settings.blobs_dir, settings.backups_dir, "manual"), None
+        return idem(request, ov, "backups.create", b, run, status=201)
+
+    def _cap_path(cap_id, kind):
+        cap = capabilities.get(cap_id or "")
+        if not cap or cap["expires"] < time.time() or cap["kind"] != kind:
+            raise ApiError(409, "CAPABILITY_EXPIRED", "파일이나 위치를 다시 선택해 주세요.")
+        return Path(cap["path"])
+
+    def _import_path(b: dict, suffix: str, default_dir: Path) -> Path:
+        """main이 OS 대화상자로 고른 파일(import_file capability). 개발 프로필에서는 기본 폴더의 파일 이름도 허용."""
+        if b.get("capability_id"):
+            p = _cap_path(b["capability_id"], "import_file")
+        else:
+            name = str(b.get("file_name", ""))
+            if "/" in name or "\\" in name or not name.endswith(suffix):
+                raise ApiError(400, "BAD_FILE_NAME", "파일을 선택해 주세요.")
+            p = default_dir / name
+        if p.suffix != suffix or not p.exists():
+            raise not_found("파일")
+        if p.stat().st_size > 20 * 1024**3:
+            raise ApiError(422, "FILE_TOO_LARGE", "파일이 너무 큽니다.")
+        return p
+
+    @app.post("/v1/backups/{backup_id}/export")
+    async def backup_export(request: Request, backup_id: str):
+        ov = session(request)
+        b = await body_of(request)
+
+        def run():
+            if b.get("capability_id"):
+                dest = _cap_path(b["capability_id"], "export_dir")
+            elif settings.is_development:
+                dest = settings.exports_dir
+            else:
+                raise ApiError(400, "CAPABILITY_REQUIRED", "저장 위치를 먼저 선택해 주세요.")
+            return backup_svc.export_backup(ov.db, settings.backups_dir, backup_id, dest), None
+        return idem(request, ov, "backups.export", b, run)
+
+    @app.post("/v1/restores/inspect")
+    async def restore_inspect(request: Request):
+        session(request)
+        b = await body_of(request)
+        p = _import_path(b, ".dabk", settings.backups_dir)
+        staging = settings.data_dir / "restore-staging"
+        res = backup_svc.stage_restore(p, staging, password=b.get("password"), recovery_key=b.get("recovery_key"))
+        restore_tokens[res["inspect_token"]] = res
+        out = {k: res[k] for k in ("backup_id", "created_at", "app_version", "schema_version", "case_count", "integrity_ok", "blob_count", "inspect_token")}
+        if res["schema_version"] > state_schema():
+            raise ApiError(422, "BACKUP_SCHEMA_NEWER", "이 앱보다 새 버전에서 만든 백업이라 복원할 수 없습니다.")
+        return _ok({**out, "commit_available": True,
+                    "notices": ["복원하면 현재 자료를 이 백업으로 바꿉니다. 바꾸기 전에 현재 자료를 자동으로 안전 백업합니다.",
+                                "복원 후에는 백업 당시 비밀번호(또는 복구키)로 잠금 해제해야 합니다.",
+                                "백업 이후 삭제한 사건이 다시 나타날 수 있습니다."]}, request.state.rid)
+
+    def state_schema() -> int:
+        from ..repositories.db import MIGRATIONS_DIR  # noqa: PLC0415
+        return len(list(MIGRATIONS_DIR.glob("*.sql")))
+
+    @app.post("/v1/restores/commit")
+    async def restore_commit(request: Request):
+        ov = session(request)
+        b = await body_of(request)
+        if b.get("replace_ack") is not True:
+            raise ApiError(422, "ACK_REQUIRED", "‘현재 자료 대체’를 확인해 주세요.")
+        tok = restore_tokens.pop(str(b.get("inspect_token", "")), None)
+        if not tok or tok["expires"] < time.time():
+            raise ApiError(409, "RESTORE_TOKEN_EXPIRED", "백업 검사를 다시 해 주세요.")
+        safety = backup_svc.create_backup(ov.db, state.header, ov.keys, settings.blobs_dir, settings.backups_dir, "pre_restore")
+        state.lock()  # 복원 중 일반 변경 금지: DB를 닫고 세션을 끝낸다
+        res = backup_svc.commit_restore(settings.data_dir, tok)
+        return _ok({**res, "safety_backup": safety["file_name"], "locked": True}, request.state.rid)
+
+    # ---------- 업데이트(서명된 오프라인 자료 패키지) ----------
+    @app.post("/v1/updates/inspect")
+    async def update_inspect(request: Request):
+        ov = session(request)
+        b = await body_of(request)
+        p = _import_path(b, ".daup", settings.data_dir / "updates")
+        return _ok(update_svc.inspect(ov.db, p, settings.is_development), request.state.rid)
+
+    @app.post("/v1/updates/commit")
+    async def update_commit(request: Request):
+        ov = session(request)
+        b = await body_of(request)
+
+        def run():
+            return update_svc.commit(ov.db, str(b.get("inspect_token", "")),
+                                     lambda: backup_svc.create_backup(ov.db, state.header, ov.keys, settings.blobs_dir, settings.backups_dir, "pre_update")), None
+        return idem(request, ov, "updates.commit", b, run)
+
+    # ---------- 사건 삭제(종결과 분리, §12.6) ----------
+    @app.post("/v1/cases/{case_id}/deletion-preview")
+    async def deletion_preview(request: Request, case_id: str):
+        ov = session(request)
+        return _ok(deletion.preview(ov.db, case_id), request.state.rid)
+
+    @app.post("/v1/cases/{case_id}/delete")
+    async def case_delete(request: Request, case_id: str):
+        ov = session(request)
+        b = await body_of(request)
+
+        def run():
+            return deletion.delete(ov.db, settings.data_dir, settings.blobs_dir, case_id, b), None
+        return idem(request, ov, "cases.delete", b, run)
+
+    # ---------- PC 점검(권장 사양 안내) ----------
+    @app.get("/v1/system/check")
+    async def system_check(request: Request):
+        st = adapter.status()
+        return _ok(system.check(settings.data_dir, {"available": st.available, "kind": st.kind, "build_id": st.build_id, "reason": st.reason}),
+                   request.state.rid)
+
+    return app

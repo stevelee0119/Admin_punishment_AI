@@ -1,0 +1,11 @@
+node_modules
+dist
+backend/.venv
+backend/build
+backend/dist
+models/
+.devdata/
+.devdata-*/
+**/__pycache__
+.pytest_cache
+*.tar.gz

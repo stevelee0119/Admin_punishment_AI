@@ -1,0 +1,133 @@
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { invoke } from '../lib/api';
+import type { Article } from '../lib/types';
+import { Chip, ErrorBanner, Skeleton, reviewLabel } from '../components/ui';
+
+type Doc = { doc_id: string; name: string; kind: string; in_force_as_of: string; promulgation: string; article_count: number;
+  package_version: string; review_state: string; notice?: string; url: string };
+type Attachment = { id: string; document_name: string; kind: string; number: string; title: string; files: Record<string, string> };
+type Mapping = { notice: string; candidates: { d_id: string; title: string; public_forms: string[]; status: string; note?: string }[] };
+
+function kindTone(kind: string): 'brand' | 'w' {
+  return /참고|통계/.test(kind) ? 'w' : 'brand';
+}
+
+/** /knowledge 법령·서식 (시안 H, PRD §3.7). 원문·시행일·검토 상태·버전을 함께 보여준다. */
+export function KnowledgePage() {
+  const [tab, setTab] = useState<'law' | 'form'>('law');
+  const [q, setQ] = useState('');
+  const [submitted, setSubmitted] = useState('');
+  const [docFilter, setDocFilter] = useState('');
+  const [sel, setSel] = useState<string | null>(null);
+  const docs = useQuery({ queryKey: ['kn-docs'], queryFn: async () => (await invoke<Doc[]>('knowledge.documents')).data });
+  const results = useQuery({
+    queryKey: ['kn-search', submitted, docFilter],
+    enabled: submitted.length > 0,
+    queryFn: async () => (await invoke<Article[]>('knowledge.search', { query: { q: submitted, doc_id: docFilter || undefined } })).data,
+  });
+  const article = useQuery({
+    queryKey: ['kn-article', sel],
+    enabled: !!sel,
+    queryFn: async () => (await invoke<Article>('knowledge.article', { params: { articleId: sel! } })).data,
+  });
+  const forms = useQuery({
+    queryKey: ['kn-forms'], enabled: tab === 'form',
+    queryFn: async () => (await invoke<{ attachments: Attachment[]; mapping: Mapping }>('knowledge.forms')).data,
+  });
+  const a = article.data;
+
+  return (
+    <main className="mn">
+      <header className="hd"><h1>법령·서식</h1><span className="sp" /></header>
+      <div className="bd" style={{ minHeight: 0 }}>
+        <div className="card" style={{ flex: 38, display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0, overflow: 'auto' }}>
+          <form onSubmit={(e) => { e.preventDefault(); setSubmitted(q.trim()); setTab('law'); }} style={{ display: 'flex', gap: 6 }}>
+            <label className="sr-only" htmlFor="kq">조문·서식 검색</label>
+            <input id="kq" className="inp" placeholder="조문·서식 검색 (예: 제60조의3, 출석통지서)" value={q} onChange={(e) => setQ(e.target.value)} />
+            <button className="btn" type="submit">검색</button>
+          </form>
+          <label className="sr-only" htmlFor="kdoc">자료 선택</label>
+          <select id="kdoc" className="inp" value={docFilter} onChange={(e) => setDocFilter(e.target.value)}>
+            <option value="">모든 자료</option>
+            {docs.data?.map((d) => <option key={d.doc_id} value={d.doc_id}>{d.name}</option>)}
+          </select>
+          <div className="tabs" role="tablist">
+            <button className="tab" role="tab" aria-selected={tab === 'law'} onClick={() => setTab('law')}>법령·규정</button>
+            <button className="tab" role="tab" aria-selected={tab === 'form'} onClick={() => setTab('form')}>서식</button>
+          </div>
+          {tab === 'law' && (
+            <>
+              {!submitted && (docs.isLoading ? <Skeleton /> : docs.isError ? <ErrorBanner error={docs.error} /> : (
+                docs.data!.length === 0 ? <p className="nt">설치된 자료 패키지가 없습니다.</p> :
+                docs.data!.map((d) => (
+                  <button key={d.doc_id} className="list-btn" onClick={() => { setDocFilter(d.doc_id); }} aria-current={docFilter === d.doc_id}>
+                    <span><b style={{ fontSize: 14 }}>{d.name}</b><br /><span className="nt">{d.kind} · {d.in_force_as_of} · {d.article_count}개</span></span>
+                    <Chip tone="w">{reviewLabel(d.review_state)}</Chip>
+                  </button>
+                ))
+              ))}
+              {submitted && (results.isLoading ? <Skeleton /> : results.isError ? <ErrorBanner error={results.error} /> : (
+                results.data!.length === 0 ? <p className="nt">검색 결과가 없습니다. 다른 낱말이나 조문 번호로 찾아보세요.</p> :
+                results.data!.map((r) => (
+                  <button key={r.id} className="list-btn" aria-current={sel === r.id} onClick={() => setSel(r.id)}>
+                    <span style={{ minWidth: 0 }}>
+                      <b style={{ fontSize: 14 }}>{r.document_name} {r.article_locator}</b> {r.title && <span>({r.title})</span>}
+                      <br /><span className="nt">{r.snippet}</span>
+                    </span>
+                    <Chip tone={kindTone(r.document_kind)}>{/참고|통계/.test(r.document_kind) ? '참고' : reviewLabel(r.review_state)}</Chip>
+                  </button>
+                ))
+              ))}
+            </>
+          )}
+          {tab === 'form' && (forms.isLoading ? <Skeleton /> : forms.isError ? <ErrorBanner error={forms.error} /> : (
+            <>
+              <p className="nt">{forms.data!.mapping.notice}</p>
+              {forms.data!.attachments.filter((x) => x.kind === '별지' && (!docFilter || x.id.startsWith(docFilter))).map((x) => (
+                <button key={x.id} className="list-btn" aria-current={sel === 'FORM_TEXT:' + x.id} onClick={() => setSel('FORM_TEXT:' + x.id)}>
+                  <span><b style={{ fontSize: 14 }}>{x.document_name}</b><br /><span className="nt">{x.kind} {x.number} · {x.title}</span></span>
+                  <Chip tone="w">검토 대기</Chip>
+                </button>
+              ))}
+            </>
+          ))}
+        </div>
+        <div className="card" style={{ flex: 62, display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0, overflow: 'auto' }}>
+          {!sel ? (
+            <>
+              <h2 style={{ margin: 0, fontSize: 18 }}>자료 안내</h2>
+              <p className="nt" style={{ fontSize: 14 }}>
+                조문을 검색하거나 서식을 고르면 원문 발췌, 발행기관, 시행일, 검토 상태가 표시됩니다.
+                모든 자료는 공개 원문을 수집한 ‘검토 전 원문’이며, 법무 검토를 마치기 전에는 프로그램이 적법 여부를 판단하는 근거로 쓰지 않습니다.
+              </p>
+              {tab === 'form' && forms.data && (
+                <div className="tbl-wrap"><table className="tbl">
+                  <thead><tr><th>앱 문서</th><th>공개 서식 후보</th><th>상태</th></tr></thead>
+                  <tbody>{forms.data.mapping.candidates.map((c) => (
+                    <tr key={c.d_id}><td>{c.d_id} {c.title}</td><td>{c.public_forms.join(', ') || '—'}{c.note && <div className="nt">{c.note}</div>}</td><td>{c.status}</td></tr>
+                  ))}</tbody>
+                </table></div>
+              )}
+            </>
+          ) : article.isLoading ? <Skeleton lines={6} /> : article.isError ? <ErrorBanner error={article.error} /> : a && (
+            <>
+              <h2 style={{ margin: 0, fontSize: 18 }}>{a.document_name} {a.article_locator}{a.title ? ` (${a.title})` : ''}</h2>
+              <table className="tbl"><tbody>
+                <tr><td style={{ width: 160 }}>자료 종류</td><td>{a.document_kind}</td></tr>
+                <tr><td>시행일 / 적용 기간</td><td>{a.effective_from || a.effective_to
+                  ? `${a.effective_from ?? '—'} ~ ${a.effective_to ?? ''}`
+                  : docs.data?.find((d) => d.doc_id === a.doc_id)?.in_force_as_of ?? '자료 기준일 확인'}</td></tr>
+                <tr><td>검토 상태 / 패키지</td><td><Chip tone="w">{reviewLabel(a.review_state)}</Chip> {docs.data?.find((d) => d.doc_id === a.doc_id)?.package_version}</td></tr>
+                <tr><td>출처</td><td style={{ wordBreak: 'break-all' }}>{a.source_url} (수집 {a.retrieved_at})</td></tr>
+              </tbody></table>
+              {docs.data?.find((d) => d.doc_id === a.doc_id)?.notice && <div className="banner w">{docs.data.find((d) => d.doc_id === a.doc_id)!.notice}</div>}
+              <b>원문 발췌</b>
+              <div className="quote">{a.text}</div>
+            </>
+          )}
+        </div>
+      </div>
+    </main>
+  );
+}

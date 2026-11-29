@@ -1,0 +1,31 @@
+/** /help 도움말 (시안 J, PRD §2.1). */
+export function HelpPage() {
+  return (
+    <main className="mn">
+      <header className="hd"><h1>도움말</h1><span className="sp" /></header>
+      <div className="g2">
+        <div className="card">
+          <b>초안, 완료, 예외의 의미</b>
+          <table className="tbl"><tbody>
+            <tr><td><b>작성 완료</b></td><td>선택한 버전의 필수값이 채워지고 사용자가 초안을 확인한 상태입니다. 결재·서명·교부 완료는 아닙니다.</td></tr>
+            <tr><td><b>단계 진행</b></td><td>다음 안내 화면으로 이동한 것입니다. 실제 절차가 모두 수행됐다는 뜻은 아닙니다.</td></tr>
+            <tr><td><b>예외 진행</b></td><td>사유를 남기고 넘어간 것입니다. 미충족 항목과 문서 누락은 그대로 남습니다.</td></tr>
+            <tr><td><b>확인 필요</b></td><td>법무 검토를 마친 기준이 없거나 입력이 부족해 프로그램이 판단하지 않은 항목입니다. 적법·위법을 뜻하지 않습니다.</td></tr>
+          </tbody></table>
+        </div>
+        <div className="card">
+          <b>오프라인 사용</b>
+          <p className="nt" style={{ fontSize: 14 }}>이 프로그램은 인터넷 없이 동작합니다. 생성한 HWPX는 설치된 한컴 한글에서 편집하고, 편집한 내용은 앱에 자동 반영되지 않습니다. 앱에서 다시 만들면 새 버전 파일이 생깁니다.</p>
+          <b>근거 자료의 종류</b>
+          <p className="nt" style={{ fontSize: 14 }}>법률·대통령령·국방부령·국방부 훈령은 효력이 서로 다릅니다. 인사혁신처 편람·예규는 국가공무원 대상 참고자료로, 군인 사건에 바로 적용되는 근거가 아닙니다. 모든 자료는 법무 검토 전 원문입니다.</p>
+          <b>권장 사양(잠정)</b>
+          <p className="nt" style={{ fontSize: 14 }}>Windows 11 64비트 · CPU 4코어 이상(AVX2 지원) · 메모리 16GB 권장(최소 8GB) · 저장 공간 여유 10GB 이상.
+            AI 정리(Kanana 1.5 2.1B)는 PC 안에서만 실행되며 모델이 메모리를 약 2.6GB 사용해요(개발 환경 실측). 실제 운영 PC 실측 후 확정합니다.
+            이 PC의 점검 결과는 ‘설정 › AI·PC 사양’에서 볼 수 있어요.</p>
+          <b>지원 정보</b>
+          <p className="nt" style={{ fontSize: 14 }}>프로그램 버전 0.1.0 (개발 시제품). 자료 패키지 버전은 ‘법령·서식’ 화면에서 확인할 수 있습니다.</p>
+        </div>
+      </div>
+    </main>
+  );
+}

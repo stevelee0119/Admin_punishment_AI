@@ -1,0 +1,22 @@
+{
+  "package_id": "dev-reference-yegyu-225",
+  "version": "0.1.0-dev",
+  "profile": "development",
+  "review_state": "under_review",
+  "notice": "인사혁신처 「국가공무원 복무·징계 관련 예규」 제12장(징계)의 PDF 텍스트 추출본이다. 국가공무원 대상 행정규칙으로 군인 사건에 바로 적용되는 근거가 아니며 비교·참고용이다. 글자 오인식이 있을 수 있어 인용 전 원문 확인이 필요하다.",
+  "documents": [
+    {
+      "doc_id": "REF_MPM_YEGYU225",
+      "name": "국가공무원 복무·징계 관련 예규(인사혁신처예규 제225호) 제12장 징계",
+      "kind": "인사혁신처예규(국가공무원 대상·참고)",
+      "issuer": "인사혁신처",
+      "url": "https://www.law.go.kr/행정규칙/국가공무원복무·징계관련예규/(225,20261001)",
+      "in_force_as_of": "2026-10-01",
+      "promulgation": "인사혁신처예규 제225호, 2026. 10. 1., 일부개정",
+      "raw_sha256": "30235481ce0a149826fd1cbd95550dcd11e8734549284757f236a40f9d85b63d",
+      "retrieved_at": "2026-11-29",
+      "article_count": 183,
+      "attachment_count": 0
+    }
+  ]
+}

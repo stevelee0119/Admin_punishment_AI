@@ -1,0 +1,245 @@
+"""허용된 사건 필드 경로 카탈로그 (PRD §6.2, §8.3).
+
+JSON Patch 임의 경로를 노출하지 않는다. 경로·타입·길이·선택지·지식 상태를 서버에서 검증한다.
+경로 형식: /subject/<key>, /case/<key>, /<collection>/<uuid>/<key>
+반복 객체(collection)는 case_entities에 ID·순서를 두고 속성은 case_facts에 둔다.
+각 필드는 소속 단계(step)를 가진다. 지난 단계의 필드를 고치면 그 단계를 '재검토 필요'로 표시한다(§6.5).
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from datetime import date
+from typing import Any
+
+from .errors import ApiError
+from .util import is_uuid
+
+KNOWLEDGE_STATES = ("known", "explicitly_none", "not_applicable", "unknown")
+DATE_MODES = ("exact", "range", "free_text", "unknown")
+YES_NO = ("yes", "no", "unknown")
+
+# 경로의 컬렉션 이름 → case_entities.kind
+COLLECTIONS = {"acts": "act", "parties": "related_party", "materials": "material", "awards": "award",
+               "members": "member", "votes": "vote"}
+KIND_STEP = {"act": 1, "related_party": 2, "material": 3, "award": 3, "member": 6, "vote": 6}
+
+# 군인사법 제57조제2항(병) 징계처분 구분. 경중 순서 적용은 법무 검토 전(vote 계산은 참고용).
+DISPOSITIONS = ("강등", "군기교육", "감봉", "휴가단축", "근신", "견책", "불문", "징계하지 않음")
+DELIVERY = ("delivered", "not_yet", "undeliverable")
+
+
+@dataclass(frozen=True)
+class FieldSpec:
+    scope: str  # subject | case | act | related_party | material | award
+    key: str
+    label: str
+    type: str  # text | date | datetime | int | enum | id_list | questions
+    step: int
+    max_length: int = 200
+    choices: tuple[str, ...] = ()
+
+
+def _f(*a, **k) -> FieldSpec:
+    return FieldSpec(*a, **k)
+
+
+FIELDS: dict[str, FieldSpec] = {
+    f.scope + "/" + f.key: f
+    for f in [
+        # S01
+        _f("subject", "name", "성명", "text", 1, 50),
+        _f("subject", "rank", "계급", "text", 1, 20),
+        _f("subject", "unit", "소속", "text", 1, 100),
+        _f("case", "official_number", "공식 징계번호", "text", 1, 50),
+        _f("case", "numbering_authority", "번호 부여기관", "text", 1, 100),
+        _f("case", "investigation_notice", "수사·감사 관련 통보", "text", 1, 2000),
+        # 훈령 제23조·별지 제5호의2: 통보기관·통보일자·사건번호, 절차 진행 여부 결정
+        _f("case", "notice_kind", "통보 구분", "enum", 1, choices=("수사기관", "감사원", "기타")),
+        _f("case", "notice_agency", "통보기관", "text", 1, 100),
+        _f("case", "notice_date", "통보일자", "date", 1),
+        _f("case", "notice_case_no", "사건번호", "text", 1, 100),
+        _f("case", "proceed_decision", "징계절차 진행 여부", "enum", 1, choices=("proceed", "not_proceed")),
+        _f("subject", "position", "직책", "text", 1, 50),
+        _f("subject", "service_number", "군번", "text", 1, 30),
+        _f("act", "title", "행위명", "text", 1, 100),
+        _f("act", "charge_name", "징계 건명 후보", "text", 1, 100),
+        _f("act", "content", "행위 내용", "text", 1, 4000),
+        _f("act", "location", "장소", "text", 1, 200),
+        _f("act", "date_mode", "일자 모드", "enum", 1, choices=DATE_MODES),
+        _f("act", "date_exact", "행위일", "date", 1),
+        _f("act", "date_start", "시작일", "date", 1),
+        _f("act", "date_end", "종료일", "date", 1),
+        _f("act", "date_text", "날짜 원문", "text", 1, 200),
+        # S02 — 행위별 확인 내용, 관련자(비식별 표기)
+        _f("act", "narrative", "확인하려는 내용", "text", 2, 2000),
+        _f("act", "issue_notes", "쟁점 메모", "text", 2, 2000),
+        _f("related_party", "relation", "사건과의 관계", "enum", 2, choices=("피해자", "목격자", "기타")),
+        _f("related_party", "alias", "표기", "text", 2, 30),
+        _f("related_party", "linked_act_ids", "연결 행위", "id_list", 2),
+        _f("related_party", "known_context", "알고 있는 내용", "text", 2, 1000),
+        # S03 — 질문 채택, 피해자 의사, 자료 목록, 상벌유무, 마지막 확인사항
+        _f("related_party", "questions", "질문 선택", "questions", 3),
+        _f("related_party", "statement_intent", "피해사실 진술 의사", "enum", 3, choices=YES_NO),
+        _f("related_party", "schedule_notice", "위원회 일정 안내 희망", "enum", 3, choices=YES_NO),
+        _f("related_party", "result_notice", "결과 통보 요청", "enum", 3, choices=YES_NO),
+        _f("material", "name", "자료 명칭", "text", 3, 100),
+        _f("material", "kind", "자료 종류", "text", 3, 50),
+        _f("material", "description", "간단한 설명", "text", 3, 500),
+        _f("case", "award_status", "상벌유무", "enum", 3, choices=("unknown", "none", "exists")),
+        _f("award", "award_type", "구분", "enum", 3, choices=("상", "벌")),
+        _f("award", "award_date", "일자", "date", 3),
+        _f("award", "content", "내용", "text", 3, 500),
+        _f("case", "final_notes", "마지막 확인사항", "text", 3, 2000),
+        # S04 — 사실 변경 여부, 조사 의견, 일정·휴가(선택), 의결요구 검토
+        _f("case", "allegation_change", "혐의사실 변경 여부", "enum", 4, choices=("none", "changed")),
+        _f("case", "investigation_opinion", "조사 의견", "text", 4, 4000),
+        _f("case", "schedule_note", "일정 현황(선택)", "text", 4, 1000),
+        _f("case", "leave_note", "휴가 현황(선택)", "text", 4, 1000),
+        _f("case", "referral_decision", "의결요구 검토", "enum", 4, choices=("request", "not_required")),
+        _f("case", "not_required_reason", "의결불요구 사유", "text", 4, 2000),
+        # S05 — 의결요구·통지 (PRD §4.6). 실제 받은 일시는 사용자 입력이며 증빙 업로드 없음.
+        _f("case", "authority_title", "징계권자(직위)", "text", 5, 100),
+        _f("case", "committee_name", "관할 징계위원회", "text", 5, 100),
+        _f("case", "referral_date", "의결요구일", "date", 5),
+        _f("case", "hearing_datetime", "위원회 개최 예정 일시", "datetime", 5),
+        _f("case", "hearing_place", "개최 장소", "text", 5, 200),
+        _f("case", "hearing_directions", "찾아오는 방법", "text", 5, 1000),
+        _f("case", "surcharge_applicable", "징계부가금 부과 대상 여부", "enum", 5, choices=YES_NO),
+        _f("case", "notice_doc_status", "고지서 교부 상태", "enum", 5, choices=DELIVERY),
+        _f("case", "notice_received_at", "고지서 실제 받은 일시", "datetime", 5),
+        _f("case", "attend_doc_status", "출석통지서 교부 상태", "enum", 5, choices=DELIVERY),
+        _f("case", "attend_received_at", "출석통지서 실제 받은 일시", "datetime", 5),
+        _f("case", "notice_special", "통지 관련 특별한 사정", "text", 5, 2000),
+        _f("case", "ballot_members", "투표용지 위원 수", "int", 5),
+        _f("case", "ballot_spare", "투표용지 여분", "int", 5),
+        # S06 — 위원회 심의 (§4.7). 위원회 기록은 사용자 입력이며 프로그램이 도출하지 않는다.
+        _f("member", "role", "역할", "enum", 6, choices=("위원장", "위원")),
+        _f("member", "position", "직위", "text", 6, 50),
+        _f("member", "rank", "계급(직급)", "text", 6, 20),
+        _f("member", "member_type", "신분", "enum", 6, choices=("장교", "준사관", "부사관", "군무원", "민간위원", "기타")),
+        _f("member", "gender", "성별", "enum", 6, choices=("남", "여")),
+        _f("member", "attendance", "출석", "enum", 6, choices=("출석", "불참")),
+        _f("member", "recusal", "제척·기피·회피", "enum", 6, choices=("해당 없음", "제척", "기피", "회피", "확인 필요")),
+        _f("case", "hearing_held_at", "실제 개최 일시", "datetime", 6),
+        _f("case", "participation", "당사자 및 본인 참여여부", "text", 6, 1000),
+        _f("case", "fact_admission", "심의대상사실 인정여부", "text", 6, 1000),
+        _f("case", "main_qa", "주요 문답", "text", 6, 4000),
+        _f("case", "final_statement", "최후 진술", "text", 6, 2000),
+        _f("case", "deliberation", "위원회 논의", "text", 6, 2000),
+        _f("vote", "disposition", "의견(처분 종류)", "enum", 6, choices=DISPOSITIONS),
+        _f("vote", "period", "기간", "text", 6, 20),
+        _f("vote", "count", "표 수", "int", 6),
+        _f("case", "decision_disposition", "의결 결과", "enum", 6, choices=DISPOSITIONS),
+        _f("case", "decision_period", "의결 기간", "text", 6, 20),
+        # S07 — 징계권자 조치 (§4.8). 승인·적법성심사 회신은 사용자 입력만 받는다.
+        _f("case", "legality_review", "적법성심사 적용", "enum", 7, choices=("applicable", "not_applicable", "unknown")),
+        _f("case", "legality_requested_date", "군인권지키미 요청일", "date", 7),
+        _f("case", "legality_reply", "적법성심사 회신 내용", "text", 7, 2000),
+        _f("case", "final_disposition", "징계권자 최종 조치", "enum", 7, choices=DISPOSITIONS),
+        _f("case", "final_period", "최종 조치 기간", "text", 7, 20),
+        _f("case", "reduction", "감경 여부", "enum", 7, choices=("none", "reduced")),
+        _f("case", "reduction_reason", "감경 사유", "text", 7, 2000),
+        _f("case", "approval_needed", "승인 필요 여부", "enum", 7, choices=YES_NO),
+        _f("case", "approval_request_date", "승인 건의일", "date", 7),
+        _f("case", "approval_reply", "승인권자 회신 내용", "text", 7, 2000),
+        # S08 — 처분서 교부 (§4.9)
+        _f("case", "disposition_date", "처분일", "date", 8),
+        _f("case", "delivery_status", "처분서 교부 상태", "enum", 8, choices=DELIVERY),
+        _f("case", "delivered_at", "실제 교부(수령) 일시", "datetime", 8),
+        _f("case", "undeliverable_reason", "교부불능 사유", "text", 8, 1000),
+        # S09 — 집행 관련 문서 (§4.10). 공문용 '예정' 값이며 실제 집행 추적이 아니다.
+        _f("case", "order_request_note", "인사명령 요청 메모", "text", 9, 1000),
+        _f("case", "edu_planned_date", "군기교육 입소 예정일(공문용)", "date", 9),
+        _f("case", "edu_place", "입소 기관(공문용)", "text", 9, 100),
+        # S10 — 결과 정리 (§4.11)
+        _f("case", "result_summary", "결과 요약", "text", 10, 2000),
+        _f("case", "remaining_procedures", "남은 절차", "text", 10, 1000),
+        # 수신처(§4.12): 사건별 사용자 확정값
+        _f("case", "recipient_approval", "승인 건의 수신처", "text", 7, 200),
+        _f("case", "recipient_order", "인사명령 통보 수신처", "text", 9, 200),
+        _f("case", "recipient_edu", "입소 의뢰 수신처", "text", 9, 200),
+        _f("case", "recipient_report", "결과보고 수신처", "text", 10, 200),
+    ]
+}
+
+_UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+_PATH = re.compile(r"^/(subject|case)/([a-z_0-9]+)$|^/(" + "|".join(COLLECTIONS) + r")/(" + _UUID + r")/([a-z_0-9]+)$")
+
+
+@dataclass(frozen=True)
+class FieldRef:
+    path: str
+    scope: str
+    entity_id: str
+    spec: FieldSpec
+
+
+def parse_path(path: str) -> FieldRef:
+    m = _PATH.match(path or "")
+    if not m:
+        raise ApiError(400, "INVALID_FIELD_PATH", "허용되지 않은 필드입니다.", field_errors=[{"path": path}])
+    if m.group(1):
+        scope, key, entity = m.group(1), m.group(2), ""
+    else:
+        scope, entity, key = COLLECTIONS[m.group(3)], m.group(4), m.group(5)
+        if not is_uuid(entity):
+            raise ApiError(400, "INVALID_FIELD_PATH", "항목 ID가 올바르지 않습니다.", field_errors=[{"path": path}])
+    spec = FIELDS.get(scope + "/" + key)
+    if spec is None:
+        raise ApiError(400, "INVALID_FIELD_PATH", "허용되지 않은 필드입니다.", field_errors=[{"path": path}])
+    return FieldRef(path, scope, entity, spec)
+
+
+def _err(code: str, msg: str, path: str) -> ApiError:
+    return ApiError(422, code, msg, field_errors=[{"path": path}])
+
+
+def validate_value(ref: FieldRef, value: Any, knowledge_state: str) -> Any:
+    if knowledge_state not in KNOWLEDGE_STATES:
+        raise _err("INVALID_KNOWLEDGE_STATE", "지식 상태가 올바르지 않습니다.", ref.path)
+    if knowledge_state != "known":
+        if value not in (None, "", []):
+            raise _err("VALUE_NOT_ALLOWED", "알 수 없음·해당 없음 상태에는 값을 넣지 않습니다.", ref.path)
+        return None
+    spec = ref.spec
+    if spec.type == "id_list":
+        if not isinstance(value, list) or len(value) > 50 or not all(isinstance(v, str) and is_uuid(v) for v in value):
+            raise _err("INVALID_LIST", f"{spec.label} 값이 올바르지 않습니다.", ref.path)
+        return sorted(set(value))
+    if spec.type == "questions":
+        if not isinstance(value, list) or len(value) > 30:
+            raise _err("INVALID_QUESTIONS", "질문 목록이 올바르지 않습니다.", ref.path)
+        out = []
+        for q in value:
+            if (not isinstance(q, dict) or not isinstance(q.get("text"), str) or not q["text"].strip()
+                    or len(q["text"]) > 300 or not isinstance(q.get("adopted"), bool) or q.get("source") not in ("basic", "edited", "user")):
+                raise _err("INVALID_QUESTIONS", "질문 항목 형식이 올바르지 않습니다.", ref.path)
+            out.append({"text": q["text"].strip(), "adopted": q["adopted"], "source": q["source"]})
+        return out
+    if not isinstance(value, str) or not value.strip():
+        raise _err("VALUE_REQUIRED", f"{spec.label} 값을 입력해 주세요.", ref.path)
+    value = value.strip()
+    if len(value) > spec.max_length:
+        raise _err("VALUE_TOO_LONG", f"{spec.label}은(는) {spec.max_length}자 이내로 입력해 주세요.", ref.path)
+    if spec.type == "date":
+        try:
+            date.fromisoformat(value)
+        except ValueError as exc:
+            raise _err("INVALID_DATE", f"{spec.label}은(는) YYYY-MM-DD 형식이어야 합니다.", ref.path) from exc
+        if len(value) != 10:
+            raise _err("INVALID_DATE", f"{spec.label}은(는) YYYY-MM-DD 형식이어야 합니다.", ref.path)
+    if spec.type == "datetime" and not re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", value):
+        raise _err("INVALID_DATETIME", f"{spec.label}은(는) YYYY-MM-DD HH:MM 형식이어야 합니다.", ref.path)
+    if spec.type == "datetime":
+        try:
+            date.fromisoformat(value[:10])
+            hh, mm = int(value[11:13]), int(value[14:16])
+            assert hh < 24 and mm < 60
+        except (ValueError, AssertionError) as exc:
+            raise _err("INVALID_DATETIME", f"{spec.label}의 날짜·시각이 올바르지 않습니다.", ref.path) from exc
+    if spec.type == "int" and not re.fullmatch(r"\d{1,3}", value):
+        raise _err("INVALID_NUMBER", f"{spec.label}은(는) 0~999 사이 숫자여야 합니다.", ref.path)
+    if spec.type == "enum" and value not in spec.choices:
+        raise _err("INVALID_CHOICE", f"{spec.label} 선택값이 올바르지 않습니다.", ref.path)
+    return value

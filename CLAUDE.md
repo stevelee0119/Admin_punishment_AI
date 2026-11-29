@@ -1,0 +1,40 @@
+# 징계업무 보조 AI — 작업 지침
+
+## 사용자 결정(2026-11-29)
+- 서식 기준: 공개된 국방부 징계업무처리 훈령 별지 우선. D32 불요구 사유서는 별도 문서 유지.
+- Kanana는 기본 사용(끄는 옵션 아님). 배포 PC 사양이 다양하므로 권장 사양을 안내한다(`services/system.py`).
+
+## 문서 우선순위
+사용자 최신 결정 > `docs/PRD_상세설계_v5.0.md` > `docs/의견반영표.md` > `docs/개발계획_v1.0.md` > `docs/PRD_v4.0_참고용.md`.
+v4.0의 고정 수치(시효 3년, 통지 3일, 위원 수 등)와 판례 번호는 검증된 근거가 아니다. 규칙 파라미터로 옮기지 않는다.
+
+## 반드시 지킬 것
+- 법적 규칙은 `review_state == reviewed`일 때만 자동 판정. 그 전에는 `needs_confirmation`. 숫자를 추측해 넣지 않는다.
+- AI 후보는 사용자가 확인하기 전 사건 데이터에 반영하지 않는다. 후보 검증(`conversation._valid_candidate`)을 우회하지 않는다.
+- 질문·가정 문장은 사건정보를 바꾸지 않는다. 근거 없는 법률 답변은 보류한다.
+- 업로드·OCR·증거 비교·담당자 평가·집행 추적 기능을 추가하지 않는다. 종결은 보관, 삭제는 별도.
+- 평문 SQLite로 몰래 대체하지 않는다. 비밀번호·복구키·사건 본문을 로그·renderer 저장소에 남기지 않는다.
+- 공식 서식 채움은 `documents/official.py`(머리글 옆 칸이 빈칸·날짜 틀·※작성요령이 아니면 오류). 사실은 혐의사실 스냅샷을 그대로 쓴다.
+- 공식 서식이 없으면 `개발용 예시 / 공식 서식 아님`을 표시한다. 틀린 별지 번호를 붙이지 않는다.
+- Linux 시험 결과로 Windows·한컴 한글 호환을 통과 처리하지 않는다. 실행하지 않은 시험은 `미실시`.
+- 변경 요청은 `Idempotency-Key`, 사건 변경은 `expected_revision` 필수.
+
+## 구조
+- `backend/` FastAPI + SQLCipher(sqlcipher3). `app/api/app.py` 엔드포인트, `services/` 업무, `rules/engine.py` 규칙, `workflow/transitions.py` 전이, `documents/` HWPX, `inference/` Kanana·Mock, `retrieval/knowledge.py` 근거 검색, `backup/` 백업.
+- `apps/web/` React+Vite. `apps/desktop/` Electron main/preload. `packages/bridge/` main과 개발 서버가 같이 쓰는 중계.
+- `packages/contracts/operations.json` renderer 허용 작업 목록. 새 엔드포인트를 renderer에 열 때 여기에 추가.
+- `packages/content/` 자료 패키지(공개 법령 원문·서식·참고자료), `scripts/` 수집·변환·빌드.
+- `models/kanana/` 변환된 GGUF(저장소 제외, `scripts/build_kanana_gguf.sh`로 재생성).
+
+## 명령
+- 백엔드 시험: `cd backend && .venv/bin/python -m pytest -q`
+- bridge 시험: `node --test tests/unit/bridge.test.mjs`
+- 웹 타입·빌드: `cd apps/web && npx tsc -b --noEmit && npx vite build`
+- 개발 실행(Mock AI): `cd apps/web && DA_USE_MOCK=1 npx vite` → http://127.0.0.1:5173
+- 화면 흐름 시험: 개발 서버 실행 후 `node tests/e2e/walkthrough.mjs <출력폴더>`
+- Electron: `cd apps/desktop && npx electron .` (헤드리스 Linux는 `xvfb-run -a ... --no-sandbox`)
+- 자료 재생성: `python3 -I scripts/build_content_package.py`, `fetch_forms.py`, `build_forms_package.py`, `build_yegyu_package.py`, `build_manual_package.py`, `build_stats_package.py`
+- Kanana 실측: `backend/.venv/bin/python -I scripts/bench_kanana.py`
+- 질문별 추출 평가: `backend/.venv/bin/python -I scripts/eval_extraction.py [--no-llm]` (평가 세트 `tests/eval/extraction_cases.json`, 가상 문장만)
+- B2 화면 흐름: `node tests/e2e/b2.mjs <출력폴더>` (walkthrough 뒤)
+- 5~10단계 화면 흐름: `node tests/e2e/later.mjs <출력폴더>` (walkthrough 뒤)

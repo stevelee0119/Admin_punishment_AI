@@ -1,0 +1,120 @@
+"""프로세스 전역 상태: 잠금·세션·열린 vault (PRD §5.2, §12.1).
+
+프로세스 토큰(main↔backend)과 사용자 로그인 세션은 서로 다르다.
+"""
+from __future__ import annotations
+
+import secrets
+import threading
+import time
+from dataclasses import dataclass, field
+
+from ..config import Settings
+from ..domain.errors import ApiError, locked
+from ..repositories.db import Database
+from ..security.vault import VaultError, VaultHeader, derive_subkeys
+
+
+@dataclass
+class OpenVault:
+    db: Database
+    keys: dict[str, bytes]
+    session_id: str
+    last_activity: float = field(default_factory=time.monotonic)
+
+
+class AppState:
+    def __init__(self, settings: Settings, kdf_overrides: dict | None = None):
+        self.settings = settings
+        self.header = VaultHeader(settings.data_dir / "vault-header.json", kdf_overrides)
+        self._open: OpenVault | None = None
+        self._lock = threading.RLock()
+        self._failed_attempts = 0
+
+    # --- 상태 조회 ---
+    def status(self) -> dict:
+        self._expire_if_idle()
+        return {
+            "setup_done": self.header.exists(),
+            "unlocked": self._open is not None,
+            "profile": self.settings.profile,
+            "auto_lock_minutes": self.settings.auto_lock_minutes,
+        }
+
+    # --- 잠금/해제 ---
+    def _open_vault(self, dek: bytes) -> str:
+        keys = derive_subkeys(dek)
+        db = Database(self.settings.vault_dir / "cases.db", keys["db"])
+        sid = secrets.token_urlsafe(32)
+        with self._lock:
+            if self._open:
+                self._open.db.close()
+            self._open = OpenVault(db=db, keys=keys, session_id=sid)
+        return sid
+
+    def setup(self, password: str) -> tuple[str, str]:
+        _check_password_policy(password)
+        try:
+            res = self.header.setup(password)
+        except VaultError as e:
+            raise ApiError(409, e.code, e.message) from e
+        return self._open_vault(res.dek), res.recovery_key
+
+    def unlock(self, password: str) -> str:
+        if not self.header.exists():
+            raise ApiError(400, "SETUP_REQUIRED", "최초 설정이 필요합니다.")
+        try:
+            dek = self.header.unlock(password)
+        except VaultError as e:
+            # 실패 시 지연만 적용. 자료 파기·영구 잠금 없음(PRD §12.1).
+            self._failed_attempts += 1
+            time.sleep(min(0.25 * self._failed_attempts, 3.0))
+            raise ApiError(401, e.code, e.message) from e
+        self._failed_attempts = 0
+        return self._open_vault(dek)
+
+    def recover(self, recovery_key: str, new_password: str) -> tuple[str, str]:
+        _check_password_policy(new_password)
+        try:
+            res = self.header.recover(recovery_key, new_password)
+        except VaultError as e:
+            time.sleep(0.5)
+            raise ApiError(401, e.code, e.message) from e
+        return self._open_vault(res.dek), res.recovery_key
+
+    def change_password(self, current: str, new: str) -> None:
+        _check_password_policy(new)
+        try:
+            self.header.change_password(current, new)
+        except VaultError as e:
+            raise ApiError(401, e.code, e.message) from e
+
+    def lock(self) -> None:
+        with self._lock:
+            if self._open:
+                self._open.db.close()
+                self._open.keys.clear()
+            self._open = None
+
+    def _expire_if_idle(self) -> None:
+        with self._lock:
+            if self._open and time.monotonic() - self._open.last_activity > self.settings.auto_lock_minutes * 60:
+                self.lock()
+
+    def require(self, session_id: str | None) -> OpenVault:
+        self._expire_if_idle()
+        with self._lock:
+            ov = self._open
+            if ov is None or not session_id or not secrets.compare_digest(session_id, ov.session_id):
+                raise locked()
+            ov.last_activity = time.monotonic()
+            return ov
+
+
+def _check_password_policy(pw: str) -> None:
+    # 구현 기본값: 12자 이상 안내, 공백 포함 문구 허용(PRD §12.1).
+    if not isinstance(pw, str) or len(pw) < 12:
+        raise ApiError(422, "PASSWORD_TOO_SHORT", "비밀번호는 12자 이상으로 정해 주세요. 띄어쓰기를 포함한 문구도 사용할 수 있습니다.",
+                       field_errors=[{"path": "password"}])
+    if len(pw) > 256:
+        raise ApiError(422, "PASSWORD_TOO_LONG", "비밀번호가 너무 깁니다.", field_errors=[{"path": "password"}])

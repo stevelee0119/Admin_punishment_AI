@@ -1,0 +1,69 @@
+{
+  "name": "@da/desktop",
+  "private": true,
+  "version": "0.1.0",
+  "description": "징계업무 보조 AI 데스크톱 셸",
+  "main": "main.mjs",
+  "type": "module",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win --x64"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "kr.mil.discipline-assistant.dev",
+    "productName": "DisciplineAssistant",
+    "asar": true,
+    "files": [
+      "main.mjs",
+      "preload.cjs",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../web/dist",
+        "to": "web"
+      },
+      {
+        "from": "../../packages/bridge",
+        "to": "bridge"
+      },
+      {
+        "from": "../../packages/contracts",
+        "to": "contracts"
+      },
+      {
+        "from": "../../backend/dist/DisciplineAssistantBackend",
+        "to": "backend"
+      },
+      {
+        "from": "../../models/kanana",
+        "to": "model",
+        "filter": [
+          "*Q4_K_M.gguf",
+          "model-manifest.json",
+          "SOURCE_LICENSE",
+          "NOTICE"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  }
+}

@@ -1,0 +1,84 @@
+{
+  "package_id": "dev-stats-dismissal-20251231",
+  "version": "0.1.0-dev",
+  "profile": "development",
+  "review_state": "under_review",
+  "notice": "출처 기관과 대상 집단(국가공무원·군인 등)이 파일에 표시되어 있지 않아 확인이 필요합니다. 통계는 추세 참고용이며 개별 사건의 징계 종류를 정하는 근거로 사용하지 않습니다.",
+  "documents": [
+    {
+      "doc_id": "STAT_DISMISSAL",
+      "name": "연도별 파면·해임 인원 통계(사용자 제공 CSV)",
+      "kind": "통계 참고자료(출처·대상 범위 확인 필요)",
+      "issuer": "확인 필요",
+      "url": "사용자 제공 CSV",
+      "in_force_as_of": "2025-12-31(파일명 표기 기준, 확인 필요)",
+      "promulgation": "",
+      "raw_sha256": "61852aa4be1867c38fe01a0a41101d70e1957981d582ca461546bf85e05eed2f",
+      "retrieved_at": "2026-11-29",
+      "article_count": 13,
+      "attachment_count": 0,
+      "data": [
+        {
+          "year": 2025,
+          "pamyeon": 106,
+          "haeim": 207
+        },
+        {
+          "year": 2024,
+          "pamyeon": 100,
+          "haeim": 214
+        },
+        {
+          "year": 2023,
+          "pamyeon": 81,
+          "haeim": 185
+        },
+        {
+          "year": 2022,
+          "pamyeon": 57,
+          "haeim": 179
+        },
+        {
+          "year": 2021,
+          "pamyeon": 50,
+          "haeim": 174
+        },
+        {
+          "year": 2020,
+          "pamyeon": 56,
+          "haeim": 163
+        },
+        {
+          "year": 2019,
+          "pamyeon": 62,
+          "haeim": 180
+        },
+        {
+          "year": 2018,
+          "pamyeon": 67,
+          "haeim": 141
+        },
+        {
+          "year": 2017,
+          "pamyeon": 95,
+          "haeim": 153
+        },
+        {
+          "year": 2016,
+          "pamyeon": 126,
+          "haeim": 159
+        },
+        {
+          "year": 2015,
+          "pamyeon": 109,
+          "haeim": 144
+        },
+        {
+          "year": 2014,
+          "pamyeon": 89,
+          "haeim": 126
+        }
+      ]
+    }
+  ]
+}

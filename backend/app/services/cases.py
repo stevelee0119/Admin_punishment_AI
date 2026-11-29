@@ -1,0 +1,440 @@
+"""CaseService: 확정 필드·revision·반복 객체 (PRD §5.4, §6).
+
+UI의 원본 상태는 대화 재해석이 아니라 여기 저장된 확정 데이터다.
+"""
+from __future__ import annotations
+
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
+
+from ..domain import fields as F
+from ..domain.errors import ApiError, not_found, revision_conflict
+from ..domain.util import dumps, loads, new_id, now_utc
+from ..repositories.db import Database
+
+SEOUL = ZoneInfo("Asia/Seoul")
+
+
+def _next_internal_number(db: Database) -> str:
+    prefix = datetime.now(SEOUL).strftime("%y%m")
+    row = db.q1(
+        "SELECT internal_number FROM cases WHERE internal_number LIKE ? ORDER BY internal_number DESC LIMIT 1",
+        (prefix + "-%",),
+    )
+    n = int(row["internal_number"].split("-")[1]) + 1 if row else 1
+    return f"{prefix}-{n:03d}"
+
+
+def create_case(db: Database) -> dict:
+    """신규 임시 사건. step=1 강제, 이름 없이 생성 가능(PRD §3.1)."""
+    cid = new_id()
+    ts = now_utc()
+    with db.tx():
+        number = _next_internal_number(db)
+        db.x(
+            "INSERT INTO cases(id, internal_number, current_step, lifecycle, revision, created_at, updated_at) "
+            "VALUES (?, ?, 1, 'active', 1, ?, ?)",
+            (cid, number, ts, ts),
+        )
+        for step in range(1, 11):
+            db.x(
+                "INSERT INTO case_step_states(case_id, step, state) VALUES (?, ?, ?)",
+                (cid, step, "active" if step == 1 else "not_started"),
+            )
+    return get_case(db, cid)
+
+
+def _row_case(db: Database, case_id: str):
+    row = db.q1("SELECT * FROM cases WHERE id = ?", (case_id,))
+    if row is None:
+        raise not_found("사건")
+    return row
+
+
+def _collect(db: Database, case_id: str, kind: str, fields: dict[str, dict]) -> list[dict]:
+    return [
+        {"id": e["id"], "position": e["position"], "fields": fields.get(e["id"], {})}
+        for e in db.q(
+            "SELECT * FROM case_entities WHERE case_id = ? AND kind = ? AND archived_at IS NULL ORDER BY position",
+            (case_id, kind),
+        )
+    ]
+
+
+def get_case(db: Database, case_id: str) -> dict:
+    row = _row_case(db, case_id)
+    facts = db.q("SELECT * FROM case_facts WHERE case_id = ?", (case_id,))
+    subject: dict = {}
+    case_fields: dict = {}
+    entity_fields: dict[str, dict] = {}
+    for f in facts:
+        cell = {"value": loads(f["value_json"]), "knowledge_state": f["knowledge_state"], "revision": f["revision"]}
+        if f["scope"] == "subject":
+            subject[f["field_key"]] = cell
+        elif f["scope"] == "case":
+            case_fields[f["field_key"]] = cell
+        else:
+            entity_fields.setdefault(f["entity_id"], {})[f["field_key"]] = cell
+    steps = [
+        {"step": s["step"], "state": s["state"], "needs_review": bool(s["needs_review"])}
+        for s in db.q("SELECT * FROM case_step_states WHERE case_id = ? ORDER BY step", (case_id,))
+    ]
+    snap = db.q1("SELECT * FROM allegation_snapshots WHERE case_id = ? ORDER BY version DESC LIMIT 1", (case_id,))
+    name = subject.get("name", {}).get("value")
+    rank = subject.get("rank", {}).get("value")
+    title = f"{name} {_short_rank(rank)} 징계사건".replace("  ", " ") if name else f"새 사건 · {row['internal_number']}"
+    acts = _collect(db, case_id, "act", entity_fields)
+    return {
+        "id": row["id"],
+        "internal_number": row["internal_number"],
+        "title": title,
+        "official_number": case_fields.get("official_number", {}).get("value"),
+        "service": row["service"],
+        "subject_type": row["subject_type"],
+        "current_step": row["current_step"],
+        "lifecycle": row["lifecycle"],
+        "closed_at": row["closed_at"],
+        "close_reason": row["close_reason"],
+        "revision": row["revision"],
+        "created_at": row["created_at"],
+        "updated_at": row["updated_at"],
+        "subject": subject,
+        "case_fields": case_fields,
+        "acts": acts,
+        "parties": _collect(db, case_id, "related_party", entity_fields),
+        "materials": _collect(db, case_id, "material", entity_fields),
+        "awards": _collect(db, case_id, "award", entity_fields),
+        "members": _collect(db, case_id, "member", entity_fields),
+        "votes": _collect(db, case_id, "vote", entity_fields),
+        "lifecycle_reason": row["lifecycle_reason"],
+        "lifecycle_since": row["lifecycle_since"],
+        "steps": steps,
+        "allegation_snapshot": None if snap is None else {
+            "id": snap["id"], "version": snap["version"], "act_ids": loads(snap["act_ids_json"]),
+            "confirmed_at": snap["confirmed_at"], "is_current": snap["content_fingerprint"] == acts_fingerprint(acts),
+            "content": loads(snap["content_json"]),
+        },
+    }
+
+
+ALLEGATION_KEYS = ("title", "charge_name", "content", "location", "date_mode", "date_exact", "date_start", "date_end", "date_text")
+
+
+def allegation_content(acts: list[dict]) -> list[dict]:
+    return [{"act_id": a["id"], "position": a["position"],
+             **{k: (a["fields"].get(k) or {}).get("value") for k in ALLEGATION_KEYS}} for a in acts]
+
+
+def acts_fingerprint(acts: list[dict]) -> str:
+    from ..domain.util import fingerprint  # noqa: PLC0415
+    return fingerprint(allegation_content(acts))
+
+
+def _short_rank(rank: str | None) -> str:
+    # 병 계급은 사건명에 '병'으로 표기한다(시안: '홍길동 병 징계사건').
+    return "병" if rank else ""
+
+
+def list_cases(db: Database, q: str | None, lifecycle: str | None, step: int | None) -> list[dict]:
+    rows = db.q("SELECT id FROM cases ORDER BY updated_at DESC, id")
+    out = []
+    for r in rows:
+        c = get_case(db, r["id"])
+        if lifecycle and c["lifecycle"] != lifecycle:
+            continue
+        if step and c["current_step"] != step:
+            continue
+        if q:
+            hay = " ".join(filter(None, [c["title"], c["internal_number"], c["official_number"] or ""]))
+            if q.strip().lower() not in hay.lower():
+                continue
+        out.append({k: c[k] for k in ("id", "internal_number", "title", "official_number", "current_step", "lifecycle", "updated_at", "revision")})
+    # 같은 이름이 있어도 자동 병합하지 않고 중복 가능성만 표시(PRD §3.8).
+    names: dict[str, int] = {}
+    for c in out:
+        names[c["title"]] = names.get(c["title"], 0) + 1
+    for c in out:
+        c["possible_duplicate"] = names[c["title"]] > 1 and not c["title"].startswith("새 사건")
+    return out
+
+
+def assert_revision(db: Database, case_id: str, expected: int | None) -> int:
+    if expected is None:
+        raise ApiError(400, "EXPECTED_REVISION_REQUIRED", "expected_revision이 필요합니다.")
+    row = _row_case(db, case_id)
+    if row["revision"] != expected:
+        raise revision_conflict()
+    if row["lifecycle"] in ("closed", "archived"):
+        raise ApiError(422, "CASE_CLOSED", "종결·보관된 사건은 재개 후 수정할 수 있습니다.")
+    return row["revision"]
+
+
+def bump_revision(db: Database, case_id: str) -> int:
+    db.x("UPDATE cases SET revision = revision + 1, updated_at = ? WHERE id = ?", (now_utc(), case_id))
+    return db.q1("SELECT revision FROM cases WHERE id = ?", (case_id,))["revision"]
+
+
+def add_entity(db: Database, case_id: str, kind: str, expected_revision: int) -> tuple[str, int]:
+    if kind not in F.KIND_STEP:
+        raise ApiError(400, "BAD_KIND", "추가할 수 없는 항목입니다.")
+    with db.tx():
+        assert_revision(db, case_id, expected_revision)
+        eid = _insert_entity(db, case_id, kind)
+        rev = bump_revision(db, case_id)
+        _mark_documents_review(db, case_id)
+        _mark_steps_review(db, case_id, {F.KIND_STEP[kind]})
+    return eid, rev
+
+
+def _insert_entity(db: Database, case_id: str, kind: str) -> str:
+    pos = db.q1("SELECT coalesce(max(position), 0) AS p FROM case_entities WHERE case_id = ? AND kind = ?", (case_id, kind))["p"] + 1
+    eid = new_id()
+    db.x("INSERT INTO case_entities(id, case_id, kind, position) VALUES (?, ?, ?, ?)", (eid, case_id, kind, pos))
+    return eid
+
+
+def _insert_act(db: Database, case_id: str) -> str:
+    return _insert_entity(db, case_id, "act")
+
+
+def archive_entity(db: Database, case_id: str, entity_id: str, expected_revision: int) -> int:
+    """행위·관련자 등을 현재 대상에서 제외한다. 수정 이력은 보관한다(§4.5)."""
+    with db.tx():
+        assert_revision(db, case_id, expected_revision)
+        row = db.q1("SELECT id, kind FROM case_entities WHERE id = ? AND case_id = ? AND archived_at IS NULL", (entity_id, case_id))
+        if row is None:
+            raise not_found("항목")
+        db.x("UPDATE case_entities SET archived_at = ? WHERE id = ?", (now_utc(), entity_id))
+        if row["kind"] == "act":
+            # 제외한 행위를 가리키던 관련자 연결도 정리한다.
+            for f in db.q("SELECT * FROM case_facts WHERE case_id = ? AND scope = 'related_party' AND field_key = 'linked_act_ids'", (case_id,)):
+                ids = [i for i in (loads(f["value_json"]) or []) if i != entity_id]
+                db.x("UPDATE case_facts SET value_json = ? WHERE id = ?", (dumps(ids), f["id"]))
+        rev = bump_revision(db, case_id)
+        _mark_documents_review(db, case_id)
+        _mark_steps_review(db, case_id, {F.KIND_STEP[row["kind"]]})
+    return rev
+
+
+def apply_changes(db: Database, case_id: str, changes: list[dict], source_message_id: str | None = None) -> set[int]:
+    """검증된 변경을 case_facts에 쓴다. 호출자가 트랜잭션·revision을 관리한다. 변경된 필드의 소속 단계를 돌려준다."""
+    if not changes:
+        raise ApiError(400, "NO_CHANGES", "변경할 값이 없습니다.")
+    rev_row = db.q1("SELECT revision FROM cases WHERE id = ?", (case_id,))
+    next_rev = rev_row["revision"] + 1
+    ts = now_utc()
+    steps: set[int] = set()
+    for ch in changes:
+        ref = F.parse_path(ch.get("path", ""))
+        ks = ch.get("knowledge_state", "known")
+        value = F.validate_value(ref, ch.get("value"), ks)
+        if ref.entity_id:
+            ent = db.q1(
+                "SELECT id FROM case_entities WHERE id = ? AND case_id = ? AND kind = ? AND archived_at IS NULL",
+                (ref.entity_id, case_id, ref.scope),
+            )
+            if ent is None:
+                raise ApiError(404, "NOT_FOUND", "항목을 찾을 수 없습니다.", field_errors=[{"path": ref.path}])
+        if ref.spec.type == "id_list" and value:
+            live = {r["id"] for r in db.q("SELECT id FROM case_entities WHERE case_id = ? AND kind = 'act' AND archived_at IS NULL", (case_id,))}
+            if not set(value) <= live:
+                raise ApiError(422, "UNKNOWN_ACT", "연결한 행위를 찾을 수 없습니다.", field_errors=[{"path": ref.path}])
+        steps.add(ref.spec.step)
+        db.x(
+            "INSERT INTO case_facts(id, case_id, scope, entity_id, field_key, value_json, knowledge_state, source_message_id, confirmed_at, revision) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT(case_id, scope, entity_id, field_key) DO UPDATE SET "
+            "value_json = excluded.value_json, knowledge_state = excluded.knowledge_state, "
+            "source_message_id = excluded.source_message_id, confirmed_at = excluded.confirmed_at, revision = excluded.revision",
+            (new_id(), case_id, ref.scope, ref.entity_id, ref.spec.key, dumps(value), ks, source_message_id, ts, next_rev),
+        )
+        if ref.scope == "subject" and ref.spec.key == "name":
+            db.x("UPDATE cases SET title = ? WHERE id = ?", (value, case_id))
+    return steps
+
+
+def patch_facts(db: Database, case_id: str, expected_revision: int, changes: list[dict]) -> int:
+    with db.tx():
+        assert_revision(db, case_id, expected_revision)
+        steps = apply_changes(db, case_id, changes)
+        rev = bump_revision(db, case_id)
+        _mark_documents_review(db, case_id)
+        _mark_steps_review(db, case_id, steps)
+    return rev
+
+
+def _mark_steps_review(db: Database, case_id: str, steps: set[int]) -> None:
+    """이미 진행한 단계의 정보가 바뀌면 그 단계를 '재검토 필요'로 표시한다. 단계를 되돌리지 않는다(§6.5)."""
+    for st in steps:
+        db.x("UPDATE case_step_states SET needs_review = 1 WHERE case_id = ? AND step = ? "
+             "AND state IN ('advanced', 'advanced_with_exception')", (case_id, st))
+
+
+def acknowledge_review(db: Database, case_id: str, step: int, expected_revision: int) -> int:
+    with db.tx():
+        assert_revision(db, case_id, expected_revision)
+        db.x("UPDATE case_step_states SET needs_review = 0, acknowledged_at = ? WHERE case_id = ? AND step = ?", (now_utc(), case_id, step))
+        return bump_revision(db, case_id)
+
+
+def create_allegation_snapshot(db: Database, case_id: str, expected_revision: int) -> dict:
+    """사용자가 확인한 혐의사실 버전을 고정한다. 고지·의결·처분 문서에서 같은 사실을 재사용한다(§4.5, §6.2)."""
+    with db.tx():
+        assert_revision(db, case_id, expected_revision)
+        case = get_case(db, case_id)
+        if not case["acts"]:
+            raise ApiError(422, "NO_ACTS", "확정할 행위가 없습니다. 행위를 하나 이상 입력해 주세요.")
+        n = db.q1("SELECT coalesce(max(version), 0) AS n FROM allegation_snapshots WHERE case_id = ?", (case_id,))["n"] + 1
+        sid = new_id()
+        content = allegation_content(case["acts"])
+        db.x("INSERT INTO allegation_snapshots(id, case_id, version, act_ids_json, content_json, content_fingerprint, confirmed_at, case_revision) "
+             "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+             (sid, case_id, n, dumps([a["id"] for a in case["acts"]]), dumps(content), acts_fingerprint(case["acts"]), now_utc(), case["revision"]))
+        rev = bump_revision(db, case_id)
+    return {"id": sid, "version": n, "case_revision": rev}
+
+
+LIFECYCLE_ACTIONS = {
+    # action: (허용 현재 상태, 다음 상태, 사유 필수, 날짜 필수)
+    "suspend": (("active", "waiting"), "suspended", True, True),     # 중지(수사 등) — §3 예외 흐름
+    "waiting": (("active",), "waiting", True, False),                 # 회신 대기
+    "transfer": (("active", "waiting", "suspended"), "transferred", True, True),  # 이송(실제 송부는 앱이 하지 않음)
+    "resume": (("suspended", "waiting", "transferred"), "active", True, True),   # 새 확인 정보로 재개
+    "close": (("active",), "closed", True, False),
+    "reopen": (("closed",), "active", False, False),
+}
+LIFECYCLE_LABEL = {"suspend": "절차 중지", "waiting": "회신 대기", "transfer": "이송", "resume": "재개", "close": "종결(보관)", "reopen": "종결 사건 재개"}
+
+
+def set_lifecycle(db: Database, case_id: str, body: dict) -> int:
+    """종결은 보관이다. 삭제와 분리한다(§12.6). 중지·대기·이송은 사유·관련 일자를 기록하고 재개할 수 있다(개발계획 §3)."""
+    action = body.get("action")
+    spec = LIFECYCLE_ACTIONS.get(action)
+    if spec is None:
+        raise ApiError(400, "BAD_ACTION", "지원하지 않는 상태 변경입니다.")
+    allowed, nxt, need_reason, need_date = spec
+    with db.tx():
+        row = _row_case(db, case_id)
+        if row["revision"] != body.get("expected_revision"):
+            raise revision_conflict()
+        if row["lifecycle"] not in allowed:
+            raise ApiError(422, "LIFECYCLE_BLOCKS", f"지금 상태에서는 ‘{LIFECYCLE_LABEL[action]}’을 할 수 없습니다.")
+        reason = body.get("reason")
+        if need_reason and (not isinstance(reason, str) or not reason.strip()):
+            code = "CLOSE_REASON_REQUIRED" if action == "close" else "LIFECYCLE_REASON_REQUIRED"
+            raise ApiError(422, code, "사유를 입력해 주세요.", field_errors=[{"path": "reason"}])
+        if isinstance(reason, str) and len(reason) > 2000:
+            raise ApiError(422, "LIFECYCLE_REASON_TOO_LONG", "사유는 2,000자 이내로 입력해 주세요.", field_errors=[{"path": "reason"}])
+        on = body.get("date")
+        if need_date:
+            try:
+                date.fromisoformat(on or "")
+                assert len(on) == 10
+            except (ValueError, AssertionError, TypeError) as exc:
+                raise ApiError(422, "LIFECYCLE_DATE_REQUIRED", "관련 일자(YYYY-MM-DD)를 입력해 주세요.",
+                               field_errors=[{"path": "date"}]) from exc
+        detail = {}
+        if action == "transfer":
+            dest = body.get("destination")
+            if not isinstance(dest, str) or not dest.strip() or len(dest) > 200:
+                raise ApiError(422, "TRANSFER_DESTINATION_REQUIRED", "이송받을 부대·기관을 입력해 주세요.",
+                               field_errors=[{"path": "destination"}])
+            detail["destination"] = dest.strip()
+        if action == "close":
+            case = get_case(db, case_id)
+            decision = (case["case_fields"].get("referral_decision") or {}).get("value")
+            if not (row["current_step"] == 4 and decision == "not_required") and row["current_step"] != 10:
+                raise ApiError(422, "CLOSE_NOT_AVAILABLE",
+                               "종결은 4단계에서 ‘징계의결 불필요 검토’를 선택했거나 10단계 결과 정리에서 할 수 있습니다.")
+            db.x("UPDATE cases SET lifecycle = 'closed', closed_at = ?, close_reason = ?, lifecycle_reason = ?, lifecycle_since = ? WHERE id = ?",
+                 (now_utc(), reason.strip(), reason.strip(), now_utc()[:10], case_id))
+        elif action == "reopen":
+            db.x("UPDATE cases SET lifecycle = 'active', closed_at = NULL, lifecycle_reason = NULL, lifecycle_since = NULL WHERE id = ?", (case_id,))
+        else:
+            r = reason.strip() if isinstance(reason, str) else None
+            db.x("UPDATE cases SET lifecycle = ?, lifecycle_reason = ?, lifecycle_since = ? WHERE id = ?",
+                 (nxt, None if nxt == "active" else (r + (f" (이송처: {detail['destination']})" if detail.get("destination") else "")),
+                  None if nxt == "active" else on, case_id))
+        rev = bump_revision(db, case_id)
+        db.x("INSERT INTO case_events(id, case_id, event_type, step, occurred_on, reason, detail_json, case_revision, created_at) "
+             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             (new_id(), case_id, "lifecycle." + action, row["current_step"], on, reason.strip() if isinstance(reason, str) else None,
+              dumps(detail), rev, now_utc()))
+        return rev
+
+
+EVENT_TYPES = {"note": "업무 메모", "delivery": "문서 교부·도달", "reply": "회신 수령", "request": "요청·건의 발송"}
+
+
+def add_event(db: Database, case_id: str, body: dict) -> dict:
+    """사용자가 입력한 실제 업무 이벤트 기록(§8.2). 프로그램이 원본을 검증한 결과로 표시하지 않는다."""
+    et = body.get("event_type")
+    if et not in EVENT_TYPES:
+        raise ApiError(422, "BAD_EVENT_TYPE", "지원하지 않는 기록 종류입니다.")
+    text = body.get("text")
+    if not isinstance(text, str) or not text.strip() or len(text) > 2000:
+        raise ApiError(422, "EVENT_TEXT_REQUIRED", "내용을 2,000자 이내로 입력해 주세요.", field_errors=[{"path": "text"}])
+    on = body.get("date")
+    if on is not None:
+        try:
+            date.fromisoformat(on)
+        except (ValueError, TypeError) as exc:
+            raise ApiError(422, "INVALID_DATE", "일자는 YYYY-MM-DD 형식이어야 합니다.", field_errors=[{"path": "date"}]) from exc
+    with db.tx():
+        row = _row_case(db, case_id)
+        if row["revision"] != body.get("expected_revision"):
+            raise revision_conflict()
+        rev = bump_revision(db, case_id)
+        eid = new_id()
+        db.x("INSERT INTO case_events(id, case_id, event_type, step, occurred_on, reason, detail_json, case_revision, created_at) "
+             "VALUES (?, ?, ?, ?, ?, ?, '{}', ?, ?)", (eid, case_id, et, row["current_step"], on, text.strip(), rev, now_utc()))
+    return {"id": eid, "case_revision": rev}
+
+
+def list_events(db: Database, case_id: str) -> list[dict]:
+    _row_case(db, case_id)
+    return [{"id": r["id"], "event_type": r["event_type"], "label": LIFECYCLE_LABEL.get(r["event_type"].split(".")[-1]) if r["event_type"].startswith("lifecycle.") else EVENT_TYPES.get(r["event_type"]),
+             "step": r["step"], "date": r["occurred_on"], "reason": r["reason"], "detail": loads(r["detail_json"]), "created_at": r["created_at"]}
+            for r in db.q("SELECT * FROM case_events WHERE case_id = ? ORDER BY created_at", (case_id,))]
+
+
+def _mark_documents_review(db: Database, case_id: str) -> None:
+    """정정 영향(PRD §6.5): 기존 생성 버전은 보존하고 재검토 필요만 표시한다."""
+    db.x(
+        "UPDATE document_versions SET review_required = 1 "
+        "WHERE document_id IN (SELECT id FROM documents WHERE case_id = ?) AND case_revision < "
+        "(SELECT revision FROM cases WHERE id = ?)",
+        (case_id, case_id),
+    )
+
+
+def get_value(case: dict, path: str):
+    ref = F.parse_path(path)
+    if ref.scope == "subject":
+        return case["subject"].get(ref.spec.key)
+    if ref.scope == "case":
+        return case["case_fields"].get(ref.spec.key)
+    coll = {"act": "acts", "related_party": "parties", "material": "materials", "award": "awards",
+            "member": "members", "vote": "votes"}[ref.scope]
+    for a in case[coll]:
+        if a["id"] == ref.entity_id:
+            return a["fields"].get(ref.spec.key)
+    return None
+
+
+def save_draft(db: Database, case_id: str, step: int, widget: str, content) -> str:
+    _row_case(db, case_id)
+    ts = now_utc()
+    db.x(
+        "INSERT INTO draft_inputs(case_id, step, widget_id, content_json, saved_at) VALUES (?, ?, ?, ?, ?) "
+        "ON CONFLICT(case_id, step, widget_id) DO UPDATE SET content_json = excluded.content_json, saved_at = excluded.saved_at",
+        (case_id, step, widget, dumps(content), ts),
+    )
+    return ts
+
+
+def get_drafts(db: Database, case_id: str, step: int) -> dict:
+    return {
+        r["widget_id"]: {"content": loads(r["content_json"]), "saved_at": r["saved_at"]}
+        for r in db.q("SELECT * FROM draft_inputs WHERE case_id = ? AND step = ?", (case_id, step))
+    }

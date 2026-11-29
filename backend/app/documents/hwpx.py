@@ -1,0 +1,144 @@
+"""HWPX(OWPML) 템플릿 결합기 (PRD §10.2~10.3).
+
+- 템플릿 HWPX를 복사해 섹션 XML의 텍스트 노드 값만 교체한다. XML 문자열 정규식 치환을 하지 않는다.
+- defusedxml로 파싱해 DTD·외부 엔티티를 거절한다.
+- ZIP 엔트리 경로·크기·중복 이름을 검증한다.
+- 자리표시자는 한 텍스트 노드 전체가 `{{key}}`인 경우만 인식한다.
+  값이 list이면 해당 문단(hp:p)을 항목 수만큼 복제하고 문단 id를 다시 발급한다.
+"""
+from __future__ import annotations
+
+import copy
+import io
+import re
+import zipfile
+from xml.etree import ElementTree as ET
+
+import defusedxml.ElementTree as DET
+
+HP = "http://www.hancom.co.kr/hwpml/2011/paragraph"
+MAX_ENTRY = 20 * 1024 * 1024
+MAX_TOTAL = 80 * 1024 * 1024
+MAX_ENTRIES = 500
+REQUIRED = ("mimetype", "META-INF/container.xml", "Contents/content.hpf", "Contents/header.xml")
+_PLACEHOLDER = re.compile(r"^\{\{([a-z0-9_]+)\}\}$")
+_SECTION = re.compile(r"^Contents/section\d+\.xml$")
+
+
+class HwpxError(Exception):
+    pass
+
+
+def _check_name(name: str) -> None:
+    if name.startswith("/") or "\\" in name or ".." in name.split("/") or name == "" or ":" in name:
+        raise HwpxError(f"unsafe zip entry: {name!r}")
+
+
+def read_package(data: bytes) -> dict[str, bytes]:
+    zf = zipfile.ZipFile(io.BytesIO(data))
+    infos = zf.infolist()
+    if len(infos) > MAX_ENTRIES:
+        raise HwpxError("too many entries")
+    names: dict[str, bytes] = {}
+    total = 0
+    for info in infos:
+        _check_name(info.filename)
+        if info.filename in names:
+            raise HwpxError("duplicate entry")
+        if info.file_size > MAX_ENTRY:
+            raise HwpxError("entry too large")
+        total += info.file_size
+        if total > MAX_TOTAL:
+            raise HwpxError("package too large")
+        names[info.filename] = zf.read(info)
+    if infos[0].filename != "mimetype" or names["mimetype"] != b"application/hwp+zip":
+        raise HwpxError("mimetype must be first and application/hwp+zip")
+    for req in REQUIRED:
+        if req not in names:
+            raise HwpxError(f"missing {req}")
+    if not any(_SECTION.match(n) for n in names):
+        raise HwpxError("no section")
+    return names
+
+
+def write_package(entries: dict[str, bytes]) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr(zipfile.ZipInfo("mimetype"), entries["mimetype"], compress_type=zipfile.ZIP_STORED)
+        for name, data in entries.items():
+            if name == "mimetype":
+                continue
+            _check_name(name)
+            zf.writestr(name, data, compress_type=zipfile.ZIP_DEFLATED)
+    return buf.getvalue()
+
+
+def _register_namespaces(xml: bytes) -> None:
+    for _event, (prefix, uri) in DET.iterparse(io.BytesIO(xml), events=("start-ns",)):
+        ET.register_namespace(prefix, uri)
+
+
+def fill_section(xml: bytes, values: dict, id_seed: list[int]) -> tuple[bytes, set[str]]:
+    _register_namespaces(xml)
+    root = DET.fromstring(xml)
+    used: set[str] = set()
+    parent_of = {c: p for p in root.iter() for c in p}
+    t_tag = f"{{{HP}}}t"
+    p_tag = f"{{{HP}}}p"
+
+    def paragraph_of(el):
+        while el is not None and el.tag != p_tag:
+            el = parent_of.get(el)
+        return el
+
+    for t in list(root.iter(t_tag)):
+        m = _PLACEHOLDER.match((t.text or "").strip())
+        if not m:
+            continue
+        key = m.group(1)
+        used.add(key)
+        val = values.get(key, f"[미입력: {key}]")
+        if isinstance(val, list):
+            para = paragraph_of(t)
+            container = parent_of.get(para)
+            if para is None or container is None:
+                raise HwpxError("list placeholder must be inside a paragraph")
+            idx = list(container).index(para)
+            container.remove(para)
+            for offset, item in enumerate(val or ["[미입력]"]):
+                clone = copy.deepcopy(para)
+                for ct in clone.iter(t_tag):
+                    if _PLACEHOLDER.match((ct.text or "").strip()):
+                        ct.text = str(item)
+                id_seed[0] += 1
+                clone.set("id", str(id_seed[0]))
+                container.insert(idx + offset, clone)
+            parent_of = {c: p for p in root.iter() for c in p}
+        else:
+            t.text = str(val)  # ElementTree가 & < > 를 이스케이프한다.
+    out = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+    return out, used
+
+
+def render(template: bytes, values: dict) -> bytes:
+    entries = read_package(template)
+    seed = [2_000_000_000]
+    for name in sorted(entries):
+        if _SECTION.match(name):
+            entries[name], _ = fill_section(entries[name], values, seed)
+    out = write_package(entries)
+    read_package(out)  # 생성 결과 자체 검증
+    return out
+
+
+def placeholders(template: bytes) -> set[str]:
+    entries = read_package(template)
+    keys: set[str] = set()
+    for name, data in entries.items():
+        if _SECTION.match(name):
+            root = DET.fromstring(data)
+            for t in root.iter(f"{{{HP}}}t"):
+                m = _PLACEHOLDER.match((t.text or "").strip())
+                if m:
+                    keys.add(m.group(1))
+    return keys
