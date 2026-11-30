@@ -26,7 +26,7 @@ export function UserAvatar() {
 export function BotSay({ children, num, wide, cont, tone }: { children: ReactNode; num?: number; wide?: boolean; cont?: boolean; tone?: 'ask' | 'ok' | 'advice' }) {
   return (
     <div className={'bot-row' + (cont ? ' cont' : '')}>
-      {num ? <span className="qnum" aria-label={`질문 ${num}`}>{num}</span> : cont ? <span className="avatar-gap" aria-hidden="true" /> : <BotAvatar />}
+      {num ? <span className="qnum" aria-label={`질문 ${num}`}>{num}</span> : null}
       <div className={'bot-bubble' + (wide ? ' wide' : '') + (tone ? ' ' + tone : '')}>{children}</div>
     </div>
   );
@@ -36,7 +36,6 @@ export function BotSay({ children, num, wide, cont, tone }: { children: ReactNod
 export function BotTyping() {
   return (
     <div className="bot-row">
-      <BotAvatar />
       <div className="bot-bubble typing" role="status" aria-label="답을 정리하는 중"><i /><i /><i /></div>
     </div>
   );
@@ -46,7 +45,6 @@ export function UserSay({ children, action }: { children: ReactNode; action?: Re
   return (
     <div className="user-row">
       <div className="me">{children}{action && <div style={{ marginTop: 4, textAlign: 'right' }}>{action}</div>}</div>
-      <UserAvatar />
     </div>
   );
 }

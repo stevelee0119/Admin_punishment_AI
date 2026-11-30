@@ -32,7 +32,9 @@ export function DialogueComposer({ disabled, placeholder, onSend, sending, error
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); submit(); }
           }} />
         {over && <span className="nt e-t" role="status">{text.length.toLocaleString()} / {MAX.toLocaleString()}자 — 나누어 입력해 주세요</span>}
-        <button type="submit" className="btn sm pri" disabled={disabled || !text.trim() || over || sending}>{sending ? '반영 중…' : '보내기'}</button>
+        <button type="submit" className="send-btn" aria-label={sending ? '반영 중' : '보내기'} title="보내기 (Enter)" disabled={disabled || !text.trim() || over || sending}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
+        </button>
       </form>
     </div>
   );
