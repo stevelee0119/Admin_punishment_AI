@@ -17,6 +17,7 @@ function devBridge(): Plugin {
     name: 'da-dev-bridge',
     apply: 'serve',
     async configureServer(server) {
+      if (process.env.VITEST) return;  // 단위 시험(vitest)에서는 백엔드를 띄우지 않는다
       const { startBackend } = await import(path.join(root, 'packages/bridge/backend-process.mjs'));
       const { createBridge } = await import(path.join(root, 'packages/bridge/bridge.mjs'));
       const ops = JSON.parse(fs.readFileSync(path.join(root, 'packages/contracts/operations.json'), 'utf-8')).operations;

@@ -71,7 +71,7 @@ function CandidateCard({ c, m }: { c: Case; m: Message }) {
   );
 }
 
-function AnswerCard({ m }: { m: Message }) {
+export function AnswerCard({ m }: { m: Message }) {
   const nav = useNavigate();
   const p = m.payload;
   return (
