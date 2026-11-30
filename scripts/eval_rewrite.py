@@ -108,6 +108,7 @@ def main() -> int:
     ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--json", help="사례별 결과를 jsonl로 저장")
     ap.add_argument("--cases", default=str(ROOT / "tests/eval/rewrite_cases.json"))
+    ap.add_argument("--no-grammar", action="store_true", help="JSON 문법 제약 없이 생성(속도 비교용, 출력에서 JSON을 찾아 읽음)")
     ap.add_argument("--rescore", help="이전 --json 결과(jsonl)의 출력·시간을 다시 채점만 한다(모델 실행 없음)")
     a = ap.parse_args()
     prev = {}
@@ -141,13 +142,18 @@ def main() -> int:
             llama_cpp.llama_perf_context_reset(ctx)
             err = None
             try:
+                kw = {} if a.no_grammar else {"response_format": {"type": "json_object", "schema": AL.OUTPUT_SCHEMA}}
                 out = llm.create_chat_completion(
                     messages=[{"role": "system", "content": AL.SYSTEM_PROMPT}, {"role": "user", "content": build_user(c)}],
-                    temperature=0, max_tokens=320, response_format={"type": "json_object", "schema": AL.OUTPUT_SCHEMA})
+                    temperature=0, max_tokens=320, **kw)
                 ch = out["choices"][0]
                 if ch.get("finish_reason") == "length":
                     err = "truncated"
-                text = json.loads(ch["message"]["content"])["text"].strip().replace("\n", " ")
+                raw = ch["message"]["content"]
+                if a.no_grammar:
+                    m = re.search(r"\{.*\}", raw, re.S)
+                    raw = m.group(0) if m else json.dumps({"text": raw})
+                text = json.loads(raw)["text"].strip().replace("\n", " ")
             except Exception as exc:  # noqa: BLE001
                 text, err = "", f"{type(exc).__name__}: {str(exc)[:80]}"
             p = llama_cpp.llama_perf_context(ctx)
