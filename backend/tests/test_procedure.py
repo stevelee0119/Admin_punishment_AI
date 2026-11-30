@@ -54,3 +54,12 @@ def test_live_preview_reflects_current_input_without_saving(api):
     vals = {i["label"]: i["value"] for i in d["items"]}
     assert "가상 조사 의견" in str(vals["조사 의견"]) and "노트북 무단 사용" in str(vals["징계혐의사실"])
     assert api.get(f"/v1/cases/{c['id']}").json()["data"]["revision"] == c["revision"]
+
+
+def test_briefing_names_only_existing_documents(api):
+    from app.documents.service import CATALOG
+    _, c = _case_with_act(api)
+    for step in range(1, 11):
+        for t in _step(api, c, step)["briefing"]["tasks"]:
+            assert all(d in CATALOG for d in t["docs"]), (step, t["id"], t["docs"])
+            assert "D30" not in t["text"]

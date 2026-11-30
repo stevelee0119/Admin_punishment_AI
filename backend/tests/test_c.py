@@ -87,8 +87,7 @@ def test_step5_official_forms_render(api):
                         {"path": "/case/ballot_spare", "value": "2"}])
     docs = _docs(api, c, 5)
     assert docs["D12"]["origin"] == "official_public" and docs["D13"]["origin"] == "official_public"
-    assert docs["D15"]["available"]  # 피해자 일정 안내 희망(3단계 입력 재사용)
-    for t in ("D11", "D12", "D13", "D14", "D15", "D16"):
+    for t in ("D12", "D13"):  # 비공개 서식 후보(D11·D14·D15·D16)는 원본을 받을 때까지 제외(2026-11-30)
         v = _gen(api, c, t)
         assert v["version_no"] == 1
     pv = api.get(f"/v1/document-versions/{_gen(api, c, 'D12')['id']}/preview").json()["data"]
@@ -99,8 +98,6 @@ def test_step5_official_forms_render(api):
     # 공식 서식 완료는 법무 검토 전이라 막힘
     r = api.post(f"/v1/document-versions/{pv['id']}/complete", {"expected_revision": c["revision"], "acknowledged": True})
     assert r.status_code == 422 and r.json()["error"]["code"] == "COMPLETION_BLOCKED"
-    pv16 = api.get(f"/v1/document-versions/{_gen(api, c, 'D16')['id']}/preview").json()["data"]
-    assert sum(1 for x in next(i["value"] for i in pv16["items"] if i["label"] == "투표용지") if x.startswith("[")) == 5
 
 
 def _to_step6(api):
@@ -194,9 +191,6 @@ def test_step6_decision_document_and_step7_unexceptionable(api):
     assert r.status_code == 422 and r.json()["error"]["code"] == "NOT_EXCEPTIONABLE"
     # 승인 필요 → D19 사용 가능, 회신 없으면 차단(예외 가능)
     c = _patch(api, c, [{"path": "/case/final_disposition", "value": "강등"}, {"path": "/case/approval_needed", "value": "yes"}])
-    assert _docs(api, c, 7)["D19"]["available"]
-    d19 = _docs(api, c, 7)["D19"]
-    assert any(m["label"] == "승인 건의 수신처" for m in d19["missing_now"])
     routes = api.get("/v1/recipient-routes", purpose="approval").json()["data"]
     assert routes["status"] == "needs_confirmation" and routes["routes"] == []
     r = api.post(f"/v1/cases/{c['id']}/recipients/confirm", {"purpose": "approval", "destination": "가상 상급부대 인사과", "expected_revision": c["revision"]})
@@ -226,12 +220,9 @@ def test_step8_documents_and_undeliverable(api):
     assert st["P08_DELIVERY"]["status"] == "fail" and "도달" in st["P08_DELIVERY"]["message"]
     r, c = _advance(api, c, "교부불능 — 공시 등 별도 처리 예정(가상)")
     assert r.status_code == 200 and c["current_step"] == 9
-    assert _docs(api, c, 9)["D27"]["available"]  # 군기교육
     r, c = _advance(api, c)
     assert r.status_code == 200 and c["current_step"] == 10
     c = _patch(api, c, [{"path": "/case/result_summary", "value": "가상 요약"}])
-    pv = api.get(f"/v1/document-versions/{_gen(api, c, 'D28')['id']}/preview").json()["data"]
-    assert any("교부불능" in str(i["value"]) for i in pv["items"])
     r = api.post(f"/v1/cases/{c['id']}/lifecycle", {"action": "close", "reason": "결과 정리 완료", "expected_revision": c["revision"]})
     assert r.status_code == 200 and r.json()["data"]["lifecycle"] == "closed"
 

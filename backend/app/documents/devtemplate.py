@@ -94,19 +94,21 @@ def _para(pid: int, text: str, char_pr: int = 0, first: bool = False) -> str:
     )
 
 
-def build_template(title: str, lines: list[tuple[str, str]]) -> bytes:
+def build_template(title: str, lines: list[tuple[str, str]], banner: str | None = DEV_BANNER) -> bytes:
     """lines: (라벨, 자리표시자 key). 라벨 문단 다음에 값 문단을 둔다."""
-    paras = [_para(1, DEV_BANNER, first=True), _para(2, title, char_pr=1)]
+    # 붙임 문서(공식 서식이 '붙임'으로 지정했지만 양식이 없는 문서)는 개발용 표시 없이 제목과 본문만 둔다.
+    paras = ([_para(1, banner, first=True)] if banner else []) + [_para(2, title, char_pr=1, first=not banner)]
     pid = 3
     for label, key in lines:
-        paras.append(_para(pid, label, char_pr=0))
+        if label:
+            paras.append(_para(pid, label, char_pr=0))
         paras.append(_para(pid + 1, "{{" + key + "}}"))
         pid += 2
     section = f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><hs:sec {NS}>' + "".join(paras) + "</hs:sec>"
     content_hpf = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         f'<opf:package {NS} version="" unique-identifier="" id="">'
-        f"<opf:metadata><opf:title>{escape(title)} ({DEV_BANNER})</opf:title><opf:language>ko</opf:language></opf:metadata>"
+        f"<opf:metadata><opf:title>{escape(title)}{f' ({banner})' if banner else ''}</opf:title><opf:language>ko</opf:language></opf:metadata>"
         "<opf:manifest>"
         '<opf:item id="header" href="Contents/header.xml" media-type="application/xml"/>'
         '<opf:item id="section0" href="Contents/section0.xml" media-type="application/xml"/>'
@@ -146,5 +148,5 @@ def build_template(title: str, lines: list[tuple[str, str]]) -> bytes:
         "Contents/header.xml": _header().encode(),
         "Contents/section0.xml": section.encode(),
         "settings.xml": settings.encode(),
-        "Preview/PrvText.txt": f"{DEV_BANNER}\r\n{title}".encode("utf-8"),
+        "Preview/PrvText.txt": f"{banner or ''}\r\n{title}".encode("utf-8"),
     })

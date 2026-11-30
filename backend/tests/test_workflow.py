@@ -158,22 +158,22 @@ def test_transition_exception_flow(api):
 def test_document_draft_with_missing_and_completion_blocked(api):
     """AT-08·AT-26·AT-27: 누락 초안 저장 가능, 작성 완료 거절, 재생성은 새 버전·새 파일, 정정 시 재검토."""
     c = new_case(api)
-    r = api.post(f"/v1/cases/{c['id']}/documents", {"type_id": "D01", "expected_revision": c["revision"]})
+    r = api.post(f"/v1/cases/{c['id']}/documents", {"type_id": "D09", "expected_revision": c["revision"]})
     assert r.status_code == 201, r.text
     v1 = r.json()["data"]
     assert v1["version_no"] == 1 and v1["status"] == "draft" and any(m["label"] == "성명" for m in v1["missing"])
     pv = api.get(f"/v1/document-versions/{v1['id']}/preview").json()["data"]
-    assert any("[미입력: 성명]" == i["value"] for i in pv["items"]) and pv["origin"] == "development_sample"
+    assert any("[미입력: 성명]" in str(i["value"]) for i in pv["items"]) and pv["origin"] == "official_public"
     comp = api.post(f"/v1/document-versions/{v1['id']}/complete", {"expected_revision": c["revision"], "acknowledged": True})
     assert comp.status_code == 422 and comp.json()["error"]["code"] == "COMPLETION_BLOCKED"
     e1 = api.post(f"/v1/document-versions/{v1['id']}/export", {}).json()["data"]
     e1b = api.post(f"/v1/document-versions/{v1['id']}/export", {}).json()["data"]
-    assert e1["file_name"] != e1b["file_name"] and "개발용예시" in e1["file_name"]  # 덮어쓰지 않음
+    assert e1["file_name"] != e1b["file_name"]  # 덮어쓰지 않음
     case = api.patch(f"/v1/cases/{c['id']}/facts", {"expected_revision": c["revision"], "changes": [{"path": "/subject/name", "value": "가상"}]}).json()["data"]
-    docs = api.get(f"/v1/cases/{c['id']}/steps/1").json()["data"]["documents"]
-    d01 = next(d for d in docs if d["type_id"] == "D01")
+    docs = api.get(f"/v1/cases/{c['id']}/steps/4").json()["data"]["documents"]
+    d01 = next(d for d in docs if d["type_id"] == "D09")
     assert d01["latest_version"]["review_required"] is True
-    v2 = api.post(f"/v1/cases/{c['id']}/documents", {"type_id": "D01", "expected_revision": case["revision"]}).json()["data"]
+    v2 = api.post(f"/v1/cases/{c['id']}/documents", {"type_id": "D09", "expected_revision": case["revision"]}).json()["data"]
     assert v2["version_no"] == 2
 
 

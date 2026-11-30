@@ -68,7 +68,7 @@ PROCEDURE: dict[int, dict] = {
         "tasks": [
             Task("t03_interview", "징계혐의자·참고인을 조사합니다. 관련자별 추천 질문을 참고하고, 조사시간·휴식 기준을 지킵니다.",
                  ("D30",), ("ADM_3084:제20조", "ADM_3084:제20조의2")),
-            Task("t03_statement", "관련자가 직접 쓰는 진술서는 빈 양식(D30)을 출력해 받습니다.", ("D30",)),
+            Task("t03_statement", "관련자에게 진술서를 받습니다(진술서 공식 양식은 원본을 받으면 추가합니다)."),
             Task("t03_award", "대상자의 상벌 유무를 확인합니다.", ("D31",), (), lambda c: _rec(c, "award_status")),
             Task("t03_victim", "피해자가 있으면 진술 의사·위원회 일정 안내·결과 통보 희망 여부를 확인합니다.", (), (),
                  lambda c: all(_known(p["fields"].get("result_notice")) for p in c["parties"]
@@ -179,11 +179,12 @@ WHY: dict[str, str] = {
 def briefing(case: dict, step: int) -> dict:
     p = PROCEDURE[step]
     tasks = []
+    from ..documents.service import CATALOG  # noqa: PLC0415 — 공식 서식 목록에 있는 문서만 안내한다(임의 양식 금지)
     for t in p["tasks"]:
         if not t.when(case):
             continue
         status = "info" if t.done is None else ("done" if t.done(case) else "todo")
-        tasks.append({"id": t.id, "text": t.text, "docs": list(t.docs), "source_ids": list(t.source_ids), "status": status})
+        tasks.append({"id": t.id, "text": t.text, "docs": [d for d in t.docs if d in CATALOG], "source_ids": list(t.source_ids), "status": status})
     return {"purpose": p["purpose"], "tasks": tasks}
 
 

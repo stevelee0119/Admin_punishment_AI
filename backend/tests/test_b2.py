@@ -81,11 +81,9 @@ def test_victim_preferences_and_awards(api):
                         {"path": f"/parties/{v}/schedule_notice", "value": "yes"}])
     bad = api.patch(f"/v1/cases/{c['id']}/facts", {"expected_revision": c["revision"], "changes": [{"path": f"/parties/{v}/result_notice", "value": "maybe"}]})
     assert bad.status_code == 422
-    d31 = next(d for d in api.get(f"/v1/cases/{c['id']}/steps/3").json()["data"]["documents"] if d["type_id"] == "D31")
-    assert any(m["label"] == "상벌유무 확인" for m in d31["missing_now"])
+    # 상벌발췌확인서(D31)는 공개 별지에 없어 제외(2026-11-30). 상벌유무는 확인서(별지 제2호)에 쓰인다.
     c = _patch(api, c, [{"path": "/case/award_status", "value": "none"}])
-    d31 = next(d for d in api.get(f"/v1/cases/{c['id']}/steps/3").json()["data"]["documents"] if d["type_id"] == "D31")
-    assert d31["missing_now"] == []
+    assert c["case_fields"]["award_status"]["value"] == "none"
 
 
 def test_s04_request_requires_decision_and_current_snapshot(api):
@@ -119,19 +117,20 @@ def test_s04_request_requires_decision_and_current_snapshot(api):
 
 
 def test_not_required_closes_and_keeps_case(api):
-    """AT-17·§12.6: 불요구 → D32 제공 → 5단계 건너뛰고 종결(보관), 재개 가능."""
+    """AT-17·§12.6: 불요구 → (경고 예정 시) 경고장(별지 제4호) → 5단계 건너뛰고 종결(보관), 재개 가능."""
     _, c = _case_with_act(api)
     for _ in range(3):
         _, c = _advance(api, c)
     docs = {d["type_id"]: d for d in api.get(f"/v1/cases/{c['id']}/steps/4").json()["data"]["documents"]}
-    assert docs["D32"]["available"] is False and docs["D33"]["available"] is False
-    assert api.post(f"/v1/cases/{c['id']}/documents", {"type_id": "D32", "expected_revision": c["revision"]}).status_code == 422
+    assert "D32" not in docs and docs["D33"]["available"] is False
+    assert api.post(f"/v1/cases/{c['id']}/documents", {"type_id": "D33", "expected_revision": c["revision"]}).status_code == 422
     close_early = api.post(f"/v1/cases/{c['id']}/lifecycle", {"action": "close", "reason": "사유", "expected_revision": c["revision"]})
     assert close_early.status_code == 422
     c = _patch(api, c, [{"path": "/case/referral_decision", "value": "not_required"},
                         {"path": "/case/not_required_reason", "value": "가상 사유: 확인된 사정을 사용자가 적음"}])
-    v = api.post(f"/v1/cases/{c['id']}/documents", {"type_id": "D32", "expected_revision": c["revision"]})
-    assert v.status_code == 201 and v.json()["data"]["missing"] == []
+    c = _patch(api, c, [{"path": "/case/warning_planned", "value": "yes"}, {"path": "/case/subject_duty", "value": "가상 임무"}])
+    v = api.post(f"/v1/cases/{c['id']}/documents", {"type_id": "D33", "expected_revision": c["revision"]})
+    assert v.status_code == 201, v.text
     assert api.post(f"/v1/cases/{c['id']}/lifecycle", {"action": "close", "reason": " ", "expected_revision": c["revision"]}).status_code == 422
     r = api.post(f"/v1/cases/{c['id']}/lifecycle", {"action": "close", "reason": "징계의결 불요구로 종결", "expected_revision": c["revision"]})
     assert r.status_code == 200
@@ -147,13 +146,13 @@ def test_not_required_closes_and_keeps_case(api):
 def test_correction_marks_step_review_without_rollback(api):
     """AT-27: 지난 단계 정보 정정 시 해당 단계 재검토 표시, 현재 단계는 그대로, 기존 문서 보존."""
     act, c = _case_with_act(api)
-    v1 = api.post(f"/v1/cases/{c['id']}/documents", {"type_id": "D01", "expected_revision": c["revision"]}).json()["data"]
+    v1 = api.post(f"/v1/cases/{c['id']}/documents", {"type_id": "D09", "expected_revision": c["revision"]}).json()["data"]
     _, c = _advance(api, c)
     _, c = _advance(api, c)
     c = _patch(api, c, [{"path": f"/acts/{act}/date_exact", "value": "2026-11-12"}])
     st = {s["step"]: s for s in c["steps"]}
     assert c["current_step"] == 3 and st[1]["needs_review"] and not st[2]["needs_review"]
-    d01 = next(d for d in api.get(f"/v1/cases/{c['id']}/steps/1").json()["data"]["documents"] if d["type_id"] == "D01")
+    d01 = next(d for d in api.get(f"/v1/cases/{c['id']}/steps/4").json()["data"]["documents"] if d["type_id"] == "D09")
     assert d01["latest_version"]["id"] == v1["id"] and d01["latest_version"]["review_required"]
     api.post(f"/v1/cases/{c['id']}/steps/1/acknowledge", {"expected_revision": c["revision"]})
     c = api.get(f"/v1/cases/{c['id']}").json()["data"]

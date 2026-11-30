@@ -39,7 +39,8 @@ def _norm(s: str) -> str:
 
 
 def _text(el) -> str:
-    return "".join(t.text or "" for t in el.iter(HP + "t"))
+    # hp:t 안의 고정폭 빈칸·줄바꿈 요소 뒤 글자(tail)까지 포함한다(머리글 문구 비교용).
+    return "".join("".join(t.itertext()) for t in el.iter(HP + "t"))
 
 
 def _drop_linesegs(el) -> None:

@@ -502,7 +502,13 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
     async def doc_live(request: Request, case_id: str, type_id: str):
         ov = session(request)
         c = case_svc.get_case(ov.db, case_id)
-        return _ok(doc_svc.live_preview(c, type_id, settings.is_development), request.state.rid, c["revision"])
+        return _ok(doc_svc.live_preview(ov.db, c, type_id, settings.is_development), request.state.rid, c["revision"])
+
+    @app.get("/v1/cases/{case_id}/documents/{type_id}/layout")
+    async def doc_layout(request: Request, case_id: str, type_id: str):
+        ov = session(request)
+        c = case_svc.get_case(ov.db, case_id)
+        return _ok(doc_svc.layout_for(ov.db, c, type_id, settings.is_development), request.state.rid, c["revision"])
 
     @app.get("/v1/document-versions/{version_id}/preview")
     async def doc_preview(request: Request, version_id: str):
@@ -624,7 +630,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
     async def settings_patch(request: Request):
         ov = session(request)
         b = await body_of(request)
-        allowed = {"unit.name": str, "recipient.routes": list}
+        allowed = {"recipient.routes": list, **{k: str for k in doc_svc.SETTINGS_KEYS}}
         if settings.is_development:
             allowed["dev.demo_block_step"] = (int, type(None))
         for k, v in (b.get("values") or {}).items():

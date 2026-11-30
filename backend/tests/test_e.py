@@ -19,7 +19,7 @@ from tests.test_b2 import _patch
 def _doc_case(api):
     c = new_case(api)
     c = _patch(api, c, [{"path": "/subject/name", "value": "삭제대상"}, {"path": "/subject/rank", "value": "일병"}, {"path": "/subject/unit", "value": "제2대대"}])
-    r = api.post(f"/v1/cases/{c['id']}/documents", {"type_id": "D01", "expected_revision": c["revision"]})
+    r = api.post(f"/v1/cases/{c['id']}/documents", {"type_id": "D09", "expected_revision": c["revision"]})
     assert r.status_code == 201
     return api.get(f"/v1/cases/{c['id']}").json()["data"]
 

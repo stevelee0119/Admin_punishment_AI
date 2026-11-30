@@ -277,6 +277,10 @@
   "documents.livePreview": {
    "method": "GET",
    "path": "/v1/cases/{caseId}/documents/{typeId}/live-preview"
+  },
+  "documents.layout": {
+   "method": "GET",
+   "path": "/v1/cases/{caseId}/documents/{typeId}/layout"
   }
  }
 }

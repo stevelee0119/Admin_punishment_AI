@@ -44,6 +44,10 @@ def _f(*a, **k) -> FieldSpec:
     return FieldSpec(*a, **k)
 
 
+# 별지 제2호서식 확인서의 비위유형(상훈감경 제외대상) 체크 항목. 순서는 서식의 행 순서.
+VIOLATION_TYPES = ("s56_1", "s56_2", "sexual_violence", "harassment", "drunk_driving", "property_registration", "neglect",
+                   "abuse_of_power", "coverup", "hiring", "solicitation", "secret_misuse")
+
 FIELDS: dict[str, FieldSpec] = {
     f.scope + "/" + f.key: f
     for f in [
@@ -98,6 +102,19 @@ FIELDS: dict[str, FieldSpec] = {
         _f("case", "leave_note", "휴가 현황(선택)", "text", 4, 1000),
         _f("case", "referral_decision", "의결요구 검토", "enum", 4, choices=("request", "not_required")),
         _f("case", "not_required_reason", "의결불요구 사유", "text", 4, 2000),
+        # 재설계(2026-11-30): 공식 서식 칸을 채우기 위한 항목 — 별지 제2호 확인서·제4호 경고장·제5호 중지결정서
+        _f("subject", "unit_at_act", "비위 당시 소속", "text", 1, 100),
+        _f("subject", "rank_at_act", "비위 당시 계급", "text", 1, 20),
+        _f("case", "stop_reason", "절차 중지 사유", "text", 1, 1000),
+        _f("case", "stop_decision_date", "절차 중지 결정일", "date", 1),
+        _f("case", "conduct", "혐의자의 평소 행실", "text", 3, 2000),
+        _f("case", "mitigation", "그 밖의 정상 참작 사유", "text", 3, 2000),
+        _f("case", "violation_types", "비위유형(상훈감경 제외대상) 해당 항목", "choice_list", 4, choices=VIOLATION_TYPES),
+        _f("case", "criminal_status", "형사처벌 및 변상책임 이행 상황", "text", 4, 1000),
+        _f("case", "warning_planned", "경고장 수여 예정", "enum", 4, choices=("yes", "no")),
+        _f("case", "subject_duty", "징계혐의자의 임무", "text", 4, 1000),
+        _f("case", "future_attitude", "앞으로의 근무자세", "text", 4, 1000),
+        _f("case", "writer_override", "작성자(소속|직책|계급|성명)", "text", 4, 200),
         # S04 — 징계혐의사실 문안(기재례 구조: 직책·의무·의무위반행위·결론). 의무 근거는 사용자 입력만 쓴다.
         _f("subject", "position_at_act", "비위 당시 직책", "text", 4, 50),
         _f("case", "allegation_position", "혐의사실 직책 문장", "text", 4, 1000),
@@ -213,6 +230,10 @@ def validate_value(ref: FieldRef, value: Any, knowledge_state: str) -> Any:
         if not isinstance(value, list) or len(value) > 50 or not all(isinstance(v, str) and is_uuid(v) for v in value):
             raise _err("INVALID_LIST", f"{spec.label} 값이 올바르지 않습니다.", ref.path)
         return sorted(set(value))
+    if spec.type == "choice_list":  # 빈 목록 = 모두 해당 없음(사용자가 확인한 값)
+        if not isinstance(value, list) or not all(isinstance(v, str) and v in spec.choices for v in value):
+            raise _err("INVALID_LIST", f"{spec.label} 값이 올바르지 않습니다.", ref.path)
+        return [c for c in spec.choices if c in value]
     if spec.type == "questions":
         if not isinstance(value, list) or len(value) > 30:
             raise _err("INVALID_QUESTIONS", "질문 목록이 올바르지 않습니다.", ref.path)

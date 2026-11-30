@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -19,6 +20,7 @@ from ..rules.engine import RULESET_VERSION
 from ..security import crypto
 from . import catalog_b2 as B2
 from . import catalog_c as C
+from . import catalog_forms as F
 from . import devtemplate, hwpx
 
 BLOB_FORMAT = b"da-blob-v1"
@@ -118,81 +120,38 @@ def _d02_values(case: dict) -> tuple[dict, list[dict]]:
 
 
 CATALOG: dict[str, TemplateDef] = {
-    "D01": TemplateDef("D01", "사건 등록 정리표", 1, "assistant", "draft", "development_sample", "0.0.1-dev",
-                       (("내부 관리번호", "internal_number"), ("성명", "subject_name"), ("계급", "subject_rank"),
-                        ("소속", "subject_unit"), ("공식 징계번호", "official_number"), ("행위 목록", "acts_block")),
-                       _d01_values),
-    "D02": TemplateDef("D02", "기초 사실 정리", 1, "assistant", "draft", "development_sample", "0.0.1-dev",
-                       (("내부 관리번호", "internal_number"), ("대상자", "subject_name"), ("행위별 기초 사실", "facts_block")),
-                       _d02_values),
     "D34": TemplateDef("D34", "징계등 절차 진행 중지 통보서", 1, "official", "under_review", "official_public", "훈령3084-별지5의2",
                        (("인적 사항", "subject"), ("대상 사건", "notice")), B2.official_d34, B2.only_not_proceed,
                        public_form="ADM_3084:별지5의2"),
-    # --- S02 ---
-    "D05": TemplateDef("D05", "혐의사실 정리", 2, "assistant", "draft", "development_sample", "0.0.1-dev",
-                       (("내부 관리번호", "internal_number"), ("성명", "subject_name"), ("계급", "subject_rank"), ("소속", "subject_unit"),
-                        ("행위별 혐의사실", "acts_block"), ("행위별 확인하려는 내용", "check_block"), ("관련자(비식별 표기)", "parties_block")),
-                       B2.d05),
-    "D06": TemplateDef("D06", "부가금 검토표", 2, "assistant", "draft", "development_sample", "0.0.1-dev", (), B2.d10,
-                       B2.pending_review("적용 근거(군인사법 제56조의2 등) 검토 후 제공합니다."), optional=True),
-    # --- S03 ---
-    "D30": TemplateDef("D30", "관련자 진술서(빈 양식)", 3, "official", "draft", "development_sample", "0.0.1-dev",
-                       (("내부 관리번호", "internal_number"), ("관련자(비식별 표기)", "parties_block"), ("작성란", "blank")), B2.d30),
-    "D07": TemplateDef("D07", "자료 명칭 목록", 3, "assistant", "draft", "development_sample", "0.0.1-dev",
-                       (("내부 관리번호", "internal_number"), ("자료 목록", "materials_block")), B2.d07, optional=True),
-    "D31": TemplateDef("D31", "상벌발췌확인서", 3, "official", "draft", "development_sample", "0.0.1-dev",
-                       (("내부 관리번호", "internal_number"), ("성명", "subject_name"), ("계급", "subject_rank"), ("소속", "subject_unit"),
-                        ("상벌유무", "award_status"), ("상벌 내역", "awards_block")), B2.d31),
-    # --- S04 ---
-    # 공식 서식 원본(국방부 훈령 별지)에 직접 채운다. 법무 검토 전이므로 작성 완료는 막는다.
+    "D36": TemplateDef("D36", "징계절차 중지결정서", 1, "official", "under_review", "official_public", "훈령3084-별지5",
+                       (("징계혐의자", "subject"), ("중지사유", "reason")), F.official_d36, B2.only_not_proceed,
+                       public_form="ADM_3084:별지5"),
     "D09": TemplateDef("D09", "징계혐의 사실조사결과 보고", 4, "official", "under_review", "official_public", "훈령3084-별지1",
                        (("징계혐의자", "subject"), ("징계건명", "charge"), ("징계혐의사실", "facts"), ("증거요지", "evidence"), ("정상자료", "mitigation"),
                         ("건의", "suggestion"), ("조사 의견", "opinion"), ("붙임", "attachment")),
                        B2.official_d09, public_form="ADM_3084:별지1"),
-    "D10": TemplateDef("D10", "집행 여건 정리", 4, "assistant", "draft", "development_sample", "0.0.1-dev",
-                       (("내부 관리번호", "internal_number"), ("일정 현황", "schedule"), ("휴가 현황", "leave"), ("유의", "notice")),
-                       B2.d10, optional=True),
-    "D32": TemplateDef("D32", "징계의결불요구 사유서", 4, "official", "draft", "development_sample", "0.0.1-dev",
-                       (("내부 관리번호", "internal_number"), ("성명", "subject_name"), ("계급", "subject_rank"), ("소속", "subject_unit"),
-                        ("혐의사실", "acts_block"), ("의결불요구 사유", "reason")), B2.d32, B2.only_not_required),
-    "D33": TemplateDef("D33", "서면경고장", 4, "official", "draft", "development_sample", "0.0.1-dev", (), B2.d10,
-                       B2.pending_review("병 사건 적용 여부를 법무 검토한 뒤 제공합니다(훈령 별지4 후보)."), optional=True),
-    # --- S05 ---
-    "D11": TemplateDef("D11", "징계의결요구서", 5, "official", "draft", "development_sample", "0.0.1-dev",
-                       (("내부 관리번호", "internal_number"), ("징계등 심의대상자", "subject"), ("관할 징계위원회", "committee"),
-                        ("요구일", "referral_date"), ("징계 건명", "charge"), ("징계심의대상사실", "facts_block"),
-                        ("징계부가금", "surcharge"), ("징계권자", "authority")), C.d11),
+    # 별지 제1호가 '붙임 「징계혐의사실」'로 지정한 문서. 공식 양식이 없어 기재례 형식 본문만 둔다(임의 양식 아님).
+    "D09A": TemplateDef("D09A", "붙임 「징계혐의사실」", 4, "official", "under_review", "attachment", "붙임-1",
+                        (("", "facts_block"),), F.d09a),
+    "D35": TemplateDef("D35", "확인서", 4, "official", "under_review", "official_public", "훈령3084-별지2",
+                       (("인적사항", "subject"), ("작성자", "writer")), F.official_d35, F.only_request,
+                       public_form="ADM_3084:별지2"),
+    "D33": TemplateDef("D33", "경고장", 4, "official", "under_review", "official_public", "훈령3084-별지4",
+                       (("대상자", "subject"), ("징계건명", "charge")), F.official_d33, F.only_warning,
+                       public_form="ADM_3084:별지4"),
     "D12": TemplateDef("D12", "징계의결등 요구 고지서", 5, "official", "under_review", "official_public", "훈령3084-별지6",
                        (("심의대상자", "subject"), ("징계사유(징계심의대상사실)", "reason"), ("위원회 예정일시", "hearing"),
                         ("징계부가금 부과 대상", "surcharge"), ("안내", "notice")), C.official_d12, public_form="ADM_3084:별지6"),
     "D13": TemplateDef("D13", "출석통지서", 5, "official", "under_review", "official_public", "훈령3084-별지6의2",
                        (("심의대상자", "subject"), ("출석 이유", "reason"), ("출석 일시", "when"), ("출석 장소", "place"),
                         ("찾아오는 방법", "directions")), C.official_d13, public_form="ADM_3084:별지6의2"),
-    "D14": TemplateDef("D14", "고지서·출석통지서 수령 확인서", 5, "assistant", "draft", "development_sample", "0.0.1-dev",
-                       (("내부 관리번호", "internal_number"), ("심의대상자", "subject"), ("문서별 교부·받은 일시", "rows"),
-                        ("확인", "sign"), ("안내", "notice")), C.d14),
-    "D15": TemplateDef("D15", "피해자 개최 안내문", 5, "assistant", "draft", "development_sample", "0.0.1-dev",
-                       (("내부 관리번호", "internal_number"), ("심의대상자", "target"), ("개최 일시", "when"), ("개최 장소", "place"),
-                        ("찾아오는 방법", "directions"), ("안내", "notice")), C.d15, C.victim_schedule),
-    "D16": TemplateDef("D16", "무기명 투표용지", 5, "official", "draft", "development_sample", "0.0.1-dev",
-                       (("내부 관리번호", "internal_number"), ("매수", "count"), ("투표용지", "ballots"), ("안내", "notice")), C.d16,
-                       optional=True),
-    # --- S06 ---
     "D17": TemplateDef("D17", "징계등 의결서", 6, "official", "under_review", "official_public", "훈령3084-별지9",
                        (("심의대상자", "subject"), ("의결주문", "decision"), ("비행건명", "charge"), ("징계등 혐의사실", "facts"),
                         ("심사개요(사용자 입력 기록)", "record"), ("안내", "notice")), C.official_d17, public_form="ADM_3084:별지9"),
-    "D16B": TemplateDef("D16B", "무기명 투표용지(재생성)", 6, "official", "draft", "development_sample", "0.0.1-dev",
-                        (("내부 관리번호", "internal_number"), ("매수", "count"), ("투표용지", "ballots"), ("안내", "notice")), C.d16,
-                        optional=True),
-    # --- S07 ---
-    "D19": TemplateDef("D19", "승인 건의 공문", 7, "assistant", "draft", "development_sample", "0.0.1-dev",
-                       (("내부 관리번호", "internal_number"), ("수신", "recipient"), ("대상자", "subject"), ("위원회 의결", "decision"),
-                        ("징계권자 조치(안)", "proposal"), ("송부·회신 안내", "guidance")), C.d19, C.needs_approval),
-    # --- S08 ---
     "D21": TemplateDef("D21", "징계처분서", 8, "official", "under_review", "official_public", "훈령3084-별지16",
                        (("대상자", "subject"), ("처분", "disposition"), ("비행건명", "charge"), ("처분이유", "reason"), ("별지", "attachment")),
                        C.official_d21, public_form="ADM_3084:별지16"),
-    "D21S": TemplateDef("D21S", "징계대상사실(처분서 별지)", 8, "assistant", "draft", "development_sample", "0.0.1-dev",
+    "D21S": TemplateDef("D21S", "징계대상사실(처분서 별지)", 8, "official", "under_review", "attachment", "붙임-16",
                         (("내부 관리번호", "internal_number"), ("대상자", "subject"), ("표제", "title"), ("징계대상사실", "facts_block")), C.d21s),
     "D22": TemplateDef("D22", "수령증", 8, "official", "under_review", "official_public", "훈령3084-별지16의2",
                        (("수령인", "receiver"), ("수령 서류", "documents"), ("수령 일시", "received_at")), C.official_d22,
@@ -200,24 +159,6 @@ CATALOG: dict[str, TemplateDef] = {
     "D23": TemplateDef("D23", "징계처분등 결과 통보서(피해자)", 8, "official", "under_review", "official_public", "훈령3084-별지17",
                        (("대상자", "subject"), ("의결 결과", "decision"), ("처분 결과", "disposition"), ("처분일", "date"), ("안내", "notice")),
                        C.official_d23, C.victim_result, public_form="ADM_3084:별지17"),
-    # --- S09 ---
-    "D24": TemplateDef("D24", "인사명령 요청 자료", 9, "assistant", "draft", "development_sample", "0.0.1-dev",
-                       (("내부 관리번호", "internal_number"), ("수신", "recipient"), ("대상자", "subject"), ("처분", "disposition"),
-                        ("처분일", "date"), ("메모", "note")), C.d24),
-    "D26": TemplateDef("D26", "집행 처리 안내(읽기 전용)", 9, "assistant", "draft", "development_sample", "0.0.1-dev",
-                       (("내부 관리번호", "internal_number"), ("안내", "guide")), C.d26, optional=True),
-    "D27": TemplateDef("D27", "군기교육 입소 의뢰 공문", 9, "assistant", "draft", "development_sample", "0.0.1-dev",
-                       (("내부 관리번호", "internal_number"), ("수신", "recipient"), ("대상자", "subject"), ("처분", "disposition"),
-                        ("입소 예정일", "planned"), ("입소 기관", "place"), ("안내", "notice")), C.d27, C.edu_only),
-    # --- S10 ---
-    "D28": TemplateDef("D28", "결과보고", 10, "official", "draft", "development_sample", "0.0.1-dev",
-                       (("내부 관리번호", "internal_number"), ("수신", "recipient"), ("대상자", "subject"), ("비행건명", "charge"),
-                        ("위원회 의결", "decision"), ("처분", "disposition"), ("처분일", "date"), ("처분서 교부", "delivery"),
-                        ("결과 요약", "summary"), ("남은 절차", "remaining"), ("안내", "notice")), C.d28),
-    "D29": TemplateDef("D29", "기록 정리 목록", 10, "assistant", "draft", "development_sample", "0.0.1-dev",
-                       (("내부 관리번호", "internal_number"), ("목록", "items"), ("안내", "notice")), C.d29, optional=True),
-    "D20": TemplateDef("D20", "심사청구 관련 문서", 7, "official", "draft", "development_sample", "0.0.1-dev", (), B2.d10,
-                       B2.pending_review("실제 필요와 공식 서식을 확인한 뒤에만 제공합니다(PRD §10.1)."), optional=True),
 }
 
 
@@ -230,6 +171,8 @@ def _template_bytes(t: TemplateDef) -> bytes:
     if t.origin == "official_public":
         doc, label = t.public_form.split(":", 1)
         return (FORMS_DIR / doc / f"{label}.hwpx").read_bytes()
+    if t.origin == "attachment":
+        return devtemplate.build_template(t.title.split("(")[0].replace("붙임 ", "").strip("「」"), list(t.lines), banner=None)
     return devtemplate.build_template(t.title, list(t.lines))
 
 
@@ -268,8 +211,45 @@ def load_blob(db: Database, blobs_dir: Path, blob_key: bytes, blob_id: str) -> b
     return data
 
 
+# --- 설정(최초 등록 때 받은 작성자·징계권자 정보) ---
+SETTINGS_KEYS = ("unit.name", "writer.unit", "writer.position", "writer.rank", "writer.name",
+                 "authority.title", "authority.rank", "authority.name")
+
+
+def settings_values(db: Database) -> dict:
+    return {r["key"]: loads(r["value_json"]) for r in db.q("SELECT key, value_json FROM settings") if r["key"] in SETTINGS_KEYS}
+
+
+def with_settings(case: dict, values: dict) -> dict:
+    return {**case, "settings": {k: values.get(k) for k in SETTINGS_KEYS if values.get(k)}}
+
+
+def form_label(t: TemplateDef) -> str:
+    if t.origin == "attachment":
+        return "붙임(공식 서식이 지정한 문서 · 양식 없음, 기재례 형식)"
+    doc, label = (t.public_form or ":").split(":", 1)
+    m = re.match(r"별지(\d+)(?:의(\d+))?$", label)
+    num = f"제{m.group(1)}호" + (f"의{m.group(2)}" if m and m.group(2) else "") if m else label
+    name = {"ADM_3084": "국방부 군인·군무원 징계업무처리훈령"}.get(doc, doc)
+    return f"{name} 별지 {num}서식"
+
+
+def layout_for(db: Database, case: dict, type_id: str, development: bool) -> dict:
+    """우측 '문서 초안': 현재 사건 정보로 서식을 채운 HWPX의 배치(저장하지 않음)."""
+    from . import layout  # noqa: PLC0415
+    t = CATALOG.get(type_id)
+    if t is None or t not in templates_for_step(t.step, development):
+        raise ApiError(404, "TEMPLATE_UNAVAILABLE", "사용할 수 있는 서식이 없습니다.")
+    case = with_settings(case, settings_values(db))
+    available, why = t.availability(case)
+    values, missing = t.build_values(case)
+    return {"type_id": type_id, "title": t.title, "available": available, "reason": why, "form_label": form_label(t),
+            "layout": layout.extract(_render(t, values)), "missing": missing, "case_revision": case["revision"]}
+
+
 # --- 목록·생성·미리보기·완료 ---
 def list_for_case(db: Database, case: dict, step: int, development: bool) -> list[dict]:
+    case = with_settings(case, settings_values(db))
     out = []
     for t in templates_for_step(step, development):
         available, why = t.availability(case)
@@ -287,11 +267,12 @@ def list_for_case(db: Database, case: dict, step: int, development: bool) -> lis
     return out
 
 
-def live_preview(case: dict, type_id: str, development: bool) -> dict:
+def live_preview(db: Database, case: dict, type_id: str, development: bool) -> dict:
     """현재 사건 정보로 만든 초안 미리보기(저장하지 않음). 대화 중 입력이 바뀔 때마다 다시 계산한다."""
     t = CATALOG.get(type_id)
     if t is None or t not in templates_for_step(t.step, development):
         raise ApiError(404, "TEMPLATE_UNAVAILABLE", "사용할 수 있는 서식이 없습니다.")
+    case = with_settings(case, settings_values(db))
     available, why = t.availability(case)
     if not available:
         return {"type_id": type_id, "title": t.title, "available": False, "reason": why, "items": [], "missing": []}
@@ -313,6 +294,7 @@ def generate(db: Database, blobs_dir: Path, blob_key: bytes, case: dict, type_id
         raise ApiError(404, "TEMPLATE_UNAVAILABLE", "사용할 수 있는 서식이 없습니다.")
     if case["revision"] != expected_revision:
         raise revision_conflict()
+    case = with_settings(case, settings_values(db))
     available, why = t.availability(case)
     if not available:
         raise ApiError(422, "TEMPLATE_NOT_AVAILABLE", why or "지금은 만들 수 없는 문서입니다.")
