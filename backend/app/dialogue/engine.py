@@ -51,7 +51,8 @@ _ALIAS = re.compile(r"(피해자|목격자|참고인|관련자)\s?([A-Z]|갑|을
 _RANK = re.compile(r"(이병|일병|상병|병장|하사|중사|상사|원사|소위|중위|대위|소령|중령|대령)")
 _ORD = {"첫": 1, "두": 2, "세": 3, "네": 4, "다섯": 5, "1": 1, "2": 2, "3": 3, "4": 4, "5": 5, "①": 1, "②": 2, "③": 3}
 _WHICH = re.compile(r"(첫|두|세|네|다섯)\s*번째|행위\s*(\d)|(\d)\s*번(?:째)?\s*(?:일|행위)")
-_LEGACY = {"members": "s06_members", "vote": "s06_vote", "record": "s06_record", "hearing": "s05_hearing", "committee": "s05_hearing", "notice_delivery": "s05_delivery", "attend_delivery": "s05_delivery",
+_LEGACY = {"legality": "s07_legality", "final": "s07_final", "approval": "s07_approval", "delivery": "s08_delivery",
+           "victim_result": "s08_victim", "order": "s09_order", "edu": "s09_edu", "result_summary": "s10_result", "members": "s06_members", "vote": "s06_vote", "record": "s06_record", "hearing": "s05_hearing", "committee": "s05_hearing", "notice_delivery": "s05_delivery", "attend_delivery": "s05_delivery",
            "subject": "s01_subject", "when": "s01_acts", "notice": "s01_notice", "points": "s02_narrative",
            "parties": "s02_parties", "victim_prefs": "s03_prefs", "awards": "s03_awards", "opinion": "s04_opinion",
            "decision": "s04_decision", "charge": "s02_narrative"}

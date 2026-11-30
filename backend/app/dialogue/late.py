@@ -12,7 +12,9 @@ from . import copy as C
 from . import when
 
 SLOTS = {"committee", "referral_date", "hearing", "directions", "notice_delivery", "attend_delivery", "notice_special",
-         "members", "recusal", "held_at", "participation", "admission", "record", "vote", "decision_result"}
+         "members", "recusal", "held_at", "participation", "admission", "record", "vote", "decision_result",
+         "legality", "legality_reply", "final", "reduction", "approval",
+         "disposition_date", "delivery", "victim_result", "order", "edu", "result_summary", "remaining", "recipient_report"}
 DISPOSITIONS = ("강등", "군기교육", "감봉", "휴가단축", "근신", "견책", "불문", "징계하지 않음")
 _DISP = re.compile(r"(강등|군기교육|감봉|휴가단축|근신|견책|불문|징계하지\s*않(?:음|기로|는))\s*(\d+\s*(?:일|개월|월|계급))?")
 _VOTE = re.compile(_DISP.pattern + r"\s*(\d+)\s*표")
@@ -201,4 +203,96 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
             items.append(it("/case/decision_disposition", _disp(m)))
             if m.group(2):
                 items.append(it("/case/decision_period", re.sub(r"\s+", "", m.group(2))))
+    elif slot == "legality":
+        pend = st.get("pending") or {}
+        if pend.get("slot") != slot and E._is_no(text) and not re.search(r"요청|신청", text):
+            items.append(it("/case/legality_review", "not_applicable"))
+        else:
+            items.append(it("/case/legality_review", "applicable"))
+            if pend.get("slot") == slot or re.search(r"\d+\s*월|\d+\s*일", text):
+                v, follow, _src = _resolve_dt(slot, text, st, need_time=False)
+                if v:
+                    items.append(it("/case/legality_requested_date", v))
+    elif slot == "legality_reply":
+        items.append(it("/case/legality_reply", E.formal(text)))
+    elif slot == "final":
+        dec, per = _cf(case, "decision_disposition"), _cf(case, "decision_period")
+        m = _DISP.search(text)
+        if m:
+            disp, period = _disp(m), (re.sub(r"\s+", "", m.group(2)) if m.group(2) else None)
+        elif re.search(r"의결대로|의결한\s*대로|그대로|같아요|같습니다", text) and dec:
+            disp, period = dec, per
+        else:
+            disp = period = None
+        if disp:
+            items.append(it("/case/final_disposition", disp))
+            if period:
+                items.append(it("/case/final_period", period))
+            if dec and disp == dec and (period or None) == (per or None):
+                items.append(it("/case/reduction", "none"))
+    elif slot == "reduction":
+        if re.search(r"감경|낮췄|줄였|가볍게", text) and not re.search(r"감경\S*\s*(?:안|않|없)", text):
+            items += [it("/case/reduction", "reduced"), it("/case/reduction_reason", E.formal(text))]
+        else:
+            items.append(it("/case/reduction", "none"))
+    elif slot == "approval":
+        pend = st.get("pending") or {}
+        if pend.get("slot") != slot and E._is_no(text) and not re.search(r"건의|보냈|요청", text):
+            items.append(it("/case/approval_needed", "no"))
+        else:
+            items.append(it("/case/approval_needed", "yes"))
+            if pend.get("slot") == slot or re.search(r"\d+\s*월|\d+\s*일", text):
+                v, follow, _src = _resolve_dt(slot, text, st, need_time=False)
+                if v:
+                    items.append(it("/case/approval_request_date", v))
+            r = re.search(r"(\S+?)(?:으로|로|에|에게)\s*(?:건의|보냈|요청)", text)
+            if r:
+                items.append(it("/case/recipient_approval", r.group(1)))
+    elif slot == "disposition_date":
+        v, follow, _src = _resolve_dt(slot, text, st, need_time=False)
+        if v:
+            items.append(it("/case/disposition_date", v))
+    elif slot == "delivery":
+        pend = st.get("pending") or {}
+        if pend.get("slot") != slot and re.search(r"아직|예정", text):
+            items.append(it("/case/delivery_status", "not_yet"))
+        elif pend.get("slot") != slot and re.search(r"거부|주소\s*불명|전하지\s*못|전달\s*(?:불가|못)|연락\s*(?:두절|안\s*돼)", text):
+            items += [it("/case/delivery_status", "undeliverable"), it("/case/undeliverable_reason", E.formal(text))]
+        else:
+            v, follow, _src = _resolve_dt(slot, text, st, need_time=True)
+            if v:
+                items += [it("/case/delivery_status", "delivered"), it("/case/delivered_at", v)]
+    elif slot == "victim_result":
+        flags.append("victim_result")
+        no = E._is_no(text) and not re.search(r"원했|원한|요청했", text)
+        for p_ in case["parties"]:
+            if (p_["fields"].get("relation") or {}).get("value") == "피해자":
+                items.append(it(f"/parties/{p_['id']}/result_notice", "no" if no else "yes"))
+    elif slot == "order":
+        r = re.search(r"(\S+?)(?:으로|로|에|에게)\s*(?:통보|보내|요청|알려)", text)
+        items.append(it("/case/recipient_order", r.group(1) if r else E.clean(text)))
+        rest = text[r.end():].strip(" ,.") if r else ""
+        if len(rest) > 4:
+            items.append(it("/case/order_request_note", E.formal(rest)))
+    elif slot == "edu":
+        pend = st.get("pending") or {}
+        if pend.get("slot") == slot or re.search(r"\d+\s*월|\d+\s*일", text):
+            v, follow, _src = _resolve_dt(slot, text, st, need_time=False)
+            if v:
+                items.append(it("/case/edu_planned_date", v))
+            if pend.get("slot") == slot:
+                text = pend["text"]
+        r = re.search(r"(\S+?)(?:으로|로|에|에게)\s*(?:의뢰|보내|요청)", text)
+        if r:
+            items.append(it("/case/recipient_edu", r.group(1)))
+        pl = re.search(r"(\S+(?:교육대|부대|기관))", text)
+        if pl:
+            items.append(it("/case/edu_place", pl.group(1)))
+    elif slot == "result_summary":
+        items.append(it("/case/result_summary", E.formal(text)))
+    elif slot == "remaining":
+        items.append(it("/case/remaining_procedures", None, "explicitly_none") if E._short_no(text) else it("/case/remaining_procedures", E.formal(text)))
+    elif slot == "recipient_report":
+        r = re.search(r"(\S+?)(?:으로|로|에|에게|께)\s*(?:보고|보내|올려)", text)
+        items.append(it("/case/recipient_report", r.group(1) if r else E.clean(text)))
     return items, [], follow, flags

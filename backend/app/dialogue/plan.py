@@ -50,7 +50,9 @@ def _why(slot: str) -> str | None:
               "parties": "s02_parties", "victim_prefs": "s03_prefs", "awards": "s03_awards", "materials": "s03_materials",
               "change": "s04_change", "opinion": "s04_opinion", "decision": "s04_decision", "duty": "s04_allegation",
               "committee": "s05_hearing", "hearing": "s05_hearing", "notice_delivery": "s05_delivery", "attend_delivery": "s05_delivery",
-              "members": "s06_members", "vote": "s06_vote", "record": "s06_record"}
+              "members": "s06_members", "vote": "s06_vote", "record": "s06_record",
+              "legality": "s07_legality", "final": "s07_final", "approval": "s07_approval", "delivery": "s08_delivery",
+              "victim_result": "s08_victim", "order": "s09_order", "edu": "s09_edu", "result_summary": "s10_result"}
     extra = {"specific": "혐의사실에는 ‘폭언’ 같은 평가 대신 실제로 한 말·행동이 들어가야 해요.",
              "at_act": "확인서의 ‘혐의 당시’ 칸과 혐의사실 첫 문장에 들어가요.",
              "service_number": "확인서·조사결과 보고의 계급(군번)란에 들어가요.",
@@ -216,5 +218,40 @@ def next_question(case: dict, step: int, state: dict) -> Question | None:
             return _q("vote")
         if not rec(cf, "decision_disposition"):
             return _q("decision_result")
+        return None
+    if step == 7:
+        if not rec(cf, "legality_review"):
+            return _q("legality")
+        if val(cf, "legality_review") == "applicable" and not rec(cf, "legality_reply"):
+            return _q("legality_reply")
+        if not rec(cf, "final_disposition"):
+            return _q("final")
+        if not rec(cf, "reduction"):
+            return _q("reduction")
+        if not rec(cf, "approval_needed"):
+            return _q("approval")
+        return None
+    if step == 8:
+        if not rec(cf, "disposition_date"):
+            return _q("disposition_date")
+        if not rec(cf, "delivery_status"):
+            return _q("delivery")
+        victims = [p for p in case["parties"] if val(p["fields"], "relation") == "피해자"]
+        if victims and "victim_result" not in flags and not all(rec(p["fields"], "result_notice") for p in victims):
+            return _q("victim_result")
+        return None
+    if step == 9:
+        if not rec(cf, "recipient_order"):
+            return _q("order")
+        if val(cf, "final_disposition") == "군기교육" and not rec(cf, "recipient_edu"):
+            return _q("edu")
+        return None
+    if step == 10:
+        if not rec(cf, "result_summary"):
+            return _q("result_summary")
+        if not rec(cf, "remaining_procedures"):
+            return _q("remaining")
+        if not rec(cf, "recipient_report"):
+            return _q("recipient_report")
         return None
     return None

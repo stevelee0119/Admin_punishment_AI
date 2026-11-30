@@ -134,3 +134,88 @@ def test_s6_flow_fields(api):
     say(api, c, "본인이 출석했고 변호인은 없었어요", 6)
     say(api, c, "모두 인정했어요", 6)
     assert "출석" in cf(api, c, "participation")["value"] and "인정" in cf(api, c, "fact_admission")["value"]
+
+
+def test_s7_flow(api):
+    c = new_case(api)
+    _patch(api, c, [{"path": "/case/decision_disposition", "value": "근신"}, {"path": "/case/decision_period", "value": "10일"}])
+    start(api, 7, c)
+    m = say(api, c, "대상 아니에요", 7)
+    assert cf(api, c, "legality_review")["value"] == "not_applicable" and q(m)["slot"] == "final"
+    m = say(api, c, "의결대로 근신 10일이에요", 7)
+    assert cf(api, c, "final_disposition")["value"] == "근신" and cf(api, c, "final_period")["value"] == "10일"
+    assert cf(api, c, "reduction")["value"] == "none" and q(m)["slot"] == "approval"
+    m = say(api, c, "필요 없어요", 7)
+    assert cf(api, c, "approval_needed")["value"] == "no" and any(x["type"] == "step_done" for x in m)
+
+
+def test_s7_reduction_asked_when_different(api):
+    c = new_case(api)
+    _patch(api, c, [{"path": "/case/decision_disposition", "value": "근신"}, {"path": "/case/decision_period", "value": "10일"}])
+    start(api, 7, c)
+    say(api, c, "대상 아니에요", 7)
+    m = say(api, c, "견책으로 했어요", 7)
+    assert q(m)["slot"] == "reduction"
+    say(api, c, "표창 공적이 있어서 감경했어요", 7)
+    assert cf(api, c, "reduction")["value"] == "reduced" and "표창" in cf(api, c, "reduction_reason")["value"]
+
+
+def test_s8_flow(api):
+    c = start(api, 8)
+    m = say(api, c, "2026년 12월 15일이요", 8)
+    assert cf(api, c, "disposition_date")["value"] == "2026-12-15" and q(m)["slot"] == "delivery"
+    m = say(api, c, "2026년 12월 15일 9시에 직접 줬어요", 8)
+    assert cf(api, c, "delivery_status")["value"] == "delivered" and cf(api, c, "delivered_at")["value"] == "2026-12-15 09:00"
+
+
+def test_s9_s10_flow(api):
+    c = new_case(api)
+    _patch(api, c, [{"path": "/case/final_disposition", "value": "근신"}])
+    start(api, 9, c)
+    m = say(api, c, "인사과로 통보해요", 9)
+    assert cf(api, c, "recipient_order")["value"] == "인사과" and any(x["type"] == "step_done" for x in m)  # 군기교육이 아니면 입소 질문 없음
+    start(api, 10, c)
+    say(api, c, "근신 10일 처분을 했고 피해자에게 결과를 통보했어요", 10)
+    say(api, c, "항고 기간이 남아 있어요", 10)
+    m = say(api, c, "대대장에게 보고해요", 10)
+    assert cf(api, c, "recipient_report")["value"] == "대대장" and any(x["type"] == "step_done" for x in m)
+    assert _case(api, c)["lifecycle"] == "active"  # 종결은 말로 실행하지 않는다
+
+
+def test_script_steps_5_to_10(api):
+    from app.documents import service as S
+    from app.documents.layout import walk
+    from tests.test_dialogue_script import _advance, run_steps_1_to_4
+
+    def text(t):
+        lay = S.layout_for(_db(api), _case(api, c), t, True)["layout"]
+        return "".join(r["text"] for b in walk(lay) if b["type"] == "p" for r in b["runs"])
+    c = run_steps_1_to_4(api)
+    scene = {5: ["대대 징계위원회요, 징계권자는 대대장이에요.", "2026년 12월 1일에 요구했어요.", "2026년 12월 10일 14시, 대대 본부 회의실이요.",
+                 "없어요", "둘 다 2026년 12월 3일 10시에 직접 줬어요", "없어요"],
+             6: [MEMBERS, "해당 없어요", "2026년 12월 10일 14시에 열렸어요", "본인이 출석했고 변호인은 없었어요", "모두 인정했어요", "없어요",
+                 "근신 10일 3표, 견책 1표요", "근신 10일로 의결했어요"],
+             7: ["대상 아니에요", "의결대로 근신 10일이에요", "필요 없어요"],
+             8: ["2026년 12월 15일이요", "2026년 12월 15일 9시에 직접 줬어요"],
+             9: ["인사과로 통보해요"],
+             10: ["근신 10일 처분을 했고 피해자에게 결과를 통보했어요", "항고 기간이 남아 있어요", "대대장에게 보고해요"]}
+    for step, lines in scene.items():
+        _advance(api, c)
+        E.start_step(_db(api), _case(api, c), step, None)
+        for t in lines:
+            m = say(api, c, t, step)
+        assert any(x["type"] == "step_done" for x in m), (step, [x["payload"].get("text") for x in m][-2:])
+        if step == 5:
+            assert "2026. 12. 10." in text("D13") and "대대 본부 회의실" in text("D13")
+        if step == 6:
+            assert "근신" in text("D17")
+        if step == 8:
+            assert "근신" in text("D21") and "근신" in text("D23")
+
+
+def test_late_dates_ask_year_and_continue(api):
+    c = start(api, 7)
+    m = say(api, c, "대상이에요. 12월 11일에 요청했어요", 7)
+    assert q(m)["text"] == "몇 년도였나요?"
+    say(api, c, "2026년이요", 7)
+    assert cf(api, c, "legality_review")["value"] == "applicable" and cf(api, c, "legality_requested_date")["value"] == "2026-12-11"

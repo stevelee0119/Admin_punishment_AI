@@ -32,6 +32,11 @@ def _text(layout) -> str:
 
 
 def test_script_steps_1_to_4(api):
+    run_steps_1_to_4(api)
+
+
+def run_steps_1_to_4(api):
+    """대본 1~4단계를 끝까지 진행한 가상 사건(5~10단계 시험의 준비로도 쓴다)."""
     db = _db(api)
     c = new_case(api)
     # ---- 1단계 (대본 §4) ----
@@ -133,3 +138,4 @@ def test_script_steps_1_to_4(api):
     assert "김가상" in d09 and "의결요구가 필요" in d09
     d35 = _text(S.layout_for(db, _case(api, c), "D35", True)["layout"])
     assert "구두 주의" in d35 and "[√] 해당 없음" in d35
+    return c
