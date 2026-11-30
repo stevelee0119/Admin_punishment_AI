@@ -28,6 +28,7 @@
 | 설치본 결함 수정 | — | 설치본을 실제로 만들어 발견: 운영 프로필 초기 자료 미설치, 자원 경로, pkg_resources 시작 실패, 진입점 상대 import, numpy·llama_cpp 모듈 누락 → 모두 수정 |
 | Electron(Xvfb) 실행·백엔드 연결 | Playwright `_electron` | 최초 설정 화면 표시. Chromium 구성요소 업데이트 외부 연결을 발견해 차단 스위치 추가 후 재실행에서 외부 연결 없음 |
 | 질문별 추출(규칙+Kanana), 1~10단계 가상 53문장·기대값 107 | `scripts/eval_extraction.py` | 규칙만 재현율 0.701·정밀도 0.974 → 규칙+Kanana **1.000·0.982**, 틀린 값 0, 금지 위반 0, 응답 중앙값 6.2초·p95 14.7초 (`release/kanana-extraction-eval-dev.json`). 기대 밖 값 2건(문맥상 개연성 있는 추정: 수사 종료 통보→통보 구분 '수사기관', 군인권지키미 요청→적법성심사 '적용'). 개선 규칙을 같은 세트의 오류에서 만들었으므로 낙관적이며 실제 업무 문장으로 재측정 필요 |
+| Electron 45.5.0 실행 점검(창·preload·CSP·백엔드 연결, 2026-11-30, Linux xvfb) | `DA_SMOKE=1 xvfb-run -a npx electron . --no-sandbox` | 통과: `DA_SMOKE_OK` Electron 45.5.0 · Chromium 156.0.8078.109 · Node 24.22.3. 상향 직후 `protocol.handle` 안 `net.fetch(file://)`가 자체 외부 차단 규칙에 걸려 화면이 뜨지 않던 회귀를 찾아 파일 직접 읽기로 고침. 첫 실행 1회에서 Chromium의 외부 접속 시도(redirector.gvt1.com, 프록시 거절) 관찰 — 새 프로필 재실행 3회는 재현 안 됨, Windows에서 확인 필요 |
 
 ## 미실시
 | 항목 | 이유 |
@@ -46,3 +47,6 @@
 | 같은 비교 — Windows 11 + 한글 2018 글꼴 | 사용자 PC | **미실시** |
 | 우측 서식 표시 화면 흐름(`tests/e2e/forms.mjs`): 쪽이 패널 안에 들어감, 표 4개 이상, 칸 밖 넘침 없음, 긴 혐의사실 표시, 확인서 작성자(최초 등록 정보) | Linux, Chromium | 통과 |
 | 한글 2018에서 새 서식(별지 제2·4·5호, 붙임) 열기·칸 밀림 | 사용자 PC | **미실시** |
+| Electron 45 설치본 Windows 실행 점검(패키지된 exe, `DA_SMOKE`) | CI `windows-package` | 결과 확인 전 **미실시** |
+| Electron 45 실제 PC: HWPX 저장 위치·백업 파일 대화상자(43부터 기본 위치 다운로드 폴더), 한글로 열기, 잠금(화면 잠금·절전) | 사용자 PC | **미실시** |
+| Electron 45 오프라인 PC에서 외부 접속 시도 없음(방화벽 로그) | 사용자 PC | **미실시** |

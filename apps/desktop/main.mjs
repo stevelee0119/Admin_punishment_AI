@@ -1,5 +1,5 @@
 // Electron main (PRD §5.2). renderer는 허용된 IPC만 호출하고, main이 토큰·세션을 붙여 로컬 백엔드에 전달한다.
-import { app, BrowserWindow, dialog, ipcMain, net, powerMonitor, protocol, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, powerMonitor, protocol, session, shell } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -13,6 +13,9 @@ const { createBridge } = await import(pathToFileURL(res(packaged ? 'bridge' : 'p
 const { startBackend } = await import(pathToFileURL(res(packaged ? 'bridge' : 'packages/bridge', 'backend-process.mjs')).href);
 const operations = JSON.parse(fs.readFileSync(res(packaged ? 'contracts' : 'packages/contracts', 'operations.json'), 'utf-8')).operations;
 const WEB_ROOT = packaged ? path.join(process.resourcesPath, 'web') : path.join(repo, 'apps/web/dist');
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.map': 'application/json', '.txt': 'text/plain; charset=utf-8' };
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
 
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -21,6 +24,28 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: t
 let win = null;
 let backend = null;
 let bridge = null;
+
+// Electron 34~45 호환성 변경 점검(2026-11-30): 35 WebRequestFilter.urls(필터 미사용) · 36 app.commandLine 소문자화(소문자 Chromium 스위치만 사용)
+// · 43 대화상자 기본 위치가 다운로드 폴더(기능 영향 없음) · 45 화면 캡처 권한 이름(모든 권한 거부라 영향 없음).
+// 실행 점검 모드(DA_SMOKE=1): 창·preload·CSP·백엔드 연결을 확인하고 한 줄 결과를 출력한 뒤 종료한다(CI·설치 확인용, 화면 데이터 출력 없음).
+const SMOKE = process.env.DA_SMOKE === '1';
+const smoke = { csp: false };
+function smokeEnd(ok, info) {
+  const line = ok ? `DA_SMOKE_OK ${JSON.stringify(info)}` : `DA_SMOKE_FAIL ${info}`;
+  console.log(line);
+  // Windows GUI 실행 파일은 콘솔 출력을 받을 수 없어 지정한 파일에도 쓴다.
+  if (process.env.DA_SMOKE_OUT) { try { fs.writeFileSync(process.env.DA_SMOKE_OUT, line + '\n', 'utf-8'); } catch { /* noop */ } }
+  backend?.stop();
+  app.exit(ok ? 0 : 1);
+}
+async function smokeCheck() {
+  try {
+    const page = await win.webContents.executeJavaScript('({ title: document.title, preload: typeof window.da === "object" && typeof window.da.invoke === "function" })');
+    const auth = await bridge.invoke('auth.status', {});
+    smokeEnd(true, { electron: process.versions.electron, chromium: process.versions.chrome, node: process.versions.node,
+      title: page.title, preload: page.preload, csp: smoke.csp, auth: auth.status });
+  } catch (e) { smokeEnd(false, String(e && e.message || e)); }
+}
 
 function backendCommand() {
   if (packaged) return { python: path.join(process.resourcesPath, 'backend', 'DisciplineAssistantBackend.exe'), args: [], cwd: path.join(process.resourcesPath, 'backend') };
@@ -74,6 +99,11 @@ function createWindow() {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('app://')) e.preventDefault(); });
   win.webContents.on('will-attach-webview', (e) => e.preventDefault());
+  if (SMOKE) {
+    setTimeout(() => smokeEnd(false, 'timeout 60s'), 60000).unref();
+    win.webContents.once('did-finish-load', () => { smokeCheck(); });
+    win.webContents.once('did-fail-load', (_e, code, desc) => smokeEnd(false, `load ${code} ${desc}`));
+  }
   win.loadURL('app://bundle/index.html');
 }
 
@@ -93,11 +123,13 @@ app.whenReady().then(() => {
     const rel = decodeURIComponent(url.pathname).replace(/^\/+/, '') || 'index.html';
     const file = path.resolve(WEB_ROOT, rel);
     if (!file.startsWith(WEB_ROOT + path.sep) || !fs.existsSync(file)) return new Response('not found', { status: 404 });
-    const r = await net.fetch(pathToFileURL(file).href);
-    const headers = new Headers(r.headers);
+    // Electron 45부터 main의 net.fetch(file://)도 session.webRequest 차단 규칙을 거친다. 차단을 풀지 않고 파일을 직접 읽는다.
+    const body = await fs.promises.readFile(file);
+    const headers = new Headers({ 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream' });
     headers.set('Content-Security-Policy', CSP);
+    if (rel === 'index.html') smoke.csp = true;
     headers.set('X-Content-Type-Options', 'nosniff');
-    return new Response(r.body, { status: r.status, headers });
+    return new Response(body, { status: 200, headers });
   });
   ipcMain.handle('da:invoke', async (e, op, payload) => {
     if (!isAppFrame(e.senderFrame)) return { status: 403, body: { error: { code: 'FORBIDDEN', message: '허용되지 않은 화면입니다.' } } };
