@@ -510,7 +510,8 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             step = _dialogue_step(b, c)
             case_svc.assert_revision(ov.db, case_id, b.get("expected_revision"))  # 바로 반영하므로 낡은 화면에서 보낸 답은 거절
             msgs = dlg.handle(ov.db, c, step, b.get("text", ""),
-                              lambda text, case, slot: _extractor(case, text, slot), request.state.rid)
+                              lambda text, case, slot: _extractor(case, text, slot), request.state.rid,
+                              can_summarize=adapter.status().available and hasattr(adapter, "complete_json"))
             return msgs, case_svc.get_case(ov.db, case_id)["revision"]
         return idem(request, ov, "dialogue.message", b, run, status=201)
 

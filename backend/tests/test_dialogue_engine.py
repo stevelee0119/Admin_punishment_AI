@@ -116,7 +116,8 @@ def test_mixed_question_does_not_apply_question_part(api):
     say(api, c, "후임 일병이요. 피해자 A로 할게요.")
     m = say(api, c, "날짜는 모르겠는데 시효는 어떻게 되나요?")
     ans = [x for x in m if x["type"] == "answer"]
-    assert ans and ans[0]["payload"]["status"] == "withheld"
+    # 계획 5: 근거를 찾으면 보류 대신 근거 인용 답변(판단은 하지 않음)
+    assert ans and ans[0]["payload"]["status"] == "cited" and ans[0]["payload"]["text"] == C.CITED
     f = _case(api, c)["acts"][0]["fields"]
     assert f["date_mode"]["value"] == "unknown"
 

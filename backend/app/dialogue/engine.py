@@ -40,6 +40,9 @@ _FIX = re.compile(r"^\s*(?:아니(?:요)?\s*,?\s+)?(?:(소속|계급|성명|이�
                   r"(\S+?)\s*(?:이|가)?\s*(?:아니고|아니라|말고)\s*,?\s*(.+)$")
 # 말로 취소: '취소해 주세요', '방금 거 취소해 주세요', '되돌려 주세요'(대본 §2.1)
 _CANCEL = re.compile(r"^\s*(?:방금\s*(?:거|것|내용)?\s*(?:은|는|을|를)?\s*)?(?:(?:취소|되돌려)\s*(?:해\s*)?(?:주세요|줘요?|줄래요?|주실래요?)|취소할게요|되돌릴게요)\s*[.!~]?\s*$")  # 부탁만('취소됐어요'는 사실 답)
+# '지금까지 정리한 내용 보여 줘', '정리해 줘', '요약해 주세요' — 사건 기록으로 답한다(사실로 저장하지 않음)
+_FACTS_REQ = re.compile(r"^\s*(?:(?:지금까지|여태|현재까지)\s*)?(?:(?:정리|요약|입력|기록)(?:된|한|해\s*둔)?\s*(?:내용|것|사항)?\s*(?:을|를)?\s*"
+                        r"(?:보여|알려)\s*(?:줘요?|주세요|주실래요)|(?:정리|요약)\s*해\s*(?:줘요?|주세요|주실래요))\s*[.!?~]?\s*$")
 _TIMEWORD = re.compile(r"^(?:어제|오늘|그제|그저께|엊그제|당일|그날|아침|저녁|밤|새벽|낮|오전|오후|당시|그때|평소|\d+\s*(?:시|분|일|월|년)\S*)$")
 _LABEL_PATH = {"소속": "/subject/unit", "계급": "/subject/rank", "성명": "/subject/name", "이름": "/subject/name",
                "직책": "/subject/position", "군번": "/subject/service_number", "장소": "location", "상대방": "target"}
@@ -64,7 +67,8 @@ def _save(db: Database, case_id: str, step: int, st: dict) -> None:
 
 
 # DB의 메시지 종류 제약(0001_initial)에 없는 종류는 가까운 저장 종류에 kind로 담는다. 읽을 때 kind가 종류가 된다.
-_STORE_AS = {"applied": "system_notice", "notice": "system_notice", "advice": "rule_summary", "step_done": "transition_notice"}
+_STORE_AS = {"applied": "system_notice", "notice": "system_notice", "advice": "rule_summary", "step_done": "transition_notice",
+             "facts": "answer", "answer_summary": "answer"}
 
 
 def _msg(db: Database, case: dict, step: int, role: str, mtype: str, payload: dict, rid) -> dict:
@@ -638,7 +642,7 @@ def _current(case: dict, step: int, st: dict) -> plan.Question | None:
     return plan.next_question(case, step, st)
 
 
-def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor, rid) -> list[dict]:
+def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor, rid, can_summarize: bool = False) -> list[dict]:
     if not isinstance(text, str) or not text.strip():
         raise ApiError(422, "EMPTY_MESSAGE", "내용을 입력해 주세요.")
     if len(text) > MAX_TEXT:
@@ -648,6 +652,12 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
     out = [u]
     if _CANCEL.match(_bare(text)):
         return out + _cancel(db, case, step, rid)
+    if _FACTS_REQ.match(_bare(text)):
+        out.append(_msg(db, case, step, "assistant", "facts", {"text": C.FACTS_HEAD, "sections": facts_sections(case)}, rid))
+        nq = _current(case, step, st)
+        if nq:
+            out.append(_question_msg(db, case, step, nq, rid))
+        return out
     qtext, ftext = _split_question(text)
     cur = _current(case, step, st) or plan.Question("done", C.AFTER_DONE)  # 단계가 끝난 뒤에도 고쳐 말하기는 받는다
     items: list[dict] = []
@@ -767,7 +777,7 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
         out.append(_msg(db, case, step, "assistant", "applied", {"text": C.SNAPSHOT_DONE.format(v=snap.get("version", 1)), "changes": []}, rid))
     # 질문 답변(법적 판단은 보류)
     if qtext:
-        out.append(_answer_msg(db, case, step, qtext, rid))
+        out.append(_answer_msg(db, case, step, qtext, rid, can_summarize))
     # 다음 질문 또는 단계 마무리
     if follow:
         out.append(_msg(db, case, step, "assistant", "question", {"slot": slot or "", "text": follow, "act_id": cur.act_id}, rid))
@@ -814,14 +824,46 @@ def reask(db: Database, case: dict, step: int, rid) -> list[dict]:
     return out
 
 
-def _answer_msg(db, case, step, qtext, rid) -> dict:
+_FACTS_SKIP = {"act/title", "related_party/linked_act_ids", "case/writer_override"}
+
+
+def facts_sections(case: dict) -> list[dict]:
+    """사건 기록값으로 만든 정리(모름은 '모름', 없음은 '없음', 빈 칸은 뺌). AI를 쓰지 않는다."""
+    def cell(scope: str, fields: dict) -> list[dict]:
+        items = []
+        for k, spec in F.FIELDS.items():
+            sc, key = k.split("/")
+            if sc != scope or k in _FACTS_SKIP or spec.type == "id_list":
+                continue
+            c = fields.get(key) or {}
+            st = c.get("knowledge_state")
+            if st == "known" and c.get("value") not in (None, "", []):
+                items.append({"label": spec.label, "value": _show(c["value"])})
+            elif st in ("unknown", "explicitly_none"):
+                items.append({"label": spec.label, "value": "모름" if st == "unknown" else "없음"})
+        return items
+    out = [{"title": "대상자", "items": cell("subject", case["subject"])}]
+    for a in case["acts"]:
+        out.append({"title": f"{a['position']}번째 일", "items": cell("act", a["fields"])})
+    for p in case["parties"]:
+        out.append({"title": f"관련자 {plan.val(p['fields'], 'alias') or ''}".strip(), "items": cell("related_party", p["fields"])})
+    out.append({"title": "사건 정보", "items": cell("case", case["case_fields"])})
+    return [s for s in out if s["items"]]
+
+
+def _answer_msg(db, case, step, qtext, rid, can_summarize: bool = False) -> dict:
     from ..services import procedure  # noqa: PLC0415
     from ..services.conversation import _procedure_q, _related_articles  # noqa: PLC0415
     if _procedure_q(qtext):
         b = procedure.briefing(case, step)
         return _msg(db, case, step, "assistant", "answer", {"status": "guided", "question": qtext, "text": b["purpose"] + " " + C.GUIDED,
                                                             "tasks": b["tasks"]}, rid)
-    from ..retrieval import terms  # noqa: PLC0415
+    from ..retrieval import answer, terms  # noqa: PLC0415
+    sources = answer.find_sources(db, qtext)
+    if sources:  # 근거 인용 답변(RAG 검색 단계). 쉬운 말 정리는 별도 요청(/messages/{id}/summary)으로 만든다.
+        return _msg(db, case, step, "assistant", "answer", {"status": "cited", "question": qtext, "text": C.CITED, "sources": sources,
+                                                            "term_hints": terms.hints(qtext),
+                                                            "summary": "pending" if can_summarize else "unavailable"}, rid)
     return _msg(db, case, step, "assistant", "answer", {"status": "withheld", "question": qtext, "text": C.WITHHELD,
                                                         "related_articles": _related_articles(db, qtext),
                                                         "term_hints": terms.hints(qtext)}, rid)

@@ -73,6 +73,8 @@ SNAPSHOT_DONE = "혐의사실 v{v}을 확정했어요."
 WHICH_DROPPED = "어느 일의 내용인지 알 수 없어 반영하지 않았어요. 필요하면 ‘두 번째 일 장소는 …’처럼 다시 말해 주세요."
 AFTER_DONE = "이 단계 질문은 다 했어요. 고칠 내용이 있으면 ‘장소는 …’처럼 항목을 밝혀 말해 주세요."
 
+CITED = "관련 규정에서 찾은 내용이에요. 이 사건에 대한 판단은 아니에요."
+FACTS_HEAD = "지금까지 정리한 내용이에요."
 UNDONE = "방금 반영한 내용을 되돌렸어요."
 NOTHING_TO_UNDO = "되돌릴 내용이 없어요."
 # 입력창 안내 예시(대본 3차안 §4~§7의 가상 사례 문장에서 가져옴). 새 사례를 만들지 않는다.
@@ -119,7 +121,7 @@ EXAMPLE = {
 
 ALL: list[str] = [*INTRO.values(), TASKS_HEAD, DOC_NOTE, *ASK.values(), APPLIED, FIXED, SNAPSHOT_STALE, NOTHING, SKIPPED,
                   WITHHELD, GUIDED, STEP_DONE, TODO_HEAD, MISSING_HEAD, SNAPSHOT_DONE, ACT_PREFIX, CONCRETE_LEAD,
-                  WHICH_DROPPED, AFTER_DONE, UNDONE, NOTHING_TO_UNDO, *EXAMPLE.values()]
+                  WHICH_DROPPED, AFTER_DONE, UNDONE, NOTHING_TO_UNDO, CITED, FACTS_HEAD, *EXAMPLE.values()]
 
 
 def lint(text: str) -> list[str]:
