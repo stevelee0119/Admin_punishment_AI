@@ -93,9 +93,7 @@ jobs:
         run: |
           python -m venv .venv
           .venv\Scripts\pip install -r requirements.lock.txt pyinstaller==6.11.1
-          # 고정 옵션 소스 빌드(scripts/windows/build.ps1과 동일): 특정 CPU 최적화 끔, AVX2, OpenMP 사용(vcomp140.dll은 설치본에 동봉)
-          $env:CMAKE_ARGS = "-DGGML_NATIVE=OFF -DGGML_AVX2=ON -DGGML_BLAS=OFF -DGGML_OPENMP=ON"
-          .venv\Scripts\pip install --no-cache-dir --no-binary llama-cpp-python llama-cpp-python==0.3.38
+          powershell -ExecutionPolicy Bypass -File ..\scripts\windows\build_llama_variants.ps1 -Venv .venv
       - name: PyInstaller backend
         working-directory: backend
         shell: pwsh
@@ -118,6 +116,15 @@ jobs:
           New-Item -ItemType Directory -Force -Path $env:RUNNER_TEMP\da-data2 | Out-Null
           $env:DA_MODEL_MANIFEST = (Resolve-Path models\kanana\model-manifest.json).Path
           backend\.venv\Scripts\python tests\smoke\packaged_backend.py backend\dist\DisciplineAssistantBackend\DisciplineAssistantBackend.exe $env:RUNNER_TEMP\da-data2
+      - name: packaged backend smoke with Kanana on basic CPU engine only (old-PC simulation)
+        shell: pwsh
+        run: |
+          Copy-Item -Recurse backend\dist\DisciplineAssistantBackend $env:RUNNER_TEMP\basic-backend
+          Get-ChildItem $env:RUNNER_TEMP\basic-backend -Recurse -Filter "ggml-cpu-*.dll" | Where-Object { $_.Name -notin @("ggml-cpu-x64.dll", "ggml-cpu-sse42.dll") } | Remove-Item
+          Get-ChildItem $env:RUNNER_TEMP\basic-backend -Recurse -Filter "ggml-cpu-*.dll" | ForEach-Object { Write-Host "kept: $($_.Name)" }
+          New-Item -ItemType Directory -Force -Path $env:RUNNER_TEMP\da-data3 | Out-Null
+          $env:DA_MODEL_MANIFEST = (Resolve-Path models\kanana\model-manifest.json).Path
+          backend\.venv\Scripts\python tests\smoke\packaged_backend.py $env:RUNNER_TEMP\basic-backend\DisciplineAssistantBackend.exe $env:RUNNER_TEMP\da-data3
       - name: web bundle
         working-directory: apps/web
         run: npm ci && npx vite build

@@ -3,7 +3,7 @@
 ## 사용자 결정(2026-11-29)
 - 서식 기준: 공개된 국방부 징계업무처리 훈령 별지 우선. D32 불요구 사유서는 별도 문서 유지.
 - 운영 환경(사용자 확인): Windows 11 Enterprise 24H2, 한컴오피스 2018(한글 2018). 현재 PC는 i5 2.6GHz·16GB이나 실제 배포 PC는 더 낮을 수 있음.
-- Kanana는 기본 사용(끄는 옵션 아님). AVX2가 없는 CPU에서는 모델을 불러오지 않고 AI만 끈다(엔진 비정상 종료 방지). 배포 PC 사양이 다양하므로 권장 사양을 안내한다(`services/system.py`).
+- Kanana는 기본 사용(끄는 옵션 아님). LLM을 전면 배제하지 않는다(사용자 결정): 설치본에 CPU 변형 엔진(ggml-cpu-*)을 동봉해 AVX2가 없는 PC도 호환 모드로 Kanana를 쓴다(`scripts/windows/build_llama_variants.ps1`). 사양에 따른 모델 하향·조정은 허용. 배포 PC 사양이 다양하므로 권장 사양을 안내한다(`services/system.py`).
 
 ## 문서 우선순위
 사용자 최신 결정 > `docs/PRD_상세설계_v5.0.md` > `docs/의견반영표.md` > `docs/개발계획_v1.0.md` > `docs/PRD_v4.0_참고용.md`.
