@@ -45,5 +45,6 @@ v4.0의 고정 수치(시효 3년, 통지 3일, 위원 수 등)와 판례 번호
 - 자료 재생성: `python3 -I scripts/build_content_package.py`, `build_examples_package.py`(징계혐의사실 기재례), `fetch_forms.py`, `build_forms_package.py`, `build_yegyu_package.py`, `build_manual_package.py`, `build_stats_package.py`
 - Kanana 실측: `backend/.venv/bin/python -I scripts/bench_kanana.py`
 - 질문별 추출 평가: `backend/.venv/bin/python -I scripts/eval_extraction.py [--no-llm]` (평가 세트 `tests/eval/extraction_cases.json`, 가상 문장만)
+- 근거 검색 평가: `backend/.venv/bin/python -I scripts/eval_search.py` (평가 세트 `tests/eval/search_cases.json`, 재현율 1.0 기준)
 - B2 화면 흐름: `node tests/e2e/b2.mjs <출력폴더>` (walkthrough 뒤)
 - 5~10단계 화면 흐름: `node tests/e2e/later.mjs <출력폴더>` (walkthrough 뒤)

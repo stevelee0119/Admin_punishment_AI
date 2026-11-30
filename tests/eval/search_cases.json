@@ -1,0 +1,28 @@
+{
+  "_comment": "근거 검색 평가 세트(계획 4 Task 3). contains: 낱말이 모두 들어 있는 조문(띄어쓰기 무시 포함)을 모두 찾아야 함. locator: 첫 결과의 위치값. hint: 구법 용어 안내(Task 4).",
+  "cases": [
+    {"q": "징계", "type": "contains"},
+    {"q": "의결", "type": "contains"},
+    {"q": "감경", "type": "contains"},
+    {"q": "시효", "type": "contains"},
+    {"q": "고지", "type": "contains"},
+    {"q": "항고", "type": "contains"},
+    {"q": "징계 의결", "type": "contains"},
+    {"q": "피해자 의견", "type": "contains"},
+    {"q": "징계 의결 요구", "type": "contains"},
+    {"q": "징계의결요구", "type": "contains"},
+    {"q": "징계 위원회", "type": "contains"},
+    {"q": "징계위원회", "type": "contains"},
+    {"q": "의결요구서", "type": "contains"},
+    {"q": "군기교육", "type": "contains"},
+    {"q": "휴가단축", "type": "contains"},
+    {"q": "출석통지", "type": "contains"},
+    {"q": "제9조", "type": "locator", "expect": "제9조"},
+    {"q": "징계령 제9조", "type": "locator", "expect": "제9조"},
+    {"q": "별지 제1호", "type": "locator", "expect": "별지 1"},
+    {"q": "별지 16의2", "type": "locator", "expect": "별지 16의2"},
+    {"q": "별지 제5호의2서식", "type": "locator", "expect": "별지 5의2"},
+    {"q": "영창", "type": "hint", "expect": "군기교육"},
+    {"q": "휴가제한", "type": "hint", "expect": "휴가단축"}
+  ]
+}

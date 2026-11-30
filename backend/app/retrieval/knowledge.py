@@ -24,6 +24,12 @@ DEV_PACKAGE_DIRS = [_CONTENT / "dev-package", _CONTENT / "dev-package-forms", _C
                     _CONTENT / "dev-package-manual", _CONTENT / "dev-package-stats"]
 FORM_CANDIDATES = _CONTENT / "form-candidates.json"
 _LOCATOR = re.compile(r"제\s*(\d+)\s*조(?:\s*의\s*(\d+))?")
+# 별지·별표 번호: '별지 제1호서식', '별지1', '별지 16의2' — DB 위치값은 '별지 1'과 '별지 제1호서식' 두 형식이 섞여 있다.
+_ATTACH = re.compile(r"(별지|별표)\s*(?:제\s*)?(\d+)\s*(?:호)?(?:\s*의\s*(\d+))?(?:\s*서식)?")
+
+
+def _compact(t: str) -> str:
+    return re.sub(r"\s+", "", t or "")
 
 
 def package_files(pkg_dir: Path) -> tuple[dict, list[dict], list[dict], str]:
@@ -50,6 +56,7 @@ def install_package(db: Database, pkg_dir: Path, issuer: str = "development") ->
         if existing:
             # 같은 ID의 내용이 바뀌었으면 교체한다(개발 패키지 한정). 운영 패키지는 새 버전 ID로 설치한다.
             db.x("DELETE FROM source_articles_fts WHERE article_id IN (SELECT id FROM source_articles WHERE package_id = ?)", (pkg["package_id"],))
+            db.x("DELETE FROM source_articles_compact_fts WHERE article_id IN (SELECT id FROM source_articles WHERE package_id = ?)", (pkg["package_id"],))
             db.x("DELETE FROM source_articles WHERE package_id = ?", (pkg["package_id"],))
             db.x("DELETE FROM source_attachments WHERE package_id = ?", (pkg["package_id"],))
             db.x("DELETE FROM content_packages WHERE id = ?", (pkg["package_id"],))
@@ -65,6 +72,7 @@ def install_package(db: Database, pkg_dir: Path, issuer: str = "development") ->
                   a["source_origin"], a["retrieved_at"], a["review_state"]))
             db.x("INSERT INTO source_articles_fts(article_id, document_name, title, text) VALUES (?, ?, ?, ?)",
                  (a["id"], a["document_name"], a["title"], a["text"]))
+            db.x("INSERT INTO source_articles_compact_fts(article_id, body) VALUES (?, ?)", (a["id"], _compact(a["title"] + a["text"])))
         for t in attachments:
             db.x("INSERT INTO source_attachments(id, package_id, doc_id, document_name, kind, number, title, files_json, review_state) "
                  "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -89,51 +97,74 @@ def _snippet(text: str, q: str, width: int = 70) -> str:
     return ("…" if s else "") + text[s : i + len(q) + width] + ("…" if i + len(q) + width < len(text) else "")
 
 
+def _phrase(t: str) -> str:
+    return '"' + t.replace('"', '""') + '"'  # FTS 문법을 쓰지 않는 리터럴 구문
+
+
 def search(db: Database, q: str, doc_id: str | None = None, on_date: str | None = None, limit: int = 20) -> list[dict]:
+    """근거 검색(계획 4 Task 3). 순위: 번호 직행 > 띄어쓰기 무시 구문 일치 > 낱말 모두 포함.
+    결과를 미리 자르지 않는다(거른 뒤 limit). 2글자 이하 낱말은 instr로 정확히 거른다."""
     q = (q or "").strip()
     if not q:
         return []
     if len(q) > 100:
         raise ApiError(422, "QUERY_TOO_LONG", "검색어는 100자 이내로 입력해 주세요.")
-    results: list[dict] = []
+    ranked: list[tuple[tuple, dict]] = []
     seen: set[str] = set()
-    # 1) 조문 번호 정확 검색 (예: "제60조의3", "징계령 제9조")
+
+    def keep(r, tier: int, score: float, snippet_term: str):
+        if r["id"] in seen or (doc_id and r["doc_id"] != doc_id):
+            return
+        seen.add(r["id"])
+        ranked.append(((tier, score, len(ranked)), _article_dto(r, _snippet(r["text"], snippet_term) if tier else r["text"][:160])))
+
+    # 1) 번호 직행: 조문(제9조의2), 별지·별표(별지 제1호서식 / 별지 1)
+    rest = q
     m = _LOCATOR.search(q)
     if m:
         loc = f"제{m.group(1)}조" + (f"의{m.group(2)}" if m.group(2) else "")
         for r in db.q("SELECT * FROM source_articles WHERE article_locator = ? ORDER BY doc_id", (loc,)):
-            if doc_id and r["doc_id"] != doc_id:
-                continue
-            results.append(_article_dto(r, r["text"][:160]))
-            seen.add(r["id"])
-    # 2) 본문 검색: 3글자 이상은 FTS5 trigram(리터럴 구문), 미만은 LIKE
-    terms = [t for t in re.split(r"\s+", _LOCATOR.sub(" ", q)) if t]
+            keep(r, 0, 0, "")
+        rest = _LOCATOR.sub(" ", rest)
+    a = _ATTACH.search(rest)
+    if a:
+        kind, n, sub = a.group(1), a.group(2), a.group(3)
+        tail = f"의{sub}" if sub else ""
+        for i, loc in enumerate((f"{kind} {n}{tail}", f"{kind} 제{n}호{tail}서식", f"{kind} 제{n}호{tail}")):
+            for r in db.q("SELECT * FROM source_articles WHERE article_locator = ? ORDER BY doc_id", (loc,)):
+                keep(r, 0, i, "")
+        rest = _ATTACH.sub(" ", rest)
+    terms = [t for t in re.split(r"\s+", rest) if t]
     if terms:
+        # 2) 띄어쓰기 무시 구문: '징계 의결 요구'와 본문의 '징계의결 요구'를 같게 본다
+        whole = _compact(rest)
+        if len(whole) >= 3:
+            for r in db.q("SELECT a.*, bm25(source_articles_compact_fts) AS sc FROM source_articles_compact_fts f "
+                          "JOIN source_articles a ON a.id = f.article_id WHERE source_articles_compact_fts MATCH ? "
+                          "ORDER BY sc", (_phrase(whole),)):
+                keep(r, 1, r["sc"], terms[0])
+        # 3) 낱말 모두 포함: 3글자 이상은 FTS, 2글자 이하는 instr(거른 뒤에만 자름)
         long_terms = [t for t in terms if len(t) >= 3]
         short_terms = [t for t in terms if len(t) < 3]
+        cond = " AND ".join(["instr(a.title || char(10) || a.text, ?) > 0"] * len(short_terms))
         if long_terms:
-            match = " AND ".join('"' + t.replace('"', '""') + '"' for t in long_terms)
-            rows = db.q("SELECT a.* FROM source_articles_fts f JOIN source_articles a ON a.id = f.article_id "
-                        "WHERE source_articles_fts MATCH ? ORDER BY bm25(source_articles_fts) LIMIT 200", (match,))
+            sql = ("SELECT a.*, bm25(source_articles_fts) AS sc FROM source_articles_fts f JOIN source_articles a ON a.id = f.article_id "
+                   "WHERE source_articles_fts MATCH ?" + (" AND " + cond if cond else "") + " ORDER BY sc")
+            rows = db.q(sql, (" AND ".join(_phrase(t) for t in long_terms), *short_terms))
+            for r in rows:
+                keep(r, 2, r["sc"], terms[0])
         else:
-            rows = db.q("SELECT * FROM source_articles WHERE (text LIKE ? ESCAPE '\\' OR title LIKE ? ESCAPE '\\') LIMIT 200",
-                        (_like(short_terms[0]), _like(short_terms[0])))
-        for r in rows:
-            if r["id"] in seen or (doc_id and r["doc_id"] != doc_id):
-                continue
-            hay = r["title"] + "\n" + r["text"]
-            if not all(t in hay for t in short_terms):
-                continue
-            results.append(_article_dto(r, _snippet(r["text"], terms[0])))
-            seen.add(r["id"])
+            rows = db.q("SELECT a.* FROM source_articles a WHERE " + cond, tuple(short_terms))
+            # 순위: 제목에 든 것 먼저, 그다음 본문 등장 횟수가 많은 순
+            def score(r):
+                return (0 if all(t in r["title"] for t in short_terms) else 1, -sum(r["text"].count(t) for t in short_terms))
+            for r in sorted(rows, key=lambda r: (score(r), r["doc_id"], r["article_locator"] or "")):
+                keep(r, 2, score(r)[0] * 1e6 + score(r)[1], terms[0])
+    results = [d for _k, d in sorted(ranked, key=lambda x: x[0])]
     if on_date:
         results = [r for r in results if (not r["effective_from"] or r["effective_from"] <= on_date)
                    and (not r["effective_to"] or r["effective_to"] >= on_date)]
     return results[:limit]
-
-
-def _like(t: str) -> str:
-    return "%" + t.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
 
 def list_articles(db: Database, doc_id: str) -> list[dict]:
