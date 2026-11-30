@@ -24,13 +24,8 @@ class MockInferenceAdapter:
         return AdapterStatus(True, BUILD_ID, "mock", "개발용 Mock 추출기(실제 AI 아님)")
 
     def complete_json(self, system: str, user: str, schema: dict, max_tokens: int = 320) -> dict:
-        """개발용: 근거 [1]의 첫 문장을 그대로 '정리'로 돌려준다(실제 AI 아님)."""
-        import re  # noqa: PLC0415
-        m = re.search(r"\[1\][^\n]*\n([^\n]+)", user or "")
-        if not m:
-            return {"found": False, "answer": "", "used": []}
-        first = re.split(r"(?<=다\.)\s", m.group(1).strip())[0][:200]
-        return {"found": True, "answer": f"근거 [1]에 이렇게 적혀 있어요: {first} [1]", "used": [1]}
+        """개발용: 근거 문장 [1-1]을 고른 것으로 돌려준다(실제 AI 아님)."""
+        return {"found": "[1-1]" in (user or ""), "picks": ["1-1"] if "[1-1]" in (user or "") else []}
 
     def extract(self, text: str, context: dict) -> Extraction:
         q = _QUESTION.search(text)

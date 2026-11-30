@@ -301,9 +301,9 @@
    "path": "/v1/cases/{caseId}/messages/{messageId}/undo",
    "idem": true
   },
-  "messages.summary": {
+  "messages.highlight": {
    "method": "POST",
-   "path": "/v1/cases/{caseId}/messages/{messageId}/summary",
+   "path": "/v1/cases/{caseId}/messages/{messageId}/highlight",
    "idem": true
   },
   "dialogue.start": {

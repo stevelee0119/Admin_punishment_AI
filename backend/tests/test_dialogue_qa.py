@@ -17,7 +17,7 @@ def test_question_gets_cited_sources(api):
     before = _case(api, c)["revision"]
     m = ask(api, c, "출석통지서는 언제까지 보내야 하나요?")
     a = next(x for x in m if x["type"] == "answer")["payload"]
-    assert a["status"] == "cited" and a["sources"][0]["quotes"] and a["summary"] == "pending" and a["text"] == C.CITED
+    assert a["status"] == "cited" and a["sources"][0]["quotes"] and a["highlight"] == "pending" and a["text"] == C.CITED
     assert any(s["doc_id"] == "DEC_MDD" and s["article_locator"] == "제9조" for s in a["sources"])
     assert _case(api, c)["revision"] == before
 
@@ -44,4 +44,4 @@ def test_facts_summary_request(api):
 def test_summary_flag(api):
     c = _new(api)
     m = ask(api, c, "출석통지서는 언제까지 보내야 하나요?", can=False)
-    assert next(x for x in m if x["type"] == "answer")["payload"]["summary"] == "unavailable"
+    assert next(x for x in m if x["type"] == "answer")["payload"]["highlight"] == "unavailable"

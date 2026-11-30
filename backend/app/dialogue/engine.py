@@ -68,7 +68,7 @@ def _save(db: Database, case_id: str, step: int, st: dict) -> None:
 
 # DB의 메시지 종류 제약(0001_initial)에 없는 종류는 가까운 저장 종류에 kind로 담는다. 읽을 때 kind가 종류가 된다.
 _STORE_AS = {"applied": "system_notice", "notice": "system_notice", "advice": "rule_summary", "step_done": "transition_notice",
-             "facts": "answer", "answer_summary": "answer"}
+             "facts": "answer", "answer_highlight": "answer"}
 
 
 def _msg(db: Database, case: dict, step: int, role: str, mtype: str, payload: dict, rid) -> dict:
@@ -860,10 +860,10 @@ def _answer_msg(db, case, step, qtext, rid, can_summarize: bool = False) -> dict
                                                             "tasks": b["tasks"]}, rid)
     from ..retrieval import answer, terms  # noqa: PLC0415
     sources = answer.find_sources(db, qtext)
-    if sources:  # 근거 인용 답변(RAG 검색 단계). 쉬운 말 정리는 별도 요청(/messages/{id}/summary)으로 만든다.
+    if sources:  # 근거 인용 답변(RAG 검색 단계). 답하는 문장 강조는 별도 요청(/messages/{id}/highlight)으로 만든다.
         return _msg(db, case, step, "assistant", "answer", {"status": "cited", "question": qtext, "text": C.CITED, "sources": sources,
                                                             "term_hints": terms.hints(qtext),
-                                                            "summary": "pending" if can_summarize else "unavailable"}, rid)
+                                                            "highlight": "pending" if can_summarize else "unavailable"}, rid)
     return _msg(db, case, step, "assistant", "answer", {"status": "withheld", "question": qtext, "text": C.WITHHELD,
                                                         "related_articles": _related_articles(db, qtext),
                                                         "term_hints": terms.hints(qtext)}, rid)
