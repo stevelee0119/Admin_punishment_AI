@@ -30,7 +30,7 @@ from ..retrieval import knowledge
 from ..rules import engine
 from ..services import cases as case_svc
 from ..services import conversation as conv
-from ..services import advice, allegation, committee, deletion, guide, investigation, system
+from ..services import advice, allegation, committee, deletion, guide, investigation, procedure, system
 from ..updates import service as update_svc
 from ..services.state import AppState, OpenVault
 from ..workflow import transitions
@@ -418,6 +418,8 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             # 챗봇 대화 순서(StepIntro·GuidedQuestion). 건너뛴 보조 질문은 임시 입력(guide)에 둔다.
             "guide": guide.build(c, step, ((drafts.get("guide") or {}).get("content") or {}).get("skipped", []),
                                  ((drafts.get("guide") or {}).get("content") or {}).get("confirmed", [])),
+            "briefing": {**(b := procedure.briefing(c, step)),
+                         "tasks": [{**t, "sources": knowledge.get_articles(ov.db, t["source_ids"])} for t in b["tasks"]]},
             "can_enter": step <= c["current_step"],  # 미래 단계는 미리보기만
             # 절차별 유의사항(근거 조문 발췌 포함, 법무 검토 전 원문)
             "advice": [{**a, "sources": knowledge.get_articles(ov.db, a["source_ids"])} for a in advice.for_step(c, step)],
@@ -495,6 +497,12 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
                                  settings.is_development)
             return v, c["revision"]
         return idem(request, ov, "documents.create", b, run, status=201)
+
+    @app.get("/v1/cases/{case_id}/documents/{type_id}/live-preview")
+    async def doc_live(request: Request, case_id: str, type_id: str):
+        ov = session(request)
+        c = case_svc.get_case(ov.db, case_id)
+        return _ok(doc_svc.live_preview(c, type_id, settings.is_development), request.state.rid, c["revision"])
 
     @app.get("/v1/document-versions/{version_id}/preview")
     async def doc_preview(request: Request, version_id: str):
@@ -581,6 +589,11 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         qp = request.query_params
         return _ok(knowledge.search(ov.db, qp.get("q", ""), qp.get("doc_id") or None, qp.get("effective_date") or None),
                    request.state.rid)
+
+    @app.get("/v1/knowledge/documents/{doc_id}/articles")
+    async def kn_toc(request: Request, doc_id: str):
+        ov = session(request)
+        return _ok(knowledge.list_articles(ov.db, doc_id), request.state.rid)
 
     @app.get("/v1/knowledge/articles/{article_id:path}")
     async def kn_article(request: Request, article_id: str):

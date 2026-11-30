@@ -188,8 +188,13 @@ def official_d09(case):
     charges = [v(a["fields"].get("charge_name")) or v(a["fields"].get("title")) for a in case["acts"]]
     charge = m.need("acts", "징계 건명", ", ".join(c for c in charges if c) or None)
     snap = case.get("allegation_snapshot")
-    if not (snap and snap["is_current"]):
+    if snap and snap["is_current"]:
+        from .catalog_c import _snapshot_rows  # noqa: PLC0415
+        facts = _snapshot_rows(case, Missing())
+    else:
+        # 확정 전이면 현재 입력한 행위로 초안을 만들고, 확정이 필요하다고 표시한다.
         m.items.append({"path": "allegation_snapshot", "label": "혐의사실 확정"})
+        facts = act_rows(case, Missing())
     decision = v(cf.get("referral_decision"))
     if decision == "request":
         suggestion = " 건    의 : 요구"
@@ -212,15 +217,15 @@ def official_d09(case):
                ("직 책", "below", v(s.get("position")) or "[미입력: 직책]"),
                ("계 급(군번)", "below", f"{rank}({sn})" if sn else f"{rank}([미입력: 군번])"),
                ("성 명", "below", name), ("징 계 건 명", "below", charge)],
-        paras=[(" 개   요", [f"{charge} 관련 {rank} {name}에 대한 사실조사 결과보고임."]),
+        paras=[(" 개   요", [f"{charge} 관련 {rank} {name}에 대한 사실조사 결과보고임.", "○ 징계혐의사실", *facts]),
                (" 증거요지", materials),
                (" 정상자료", awards or ["[추가 작성 필요]"])],
         replace_para=[(" 건", suggestion + f"  (조사 의견: {opinion})"),
                       (" 징계권자의 조치", " 징계권자의 조치 : (징계권자가 직접 기재)")],
     )
-    preview = {"subject": f"{unit} {rank} {name}", "charge": charge, "evidence": materials, "mitigation": awards or ["[추가 작성 필요]"],
+    preview = {"subject": f"{unit} {rank} {name}", "charge": charge, "facts": facts, "evidence": materials, "mitigation": awards or ["[추가 작성 필요]"],
                "suggestion": suggestion.replace(" ", ""), "opinion": opinion,
-               "attachment": "‘징계혐의사실’은 붙임(D05 혐의사실 정리)으로 첨부합니다.", "__ops__": ops}
+               "attachment": "필요하면 조사 자료를 붙임으로 첨부합니다.", "__ops__": ops}
     return preview, m.items
 
 

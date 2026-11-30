@@ -107,6 +107,7 @@ export type GuideItem = {
   hint: string | null;
   widget: string;
   optional: boolean;
+  chat?: boolean;
   status: 'done' | 'skipped' | 'current' | 'pending' | 'not_applicable';
   summary: string | null;
   multi?: boolean;

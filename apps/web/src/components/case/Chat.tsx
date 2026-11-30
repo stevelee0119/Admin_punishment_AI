@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import type { Case, Message } from '../../lib/types';
+import type { Case, GuideItem, Message } from '../../lib/types';
 import { Check, Warn } from '../icons';
 import { Chip, ErrorBanner, reviewLabel } from '../ui';
 import { useIdemMutation, useRefreshCase } from './hooks';
@@ -141,7 +141,11 @@ export function ChatTimeline({ messages, children }: { messages: Message[]; chil
 }
 
 /** Enter 전송, Shift+Enter 줄바꿈, 한국어 IME 조합 중 Enter는 전송하지 않는다. 8,000자 상한. */
-export function ChatComposer({ c, step, disabled, guideItem }: { c: Case; step: number; disabled?: boolean; guideItem?: string }) {
+export function ChatComposer({ c, step, disabled, guideItem: item }: { c: Case; step: number; disabled?: boolean; guideItem?: GuideItem }) {
+  const guideItem = item?.id;
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  // 새 질문이 나오면 입력창으로 바로 답할 수 있게 초점을 옮긴다.
+  useEffect(() => { if (guideItem && !disabled) inputRef.current?.focus({ preventScroll: true }); }, [guideItem, disabled]);
   const refresh = useRefreshCase(c.id);
   const [text, setText] = useState('');
   const [mode, setMode] = useState<'auto' | 'facts' | 'question'>('auto');
@@ -160,17 +164,18 @@ export function ChatComposer({ c, step, disabled, guideItem }: { c: Case; step: 
               <input type="radio" name="mode" checked={mode === k} onChange={() => setMode(k)} />{l}
             </label>
           ))}
-          <span className="nt">날짜·행위는 위 입력 카드에서 직접 입력할 수 있습니다.</span>
+          <span className="nt">칸에 직접 입력하려면 질문 아래 ‘입력 카드로 입력’을 누르세요.</span>
         </div>
       )}
       <form className="cmp" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <label className="sr-only" htmlFor="composer">질문하거나 사건 정보를 입력</label>
         <textarea
           id="composer"
+          ref={inputRef}
           rows={1}
           value={text}
           disabled={disabled}
-          placeholder="질문하거나 사건 정보를 입력하세요. Enter 전송, Shift+Enter 줄바꿈"
+          placeholder={item?.chat && item.hint ? `답변 입력 — ${item.hint}` : '답변이나 궁금한 점을 입력하세요. Enter 전송, Shift+Enter 줄바꿈'}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {

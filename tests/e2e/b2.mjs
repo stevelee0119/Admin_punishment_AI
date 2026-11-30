@@ -20,11 +20,13 @@ page.on('requestfinished', fin); page.on('requestfailed', fin);
 const settle = async () => { await page.waitForTimeout(50); while (inflight > 0 || Date.now() - last < 300) await page.waitForTimeout(50); };
 const shot = async (n) => { await settle(); await page.screenshot({ path: `${out}/${n}.png` }); };
 const form = () => page.locator('.inline-form').last();
-const click = async (loc) => { await loc.click(); await settle(); };
+const openCard = async () => { const b = page.locator('.chat-actions').last().getByRole('button', { name: '입력 카드로 입력' }); if (await b.count() && await b.isVisible()) { await b.click(); await settle(); } };
+// 이 시험은 입력 카드 경로를 확인한다: 채팅 우선 화면에서 지금 질문의 입력 카드를 펼친 뒤 진행한다.
+const click = async (loc) => { await loc.click(); await settle(); await openCard(); };
 const say = async (t) => { await page.getByLabel('질문하거나 사건 정보를 입력').fill(t); await page.keyboard.press('Enter'); await settle(); };
 const next = async (label) => { await settle(); await click(page.getByRole('button', { name: `${label} 단계로` })); };
 const docsTab = async () => click(page.getByRole('tab', { name: '문서 초안' }));
-const ask = (text) => page.getByText(text).first().waitFor();
+const ask = async (text) => { await page.getByText(text).first().waitFor(); await settle(); await openCard(); };
 
 try {
   await page.goto(BASE);

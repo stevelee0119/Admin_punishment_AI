@@ -136,6 +136,14 @@ def _like(t: str) -> str:
     return "%" + t.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
 
+def list_articles(db: Database, doc_id: str) -> list[dict]:
+    """자료 한 건의 조문·서식 목차(원문 제외). 화면에서 자료를 고르면 이 목록을 보여 주고, 항목을 누르면 원문을 연다."""
+    rows = db.q("SELECT id, doc_id, article_locator, title, chapter FROM source_articles WHERE doc_id = ? ORDER BY rowid", (doc_id,))
+    if not rows and db.q1("SELECT 1 AS x FROM source_articles LIMIT 1") is not None and not any(d["doc_id"] == doc_id for d in list_documents(db)):
+        raise not_found("자료")
+    return [{k: r[k] for k in ("id", "doc_id", "article_locator", "title", "chapter")} for r in rows]
+
+
 def get_article(db: Database, article_id: str) -> dict:
     r = db.q1("SELECT * FROM source_articles WHERE id = ?", (article_id,))
     if r is None:

@@ -11,6 +11,7 @@ import re
 from ..domain import fields as F
 from ..domain.errors import ApiError, not_found, revision_conflict
 from ..domain.util import dumps, loads, new_id, now_utc
+from ..inference import extract as X
 from ..inference.base import Candidate, InferenceAdapter
 from ..repositories.db import Database
 from . import cases as case_svc
@@ -55,19 +56,18 @@ def _context(case: dict) -> dict:
     return {"acts": acts}
 
 
-_DATE_IN_QUOTE = re.compile(r"(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일|(\d{4})-(\d{1,2})-(\d{1,2})|(\d{1,2})\s*일")
 _HYPOTHETICAL = re.compile(r"^\s*(만약|가령|예를 들어|예컨대|만일)")
 
 
-def _dates_in(quote: str) -> list[str]:
-    out = []
-    for m in _DATE_IN_QUOTE.finditer(quote):
-        if m.group(1):
-            out.append(f"{m.group(1)}-{int(m.group(2)):02d}-{int(m.group(3)):02d}")
-        elif m.group(4):
-            out.append(f"{m.group(4)}-{int(m.group(5)):02d}-{int(m.group(6)):02d}")
-        elif m.group(7):
-            out.append(f"--{int(m.group(7)):02d}")  # 일만 있는 정정(예: "12일")
+def _dates_in(quote: str, text: str | None = None, start: int = 0) -> list[str]:
+    """인용문 안의 날짜(YYYY-MM-DD). 연도를 생략한 날짜는 원문 전체에서 추출기와 같은 방식으로 연도를 정한다.
+    일만 있는 정정(예: '12일')은 '--12'로 돌려준다."""
+    if text is not None:
+        out = [h.value for h in X.find_dates(text) if start <= h.start and h.end <= start + len(quote)]
+    else:
+        out = [h.value for h in X.find_dates(quote)]
+    if not out:
+        out = [f"--{int(m.group(1)):02d}" for m in re.finditer(r"(?<![\d월.])(\d{1,2})\s*일", quote)]
     return out
 
 
@@ -93,10 +93,10 @@ def _valid_candidate(text: str, c: Candidate) -> bool:
     key = ref.spec.key
     quote = c.source_quote
     if ref.spec.type == "date":
-        ds = _dates_in(quote)
+        ds = _dates_in(quote, text, c.source_start)
         return any(d == c.value or (d.startswith("--") and c.value.endswith(d[1:])) for d in ds)
     if key == "date_mode":
-        n = len([d for d in _dates_in(quote) if not d.startswith("--")])
+        n = len([d for d in _dates_in(quote, text, c.source_start) if not d.startswith("--")])
         return (c.value == "exact" and n >= 1) or (c.value == "range" and n >= 2) or c.value in ("free_text", "unknown")
     if ref.spec.type == "datetime":
         from ..inference import extract as X  # noqa: PLC0415
@@ -166,7 +166,16 @@ def post_message(db: Database, case: dict, step: int, text: str, mode: str, adap
             out.append(add(db, cid, step, "assistant", "question", {"text": follow_up}, request_id))
         if ex.clarification:
             out.append(add(db, cid, step, "assistant", "question", {"text": ex.clarification}, request_id))
-        if wants_question and ex.question_text:
+        if wants_question and ex.question_text and _procedure_q(ex.question_text):
+            # 절차 질문(무엇을 해야 하나요·어떤 서류가 필요한가요)은 단계 절차 안내로 답한다. 법적 판단을 하지 않는다.
+            from . import procedure  # noqa: PLC0415
+            b = procedure.briefing(case, step)
+            out.append(add(db, cid, step, "assistant", "answer", {
+                "status": "guided", "question": ex.question_text,
+                "text": b["purpose"] + " 지금 할 일을 정리했어요.",
+                "tasks": b["tasks"],
+                "basis_note": "업무 절차 안내입니다. 기한·적법 여부 판단은 하지 않습니다."}, request_id))
+        elif wants_question and ex.question_text:
             # 법무 검토를 마친 근거·답변 규칙이 아직 없다. 법적 결론을 생성하지 않고 보류하되,
             # 검색으로 찾은 '검토 전 원문' 조문을 함께 보여준다(PRD §9.4-8, 인용은 서버가 원문에서 조립).
             related = _related_articles(db, ex.question_text)
@@ -181,6 +190,12 @@ def post_message(db: Database, case: dict, step: int, text: str, mode: str, adap
                 "text": "사건정보로 반영할 값을 찾지 못했습니다. 사건정보 입력인지 일반 질문인지 선택하거나, 입력 카드로 직접 입력해 주세요.",
                 "choices": ["facts", "question"]}, request_id))
     return out
+
+
+def _procedure_q(text: str) -> bool:
+    from .procedure import is_procedure_question  # noqa: PLC0415
+    legal = re.search(r"시효|기한|며칠|적법|위법|양정|처분 수위|몇 일", text)
+    return is_procedure_question(text) and not legal
 
 
 _QUESTION = re.compile(r"\?|나요|까요|인가요|습니까|어떻게|되나요|뭔가요")

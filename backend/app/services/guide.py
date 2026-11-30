@@ -268,6 +268,16 @@ def _show(c, key):
     return ENUM_LABELS.get(key, {}).get(v, v)
 
 
+def _why(item_id: str) -> str | None:
+    from .procedure import WHY  # noqa: PLC0415
+    return WHY.get(item_id)
+
+
+def _chat_items() -> set[str]:
+    from ..inference.extract import SPECS  # noqa: PLC0415 — 순환 참조 방지
+    return set(SPECS)
+
+
 def _fields_summary(keys):
     def f(c):
         parts = []
@@ -436,6 +446,8 @@ def build(case: dict, step: int, skipped: list[str], confirmed: list[str] | None
         else:
             status = "pending"
         out.append({"id": it.id, "no": i, "text": it.text, "hint": it.hint, "widget": it.widget, "optional": it.optional,
+                    "chat": it.id in _chat_items(),
+                    "why": _why(it.id),  # 채팅 문장으로 답할 수 있는 질문(입력 카드는 요청할 때만)
                     "multi": it.multi, "ready": bool(it.multi and it.applicable(case) and it.done(case)),
                     "fields": [_field_meta(k) for k in it.fields], "collection": it.collection,
                     "status": status, "summary": it.summary(case) if status == "done" else None})

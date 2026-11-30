@@ -20,6 +20,7 @@ page.on('requestfinished', fin); page.on('requestfailed', fin);
 const settle = async () => { await page.waitForTimeout(50); while (inflight > 0 || Date.now() - last < 300) await page.waitForTimeout(50); };
 const shot = async (n) => { await settle(); await page.screenshot({ path: `${out}/${n}.png` }); };
 const form = () => page.locator('.inline-form').last();
+const openCard = async () => { const b = page.locator('.chat-actions').last().getByRole('button', { name: '입력 카드로 입력' }); if (await b.count() && await b.isVisible()) { await b.click(); await settle(); } };
 const say = async (t) => { await page.getByLabel('질문하거나 사건 정보를 입력').fill(t); await page.keyboard.press('Enter'); await settle(); };
 
 try {
@@ -47,19 +48,21 @@ try {
   await shot('04-candidate');
   await page.getByRole('button', { name: '선택한 값 반영' }).last().click();
   await settle();
-  // ① 남은 소속은 질문 아래 입력 카드로
-  await form().getByLabel('소속').fill('제3보병대대');
-  await form().getByRole('button', { name: '사건정보를 저장할게요' }).click();
+  // ① 남은 소속도 채팅으로 답한다(기본 방식). 입력 카드는 요청할 때만 열린다.
+  if (await page.locator('.inline-form').count()) throw new Error('입력 카드가 자동으로 열림');
+  await say('소속은 제3보병대대입니다.');
+  await page.getByRole('button', { name: '선택한 값 반영' }).last().click();
   await settle();
   // ② 행위도 채팅으로 답 → 반영 → ‘모두 입력했어요’
   await page.locator('[data-guide="s01_acts"][data-status="current"]').waitFor();
   await say('2025년 3월 10일 부대 내 PX에서 공용물품인 노트북을 무단 사용했습니다.');
   await page.getByRole('button', { name: '선택한 값 반영' }).last().click();
   await settle();
-  await form().getByRole('button', { name: '모두 입력했어요' }).click();
+  await page.getByRole('button', { name: '모두 입력했어요' }).last().click();
   await settle();
   // ③ 수사·감사 통보 없음
   await page.getByText('현재 확인된 수사·감사 관련 통보가 있나요?').waitFor();
+  await openCard();  // 선택형 답은 입력 카드로도 할 수 있다
   await form().getByRole('button', { name: '현재 확인된 통보 없음' }).click();
   await page.getByText('이 단계의 확인 사항을 정리했어요').waitFor();
   await page.getByRole('button', { name: '초안 만들기' }).first().click();

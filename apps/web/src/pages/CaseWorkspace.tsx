@@ -21,6 +21,7 @@ export function CaseWorkspace() {
   const step = useStep(caseId, viewing, rev);
   const ev = useEvaluation(caseId, viewing, rev);
   const msgs = useMessages(caseId, viewing);
+  const [focus, setFocus] = useState<string | null>(null);  // ‘수정’ 중인 질문: 채팅 답변을 그 질문에 연결
   const [tab, setTab] = useState<'docs' | 'check' | 'src'>('docs');
   const [draft, setDraft] = useState<{ state: 'idle' | 'saving' | 'saved' | 'error'; at: string | null }>({ state: 'idle', at: null });
   useEffect(() => { setLastCase(caseId); }, [caseId, setLastCase]);
@@ -42,11 +43,11 @@ export function CaseWorkspace() {
           {!info ? <Skeleton lines={5} /> : (
             <ChatTimeline messages={msgs.data ?? []}>
               <CaseBanners c={cs} viewing={viewing} />
-              <GuidedConversation c={cs} info={info} messages={msgs.data ?? []} ev={ev.data} drafts={drafts} onDraft={onDraft} />
+              <GuidedConversation c={cs} info={info} messages={msgs.data ?? []} ev={ev.data} drafts={drafts} onDraft={onDraft} onFocus={setFocus} />
               {msgs.isError ? <ErrorBanner error={msgs.error} onRetry={() => msgs.refetch()} /> : null}
             </ChatTimeline>
           )}
-          <ChatComposer c={cs} step={viewing} disabled={cs.lifecycle !== 'active'} guideItem={info?.guide?.items.find((i) => i.status === 'current')?.id} />
+          <ChatComposer c={cs} step={viewing} disabled={cs.lifecycle !== 'active'} guideItem={(focus && info?.guide?.items.find((i) => i.id === focus)) || info?.guide?.items.find((i) => i.status === 'current')} />
         </section>
         <SidePanel c={cs} advice={info?.advice} docs={info?.documents} docsLoading={step.isLoading} ev={ev.data} tab={tab} setTab={setTab}
           footer={<TransitionFooter c={cs} viewing={viewing} ev={ev.data} onShowChecks={() => setTab('check')} />} />

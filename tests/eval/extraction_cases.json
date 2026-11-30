@@ -85,6 +85,8 @@
    "item": "s01_acts",
    "text": "3월 초쯤 위병소 근무 중 무단으로 이탈했습니다.",
    "expect": {
+    "/acts/+1/date_mode": "free_text",
+    "/acts/+1/date_text": "3월 초쯤",
     "/acts/+1/location": "위병소",
     "/acts/+1/content": "근무 중 무단으로 이탈했습니다"
    },

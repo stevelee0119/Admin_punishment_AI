@@ -16,17 +16,65 @@ from dataclasses import dataclass, field
 from .base import Candidate
 
 RANKS = ("이병", "일병", "상병", "병장")
-_DATE_FULL = re.compile(r"(\d{4})\s*[년.\-/]\s*(\d{1,2})\s*[월.\-/]\s*(\d{1,2})\s*일?")
+# 날짜 표기: '2026년 11월 3일', '2026. 11. 3.', '2026.11.3', '2026-11-03', '2026/11/3', '26. 11. 3.', '26년 11월 3일'
+_DATE_FULL = re.compile(r"(?<!\d)(\d{4}|\d{2})\s*[년.\-/]\s*(\d{1,2})\s*[월.\-/]\s*(\d{1,2})(?!\d)\s*(?:일|\.(?!\d))?")
+# 연도를 생략한 날짜: '11월 3일'(점 표기 '11. 3.'은 다른 숫자와 헷갈려 받지 않음)
+_DATE_MD = re.compile(r"(?<![\d.년])(\d{1,2})\s*월\s*(\d{1,2})\s*일")
 _UNIT = re.compile(r"(제?\d+[가-힣]*(?:대대|중대|여단|사단|연대|소대|대))")
 # 계급과 성명 사이에 띄어쓰기를 요구한다('상병이고'·'이병입니다'의 조사를 성명으로 읽지 않음).
 _RANK_NAME = re.compile(r"(" + "|".join(RANKS) + r")\s+([가-힣]{2,4}?)(?=입니다|이고|이며|이다|[\s,.(]|은|는|이|가|$)")
 # 날짜+시각: '2026년 12월 10일 14시', '2026-12-10 14:00', '12월 10일 오후 2시 30분'(연도 없으면 버림)
-_DT = re.compile(r"(\d{4})\s*[년.\-/]\s*(\d{1,2})\s*[월.\-/]\s*(\d{1,2})\s*일?\s*(?:\(.\)\s*)?(오전|오후)?\s*(\d{1,2})\s*(?:시|:)\s*(?:(\d{1,2})\s*분?|(반))?")
+_DT = re.compile(r"(\d{4})\s*[년.\-/]\s*(\d{1,2})\s*[월.\-/]\s*(\d{1,2})\s*(?:일|\.)?\s*(?:\(.\)\s*)?(오전|오후)?\s*(\d{1,2})\s*(?:시|:)\s*(?:(\d{1,2})\s*분?|(반))?")
 _NEG = re.compile(r"(없습니다|없어요|없음|없다|없었|아니|않|안\s*했|모릅니다|모름|미확인)")
 
 
+def _year(y: str) -> int:
+    return int(y) + 2000 if len(y) == 2 else int(y)
+
+
 def iso(m: re.Match) -> str:
-    return f"{m.group(1)}-{int(m.group(2)):02d}-{int(m.group(3)):02d}"
+    return f"{_year(m.group(1)):04d}-{int(m.group(2)):02d}-{int(m.group(3)):02d}"
+
+
+@dataclass(frozen=True)
+class DateHit:
+    start: int
+    end: int
+    quote: str
+    value: str  # YYYY-MM-DD
+    inferred_year: bool  # 연도를 적지 않아 앞 날짜·올해 기준으로 채움(확인 카드에서 사용자가 확인)
+
+
+def _valid_ymd(y: int, mo: int, d: int) -> bool:
+    import datetime as _d  # noqa: PLC0415
+    try:
+        _d.date(y, mo, d)
+        return True
+    except ValueError:
+        return False
+
+
+def find_dates(text: str, today=None) -> list[DateHit]:
+    """문장 속 날짜를 앞에서부터 찾는다. 연도를 생략하면 바로 앞 날짜의 연도, 없으면 올해(미래가 되면 작년)로 본다."""
+    import datetime as _d  # noqa: PLC0415
+    today = today or _d.date.today()
+    hits: list[DateHit] = []
+    for m in _DATE_FULL.finditer(text):
+        y, mo, d = _year(m.group(1)), int(m.group(2)), int(m.group(3))
+        if _valid_ymd(y, mo, d):
+            hits.append(DateHit(m.start(), m.end(), m.group(0), f"{y:04d}-{mo:02d}-{d:02d}", False))
+    for m in _DATE_MD.finditer(text):
+        if any(h.start <= m.start() < h.end for h in hits):
+            continue
+        mo, d = int(m.group(1)), int(m.group(2))
+        prev = [h for h in hits if h.end <= m.start()]
+        if prev:
+            y = int(max(prev, key=lambda h: h.end).value[:4])
+        else:
+            y = today.year if (mo, d) <= (today.month, today.day) else today.year - 1
+        if _valid_ymd(y, mo, d):
+            hits.append(DateHit(m.start(), m.end(), m.group(0), f"{y:04d}-{mo:02d}-{d:02d}", True))
+    return sorted(hits, key=lambda h: h.start)
 
 
 def iso_dt(m: re.Match) -> str | None:
@@ -198,8 +246,8 @@ def normalize(fd: FieldDef, quote: str) -> str | None:
     if not q:
         return None
     if fd.kind == "date":
-        m = _DATE_FULL.search(q)
-        return iso(m) if m else None
+        ds = find_dates(q)
+        return ds[0].value if ds else None
     if fd.kind == "datetime":
         m = _DT.search(q)
         return iso_dt(m) if m else None
@@ -282,16 +330,18 @@ def rule_extract(text: str, spec: QuestionSpec, context: dict) -> list[Candidate
                 out.append(c)
         elif fd.kind == "date" and n_date == 1 and n_dt >= 1:
             # 시각이 붙은 날짜는 일시 항목 몫이므로 날짜 항목에 쓰지 않는다.
-            plain = [m for m in _DATE_FULL.finditer(text) if not any(a <= m.start() < b for a, b in dt_spans)]
+            plain = [h for h in find_dates(text) if not any(a <= h.start < b for a, b in dt_spans)]
             if len(plain) == 1:
                 p = resolve_path(fd, "", context)
-                c = _cand(text, p, iso(plain[0]), plain[0].group(0)) if p else None
+                c = _cand(text, p, plain[0].value, plain[0].quote) if p else None
                 if c:
                     out.append(c)
         elif fd.kind == "date" and n_dt == 0:
-            for k, m in enumerate(_DATE_FULL.finditer(text)):
+            if spec.id == "s01_acts" and act_range(text):
+                continue  # 기간('~부터 ~까지')은 _act_rule이 시작일·종료일로 처리한다
+            for k, h in enumerate(find_dates(text)):
                 p = resolve_path(fd, str(k + 1) if spec.multi else "", context)
-                c = _cand(text, p, iso(m), m.group(0)) if p else None
+                c = _cand(text, p, h.value, h.quote) if p else None
                 if c:
                     out.append(c)
                 if not spec.multi:
@@ -411,11 +461,47 @@ def _enum_ok(spec: QuestionSpec, fd: FieldDef) -> bool:
     return fd is enums[0]
 
 
+# 날짜를 특정하지 못한 표현: '2026년 11월 초', '11월 중순경', '26. 11.경' → 일자 모드 '자유 서술'(원문 보존, 계산하지 않음)
+_VAGUE_DATE = re.compile(r"(?:(?<!\d)(?:\d{4}|\d{2})\s*[년.]\s*)?(?<!\d)\d{1,2}\s*(?:월|\.)\s*(?:초순|중순|하순|초|말|중|경|무렵|쯤|일자\s*불상)+(?:경|무렵|쯤)?")
+_RANGE_JOIN = re.compile(r"^\s*(?:부터|에서|~|∼|-)\s*$")
+
+
+def act_range(text: str) -> tuple[DateHit, DateHit, int] | None:
+    """'2026. 11. 1.부터 11. 20.까지', '11월 1일 ~ 11월 20일' 같은 기간. (시작, 종료, 기간 표현 끝 위치)"""
+    ds = find_dates(text)
+    for a, b in zip(ds, ds[1:]):
+        if _RANGE_JOIN.match(text[a.end:b.start]):
+            end = b.end
+            tail = re.match(r"\s*(?:까지|사이에|사이|경)*", text[end:])
+            return a, b, end + (tail.end() if tail else 0)
+    return None
+
+
 def _act_rule(text: str, out: list[Candidate]) -> None:
-    m = _DATE_FULL.search(text)
-    if not m:
-        return
-    rest = text[m.end():]
+    rng = act_range(text)
+    if rng:
+        a, b, end = rng
+        span = text[a.start:b.end]
+        for path, val in (("/acts/+1/date_start", a.value), ("/acts/+1/date_end", b.value)):
+            h = a if val == a.value and path.endswith("start") else b
+            c = _cand(text, path, val, h.quote)
+            if c:
+                out.append(c)
+        c = _cand(text, "/acts/+1/date_mode", "range", span)
+        if c:
+            out.append(c)
+        rest = text[end:]
+    else:
+        ds = find_dates(text)
+        if not ds:
+            vague = _VAGUE_DATE.search(text)
+            if not vague:
+                return
+            q = vague.group(0).strip()
+            out += [c for c in (_cand(text, "/acts/+1/date_mode", "free_text", q), _cand(text, "/acts/+1/date_text", q, q)) if c]
+            rest = text[vague.end():]
+        else:
+            rest = text[ds[0].end:]
     loc = re.match(r"\s*(.{1,30}?)에서", rest)
     if loc:
         q = loc.group(1).strip()
@@ -502,6 +588,8 @@ def merge(rule: list[Candidate], llm: list[Candidate]) -> list[Candidate]:
 
 def missing_required(spec: QuestionSpec, cands: list[Candidate], have: set[str]) -> list[str]:
     got = {c.path.rsplit("/", 1)[1] for c in cands} | have
+    if "date_mode" in got:  # 기간·대략적 날짜·모름도 행위 일자 답으로 본다
+        got.add("date_exact")
     labels = []
     for k in spec.required:
         fd = next(f for f in spec.fields if f.key == k)

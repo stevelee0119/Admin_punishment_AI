@@ -97,3 +97,21 @@ def test_rank_particle_not_read_as_name():
         assert "/subject/name" not in {c.path for c in X.rule_extract(t, X.SPECS["s01_subject"], {})}, t
     got = {c.path: c.value for c in X.rule_extract("병장 이가상입니다.", X.SPECS["s01_subject"], {})}
     assert got["/subject/name"] == "이가상"
+
+
+def test_date_formats_extracted_and_validated(api):
+    """사용자 보고(2026-11-30): '2026. 11. 3.' 등 점 표기 날짜가 검증에서 버려지던 결함."""
+    import datetime as d
+    from app.inference import extract as X
+    today = d.date(2026, 11, 30)
+    for t, v in (("2026. 11. 3. 생활관", "2026-11-03"), ("2026.11.3 생활관", "2026-11-03"), ("26. 11. 3. 생활관", "2026-11-03"),
+                 ("26년 11월 3일", "2026-11-03"), ("2026/11/03", "2026-11-03"), ("11월 3일", "2026-11-03"), ("12월 25일", "2025-12-25")):
+        assert X.find_dates(t, today)[0].value == v, t
+    c = api.post("/v1/cases").json()["data"]
+    for text, want in (("2026. 11. 3. 생활관에서 폭언함", {"date_exact": "2026-11-03", "location": "생활관", "date_mode": "exact"}),
+                       ("2026년 11월 1일부터 11월 20일까지 근무지를 이탈함", {"date_start": "2026-11-01", "date_end": "2026-11-20", "date_mode": "range"}),
+                       ("2026년 11월 초 생활관에서 폭언", {"date_mode": "free_text", "date_text": "2026년 11월 초"})):
+        ms = api.post(f"/v1/cases/{c['id']}/messages", {"text": text, "step": 1, "guide_item": "s01_acts"}).json()["data"]
+        cr = [m for m in ms if m["type"] == "candidate_review"][0]["payload"]["fields"]
+        got = {f["path"].rsplit("/", 1)[1]: f["proposed_value"] for f in cr}
+        assert all(got.get(k) == v for k, v in want.items()), (text, got)

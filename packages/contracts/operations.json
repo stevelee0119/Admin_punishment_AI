@@ -269,6 +269,14 @@
   "allegations.draft": {
    "method": "POST",
    "path": "/v1/cases/{caseId}/acts/{actId}/allegation-draft"
+  },
+  "knowledge.toc": {
+   "method": "GET",
+   "path": "/v1/knowledge/documents/{docId}/articles"
+  },
+  "documents.livePreview": {
+   "method": "GET",
+   "path": "/v1/cases/{caseId}/documents/{typeId}/live-preview"
   }
  }
 }

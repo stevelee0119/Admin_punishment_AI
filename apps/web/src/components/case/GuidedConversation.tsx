@@ -1,5 +1,6 @@
 import { AllegationWidget } from './AllegationForms';
-import { useState, type ReactNode } from 'react';
+import { LIVE_DOCS, LiveDraftCard } from './LiveDraft';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { invoke } from '../../lib/api';
 import type { AdviceItem, Case, Evaluation, GuideItem, Message, StepInfo } from '../../lib/types';
@@ -99,14 +100,19 @@ function Widget({ item, c, drafts, onDraft, onChanged }: { item: GuideItem; c: C
 /**
  * 중앙 챗봇 대화 (PRD §3.3~3.5, §4.1).
  * 단계 안내 → 한 번에 하나의 주 질문(①②③) → 사용자 답변 → (확인 카드) → 점검 요약.
- * 입력 카드는 '지금 질문'의 말풍선 아래에만 펼친다. 답한 질문은 사용자 답변으로 접고 ‘수정’으로 다시 연다.
- * 자유 입력 메시지와 AI 확인 카드는 답하던 질문 아래에 이어서 보인다.
+ * 기본 답변 방식은 아래 채팅 입력창이다. 답변 문장에서 읽은 값은 확인 카드로 보여 주고, 사용자가 확인해야 저장된다.
+ * 입력 카드는 ‘입력 카드로 입력’을 누르거나, 채팅으로 답할 수 없는 질문(선택·집계·문안 검토)일 때만 펼친다.
+ * 답한 질문은 사용자 답변으로 접고 ‘수정’을 누르면 그 질문에 대해 다시 채팅으로 답할 수 있다.
  */
-export function GuidedConversation({ c, info, messages, ev, drafts, onDraft }: {
+export function GuidedConversation({ c, info, messages, ev, drafts, onDraft, onFocus }: {
   c: Case; info: StepInfo; messages: Message[]; ev: Evaluation | undefined; drafts: Record<string, any>; onDraft: DraftStatus;
+  onFocus?: (itemId: string | null) => void;
 }) {
   const qc = useQueryClient();
   const [editing, setEditing] = useState<string | null>(null);
+  const [cards, setCards] = useState<string[]>([]);  // 사용자가 직접 펼친 입력 카드
+  useEffect(() => { onFocus?.(editing); }, [editing, onFocus]);
+  const showCard = (id: string, on: boolean) => setCards((l) => (on ? Array.from(new Set([...l, id])) : l.filter((x) => x !== id)));
   const [skipErr, setSkipErr] = useState<unknown>(null);
   const g = info.guide;
   const closed = c.lifecycle !== 'active';
@@ -150,10 +156,11 @@ export function GuidedConversation({ c, info, messages, ev, drafts, onDraft }: {
       <BotSay>
         <p style={{ margin: 0 }}>안녕하세요. 징계업무 보조 AI입니다.</p>
         <p style={{ margin: '2px 0 0' }}>{g.intro}</p>
-        <p className="nt" style={{ marginTop: 4 }}>질문에 문장으로 답하거나, 질문 아래 입력 카드로 직접 입력할 수 있어요.</p>
+        <p className="nt" style={{ marginTop: 4 }}>질문에 아래 입력창으로 편하게 답해 주세요. 제가 읽은 내용을 확인받은 뒤에 저장해요. 직접 칸에 적고 싶으면 ‘입력 카드로 입력’을 누르세요.</p>
       </BotSay>
       {visible.map((it) => {
-        const open = !closed && (it.status === 'current' || editing === it.id);
+        const active = !closed && (it.status === 'current' || editing === it.id);
+        const open = active && (!it.chat || cards.includes(it.id));
         const msgs = byItem.get(it.id) ?? [];
         return (
           <div key={it.id} className="qa" data-guide={it.id} data-status={it.status}>
@@ -161,26 +168,36 @@ export function GuidedConversation({ c, info, messages, ev, drafts, onDraft }: {
               <span>{it.text}</span>{it.optional && <span className="nt"> (선택)</span>}
               {it.hint && <div className="nt" style={{ marginTop: 2 }}>{it.hint}</div>}
             </BotSay>
-            {(open || it.status === 'done') && info.advice.filter((a) => a.guide_item === it.id).map((a) => <AdviceSay key={a.id} a={a} />)}
+            {(active || it.status === 'done') && info.advice.filter((a) => a.guide_item === it.id).map((a) => <AdviceSay key={a.id} a={a} />)}
             {msgs.map((m) => <Bubble key={m.id} c={c} m={m} />)}
-            {it.status === 'done' && !open && (
+            {it.status === 'done' && !active && (
               <UserSay action={!closed && <button className="btn plain sm link-btn" onClick={() => { if (it.multi) setConfirmed(it.id, false); setEditing(it.id); }}>수정</button>}>
                 <span style={{ whiteSpace: 'pre-wrap' }}>{it.summary}</span>
               </UserSay>
             )}
-            {it.status === 'skipped' && !open && (
+            {it.status === 'skipped' && !active && (
               <UserSay action={!closed && <button className="btn plain sm link-btn" onClick={() => setSkip(it.id, false)}>답하기</button>}>
                 <span className="nt">건너뜀</span>
               </UserSay>
+            )}
+            {active && !open && (
+              <div className="chat-actions" aria-label={`질문 ${it.no} 답변 방법`}>
+                {editing === it.id && it.status === 'done' && <span className="nt">바뀐 내용을 아래 입력창에 적어 주세요. </span>}
+                <button className="btn sm" onClick={() => showCard(it.id, true)}>입력 카드로 입력</button>
+                {it.multi && it.ready && <button className="btn pri sm" onClick={() => { setEditing(null); setConfirmed(it.id, true); }}>모두 입력했어요</button>}
+                {editing === it.id && <button className="btn sm" onClick={() => setEditing(null)}>수정 마치기</button>}
+                {it.optional && it.status === 'current' && <button className="btn sm" onClick={() => setSkip(it.id, true)}>건너뛰기</button>}
+              </div>
             )}
             {open && (
               <div className="inline-form" aria-label={`질문 ${it.no} 입력 카드`}>
                 <Widget item={it} c={c} drafts={drafts} onDraft={onDraft} onChanged={() => setEditing(it.id)} />
                 <div className="row" style={{ minHeight: 0, gap: 8 }}>
                   {it.multi && it.ready && <button className="btn pri sm" onClick={() => { setEditing(null); setConfirmed(it.id, true); }}>모두 입력했어요</button>}
-                  {editing === it.id && !it.multi && <button className="btn sm" onClick={() => setEditing(null)}>입력 카드 닫기</button>}
+                  {editing === it.id && !it.multi && <button className="btn sm" onClick={() => { setEditing(null); showCard(it.id, false); }}>입력 카드 닫기</button>}
+                  {it.chat && editing !== it.id && <button className="btn sm" onClick={() => showCard(it.id, false)}>채팅으로 답하기</button>}
                   {it.optional && it.status === 'current' && <button className="btn sm" onClick={() => setSkip(it.id, true)}>건너뛰기</button>}
-                  <span className="nt">또는 아래 입력창에 문장으로 적어도 됩니다.</span>
+                  {it.chat && <span className="nt">아래 입력창에 문장으로 답해도 됩니다.</span>}
                 </div>
               </div>
             )}
@@ -188,6 +205,9 @@ export function GuidedConversation({ c, info, messages, ev, drafts, onDraft }: {
         );
       })}
       {skipErr ? <ErrorBanner error={skipErr} /> : null}
+      {LIVE_DOCS[info.step] && g.items.some((i) => i.id === LIVE_DOCS[info.step].after && (i.status === 'done' || i.status === 'skipped')) && (
+        <BotSay wide><LiveDraftCard c={c} typeId={LIVE_DOCS[info.step].type} /></BotSay>
+      )}
       {g.complete && (
         <BotSay wide>
           <p style={{ margin: 0 }}>입력하신 내용을 바탕으로 이 단계의 확인 사항을 정리했어요.</p>

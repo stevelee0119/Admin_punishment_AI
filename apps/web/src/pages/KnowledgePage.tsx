@@ -20,6 +20,17 @@ export function KnowledgePage() {
   const [submitted, setSubmitted] = useState('');
   const [docFilter, setDocFilter] = useState('');
   const [sel, setSel] = useState<string | null>(null);
+  const [openDoc, setOpenDoc] = useState<string | null>(null);  // 목차를 펼친 자료
+  const [formInfo, setFormInfo] = useState<Attachment | null>(null);  // 원문 텍스트가 없는 서식
+  const toc = useQuery({
+    queryKey: ['kn-toc', openDoc], enabled: !!openDoc,
+    queryFn: async () => (await invoke<{ id: string; article_locator: string; title: string; chapter: string | null }[]>('knowledge.toc', { params: { docId: openDoc! } })).data,
+  });
+  const formToc = useQuery({
+    queryKey: ['kn-toc', 'FORM_TEXT'], enabled: tab === 'form',
+    queryFn: async () => new Set((await invoke<{ id: string }[]>('knowledge.toc', { params: { docId: 'FORM_TEXT' } })).data.map((x) => x.id)),
+  });
+  const pick = (id: string) => { setFormInfo(null); setSel(id); };
   const docs = useQuery({ queryKey: ['kn-docs'], queryFn: async () => (await invoke<Doc[]>('knowledge.documents')).data });
   const results = useQuery({
     queryKey: ['kn-search', submitted, docFilter],
@@ -58,10 +69,24 @@ export function KnowledgePage() {
           </div>
           {tab === 'law' && (
             <>
-              {!submitted && (docs.isLoading ? <Skeleton /> : docs.isError ? <ErrorBanner error={docs.error} /> : (
+              {!submitted && openDoc && (
+                <>
+                  <div className="row" style={{ minHeight: 0, gap: 6 }}>
+                    <button className="btn sm" onClick={() => { setOpenDoc(null); setDocFilter(''); }}>← 자료 목록</button>
+                    <b style={{ fontSize: 14 }}>{docs.data?.find((d) => d.doc_id === openDoc)?.name}</b>
+                  </div>
+                  {toc.isLoading ? <Skeleton /> : toc.isError ? <ErrorBanner error={toc.error} /> : toc.data!.length === 0 ? <p className="nt">이 자료에 들어 있는 조문이 없습니다.</p> :
+                    toc.data!.map((r) => (
+                      <button key={r.id} className="list-btn" aria-current={sel === r.id} onClick={() => pick(r.id)}>
+                        <span><b style={{ fontSize: 14 }}>{r.article_locator}</b> {r.title && <span>{r.title}</span>}{r.chapter && <><br /><span className="nt">{r.chapter}</span></>}</span>
+                      </button>
+                    ))}
+                </>
+              )}
+              {!submitted && !openDoc && (docs.isLoading ? <Skeleton /> : docs.isError ? <ErrorBanner error={docs.error} /> : (
                 docs.data!.length === 0 ? <p className="nt">설치된 자료 패키지가 없습니다.</p> :
                 docs.data!.map((d) => (
-                  <button key={d.doc_id} className="list-btn" onClick={() => { setDocFilter(d.doc_id); }} aria-current={docFilter === d.doc_id}>
+                  <button key={d.doc_id} className="list-btn" onClick={() => { setDocFilter(d.doc_id); setOpenDoc(d.doc_id); }} aria-current={docFilter === d.doc_id}>
                     <span><b style={{ fontSize: 14 }}>{d.name}</b><br /><span className="nt">{d.kind} · {d.in_force_as_of} · {d.article_count}개</span></span>
                     <Chip tone="w">{reviewLabel(d.review_state)}</Chip>
                   </button>
@@ -70,7 +95,7 @@ export function KnowledgePage() {
               {submitted && (results.isLoading ? <Skeleton /> : results.isError ? <ErrorBanner error={results.error} /> : (
                 results.data!.length === 0 ? <p className="nt">검색 결과가 없습니다. 다른 낱말이나 조문 번호로 찾아보세요.</p> :
                 results.data!.map((r) => (
-                  <button key={r.id} className="list-btn" aria-current={sel === r.id} onClick={() => setSel(r.id)}>
+                  <button key={r.id} className="list-btn" aria-current={sel === r.id} onClick={() => pick(r.id)}>
                     <span style={{ minWidth: 0 }}>
                       <b style={{ fontSize: 14 }}>{r.document_name} {r.article_locator}</b> {r.title && <span>({r.title})</span>}
                       <br /><span className="nt">{r.snippet}</span>
@@ -84,17 +109,27 @@ export function KnowledgePage() {
           {tab === 'form' && (forms.isLoading ? <Skeleton /> : forms.isError ? <ErrorBanner error={forms.error} /> : (
             <>
               <p className="nt">{forms.data!.mapping.notice}</p>
-              {forms.data!.attachments.filter((x) => x.kind === '별지' && (!docFilter || x.id.startsWith(docFilter))).map((x) => (
-                <button key={x.id} className="list-btn" aria-current={sel === 'FORM_TEXT:' + x.id} onClick={() => setSel('FORM_TEXT:' + x.id)}>
-                  <span><b style={{ fontSize: 14 }}>{x.document_name}</b><br /><span className="nt">{x.kind} {x.number} · {x.title}</span></span>
-                  <Chip tone="w">검토 대기</Chip>
-                </button>
-              ))}
+              {forms.data!.attachments.filter((x) => x.kind === '별지' && (!docFilter || x.id.startsWith(docFilter))).map((x) => {
+                const has = formToc.data?.has('FORM_TEXT:' + x.id);
+                return (
+                  <button key={x.id} className="list-btn" aria-current={sel === 'FORM_TEXT:' + x.id || formInfo?.id === x.id}
+                    onClick={() => { if (has) pick('FORM_TEXT:' + x.id); else { setSel(null); setFormInfo(x); } }}>
+                    <span><b style={{ fontSize: 14 }}>{x.document_name}</b><br /><span className="nt">{x.kind} {x.number} · {x.title}</span></span>
+                    <Chip tone={has ? 'brand' : 'w'}>{has ? '원문 보기' : '원문 텍스트 없음'}</Chip>
+                  </button>
+                );
+              })}
             </>
           ))}
         </div>
         <div className="card" style={{ flex: 62, display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0, overflow: 'auto' }}>
-          {!sel ? (
+          {!sel && formInfo ? (
+            <>
+              <h2 style={{ margin: 0, fontSize: 18 }}>{formInfo.document_name} {formInfo.kind} 제{formInfo.number}호</h2>
+              <p style={{ margin: 0 }}>{formInfo.title}</p>
+              <div className="banner w">이 서식은 공개 원문에서 글자를 추출한 자료가 없어 화면에 원문을 보여 드릴 수 없습니다. 원문은 출처(국가법령정보센터 등)의 첨부 서식 파일에서 확인해 주세요.</div>
+            </>
+          ) : !sel ? (
             <>
               <h2 style={{ margin: 0, fontSize: 18 }}>자료 안내</h2>
               <p className="nt" style={{ fontSize: 14 }}>

@@ -162,6 +162,7 @@ button, input, select, textarea { font: inherit; }
 .bot-bubble.wide { flex: 1; background: #fff; border: 1px solid var(--line); }
 .qa { display: flex; flex-direction: column; gap: 8px; }
 .inline-form { margin-left: 44px; display: flex; flex-direction: column; gap: 8px; border-left: 3px solid var(--select-2); padding-left: 10px; }
+.chat-actions { margin-left: 44px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .check-box { background: #F6FBF7; border: 1px solid #DCEFE2; border-radius: 10px; padding: 6px 10px; margin-top: 6px; }
 .link-btn { min-height: 0; padding: 0 2px; text-decoration: underline; color: var(--brand-strong); }
 .next-card { background: #FBFAFF; border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; }

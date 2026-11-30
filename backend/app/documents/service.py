@@ -146,7 +146,7 @@ CATALOG: dict[str, TemplateDef] = {
     # --- S04 ---
     # 공식 서식 원본(국방부 훈령 별지)에 직접 채운다. 법무 검토 전이므로 작성 완료는 막는다.
     "D09": TemplateDef("D09", "징계혐의 사실조사결과 보고", 4, "official", "under_review", "official_public", "훈령3084-별지1",
-                       (("징계혐의자", "subject"), ("징계건명", "charge"), ("증거요지", "evidence"), ("정상자료", "mitigation"),
+                       (("징계혐의자", "subject"), ("징계건명", "charge"), ("징계혐의사실", "facts"), ("증거요지", "evidence"), ("정상자료", "mitigation"),
                         ("건의", "suggestion"), ("조사 의견", "opinion"), ("붙임", "attachment")),
                        B2.official_d09, public_form="ADM_3084:별지1"),
     "D10": TemplateDef("D10", "집행 여건 정리", 4, "assistant", "draft", "development_sample", "0.0.1-dev",
@@ -285,6 +285,19 @@ def list_for_case(db: Database, case: dict, step: int, development: bool) -> lis
             "available": available, "unavailable_reason": why, "optional": t.optional, "public_form": t.public_form,
         })
     return out
+
+
+def live_preview(case: dict, type_id: str, development: bool) -> dict:
+    """현재 사건 정보로 만든 초안 미리보기(저장하지 않음). 대화 중 입력이 바뀔 때마다 다시 계산한다."""
+    t = CATALOG.get(type_id)
+    if t is None or t not in templates_for_step(t.step, development):
+        raise ApiError(404, "TEMPLATE_UNAVAILABLE", "사용할 수 있는 서식이 없습니다.")
+    available, why = t.availability(case)
+    if not available:
+        return {"type_id": type_id, "title": t.title, "available": False, "reason": why, "items": [], "missing": []}
+    values, missing = t.build_values(case)
+    return {"type_id": type_id, "title": t.title, "available": True, "case_revision": case["revision"], "origin": t.origin,
+            "items": [{"label": label, "value": values.get(key)} for label, key in t.lines], "missing": missing}
 
 
 def _version_dto(v) -> dict:
