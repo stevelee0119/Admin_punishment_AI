@@ -5,8 +5,10 @@ import type { Case, DocEntry } from '../../lib/types';
 import { ErrorBanner, Skeleton } from '../ui';
 import { HwpxPage } from './HwpxPage';
 import type { Block, Layout } from './hwpxStyle';
+import { WriterDialog, type Writer } from '../dialogue/WriterDialog';
 
-type LayoutRes = { type_id: string; title: string; available: boolean; reason: string | null; form_label: string; layout: Layout; missing: { path: string; label: string }[] };
+type LayoutRes = { type_id: string; title: string; available: boolean; reason: string | null; form_label: string; layout: Layout; missing: { path: string; label: string }[];
+  editable?: string[]; writer?: Writer };
 
 function texts(blocks: Block[], out: Set<string> = new Set()): Set<string> {
   for (const b of blocks) {
@@ -37,6 +39,8 @@ export function FormPreview({ c, docs }: { c: Case; docs: DocEntry[] }) {
   });
   const prev = useRef<{ type?: string; set: Set<string> }>({ set: new Set() });
   const [hl, setHl] = useState<string[]>([]);
+  const [editWriter, setEditWriter] = useState(false);
+  const writerBtn = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!q.data) return;
     const now = texts(q.data.layout.blocks);
@@ -61,7 +65,15 @@ export function FormPreview({ c, docs }: { c: Case; docs: DocEntry[] }) {
       )}
       {q.isLoading ? <Skeleton lines={8} /> : q.isError ? <ErrorBanner error={q.error} onRetry={() => q.refetch()} /> : q.data && (
         <>
-          <p className="nt" style={{ margin: 0 }}>{q.data.form_label}{q.data.missing.length ? ` · 아직 빈 내용 ${q.data.missing.length}` : ''}</p>
+          <div className="row" style={{ minHeight: 0, gap: 6 }}>
+            <p className="nt" style={{ margin: 0, flex: 1 }}>{q.data.form_label}{q.data.missing.length ? ` · 아직 빈 내용 ${q.data.missing.length}` : ''}</p>
+            {q.data.editable?.includes('writer') && c.lifecycle === 'active' && (
+              <button ref={writerBtn} className="btn sm" onClick={() => setEditWriter(true)}>작성자 고치기</button>
+            )}
+          </div>
+          {editWriter && q.data.writer && (
+            <WriterDialog c={c} current={q.data.writer} onClose={() => { setEditWriter(false); writerBtn.current?.focus(); }} />
+          )}
           <HwpxPage layout={q.data.layout} width={w} highlight={hl} />
         </>
       )}

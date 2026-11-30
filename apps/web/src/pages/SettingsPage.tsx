@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PEOPLE_FIELDS, PeopleFields, peopleChanges, type People } from '../components/settings/PeopleFields';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { invoke } from '../lib/api';
 import { Chip, ErrorBanner, Skeleton } from '../components/ui';
@@ -22,6 +23,7 @@ export function SettingsPage() {
   const [sec, setSec] = useState<(typeof SECTIONS)[number]>('자료·백업');
   const s = useQuery({ queryKey: ['settings'], queryFn: async () => (await invoke<SettingsDto>('settings.get')).data });
   const [unit, setUnit] = useState<string | null>(null);
+  const [people, setPeople] = useState<People | null>(null);
   const saveSetting = useMutation({
     mutationFn: async (values: Record<string, unknown>) => invoke('settings.patch', { body: { values } }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['settings'] }),
@@ -33,6 +35,7 @@ export function SettingsPage() {
   });
 
   if (s.isLoading) return <main className="mn"><Skeleton lines={6} /></main>;
+  const savedPeople: People = Object.fromEntries(PEOPLE_FIELDS.map((f) => [f.key, String(s.data?.values[f.key] ?? '')]));
   if (s.isError) return <main className="mn"><ErrorBanner error={s.error} onRetry={() => s.refetch()} /></main>;
   const d = s.data!;
 
@@ -65,8 +68,12 @@ export function SettingsPage() {
               <div className="f"><label htmlFor="unit">부대명</label>
                 <input id="unit" className="inp" value={unit ?? String(d.values['unit.name'] ?? '')} onChange={(e) => setUnit(e.target.value)} /></div>
               <p className="nt">부대 설정을 바꿔도 기존 사건에 자동 반영하지 않습니다. 부대명에서 징계권자·수신처를 추정하지 않습니다.</p>
+              <PeopleFields values={people ?? savedPeople} onChange={setPeople} />
               {saveSetting.error ? <ErrorBanner error={saveSetting.error} /> : null}
-              <div><button className="btn pri" disabled={unit === null} onClick={() => saveSetting.mutate({ 'unit.name': unit ?? '' })}>저장</button></div>
+              {saveSetting.isSuccess && unit === null && people === null ? <p className="nt ok-t">저장했어요.</p> : null}
+              <div><button className="btn pri" disabled={(unit === null && people === null) || saveSetting.isPending}
+                onClick={() => saveSetting.mutate({ ...(unit !== null ? { 'unit.name': unit.trim() } : {}), ...(people ? peopleChanges(people, savedPeople, true) : {}) },
+                  { onSuccess: () => { setUnit(null); setPeople(null); } })}>저장</button></div>
             </div>
           )}
           {sec === 'AI·PC 사양' && <SystemCard />}

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PeopleFields, peopleChanges, type People } from '../components/settings/PeopleFields';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApiError, invoke } from '../lib/api';
@@ -19,6 +20,7 @@ export function SetupPage() {
   const [rk, setRk] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [unit, setUnit] = useState('');
+  const [people, setPeople] = useState<People>({});
   const [err, setErr] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
 
@@ -37,7 +39,8 @@ export function SetupPage() {
   async function saveUnit() {
     setErr(null);
     try {
-      if (unit.trim()) await invoke('settings.patch', { body: { values: { 'unit.name': unit.trim() } } });
+      const values = { ...(unit.trim() ? { 'unit.name': unit.trim() } : {}), ...peopleChanges(people, {}, false) };
+      if (Object.keys(values).length) await invoke('settings.patch', { body: { values } });
       setStep(3);
     } catch (e) { setErr(e); }
   }
@@ -92,6 +95,7 @@ export function SetupPage() {
             <div className="f"><label htmlFor="unit">부대명 (선택)</label>
               <input id="unit" className="inp" value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="예: 소속 부대명" /></div>
             <p className="nt">부대명에서 징계권자·수신처를 추정하지 않습니다. 수신처는 검토된 부대 매핑이 준비되면 확인 후 사용합니다.</p>
+            <PeopleFields values={people} onChange={setPeople} />
             <div><button className="btn pri" onClick={saveUnit}>다음: 환경 확인</button></div>
           </div>
         )}
