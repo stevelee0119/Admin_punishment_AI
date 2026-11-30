@@ -195,15 +195,13 @@ def d09a(case):
 
 
 def _draft_rows(case) -> list[str]:
-    """혐의사실 확정 전: 4단계에서 저장한 문안(없으면 행위 내용)으로 미리 보여 준다."""
-    rows = []
-    pos = _cf(case, "allegation_position")
-    if pos:
-        rows.append(pos)
+    """혐의사실 확정 전: 저장한 문안이 있으면 그것을, 없으면 대화로 모인 사실 요소로 엮은 기재례 문장을 보여 준다(1단계부터)."""
+    from ..services import allegation  # noqa: PLC0415
+    rows = [_cf(case, "allegation_position") or allegation.position_text(case)[0]]
     for a in case["acts"]:
         f = a["fields"]
         head = f"{a['position']}. {v(f.get('charge_category'))}" if v(f.get("charge_category")) else f"{a['position']}."
-        rows.append(head + "\n" + (v(f.get("allegation_text")) or v(f.get("content")) or "[확인 필요: 행위 내용]"))
+        rows.append(head + "\n" + (v(f.get("allegation_text")) or allegation.compose_act(case, a)))
     return rows
 
 

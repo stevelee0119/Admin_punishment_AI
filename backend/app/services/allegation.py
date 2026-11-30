@@ -314,3 +314,94 @@ def draft(case: dict, act_id: str, category: str | None, duty_basis: str | None,
                         "conclusion": _first(r, "conclusion"), "note": _first(r, "note")} for r in refs],
         "notice": "초안입니다. 사실관계·의무 근거를 확인하고 고친 뒤 저장하세요. 기재례의 의무 문장은 그 사건의 근거이므로 그대로 쓰지 마세요.",
     }
+
+
+# ---- 사실 요소로 기재례 문장 엮기(대화 엔진, 재설계 2026-11-30) ----
+# 명사형 끝(…침·…함)을 과거형(…쳤다)·관형형(…친)으로. 표에 없으면 원문을 그대로 두고 끝에 마침표만 붙인다.
+_PAST = {"함": "하였다", "침": "쳤다", "됨": "되었다", "줌": "주었다", "둠": "두었다", "봄": "보았다", "옴": "왔다", "감": "갔다",
+         "냄": "냈다", "씀": "썼다", "춤": "추었다", "움": "웠다", "킴": "켰다", "림": "렸다", "김": "겼다", "짐": "졌다"}
+_ADN = {"함": "한", "침": "친", "됨": "된", "줌": "준", "둠": "둔", "봄": "본", "옴": "온", "감": "간", "냄": "낸", "씀": "쓴",
+        "춤": "춘", "움": "운", "킴": "킨", "림": "린", "김": "긴", "짐": "진"}
+
+
+def _plain(s: str) -> str:
+    t = (s or "").strip().rstrip(". ")
+    return re.sub(r"(다)고\s*함$", r"\1", t)  # '질렀다고 함'(전해 들음) → '질렀다'
+
+
+def to_past(s: str) -> str:
+    t = _plain(s)
+    if t.endswith("다"):
+        return t + "."
+    if t[-1:] in _PAST:
+        return t[:-1] + _PAST[t[-1]] + "."
+    if t.endswith("음") and _batchim(t[-2:-1]) == 20:  # …었음 → …었다
+        return t[:-1] + "다."
+    return t + "."
+
+
+def to_adnominal(s: str) -> str:
+    t = _plain(s)
+    if t[-1:] in _ADN:
+        return t[:-1] + _ADN[t[-1]] + " 것"
+    if t.endswith("다"):
+        return t + "는 것"
+    return t + " 것"
+
+
+def _times(text: str | None) -> list[str]:
+    return re.findall(r"\d{2}:\d{2}", text or "")
+
+
+def _when_phrase(f: dict) -> tuple[str, str | None]:
+    """(시작 일시 문구, 기간이면 끝 일시 문구)"""
+    mode = _v(f.get("date_mode"))
+    tt = _v(f.get("time_text"))
+    ts = _times(tt)
+    first = f" {ts[0]}경" if ts else (" 시간불상경" if tt == "시간불상" else "")
+    if mode == "exact" and _v(f.get("date_exact")):
+        return fmt_date(_v(f.get("date_exact"))) + first, None
+    if mode == "range" and _v(f.get("date_start")):
+        last = f" {ts[-1]}경" if len(ts) > 1 else ""
+        return fmt_date(_v(f.get("date_start"))) + first, fmt_date(_v(f.get("date_end"))) + last
+    if mode == "free_text" and _v(f.get("date_text")):
+        return _v(f.get("date_text")), None
+    return "일시불상경", None
+
+
+def compose_act(case: dict, act: dict) -> str:
+    """기재례 순서(일시 → 장소 → 경위 → 상대방 → 실제 말·행동 → 횟수)로 의무위반행위 문장을 엮고, 의무 문장·결론을 붙인다.
+    사용자가 말한 사실만 쓴다(새 사실을 만들지 않음)."""
+    f = act["fields"]
+    duty = _v(f.get("duty_basis"))
+    lead = ("그럼에도 불구하고 " if duty else "") + "징계혐의자는 "
+    start, end = _when_phrase(f)
+    loc = _v(f.get("location"))
+    parts = [start]
+    if loc:
+        parts.append(loc if loc.endswith("에서") else loc + "에서")
+    duty_ctx = _v(f.get("on_duty"))
+    if duty_ctx and duty_ctx not in (_v(f.get("specific")) or ""):
+        parts.append(duty_ctx)
+    if _v(f.get("circumstance")):
+        parts.append(_v(f.get("circumstance")))
+    if _v(f.get("target")):
+        parts.append(_v(f.get("target")) + "에게")
+    specific = _v(f.get("specific")) or _v(f.get("content")) or "[확인 필요: 실제 말·행동]"
+    count = _v(f.get("count_text")) or ""
+    n = re.search(r"(\d+)\s*회", count)
+    if end:
+        body = f"{to_adnominal(specific)}을 비롯하여, 그 무렵부터 {end}까지 사이에 {count + '에 걸쳐 ' if n else ''}같은 행위를 하였다."
+    else:
+        body = (f"{count}에 걸쳐 " if n and int(n.group(1)) > 1 else "") + to_past(specific)
+    sentence = lead + " ".join(p for p in parts if p) + " " + body
+    if _v(f.get("result")):
+        sentence += f" 이로 인해 {to_past(_v(f.get('result')))}"
+    concl, _ = conclusion_text(_v(f.get("charge_category")))
+    return "\n".join(x for x in (duty, sentence, concl) if x)
+
+
+def act_from_snapshot(row: dict) -> dict:
+    """혐의사실 스냅샷 한 줄을 compose_act가 읽는 행위 모양으로 바꾼다."""
+    return {"id": row.get("act_id"), "position": row.get("position"),
+            "fields": {k: {"value": v, "knowledge_state": "known"} for k, v in row.items() if v not in (None, "") and k not in ("act_id", "position")}}

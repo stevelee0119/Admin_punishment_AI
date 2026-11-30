@@ -41,6 +41,7 @@ class TemplateDef:
     optional: bool = False
     # 공개 원본 서식 후보(빈 양식 내려받기용). 법무 검토 전이며 자동 채움에 쓰지 않는다.
     public_form: str | None = None
+    also_steps: tuple[int, ...] = ()  # 이 단계들에서도 우측에 보여 줌(붙임 「징계혐의사실」은 1단계부터, 사용자 결정 2026-11-30)
 
 
 def _v(cell):
@@ -132,7 +133,7 @@ CATALOG: dict[str, TemplateDef] = {
                        B2.official_d09, public_form="ADM_3084:별지1"),
     # 별지 제1호가 '붙임 「징계혐의사실」'로 지정한 문서. 공식 양식이 없어 기재례 형식 본문만 둔다(임의 양식 아님).
     "D09A": TemplateDef("D09A", "붙임 「징계혐의사실」", 4, "official", "under_review", "attachment", "붙임-1",
-                        (("", "facts_block"),), F.d09a),
+                        (("", "facts_block"),), F.d09a, also_steps=(1, 2, 3)),
     "D35": TemplateDef("D35", "확인서", 4, "official", "under_review", "official_public", "훈령3084-별지2",
                        (("인적사항", "subject"), ("작성자", "writer")), F.official_d35, F.only_request,
                        public_form="ADM_3084:별지2"),
@@ -164,7 +165,7 @@ CATALOG: dict[str, TemplateDef] = {
 
 def templates_for_step(step: int, development: bool) -> list[TemplateDef]:
     # 개발용 예시 서식은 development 프로필에서만 활성화한다(PRD §10.2).
-    return [t for t in CATALOG.values() if t.step == step and (development or t.origin != "development_sample")]
+    return [t for t in CATALOG.values() if (t.step == step or step in t.also_steps) and (development or t.origin != "development_sample")]
 
 
 def _template_bytes(t: TemplateDef) -> bytes:

@@ -43,9 +43,10 @@ def _snapshot_rows(case, m: Missing) -> list[str]:
     if pos.get("knowledge_state") == "known" and pos.get("value") and any(a.get("allegation_text") for a in snap.get("content", [])):
         rows.append(pos["value"])  # 4단계에서 저장한 직책 문장(기재례 ① 부분)
     for a in snap.get("content", []):
-        if a.get("allegation_text"):  # 4단계에서 사용자가 확인·저장한 문안을 그대로 쓴다
+        if a.get("allegation_text") or a.get("specific"):  # 저장한 문안, 없으면 대화로 모인 사실 요소로 엮은 기재례 문장
+            from ..services import allegation  # noqa: PLC0415
             head = f"{a['position']}. {a['charge_category']}" if a.get("charge_category") else f"{a['position']}."
-            rows.append(head + "\n" + a["allegation_text"])
+            rows.append(head + "\n" + (a.get("allegation_text") or allegation.compose_act(case, allegation.act_from_snapshot(a))))
             continue
         mode = a.get("date_mode")
         d = {"exact": a.get("date_exact"), "range": f"{a.get('date_start')} ~ {a.get('date_end')}", "free_text": a.get("date_text")}.get(mode) or "일자 미상"
