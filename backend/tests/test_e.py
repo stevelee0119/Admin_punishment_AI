@@ -194,3 +194,19 @@ def test_malformed_dev_key_is_ignored_not_500(api, tmp_path, monkeypatch):
     (upd / "x.daup").write_bytes(_package(priv))
     r = api.post("/v1/updates/inspect", {"file_name": "x.daup"}, mutate=False)
     assert r.status_code == 422 and r.json()["error"]["code"] == "UPDATE_UNTRUSTED_KEY"
+
+
+def test_kanana_disabled_without_avx2_instead_of_crash(tmp_path):
+    """AVX2가 없는 CPU에서는 모델을 불러오지 않는다(엔진 비정상 종료 방지). 나머지 기능은 유지."""
+    from unittest import mock
+
+    import app.services.system as S
+    from app.inference.kanana import KananaAdapter
+    gguf = tmp_path / "m.gguf"
+    gguf.write_bytes(b"x")
+    import hashlib as _h
+    (tmp_path / "model-manifest.json").write_text(json.dumps({
+        "model_id": "kakaocorp/kanana-1.5-2.1b-instruct-2505", "file": "m.gguf", "sha256": _h.sha256(b"x").hexdigest()}), "utf-8")
+    with mock.patch.object(S, "_avx2", return_value=False):
+        st = KananaAdapter(tmp_path / "model-manifest.json").status()
+    assert not st.available and "AVX2" in st.reason

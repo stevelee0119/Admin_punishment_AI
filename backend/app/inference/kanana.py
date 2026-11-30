@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import contextlib
 import json
+import os
 import sys
 import threading
 from pathlib import Path
@@ -72,6 +73,13 @@ class KananaAdapter:
                     h.update(chunk)
             if h.hexdigest() != m["sha256"]:
                 self._status = AdapterStatus(False, "none", "kanana", "모델 파일 해시가 manifest와 다릅니다.")
+                return
+            # AI 엔진은 AVX2 명령어를 쓰도록 빌드했다. AVX2가 없는 CPU(예: 3세대 이전 Intel)에서 불러오면
+            # 백엔드 전체가 비정상 종료될 수 있으므로 미리 확인하고, 없으면 AI만 끈 채 나머지 기능을 유지한다.
+            from ..services.system import _avx2  # noqa: PLC0415
+            if _avx2() is False and not os.environ.get("DA_SKIP_AVX2_CHECK"):
+                self._status = AdapterStatus(False, "none", "kanana",
+                                             "이 PC의 CPU가 AVX2를 지원하지 않아 AI 정리(Kanana)를 끕니다. 직접 입력·저장·규칙 점검·문서 초안은 사용할 수 있습니다.")
                 return
             from llama_cpp import Llama  # noqa: PLC0415 — 선택 의존성
 
