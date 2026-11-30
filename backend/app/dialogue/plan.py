@@ -202,7 +202,7 @@ def next_question(case: dict, step: int, state: dict) -> Question | None:
             return _q("notice_special")
         return None
     if step == 6:
-        if not case.get("members"):
+        if not case.get("members") and "members_skip" not in flags:
             return _q("members")
         if "recusal" not in flags and any(not rec(m["fields"], "recusal") for m in case["members"]):
             return _q("recusal")
@@ -214,7 +214,7 @@ def next_question(case: dict, step: int, state: dict) -> Question | None:
             return _q("admission")
         if "record" not in flags and not any(rec(cf, k) for k in ("main_qa", "final_statement", "deliberation")):
             return _q("record")
-        if not case.get("votes"):
+        if not case.get("votes") and "vote_skip" not in flags:
             return _q("vote")
         if not rec(cf, "decision_disposition"):
             return _q("decision_result")
@@ -244,7 +244,7 @@ def next_question(case: dict, step: int, state: dict) -> Question | None:
         if not rec(cf, "recipient_order"):
             return _q("order")
         if val(cf, "final_disposition") == "군기교육" and not rec(cf, "recipient_edu"):
-            return _q("edu")
+            return _q("edu_recipient" if "edu" in flags or rec(cf, "edu_planned_date") else "edu")
         return None
     if step == 10:
         if not rec(cf, "result_summary"):

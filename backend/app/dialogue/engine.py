@@ -634,6 +634,9 @@ def start_step(db: Database, case: dict, step: int, rid) -> list[dict]:
         if q.act_id:
             st["asked_acts"] = sorted(set(st.get("asked_acts", [])) | {q.act_id})
         out.append(_question_msg(db, case, step, q, rid))
+    else:  # 이미 다 답한 단계를 열면 바로 마무리(10단계 종결 버튼 등이 보이게)
+        st["done"] = True
+        out.append(_step_done(db, case, step, rid))
     _save(db, case["id"], step, st)
     return out
 
@@ -747,6 +750,8 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
             if cur.slot == "when" and pend.get("need") == "time" and cur.act_id:  # '시간 모름' — 날짜는 그대로
                 items.append(_it(_ap(cur.act_id, "time_text"), "시간불상"))
                 unk, fl = [], []
+            elif cur.slot in late.SLOTS:  # 5~10단계: 모르면 '모름'으로 두고 넘어간다(같은 질문 반복 방지)
+                unk, fl = late.unknown(cur.slot, case, st)
             else:
                 unk, fl = _unknown_items(cur, case)
             items += unk

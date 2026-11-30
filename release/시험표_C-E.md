@@ -35,7 +35,8 @@
 | 근거 검색 평가(조문 701개, 질문 23개) | `scripts/eval_search.py` | 재현율 1.0(2041/2041), 번호 직행 5/5, 구법 용어 안내 2/2 |
 | 근거 질의응답(RAG·원문 강조형, 가상 질문 15개, 이 개발 컨테이너 4 vCPU·실제 Kanana Q4_K_M) | `scripts/eval_qa.py --llm` | 근거 검색 상위 3개 적중 15/15, AI가 고른 문장에 핵심 표현 포함 14/15, 평균 15.9초·최대 25.2초. 처음 시도한 '쉬운 말 정리'는 검사 통과 13/15였으나 원문 대조 결과 4건이 뜻이 바뀌거나 요건 누락 → 원문을 바꾸지 않는 방식으로 변경(사용자 결정). 결과: `tests/eval/qa_llm_result_2026-11-30.jsonl` |
 | 대화 중 규정 질문·정리 보기 화면 | `node tests/e2e/walkthrough.mjs` | 통과: 근거 원문 표시·강조(Mock), 질문 흐름 유지, 정리표 |
-| 5~10단계 대화 엔진(대본 장면·서식 문구) | `tests/test_dialogue_s5_10.py` | 15건 통과(백엔드 전체 234건) |
+| 5~10단계 대화 엔진(대본 장면·서식 문구·검토 반영 말투 변형) | `tests/test_dialogue_s5_10.py`, `tests/test_final_review_6.py` | 27건 통과(백엔드 전체 246건) |
+| Electron 45 설치본 Windows 실행 점검(패키지된 exe, `DA_SMOKE`, Windows Server CI) | CI `windows-package` run 46512094519 | 통과: 창·preload·CSP·백엔드 연결(`DA_SMOKE_OK`). 실제 Windows 11 PC는 미실시 |
 ## 미실시
 | 항목 | 이유 |
 |---|---|
@@ -53,7 +54,6 @@
 | 같은 비교 — Windows 11 + 한글 2018 글꼴 | 사용자 PC | **미실시** |
 | 우측 서식 표시 화면 흐름(`tests/e2e/forms.mjs`): 쪽이 패널 안에 들어감, 표 4개 이상, 칸 밖 넘침 없음, 긴 혐의사실 표시, 확인서 작성자(최초 등록 정보) | Linux, Chromium | 통과 |
 | 한글 2018에서 새 서식(별지 제2·4·5호, 붙임) 열기·칸 밀림 | 사용자 PC | **미실시** |
-| Electron 45 설치본 Windows 실행 점검(패키지된 exe, `DA_SMOKE`) | CI `windows-package` | 결과 확인 전 **미실시** |
 | Electron 45 실제 PC: HWPX 저장 위치·백업 파일 대화상자(43부터 기본 위치 다운로드 폴더), 한글로 열기, 잠금(화면 잠금·절전) | 사용자 PC | **미실시** |
 | Electron 45 오프라인 PC에서 외부 접속 시도 없음(방화벽 로그) | 사용자 PC | **미실시** |
 | 1~4단계 대화 화면 Windows 11·Electron 실제 PC(한글 입력기 조합 중 Enter 포함) | 사용자 PC | **미실시** |
