@@ -75,6 +75,15 @@ FIELDS: dict[str, FieldSpec] = {
         _f("act", "date_start", "시작일", "date", 1),
         _f("act", "date_end", "종료일", "date", 1),
         _f("act", "date_text", "날짜 원문", "text", 1, 200),
+        # 행위 사실 요소(재설계): 화면 입력란이 아니라 챗봇이 대화로 되물어 채우는 내부 자리. 기재례 문장을 엮는 재료.
+        _f("act", "time_text", "시간", "text", 1, 50),
+        _f("act", "target", "상대방", "text", 1, 100),
+        _f("act", "specific", "실제 말·행동", "text", 1, 2000),
+        _f("act", "circumstance", "경위·이유", "text", 1, 500),
+        _f("act", "count_text", "횟수·기간", "text", 1, 100),
+        _f("act", "on_duty", "당시 근무·직무", "text", 1, 200),
+        _f("act", "result", "결과·피해", "text", 1, 500),
+        _f("act", "means", "수단·물건", "text", 1, 200),
         # S02 — 행위별 확인 내용, 관련자(비식별 표기)
         _f("act", "narrative", "확인하려는 내용", "text", 2, 2000),
         _f("act", "issue_notes", "쟁점 메모", "text", 2, 2000),

@@ -119,7 +119,8 @@ def get_case(db: Database, case_id: str) -> dict:
 
 ALLEGATION_KEYS = ("title", "charge_name", "content", "location", "date_mode", "date_exact", "date_start", "date_end", "date_text")
 # 4단계 문안 항목. 값이 있을 때만 스냅샷에 넣어, 이 항목이 생기기 전에 확정한 스냅샷의 지문이 바뀌지 않게 한다.
-ALLEGATION_TEXT_KEYS = ("charge_category", "duty_basis", "allegation_text")
+ALLEGATION_TEXT_KEYS = ("charge_category", "duty_basis", "allegation_text",
+                        "time_text", "target", "specific", "circumstance", "count_text", "on_duty", "result", "means")
 
 
 def allegation_content(acts: list[dict]) -> list[dict]:
@@ -249,6 +250,13 @@ def apply_changes(db: Database, case_id: str, changes: list[dict], source_messag
             if not set(value) <= live:
                 raise ApiError(422, "UNKNOWN_ACT", "연결한 행위를 찾을 수 없습니다.", field_errors=[{"path": ref.path}])
         steps.add(ref.spec.step)
+        old = db.q1("SELECT value_json, knowledge_state FROM case_facts WHERE case_id = ? AND scope = ? AND entity_id = ? AND field_key = ?",
+                    (case_id, ref.scope, ref.entity_id, ref.spec.key))
+        seq = db.q1("SELECT coalesce(max(seq), 0) AS n FROM fact_history WHERE case_id = ?", (case_id,))["n"] + 1
+        db.x("INSERT INTO fact_history(id, case_id, path, old_value_json, old_state, new_value_json, new_state, message_id, created_at, seq) "
+             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             (new_id(), case_id, ref.path, old["value_json"] if old else None, old["knowledge_state"] if old else None,
+              dumps(value), ks, source_message_id, ts, seq))
         db.x(
             "INSERT INTO case_facts(id, case_id, scope, entity_id, field_key, value_json, knowledge_state, source_message_id, confirmed_at, revision) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
@@ -415,6 +423,15 @@ def _mark_documents_review(db: Database, case_id: str) -> None:
         "(SELECT revision FROM cases WHERE id = ?)",
         (case_id, case_id),
     )
+
+
+def history(db: Database, case_id: str, path: str | None = None, limit: int = 200) -> list[dict]:
+    """사건 정보 변경 이력(최신순). 바로 반영·말로 수정·되돌리기의 근거로 보관한다."""
+    rows = db.q("SELECT * FROM fact_history WHERE case_id = ?" + (" AND path = ?" if path else "") + " ORDER BY seq DESC LIMIT ?",
+                (case_id, path, limit) if path else (case_id, limit))
+    return [{"id": r["id"], "path": r["path"], "old_value": loads(r["old_value_json"]) if r["old_value_json"] else None,
+             "old_state": r["old_state"], "new_value": loads(r["new_value_json"]), "new_state": r["new_state"],
+             "message_id": r["message_id"], "created_at": r["created_at"], "seq": r["seq"]} for r in rows]
 
 
 def get_value(case: dict, path: str):

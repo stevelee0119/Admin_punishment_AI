@@ -224,6 +224,12 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         c = case_svc.get_case(ov.db, case_id)
         return _ok(c, request.state.rid, c["revision"])
 
+    @app.get("/v1/cases/{case_id}/history")
+    async def cases_history(request: Request, case_id: str):
+        ov = session(request)
+        case_svc.get_case(ov.db, case_id)
+        return _ok(case_svc.history(ov.db, case_id, request.query_params.get("path") or None), request.state.rid)
+
     @app.patch("/v1/cases/{case_id}/facts")
     async def cases_patch(request: Request, case_id: str):
         ov = session(request)

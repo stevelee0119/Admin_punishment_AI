@@ -281,6 +281,13 @@
   "documents.layout": {
    "method": "GET",
    "path": "/v1/cases/{caseId}/documents/{typeId}/layout"
+  },
+  "cases.history": {
+   "method": "GET",
+   "path": "/v1/cases/{caseId}/history",
+   "query": [
+    "path"
+   ]
   }
  }
 }
