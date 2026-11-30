@@ -33,7 +33,7 @@ function DialogueWorkspace({ cs, viewing, info, ev, stepLoading }: { cs: Case; v
           <ChatTimeline messages={d.messages}>
             <CaseBanners c={cs} viewing={viewing} />
             <DialogueView c={cs} messages={d.messages} onUndo={d.undo} undoError={d.undoError} undoing={d.undoing}
-              onAdvance={() => advance.current?.()} />
+              onAdvance={() => advance.current?.()} hlFailed={d.hlFailed} />
             {d.listError ? <ErrorBanner error={d.listError} /> : null}
           </ChatTimeline>
         )}

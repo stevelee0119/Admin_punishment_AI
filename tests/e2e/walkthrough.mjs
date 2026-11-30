@@ -78,6 +78,16 @@ try {
   await say('운전병이에요');
   await say('나중에 알려 드릴게요.');
   await say('네, 같아요.');
+  // 근거 질의응답(계획 5, 원문 강조형): 근거 원문이 보이고 AI가 고른 문장이 원문 그대로 강조된다. 질문 흐름은 그대로.
+  await say('출석통지서는 언제까지 보내야 하나요?');
+  await page.locator('[data-source="DEC_MDD:제9조"]').first().waitFor();
+  await page.locator('mark[data-picked]').first().waitFor({ timeout: 20000 });
+  await expectSlot('acts', '질문 뒤 흐름 유지');
+  await shot('02b-cited-answer');
+  // 정리 보기: 사건 기록으로 정리표
+  await say('지금까지 정리된 내용 보여줘');
+  if (!(await page.locator('.check-box', { hasText: '대상자' }).last().innerText()).includes('김가상')) throw new Error('정리표에 대상자 없음');
+  await shot('02c-facts');
   await expectSlot('acts', '행위 질문');
   await say('후임한테 폭언을 했고, 위병 근무 때 근무지를 이탈했어요.');
   await expectSlot('specific', '구체화');

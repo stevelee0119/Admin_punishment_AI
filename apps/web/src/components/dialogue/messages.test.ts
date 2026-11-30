@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Message } from '../../lib/types';
-import { canUndo, kindOf, lastQuestion, placeholderFor } from './messages';
+import { canUndo, highlightFor, kindOf, lastQuestion, needsHighlight, placeholderFor, sentenceList } from './messages';
 
 const m = (type: string, payload: any = {}): Message => ({ id: type + Math.random(), step: 1, role: 'assistant', type, payload, created_at: '' });
 
@@ -20,4 +20,26 @@ test('placeholder uses current question example', () => {
 test('canUndo only for applied with undo id', () => {
   expect(canUndo(m('applied', { undo_message_id: 'u1' }))).toBe(true);
   expect(canUndo(m('applied', { text: '혐의사실 v1을 확정했어요.', changes: [] }))).toBe(false);
+});
+
+test('kindOf maps highlight and facts', () => {
+  expect(kindOf(m('answer_highlight'))).toBe('highlight');
+  expect(kindOf(m('facts'))).toBe('facts');
+});
+
+test('highlight lookup and need', () => {
+  const ans = { ...m('answer', { status: 'cited', highlight: 'pending', sources: [] }), id: 'a1' };
+  const other = { ...m('answer', { status: 'withheld' }), id: 'a2' };
+  expect(needsHighlight(ans, [ans])).toBe(true);
+  expect(needsHighlight(other, [other])).toBe(false);
+  expect(needsHighlight({ ...ans, payload: { ...ans.payload, highlight: 'unavailable' } }, [ans])).toBe(false);
+  const hl = { ...m('answer_highlight', { for: 'a1', state: 'ok', picks: [] }), id: 'h1' };
+  expect(highlightFor([ans, hl], 'a1')?.id).toBe('h1');
+  expect(needsHighlight(ans, [ans, hl])).toBe(false);
+});
+
+test('sentenceList matches server numbering and keeps lists together', () => {
+  const st = sentenceList([{ quotes: ['①가를 해야 한다. 다만, 나는 할 수 있다.'] }, { quotes: ['① 다음 각 호의 기간이 지나면 하지 못한다. 1. 경우 : 10년 2. 경우: 5년'] }]);
+  expect(st.map((x) => x.label)).toEqual(['1-1', '1-2', '2-1']);
+  expect(st[2].text).toContain('10년');
 });

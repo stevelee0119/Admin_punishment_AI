@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { invoke, newKey } from '../../lib/api';
 import type { Case } from '../../lib/types';
 import { useIdemMutation, useMessages, useRefreshCase } from '../case/hooks';
+import { needsHighlight } from './messages';
 
 /**
  * 1~4단계 대화: 단계 시작(한 번), 보내기, 되돌리기.
@@ -26,6 +27,20 @@ export function useDialogue(c: Case, step: number) {
       .catch((e) => { started.current = null; setStartError(e); });
   }, [active, c.id, step, msgs.isSuccess, msgs.data?.length, qc]);
 
+  // 근거 인용 답변이 오면 '답하는 문장 강조'를 한 번만 요청한다(AI가 원문 문장 번호만 고름, 수 초~수십 초).
+  const asked = useRef<Set<string>>(new Set());
+  const [hlFailed, setHlFailed] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    const list = msgs.data ?? [];
+    for (const m of list) {
+      if (!needsHighlight(m, list) || asked.current.has(m.id)) continue;
+      asked.current.add(m.id);
+      invoke('messages.highlight', { params: { caseId: c.id, messageId: m.id }, body: {}, idempotencyKey: newKey() })
+        .then(() => qc.invalidateQueries({ queryKey: ['messages', c.id, step] }))
+        .catch(() => setHlFailed((x) => new Set(x).add(m.id)));
+    }
+  }, [msgs.data, c.id, step, qc]);
+
   const send = useIdemMutation<string, unknown>('dialogue.message',
     (text) => ({ params: { caseId: c.id }, body: { step, text, expected_revision: c.revision } }), refresh);
   const [undoError, setUndoError] = useState<Record<string, unknown>>({});
@@ -38,6 +53,6 @@ export function useDialogue(c: Case, step: number) {
   return {
     messages: msgs.data ?? [], loading: msgs.isLoading, listError: msgs.error || startError,
     send: (text: string) => send.mutateAsync(text), sending: send.isPending, sendError: send.error,
-    undo, undoing: undoM.isPending, undoError,
+    undo, undoing: undoM.isPending, undoError, hlFailed,
   };
 }

@@ -11,6 +11,7 @@
 
 - (2026-11-30) 별지 등 공식 서식에 명시되지 않은 양식을 임의로 만들지 않는다(사건 기초 사실 정리 등 개발용 예시 양식 제거 대상). 우측 초안은 훈령 서식과 형식·글꼴·글자 크기까지 같아야 한다(실제 서식 파일을 채운 결과를 보여 줌). 표시 방식은 '서식 파일 직접 그리기'(HWPX의 글꼴·크기·칸 너비를 읽어 앱이 그림, 사용자 선택). D32 징계의결불요구 사유서는 공개 별지에 없으므로 원본 서식을 받을 때까지 제외(불요구 이유는 별지 제1호 건의란).
 
+- (2026-11-30) 대화 중 규정 질문은 근거 검색(`retrieval/answer.py`) 후 원문을 보여 주고, Kanana는 답하는 원문 문장 번호만 고른다(`dialogue/qa.py`, 원문 강조형). AI가 법령 문장을 바꿔 쓰지 않는다(실측에서 쉬운 말 정리가 뜻을 바꿈).
 - (2026-11-30) 붙임 「징계혐의사실」은 1단계부터 우측에 보여 준다. 진술서·상벌발췌확인서는 육군 규정 양식을 사용자가 나중에 제공(그 전까지 없음).
 
 ## 문서 우선순위
@@ -47,5 +48,6 @@ v4.0의 고정 수치(시효 3년, 통지 3일, 위원 수 등)와 판례 번호
 - Kanana 실측: `backend/.venv/bin/python -I scripts/bench_kanana.py`
 - 질문별 추출 평가: `backend/.venv/bin/python -I scripts/eval_extraction.py [--no-llm]` (평가 세트 `tests/eval/extraction_cases.json`, 가상 문장만)
 - 근거 검색 평가: `backend/.venv/bin/python -I scripts/eval_search.py` (평가 세트 `tests/eval/search_cases.json`, 재현율 1.0 기준)
+- 근거 질의응답 평가: `backend/.venv/bin/python -I scripts/eval_qa.py [--llm]` (평가 세트 `tests/eval/qa_cases.json`, 상위 3개 적중 14/15 이상)
 - 5~10단계 화면 흐름: `node tests/e2e/later.mjs <출력폴더>` (walkthrough 뒤)
 - 데스크톱 실행 점검: `cd apps/desktop && DA_SMOKE=1 xvfb-run -a npx electron . --no-sandbox` → `DA_SMOKE_OK` (Windows CI는 패키지된 exe로 실행)
