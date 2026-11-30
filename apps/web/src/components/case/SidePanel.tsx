@@ -241,75 +241,25 @@ function DialoguePanelBody({ c, docs, docsLoading, ev, tab, advice, briefing }: 
   );
 }
 
-export function SidePanel({ c, docs, docsLoading, ev, tab, setTab, footer, advice = [], mode = 'guided', briefing }: {
+export function SidePanel({ c, docs, docsLoading, ev, tab, setTab, footer, advice = [], briefing }: {
   c: Case; docs: DocEntry[] | undefined; docsLoading: boolean; ev: Evaluation | undefined; advice?: AdviceItem[];
   tab: 'docs' | 'check' | 'src'; setTab: (t: 'docs' | 'check' | 'src') => void; footer: React.ReactNode;
-  mode?: 'dialogue' | 'guided'; briefing?: StepInfo['briefing'];
+  briefing?: StepInfo['briefing'];
 }) {
   const open = useUi((s) => s.drawerOpen);
   const setDrawer = useUi((s) => s.setDrawer);
-  const checkCount = ev ? ev.results.filter((r) => r.status === 'fail' || r.status === 'needs_confirmation').length : 0;
-  const docMissing = (docs ?? []).flatMap((d) => (d.latest_version ? d.latest_version.missing : d.missing_now).map((m) => ({ ...m, doc: d.title })));
-  const sources = (ev?.results ?? []).flatMap((r) => r.sources.map((s) => ({ ...s, rule: r.title })));
   return (
     <aside className={'rp card' + (open ? ' open' : '')} aria-label="문서·점검·근거">
       <div className="row" style={{ minHeight: 0 }}>
         <div className="tabs" role="tablist" style={{ flex: 1 }}>
           <button className="tab" role="tab" aria-selected={tab === 'docs'} onClick={() => setTab('docs')}>문서 초안</button>
-          <button className="tab" role="tab" aria-selected={tab === 'check'} onClick={() => setTab('check')}>{mode === 'dialogue' ? '할 일' : `유의사항${advice.length + checkCount ? ` ${advice.length + checkCount}` : ''}`}</button>
-          <button className="tab" role="tab" aria-selected={tab === 'src'} onClick={() => setTab('src')}>{mode === 'dialogue' ? '근거' : '근거·안내'}</button>
+          <button className="tab" role="tab" aria-selected={tab === 'check'} onClick={() => setTab('check')}>할 일</button>
+          <button className="tab" role="tab" aria-selected={tab === 'src'} onClick={() => setTab('src')}>근거</button>
         </div>
         <button className="btn sm rp-close" aria-label="패널 닫기" onClick={() => setDrawer(false)}>닫기</button>
       </div>
       <div className="scroll">
-        {mode === 'dialogue' && <DialoguePanelBody c={c} docs={docs} docsLoading={docsLoading} ev={ev} tab={tab} advice={advice} briefing={briefing} />}
-        {mode === 'guided' && tab === 'docs' && (docsLoading ? <Skeleton /> : (
-          <>
-            <FormPreview c={c} docs={docs ?? []} />
-            {(docs ?? []).filter((d) => d.available).length > 0 && <b style={{ fontSize: 14, marginTop: 8 }}>저장·한글로 열기</b>}
-            {(docs ?? []).filter((d) => d.available).map((d) => <DocumentCard key={d.type_id} c={c} d={d} />)}
-            <p className="nt">‘작성 완료’는 앱 초안의 작성 상태이며 결재·교부 완료를 뜻하지 않습니다.</p>
-          </>
-        ))}
-        {mode === 'guided' && tab === 'check' && (!ev ? <Skeleton /> : (
-          <>
-            <b style={{ fontSize: 14 }}>이 단계의 유의사항</b>
-            {advice.length === 0 ? <p className="nt">이 단계에 등록된 유의사항이 없습니다.</p> : advice.map((a) => (
-              <details key={a.id} className="dc" open={a.level === 'caution'}>
-                <summary style={{ cursor: 'pointer' }}>
-                  <span className={a.level === 'caution' ? 'w-t' : ''} style={{ fontWeight: 700, fontSize: 14 }}>{a.title}</span>
-                </summary>
-                <p style={{ margin: '4px 0', fontSize: 14 }}>{a.text}</p>
-                {a.sources.map((s) => (
-                  <div key={s.id} style={{ marginTop: 4 }}>
-                    <div className="nt"><b>{s.document_name} {s.article_locator}{s.title ? `(${s.title})` : ''}</b> · <Chip tone="w">{reviewLabel(s.review_state)}</Chip></div>
-                    <div className="quote" style={{ maxHeight: 120, fontSize: 13 }}>{s.snippet}</div>
-                  </div>
-                ))}
-              </details>
-            ))}
-            <b style={{ fontSize: 14, marginTop: 6 }}>문서에 필요한 정보</b>
-            {docMissing.length === 0 ? <p className="nt">누락된 필수 입력이 없습니다.</p> : (
-              <ul style={{ margin: 0, paddingLeft: 18, fontSize: 14 }}>
-                {docMissing.map((m) => (
-                  <li key={m.doc + m.path}><button className="btn plain sm" style={{ padding: 0, minHeight: 0 }} onClick={() => focusPath(m.path)}>{m.label}</button> <span className="nt">({m.doc})</span></li>
-                ))}
-              </ul>
-            )}
-            <b style={{ fontSize: 14, marginTop: 6 }}>다음 단계 확인사항</b>
-            {ev.results.filter((r) => r.status !== 'not_applicable').map((r) => <RuleRow key={r.id} r={r} />)}
-          </>
-        ))}
-        {mode === 'guided' && tab === 'src' && (!ev ? <Skeleton /> : sources.length === 0 ? (
-          <p className="nt w-t" style={{ display: 'flex', gap: 4 }}><Warn />근거 확인 필요 — 이 단계 점검에 연결된 원문이 없습니다.</p>
-        ) : sources.map((s) => (
-          <div key={s.rule + s.id} className="dc">
-            <div className="row" style={{ minHeight: 24 }}><b style={{ fontSize: 14 }}>{s.document_name} {s.article_locator} {s.title && `(${s.title})`}</b><span className="sp" /><Chip tone="w">{reviewLabel(s.review_state)}</Chip></div>
-            <p className="nt">관련 점검: {s.rule} · 시행 {s.effective_from ?? '자료 기준일 참조'} · 수집 {s.retrieved_at}</p>
-            <div className="quote" style={{ maxHeight: 160 }}>{s.snippet}</div>
-          </div>
-        )))}
-        {mode === 'guided' && tab === 'src' && <CaseStatusPanel c={c} />}
+        <DialoguePanelBody c={c} docs={docs} docsLoading={docsLoading} ev={ev} tab={tab} advice={advice} briefing={briefing} />
       </div>
       {footer}
     </aside>

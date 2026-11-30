@@ -2,7 +2,7 @@ import type { Case, Message } from '../../lib/types';
 import { Check, Warn } from '../icons';
 import { Chip, ErrorBanner } from '../ui';
 import { AnswerCard } from '../case/Chat';
-import { AdviceSay, BotSay, UserSay } from '../case/GuidedConversation';
+import { AdviceSay, BotSay, UserSay } from './Bubbles';
 import { canUndo, highlightFor, kindOf, sentenceList } from './messages';
 
 /** 1~4단계 대화 말풍선(대본 §1): 시작 안내 → 질문 → 답 → 반영했어요[되돌리기] → 유의사항 → … → 단계 마무리[다음 단계로]. */
