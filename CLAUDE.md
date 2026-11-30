@@ -40,11 +40,12 @@ v4.0의 고정 수치(시효 3년, 통지 3일, 위원 수 등)와 판례 번호
 - bridge 시험: `node --test tests/unit/bridge.test.mjs`
 - 웹 타입·빌드: `cd apps/web && npx tsc -b --noEmit && npx vite build`
 - 개발 실행(Mock AI): `cd apps/web && DA_USE_MOCK=1 npx vite` → http://127.0.0.1:5173
-- 화면 흐름 시험: 개발 서버 실행 후 `node tests/e2e/walkthrough.mjs <출력폴더>`
+- 웹 단위 시험: `cd apps/web && npx vitest run`
+- 화면 흐름 시험(1~4단계 대화): 새 데이터 폴더로 개발 서버 실행 후 `node tests/e2e/walkthrough.mjs <출력폴더>`, 이어서 `forms.mjs`
 - Electron: `cd apps/desktop && npx electron .` (헤드리스 Linux는 `xvfb-run -a ... --no-sandbox`)
 - 자료 재생성: `python3 -I scripts/build_content_package.py`, `build_examples_package.py`(징계혐의사실 기재례), `fetch_forms.py`, `build_forms_package.py`, `build_yegyu_package.py`, `build_manual_package.py`, `build_stats_package.py`
 - Kanana 실측: `backend/.venv/bin/python -I scripts/bench_kanana.py`
 - 질문별 추출 평가: `backend/.venv/bin/python -I scripts/eval_extraction.py [--no-llm]` (평가 세트 `tests/eval/extraction_cases.json`, 가상 문장만)
 - 근거 검색 평가: `backend/.venv/bin/python -I scripts/eval_search.py` (평가 세트 `tests/eval/search_cases.json`, 재현율 1.0 기준)
-- B2 화면 흐름: `node tests/e2e/b2.mjs <출력폴더>` (walkthrough 뒤)
 - 5~10단계 화면 흐름: `node tests/e2e/later.mjs <출력폴더>` (walkthrough 뒤)
+- 데스크톱 실행 점검: `cd apps/desktop && DA_SMOKE=1 xvfb-run -a npx electron . --no-sandbox` → `DA_SMOKE_OK` (Windows CI는 패키지된 exe로 실행)
