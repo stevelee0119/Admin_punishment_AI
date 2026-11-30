@@ -821,5 +821,7 @@ def _answer_msg(db, case, step, qtext, rid) -> dict:
         b = procedure.briefing(case, step)
         return _msg(db, case, step, "assistant", "answer", {"status": "guided", "question": qtext, "text": b["purpose"] + " " + C.GUIDED,
                                                             "tasks": b["tasks"]}, rid)
+    from ..retrieval import terms  # noqa: PLC0415
     return _msg(db, case, step, "assistant", "answer", {"status": "withheld", "question": qtext, "text": C.WITHHELD,
-                                                        "related_articles": _related_articles(db, qtext)}, rid)
+                                                        "related_articles": _related_articles(db, qtext),
+                                                        "term_hints": terms.hints(qtext)}, rid)

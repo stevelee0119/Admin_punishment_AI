@@ -161,6 +161,13 @@ def search(db: Database, q: str, doc_id: str | None = None, on_date: str | None 
             for r in sorted(rows, key=lambda r: (score(r), r["doc_id"], r["article_locator"] or "")):
                 keep(r, 2, score(r)[0] * 1e6 + score(r)[1], terms[0])
     results = [d for _k, d in sorted(ranked, key=lambda x: x[0])]
+    # 4) 검토를 마친 구법 용어 대응만 현행 용어 결과를 덧붙인다(검토 전에는 안내만, retrieval/terms.py)
+    from . import terms  # noqa: PLC0415
+    for old, cur in terms.reviewed_expansions(q):
+        for d in search(db, q.replace(old, cur), doc_id, None, 100000):
+            if d["id"] not in seen:
+                seen.add(d["id"])
+                results.append({**d, "matched_via": "구법 용어 대응"})
     if on_date:
         results = [r for r in results if (not r["effective_from"] or r["effective_from"] <= on_date)
                    and (not r["effective_to"] or r["effective_to"] >= on_date)]

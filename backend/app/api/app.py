@@ -656,6 +656,12 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         return _ok(knowledge.search(ov.db, qp.get("q", ""), qp.get("doc_id") or None, qp.get("effective_date") or None),
                    request.state.rid)
 
+    @app.get("/v1/knowledge/terms")
+    async def kn_terms(request: Request):
+        session(request)
+        from ..retrieval import terms  # noqa: PLC0415
+        return _ok(terms.hints(request.query_params.get("q", "")[:100]), request.state.rid)
+
     @app.get("/v1/knowledge/documents/{doc_id}/articles")
     async def kn_toc(request: Request, doc_id: str):
         ov = session(request)

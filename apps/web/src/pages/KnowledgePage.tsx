@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { invoke } from '../lib/api';
 import type { Article } from '../lib/types';
+
+type TermHint = { term: string; current: string; kind: string; note: string; source: string; review_state: string };
 import { Chip, ErrorBanner, Skeleton, reviewLabel } from '../components/ui';
 
 type Doc = { doc_id: string; name: string; kind: string; in_force_as_of: string; promulgation: string; article_count: number;
@@ -36,6 +38,11 @@ export function KnowledgePage() {
     queryKey: ['kn-search', submitted, docFilter],
     enabled: submitted.length > 0,
     queryFn: async () => (await invoke<Article[]>('knowledge.search', { query: { q: submitted, doc_id: docFilter || undefined } })).data,
+  });
+  // 구법 용어 안내(영창→군기교육 등). 검토 전이면 검색어를 바꾸지 않고 안내만 한다.
+  const hints = useQuery({
+    queryKey: ['kn-terms', submitted], enabled: submitted.length > 0,
+    queryFn: async () => (await invoke<TermHint[]>('knowledge.terms', { query: { q: submitted } })).data,
   });
   const article = useQuery({
     queryKey: ['kn-article', sel],
@@ -91,6 +98,14 @@ export function KnowledgePage() {
                     <Chip tone="w">{reviewLabel(d.review_state)}</Chip>
                   </button>
                 ))
+              ))}
+              {submitted && (hints.data ?? []).map((h) => (
+                <div key={h.term} className="banner" role="note" style={{ display: 'block' }}>
+                  <p style={{ margin: 0 }}>‘{h.term}’은 지금은 쓰지 않는 용어예요. 현행 용어는 ‘{h.current}’이에요.
+                    {h.review_state !== 'reviewed' && <> <Chip tone="w">법무 검토 전</Chip></>}</p>
+                  <p className="nt" style={{ margin: '2px 0' }}>{h.note} 출처: {h.source}</p>
+                  <button className="btn sm" onClick={() => { setQ(h.current); setSubmitted(h.current); }}>{h.current}으로 찾기</button>
+                </div>
               ))}
               {submitted && (results.isLoading ? <Skeleton /> : results.isError ? <ErrorBanner error={results.error} /> : (
                 results.data!.length === 0 ? <p className="nt">검색 결과가 없습니다. 다른 낱말이나 조문 번호로 찾아보세요.</p> :

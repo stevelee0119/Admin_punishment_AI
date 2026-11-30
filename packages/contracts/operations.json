@@ -136,6 +136,13 @@
     "effective_date"
    ]
   },
+  "knowledge.terms": {
+   "method": "GET",
+   "path": "/v1/knowledge/terms",
+   "query": [
+    "q"
+   ]
+  },
   "knowledge.article": {
    "method": "GET",
    "path": "/v1/knowledge/articles/{articleId}"

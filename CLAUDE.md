@@ -29,7 +29,7 @@ v4.0의 고정 수치(시효 3년, 통지 3일, 위원 수 등)와 판례 번호
 - 변경 요청은 `Idempotency-Key`, 사건 변경은 `expected_revision` 필수.
 
 ## 구조
-- `backend/` FastAPI + SQLCipher(sqlcipher3). `app/api/app.py` 엔드포인트, `services/` 업무, `rules/engine.py` 규칙, `workflow/transitions.py` 전이, `documents/` HWPX, `inference/` Kanana·Mock, `retrieval/knowledge.py` 근거 검색, `backup/` 백업.
+- `backend/` FastAPI + SQLCipher(sqlcipher3). `app/api/app.py` 엔드포인트, `services/` 업무, `rules/engine.py` 규칙, `workflow/transitions.py` 전이, `documents/` HWPX, `inference/` Kanana·Mock, `retrieval/knowledge.py` 근거 검색(번호 직행·trigram·띄어쓰기 무시), `retrieval/terms.py` 구법 용어 안내(검토 전에는 안내만), `backup/` 백업.
 - `apps/web/` React+Vite. `apps/desktop/` Electron main/preload. `packages/bridge/` main과 개발 서버가 같이 쓰는 중계.
 - `packages/contracts/operations.json` renderer 허용 작업 목록. 새 엔드포인트를 renderer에 열 때 여기에 추가.
 - `packages/content/` 자료 패키지(공개 법령 원문·서식·참고자료), `scripts/` 수집·변환·빌드.
