@@ -513,7 +513,9 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
                               lambda text, case, slot: _extractor(case, text, slot), request.state.rid,
                               can_summarize=adapter.status().available and hasattr(adapter, "complete_json"))
             return msgs, case_svc.get_case(ov.db, case_id)["revision"]
-        return idem(request, ov, "dialogue.message", b, run, status=201)
+        # 추출에 Kanana를 쓰면 다른 요청(문장 강조)이 모델을 쓰는 동안 기다릴 수 있다. 이벤트 루프를 막지 않게 작업 스레드에서 처리한다.
+        from starlette.concurrency import run_in_threadpool  # noqa: PLC0415
+        return await run_in_threadpool(idem, request, ov, "dialogue.message", b, run, 201)
 
     @app.post("/v1/cases/{case_id}/messages/{message_id}/undo")
     async def message_undo(request: Request, case_id: str, message_id: str):

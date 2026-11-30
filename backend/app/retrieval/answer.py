@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 import re
+from datetime import date
 
 from ..repositories.db import Database
 
@@ -19,11 +20,12 @@ TOTAL_MAX = 1800
 
 _STOP = {"언제", "어떻게", "얼마나", "몇", "무엇", "뭐", "뭘", "어디", "어디서", "왜", "누가", "누구", "있나요", "있어요", "없나요", "해야", "하면", "하는", "할", "한", "것",
          "수", "등", "경우", "때", "며칠", "안", "안에", "이내", "정도", "보통", "그냥", "좀", "혹시", "지금", "이번", "제가", "저는", "우리", "알려", "주세요", "줘야", "줄",
-         "않고", "않으면", "있는", "되는", "좋을까요", "좋나요", "되나요", "하나요", "건가요", "인가요", "가요", "나요", "명", "명으로", "어느", "무슨", "어떤", "음", "네", "예"}
-_ENDINGS = sorted(["하나요", "되나요", "인가요", "할까요", "될까요", "습니까", "합니까", "하려면", "하려고", "에서는", "에게서", "으로는", "이라는", "이라고", "라는", "라고",
+         "않고", "않으면", "있는", "되는", "좋을까요", "좋나요", "되나요", "하나요", "건가요", "인가요", "가요", "나요", "명", "명으로", "어느", "무슨", "어떤", "음", "네", "예",
+         "해요", "돼요", "누구예요", "뭐예요", "뭔가요", "오늘", "내일", "어제", "내용", "정리", "요약", "담당자", "사람", "날짜", "시간", "부분", "이거", "그거", "저거"}
+_ENDINGS = sorted(["이에요", "예요", "해요", "어요", "아요", "세요", "하나요", "되나요", "인가요", "할까요", "될까요", "습니까", "합니까", "하려면", "하려고", "에서는", "에게서", "으로는", "이라는", "이라고", "라는", "라고",
                    "에서", "에게", "까지", "부터", "으로", "로는", "이나", "라도", "하지", "하여", "하고", "하는", "받은", "받는", "되는", "되어", "된", "할", "한", "해",
                    "은", "는", "이", "가", "을", "를", "에", "의", "와", "과", "도", "만", "로", "요"], key=len, reverse=True)
-_VERBISH = re.compile(r"(?:야|면|려|을까요|ㄹ까요|까요|지만|는데)$")
+_VERBISH = re.compile(r"(?:야|면|려|줘|을까요|ㄹ까요|까요|지만|는데)$")
 # 질문 의도 → 그 의도에 답하는 항의 표현(발췌 고르기 가중치)
 _INTENT = ((re.compile(r"언제|기한|며칠|기간|까지|이내|얼마나"), re.compile(r"\d+\s*일|이내|전에|전까지|지체\s*없이|기간|년")),
            (re.compile(r"몇\s*명|인원|구성"), re.compile(r"\d+\s*명|명\s*이상|명\s*이하|위원")),
@@ -105,12 +107,15 @@ def _clip(p: str) -> str:
     return p if len(p) <= QUOTE_MAX else p[: QUOTE_MAX - 1].rstrip() + "…"
 
 
-def find_sources(db: Database, question: str, k: int = 3) -> list[dict]:
+def find_sources(db: Database, question: str, k: int = 3, on_date: str | None = None) -> list[dict]:
+    """on_date(기본: 오늘)에 시행 중인 조문만 쓴다. 시행 전·실효된 판(같은 조문의 다른 시행일 판)은 근거로 쓰지 않는다."""
     kws = keywords((question or "")[:200])
     if not kws:
         return []
+    day = on_date or date.today().isoformat()
     rows = [r for r in db.q("SELECT * FROM source_articles WHERE doc_id IN (?, ?, ?, ?)", LEGAL_DOCS)
-            if (r["chapter"] or "") not in EXCLUDED_CHAPTERS]
+            if (r["chapter"] or "") not in EXCLUDED_CHAPTERS
+            and (not r["effective_from"] or r["effective_from"] <= day) and (not r["effective_to"] or r["effective_to"] >= day)]
     if not rows:
         return []
     n = len(rows)
@@ -120,15 +125,24 @@ def find_sources(db: Database, question: str, k: int = 3) -> list[dict]:
         idf[kw] = math.log((n + 1) / (df + 1)) + 0.1
     scored = []
     t_intents = [want for ask, want in _TITLE_INTENT if ask.search(question or "")]
+    specific = {kw for kw in kws if idf[kw] >= math.log((n + 1) / (0.03 * n + 1))}  # 조문 3% 이하에만 나오는 낱말
     for r in rows:
+        # 관련성 문턱: 제목에 낱말(앞부분 2/3 이상)이 있거나, 드물게 쓰이는 낱말이 본문에 있어야 한다. 아니면 근거로 쓰지 않는다(보류).
+        if not any(_prefix_hit(kw, r["title"]) >= 0.66 for kw in kws) and not any(kw in r["text"] for kw in specific):
+            continue
         s = sum(idf[kw] * (3 * _prefix_hit(kw, r["title"]) + _count(kw, r["text"])) for kw in kws)
         if s > 0 and any(w.search(r["title"]) for w in t_intents):
             s *= 1.5  # 낱말이 맞는 조문 중 질문 의도(기간·구성·절차)를 다루는 조문을 앞으로
         if s > 0:
             scored.append((s, r))
     scored.sort(key=lambda x: (-x[0], LEGAL_DOCS.index(x[1]["doc_id"]), x[1]["article_locator"] or ""))
-    out, used = [], 0
-    for s, r in scored[:k]:
+    out, used, seen = [], 0, set()
+    for s, r in scored:
+        if len(out) >= k:
+            break
+        if (r["doc_id"], r["article_locator"]) in seen:  # 같은 조문은 한 번만
+            continue
+        seen.add((r["doc_id"], r["article_locator"]))
         paras = _paragraphs(r["text"])
         top = max(idf.values())
         intents = [want for ask, want in _INTENT if ask.search(question or "")]

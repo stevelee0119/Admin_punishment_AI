@@ -177,8 +177,22 @@ class KananaAdapter:
             raise ValueError("truncated")
         return str(json.loads(ch["message"]["content"])["text"])
 
+    def token_counter(self):
+        """입력 길이 맞추기용(dialogue/qa.fit_sources): n_ctx와 실제 토큰 수."""
+        if self._llm is None:
+            return None
+        llm = self._llm
+
+        class _C:
+            n_ctx = llm.n_ctx()
+
+            @staticmethod
+            def count(text: str) -> int:
+                return len(llm.tokenize(text.encode("utf-8"), add_bos=False))
+        return _C()
+
     def complete_json(self, system: str, user: str, schema: dict, max_tokens: int = 320) -> dict:
-        """근거 기반 답변 등 JSON 한 개를 받는다(1회 재시도, 잘림은 실패). 사실성 검증은 호출한 쪽(dialogue/qa.guard)이 한다."""
+        """JSON 한 개를 받는다(1회 재시도, 잘림은 실패). 근거 문장 고르기(dialogue/qa.select)에서 쓰고, 고른 번호는 호출한 쪽이 검증한다."""
         if self._llm is None:
             raise RuntimeError("model not loaded")
         last = None

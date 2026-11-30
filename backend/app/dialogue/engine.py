@@ -41,8 +41,9 @@ _FIX = re.compile(r"^\s*(?:아니(?:요)?\s*,?\s+)?(?:(소속|계급|성명|이�
 # 말로 취소: '취소해 주세요', '방금 거 취소해 주세요', '되돌려 주세요'(대본 §2.1)
 _CANCEL = re.compile(r"^\s*(?:방금\s*(?:거|것|내용)?\s*(?:은|는|을|를)?\s*)?(?:(?:취소|되돌려)\s*(?:해\s*)?(?:주세요|줘요?|줄래요?|주실래요?)|취소할게요|되돌릴게요)\s*[.!~]?\s*$")  # 부탁만('취소됐어요'는 사실 답)
 # '지금까지 정리한 내용 보여 줘', '정리해 줘', '요약해 주세요' — 사건 기록으로 답한다(사실로 저장하지 않음)
-_FACTS_REQ = re.compile(r"^\s*(?:(?:지금까지|여태|현재까지)\s*)?(?:(?:정리|요약|입력|기록)(?:된|한|해\s*둔)?\s*(?:내용|것|사항)?\s*(?:을|를)?\s*"
-                        r"(?:보여|알려)\s*(?:줘요?|주세요|주실래요)|(?:정리|요약)\s*해\s*(?:줘요?|주세요|주실래요))\s*[.!?~]?\s*$")
+_FACTS_REQ = re.compile(r"(?:정리|요약)\S*\s*(?:좀\s*)?(?:해\s*)?(?:줘요?|주세요|주실래요|줄래요?)\s*[.!?~]?\s*$|"
+                        r"(?:정리|요약|입력|기록)(?:된|한|해\s*둔)?\s*(?:내용|것|거|사항)?\s*(?:을|를)?\s*(?:좀\s*)?(?:보여|알려)\s*(?:줘요?|주세요|주실래요|줄래요?)\s*[.!?~]?\s*$")
+_FACTS_MAX = 40  # 긴 사실 문장 속 '정리해 주세요'는 요청으로 보지 않는다
 _TIMEWORD = re.compile(r"^(?:어제|오늘|그제|그저께|엊그제|당일|그날|아침|저녁|밤|새벽|낮|오전|오후|당시|그때|평소|\d+\s*(?:시|분|일|월|년)\S*)$")
 _LABEL_PATH = {"소속": "/subject/unit", "계급": "/subject/rank", "성명": "/subject/name", "이름": "/subject/name",
                "직책": "/subject/position", "군번": "/subject/service_number", "장소": "location", "상대방": "target"}
@@ -652,7 +653,7 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
     out = [u]
     if _CANCEL.match(_bare(text)):
         return out + _cancel(db, case, step, rid)
-    if _FACTS_REQ.match(_bare(text)):
+    if len(_bare(text).strip()) <= _FACTS_MAX and _FACTS_REQ.search(_bare(text)):
         out.append(_msg(db, case, step, "assistant", "facts", {"text": C.FACTS_HEAD, "sections": facts_sections(case)}, rid))
         nq = _current(case, step, st)
         if nq:

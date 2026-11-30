@@ -11,6 +11,7 @@ import re
 
 NOTICE = "AI가 고른 문장 · 원문 그대로 · 법무 검토 전"
 MAX_PICKS = 3
+TOKEN_MARGIN = 96  # 채팅 틀(템플릿) 등 여유
 SYSTEM = (
     "너는 군 징계업무 담당자를 돕는 안내자다. [질문]에 직접 답하는 문장을 [근거 문장] 목록에서 최대 3개 고른다.\n"
     "규칙: 1) 문장을 고쳐 쓰지 말고 번호만 고른다. 2) 답에 필요한 조건·예외(다만, ~경우) 문장도 함께 고른다. "
@@ -54,10 +55,32 @@ def build_prompt(question: str, sources: list[dict], redact: list[str] | None = 
     return SYSTEM, "\n".join(lines)
 
 
+def fit_sources(question: str, sources: list[dict], counter, max_tokens: int, redact: list[str] | None = None) -> list[dict]:
+    """모델 입력 한도(n_ctx) 안에 들도록 뒤쪽 발췌부터 뺀다(앞쪽 문장 번호는 그대로 유지)."""
+    srcs = [dict(s, quotes=list(s.get("quotes") or [])) for s in sources]
+    def size():
+        system, user = build_prompt(question, srcs, redact)
+        return counter.count(system) + counter.count(user)
+    while srcs and size() + max_tokens + TOKEN_MARGIN > counter.n_ctx:
+        if len(srcs[-1]["quotes"]) > 1:
+            srcs[-1]["quotes"].pop()
+        elif len(srcs) > 1:
+            srcs.pop()
+        else:
+            q = srcs[0]["quotes"][0]
+            if len(q) <= 50:
+                break
+            srcs[0]["quotes"][0] = q[: len(q) * 3 // 4]
+    return srcs
+
+
 def select(adapter, question: str, sources: list[dict], redact: list[str] | None = None) -> dict:
     """반환: {state: ok|not_found|failed, picks: [{label, source, text}], reason?}"""
     if not sources:
         return {"state": "not_found", "picks": []}
+    counter = getattr(adapter, "token_counter", None)
+    if callable(counter) and counter() is not None:
+        sources = fit_sources(question, sources, counter(), 64, redact)
     table = {s["label"]: s for s in sentences(sources)}
     system, user = build_prompt(question, sources, redact)
     try:
