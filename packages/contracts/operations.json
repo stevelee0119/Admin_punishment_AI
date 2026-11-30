@@ -293,6 +293,16 @@
    "method": "POST",
    "path": "/v1/cases/{caseId}/messages/{messageId}/undo",
    "idem": true
+  },
+  "dialogue.start": {
+   "method": "POST",
+   "path": "/v1/cases/{caseId}/dialogue/start",
+   "idem": true
+  },
+  "dialogue.message": {
+   "method": "POST",
+   "path": "/v1/cases/{caseId}/dialogue/messages",
+   "idem": true
   }
  }
 }

@@ -56,8 +56,11 @@ def _times(text: str) -> list[str]:
     return [t for _, t in sorted(out)]
 
 
-def parse(text: str) -> When:
+def parse(text: str, prev_year: int | None = None) -> When:
+    """prev_year: 이미 기록된 같은 행위의 연도(4단계 정정 등). 주면 연도 없는 날짜에 그 연도를 쓴다."""
     w = When(quote=text)
+    if prev_year and not re.search(r"\d{2,4}\s*[년.]", text):
+        text = re.sub(r"(?<![\d.])(\d{1,2})\s*월", lambda m: f"{prev_year}년 {m.group(1)}월", text, count=1)
     hits = X.find_dates(text, known_only=False)
     yearless = any(h.value is None for h in hits)
     last_end, last = None, None

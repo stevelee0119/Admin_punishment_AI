@@ -43,7 +43,8 @@ def list_messages(db: Database, case_id: str, step: int | None = None, limit: in
             disp = {f["id"]: f["disposition"] for f in fields}
             for f in payload["fields"]:
                 f["disposition"] = disp.get(f["id"], "pending")
-        out.append({"id": r["id"], "case_id": r["case_id"], "step": r["step"], "role": r["role"], "type": r["type"],
+        # 대화 엔진의 새 메시지 종류(applied·advice·notice·step_done)는 기존 저장 종류에 kind로 담는다(표 재작성 없이).
+        out.append({"id": r["id"], "case_id": r["case_id"], "step": r["step"], "role": r["role"], "type": payload.get("kind") or r["type"],
                     "payload": payload, "request_id": r["request_id"], "created_at": r["created_at"]})
     return out[-limit:]
 

@@ -56,16 +56,22 @@ def apply_now(db: Database, case: dict, candidates: list[Candidate], text: str, 
             continue
         seen.add(c.path)
         valid.append(c)
+    return apply_values(db, case, [{"path": c.path, "value": c.value, "knowledge_state": "known"} for c in valid], message_id)
+
+
+def apply_values(db: Database, case: dict, items: list[dict], message_id: str) -> Applied:
+    """대화 엔진이 사용자 문장에서 규칙으로 정한 값(연도 합치기·모름·행위 나누기 등)을 반영한다.
+    AI가 고른 값은 apply_now(원문 근거 검증)를 거친다. items: {path, value, knowledge_state}."""
     out = Applied(revision=case["revision"])
-    if not valid:
+    if not items:
         return out
     case_id = case["id"]
     with db.tx():
         case_svc.assert_revision(db, case_id, case["revision"])
         created: dict[str, str] = {}
         changes, report = [], []
-        for c in valid:
-            path = c.path
+        for it in items:
+            path = it["path"]
             m = _NEW.match(path)
             old = None
             if m:
@@ -78,8 +84,10 @@ def apply_now(db: Database, case: dict, candidates: list[Candidate], text: str, 
             else:
                 cur = case_svc.get_value(case, path)
                 old = cur.get("value") if cur else None
-            changes.append({"path": path, "value": c.value, "knowledge_state": "known"})
-            report.append({"path": path, "label": _label(path), "old": old, "new": c.value})
+            ks = it.get("knowledge_state", "known")
+            changes.append({"path": path, "value": it.get("value") if ks == "known" else None, "knowledge_state": ks})
+            report.append({"path": path, "label": _label(path), "old": old,
+                           "new": it.get("value") if ks == "known" else {"unknown": "모름", "explicitly_none": "없음", "not_applicable": "해당 없음"}[ks]})
         steps = case_svc.apply_changes(db, case_id, changes, source_message_id=message_id)
         out.revision = case_svc.bump_revision(db, case_id)
         case_svc._mark_steps_review(db, case_id, steps)  # noqa: SLF001

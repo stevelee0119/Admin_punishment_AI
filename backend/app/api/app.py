@@ -475,6 +475,37 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             return msgs, c["revision"]
         return idem(request, ov, "messages.post", b, run, status=201)
 
+    def _extractor(case: dict, text: str, slot: str | None):
+        st = adapter.status()
+        ex, *_ = conv._run_extraction(text, case, slot, adapter, st)  # noqa: SLF001 — 규칙 + Kanana 구절 선택
+        return ex.candidates
+
+    @app.post("/v1/cases/{case_id}/dialogue/start")
+    async def dialogue_start(request: Request, case_id: str):
+        """대화 엔진(재설계): 단계 시작 안내와 첫 질문(단계마다 한 번)."""
+        ov = session(request)
+        b = await body_of(request)
+
+        def run():
+            from ..dialogue import engine as dlg  # noqa: PLC0415
+            c = case_svc.get_case(ov.db, case_id)
+            return dlg.start_step(ov.db, c, int(b.get("step", c["current_step"])), request.state.rid), c["revision"]
+        return idem(request, ov, "dialogue.start", b, run, status=201)
+
+    @app.post("/v1/cases/{case_id}/dialogue/messages")
+    async def dialogue_message(request: Request, case_id: str):
+        """대화 엔진(재설계): 사용자 문장을 바로 반영하고 다음 질문을 돌려준다."""
+        ov = session(request)
+        b = await body_of(request)
+
+        def run():
+            from ..dialogue import engine as dlg  # noqa: PLC0415
+            c = case_svc.get_case(ov.db, case_id)
+            msgs = dlg.handle(ov.db, c, int(b.get("step", c["current_step"])), b.get("text", ""),
+                              lambda text, case, slot: _extractor(case, text, slot), request.state.rid)
+            return msgs, case_svc.get_case(ov.db, case_id)["revision"]
+        return idem(request, ov, "dialogue.message", b, run, status=201)
+
     @app.post("/v1/cases/{case_id}/messages/{message_id}/undo")
     async def message_undo(request: Request, case_id: str, message_id: str):
         ov = session(request)
