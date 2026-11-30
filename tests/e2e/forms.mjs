@@ -1,0 +1,85 @@
+// 서식 직접 그리기 화면 시험: 4단계 우측 '문서 초안'에 별지 제1호·제2호가 원본 배치로 그려지는지 확인한다(가상 사건).
+// 사용: node tests/e2e/forms.mjs <출력 폴더>  (DA_USE_MOCK=1 개발 서버, walkthrough 이후 잠금 해제 가능한 상태)
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+const { chromium } = createRequire(import.meta.url)('playwright');
+
+const out = process.argv[2] || '.';
+fs.mkdirSync(out, { recursive: true });
+const BASE = process.env.BASE || 'http://127.0.0.1:5173/';
+const PW = '가상 시험용 공용 비밀번호 2026';
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 1366, height: 800 }, deviceScaleFactor: 1 });
+const errors = [];
+page.on('pageerror', (e) => errors.push(String(e)));
+page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+const api = (op, payload = {}) => page.evaluate(async ([op, payload]) => {
+  const r = await fetch('/__bridge', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op, payload }) });
+  const j = await r.json();
+  if (j.status >= 300) throw new Error(op + ' ' + JSON.stringify(j.body));
+  return j.body.data;
+}, [op, payload]);
+const key = () => crypto.randomUUID();
+const fail = (m) => { errors.push(m); console.log('[forms] FAIL', m); };
+
+try {
+  await page.goto(BASE);
+  await page.waitForTimeout(800);
+  if (await page.getByRole('heading', { name: '잠금 해제' }).isVisible().catch(() => false)) {
+    await page.getByLabel('비밀번호').fill(PW);
+    await page.getByRole('button', { name: '잠금 해제' }).click();
+    await page.waitForTimeout(800);
+  }
+  await api('settings.patch', { body: { values: { 'writer.unit': '가상 본부', 'writer.position': '징계업무담당', 'writer.rank': '중사', 'writer.name': '이가상', 'unit.name': '가상 제1대대' } }, idempotencyKey: key() });
+  const c0 = await api('cases.create', { body: {}, idempotencyKey: key() });
+  const id = c0.id;
+  const get = () => api('cases.get', { params: { caseId: id } });
+  const add = async (kind) => (await api('entities.add', { params: { caseId: id }, body: { kind, expected_revision: (await get()).revision }, idempotencyKey: key() })).entity_id;
+  const patch = async (changes) => api('cases.patchFacts', { params: { caseId: id }, body: { expected_revision: (await get()).revision, changes }, idempotencyKey: key() });
+  const act = await add('act');
+  const long = '징계혐의자는 가상 장소에서 가상의 행위를 하였다. '.repeat(12);
+  await patch([{ path: '/subject/name', value: '김가상' }, { path: '/subject/rank', value: '상병' }, { path: '/subject/unit', value: '제3보병대대 1중대' },
+    { path: '/subject/position', value: '운전병' }, { path: `/acts/${act}/title`, value: '근무지 무단 이탈' },
+    { path: `/acts/${act}/content`, value: long }, { path: `/acts/${act}/date_mode`, value: 'exact' }, { path: `/acts/${act}/date_exact`, value: '2026-11-20' },
+    { path: '/case/investigation_opinion', value: '가상 조사 의견' }, { path: '/case/conduct', value: '가상 평소 행실: 구두 주의 2회' }]);
+  const advance = async () => {
+    const cur = await get();
+    const ev = await api('cases.evaluate', { params: { caseId: id }, body: { purpose: 'transition' } });
+    const body = { target_step: cur.current_step + 1, expected_revision: cur.revision, evaluation_id: ev.evaluation_id };
+    if (ev.blockers.length) body.exception = { result_ids: ev.blockers, reason: '화면 시험 준비(가상)' };
+    await api('cases.transition', { params: { caseId: id }, body, idempotencyKey: key() });
+  };
+  for (let i = 0; i < 3; i++) await advance();
+  await patch([{ path: '/case/referral_decision', value: 'request' }, { path: '/case/violation_types', value: [] }]);
+  await page.goto(`${BASE}#/cases/${id}/steps/4`);
+  const pageEl = page.getByTestId('hwpx-page').first();
+  await pageEl.waitFor({ timeout: 20000 });
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${out}/forms-01-d09.png` });
+
+  for (const [name, n] of [['조사결과 보고', 'd09']]) {
+    const box = await pageEl.boundingBox();
+    const panel = await page.locator('aside.rp').boundingBox();
+    if (!box || !panel || box.width > panel.width) fail(`${name}: 서식 쪽이 패널보다 넓음`);
+    const tables = await pageEl.locator('table.hwpx-table').count();
+    if (tables < 4) fail(`${name}: 표 ${tables}개(원본 4개 이상)`);
+    const overflow = await pageEl.evaluate((el) => [...el.querySelectorAll('td')].filter((td) => td.scrollWidth > td.clientWidth + 1).length);
+    if (overflow) fail(`${name}: 칸 밖으로 넘친 글자 ${overflow}칸`);
+    if (!(await pageEl.innerText()).includes('김가상')) fail(`${name}: 대상자 이름이 서식에 없음`);
+  }
+  // 확인서(별지 제2호): 의결요구로 정해 사용할 수 있음
+  await page.getByRole('tab', { name: '확인서' }).click();
+  await page.waitForTimeout(800);
+  const t2 = await page.getByTestId('hwpx-page').first().innerText();
+  if (!t2.includes('가상 평소 행실')) fail('확인서: 평소 행실 값 없음');
+  if (!t2.includes('이가상')) fail('확인서: 작성자(최초 등록 정보) 없음');
+  await page.screenshot({ path: `${out}/forms-02-d35.png` });
+  // 붙임 징계혐의사실: 긴 사실도 칸 밖으로 나가지 않고 이어서 그려짐
+  await page.getByRole('tab', { name: /징계혐의사실/ }).click();
+  await page.waitForTimeout(800);
+  const att = page.getByTestId('hwpx-page').first();
+  if (!(await att.innerText()).includes('가상의 행위')) fail('붙임: 혐의사실 본문 없음');
+  await page.screenshot({ path: `${out}/forms-03-d09a.png` });
+} catch (e) { await page.screenshot({ path: `${out}/forms-FAIL.png` }); console.log('[forms] step failed:', String(e).split('\n')[0]); errors.push('step'); }
+console.log('[forms] errors', errors);
+await browser.close();

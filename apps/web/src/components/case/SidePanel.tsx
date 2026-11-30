@@ -7,6 +7,7 @@ import { Warn } from '../icons';
 import { Chip, ErrorBanner, Skeleton, StatusLabel, reviewLabel } from '../ui';
 import { useIdemMutation } from './hooks';
 import { CaseStatusPanel } from './LaterForms';
+import { FormPreview } from '../forms/FormPreview';
 
 export function focusPath(path: string) {
   // 누락 항목을 누르면 해당 입력 칸으로 이동(PRD §3.7).
@@ -176,8 +177,9 @@ export function SidePanel({ c, docs, docsLoading, ev, tab, setTab, footer, advic
       <div className="scroll">
         {tab === 'docs' && (docsLoading ? <Skeleton /> : (
           <>
-            {(docs ?? []).length === 0 && <p className="nt">이 단계에서 만들 수 있는 문서가 아직 없습니다.</p>}
-            {(docs ?? []).map((d) => <DocumentCard key={d.type_id} c={c} d={d} />)}
+            <FormPreview c={c} docs={docs ?? []} />
+            {(docs ?? []).filter((d) => d.available).length > 0 && <b style={{ fontSize: 14, marginTop: 8 }}>저장·한글로 열기</b>}
+            {(docs ?? []).filter((d) => d.available).map((d) => <DocumentCard key={d.type_id} c={c} d={d} />)}
             <p className="nt">‘작성 완료’는 앱 초안의 작성 상태이며 결재·교부 완료를 뜻하지 않습니다.</p>
           </>
         ))}

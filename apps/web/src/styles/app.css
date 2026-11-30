@@ -167,3 +167,12 @@ button, input, select, textarea { font: inherit; }
 .link-btn { min-height: 0; padding: 0 2px; text-decoration: underline; color: var(--brand-strong); }
 .next-card { background: #FBFAFF; border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; }
 .next-card p { margin: 2px 0 0; }
+/* 서식 직접 그리기: 종이는 테마와 무관하게 흰 바탕·검은 글자(원본 서식과 같게) */
+.hwpx-wrap { display: flex; flex-direction: column; gap: 6px; }
+.hwpx-page { box-sizing: content-box; background: #fff; color: #000; margin: 0 auto; box-shadow: 0 1px 3px rgba(0,0,0,.18); }
+.hwpx-page * { box-sizing: border-box; }
+.hwpx-p { margin: 0; }
+.hwpx-line { overflow: visible; }
+.hwpx-table td { color: #000; }
+.hwpx-flash { background: #fde68a; transition: background 1.6s; }
+.form-chips { display: flex; gap: 6px; flex-wrap: wrap; }

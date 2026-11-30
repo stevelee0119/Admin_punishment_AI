@@ -65,8 +65,8 @@ try {
   await openCard();  // 선택형 답은 입력 카드로도 할 수 있다
   await form().getByRole('button', { name: '현재 확인된 통보 없음' }).click();
   await page.getByText('이 단계의 확인 사항을 정리했어요').waitFor();
-  await page.getByRole('button', { name: '초안 만들기' }).first().click();
-  await page.getByText('초안 v1').first().waitFor();
+  // 1단계에는 공식 서식(별지)이 없어 우측에 서식을 띄우지 않는다(임의 양식 금지, 2026-11-30).
+  await page.getByText('이 단계에서 쓰는 공식 서식은 아직 없어요').first().waitFor();
   await shot('05-step1-conversation');
 
   // 질문 → 답변 보류 + 검토 전 원문

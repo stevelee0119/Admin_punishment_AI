@@ -101,7 +101,6 @@ try {
   await page.getByText('이 단계의 확인 사항을 정리했어요').last().waitFor();
   await click(page.getByRole('tab', { name: '문서 초안' }));
   await click(page.locator('aside .dc', { hasText: 'D12' }).getByRole('button', { name: '초안 만들기' }));
-  await click(page.locator('aside .dc', { hasText: 'D15' }).getByRole('button', { name: '초안 만들기' }));
   await shot('c-02-s05');
   // 중지·재개(우측 근거·안내 › 사건 상태)
   await click(page.getByRole('tab', { name: '근거·안내' }));
@@ -188,8 +187,6 @@ try {
   await form().getByLabel('입소 의뢰 수신처').fill('가상 군기교육대');
   await form().getByLabel('군기교육 입소 예정일(공문용)').fill('2027-01-05');
   await save();
-  await click(page.getByRole('tab', { name: '문서 초안' }));
-  await click(page.locator('aside .dc', { hasText: 'D27' }).getByRole('button', { name: '초안 만들기' }));
   await next('결과 정리');
 
   // ---- S10 ----
@@ -197,8 +194,6 @@ try {
   await form().getByLabel('결과 요약').fill('군기교육 10일 처분, 처분서 교부 완료(가상).');
   await form().getByLabel('남은 절차').fill('항고 기간 경과 확인 필요');
   await save();
-  await click(page.getByRole('tab', { name: '문서 초안' }));
-  await click(page.locator('aside .dc', { hasText: 'D28' }).getByRole('button', { name: '초안 만들기' }));
   await shot('c-07-s10');
   await click(page.getByRole('button', { name: '종결(보관)' }).last());
   await page.getByText('종결(보관)된 사건입니다').first().waitFor();

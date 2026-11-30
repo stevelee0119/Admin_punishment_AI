@@ -91,3 +91,12 @@ def test_layout_for_empty_case(api):
     r = api.get(f"/v1/cases/{c['id']}/documents/D09/layout")
     assert r.status_code == 200, r.text
     assert r.json()["data"]["layout"]["blocks"]
+
+
+def test_layout_endpoint_marks_filled(api):
+    from app.documents.layout import walk
+    _, c = _case_with_act(api)
+    d = api.get(f"/v1/cases/{c['id']}/documents/D09/layout").json()["data"]
+    texts = ["".join(r["text"] for r in b["runs"]) for b in walk(d["layout"]) if b["type"] == "p"]
+    assert any("가상대상자" in t for t in texts)
+    assert d["form_label"] == "국방부 군인·군무원 징계업무처리훈령 별지 제1호서식"

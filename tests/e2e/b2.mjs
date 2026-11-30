@@ -106,7 +106,7 @@ try {
   await click(form().getByRole('button', { name: '현재 혐의사실 확정 (v1)' }));
   await page.getByText('이 단계의 확인 사항을 정리했어요').waitFor();
   await docsTab();
-  await click(page.locator('aside .dc', { hasText: 'D09' }).getByRole('button', { name: '초안 만들기' }));
+  await click(page.locator('aside .dc', { hasText: /D09\s/ }).getByRole('button', { name: '초안 만들기' }));
   await shot('b2-04-s04-ready');
   await next('의결요구·통지');
   await ask('의결요구일과 위원회 개최 예정 일시·장소를 알려주세요.');
@@ -133,7 +133,7 @@ try {
   await form().getByLabel('의결불요구 사유').fill('가상 사유: 사용자가 확인한 사정을 적습니다.');
   await click(form().locator('.f', { has: page.getByLabel('의결불요구 사유') }).getByRole('button', { name: '저장' }));
   await docsTab();
-  await click(page.locator('aside .dc', { hasText: 'D09' }).getByRole('button', { name: '초안 만들기' }));
+  await click(page.locator('aside .dc', { hasText: /D09\s/ }).getByRole('button', { name: '초안 만들기' }));
   await click(page.locator('[data-guide="s04_decision"]').getByRole('button', { name: '수정' }));
   await click(form().getByRole('button', { name: '종결(보관)' }));
   await page.getByText('종결(보관)된 사건입니다').first().waitFor();
