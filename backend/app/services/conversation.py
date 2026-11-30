@@ -298,7 +298,7 @@ def _related_articles(db: Database, question: str, limit: int = 3) -> list[dict]
     queries = ([locator.group(0)] if locator else []) + terms
     seen, out = set(), []
     for q in queries:
-        for r in knowledge.search(db, q, limit=5):
+        for r in knowledge.search(db, q, limit=50):  # 법령 원문 우선 정렬(아래)을 하기 전에 후보를 충분히 모은다
             if r["id"] not in seen:
                 seen.add(r["id"])
                 out.append(r)
