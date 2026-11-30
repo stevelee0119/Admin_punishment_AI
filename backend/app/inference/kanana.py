@@ -80,6 +80,37 @@ def cpu_level() -> str:
     return "AVX(호환 모드)" if _avx() else "기본(호환 모드)"
 
 
+
+def find_json(raw: str) -> dict:
+    """자유 생성 결과에서 첫 JSON 객체를 찾아 읽는다(```json 울타리·앞뒤 설명 허용). 없으면 ValueError."""
+    dec = json.JSONDecoder()
+    t = raw or ""
+    i = t.find("{")
+    while i >= 0:
+        try:
+            obj, _ = dec.raw_decode(t[i:])
+            if isinstance(obj, dict):
+                return obj
+        except ValueError:
+            pass
+        i = t.find("{", i + 1)
+    raise ValueError("no json object")
+
+
+def _require(d: dict, schema: dict | None) -> dict:
+    missing = [k for k in (schema or {}).get("required", []) if k not in d]
+    if missing:
+        raise ValueError(f"missing {missing}")
+    return d
+
+
+def _chat(llm, system: str, user: str, max_tokens: int):
+    """JSON 문법 제약(response_format) 없이 생성한다(사용자 결정 2026-11-30: 지연의 주원인, 출력 문장은 같음)."""
+    out = llm.create_chat_completion(messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+                                     temperature=0, max_tokens=max_tokens)
+    return out["choices"][0]
+
+
 class KananaAdapter:
     def __init__(self, manifest_path: Path | None):
         self._llm = None
@@ -142,7 +173,7 @@ class KananaAdapter:
                 with self.lock:
                     self._llm.create_chat_completion(
                         messages=[{"role": "system", "content": system_prompt}, {"role": "user", "content": "."}],
-                        temperature=0, max_tokens=1, response_format={"type": "json_object", "schema": schema})
+                        temperature=0, max_tokens=1)
             self.warm = True
         except Exception:  # noqa: BLE001
             pass
@@ -166,16 +197,7 @@ class KananaAdapter:
 
     def rewrite(self, system_prompt: str, user: str, schema: dict, max_tokens: int = 320) -> str:
         """문안 다시 쓰기(혐의사실 초안). 결과 사실성은 호출한 쪽의 fact guard가 원문과 대조한다."""
-        if self._llm is None:
-            raise RuntimeError("model not loaded")
-        with self.use():
-            out = self._llm.create_chat_completion(
-                messages=[{"role": "system", "content": system_prompt}, {"role": "user", "content": user}],
-                temperature=0, max_tokens=max_tokens, response_format={"type": "json_object", "schema": schema})
-        ch = out["choices"][0]
-        if ch.get("finish_reason") == "length":
-            raise ValueError("truncated")
-        return str(json.loads(ch["message"]["content"])["text"])
+        return str(self.complete_json(system_prompt, user, {"required": ["text"]}, max_tokens)["text"])
 
     def token_counter(self):
         """입력 길이 맞추기용(dialogue/qa.fit_sources): n_ctx와 실제 토큰 수."""
@@ -192,24 +214,18 @@ class KananaAdapter:
         return _C()
 
     def complete_json(self, system: str, user: str, schema: dict, max_tokens: int = 320) -> dict:
-        """JSON 한 개를 받는다(1회 재시도, 잘림은 실패). 근거 문장 고르기(dialogue/qa.select)에서 쓰고, 고른 번호는 호출한 쪽이 검증한다."""
+        """JSON 한 개를 받는다(1회 재시도, 잘림은 실패). 형식은 지시문으로만 요청하고 결과에서 찾아 읽는다."""
         if self._llm is None:
             raise RuntimeError("model not loaded")
         last = None
         for _ in range(2):
             with self.use():
-                out = self._llm.create_chat_completion(
-                    messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
-                    temperature=0, max_tokens=max_tokens, response_format={"type": "json_object", "schema": schema})
-            ch = out["choices"][0]
+                ch = _chat(self._llm, system, user, max_tokens)
             if ch.get("finish_reason") == "length":
                 last = "truncated"
                 continue
             try:
-                d = json.loads(ch["message"]["content"])
-                if isinstance(d, dict):
-                    return d
-                last = "not object"
+                return _require(find_json(ch["message"]["content"]), schema)
             except ValueError as exc:
                 last = str(exc)
         raise ValueError(f"schema failure: {last}")
@@ -219,14 +235,8 @@ class KananaAdapter:
             raise RuntimeError("model not loaded")
         last_err = None
         for _attempt in range(2):  # 최초 1회 + 제한된 재시도 1회
-            with self.use():
-                out = self._llm.create_chat_completion(
-                messages=[{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": text}],
-                temperature=0, max_tokens=384,
-                # llama.cpp 문법 제약으로 JSON 형태를 강제한다. 값의 사실성은 원문 범위 검증으로 따로 확인한다.
-                response_format={"type": "json_object", "schema": OUTPUT_SCHEMA},
-            )
-            choice = out["choices"][0]
+            with self.use():  # 문법 제약 없이 생성(값의 사실성은 원문 범위 검증으로 따로 확인)
+                choice = _chat(self._llm, SYSTEM_PROMPT, text, 384)
             if choice.get("finish_reason") == "length":
                 last_err = "truncated"  # 잘림은 성공으로 처리하지 않는다.
                 continue
@@ -239,7 +249,7 @@ class KananaAdapter:
 
 def _parse(raw: str, text: str) -> Extraction:
     """원문 위치는 모델이 아니라 서버가 계산한다. 인용문이 원문에 그대로 없으면 위치를 -1로 두어 검증에서 거절된다."""
-    d = json.loads(raw)
+    d = find_json(raw)
     intent = d["intent"]
     if intent not in INTENTS:
         raise ValueError("intent")
@@ -258,15 +268,12 @@ def extract_items(adapter: "KananaAdapter", system_prompt: str, schema: dict, te
     last = None
     for _ in range(2):
         with adapter.use():
-            out = adapter._llm.create_chat_completion(  # noqa: SLF001
-                messages=[{"role": "system", "content": system_prompt}, {"role": "user", "content": text}],
-                temperature=0, max_tokens=max_tokens, response_format={"type": "json_object", "schema": schema})
-        ch = out["choices"][0]
+            ch = _chat(adapter._llm, system_prompt, text, max_tokens)  # noqa: SLF001
         if ch.get("finish_reason") == "length":
             last = "truncated"
             continue
         try:
-            d = json.loads(ch["message"]["content"])
+            d = find_json(ch["message"]["content"])
             items = d["items"]
             if not isinstance(items, list):
                 raise ValueError("items")

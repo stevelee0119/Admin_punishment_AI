@@ -7,7 +7,7 @@
 - 앱 guard: 실제 앱의 fact guard(allegation.guard) 통과 여부(참고)
 - 시간: 사례별 지시문 처리(prompt eval)·생성 시간. 첫 사례는 지시문 전체를 처리(콜드), 이후는 앞부분 재사용.
 사용: backend/.venv/bin/python -I scripts/eval_rewrite.py --model <gguf> [--threads 4] [--json out.jsonl]
-      --model rule 은 AI 없이 앱의 템플릿 문장(template_act)을 채점한다.
+      --model rule 은 AI 없이 앱의 템플릿 문장(template_act)을, rule2 는 대화 엔진의 기재례 문체 규칙(compose_act)을 채점한다.
 """
 from __future__ import annotations
 
@@ -117,7 +117,7 @@ def main() -> int:
     cases = json.loads(Path(a.cases).read_text("utf-8"))["cases"]
 
     llm, load_s = None, 0.0
-    if a.model != "rule" and not prev:
+    if a.model not in ("rule", "rule2") and not prev:
         import llama_cpp  # noqa: PLC0415
         from llama_cpp import Llama  # noqa: PLC0415
         t0 = time.time()
@@ -133,6 +133,15 @@ def main() -> int:
             r = prev[c["id"]]
             text, err = r["output"], r["error"]
             info = {k: r[k] for k in ("p_n", "p_s", "g_n", "g_s")}
+        elif a.model == "rule2":  # 대화 엔진의 기재례 문체 규칙(dialogue/style, compose_act)
+            f = {"content": c["input"], "specific": c["input"]}
+            if c.get("date"):
+                f.update(date_mode="free_text", date_text=c["date"])
+            if c.get("location"):
+                f["location"] = c["location"]
+            act = {"id": "a", "position": 1, "fields": {k: {"value": v, "knowledge_state": "known"} for k, v in f.items()}}
+            text = next(x for x in AL.compose_act({"acts": [act]}, act).split("\n") if x.startswith("징계혐의자는"))
+            err = None
         elif llm is None:
             facts = {"date": c.get("date"), "location": c.get("location"), "content": c["input"], "date_iso": []}
             text, _ = AL.template_act(facts, False)
