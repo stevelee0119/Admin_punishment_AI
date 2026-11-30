@@ -21,7 +21,8 @@
 | Windows 설치본 빌드·설치본 백엔드 실행(CI `windows-package`, Windows Server 2025, 2코어·8GB) | PyInstaller → `tests/smoke/packaged_backend.py` → electron-builder NSIS | 통과(run 46311161909): DA_READY 1.3초, 운영 프로필 최초 설정, 번들 자료 9종, 별지1 원본 저장, PC 점검, 자동 백업, SQLCipher 4.20. 설치 파일 `DisciplineAssistant Setup 0.1.0.exe`(산출물 117MB, 14일 보관, **모델 미포함**·코드 서명 없음) |
 | **Windows 설치본 + Kanana**(CI run 46311946524, Windows Server 2025 · 2코어 · 8GB · AVX2) | model 작업(공식 리비전 변환·캐시) → windows-package | 통과: 설치본 백엔드 DA_READY 2.8초(모델 로딩 포함), Kanana 사용 상태, 채팅 문장 추출 동작(첫 응답 11.0초). 모델 포함 설치 파일 산출물 1,605MB(14일 보관) |
 | Kanana 응답 시간 개선(Windows CI, 2코어·8GB, 설치본 백엔드) | `tests/smoke/packaged_backend.py` | 시작 직후 첫 질문: pilot.16 24.4초 → pilot.18 42.2초(예열 대기 결함) → **pilot.19 13.0초**. 이후 질문: 5.6·9.2·11.0초 → **3.4·5.0·6.0초**. 원인은 질문별 지시문 첫 처리. 지시문 캐시(512MB)·1단계 예열·사용자 요청 우선으로 개선. OpenMP는 원인이 아님(24.4 vs 24.5초) |
-| 시범 설치본 배포 | GitHub Release | v0.1.0-pilot.19(모델 포함, 1.6GB, SHA-256 44579660…1C15) |
+| 시범 설치본 배포 | GitHub Release | v0.1.0-pilot.26(모델 Q4_K_M, CPU 변형 엔진 동봉, 1.6GB, SHA-256 657A6766…605F) |
+| CPU 수준별 실측(Windows Server 2025, **2코어**·8GB, 설치본 백엔드, 대상자 질문) | `tests/smoke/packaged_backend.py` | 자동 선택(AVX2 이상): 시작 직후 14.4초, 이후 4.5·6.8·8.2초 / **AVX 엔진만**(최소 사양 CPU 모의): 시작 직후 50.1초, 이후 9.6·13.7·16.1초 / 기본 엔진만(최소 미달): Kanana 로딩 확인. 2코어는 최소 사양(4스레드)보다 낮아 비관적 수치이며, 시작 직후 값에는 예열 대기가 포함됨. 4스레드 AVX PC 실측은 미실시 |
 | 변환 재현성 | CI 변환 결과와 로컬 변환 결과 비교 | 크기 동일(1,522,796,896바이트), sha256 다름(로컬 c06a9c02…, CI 76bc2f0d…). 각 설치본은 자기 manifest의 해시로 무결성을 확인하므로 동작에는 문제없음. 바이트 단위 재현 변환은 확인 필요 |
 | 설치본 백엔드 + Kanana(Linux) | 같은 점검 + 모델 지정 | 통과: DA_READY 2.6초, Kanana 추출 동작(첫 응답 10.3초, 로딩 포함) |
 | 설치본 결함 수정 | — | 설치본을 실제로 만들어 발견: 운영 프로필 초기 자료 미설치, 자원 경로, pkg_resources 시작 실패, 진입점 상대 import, numpy·llama_cpp 모듈 누락 → 모두 수정 |
