@@ -211,7 +211,7 @@ def test_dialogue_api_requires_revision_and_valid_step(api):
     c = new_case(api)
     r = api.post(f"/v1/cases/{c['id']}/dialogue/messages", {"step": 1, "text": "가상"})
     assert r.status_code == 400 and r.json()["error"]["code"] == "EXPECTED_REVISION_REQUIRED"
-    r = api.post(f"/v1/cases/{c['id']}/dialogue/start", {"step": 5})
+    r = api.post(f"/v1/cases/{c['id']}/dialogue/start", {"step": 11})
     assert r.status_code == 422
     r = api.post(f"/v1/cases/{c['id']}/dialogue/start", {"step": "abc"})
     assert r.status_code == 422

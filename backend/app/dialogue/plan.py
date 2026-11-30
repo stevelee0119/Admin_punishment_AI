@@ -48,7 +48,8 @@ def _why(slot: str) -> str | None:
     from ..services.procedure import WHY  # noqa: PLC0415
     legacy = {"subject": "s01_subject", "acts": "s01_acts", "when": "s01_acts", "notice": "s01_notice", "points": "s02_narrative",
               "parties": "s02_parties", "victim_prefs": "s03_prefs", "awards": "s03_awards", "materials": "s03_materials",
-              "change": "s04_change", "opinion": "s04_opinion", "decision": "s04_decision", "duty": "s04_allegation"}
+              "change": "s04_change", "opinion": "s04_opinion", "decision": "s04_decision", "duty": "s04_allegation",
+              "committee": "s05_hearing", "hearing": "s05_hearing", "notice_delivery": "s05_delivery", "attend_delivery": "s05_delivery"}
     extra = {"specific": "혐의사실에는 ‘폭언’ 같은 평가 대신 실제로 한 말·행동이 들어가야 해요.",
              "at_act": "확인서의 ‘혐의 당시’ 칸과 혐의사실 첫 문장에 들어가요.",
              "service_number": "확인서·조사결과 보고의 계급(군번)란에 들어가요.",
@@ -178,5 +179,23 @@ def next_question(case: dict, step: int, state: dict) -> Question | None:
                     return _q("subject_duty")
                 if not rec(cf, "future_attitude"):
                     return _q("future_attitude")
+        return None
+    if step == 5:
+        if not (rec(cf, "committee_name") and rec(cf, "authority_title")):
+            return _q("committee")
+        if not rec(cf, "referral_date"):
+            return _q("referral_date")
+        if not (rec(cf, "hearing_datetime") and rec(cf, "hearing_place")):
+            return _q("hearing")
+        if not rec(cf, "hearing_directions"):
+            return _q("directions")
+        if not rec(cf, "surcharge_applicable"):  # 4단계에서 정했으면 다시 묻지 않는다
+            return _q("surcharge")
+        if not rec(cf, "notice_doc_status"):
+            return _q("notice_delivery")
+        if not rec(cf, "attend_doc_status"):
+            return _q("attend_delivery")
+        if not rec(cf, "notice_special"):
+            return _q("notice_special")
         return None
     return None

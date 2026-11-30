@@ -17,7 +17,7 @@ from ..repositories.db import Database
 from ..services import cases as case_svc
 from . import apply as A
 from . import charges as CH
-from . import concrete, plan, when
+from . import concrete, late, plan, when
 from . import copy as C
 
 Extractor = Callable[[str, dict, str | None], list[Candidate]]
@@ -51,7 +51,8 @@ _ALIAS = re.compile(r"(피해자|목격자|참고인|관련자)\s?([A-Z]|갑|을
 _RANK = re.compile(r"(이병|일병|상병|병장|하사|중사|상사|원사|소위|중위|대위|소령|중령|대령)")
 _ORD = {"첫": 1, "두": 2, "세": 3, "네": 4, "다섯": 5, "1": 1, "2": 2, "3": 3, "4": 4, "5": 5, "①": 1, "②": 2, "③": 3}
 _WHICH = re.compile(r"(첫|두|세|네|다섯)\s*번째|행위\s*(\d)|(\d)\s*번(?:째)?\s*(?:일|행위)")
-_LEGACY = {"subject": "s01_subject", "when": "s01_acts", "notice": "s01_notice", "points": "s02_narrative",
+_LEGACY = {"hearing": "s05_hearing", "committee": "s05_hearing", "notice_delivery": "s05_delivery", "attend_delivery": "s05_delivery",
+           "subject": "s01_subject", "when": "s01_acts", "notice": "s01_notice", "points": "s02_narrative",
            "parties": "s02_parties", "victim_prefs": "s03_prefs", "awards": "s03_awards", "opinion": "s04_opinion",
            "decision": "s04_decision", "charge": "s02_narrative"}
 _PUN = re.compile(r"징계|휴가제한|견책|근신|감봉|강등|군기교육|영창|경고|벌")
@@ -240,6 +241,8 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
     cands: list[Candidate] = []
     follow = None
     flags: list[str] = []
+    if slot in late.SLOTS:  # 5~10단계(계획 6)
+        return late.answer(slot, q, case, text, st)
     act = _act(case, q.act_id)
     aid = act["id"] if act else None
     cf = case["case_fields"]
@@ -536,7 +539,9 @@ def _unknown_items(q: plan.Question, case: dict) -> tuple[list[dict], list[str]]
               "surcharge": "/case/surcharge_applicable", "conduct": "/case/conduct", "mitigation": "/case/mitigation",
               "change": "/case/allegation_change", "opinion": "/case/investigation_opinion", "decision": "/case/referral_decision",
               "not_required_reason": "/case/not_required_reason", "warning": "/case/warning_planned",
-              "subject_duty": "/case/subject_duty", "future_attitude": "/case/future_attitude"}
+              "subject_duty": "/case/subject_duty", "future_attitude": "/case/future_attitude",
+              "referral_date": "/case/referral_date", "directions": "/case/hearing_directions", "notice_special": "/case/notice_special",
+              "committee": "/case/committee_name"}
     act_keys = {"specific": "specific", "target": "target", "location": "location", "circumstance": "circumstance",
                 "count": "count_text", "charge": "charge_category", "points": "narrative", "duty": "duty_basis"}
     if q.slot in simple:
@@ -636,6 +641,8 @@ def _current(case: dict, step: int, st: dict) -> plan.Question | None:
     pend = st.get("pending") or {}
     if pend.get("need") in ("year", "time"):
         return plan.Question("when", C.ASK[pend["need"]], None, pend.get("act_id"))
+    if pend.get("need") in ("dt_year", "dt_time"):  # 5~10단계 날짜·시간 되묻기
+        return plan.Question(pend["slot"], C.ASK["year" if pend["need"] == "dt_year" else "time"])
     if pend.get("need") == "which_act":
         return plan.Question("which_act", C.ASK["which_act"])
     if st.get("correcting"):

@@ -482,8 +482,8 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
 
     def _dialogue_step(b: dict, c: dict) -> int:
         s = b.get("step", c["current_step"])
-        if isinstance(s, bool) or not isinstance(s, int) or not 1 <= s <= 4:
-            raise ApiError(422, "INVALID_STEP", "대화는 1~4단계에서 쓸 수 있어요.")
+        if isinstance(s, bool) or not isinstance(s, int) or not 1 <= s <= 10:
+            raise ApiError(422, "INVALID_STEP", "대화는 1~10단계에서 쓸 수 있어요.")
         return s
 
     @app.post("/v1/cases/{case_id}/dialogue/start")
