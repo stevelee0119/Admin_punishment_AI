@@ -53,6 +53,7 @@ export function useDialogue(c: Case, step: number) {
   return {
     messages: msgs.data ?? [], loading: msgs.isLoading, listError: msgs.error || startError,
     send: (text: string) => send.mutateAsync(text), sending: send.isPending, sendError: send.error,
+    pendingText: send.isPending ? (send.variables as string | undefined) ?? null : null,  // 보내는 동안 내 말과 '답 정리 중'을 먼저 보여 줌
     undo, undoing: undoM.isPending, undoError, hlFailed,
   };
 }

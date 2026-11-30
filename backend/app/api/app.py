@@ -553,7 +553,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             return r, p
 
         def existing(step: int):
-            for m in ov.db.q("SELECT * FROM chat_messages WHERE case_id = ? AND step = ? AND type = 'answer' ORDER BY created_at, id", (case_id, step)):
+            for m in ov.db.q("SELECT * FROM chat_messages WHERE case_id = ? AND step = ? AND type = 'answer' ORDER BY rowid", (case_id, step)):
                 p = loads(m["payload_json"])
                 if p.get("kind") == "answer_highlight" and p.get("for") == message_id:
                     return {"id": m["id"], "case_id": case_id, "step": step, "role": m["role"], "type": "answer_highlight", "payload": p,

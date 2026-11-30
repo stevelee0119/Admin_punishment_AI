@@ -42,8 +42,9 @@ def run_steps_1_to_4(api):
     # ---- 1단계 (대본 §4) ----
     start = E.start_step(db, _case(api, c), 1, None)
     assert start[0]["type"] == "intro" and start[-1]["payload"]["slot"] == "subject"
+    assert any(m["type"] == "advice" and "관할 확인" in m["payload"]["title"] for m in start)  # 유의사항은 관련 질문과 함께(⑤ 점검 ④)
     r = _say(api, c, 1, "제3보병대대 1중대 상병 김가상이고 운전병이에요.")
-    assert "applied" in r["types"] and r["q"]["slot"] == "service_number" and "관할 확인" in r["advice"]
+    assert "applied" in r["types"] and r["q"]["slot"] == "service_number"
     r = _say(api, c, 1, "나중에 알려 드릴게요.")
     assert r["q"]["slot"] == "at_act"
     r = _say(api, c, 1, "네, 같아요.")
@@ -53,11 +54,11 @@ def run_steps_1_to_4(api):
     r = _say(api, c, 1, "“이 새끼야 똑바로 안 해?”라고 소리를 질렀대요.")
     assert r["q"]["slot"] == "target"
     r = _say(api, c, 1, "후임 일병이요. 피해자 A로 할게요.")
-    assert r["q"]["slot"] == "when"
+    assert r["q"]["slot"] == "when" and "징계시효" in r["advice"]  # 시효 안내는 일시를 물을 때 함께(점검 ④)
     r = _say(api, c, 1, "11월 3일 저녁 9시 반쯤이요.")
     assert r["q"]["text"] == "몇 년도였나요?"
     r = _say(api, c, 1, "2026년이요.")
-    assert r["q"]["slot"] == "location" and "징계시효" in r["advice"]
+    assert r["q"]["slot"] == "location" and "징계시효" not in r["advice"]
     r = _say(api, c, 1, "2생활관이요.")
     assert r["q"]["slot"] == "circumstance"
     r = _say(api, c, 1, "점호 준비가 늦었다는 이유로요. 그날 한 번이었어요.")
@@ -73,7 +74,7 @@ def run_steps_1_to_4(api):
     assert f2["date_exact"]["value"] == "2026-11-20" and f2["time_text"]["value"] == "02:00~02:30" and f2["location"]["value"] == "위병소"
     # 붙임 「징계혐의사실」은 1단계부터 기재례 문장으로 채워진다
     lay = S.layout_for(db, _case(api, c), "D09A", True)["layout"]
-    assert "징계혐의자는 2026. 11. 3. 21:30경 2생활관에서 점호 준비가 늦었다는 이유로 후임 일병(피해자 A)에게" in _text(lay)
+    assert "징계혐의자는 2026. 11. 3. 21:30경 2생활관에서 점호 준비가 늦었다는 이유로 피해자 A(후임 일병)에게" in _text(lay)
 
     # ---- 2단계 (대본 §5) ----
     _advance(api, c)
@@ -133,7 +134,7 @@ def run_steps_1_to_4(api):
     assert "징계혐의자는 제3보병대대 1중대 운전병으로 근무하는 자이다." in att  # 기재례 ① 직책 문장
     assert "어요" not in att and "위병소에서 위병소" not in att  # 구어 끝맺음·장소 중복 없음
     assert "위병소에서 근무하던 중 허락 없이 PX 앞 자판기에 갔다가 돌아왔다." in att
-    assert "소리를 질렀다. 그 무렵부터 2026. 11. 10. 21:00경까지 사이에 총 3회에 걸쳐 같은 행위를 하였다." in att
+    assert "소리를 질러 폭언하였다. 그 무렵부터 2026. 11. 10. 21:00경까지 사이에 총 3회에 걸쳐 같은 행위를 하였다." in att
     d09 = _text(S.layout_for(db, _case(api, c), "D09", True)["layout"])
     assert "김가상" in d09 and "의결요구가 필요" in d09
     d35 = _text(S.layout_for(db, _case(api, c), "D35", True)["layout"])

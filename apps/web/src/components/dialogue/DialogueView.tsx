@@ -2,7 +2,7 @@ import type { Case, Message } from '../../lib/types';
 import { Check, Warn } from '../icons';
 import { Chip, ErrorBanner } from '../ui';
 import { AnswerCard } from '../case/Chat';
-import { AdviceSay, BotSay, UserSay } from './Bubbles';
+import { AdviceSay, BotSay, BotTyping, UserSay } from './Bubbles';
 import { canUndo, highlightFor, kindOf, sentenceList } from './messages';
 
 /** 1~4단계 대화 말풍선(대본 §1): 시작 안내 → 질문 → 답 → 반영했어요[되돌리기] → 유의사항 → … → 단계 마무리[다음 단계로]. */
@@ -38,15 +38,18 @@ function CitedAnswer({ m, messages, failed }: { m: Message; messages: Message[];
   );
 }
 
-export function DialogueView({ c, messages, onUndo, undoError, undoing, onAdvance, hlFailed }: {
+export function DialogueView({ c, messages, onUndo, undoError, undoing, onAdvance, hlFailed, pendingText }: {
   c: Case; messages: Message[]; onUndo: (messageId: string) => void; undoError: Record<string, unknown>; undoing: boolean; onAdvance?: () => void;
-  hlFailed?: Set<string>;
+  hlFailed?: Set<string>; pendingText?: string | null;
 }) {
   const closed = c.lifecycle !== 'active';
+  const shown = messages.filter((m) => kindOf(m) !== 'highlight');
   return (
     <>
-      {messages.map((m) => {
+      {shown.map((m, i) => {
         const p = m.payload ?? {};
+        const prev = shown[i - 1];
+        const cont = !!prev && prev.role !== 'user' && kindOf(prev) !== 'notice' && kindOf(prev) !== 'user';
         switch (kindOf(m)) {
           case 'user':
             return <UserSay key={m.id}><span style={{ whiteSpace: 'pre-wrap' }}>{p.text}</span></UserSay>;
@@ -65,7 +68,7 @@ export function DialogueView({ c, messages, onUndo, undoError, undoing, onAdvanc
             );
           case 'question':
             return (
-              <BotSay key={m.id}>
+              <BotSay key={m.id} cont={cont} tone="ask">
                 <p style={{ margin: 0, whiteSpace: 'pre-wrap' }} data-slot={p.slot}>{p.recommendations ? p.text.split(' 1. ')[0] : p.text}</p>
                 {p.recommendations?.length > 0 && (
                   <ol style={{ margin: '4px 0 0', paddingLeft: 20, fontSize: 14 }}>
@@ -78,19 +81,23 @@ export function DialogueView({ c, messages, onUndo, undoError, undoing, onAdvanc
             );
           case 'applied':
             return (
-              <BotSay key={m.id}>
-                <div className="row" style={{ minHeight: 0, gap: 8, alignItems: 'center' }}>
-                  <span className="ok-t" style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}><Check />{p.text}</span>
-                  {canUndo(m) && !closed && <button className="btn plain sm link-btn" disabled={undoing} onClick={() => onUndo(p.undo_message_id)}>되돌리기</button>}
-                </div>
+              <BotSay key={m.id} cont={cont} tone="ok">
+                <p style={{ margin: 0 }}><span className="ok-mark" aria-hidden="true"><Check /></span>{p.text}
+                  {canUndo(m) && !closed && <> <button className="btn plain sm link-btn" disabled={undoing} onClick={() => onUndo(p.undo_message_id)}>되돌리기</button></>}</p>
+                {p.preview && (
+                  <figure className="draft-preview" aria-label={p.preview_head}>
+                    <figcaption>{p.preview_head}</figcaption>
+                    <blockquote>{p.preview}</blockquote>
+                  </figure>
+                )}
                 {undoError[p.undo_message_id] ? <ErrorBanner error={undoError[p.undo_message_id]} /> : null}
               </BotSay>
             );
           case 'advice':
-            return <AdviceSay key={m.id} a={{ id: m.id, title: p.title, text: p.text, level: p.level, sources: p.sources ?? [], source_ids: [], guide_item: null }} />;
+            return <AdviceSay key={m.id} cont={cont} a={{ id: m.id, title: p.title, text: p.text, level: p.level, sources: p.sources ?? [], source_ids: [], guide_item: null }} />;
           case 'answer':
             return (
-              <BotSay key={m.id} wide>
+              <BotSay key={m.id} wide cont={cont}>
                 {p.status === 'guided' ? (
                   <>
                     <p style={{ margin: 0 }}>{p.text}</p>
@@ -140,6 +147,7 @@ export function DialogueView({ c, messages, onUndo, undoError, undoing, onAdvanc
             return null;
         }
       })}
+      {pendingText ? <><UserSay><span style={{ whiteSpace: 'pre-wrap' }}>{pendingText}</span></UserSay><BotTyping /></> : null}
     </>
   );
 }

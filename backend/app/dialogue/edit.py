@@ -1,0 +1,86 @@
+"""말로 고치기·지우기(사용자 점검 2026-11-30 ⑤). 모든 단계 공통.
+
+- ‘장소를 3생활관으로 바꿔 줘’, ‘계급을 병장으로 변경해 주세요’ → 그 칸을 새 값으로(이전 값은 이력에 남음)
+- ‘장소는 지워 주세요’ → 그 칸을 비움(말로 ‘취소해 주세요’ 하면 되돌림)
+- ‘두 번째 일은 삭제해 줘’ → 그 행위를 보관 처리(사건 기록에서 빠짐, 되돌리기 가능)
+항목 이름은 서식 칸 이름(fields.FIELDS의 label)과 자주 쓰는 말(이름·일시·피해자 등)로 찾는다. 찾지 못하면 아무것도 바꾸지 않는다.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+from ..domain import fields as F
+
+_END = r"\s*(?:좀\s*)?(?:줘요?|주세요|줄래요?|주실래요?|주시겠어요|주십시오)?\s*[.!?~]?\s*$"
+_NTH = r"(?:(첫|두|세|네|다섯|\d)\s*번째\s*(?:일|행위)\s*(?:의|에서)?\s*)?"
+_SET = re.compile(rf"^\s*{_NTH}(.+?)\s*(?:을|를|은|는|이|가)\s+(.+?)\s*(?:으로|로)\s*(?:바꿔|바꾸어|변경해|수정해|고쳐){_END}")
+_CLEAR = re.compile(rf"^\s*{_NTH}(.+?)\s*(?:을|를|은|는)?\s*(?:지워|삭제해|빼|없애|비워){_END}")
+_DROP_ACT = re.compile(rf"^\s*(첫|두|세|네|다섯|\d)\s*번째\s*(?:일|행위)\s*(?:은|는|을|를)?\s*(?:지워|삭제해|빼|없애){_END}")
+_ORD = {"첫": 1, "두": 2, "세": 3, "네": 4, "다섯": 5}
+
+# 자주 쓰는 말 → (범위, 칸). 'when'은 행위 일시(여러 칸)를 뜻한다.
+ALIAS = {"이름": ("subject", "name"), "성명": ("subject", "name"), "소속": ("subject", "unit"), "계급": ("subject", "rank"),
+         "직책": ("subject", "position"), "군번": ("subject", "service_number"),
+         "일시": ("act", "when"), "날짜": ("act", "when"), "시간": ("act", "when"), "행위 일시": ("act", "when"),
+         "장소": ("act", "location"), "상대방": ("act", "target"), "피해자": ("act", "target"),
+         "경위": ("act", "circumstance"), "이유": ("act", "circumstance"), "횟수": ("act", "count_text"),
+         "내용": ("act", "specific"), "행동": ("act", "specific"), "한 말": ("act", "specific"), "행위 내용": ("act", "specific")}
+_ACT_SLOT = {"when": "when", "location": "location", "target": "target", "circumstance": "circumstance",
+             "count_text": "count", "specific": "specific"}
+
+
+@dataclass
+class Command:
+    kind: str            # set | clear | drop_act
+    scope: str = ""      # subject | case | act
+    key: str = ""
+    label: str = ""
+    value: str = ""
+    nth: int | None = None
+    ftype: str = "text"
+
+
+def _nth(g: str | None) -> int | None:
+    if not g:
+        return None
+    return int(g) if g.isdigit() else _ORD.get(g)
+
+
+def find_field(word: str, step: int) -> tuple[str, str, str, str] | None:
+    """(scope, key, label, type) — 같은 단계의 칸을 먼저 찾는다."""
+    w = re.sub(r"\s+", " ", word.strip())
+    if w in ALIAS:
+        scope, key = ALIAS[w]
+        if key == "when":
+            return scope, key, "일시", "when"
+        spec = F.FIELDS.get(f"{scope}/{key}")
+        return scope, key, spec.label if spec else w, spec.type if spec else "text"
+    cands = [s for s in F.FIELDS.values() if s.scope in ("subject", "case", "act") and s.type in ("text", "date", "datetime")
+             and (s.label == w or w in s.label or s.label in w)]
+    if not cands:
+        return None
+    cands.sort(key=lambda s: (s.label != w, s.step != step, len(s.label)))
+    s = cands[0]
+    return s.scope, s.key, s.label, s.type
+
+
+def parse(text: str, step: int) -> Command | None:
+    t = (text or "").strip()
+    if len(t) > 120:
+        return None
+    m = _DROP_ACT.match(t)
+    if m:
+        return Command("drop_act", "act", nth=_nth(m.group(1)), label="일")
+    m = _SET.match(t)
+    if m:
+        f = find_field(m.group(2), step)
+        if f:
+            return Command("set", f[0], f[1], f[2], m.group(3).strip(" ‘’'\""), _nth(m.group(1)), f[3])
+        return None
+    m = _CLEAR.match(t)
+    if m:
+        f = find_field(m.group(2), step)
+        if f:
+            return Command("clear", f[0], f[1], f[2], nth=_nth(m.group(1)), ftype=f[3])
+    return None

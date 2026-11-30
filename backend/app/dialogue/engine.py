@@ -18,7 +18,9 @@ from ..services import cases as case_svc
 from . import apply as A
 from . import charges as CH
 from . import concrete, late, plan, when
+from . import edit as ED
 from . import copy as C
+from ..services import allegation as A_
 
 Extractor = Callable[[str, dict, str | None], list[Candidate]]
 MAX_TEXT = 8000
@@ -116,7 +118,7 @@ def _content_of(clause: str) -> str:
 
 
 def _split_acts(text: str) -> list[str]:
-    parts = re.split(r"(?<=했고|였고|었고|았고|하고)\s*,?\s+|\s*,\s*(?:그리고|또)\s+|\s+그리고\s+", text.strip())
+    parts = re.split(r"(?<=했고|였고|었고|았고|하고|웠고|졌고|렸고|쳤고|겼고|켰고|냈고|섰고|갔고|봤고|줬고|됐고|찼고)\s*,?\s+|\s*,\s*(?:그리고|또)\s+|\s+그리고\s+", text.strip())
     return [p for p in (x.strip(" ,.") for x in parts) if len(p) >= 4]
 
 
@@ -576,6 +578,46 @@ _WORD = {"unknown": "모름", "exact": "하루", "range": "기간", "free_text":
          "exists": "있음"}
 
 
+_HIDE = ("/title", "/linked_act_ids", "/date_mode")
+
+
+def _with_ro(word: str) -> str:
+    return A_.josa(word, "으로/로")
+
+
+def _ack(changes: list[dict], fixed: list[dict], st: dict) -> str:
+    """값을 담은 자연스러운 맞장구. 고친 경우는 무엇이 무엇으로 바뀌었는지 말한다."""
+    if fixed:
+        return C.ACK_FIX.format(items=", ".join(f"{c['label']} {_show(c['old'])} → {_show(c['new'])}" for c in fixed))
+    vis = [c for c in changes if not c["path"].endswith(_HIDE)]
+    acts_said = [c for c in vis if c["path"].endswith(("/content", "/specific")) and c["new"] != "모름"]
+    lead = C.ACK_ACT if acts_said else ""
+    vis = [c for c in vis if c not in acts_said]
+    unknown = [c for c in vis if c["new"] == "모름"]
+    known = [c for c in vis if c["new"] != "모름"]
+    parts = []
+    if known:
+        bits = [f"{A_.josa(c['label'], '은/는')} {_show(c['new'])}" for c in known]
+        bits[-1] = _with_ro(bits[-1])
+        n = st.get("ack_n", 0)
+        st["ack_n"] = n + 1
+        parts.append(C.ACKS[n % len(C.ACKS)].format(items=", ".join(bits)))
+    if unknown:
+        lab = "·".join(c["label"] for c in unknown)
+        parts.append(C.ACK_UNKNOWN.format(label=lab, eun=A_.josa(lab, "은/는")[len(lab):]))
+    return " ".join(([lead] if lead else []) + parts) or C.APPLIED.format(items="")
+
+
+def _preview(case: dict, changes: list[dict]) -> str | None:
+    """행위 사실이 바뀌었으면 그 행위의 혐의사실 문장을 미리 보여 준다(기재례 문체)."""
+    ids = {c["path"].split("/")[2] for c in changes if c["path"].startswith("/acts/")}
+    act = next((a for a in case["acts"] if a["id"] in ids), None)
+    if not act:
+        return None
+    lines = A_.compose_act(case, act).split("\n")
+    return next((x for x in lines if x.startswith(("징계혐의자는", "그럼에도"))), None)
+
+
 def _show(v) -> str:
     if isinstance(v, list):
         return ", ".join(map(str, v)) or "해당 없음"
@@ -633,6 +675,7 @@ def start_step(db: Database, case: dict, step: int, rid) -> list[dict]:
     if q:
         if q.act_id:
             st["asked_acts"] = sorted(set(st.get("asked_acts", [])) | {q.act_id})
+        out += _advice_msgs(db, case, step, q.slot, st, rid)  # 유의사항은 관련 질문과 함께(예: 일시 질문에 징계시효)
         out.append(_question_msg(db, case, step, q, rid))
     else:  # 이미 다 답한 단계를 열면 바로 마무리(10단계 종결 버튼 등이 보이게)
         st["done"] = True
@@ -664,6 +707,11 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
     out = [u]
     if _CANCEL.match(_bare(text)):
         return out + _cancel(db, case, step, rid)
+    cmd = ED.parse(_bare(text), step)
+    if cmd:
+        res = _edit(db, case, step, st, cmd, text, extractor, u, rid)
+        if res is not None:
+            return out + res
     if len(_bare(text).strip()) <= _FACTS_MAX and _FACTS_REQ.search(_bare(text)):
         out.append(_msg(db, case, step, "assistant", "facts", {"text": C.FACTS_HEAD, "sections": facts_sections(case)}, rid))
         nq = _current(case, step, st)
@@ -773,12 +821,12 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
     if items:
         res = A.apply_values(db, case, items, u["id"])
         fixed = [c for c in res.changes if c["old"] not in (None, "") and c["old"] != c["new"]]
-        if fixed:
-            txt = C.FIXED.format(items=" · ".join(f"{c['label']} {_show(c['old'])} → {_show(c['new'])}" for c in fixed))
-        else:
-            txt = C.APPLIED.format(items=" · ".join(f"{c['label']} {_show(c['new'])}" for c in res.changes if not c["path"].endswith(("/title", "/linked_act_ids"))))
         case = _fresh(db, case["id"])
-        out.append(_msg(db, case, step, "assistant", "applied", {"text": txt, "changes": res.changes, "undo_message_id": u["id"]}, rid))
+        payload = {"text": _ack(res.changes, fixed, st), "changes": res.changes, "undo_message_id": u["id"]}
+        pv = _preview(case, res.changes) if step <= 4 else None
+        if pv:
+            payload.update(preview=pv, preview_head=C.PREVIEW)
+        out.append(_msg(db, case, step, "assistant", "applied", payload, rid))
         if was_current and case.get("allegation_snapshot") and not case["allegation_snapshot"]["is_current"]:
             out.append(_msg(db, case, step, "assistant", "notice", {"level": "warning", "text": C.SNAPSHOT_STALE}, rid))
         if st.pop("after", None) == "tally":  # 6단계 표결 반영 뒤 참고 집계(군인 징계령 제14조③ 방식, 법무 검토 전)
@@ -809,10 +857,82 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
         if nq:
             if nq.act_id:
                 st["asked_acts"] = sorted(set(st.get("asked_acts", [])) | {nq.act_id})
+            out += _advice_msgs(db, case, step, nq.slot, st, rid)
             out.append(_question_msg(db, case, step, nq, rid))
         elif not st.get("done"):
             st["done"] = True
             out.append(_step_done(db, case, step, rid))
+    _save(db, case["id"], step, st)
+    return out
+
+
+def _edit_target_act(case: dict, step: int, st: dict, cmd) -> dict | None:
+    acts = case["acts"]
+    if cmd.nth:
+        return next((a for a in acts if a["position"] == cmd.nth), None)
+    if len(acts) == 1:
+        return acts[0]
+    cur = _current(case, step, st)
+    return _act(case, cur.act_id) if cur and cur.act_id else None
+
+
+def _edit(db, case, step, st, cmd, text, extractor, u, rid) -> list[dict] | None:
+    """말로 고치기·지우기. 처리하지 못하면 None(보통 답으로 읽는다)."""
+    out: list[dict] = []
+    path = None
+    act = None
+    if cmd.scope == "act" or cmd.kind == "drop_act":
+        act = _edit_target_act(case, step, st, cmd)
+        if not act:
+            if not case["acts"]:
+                return None
+            return [_msg(db, case, step, "assistant", "notice", {"text": C.EDIT_WHICH.format(label=cmd.label)}, rid)]
+    if cmd.kind == "drop_act":
+        A.archive_act(db, case, act["id"], u["id"])
+        case = _fresh(db, case["id"])
+        out.append(_msg(db, case, step, "assistant", "applied", {"text": C.DROPPED.format(nth=C.NTH.get(cmd.nth, f"{cmd.nth}번째")),
+                                                                  "changes": [], "undo_message_id": u["id"]}, rid))
+    elif cmd.kind == "clear":
+        paths = ([_ap(act["id"], k) for k in ("date_mode", "date_exact", "date_start", "date_end", "date_text", "time_text")]
+                 if cmd.key == "when" else [_ap(act["id"], cmd.key) if act else f"/{cmd.scope}/{cmd.key}"])
+        res = A.clear_values(db, case, paths, u["id"])
+        if not res.changes:
+            return [_msg(db, case, step, "assistant", "notice", {"text": C.EDIT_EMPTY.format(label=cmd.label)}, rid)]
+        case = _fresh(db, case["id"])
+        out.append(_msg(db, case, step, "assistant", "applied", {"text": C.CLEARED.format(label=A_.josa(cmd.label, "을/를")),
+                                                                  "changes": res.changes, "undo_message_id": u["id"]}, rid))
+    else:  # set
+        if act and cmd.key in ED._ACT_SLOT:
+            slot = ED._ACT_SLOT[cmd.key]
+            if cmd.key == "when":  # 일시는 통째로 다시 받는다
+                st.pop("pending", None)
+            items, _c, follow, _f = _answer(slot, plan.Question(slot, "", None, act["id"]), case, cmd.value, st, extractor)
+            if follow and not items:
+                _save(db, case["id"], step, st)
+                return [_msg(db, case, step, "assistant", "question", {"slot": slot, "text": follow, "act_id": act["id"]}, rid)]
+        elif cmd.ftype in ("date", "datetime"):
+            v, follow, _src = late._resolve_dt("edit", cmd.value, st, need_time=cmd.ftype == "datetime")
+            st.pop("pending", None)
+            if not v:
+                return [_msg(db, case, step, "assistant", "notice", {"text": C.EDIT_DATE}, rid)]
+            items = [_it(f"/{cmd.scope}/{cmd.key}", v)]
+        else:
+            path = _ap(act["id"], cmd.key) if act else f"/{cmd.scope}/{cmd.key}"
+            items = [_it(path, clean(cmd.value))]
+        if not items:
+            return None
+        res = A.apply_values(db, case, items, u["id"])
+        case = _fresh(db, case["id"])
+        fixed = [c for c in res.changes if c["old"] not in (None, "") and c["old"] != c["new"]]
+        payload = {"text": _ack(res.changes, fixed, st), "changes": res.changes, "undo_message_id": u["id"]}
+        pv = _preview(case, res.changes) if step <= 4 else None
+        if pv:
+            payload.update(preview=pv, preview_head=C.PREVIEW)
+        out.append(_msg(db, case, step, "assistant", "applied", payload, rid))
+    case = _fresh(db, case["id"])
+    nq = _current(case, step, st)
+    if nq:
+        out.append(_question_msg(db, case, step, nq, rid, lead=C.BACK_TO))
     _save(db, case["id"], step, st)
     return out
 

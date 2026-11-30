@@ -36,3 +36,21 @@ def category(text: str) -> str | None:
 
 def prompt(cat: str) -> str:
     return PROMPT[cat]
+
+
+_PHYSICAL = re.compile(r"때렸|때리|밀쳤|걷어|발로\s*찼|꼬집|할퀴|멱살|뺨을|주먹으로|발길질|목을\s*졸|짓밟")
+_SPEECH = re.compile(r"[“”\"'‘’].+[“”\"'‘’]\s*(?:이?라고|하고)|욕을\s*했|욕했")
+
+
+def kind(text: str) -> str | None:
+    """상대방이 있는 행위인지 보기 위한 종류. 구체적으로 말한 경우(‘주먹으로 때렸어’)도 종류를 돌려준다."""
+    if not text:
+        return None
+    for cat, words in WORDS.items():
+        if any(w in text for w in words):
+            return cat
+    if _PHYSICAL.search(text):
+        return "violence"
+    if _SPEECH.search(text):
+        return "speech"
+    return None

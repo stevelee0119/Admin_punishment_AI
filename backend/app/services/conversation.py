@@ -30,7 +30,7 @@ def _add_message(db: Database, case_id: str, step: int, role: str, mtype: str, p
 
 
 def list_messages(db: Database, case_id: str, step: int | None = None, limit: int = 200) -> list[dict]:
-    rows = db.q("SELECT * FROM chat_messages WHERE case_id = ? ORDER BY created_at, id", (case_id,))
+    rows = db.q("SELECT * FROM chat_messages WHERE case_id = ? ORDER BY rowid", (case_id,))
     out = []
     for r in rows:
         if step and r["step"] != step:

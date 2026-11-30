@@ -36,7 +36,7 @@ def test_compose_act_like_example():
                circumstance="점호 준비가 늦었다는 이유로", target="후임 일병(피해자 A)", specific="“이 새끼야 똑바로 안 해?”라고 소리침",
                count_text="1회", charge_category="품위유지의무위반(언어폭력)")
     t = allegation.compose_act(case, act)
-    assert t.startswith("징계혐의자는 2026. 11. 3. 21:30경 제3보병대대 2생활관에서 점호 준비가 늦었다는 이유로 후임 일병(피해자 A)에게")
+    assert t.startswith("징계혐의자는 2026. 11. 3. 21:30경 제3보병대대 2생활관에서 점호 준비가 늦었다는 이유로 피해자 A(후임 일병)에게")  # 기재례처럼 가명을 앞에(2026-11-30 ⑥)
     assert "“이 새끼야 똑바로 안 해?”라고 소리" in t
     assert t.rstrip().endswith("이로써 징계혐의자는 품위유지의무를 위반(언어폭력)하였다.")
 

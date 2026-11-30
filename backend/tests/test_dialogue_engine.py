@@ -171,7 +171,7 @@ def test_dialogue_api_start_and_message(api):
     c = new_case(api)
     r = api.post(f"/v1/cases/{c['id']}/dialogue/start", {"step": 1})
     assert r.status_code == 201, r.text
-    assert [m["type"] for m in r.json()["data"]] == ["intro", "question"]
+    assert [m["type"] for m in r.json()["data"]] == ["intro", "advice", "question"]  # 유의사항은 관련 질문과 함께
     r = api.post(f"/v1/cases/{c['id']}/dialogue/messages", {"step": 1, "text": "제3보병대대 병장 홍가상입니다.", "expected_revision": _case(api, c)["revision"]})
     assert r.status_code == 201, r.text
     types = [m["type"] for m in r.json()["data"]]

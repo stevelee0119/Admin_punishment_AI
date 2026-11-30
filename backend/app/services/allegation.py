@@ -16,6 +16,7 @@ from collections import Counter
 from functools import lru_cache
 
 from ..resources import content_root
+from ..dialogue import style as ST
 
 DUTY_PLACEHOLDER = "[확인 필요: 의무 근거(관련 법령·조문과 의무 내용)]"
 _CAT = re.compile(r"^\s*(.+?의무)\s*위반\s*(?:\(\s*(.+?)\s*\))?\s*$")
@@ -391,15 +392,17 @@ def compose_act(case: dict, act: dict) -> str:
             parts.append(duty_ctx)
     if _v(f.get("circumstance")):
         parts.append(_v(f.get("circumstance")))
-    if _v(f.get("target")):
-        parts.append(_v(f.get("target")) + "에게")
-    specific = _v(f.get("specific")) or _v(f.get("content")) or "[확인 필요: 실제 말·행동]"
+    raw = _v(f.get("specific")) or _v(f.get("content"))
+    specific = ST.written(to_past(raw), ST.label_of(_v(f.get("content")))) if raw else "[확인 필요: 실제 말·행동]"  # 구어 → 기재례 문체
+    specific, placed = ST.place_target(specific, _v(f.get("target")))
+    if _v(f.get("target")) and not placed:
+        parts.append(ST.target_phrase(_v(f.get("target"))) + "에게")
     count = _v(f.get("count_text")) or ""
     n = re.search(r"(\d+)\s*회", count)
     if end:  # 첫 행위를 쓰고, 기간·횟수는 다음 문장으로(어색한 관형형 변환을 피함)
-        body = f"{to_past(specific)} 그 무렵부터 {end}까지 사이에 {count + '에 걸쳐 ' if n else ''}같은 행위를 하였다."
+        body = f"{specific} 그 무렵부터 {end}까지 사이에 {count + '에 걸쳐 ' if n else ''}같은 행위를 하였다."
     else:
-        body = (f"{count}에 걸쳐 " if n and int(n.group(1)) > 1 else "") + to_past(specific)
+        body = (f"{count}에 걸쳐 " if n and int(n.group(1)) > 1 else "") + specific
     sentence = lead + " ".join(p for p in parts if p) + " " + body
     if _v(f.get("result")):
         sentence += f" 이로 인해 {to_past(_v(f.get('result')))}"

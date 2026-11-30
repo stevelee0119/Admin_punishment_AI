@@ -41,7 +41,9 @@ def act_kind(act: dict) -> str | None:
 
 
 def needs_target(act: dict) -> bool:
-    return act_kind(act) in TARGET_KINDS or bool(val(act["fields"], "target"))
+    f = act["fields"]
+    k = act_kind(act) or concrete.kind(val(f, "content") or val(f, "specific") or val(f, "title") or "")
+    return k in TARGET_KINDS or bool(val(act["fields"], "target"))
 
 
 def _why(slot: str) -> str | None:
@@ -108,8 +110,11 @@ def next_question(case: dict, step: int, state: dict) -> Question | None:
     s, cf, acts = case["subject"], case["case_fields"], case["acts"]
     flags, asked = set(state.get("flags", [])), set(state.get("asked_acts", []))
     if step == 1:
-        if not all(rec(s, k) for k in ("name", "rank", "unit")):
+        miss = [lab for k, lab in (("unit", "소속"), ("rank", "계급"), ("name", "성명")) if not rec(s, k)]
+        if len(miss) == 3:
             return _q("subject")
+        if miss:  # 일부만 들었으면 남은 것만 묻는다(같은 질문 반복 방지)
+            return _q("subject", C.SUBJECT_MORE.format(items="·".join(miss)))
         if not rec(s, "position"):
             return _q("position")
         if not rec(s, "service_number"):

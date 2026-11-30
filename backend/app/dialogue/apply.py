@@ -97,6 +97,38 @@ def apply_values(db: Database, case: dict, items: list[dict], message_id: str) -
     return out
 
 
+def clear_values(db: Database, case: dict, paths: list[str], message_id: str) -> Applied:
+    """말로 ‘지워 주세요’: 칸을 비운다. 이전 값은 이력에 남아 되돌릴 수 있다."""
+    out = Applied(revision=case["revision"])
+    case_id = case["id"]
+    with db.tx():
+        case_svc.assert_revision(db, case_id, case["revision"])
+        for path in paths:
+            cur = case_svc.get_value(case, path)
+            if not cur:
+                continue
+            ref = F.parse_path(path)
+            db.x("DELETE FROM case_facts WHERE case_id = ? AND scope = ? AND entity_id = ? AND field_key = ?",
+                 (case_id, ref.scope, ref.entity_id, ref.spec.key))
+            _history(db, case_id, path, cur.get("value"), cur.get("knowledge_state"), None, "unset", message_id)
+            out.changes.append({"path": path, "label": _label(path), "old": cur.get("value"), "new": None})
+        if out.changes:
+            out.revision = case_svc.bump_revision(db, case_id)
+            case_svc._mark_documents_review(db, case_id)  # noqa: SLF001
+    return out
+
+
+def archive_act(db: Database, case: dict, act_id: str, message_id: str) -> int:
+    """말로 ‘두 번째 일은 삭제해 줘’: 행위를 보관 처리한다(되돌리기로 다시 살릴 수 있음)."""
+    with db.tx():
+        case_svc.assert_revision(db, case["id"], case["revision"])
+        db.x("UPDATE case_entities SET archived_at = ? WHERE id = ? AND case_id = ?", (now_utc(), act_id, case["id"]))
+        _history(db, case["id"], f"/acts/{act_id}", None, "active", None, "archived", message_id)
+        rev = case_svc.bump_revision(db, case["id"])
+        case_svc._mark_documents_review(db, case["id"])  # noqa: SLF001
+    return rev
+
+
 def last_undoable(db: Database, case_id: str, step: int) -> str | None:
     """이 단계에서 반영 이력이 있고 아직 되돌리지 않은 마지막 사용자 메시지(말로 '취소해 주세요')."""
     r = db.q1("SELECT h.message_id AS mid FROM fact_history h JOIN chat_messages m ON m.id = h.message_id "
@@ -112,7 +144,8 @@ def undo(db: Database, case_id: str, message_id: str, expected_revision: int) ->
         raise not_found("되돌릴 내용")
     with db.tx():
         case_svc.assert_revision(db, case_id, expected_revision)
-        fields_ = [r for r in rows if r["new_state"] != "created"]
+        archived = [r["path"] for r in rows if r["new_state"] == "archived"]
+        fields_ = [r for r in rows if r["new_state"] not in ("created", "archived")]
         for r in fields_:
             last = db.q1("SELECT seq FROM fact_history WHERE case_id = ? AND path = ? ORDER BY seq DESC LIMIT 1", (case_id, r["path"]))
             if last["seq"] != r["seq"]:
@@ -136,6 +169,9 @@ def undo(db: Database, case_id: str, message_id: str, expected_revision: int) ->
         steps = case_svc.apply_changes(db, case_id, restore, source_message_id=tag) if restore else set()
         for p in created:
             db.x("UPDATE case_entities SET archived_at = ? WHERE id = ? AND case_id = ?", (now_utc(), p.rsplit("/", 1)[1], case_id))
+        for p in archived:  # 말로 삭제한 행위를 다시 살린다
+            db.x("UPDATE case_entities SET archived_at = NULL WHERE id = ? AND case_id = ?", (p.rsplit("/", 1)[1], case_id))
+            _history(db, case_id, p, None, "archived", None, "active", tag)
         rev = case_svc.bump_revision(db, case_id)
         case_svc._mark_steps_review(db, case_id, steps)  # noqa: SLF001
         case_svc._mark_documents_review(db, case_id)  # noqa: SLF001

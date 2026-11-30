@@ -98,6 +98,19 @@ ACT_PREFIX = "{nth} 일({title})에 대해 여쭤볼게요. "
 CONCRETE_LEAD = "‘{word}’{ra} 하셨는데, "
 
 APPLIED = "반영했어요: {items}"
+# 값을 담은 맞장구(차례로 돌려 씀). '{items}'는 '성명은 김가상, 계급은 상병으로'처럼 끝에 (으)로가 붙은 묶음.
+ACKS = ["{items} 적었어요.", "네, {items} 정리했어요.", "알겠어요. {items} 넣어 둘게요.", "좋아요, {items} 적어 둘게요."]
+ACK_UNKNOWN = "{label}{eun} 모르는 것으로 두고, 알게 되면 말씀해 주세요."
+ACK_FIX = "말씀하신 대로 고쳤어요. {items}"
+ACK_ACT = "말씀하신 일을 혐의사실 문체로 정리했어요."
+CLEARED = "{label} 지웠어요. 잘못 지웠으면 ‘취소해 주세요’라고 말해 주세요."
+DROPPED = "{nth} 일을 삭제했어요(기록은 남아 있어 ‘취소해 주세요’로 되살릴 수 있어요)."
+EDIT_WHICH = "몇 번째 일의 {label}인지 함께 말해 주세요. 예: ‘두 번째 일 장소를 … 로 바꿔 줘’"
+EDIT_EMPTY = "{label}에는 아직 적힌 내용이 없어요."
+EDIT_DATE = "날짜는 연도·월·일(필요하면 시간)까지 함께 말해 주세요. 예: ‘개최 일시를 2026년 12월 10일 14시로 바꿔 줘’"
+BACK_TO = "이어서 여쭤볼게요. "
+PREVIEW = "혐의사실에는 지금 이렇게 들어가요."
+SUBJECT_MORE = "{items}도 알려 주시겠어요?"
 FIXED = "고쳤어요: {items}"
 SNAPSHOT_STALE = "확정한 혐의사실과 달라졌어요. 다시 확정해야 고지서 등에 반영돼요."
 NOTHING = "제가 잘 알아듣지 못했어요. 다시 한번 알려 주시겠어요?"
@@ -188,7 +201,7 @@ EXAMPLE = {
     "more_times": "둘 다 저녁 9시쯤이요",
 }
 
-ALL: list[str] = [*INTRO.values(), TASKS_HEAD, DOC_NOTE, *ASK.values(), APPLIED, FIXED, SNAPSHOT_STALE, NOTHING, SKIPPED,
+ALL: list[str] = [*INTRO.values(), *ACKS, ACK_UNKNOWN, ACK_FIX, ACK_ACT, PREVIEW, CLEARED, DROPPED, EDIT_WHICH, EDIT_EMPTY, EDIT_DATE, BACK_TO, SUBJECT_MORE, TASKS_HEAD, DOC_NOTE, *ASK.values(), APPLIED, FIXED, SNAPSHOT_STALE, NOTHING, SKIPPED,
                   WITHHELD, GUIDED, STEP_DONE, TODO_HEAD, MISSING_HEAD, SNAPSHOT_DONE, ACT_PREFIX, CONCRETE_LEAD,
                   WHICH_DROPPED, AFTER_DONE, UNDONE, NOTHING_TO_UNDO, TALLY, TALLY_NONE, CITED, FACTS_HEAD, *EXAMPLE.values()]
 
