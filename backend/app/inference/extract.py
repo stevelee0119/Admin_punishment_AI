@@ -41,8 +41,8 @@ class DateHit:
     start: int
     end: int
     quote: str
-    value: str  # YYYY-MM-DD
-    inferred_year: bool  # 연도를 적지 않아 앞 날짜·올해 기준으로 채움(확인 카드에서 사용자가 확인)
+    value: str | None  # YYYY-MM-DD. 연도를 알 수 없으면 None
+    inferred_year: bool  # 연도를 적지 않음(값 없음, 대화에서 연도를 묻는다)
 
 
 def _valid_ymd(y: int, mo: int, d: int) -> bool:
@@ -54,8 +54,9 @@ def _valid_ymd(y: int, mo: int, d: int) -> bool:
         return False
 
 
-def find_dates(text: str, today=None) -> list[DateHit]:
-    """문장 속 날짜를 앞에서부터 찾는다. 연도를 생략하면 바로 앞 날짜의 연도, 없으면 올해(미래가 되면 작년)로 본다."""
+def find_dates(text: str, today=None, known_only: bool = True) -> list[DateHit]:
+    """문장 속 날짜를 앞에서부터 찾는다. 연도를 생략하면 같은 문장 앞 날짜의 연도를 쓰고, 없으면 값을 만들지 않는다
+    (known_only=False일 때만 value=None으로 돌려준다 — 대화에서 연도를 묻기 위함)."""
     import datetime as _d  # noqa: PLC0415
     today = today or _d.date.today()
     hits: list[DateHit] = []
@@ -67,13 +68,15 @@ def find_dates(text: str, today=None) -> list[DateHit]:
         if any(h.start <= m.start() < h.end for h in hits):
             continue
         mo, d = int(m.group(1)), int(m.group(2))
-        prev = [h for h in hits if h.end <= m.start()]
-        if prev:
+        prev = [h for h in hits if h.end <= m.start() and h.value]
+        if prev:  # 같은 답 안 앞 날짜의 연도를 이어 쓴다
             y = int(max(prev, key=lambda h: h.end).value[:4])
-        else:
-            y = today.year if (mo, d) <= (today.month, today.day) else today.year - 1
-        if _valid_ymd(y, mo, d):
-            hits.append(DateHit(m.start(), m.end(), m.group(0), f"{y:04d}-{mo:02d}-{d:02d}", True))
+            if _valid_ymd(y, mo, d):
+                hits.append(DateHit(m.start(), m.end(), m.group(0), f"{y:04d}-{mo:02d}-{d:02d}", False))
+        else:  # 연도를 추정하지 않는다(사용자 결정 2026-11-30). 값 없이 표시만 하고 대화에서 연도를 묻는다.
+            hits.append(DateHit(m.start(), m.end(), m.group(0), None, True))
+    if known_only:
+        hits = [h for h in hits if h.value]
     return sorted(hits, key=lambda h: h.start)
 
 
