@@ -1,3 +1,4 @@
+import { AllegationWidget } from './AllegationForms';
 import { useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { invoke } from '../../lib/api';
@@ -86,6 +87,7 @@ function Widget({ item, c, drafts, onDraft, onChanged }: { item: GuideItem; c: C
     );
     case 'opinion': return <div className="card"><TextCard c={c} field="investigation_opinion" label="조사 의견" help="조사결과보고 초안에 들어갑니다." /></div>;
     case 'schedule': return <ScheduleWidget c={c} />;
+    case 'allegation': return <AllegationWidget c={c} />;
     case 'decision': return <DecisionWidget c={c} />;
     case 'fields': return <FieldsWidget key={item.id + ':' + c.revision} c={c} item={item} />;
     case 'table': return <MembersWidget c={c} />;

@@ -172,6 +172,18 @@ def _decision_done(c):
     return False
 
 
+def _allegation_done(c):
+    return bool(c["acts"]) and all(_known(a["fields"], "allegation_text") for a in c["acts"])
+
+
+def _allegation_summary(c):
+    n = sum(1 for a in c["acts"] if _known(a["fields"], "allegation_text"))
+    if not n:
+        return None
+    cats = [(_known(a["fields"], "charge_category") or "유형 미입력") for a in c["acts"] if _known(a["fields"], "allegation_text")]
+    return f"문안 저장 {n}/{len(c['acts'])}건 · " + ", ".join(cats)
+
+
 def _decision_summary(c):
     d = _known(c["case_fields"], "referral_decision")
     if d == "request":
@@ -225,6 +237,10 @@ GUIDE: dict[int, dict] = {
                  lambda c: _recorded(c["case_fields"], "schedule_note") or _recorded(c["case_fields"], "leave_note"),
                  lambda c: " / ".join(x for x in (_known(c["case_fields"], "schedule_note"), _known(c["case_fields"], "leave_note")) if x) or None,
                  optional=True),
+            Item("s04_allegation", "징계혐의사실 문안을 정리할까요? 행위마다 비위 유형과 의무 근거를 적으면 기재례 형식으로 초안을 만들어 드려요.",
+                 "allegation", _allegation_done, _allegation_summary, optional=True,
+                 hint="의무 근거(관련 법령·조문)는 직접 적어 주세요. AI가 조문을 만들지 않습니다.",
+                 applicable=lambda c: bool(c["acts"])),
             Item("s04_decision", "징계의결요구를 어떻게 진행할까요?", "decision", _decision_done, _decision_summary),
         ]},
 }

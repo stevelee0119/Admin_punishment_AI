@@ -98,6 +98,12 @@ FIELDS: dict[str, FieldSpec] = {
         _f("case", "leave_note", "휴가 현황(선택)", "text", 4, 1000),
         _f("case", "referral_decision", "의결요구 검토", "enum", 4, choices=("request", "not_required")),
         _f("case", "not_required_reason", "의결불요구 사유", "text", 4, 2000),
+        # S04 — 징계혐의사실 문안(기재례 구조: 직책·의무·의무위반행위·결론). 의무 근거는 사용자 입력만 쓴다.
+        _f("subject", "position_at_act", "비위 당시 직책", "text", 4, 50),
+        _f("case", "allegation_position", "혐의사실 직책 문장", "text", 4, 1000),
+        _f("act", "charge_category", "비위 유형", "text", 4, 100),
+        _f("act", "duty_basis", "의무 근거", "text", 4, 2000),
+        _f("act", "allegation_text", "징계혐의사실 문안", "text", 4, 6000),
         # S05 — 의결요구·통지 (PRD §4.6). 실제 받은 일시는 사용자 입력이며 증빙 업로드 없음.
         _f("case", "authority_title", "징계권자(직위)", "text", 5, 100),
         _f("case", "committee_name", "관할 징계위원회", "text", 5, 100),

@@ -30,7 +30,7 @@ from ..retrieval import knowledge
 from ..rules import engine
 from ..services import cases as case_svc
 from ..services import conversation as conv
-from ..services import advice, committee, deletion, guide, investigation, system
+from ..services import advice, allegation, committee, deletion, guide, investigation, system
 from ..updates import service as update_svc
 from ..services.state import AppState, OpenVault
 from ..workflow import transitions
@@ -298,6 +298,23 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         def run():
             return committee.calculate(ov.db, case_id), None
         return idem(request, ov, "votes.calculate", b, run, status=201)
+
+    @app.get("/v1/allegation-categories")
+    async def allegation_categories(request: Request):
+        session(request)
+        return _ok({"categories": allegation.categories(), "structure": allegation.examples().get("structure", [])}, request.state.rid)
+
+    @app.post("/v1/cases/{case_id}/acts/{act_id}/allegation-draft")
+    async def allegation_draft(request: Request, case_id: str, act_id: str):
+        """문안 초안 계산(저장하지 않음). 사용자가 고쳐서 /facts로 저장해야 사건 자료가 된다."""
+        ov = session(request)
+        b = await body_of(request)
+        c = case_svc.get_case(ov.db, case_id)
+        try:
+            d = allegation.draft(c, act_id, b.get("category"), b.get("duty_basis"), adapter if b.get("use_ai", True) else None)
+        except KeyError:
+            raise not_found() from None
+        return _ok(d, request.state.rid, c["revision"])
 
     @app.post("/v1/cases/{case_id}/vote-calculations/{calc_id}/accept")
     async def vote_accept(request: Request, case_id: str, calc_id: str):

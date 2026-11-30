@@ -164,6 +164,19 @@ class KananaAdapter:
         if self._llm is not None:
             threading.Thread(target=self.warmup, args=(prompts,), name="kanana-warmup", daemon=True).start()
 
+    def rewrite(self, system_prompt: str, user: str, schema: dict, max_tokens: int = 320) -> str:
+        """문안 다시 쓰기(혐의사실 초안). 결과 사실성은 호출한 쪽의 fact guard가 원문과 대조한다."""
+        if self._llm is None:
+            raise RuntimeError("model not loaded")
+        with self.use():
+            out = self._llm.create_chat_completion(
+                messages=[{"role": "system", "content": system_prompt}, {"role": "user", "content": user}],
+                temperature=0, max_tokens=max_tokens, response_format={"type": "json_object", "schema": schema})
+        ch = out["choices"][0]
+        if ch.get("finish_reason") == "length":
+            raise ValueError("truncated")
+        return str(json.loads(ch["message"]["content"])["text"])
+
     def extract(self, text: str, context: dict) -> Extraction:
         if self._llm is None:
             raise RuntimeError("model not loaded")

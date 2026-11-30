@@ -78,6 +78,17 @@ def _register_namespaces(xml: bytes) -> None:
         ET.register_namespace(prefix, uri)
 
 
+def set_t(t, text: str) -> None:
+    """텍스트 노드에 값을 쓴다. 줄바꿈(\\n)은 한글이 인식하는 <hp:lineBreak/>로 바꾼다."""
+    for c in list(t):
+        t.remove(c)
+    lines = str(text).split("\n")
+    t.text = lines[0]
+    for ln in lines[1:]:
+        br = ET.SubElement(t, f"{{{HP}}}lineBreak")
+        br.tail = ln
+
+
 def fill_section(xml: bytes, values: dict, id_seed: list[int]) -> tuple[bytes, set[str]]:
     _register_namespaces(xml)
     root = DET.fromstring(xml)
@@ -105,7 +116,8 @@ def fill_section(xml: bytes, values: dict, id_seed: list[int]) -> tuple[bytes, s
                 raise HwpxError("list placeholder must be inside a paragraph")
             idx = list(container).index(para)
             container.remove(para)
-            for offset, item in enumerate(val or ["[미입력]"]):
+            items = [ln for it in (val or ["[미입력]"]) for ln in str(it).split("\n")]  # 여러 줄 항목은 문단으로 나눈다
+            for offset, item in enumerate(items):
                 clone = copy.deepcopy(para)
                 for ct in clone.iter(t_tag):
                     if _PLACEHOLDER.match((ct.text or "").strip()):
@@ -115,7 +127,7 @@ def fill_section(xml: bytes, values: dict, id_seed: list[int]) -> tuple[bytes, s
                 container.insert(idx + offset, clone)
             parent_of = {c: p for p in root.iter() for c in p}
         else:
-            t.text = str(val)  # ElementTree가 & < > 를 이스케이프한다.
+            set_t(t, str(val))  # ElementTree가 & < > 를 이스케이프한다.
     out = ET.tostring(root, encoding="utf-8", xml_declaration=True)
     return out, used
 

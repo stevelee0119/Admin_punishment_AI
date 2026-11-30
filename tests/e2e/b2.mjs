@@ -82,6 +82,19 @@ try {
   await form().getByLabel('조사 의견').fill('입력한 사실 기준 의견(가상).');
   await click(form().getByRole('button', { name: '저장' }));
   await click(form().getByRole('button', { name: '건너뛰기' }));
+  // ④ 징계혐의사실 문안(기재례 구조) — Mock에서는 AI 없이 기본 문안
+  await ask('징계혐의사실 문안을 정리할까요?');
+  const cards = form().locator('section[aria-label$="혐의사실 문안"]');
+  const n = await cards.count();
+  for (let i = 0; i < n; i++) {
+    const card = cards.nth(i);
+    await card.getByLabel('비위 유형').fill('품위유지의무위반(기타)');
+    await card.getByLabel(/의무 근거/).fill('가상 규정 제1조에 따르면 군인은 가상의 의무를 지켜야 한다.');
+    await click(card.getByRole('button', { name: '초안 만들기' }));
+    await card.getByText('입력 내용으로 기본 문안을 만들었어요').waitFor();
+    if (i === 0) await shot('b2-02b-s04-allegation');
+    await click(card.getByRole('button', { name: '이 문안 저장' }));
+  }
   await ask('징계의결요구를 어떻게 진행할까요?');
   await next('의결요구·통지');
   await page.getByText('예외 사유로 넘어갈 수 없습니다').waitFor();

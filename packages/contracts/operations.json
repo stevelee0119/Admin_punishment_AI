@@ -261,6 +261,14 @@
   "system.check": {
    "method": "GET",
    "path": "/v1/system/check"
+  },
+  "allegations.categories": {
+   "method": "GET",
+   "path": "/v1/allegation-categories"
+  },
+  "allegations.draft": {
+   "method": "POST",
+   "path": "/v1/cases/{caseId}/acts/{actId}/allegation-draft"
   }
  }
 }

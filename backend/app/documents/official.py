@@ -45,7 +45,7 @@ def _text(el) -> str:
 def _set_text(el, value: str) -> None:
     ts = list(el.iter(HP + "t"))
     if ts:
-        ts[0].text = value
+        hwpx.set_t(ts[0], value)
         for t in ts[1:]:
             t.text = ""
             for c in list(t):
@@ -58,7 +58,7 @@ def _set_text(el, value: str) -> None:
             raise FormMappingError("값을 쓸 문단이 없습니다.")
         run = ET.SubElement(p, HP + "run", {"charPrIDRef": "0"})
     t = ET.SubElement(run, HP + "t")
-    t.text = value
+    hwpx.set_t(t, value)
 
 
 def _cells(tbl):

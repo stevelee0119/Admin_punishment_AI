@@ -206,7 +206,7 @@ try {
   await page.goto(`${BASE}#/settings`);
   await settle();
   await click(page.getByRole('button', { name: 'AI·PC 사양' }));
-  await page.getByText('이 PC 점검 · 권장 사양').waitFor();
+  await page.getByText('이 PC 점검 · 최소/권장 사양').waitFor();
   await shot('c-09-settings-pc');
   await click(page.getByRole('button', { name: '자료·백업' }));
   await page.getByLabel('삭제할 사건').selectOption({ index: 1 });

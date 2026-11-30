@@ -39,7 +39,14 @@ def _snapshot_rows(case, m: Missing) -> list[str]:
     if not snap["is_current"]:
         m.items.append({"path": "allegation_snapshot", "label": "혐의사실 재확정(확정 뒤 행위가 바뀜)"})
     rows = []
+    pos = (case["case_fields"].get("allegation_position") or {})
+    if pos.get("knowledge_state") == "known" and pos.get("value") and any(a.get("allegation_text") for a in snap.get("content", [])):
+        rows.append(pos["value"])  # 4단계에서 저장한 직책 문장(기재례 ① 부분)
     for a in snap.get("content", []):
+        if a.get("allegation_text"):  # 4단계에서 사용자가 확인·저장한 문안을 그대로 쓴다
+            head = f"{a['position']}. {a['charge_category']}" if a.get("charge_category") else f"{a['position']}."
+            rows.append(head + "\n" + a["allegation_text"])
+            continue
         mode = a.get("date_mode")
         d = {"exact": a.get("date_exact"), "range": f"{a.get('date_start')} ~ {a.get('date_end')}", "free_text": a.get("date_text")}.get(mode) or "일자 미상"
         what = a.get("content") or a.get("title") or "[내용 없음]"
@@ -87,7 +94,7 @@ def official_d12(case):
     facts = _snapshot_rows(case, m)
     when = m.need("/case/hearing_datetime", "위원회 개최 예정 일시", _dt(_cf(case, "hearing_datetime")))
     cells = [("소 속", "right", s["unit"]), ("계급(직급)", "right", s["rank"]), ("군번(순번)", "right", s["sn"]),
-             ("성 명", "right", s["name"]), ("징계사유", "right", " / ".join(facts)), ("징계위원회 예정일시", "right", when)]
+             ("성 명", "right", s["name"]), ("징계사유", "right", "\n".join(facts)), ("징계위원회 예정일시", "right", when)]
     sur = _cf(case, "surcharge_applicable")
     if sur == "no":  # 미확인이면 서식의 선택란을 비워 둔다(자동 기재 금지).
         cells.append(("징계부가금 부과 대상 여     부", "right!", "[  ] 해당됨(대상금액:     원/     배)   [√] 해당 없음"))
@@ -188,7 +195,7 @@ def official_d17(case):
         cells=[("소속", "below", s["unit"]), ("계급/직급", "below", s["rank"]), ("군번/순번", "below", s["sn"]), ("성명", "below", s["name"]),
                ("의결주문", "right!", dec)],
         replace_para=[("1. 비행건명", f"1. 비행건명: {charge}"),
-                      ("2. 징계등 혐의사실", "2. 징계등 혐의사실: " + " / ".join(facts)),
+                      ("2. 징계등 혐의사실", "2. 징계등 혐의사실: " + "\n".join(facts)),
                       ("3. 심사개요", f"3. 심사개요 (개최: {held})"),
                       ("가. 징계등 심의대상자 및 증인의 출석 여부", f" 가. 징계등 심의대상자 및 증인의 출석 여부: {part}"),
                       ("나. 징계등 심의대상자의 진술", f" 나. 징계등 심의대상자의 진술: {admit} / 주요 문답: {qa} / 최후 진술: {final}"),
