@@ -72,13 +72,23 @@ function ExceptionDialog({ blockers, onCancel, onSubmit, pending, error }: {
 }
 
 /** 하단 진행 영역. 서버의 최신 전이 평가를 받아 진행하거나, 차단 사유와 예외 입력을 보여준다(단순 비활성 버튼 금지). */
-export function TransitionFooter({ c, viewing, ev, onShowChecks }: { c: Case; viewing: number; ev: Evaluation | undefined; onShowChecks: () => void }) {
+export function TransitionFooter({ c, viewing, ev, onShowChecks, registerAdvance }: {
+  c: Case; viewing: number; ev: Evaluation | undefined; onShowChecks: () => void;
+  /** 단계 마무리 말풍선의 ‘다음 단계로’가 이 푸터의 진행(점검·예외 대화 포함)을 그대로 쓰게 한다. */
+  registerAdvance?: (fn: (() => void) | null) => void;
+}) {
   const nav = useNavigate();
   const refresh = useRefreshCase(c.id);
   const [dialog, setDialog] = useState<{ ev: Evaluation; blockers: RuleResult[] } | null>(null);
   const [err, setErr] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const key = useRef(newKey());
+  const goRef = useRef<() => void>(() => undefined);
+  const canGo = c.lifecycle === 'active' && viewing === c.current_step && c.current_step < 10;
+  useEffect(() => {
+    registerAdvance?.(canGo ? () => goRef.current() : null);
+    return () => registerAdvance?.(null);
+  }, [canGo, registerAdvance]);
   if (c.lifecycle !== 'active') {
     const msg: Record<string, string> = { closed: '종결(보관)된 사건입니다. 진행하려면 재개해 주세요.', suspended: '절차가 중지된 사건입니다. 정보 입력은 할 수 있으며, 재개하면 다음 단계로 진행할 수 있어요.',
       waiting: '회신 대기 중인 사건입니다. 재개하면 다음 단계로 진행할 수 있어요.', transferred: '이송한 사건입니다. 다시 처리해야 하면 재개해 주세요.' };
@@ -127,6 +137,7 @@ export function TransitionFooter({ c, viewing, ev, onShowChecks }: { c: Case; vi
     } finally { setBusy(false); }
   }
 
+  goRef.current = () => { if (!busy) go(); };
   return (
     <div className="foot-actions">
       {hint && (

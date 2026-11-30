@@ -48,3 +48,14 @@ def test_layout_editable_writer(api):
     assert d["editable"] == ["writer"] and set(d["writer"]) == {"unit", "position", "rank", "name"}
     d = api.get(f"/v1/cases/{c['id']}/documents/D09A/layout").json()["data"]
     assert d["editable"] == []
+
+
+def test_history_has_label_and_survives_undo(api):
+    c = _new(api)
+    say(api, c, "허가 없이 30분간 자리를 비웠어요.")
+    say(api, c, "2026년 11월 3일 21시예요")
+    say(api, c, "취소해 주세요")
+    r = api.get(f"/v1/cases/{c['id']}/history")
+    assert r.status_code == 200, r.text
+    rows = r.json()["data"]
+    assert all(x["label"] for x in rows) and any(x["label"] == "성명" for x in rows)

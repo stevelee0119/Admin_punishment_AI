@@ -1,5 +1,3 @@
-import { AllegationWidget } from './AllegationForms';
-import { LIVE_DOCS, LiveDraftCard } from './LiveDraft';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { invoke } from '../../lib/api';
@@ -7,11 +5,10 @@ import type { AdviceItem, Case, Evaluation, GuideItem, Message, StepInfo } from 
 import { Chip, ErrorBanner, StatusLabel } from '../ui';
 import { Warn } from '../icons';
 import { Bubble } from './Chat';
-import { ActsForm, NoticeWidget, SubjectForm, type DraftStatus } from './S01Forms';
-import { NarrativeWidget, PartiesWidget } from './S02Forms';
-import { AwardStatus, FinalNotes, MaterialsWidget, PrefsWidget, QuestionsWidget } from './S03Forms';
-import { ChangeWidget, DecisionWidget, ScheduleWidget, TextCard } from './S04Forms';
+import { PrefsWidget } from './S03Forms';
 import { CloseCard, FieldsWidget, MembersWidget, VoteWidget } from './LaterForms';
+
+export type DraftStatus = (s: 'saving' | 'saved' | 'error', at?: string) => void;
 
 /** 챗봇 아바타(자체 제작 중립 아이콘, PRD §3.2: 장식은 선택이며 외부 자산을 쓰지 않음). */
 export function BotAvatar() {
@@ -68,28 +65,10 @@ export function AdviceSay({ a }: { a: AdviceItem }) {
   );
 }
 
-function Widget({ item, c, drafts, onDraft, onChanged }: { item: GuideItem; c: Case; drafts: Record<string, any>; onDraft: DraftStatus; onChanged: () => void }) {
+/** 5~10단계 질문의 입력 카드(1~4단계는 대화 엔진 화면을 쓰므로 여기서 다루지 않는다). */
+function Widget({ item, c }: { item: GuideItem; c: Case; drafts: Record<string, any>; onDraft: DraftStatus; onChanged: () => void }) {
   switch (item.widget) {
-    case 'subject': return <SubjectForm key={'subj:' + (c.subject.name?.revision ?? 0)} c={c} drafts={drafts} onDraft={onDraft} alwaysOpen />;
-    case 'acts': return <ActsForm c={c} drafts={drafts} onDraft={onDraft} title="행위 입력 카드" />;
-    case 'notice': return <NoticeWidget c={c} />;
-    case 'narrative': return <NarrativeWidget c={c} />;
-    case 'parties': return <PartiesWidget c={c} />;
-    case 'questions': return <QuestionsWidget c={c} />;
     case 'prefs': return <PrefsWidget c={c} />;
-    case 'materials': return <MaterialsWidget c={c} />;
-    case 'awards': return <AwardStatus c={c} />;
-    case 'notes': return <FinalNotes c={c} />;
-    case 'change': return (
-      <>
-        <ChangeWidget c={c} onChanged={onChanged} />
-        {c.case_fields.allegation_change?.value === 'changed' && <ActsForm c={c} drafts={drafts} onDraft={onDraft} title="행위 추가·제외·건명 또는 내용 수정" />}
-      </>
-    );
-    case 'opinion': return <div className="card"><TextCard c={c} field="investigation_opinion" label="조사 의견" help="조사결과보고 초안에 들어갑니다." /></div>;
-    case 'schedule': return <ScheduleWidget c={c} />;
-    case 'allegation': return <AllegationWidget c={c} />;
-    case 'decision': return <DecisionWidget c={c} />;
     case 'fields': return <FieldsWidget key={item.id + ':' + c.revision} c={c} item={item} />;
     case 'table': return <MembersWidget c={c} />;
     case 'vote': return <VoteWidget c={c} />;
@@ -205,9 +184,6 @@ export function GuidedConversation({ c, info, messages, ev, drafts, onDraft, onF
         );
       })}
       {skipErr ? <ErrorBanner error={skipErr} /> : null}
-      {LIVE_DOCS[info.step] && g.items.some((i) => i.id === LIVE_DOCS[info.step].after && (i.status === 'done' || i.status === 'skipped')) && (
-        <BotSay wide><LiveDraftCard c={c} typeId={LIVE_DOCS[info.step].type} /></BotSay>
-      )}
       {g.complete && (
         <BotSay wide>
           <p style={{ margin: 0 }}>입력하신 내용을 바탕으로 이 단계의 확인 사항을 정리했어요.</p>

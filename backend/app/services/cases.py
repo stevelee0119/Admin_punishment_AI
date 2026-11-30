@@ -429,8 +429,13 @@ def history(db: Database, case_id: str, path: str | None = None, limit: int = 20
     """사건 정보 변경 이력(최신순). 바로 반영·말로 수정·되돌리기의 근거로 보관한다."""
     rows = db.q("SELECT * FROM fact_history WHERE case_id = ?" + (" AND path = ?" if path else "") + " ORDER BY seq DESC LIMIT ?",
                 (case_id, path, limit) if path else (case_id, limit))
-    return [{"id": r["id"], "path": r["path"], "old_value": loads(r["old_value_json"]) if r["old_value_json"] else None,
-             "old_state": r["old_state"], "new_value": loads(r["new_value_json"]), "new_state": r["new_state"],
+    def label(path: str) -> str:
+        try:
+            return F.parse_path(path).spec.label
+        except ApiError:
+            return {"acts": "행위", "parties": "관련자", "materials": "자료", "awards": "상벌"}.get(path.split("/")[1], path)
+    return [{"id": r["id"], "path": r["path"], "label": label(r["path"]), "old_value": loads(r["old_value_json"]) if r["old_value_json"] else None,
+             "old_state": r["old_state"], "new_value": loads(r["new_value_json"]) if r["new_value_json"] else None, "new_state": r["new_state"],
              "message_id": r["message_id"], "created_at": r["created_at"], "seq": r["seq"]} for r in rows]
 
 

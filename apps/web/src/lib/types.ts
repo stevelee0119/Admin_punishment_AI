@@ -130,6 +130,7 @@ export type StepInfo = {
   implemented: boolean;
   milestone: string | null;
   documents: DocEntry[];
+  briefing?: { purpose: string; tasks: { id: string; text: string; status: 'done' | 'todo' | 'info'; docs: string[]; sources: Article[] }[] };
   drafts: Record<string, { content: any; saved_at: string }>;
   can_enter: boolean;
 };

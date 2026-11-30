@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, invoke } from '../../lib/api';
 import { useUi } from '../../lib/store';
-import type { AdviceItem, Case, DocEntry, Evaluation, RuleResult } from '../../lib/types';
+import type { AdviceItem, Case, DocEntry, Evaluation, RuleResult, StepInfo } from '../../lib/types';
 import { Warn } from '../icons';
 import { Chip, ErrorBanner, Skeleton, StatusLabel, reviewLabel } from '../ui';
 import { useIdemMutation } from './hooks';
@@ -63,7 +63,7 @@ function PreviewDialog({ versionId, onClose }: { versionId: string; onClose: () 
   );
 }
 
-function DocumentCard({ c, d }: { c: Case; d: DocEntry }) {
+function DocumentCard({ c, d, plain = false }: { c: Case; d: DocEntry; plain?: boolean }) {
   const qc = useQueryClient();
   const v = d.latest_version;
   const [preview, setPreview] = useState(false);
@@ -136,7 +136,7 @@ function DocumentCard({ c, d }: { c: Case; d: DocEntry }) {
       {missing > 0 && (
         <ul className="nt" style={{ margin: 0, paddingLeft: 18 }}>
           {(v ? v.missing : d.missing_now).slice(0, 5).map((m) => (
-            <li key={m.path}><button className="btn plain sm" style={{ padding: 0, minHeight: 0 }} onClick={() => focusPath(m.path)}>{m.label}</button></li>
+            <li key={m.path}>{plain ? m.label : <button className="btn plain sm" style={{ padding: 0, minHeight: 0 }} onClick={() => focusPath(m.path)}>{m.label}</button>}</li>
           ))}
         </ul>
       )}
@@ -157,9 +157,94 @@ function RuleRow({ r }: { r: RuleResult }) {
   );
 }
 
-export function SidePanel({ c, docs, docsLoading, ev, tab, setTab, footer, advice = [] }: {
+function HistoryList({ c }: { c: Case }) {
+  const [open, setOpen] = useState(false);
+  const q = useQuery({
+    queryKey: ['history', c.id, c.revision], enabled: open,
+    queryFn: async () => (await invoke<any[]>('cases.history', { params: { caseId: c.id } })).data,
+  });
+  const show = (v: any, st: string | null) => (st && st !== 'known' ? ({ unknown: '모름', explicitly_none: '없음', created: '새로 만듦', unset: '지움' } as Record<string, string>)[st] ?? st
+    : Array.isArray(v) ? v.join(', ') : v == null ? '—' : String(v));
+  return (
+    <details onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)} style={{ marginTop: 6 }}>
+      <summary style={{ cursor: 'pointer', fontWeight: 700, fontSize: 14 }}>변경 이력</summary>
+      {q.isLoading ? <Skeleton /> : q.isError ? <ErrorBanner error={q.error} /> : (q.data ?? []).length === 0 ? <p className="nt">아직 바뀐 내용이 없어요.</p> : (
+        <ul style={{ margin: '4px 0 0', paddingLeft: 18, fontSize: 13 }}>
+          {(q.data ?? []).map((h) => (
+            <li key={h.id}>{h.label} {h.old_state ? `${show(h.old_value, h.old_state)} → ` : ''}{show(h.new_value, h.new_state)}
+              <span className="nt"> · {new Date(h.created_at).toLocaleString('ko-KR')}{String(h.message_id).startsWith('undo:') ? ' · 되돌림' : ''}</span></li>
+          ))}
+        </ul>
+      )}
+    </details>
+  );
+}
+
+/** 1~4단계 대화 화면의 우측(대본 §1): 문서 초안 | 할 일 | 근거. 입력 칸이 없으므로 빈 내용은 이동 버튼 없이 글로만 보여 준다. */
+function DialoguePanelBody({ c, docs, docsLoading, ev, tab, advice, briefing }: {
+  c: Case; docs: DocEntry[] | undefined; docsLoading: boolean; ev: Evaluation | undefined; tab: 'docs' | 'check' | 'src';
+  advice: AdviceItem[]; briefing?: StepInfo['briefing'];
+}) {
+  const mark = { done: '☑', todo: '☐', info: 'ℹ' } as const;
+  const sources = (ev?.results ?? []).flatMap((r) => r.sources.map((s) => ({ ...s, rule: r.title })));
+  return (
+    <>
+      {tab === 'docs' && (docsLoading ? <Skeleton /> : (
+        <>
+          <FormPreview c={c} docs={docs ?? []} />
+          {(docs ?? []).filter((d) => d.available).length > 0 && <b style={{ fontSize: 14, marginTop: 8 }}>저장·한글로 열기</b>}
+          {(docs ?? []).filter((d) => d.available).map((d) => <DocumentCard key={d.type_id} c={c} d={d} plain />)}
+          <p className="nt">‘작성 완료’는 앱 초안의 작성 상태이며 결재·교부 완료를 뜻하지 않습니다.</p>
+        </>
+      ))}
+      {tab === 'check' && (
+        <>
+          <b style={{ fontSize: 14 }}>이 단계에서 할 일</b>
+          {!briefing ? <Skeleton /> : (
+            <ul style={{ margin: 0, paddingLeft: 0, listStyle: 'none', fontSize: 14 }}>
+              {briefing.tasks.map((t) => <li key={t.id} data-status={t.status}><span aria-label={{ done: '완료', todo: '할 일', info: '안내' }[t.status]}>{mark[t.status]}</span> {t.text}</li>)}
+            </ul>
+          )}
+          {ev && <>
+            <b style={{ fontSize: 14, marginTop: 6 }}>다음 단계 확인사항</b>
+            {ev.results.filter((r) => r.status !== 'not_applicable').map((r) => <RuleRow key={r.id} r={r} />)}
+          </>}
+          <HistoryList c={c} />
+        </>
+      )}
+      {tab === 'src' && (
+        <>
+          {advice.length === 0 && sources.length === 0 && <p className="nt">아직 보여 드릴 근거가 없어요. 대화가 진행되면 유의사항과 함께 조문 원문이 여기에 모여요.</p>}
+          {advice.map((a) => (
+            <details key={a.id} className="dc" open={a.level === 'caution'}>
+              <summary style={{ cursor: 'pointer' }}><span className={a.level === 'caution' ? 'w-t' : ''} style={{ fontWeight: 700, fontSize: 14 }}>{a.title}</span></summary>
+              <p style={{ margin: '4px 0', fontSize: 14 }}>{a.text}</p>
+              {a.sources.map((s) => (
+                <div key={s.id} style={{ marginTop: 4 }}>
+                  <div className="nt"><b>{s.document_name} {s.article_locator}{s.title ? `(${s.title})` : ''}</b> · <Chip tone="w">{reviewLabel(s.review_state)}</Chip></div>
+                  <div className="quote" style={{ maxHeight: 120, fontSize: 13 }}>{s.snippet}</div>
+                </div>
+              ))}
+            </details>
+          ))}
+          {sources.map((s) => (
+            <div key={s.rule + s.id} className="dc">
+              <div className="row" style={{ minHeight: 24 }}><b style={{ fontSize: 14 }}>{s.document_name} {s.article_locator} {s.title && `(${s.title})`}</b><span className="sp" /><Chip tone="w">{reviewLabel(s.review_state)}</Chip></div>
+              <p className="nt">관련 점검: {s.rule}</p>
+              <div className="quote" style={{ maxHeight: 160 }}>{s.snippet}</div>
+            </div>
+          ))}
+          <CaseStatusPanel c={c} />
+        </>
+      )}
+    </>
+  );
+}
+
+export function SidePanel({ c, docs, docsLoading, ev, tab, setTab, footer, advice = [], mode = 'guided', briefing }: {
   c: Case; docs: DocEntry[] | undefined; docsLoading: boolean; ev: Evaluation | undefined; advice?: AdviceItem[];
   tab: 'docs' | 'check' | 'src'; setTab: (t: 'docs' | 'check' | 'src') => void; footer: React.ReactNode;
+  mode?: 'dialogue' | 'guided'; briefing?: StepInfo['briefing'];
 }) {
   const open = useUi((s) => s.drawerOpen);
   const setDrawer = useUi((s) => s.setDrawer);
@@ -171,13 +256,14 @@ export function SidePanel({ c, docs, docsLoading, ev, tab, setTab, footer, advic
       <div className="row" style={{ minHeight: 0 }}>
         <div className="tabs" role="tablist" style={{ flex: 1 }}>
           <button className="tab" role="tab" aria-selected={tab === 'docs'} onClick={() => setTab('docs')}>문서 초안</button>
-          <button className="tab" role="tab" aria-selected={tab === 'check'} onClick={() => setTab('check')}>유의사항{advice.length + checkCount ? ` ${advice.length + checkCount}` : ''}</button>
-          <button className="tab" role="tab" aria-selected={tab === 'src'} onClick={() => setTab('src')}>근거·안내</button>
+          <button className="tab" role="tab" aria-selected={tab === 'check'} onClick={() => setTab('check')}>{mode === 'dialogue' ? '할 일' : `유의사항${advice.length + checkCount ? ` ${advice.length + checkCount}` : ''}`}</button>
+          <button className="tab" role="tab" aria-selected={tab === 'src'} onClick={() => setTab('src')}>{mode === 'dialogue' ? '근거' : '근거·안내'}</button>
         </div>
         <button className="btn sm rp-close" aria-label="패널 닫기" onClick={() => setDrawer(false)}>닫기</button>
       </div>
       <div className="scroll">
-        {tab === 'docs' && (docsLoading ? <Skeleton /> : (
+        {mode === 'dialogue' && <DialoguePanelBody c={c} docs={docs} docsLoading={docsLoading} ev={ev} tab={tab} advice={advice} briefing={briefing} />}
+        {mode === 'guided' && tab === 'docs' && (docsLoading ? <Skeleton /> : (
           <>
             <FormPreview c={c} docs={docs ?? []} />
             {(docs ?? []).filter((d) => d.available).length > 0 && <b style={{ fontSize: 14, marginTop: 8 }}>저장·한글로 열기</b>}
@@ -185,7 +271,7 @@ export function SidePanel({ c, docs, docsLoading, ev, tab, setTab, footer, advic
             <p className="nt">‘작성 완료’는 앱 초안의 작성 상태이며 결재·교부 완료를 뜻하지 않습니다.</p>
           </>
         ))}
-        {tab === 'check' && (!ev ? <Skeleton /> : (
+        {mode === 'guided' && tab === 'check' && (!ev ? <Skeleton /> : (
           <>
             <b style={{ fontSize: 14 }}>이 단계의 유의사항</b>
             {advice.length === 0 ? <p className="nt">이 단계에 등록된 유의사항이 없습니다.</p> : advice.map((a) => (
@@ -214,7 +300,7 @@ export function SidePanel({ c, docs, docsLoading, ev, tab, setTab, footer, advic
             {ev.results.filter((r) => r.status !== 'not_applicable').map((r) => <RuleRow key={r.id} r={r} />)}
           </>
         ))}
-        {tab === 'src' && (!ev ? <Skeleton /> : sources.length === 0 ? (
+        {mode === 'guided' && tab === 'src' && (!ev ? <Skeleton /> : sources.length === 0 ? (
           <p className="nt w-t" style={{ display: 'flex', gap: 4 }}><Warn />근거 확인 필요 — 이 단계 점검에 연결된 원문이 없습니다.</p>
         ) : sources.map((s) => (
           <div key={s.rule + s.id} className="dc">
@@ -223,7 +309,7 @@ export function SidePanel({ c, docs, docsLoading, ev, tab, setTab, footer, advic
             <div className="quote" style={{ maxHeight: 160 }}>{s.snippet}</div>
           </div>
         )))}
-        {tab === 'src' && <CaseStatusPanel c={c} />}
+        {mode === 'guided' && tab === 'src' && <CaseStatusPanel c={c} />}
       </div>
       {footer}
     </aside>
