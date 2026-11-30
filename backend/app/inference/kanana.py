@@ -52,6 +52,34 @@ OUTPUT_SCHEMA = {
 }
 
 
+def _load_cpu_backends() -> str | None:
+    """llama.cpp를 '동적 백엔드(GGML_BACKEND_DL)'로 빌드한 경우 엔진 폴더에서 CPU 변형을 불러온다.
+    정적 빌드(개발 환경)에서는 이미 등록되어 있어 아무것도 하지 않는다."""
+    import ctypes  # noqa: PLC0415
+
+    import llama_cpp  # noqa: PLC0415
+    from llama_cpp import _ggml  # noqa: PLC0415
+
+    lib = _ggml.libggml
+    lib.ggml_backend_reg_count.restype = ctypes.c_size_t
+    if lib.ggml_backend_reg_count() > 0:
+        return None
+    lib_dir = Path(llama_cpp.__file__).resolve().parent / "lib"
+    lib.ggml_backend_load_all_from_path.argtypes = [ctypes.c_char_p]
+    lib.ggml_backend_load_all_from_path(str(lib_dir).encode("utf-8"))
+    if lib.ggml_backend_reg_count() == 0:
+        raise OSError(f"CPU 엔진을 불러오지 못했습니다: {lib_dir}")
+    return str(lib_dir)
+
+
+def cpu_level() -> str:
+    """사용자 안내용 CPU 명령어 수준(엔진 선택은 llama.cpp가 한다)."""
+    from ..services.system import _avx, _avx2  # noqa: PLC0415
+    if _avx2():
+        return "AVX2"
+    return "AVX(호환 모드)" if _avx() else "기본(호환 모드)"
+
+
 class KananaAdapter:
     def __init__(self, manifest_path: Path | None):
         self._llm = None
@@ -74,13 +102,9 @@ class KananaAdapter:
             if h.hexdigest() != m["sha256"]:
                 self._status = AdapterStatus(False, "none", "kanana", "모델 파일 해시가 manifest와 다릅니다.")
                 return
-            # AI 엔진은 AVX2 명령어를 쓰도록 빌드했다. AVX2가 없는 CPU(예: 3세대 이전 Intel)에서 불러오면
-            # 백엔드 전체가 비정상 종료될 수 있으므로 미리 확인하고, 없으면 AI만 끈 채 나머지 기능을 유지한다.
-            from ..services.system import _avx2  # noqa: PLC0415
-            if _avx2() is False and not os.environ.get("DA_SKIP_AVX2_CHECK"):
-                self._status = AdapterStatus(False, "none", "kanana",
-                                             "이 PC의 CPU가 AVX2를 지원하지 않아 AI 정리(Kanana)를 끕니다. 직접 입력·저장·규칙 점검·문서 초안은 사용할 수 있습니다.")
-                return
+            # CPU 세대에 맞는 엔진 선택: 설치본에는 CPU 명령어 수준별 엔진(ggml-cpu-*: AVX512·AVX2·AVX·SSE 등)이 함께 들어 있고,
+            # llama.cpp가 이 PC에서 실행 가능한 것 중 가장 빠른 엔진을 고른다. AVX2가 없는 PC에서도 Kanana를 쓴다(느릴 수 있음).
+            _load_cpu_backends()
             from llama_cpp import Llama  # noqa: PLC0415 — 선택 의존성
 
             self._llm = Llama(model_path=str(gguf), n_ctx=int(m.get("n_ctx", 2048)), n_gpu_layers=0,
@@ -90,7 +114,9 @@ class KananaAdapter:
                 self._llm.set_cache(LlamaRAMCache(capacity_bytes=512 * 1024 * 1024))
             except Exception:  # noqa: BLE001
                 pass
-            self._status = AdapterStatus(True, f"{MODEL_ID}@{m.get('source_revision')}:{m.get('quantization')}", "kanana")
+            level = cpu_level()
+            note = None if level == "AVX2" else f"이 PC는 {level} 엔진으로 실행합니다. 권장 사양 PC보다 응답이 느릴 수 있습니다."
+            self._status = AdapterStatus(True, f"{MODEL_ID}@{m.get('source_revision')}:{m.get('quantization')} [{level}]", "kanana", note)
         except ModuleNotFoundError:
             self._status = AdapterStatus(False, "none", "kanana", "llama-cpp-python이 설치되지 않았습니다.")
         except (OSError, KeyError, ValueError) as exc:

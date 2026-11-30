@@ -44,6 +44,16 @@ def _avx2() -> bool | None:
         return None
 
 
+def _avx() -> bool | None:
+    try:
+        if platform.system() == "Windows":
+            import ctypes  # noqa: PLC0415
+            return bool(ctypes.windll.kernel32.IsProcessorFeaturePresent(39))  # PF_AVX_INSTRUCTIONS_AVAILABLE
+        return " avx " in Path("/proc/cpuinfo").read_text().replace("\n", " ")
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def check(data_dir: Path, ai: dict) -> dict:
     ram = _ram_gb()
     cores = os.cpu_count()
@@ -53,7 +63,7 @@ def check(data_dir: Path, ai: dict) -> dict:
     items = [
         {"key": "cpu_cores", "label": "CPU 코어", "value": cores, "recommended": f"{RECOMMENDED['cpu_cores']}개 이상",
          "ok": None if cores is None else cores >= RECOMMENDED["cpu_cores"]},
-        {"key": "avx2", "label": "CPU AVX2 지원", "value": avx2, "recommended": "지원", "ok": avx2},
+        {"key": "avx2", "label": "CPU AVX2 지원", "value": avx2, "recommended": "지원(미지원 PC는 호환 엔진으로 느리게 동작)", "ok": avx2},
         {"key": "ram_gb", "label": "메모리", "value": ram, "recommended": f"{RECOMMENDED['ram_gb']}GB 권장(최소 {RECOMMENDED['min_ram_gb']}GB)",
          "ok": None if ram is None else ram >= RECOMMENDED["ram_gb"], "below_min": None if ram is None else ram < RECOMMENDED["min_ram_gb"] - 0.5},
         {"key": "free_disk_gb", "label": "저장 공간 여유", "value": free, "recommended": f"{RECOMMENDED['free_disk_gb']}GB 이상",
