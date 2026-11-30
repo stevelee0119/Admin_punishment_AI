@@ -173,5 +173,7 @@ jobs:
           $name = "DisciplineAssistant-Setup-$tag-x64.exe"
           Copy-Item $exe.FullName "apps\desktop\dist\$name"
           $hash = (Get-FileHash "apps\desktop\dist\$name" -Algorithm SHA256).Hash
+          # 서명 전 반입 목록(docs/배포_반입_정책.md). 서명은 발행 담당 PC에서 한다.
+          backend\.venv\Scripts\python -I scripts\release_manifest.py --files "apps\desktop\dist\$name" --out "apps\desktop\dist\release-unsigned.json"
           Add-Content docs\설치_안내.md "`n`n## 설치 파일 확인값`n$name SHA-256: $hash"
-          gh release create "$tag" "apps\desktop\dist\$name" --target "${{ github.sha }}" --prerelease --title "징계업무 보조 AI $tag (시범 설치본)" --notes-file docs\설치_안내.md
+          gh release create "$tag" "apps\desktop\dist\$name" "apps\desktop\dist\release-unsigned.json" --target "${{ github.sha }}" --prerelease --title "징계업무 보조 AI $tag (시범 설치본)" --notes-file docs\설치_안내.md
