@@ -102,13 +102,17 @@ def _phrase(t: str) -> str:
 
 
 def search(db: Database, q: str, doc_id: str | None = None, on_date: str | None = None, limit: int = 20) -> list[dict]:
-    """근거 검색(계획 4 Task 3). 순위: 번호 직행 > 띄어쓰기 무시 구문 일치 > 낱말 모두 포함.
-    결과를 미리 자르지 않는다(거른 뒤 limit). 2글자 이하 낱말은 instr로 정확히 거른다."""
     q = (q or "").strip()
-    if not q:
-        return []
     if len(q) > 100:
         raise ApiError(422, "QUERY_TOO_LONG", "검색어는 100자 이내로 입력해 주세요.")
+    return _search_core(db, q, doc_id, on_date, limit, expand=True)
+
+
+def _search_core(db: Database, q: str, doc_id: str | None, on_date: str | None, limit: int, expand: bool) -> list[dict]:
+    """근거 검색(계획 4 Task 3). 순위: 번호 직행 > 띄어쓰기 무시 구문 일치 > 낱말 모두 포함.
+    결과를 미리 자르지 않는다(거른 뒤 limit). 2글자 이하 낱말은 instr로 정확히 거른다."""
+    if not q:
+        return []
     ranked: list[tuple[tuple, dict]] = []
     seen: set[str] = set()
 
@@ -163,8 +167,11 @@ def search(db: Database, q: str, doc_id: str | None = None, on_date: str | None 
     results = [d for _k, d in sorted(ranked, key=lambda x: x[0])]
     # 4) 검토를 마친 구법 용어 대응만 현행 용어 결과를 덧붙인다(검토 전에는 안내만, retrieval/terms.py)
     from . import terms  # noqa: PLC0415
-    for old, cur in terms.reviewed_expansions(q):
-        for d in search(db, q.replace(old, cur), doc_id, None, 100000):
+    for old, cur in (terms.reviewed_expansions(q) if expand else []):
+        q2 = re.sub(r"\s*".join(map(re.escape, old)), cur, q)  # 띄어 쓴 구법 용어('영 창')도 바꾼다
+        if q2 == q:
+            continue
+        for d in _search_core(db, q2, doc_id, None, 100000, expand=False):  # 한 번만 확장, 길이 검사 없음
             if d["id"] not in seen:
                 seen.add(d["id"])
                 results.append({**d, "matched_via": "구법 용어 대응"})
