@@ -51,7 +51,7 @@ _ALIAS = re.compile(r"(피해자|목격자|참고인|관련자)\s?([A-Z]|갑|을
 _RANK = re.compile(r"(이병|일병|상병|병장|하사|중사|상사|원사|소위|중위|대위|소령|중령|대령)")
 _ORD = {"첫": 1, "두": 2, "세": 3, "네": 4, "다섯": 5, "1": 1, "2": 2, "3": 3, "4": 4, "5": 5, "①": 1, "②": 2, "③": 3}
 _WHICH = re.compile(r"(첫|두|세|네|다섯)\s*번째|행위\s*(\d)|(\d)\s*번(?:째)?\s*(?:일|행위)")
-_LEGACY = {"hearing": "s05_hearing", "committee": "s05_hearing", "notice_delivery": "s05_delivery", "attend_delivery": "s05_delivery",
+_LEGACY = {"members": "s06_members", "vote": "s06_vote", "record": "s06_record", "hearing": "s05_hearing", "committee": "s05_hearing", "notice_delivery": "s05_delivery", "attend_delivery": "s05_delivery",
            "subject": "s01_subject", "when": "s01_acts", "notice": "s01_notice", "points": "s02_narrative",
            "parties": "s02_parties", "victim_prefs": "s03_prefs", "awards": "s03_awards", "opinion": "s04_opinion",
            "decision": "s04_decision", "charge": "s02_narrative"}
@@ -775,6 +775,15 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
         out.append(_msg(db, case, step, "assistant", "applied", {"text": txt, "changes": res.changes, "undo_message_id": u["id"]}, rid))
         if was_current and case.get("allegation_snapshot") and not case["allegation_snapshot"]["is_current"]:
             out.append(_msg(db, case, step, "assistant", "notice", {"level": "warning", "text": C.SNAPSHOT_STALE}, rid))
+        if st.pop("after", None) == "tally":  # 6단계 표결 반영 뒤 참고 집계(군인 징계령 제14조③ 방식, 법무 검토 전)
+            from ..services import committee  # noqa: PLC0415
+            try:
+                calc = committee.calculate(db, case["id"])
+                r = calc.get("result")
+                txt = C.TALLY.format(result=f"{r['disposition']}{(' ' + r['period']) if r.get('period') else ''}") if r else C.TALLY_NONE
+                out.append(_msg(db, case, step, "assistant", "notice", {"text": txt, "warnings": calc.get("warnings", [])}, rid))
+            except ApiError:
+                pass
         if slot and slot != "done":
             out += _advice_msgs(db, case, step, slot, st, rid)
     elif ftext and not follow and not qtext and not flagged and not any(m["type"] == "notice" for m in out) and cur.slot not in ("confirm_snapshot", "done"):

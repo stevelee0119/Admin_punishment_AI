@@ -63,6 +63,15 @@ ASK = {
     "notice_delivery": "고지서를 전했나요? 대상자가 실제로 받은 날짜·시간을 알려 주세요. 아직이면 ‘아직’이라고 해 주세요.",
     "attend_delivery": "출석통지서도 전했나요? 대상자가 실제로 받은 날짜·시간을 알려 주세요.",
     "notice_special": "통지와 관련해 특별한 사정이 있었나요? 예: 대상자가 수령을 거부함. 없으면 ‘없어요’라고 해 주세요.",
+    "members": "위원회 구성원을 알려 주세요. 이름 대신 역할·직위·계급으로요. 불참한 분이 있으면 함께 알려 주세요.",
+    "members_no_name": "위원 이름은 적지 않아요. 이름 대신 직위로 알려 주시겠어요? 예: ‘위원장은 부대대장 중령’",
+    "recusal": "제척·기피·회피에 해당하는 위원이 있나요? 없으면 ‘해당 없어요’라고 해 주세요.",
+    "held_at": "위원회는 실제로 언제 열렸나요? 연도·날짜·시간까지 알려 주세요.",
+    "participation": "대상자는 출석했나요? 변호인이나 도움을 준 사람이 있었는지도 알려 주세요.",
+    "admission": "대상자가 혐의사실을 인정했나요? 일부만 인정했다면 어느 부분인지 알려 주세요.",
+    "record": "주요 문답이나 최후 진술, 위원회 논의 중 의결서에 남길 내용이 있나요? 없으면 ‘없어요’라고 해 주세요.",
+    "vote": "표결 결과를 알려 주세요. 의견별 처분과 기간, 표 수로요.",
+    "decision_result": "위원회가 의결한 결과를 알려 주세요. 처분과 기간으로요.",
     "which_act": "몇 번째 일에 대한 내용인가요? 예: “첫 번째”, “두 번째”",
     "year": "몇 년도였나요?",
     "time": "몇 시쯤이었나요? 모르면 ‘시간 모름’이라고 해 주세요.",
@@ -89,6 +98,8 @@ AFTER_DONE = "이 단계 질문은 다 했어요. 고칠 내용이 있으면 ‘
 CITED = "관련 규정에서 찾은 내용이에요. 이 사건에 대한 판단은 아니에요."
 FACTS_HEAD = "지금까지 정리한 내용이에요."
 UNDONE = "방금 반영한 내용을 되돌렸어요."
+TALLY = "참고 집계예요(위원회 의결을 대신하지 않아요): {result}"
+TALLY_NONE = "참고 집계로는 과반수에 이른 의견이 없어요. 위원회 의결 결과를 알려 주세요."
 NOTHING_TO_UNDO = "되돌릴 내용이 없어요."
 # 입력창 안내 예시(대본 3차안 §4~§7의 가상 사례 문장에서 가져옴). 새 사례를 만들지 않는다.
 EXAMPLE = {
@@ -134,6 +145,14 @@ EXAMPLE = {
     "notice_delivery": "둘 다 2026년 12월 3일 10시에 직접 줬어요",
     "attend_delivery": "2026년 12월 3일 10시에 직접 줬어요",
     "notice_special": "없어요",
+    "members": "위원장은 부대대장 중령, 위원은 작전과장 소령, 인사과장 대위, 주임원사요",
+    "recusal": "해당 없어요",
+    "held_at": "2026년 12월 10일 14시에 열렸어요",
+    "participation": "본인이 출석했고 변호인은 없었어요",
+    "admission": "모두 인정했어요",
+    "record": "없어요",
+    "vote": "근신 10일 3표, 견책 1표요",
+    "decision_result": "근신 10일로 의결했어요",
     "year": "2026년이요",
     "time": "21시 30분쯤이요",
     "more_times": "둘 다 저녁 9시쯤이요",
@@ -141,7 +160,7 @@ EXAMPLE = {
 
 ALL: list[str] = [*INTRO.values(), TASKS_HEAD, DOC_NOTE, *ASK.values(), APPLIED, FIXED, SNAPSHOT_STALE, NOTHING, SKIPPED,
                   WITHHELD, GUIDED, STEP_DONE, TODO_HEAD, MISSING_HEAD, SNAPSHOT_DONE, ACT_PREFIX, CONCRETE_LEAD,
-                  WHICH_DROPPED, AFTER_DONE, UNDONE, NOTHING_TO_UNDO, CITED, FACTS_HEAD, *EXAMPLE.values()]
+                  WHICH_DROPPED, AFTER_DONE, UNDONE, NOTHING_TO_UNDO, TALLY, TALLY_NONE, CITED, FACTS_HEAD, *EXAMPLE.values()]
 
 
 def lint(text: str) -> list[str]:

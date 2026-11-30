@@ -11,7 +11,14 @@ import re
 from . import copy as C
 from . import when
 
-SLOTS = {"committee", "referral_date", "hearing", "directions", "notice_delivery", "attend_delivery", "notice_special"}
+SLOTS = {"committee", "referral_date", "hearing", "directions", "notice_delivery", "attend_delivery", "notice_special",
+         "members", "recusal", "held_at", "participation", "admission", "record", "vote", "decision_result"}
+DISPOSITIONS = ("강등", "군기교육", "감봉", "휴가단축", "근신", "견책", "불문", "징계하지 않음")
+_DISP = re.compile(r"(강등|군기교육|감봉|휴가단축|근신|견책|불문|징계하지\s*않(?:음|기로|는))\s*(\d+\s*(?:일|개월|월|계급))?")
+_VOTE = re.compile(_DISP.pattern + r"\s*(\d+)\s*표")
+_RANKS = ("이병", "일병", "상병", "병장", "하사", "중사", "상사", "원사", "준위", "소위", "중위", "대위", "소령", "중령", "대령",
+          "준장", "소장", "중장", "대장")
+_POSITION_END = re.compile(r"(?:장|관|사|원|담당|참모|위원)$")
 _YEAR = re.compile(r"(?<!\d)(\d{4})(?!\d)|(?<!\d)(\d{2})\s*년")
 _HHMM = re.compile(r"(\d{2}):(\d{2})")
 
@@ -69,6 +76,38 @@ def _without_dt(text: str) -> str:
     return E.clean(re.sub(r"\s+", " ", t).strip(" ,.")).strip(" ,")
 
 
+def _disp(m) -> str:
+    return "징계하지 않음" if m.group(1).startswith("징계하지") else m.group(1)
+
+
+def _members(text: str) -> tuple[list[dict], bool]:
+    """'위원장은 부대대장 중령, 위원은 작전과장 소령, …, 군수과장은 불참했어요' → 사람별 {role, position, rank, attendance}.
+    이름으로 보이는 말(직위 끝말이 아닌 2~4글자 + 계급)이 있으면 (빈 목록, True)."""
+    absent = {re.sub(r"(?:은|는|이|가)$", "", m.group(1)) for m in re.finditer(r"(\S+?)\s*(?:불참|결석|참석\s*못|참석하지\s*않)", text)}
+    body = re.split(r"(?<=[.요])\s+(?=\S+\s*(?:은|는|이|가)?\s*(?:불참|결석|참석))", text)[0]
+    out, role = [], "위원"
+    for seg in re.split(r"\s*[,，]\s*|\s*(?:이고|이며|그리고)\s+", body):
+        seg = seg.strip(" .")
+        if not seg:
+            continue
+        m = re.match(r"^(위원장|위원)\s*(?:은|는|이|가|으로|로)?\s*", seg)
+        if m:
+            role = m.group(1)
+            seg = seg[m.end():]
+        seg = re.sub(r"(?:이에요|예요|이요|요|입니다)$", "", seg).strip()
+        toks = seg.split()
+        if not toks:
+            continue
+        rank = toks[-1] if toks[-1] in _RANKS and len(toks) >= 2 else None
+        pos = " ".join(toks[:-1] if rank else toks)
+        if rank and not _POSITION_END.search(pos) and re.fullmatch(r"[가-힣]{2,4}", pos):
+            return [], True  # 이름으로 보임
+        out.append({"role": role, "position": pos, "rank": rank, "attendance": "불참" if pos in absent else "출석"})
+        if role == "위원장":
+            role = "위원"
+    return out, False
+
+
 def answer(slot: str, q, case: dict, text: str, st: dict):
     E = _e()
     it = E._it
@@ -120,4 +159,46 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
             if v:
                 for t in targets:
                     items += [it(f"/case/{t}_doc_status", "delivered"), it(f"/case/{t}_received_at", v)]
+    elif slot == "members":
+        ms, named = _members(text)
+        if named:
+            follow = C.ASK["members_no_name"]
+        for i, m in enumerate(ms, start=1):
+            items += [it(f"/members/+{i}/role", m["role"]), it(f"/members/+{i}/position", m["position"]),
+                      it(f"/members/+{i}/attendance", m["attendance"])]
+            if m["rank"]:
+                items.append(it(f"/members/+{i}/rank", m["rank"]))
+    elif slot == "recusal":
+        flags.append("recusal")
+        hit = {}
+        for m in re.finditer(r"(\S+?)(?:은|는|이|가)?\s*(제척|기피|회피)", text):
+            hit[re.sub(r"(?:은|는|이|가)$", "", m.group(1))] = m.group(2)
+        for mb in case["members"]:
+            pos = (mb["fields"].get("position") or {}).get("value")
+            items.append(it(f"/members/{mb['id']}/recusal", hit.get(pos, "해당 없음") if hit or E._is_no(text) else "확인 필요"))
+    elif slot == "held_at":
+        v, follow, _src = _resolve_dt(slot, text, st, need_time=True)
+        if v:
+            items.append(it("/case/hearing_held_at", v))
+    elif slot == "participation":
+        items.append(it("/case/participation", E.formal(text)))
+    elif slot == "admission":
+        items.append(it("/case/fact_admission", E.formal(text)))
+    elif slot == "record":
+        flags.append("record")
+        if not E._short_no(text):
+            items.append(it("/case/main_qa", E.formal(text)))
+    elif slot == "vote":
+        for i, m in enumerate(_VOTE.finditer(text), start=1):
+            items += [it(f"/votes/+{i}/disposition", _disp(m)), it(f"/votes/+{i}/count", str(int(m.group(3))))]
+            if m.group(2):
+                items.append(it(f"/votes/+{i}/period", re.sub(r"\s+", "", m.group(2))))
+        if items:
+            st["after"] = "tally"  # 반영 뒤 참고 집계를 보여 준다(engine)
+    elif slot == "decision_result":
+        m = _DISP.search(text)
+        if m:
+            items.append(it("/case/decision_disposition", _disp(m)))
+            if m.group(2):
+                items.append(it("/case/decision_period", re.sub(r"\s+", "", m.group(2))))
     return items, [], follow, flags

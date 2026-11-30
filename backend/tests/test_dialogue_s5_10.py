@@ -82,3 +82,55 @@ def test_api_step_range(api):
     c = new_case(api)
     assert api.post(f"/v1/cases/{c['id']}/dialogue/start", {"step": 5}).status_code == 201
     assert api.post(f"/v1/cases/{c['id']}/dialogue/start", {"step": 11}).status_code == 422
+
+
+MEMBERS = "위원장은 부대대장 중령, 위원은 작전과장 소령, 인사과장 대위, 군수과장 대위, 주임원사요. 군수과장은 불참했어요."
+
+
+def mem(api, c):
+    return [{k: (v or {}).get("value") for k, v in m["fields"].items()} for m in _case(api, c)["members"]]
+
+
+def test_members_parsed_per_person(api):
+    c = start(api, 6)
+    m = say(api, c, MEMBERS, 6)
+    ms = mem(api, c)
+    assert len(ms) == 5 and sum(1 for x in ms if x.get("role") == "위원장") == 1
+    chair = next(x for x in ms if x.get("role") == "위원장")
+    assert chair["position"] == "부대대장" and chair["rank"] == "중령" and chair["attendance"] == "출석"
+    log = next(x for x in ms if x.get("position") == "군수과장")
+    assert log["attendance"] == "불참" and log["rank"] == "대위"
+    assert next(x for x in ms if x.get("position") == "주임원사")["attendance"] == "출석"
+    assert q(m)["slot"] == "recusal"
+
+
+def test_member_name_refused(api):
+    c = start(api, 6)
+    m = say(api, c, "위원장은 김철수 중령이에요", 6)
+    assert not _case(api, c)["members"] and q(m)["slot"] == "members" and "직위" in q(m)["text"]
+
+
+def test_vote_does_not_set_decision(api):
+    c = start(api, 6)
+    for t in (MEMBERS, "해당 없어요", "2026년 12월 10일 14시에 열렸어요", "본인이 출석했고 변호인은 없었어요", "모두 인정했어요", "없어요"):
+        say(api, c, t, 6)
+    m = say(api, c, "근신 10일 3표, 견책 1표요", 6)
+    vs = [{k: (v or {}).get("value") for k, v in x["fields"].items()} for x in _case(api, c)["votes"]]
+    assert sorted((v["disposition"], v.get("period"), v["count"]) for v in vs) == [("견책", None, "1"), ("근신", "10일", "3")]
+    assert not cf(api, c, "decision_disposition") and q(m)["slot"] == "decision_result"
+    assert any("참고" in x["payload"].get("text", "") for x in m)
+    m = say(api, c, "근신 10일로 의결했어요", 6)
+    assert cf(api, c, "decision_disposition")["value"] == "근신" and cf(api, c, "decision_period")["value"] == "10일"
+    assert any(x["type"] == "step_done" for x in m)
+
+
+def test_s6_flow_fields(api):
+    c = start(api, 6)
+    for t in (MEMBERS, "해당 없어요"):
+        say(api, c, t, 6)
+    assert all(x.get("recusal") == "해당 없음" for x in mem(api, c))
+    say(api, c, "2026년 12월 10일 14시에 열렸어요", 6)
+    assert cf(api, c, "hearing_held_at")["value"] == "2026-12-10 14:00"
+    say(api, c, "본인이 출석했고 변호인은 없었어요", 6)
+    say(api, c, "모두 인정했어요", 6)
+    assert "출석" in cf(api, c, "participation")["value"] and "인정" in cf(api, c, "fact_admission")["value"]

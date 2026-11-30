@@ -49,7 +49,8 @@ def _why(slot: str) -> str | None:
     legacy = {"subject": "s01_subject", "acts": "s01_acts", "when": "s01_acts", "notice": "s01_notice", "points": "s02_narrative",
               "parties": "s02_parties", "victim_prefs": "s03_prefs", "awards": "s03_awards", "materials": "s03_materials",
               "change": "s04_change", "opinion": "s04_opinion", "decision": "s04_decision", "duty": "s04_allegation",
-              "committee": "s05_hearing", "hearing": "s05_hearing", "notice_delivery": "s05_delivery", "attend_delivery": "s05_delivery"}
+              "committee": "s05_hearing", "hearing": "s05_hearing", "notice_delivery": "s05_delivery", "attend_delivery": "s05_delivery",
+              "members": "s06_members", "vote": "s06_vote", "record": "s06_record"}
     extra = {"specific": "혐의사실에는 ‘폭언’ 같은 평가 대신 실제로 한 말·행동이 들어가야 해요.",
              "at_act": "확인서의 ‘혐의 당시’ 칸과 혐의사실 첫 문장에 들어가요.",
              "service_number": "확인서·조사결과 보고의 계급(군번)란에 들어가요.",
@@ -197,5 +198,23 @@ def next_question(case: dict, step: int, state: dict) -> Question | None:
             return _q("attend_delivery")
         if not rec(cf, "notice_special"):
             return _q("notice_special")
+        return None
+    if step == 6:
+        if not case.get("members"):
+            return _q("members")
+        if "recusal" not in flags and any(not rec(m["fields"], "recusal") for m in case["members"]):
+            return _q("recusal")
+        if not rec(cf, "hearing_held_at"):
+            return _q("held_at")
+        if not rec(cf, "participation"):
+            return _q("participation")
+        if not rec(cf, "fact_admission"):
+            return _q("admission")
+        if "record" not in flags and not any(rec(cf, k) for k in ("main_qa", "final_statement", "deliberation")):
+            return _q("record")
+        if not case.get("votes"):
+            return _q("vote")
+        if not rec(cf, "decision_disposition"):
+            return _q("decision_result")
         return None
     return None
