@@ -255,8 +255,7 @@ def official_d21(case):
 def d21s(case):
     m = Missing()
     s = _subj(case, m)
-    return {"internal_number": case["internal_number"], "subject": f"{s['unit']} {s['rank']} {s['name']}",
-            "title": "징계대상사실", "facts_block": _snapshot_rows(case, m)}, m.items
+    return {"subject": f"{s['unit']} {s['rank']} {s['name']}", "title": "징계대상사실", "facts_block": _snapshot_rows(case, m)}, m.items
 
 
 def official_d22(case):

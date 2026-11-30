@@ -33,7 +33,7 @@ class TemplateDef:
     step: int
     form_kind: str  # official | assistant
     review_state: str  # draft | under_review | reviewed
-    origin: str  # development_sample | package
+    origin: str  # official_public(공개 별지 원본) | attachment(공식 서식이 지정한 붙임·별지, 양식 없음)
     version: str
     lines: tuple[tuple[str, str], ...]
     build_values: Callable[[dict], tuple[dict, list[dict]]]
@@ -152,7 +152,7 @@ CATALOG: dict[str, TemplateDef] = {
                        (("대상자", "subject"), ("처분", "disposition"), ("비행건명", "charge"), ("처분이유", "reason"), ("별지", "attachment")),
                        C.official_d21, public_form="ADM_3084:별지16"),
     "D21S": TemplateDef("D21S", "징계대상사실(처분서 별지)", 8, "official", "under_review", "attachment", "붙임-16",
-                        (("내부 관리번호", "internal_number"), ("대상자", "subject"), ("표제", "title"), ("징계대상사실", "facts_block")), C.d21s),
+                        (("", "facts_block"),), C.d21s),
     "D22": TemplateDef("D22", "수령증", 8, "official", "under_review", "official_public", "훈령3084-별지16의2",
                        (("수령인", "receiver"), ("수령 서류", "documents"), ("수령 일시", "received_at")), C.official_d22,
                        public_form="ADM_3084:별지16의2"),
@@ -322,6 +322,13 @@ def generate(db: Database, blobs_dir: Path, blob_key: bytes, case: dict, type_id
     return _version_dto(db.q1("SELECT * FROM document_versions WHERE id = ?", (vid,)))
 
 
+def _template_of(type_id: str) -> TemplateDef:
+    t = CATALOG.get(type_id)
+    if t is None:  # 공개 별지에 없는 양식을 정리(2026-11-30)하기 전에 만든 초안
+        raise ApiError(404, "RETIRED_FORM", "더 이상 제공하지 않는 양식으로 만든 초안입니다. 공식 서식으로 새로 만들어 주세요.")
+    return t
+
+
 def _version_row(db: Database, version_id: str):
     v = db.q1("SELECT dv.*, d.case_id, d.type_id FROM document_versions dv JOIN documents d ON d.id = dv.document_id WHERE dv.id = ?",
               (version_id,))
@@ -333,7 +340,7 @@ def _version_row(db: Database, version_id: str):
 def preview(db: Database, version_id: str) -> dict:
     """구조화된 항목·누락 목록의 읽기 전용 미리보기. 한글 페이지 배치 미리보기가 아니다."""
     v = _version_row(db, version_id)
-    t = CATALOG[v["type_id"]]
+    t = _template_of(v["type_id"])
     snap = loads(v["snapshot_json"])
     items = []
     for label, key in t.lines:
@@ -351,7 +358,7 @@ def complete(db: Database, version_id: str, case: dict, body: dict) -> dict:
         raise revision_conflict()
     if body.get("acknowledged") is not True:
         raise ApiError(422, "ACK_REQUIRED", "초안 내용을 확인했다는 표시가 필요합니다.")
-    t = CATALOG[v["type_id"]]
+    t = _template_of(v["type_id"])
     reasons = []
     if loads(v["missing_json"]):
         reasons.append("필수 입력값이 빠져 있습니다.")
@@ -371,7 +378,7 @@ def export(db: Database, blobs_dir: Path, blob_key: bytes, version_id: str, case
     if case["id"] != v["case_id"]:
         raise not_found("문서 버전")
     data = load_blob(db, blobs_dir, blob_key, v["blob_id"])
-    t = CATALOG[v["type_id"]]
+    t = _template_of(v["type_id"])
     suffix = "_개발용예시" if t.origin == "development_sample" else ""
     base = f"{case['internal_number']}_{t.title.replace(' ', '')}_v{v['version_no']:03d}{suffix}"
     dest_dir.mkdir(parents=True, exist_ok=True)

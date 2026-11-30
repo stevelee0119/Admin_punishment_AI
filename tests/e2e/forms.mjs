@@ -20,6 +20,8 @@ const api = (op, payload = {}) => page.evaluate(async ([op, payload]) => {
   return j.body.data;
 }, [op, payload]);
 const key = () => crypto.randomUUID();
+// bridge로 바꾼 값은 화면이 모르므로, 창 초점 이벤트로 다시 불러오게 한다(react-query refetchOnWindowFocus).
+const refocus = () => page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('focus')); });
 const fail = (m) => { errors.push(m); console.log('[forms] FAIL', m); };
 
 try {
@@ -80,6 +82,41 @@ try {
   const att = page.getByTestId('hwpx-page').first();
   if (!(await att.innerText()).includes('가상의 행위')) fail('붙임: 혐의사실 본문 없음');
   await page.screenshot({ path: `${out}/forms-03-d09a.png` });
+  // 붙임 문서는 '공식 서식'으로 표시하지 않는다
+  const attCard = await page.locator('aside .dc', { hasText: 'D09A' }).innerText();
+  if (attCard.includes('공식 서식') || !attCard.includes('붙임')) fail('붙임 카드가 공식 서식으로 표시됨: ' + attCard.split('\n')[1]);
+  // 값을 고치면 초안이 사라졌다 다시 나타나지 않고(깜빡임 없음), 바뀐 글자 강조는 잠시 뒤 사라진다
+  await page.getByRole('tab', { name: '징계혐의 사실조사결과 보고' }).click();
+  await page.waitForTimeout(800);
+  const probe = page.evaluate(() => new Promise((res) => { let gone = 0, n = 0; const t = setInterval(() => { if (!document.querySelector('[data-testid=hwpx-page]')) gone++; if (++n > 60) { clearInterval(t); res(gone); } }, 25); }));
+  await page.locator('[data-guide="s04_opinion"]').getByRole('button', { name: '수정' }).click();
+  await page.locator('.chat-actions').last().getByRole('button', { name: '입력 카드로 입력' }).click();
+  await page.locator('.inline-form').last().getByLabel('조사 의견').fill('가상 조사 의견(고침)');
+  await page.locator('.inline-form').last().getByRole('button', { name: '저장', exact: true }).click();
+  if (await probe) fail('값을 고칠 때 초안이 사라짐(깜빡임)');
+  // 저장 → 서식 다시 채우기까지 시간이 걸리므로 강조가 나타날 때까지 최대 3초 기다린다
+  if (!(await page.locator('.hwpx-flash').first().waitFor({ timeout: 3000 }).then(() => true).catch(() => false))) fail('바뀐 글자 강조 없음');
+  await page.waitForTimeout(2500);
+  if (await page.locator('.hwpx-flash').count()) fail('강조가 사라지지 않음');
+  // 1단계: 처음엔 서식이 없다가 '진행하지 않기로'를 정하면 중지 통보서가 나타나며, 패널 폭에 맞게 그려진다
+  const s1 = (await api('cases.create', { body: {}, idempotencyKey: key() })).id;
+  const add1 = (await api('entities.add', { params: { caseId: s1 }, body: { kind: 'act', expected_revision: (await api('cases.get', { params: { caseId: s1 } })).revision }, idempotencyKey: key() })).entity_id;
+  await api('cases.patchFacts', { params: { caseId: s1 }, body: { expected_revision: (await api('cases.get', { params: { caseId: s1 } })).revision, changes: [
+    { path: '/subject/name', value: '박가상' }, { path: '/subject/rank', value: '일병' }, { path: '/subject/unit', value: '가상 제2중대' },
+    { path: `/acts/${add1}/content`, value: '가상 행위' }, { path: `/acts/${add1}/date_mode`, value: 'exact' }, { path: `/acts/${add1}/date_exact`, value: '2026-11-20' }] }, idempotencyKey: key() });
+  await page.setViewportSize({ width: 1024, height: 800 });  // 우측 패널이 좁아지는 폭(1024~1199px)
+  await page.goto(`${BASE}#/cases/${s1}/steps/1`);
+  await page.getByText('이 단계에서 쓰는 공식 서식은 아직 없어요').first().waitFor();
+  await page.getByRole('button', { name: '모두 입력했어요' }).last().click().catch(() => {});
+  await page.waitForTimeout(800);
+  await page.getByLabel('질문하거나 사건 정보를 입력').fill('2026년 11월 25일 군사경찰대에서 수사 개시 통보를 받았고 징계 절차는 진행하지 않기로 했습니다.');
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: '선택한 값 반영' }).last().click({ timeout: 15000 });
+  await page.getByTestId('hwpx-page').first().waitFor({ timeout: 15000 });
+  await page.waitForTimeout(600);
+  const pb = await page.getByTestId('hwpx-page').first().boundingBox();
+  const pn = await page.locator('aside.rp').boundingBox();
+  if (!pb || !pn || pb.width > pn.width) fail(`1단계 서식이 패널보다 넓음(${pb?.width} > ${pn?.width})`);
 } catch (e) { await page.screenshot({ path: `${out}/forms-FAIL.png` }); console.log('[forms] step failed:', String(e).split('\n')[0]); errors.push('step'); }
 console.log('[forms] errors', errors);
 await browser.close();

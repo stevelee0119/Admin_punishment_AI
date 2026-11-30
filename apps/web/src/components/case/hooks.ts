@@ -13,6 +13,8 @@ export function useStep(caseId: string, step: number, revision: number | undefin
   return useQuery({
     queryKey: ['step', caseId, step, revision],
     enabled: revision !== undefined,
+    // 값이 바뀔 때 우측 패널이 '불러오는 중'으로 바뀌어 서식이 사라졌다 나타나지 않게, 같은 단계의 이전 정보를 유지한다.
+    placeholderData: (prev: StepInfo | undefined, q: any) => (q?.queryKey?.[2] === step ? prev : undefined),
     queryFn: async () => (await invoke<StepInfo>('steps.get', { params: { caseId, step } })).data,
   });
 }

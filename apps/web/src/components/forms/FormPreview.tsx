@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { invoke } from '../../lib/api';
 import type { Case, DocEntry } from '../../lib/types';
 import { ErrorBanner, Skeleton } from '../ui';
@@ -32,6 +32,7 @@ export function FormPreview({ c, docs }: { c: Case; docs: DocEntry[] }) {
   }, []);
   const q = useQuery({
     queryKey: ['layout', c.id, type, c.revision], enabled: !!type,
+    placeholderData: keepPreviousData,  // 값을 고칠 때 초안이 사라졌다 나타나지 않게 이전 그림을 유지
     queryFn: async () => (await invoke<LayoutRes>('documents.layout', { params: { caseId: c.id, typeId: type! } })).data,
   });
   const prev = useRef<{ type?: string; set: Set<string> }>({ set: new Set() });
@@ -39,13 +40,18 @@ export function FormPreview({ c, docs }: { c: Case; docs: DocEntry[] }) {
   useEffect(() => {
     if (!q.data) return;
     const now = texts(q.data.layout.blocks);
-    if (prev.current.type === q.data.type_id) setHl([...now].filter((t) => !prev.current.set.has(t)));
-    else setHl([]);
+    let timer: number | undefined;
+    if (prev.current.type === q.data.type_id) {
+      setHl([...now].filter((t) => !prev.current.set.has(t)));
+      timer = window.setTimeout(() => setHl([]), 1800);  // 바뀐 글자는 잠깐만 강조
+    } else setHl([]);
     prev.current = { type: q.data.type_id, set: now };
+    return () => window.clearTimeout(timer);
   }, [q.data]);
-  if (!usable.length) return <p className="nt">이 단계에서 쓰는 공식 서식은 아직 없어요. 필요한 서식은 대화가 진행되면 여기에 나타나요.</p>;
   return (
+    // 너비를 재는 상자는 서식이 없을 때도 항상 그려 둔다(나중에 서식이 생겨도 패널 폭에 맞게).
     <div ref={box} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      {!usable.length && <p className="nt">이 단계에서 쓰는 공식 서식은 아직 없어요. 필요한 서식은 대화가 진행되면 여기에 나타나요.</p>}
       {usable.length > 1 && (
         <div className="form-chips" role="tablist" aria-label="서식 선택">
           {usable.map((d) => (

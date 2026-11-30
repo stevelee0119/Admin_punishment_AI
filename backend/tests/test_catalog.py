@@ -100,3 +100,30 @@ def test_layout_endpoint_marks_filled(api):
     texts = ["".join(r["text"] for r in b["runs"]) for b in walk(d["layout"]) if b["type"] == "p"]
     assert any("가상대상자" in t for t in texts)
     assert d["form_label"] == "국방부 군인·군무원 징계업무처리훈령 별지 제1호서식"
+
+
+def test_attachment_d21s_has_no_internal_number(api):
+    _, c = _case_with_act(api)
+    vals, _ = CATALOG["D21S"].build_values(api.get(f"/v1/cases/{c['id']}").json()["data"])
+    assert "internal_number" not in vals
+    assert all(k != "internal_number" for _, k in CATALOG["D21S"].lines)
+
+
+def test_advice_does_not_name_removed_documents():
+    from app.services.advice import ADVICE
+    import re
+    for a in ADVICE:
+        for d in re.findall(r"D\d+[A-Z]?", a.text):
+            assert d in CATALOG, (a.id, d)
+
+
+def test_retired_form_version_answers_404_not_500(api, monkeypatch):
+    from app.documents import service as S
+    c = new_case(api)
+    monkeypatch.setitem(S.CATALOG, "DX", S.CATALOG["D09"].__class__(**{**S.CATALOG["D09"].__dict__, "type_id": "DX"}))
+    v = api.post(f"/v1/cases/{c['id']}/documents", {"type_id": "DX", "expected_revision": c["revision"]}).json()["data"]
+    monkeypatch.delitem(S.CATALOG, "DX")
+    for r in (api.get(f"/v1/document-versions/{v['id']}/preview"),
+              api.post(f"/v1/document-versions/{v['id']}/export", {}),
+              api.post(f"/v1/document-versions/{v['id']}/complete", {"expected_revision": c["revision"], "acknowledged": True})):
+        assert r.status_code == 404 and r.json()["error"]["code"] == "RETIRED_FORM", r.text

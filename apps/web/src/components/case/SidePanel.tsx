@@ -99,7 +99,9 @@ function DocumentCard({ c, d }: { c: Case; d: DocEntry }) {
   const statusChip = !v ? <Chip>초안 전</Chip>
     : v.status === 'completed' ? <Chip tone="ok">작성 완료 v{v.version_no}</Chip>
     : <Chip tone="w">초안 v{v.version_no}</Chip>;
-  const formLabel = d.origin === 'development_sample' ? '개발용 예시 양식' : d.form_kind === 'official' ? '공식 서식' : '업무 보조 양식';
+  const formLabel = d.origin === 'development_sample' ? '개발용 예시 양식'
+    : d.origin === 'attachment' ? '붙임 · 공식 양식 없음(기재례 형식)'
+    : d.form_kind === 'official' ? '공식 서식' : '업무 보조 양식';
   return (
     <div className="dc">
       <div className="row" style={{ minHeight: 26 }}>
