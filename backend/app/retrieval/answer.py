@@ -1,0 +1,141 @@
+"""답변 근거 검색(계획 5 Task 1, RAG의 검색 단계).
+
+질문에서 핵심 낱말을 뽑아 법령·훈령(군인 장) 조문을 점수로 고르고, 조문마다 질문과 맞는 항을 발췌한다.
+- 근거 자료: 군인사법·군인 징계령·시행규칙·징계업무처리 훈령(제4장 군무원징계 제외). 편람·예규·통계·서식 원문은 쓰지 않는다.
+- 점수: 낱말별 IDF 가중. 제목 일치 3배, 본문은 등장 횟수(최대 3). 제목에 그대로 없으면 앞부분(2글자까지)으로 다시 맞춘다.
+- 의미 검색(임베딩)은 쓰지 않는다(PRD §703: 실측 뒤 검토).
+"""
+from __future__ import annotations
+
+import math
+import re
+
+from ..repositories.db import Database
+
+LEGAL_DOCS = ("LAW_MPA", "DEC_MDD", "RUL_MDD", "ADM_3084")
+EXCLUDED_CHAPTERS = ("제4장 군무원징계",)
+QUOTE_MAX = 300
+TOTAL_MAX = 1800
+
+_STOP = {"언제", "어떻게", "얼마나", "몇", "무엇", "뭐", "뭘", "어디", "어디서", "왜", "누가", "누구", "있나요", "있어요", "없나요", "해야", "하면", "하는", "할", "한", "것",
+         "수", "등", "경우", "때", "며칠", "안", "안에", "이내", "정도", "보통", "그냥", "좀", "혹시", "지금", "이번", "제가", "저는", "우리", "알려", "주세요", "줘야", "줄",
+         "않고", "않으면", "있는", "되는", "좋을까요", "좋나요", "되나요", "하나요", "건가요", "인가요", "가요", "나요", "명", "명으로", "어느", "무슨", "어떤", "음", "네", "예"}
+_ENDINGS = sorted(["하나요", "되나요", "인가요", "할까요", "될까요", "습니까", "합니까", "하려면", "하려고", "에서는", "에게서", "으로는", "이라는", "이라고", "라는", "라고",
+                   "에서", "에게", "까지", "부터", "으로", "로는", "이나", "라도", "하지", "하여", "하고", "하는", "받은", "받는", "되는", "되어", "된", "할", "한", "해",
+                   "은", "는", "이", "가", "을", "를", "에", "의", "와", "과", "도", "만", "로", "요"], key=len, reverse=True)
+_VERBISH = re.compile(r"(?:야|면|려|을까요|ㄹ까요|까요|지만|는데)$")
+_PARA = re.compile(r"(?=[①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮])|\n+")
+# 질문 의도 → 그 의도에 답하는 항의 표현(발췌 고르기 가중치)
+_INTENT = ((re.compile(r"언제|기한|며칠|기간|까지|이내|얼마나"), re.compile(r"\d+\s*일|이내|전에|전까지|지체\s*없이|기간|년")),
+           (re.compile(r"몇\s*명|인원|구성"), re.compile(r"\d+\s*명|명\s*이상|명\s*이하|위원")),
+           (re.compile(r"어떻게|방법|절차|처리"), re.compile(r"하여야|해야|한다|할\s*수\s*있다")))
+# 질문 의도 → 그 의도를 다루는 조문 제목(조문 고르기 가중치)
+_TITLE_INTENT = ((re.compile(r"언제|기한|며칠|기간|까지|이내|얼마나"), re.compile(r"기간|기한|시효")),
+                 (re.compile(r"몇\s*명|인원"), re.compile(r"구성")),
+                 (re.compile(r"어떻게|방법|절차"), re.compile(r"방법|절차|제기|집행|처리")))
+_AMEND = re.compile(r"\s*<(?:개정|신설|전문개정|본조신설|제목개정)[^>]*>")
+
+
+def _strip(tok: str) -> str:
+    changed = True
+    while changed and len(tok) > 2:
+        changed = False
+        for e in _ENDINGS:
+            if tok.endswith(e) and len(tok) - len(e) >= 2:
+                tok, changed = tok[: -len(e)], True
+                break
+    return tok
+
+
+def keywords(question: str) -> list[str]:
+    toks = re.findall(r"[가-힣A-Za-z0-9]+", question or "")
+    out: list[str] = []
+    for t in toks:
+        if t in _STOP or _VERBISH.search(t):
+            continue
+        s = _strip(t)
+        if len(s) < 2 or s in _STOP or s in out:
+            continue
+        out.append(s)
+    return out[:8]
+
+
+def _prefix_hit(kw: str, hay: str) -> float:
+    """kw가 그대로 있으면 1, 앞부분(2글자 이상)만 있으면 그 비율, 없으면 0."""
+    for n in range(len(kw), 1, -1):
+        if kw[:n] in hay:
+            return n / len(kw)
+    return 0.0
+
+
+def _count(kw: str, hay: str) -> float:
+    c = hay.count(kw)
+    if c:
+        return min(c, 3)
+    r = _prefix_hit(kw, hay)
+    return r * min(hay.count(kw[: max(2, round(r * len(kw)))]), 3) if r else 0.0
+
+
+def _paragraphs(text: str) -> list[str]:
+    paras = []
+    for p in _PARA.split(_AMEND.sub("", text or "")):
+        p = p.strip()
+        if not p:
+            continue
+        if len(p) > QUOTE_MAX:  # 긴 항은 문장 단위로
+            paras += [s.strip() for s in re.split(r"(?<=다\.)\s+", p) if s.strip()]
+        else:
+            paras.append(p)
+    return paras
+
+
+def _clip(p: str) -> str:
+    return p if len(p) <= QUOTE_MAX else p[: QUOTE_MAX - 1].rstrip() + "…"
+
+
+def find_sources(db: Database, question: str, k: int = 3) -> list[dict]:
+    kws = keywords((question or "")[:200])
+    if not kws:
+        return []
+    rows = [r for r in db.q("SELECT * FROM source_articles WHERE doc_id IN (?, ?, ?, ?)", LEGAL_DOCS)
+            if (r["chapter"] or "") not in EXCLUDED_CHAPTERS]
+    if not rows:
+        return []
+    n = len(rows)
+    idf = {}
+    for kw in kws:
+        df = sum(1 for r in rows if kw in r["title"] or kw in r["text"])
+        idf[kw] = math.log((n + 1) / (df + 1)) + 0.1
+    scored = []
+    t_intents = [want for ask, want in _TITLE_INTENT if ask.search(question or "")]
+    for r in rows:
+        s = sum(idf[kw] * (3 * _prefix_hit(kw, r["title"]) + _count(kw, r["text"])) for kw in kws)
+        if s > 0 and any(w.search(r["title"]) for w in t_intents):
+            s *= 1.5  # 낱말이 맞는 조문 중 질문 의도(기간·구성·절차)를 다루는 조문을 앞으로
+        if s > 0:
+            scored.append((s, r))
+    scored.sort(key=lambda x: (-x[0], LEGAL_DOCS.index(x[1]["doc_id"]), x[1]["article_locator"] or ""))
+    out, used = [], 0
+    for s, r in scored[:k]:
+        paras = _paragraphs(r["text"])
+        top = max(idf.values())
+        intents = [want for ask, want in _INTENT if ask.search(question or "")]
+
+        def pscore(p: str) -> float:
+            base = sum(idf[kw] * (1 if kw in p else _prefix_hit(kw, p) * 0.5) for kw in kws)
+            return base + (top * sum(1 for w in intents if w.search(p)) if base > 0 else 0)
+        # 점수가 같으면 앞쪽 항(대개 원칙 조항)을 고른다
+        ps = sorted(((pscore(p), -i, p) for i, p in enumerate(paras)), reverse=True)
+        pick = sorted([(-ni, p) for sc, ni, p in ps[:2] if sc > 0]) or ([(0, paras[0])] if paras else [])
+        quotes = []
+        for _i, p in pick:
+            q = _clip(p)
+            if used + len(q) > TOTAL_MAX:
+                break
+            quotes.append(q)
+            used += len(q)
+        if not quotes:
+            continue
+        out.append({"id": r["id"], "doc_id": r["doc_id"], "document_name": r["document_name"], "article_locator": r["article_locator"],
+                    "title": r["title"], "chapter": r["chapter"], "review_state": r["review_state"], "quotes": quotes, "score": round(s, 3)})
+    return out
