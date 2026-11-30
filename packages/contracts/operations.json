@@ -288,6 +288,11 @@
    "query": [
     "path"
    ]
+  },
+  "messages.undo": {
+   "method": "POST",
+   "path": "/v1/cases/{caseId}/messages/{messageId}/undo",
+   "idem": true
   }
  }
 }

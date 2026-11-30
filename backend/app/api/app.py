@@ -475,6 +475,17 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             return msgs, c["revision"]
         return idem(request, ov, "messages.post", b, run, status=201)
 
+    @app.post("/v1/cases/{case_id}/messages/{message_id}/undo")
+    async def message_undo(request: Request, case_id: str, message_id: str):
+        ov = session(request)
+        b = await body_of(request)
+
+        def run():
+            from ..dialogue import apply as dlg_apply  # noqa: PLC0415
+            rev = dlg_apply.undo(ov.db, case_id, message_id, b.get("expected_revision"))
+            return case_svc.get_case(ov.db, case_id), rev
+        return idem(request, ov, "messages.undo", b, run)
+
     @app.post("/v1/cases/{case_id}/candidates/{cs_id}/confirm")
     async def cand_confirm(request: Request, case_id: str, cs_id: str):
         ov = session(request)

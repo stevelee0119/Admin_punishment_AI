@@ -1,0 +1,119 @@
+"""바로 반영·말로 고치기·되돌리기(사용자 결정 2026-11-30).
+
+- 사용자의 답에서 읽은 값은 확인 없이 반영한다. 단, 원문 근거 검증(conversation._valid_candidate)을 통과한 값만.
+- 같은 칸을 다른 값으로 다시 말하면 새 값으로 덮어쓰고, 이전 값을 알려 준다(변경 이력 fact_history).
+- 되돌리기는 그 답이 바꾼 칸을 이전 값으로 돌린다. 그 뒤에 같은 칸이 다시 바뀌었으면 되돌리지 않는다.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+from ..domain import fields as F
+from ..domain.errors import ApiError, not_found
+from ..domain.util import dumps, loads, new_id, now_utc
+from ..inference.base import Candidate
+from ..repositories.db import Database
+from ..services import cases as case_svc
+
+_NEW = re.compile(r"^/(acts|parties|materials|awards|members|votes)/\+(\d*)/")
+_KIND = {"acts": "act", "parties": "related_party", "materials": "material", "awards": "award", "members": "member", "votes": "vote"}
+_CORRECTION = re.compile(r"고칠게|고치고\s*싶|고쳐\s*주|수정할게|수정하고\s*싶|수정해\s*주|틀렸|잘못\s*(?:말|적|들어|입력)|바꿀게|바꾸고\s*싶|정정")
+
+
+@dataclass
+class Applied:
+    changes: list[dict] = field(default_factory=list)  # {"path","label","old","new"}
+    created: list[str] = field(default_factory=list)   # 새로 만든 행위·관련자 경로(/acts/<id>)
+    revision: int = 0
+
+
+def is_correction_request(text: str) -> bool:
+    return bool(_CORRECTION.search(text or ""))
+
+
+def _label(path: str) -> str:
+    try:
+        return F.parse_path(path).spec.label
+    except ApiError:
+        return path
+
+
+def _history(db: Database, case_id: str, path: str, old, old_state, new, new_state, message_id: str) -> None:
+    seq = db.q1("SELECT coalesce(max(seq), 0) AS n FROM fact_history WHERE case_id = ?", (case_id,))["n"] + 1
+    db.x("INSERT INTO fact_history(id, case_id, path, old_value_json, old_state, new_value_json, new_state, message_id, created_at, seq) "
+         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         (new_id(), case_id, path, None if old is None else dumps(old), old_state, None if new is None else dumps(new), new_state,
+          message_id, now_utc(), seq))
+
+
+def apply_now(db: Database, case: dict, candidates: list[Candidate], text: str, message_id: str) -> Applied:
+    from ..services.conversation import _valid_candidate  # noqa: PLC0415 — 원문 근거 검증은 우회하지 않는다
+    seen: set[str] = set()
+    valid = []
+    for c in candidates:
+        if c.path in seen or not _valid_candidate(text, c):
+            continue
+        seen.add(c.path)
+        valid.append(c)
+    out = Applied(revision=case["revision"])
+    if not valid:
+        return out
+    case_id = case["id"]
+    with db.tx():
+        case_svc.assert_revision(db, case_id, case["revision"])
+        created: dict[str, str] = {}
+        changes, report = [], []
+        for c in valid:
+            path = c.path
+            m = _NEW.match(path)
+            old = None
+            if m:
+                key = m.group(0)
+                if key not in created:
+                    eid = case_svc._insert_entity(db, case_id, _KIND[m.group(1)])  # noqa: SLF001 — 같은 트랜잭션
+                    created[key] = eid
+                    _history(db, case_id, f"/{m.group(1)}/{eid}", None, None, None, "created", message_id)
+                path = path.replace(key, f"/{m.group(1)}/{created[key]}/")
+            else:
+                cur = case_svc.get_value(case, path)
+                old = cur.get("value") if cur else None
+            changes.append({"path": path, "value": c.value, "knowledge_state": "known"})
+            report.append({"path": path, "label": _label(path), "old": old, "new": c.value})
+        steps = case_svc.apply_changes(db, case_id, changes, source_message_id=message_id)
+        out.revision = case_svc.bump_revision(db, case_id)
+        case_svc._mark_steps_review(db, case_id, steps)  # noqa: SLF001
+        case_svc._mark_documents_review(db, case_id)  # noqa: SLF001
+        out.changes = report
+        out.created = [f"/{k.split('/')[1]}/{v}" for k, v in created.items()]
+    return out
+
+
+def undo(db: Database, case_id: str, message_id: str, expected_revision: int) -> int:
+    rows = db.q("SELECT * FROM fact_history WHERE case_id = ? AND message_id = ? ORDER BY seq", (case_id, message_id))
+    if not rows:
+        raise not_found("되돌릴 내용")
+    with db.tx():
+        case_svc.assert_revision(db, case_id, expected_revision)
+        fields_ = [r for r in rows if r["new_state"] != "created"]
+        for r in fields_:
+            last = db.q1("SELECT seq FROM fact_history WHERE case_id = ? AND path = ? ORDER BY seq DESC LIMIT 1", (case_id, r["path"]))
+            if last["seq"] != r["seq"]:
+                raise ApiError(409, "UNDO_STALE", "그 뒤에 같은 내용이 다시 바뀌어 되돌릴 수 없어요.")
+        tag = "undo:" + message_id
+        restore = [{"path": r["path"], "value": loads(r["old_value_json"]) if r["old_value_json"] else None,
+                    "knowledge_state": r["old_state"]} for r in fields_ if r["old_state"]]
+        created = [r["path"] for r in rows if r["new_state"] == "created"]
+        for r in fields_:
+            if r["old_state"] is None and not any(r["path"].startswith(p + "/") for p in created):
+                ref = F.parse_path(r["path"])
+                db.x("DELETE FROM case_facts WHERE case_id = ? AND scope = ? AND entity_id = ? AND field_key = ?",
+                     (case_id, ref.scope, ref.entity_id, ref.spec.key))
+                _history(db, case_id, r["path"], loads(r["new_value_json"]), r["new_state"], None, "unset", tag)
+        steps = case_svc.apply_changes(db, case_id, restore, source_message_id=tag) if restore else set()
+        for p in created:
+            db.x("UPDATE case_entities SET archived_at = ? WHERE id = ? AND case_id = ?", (now_utc(), p.rsplit("/", 1)[1], case_id))
+        rev = case_svc.bump_revision(db, case_id)
+        case_svc._mark_steps_review(db, case_id, steps)  # noqa: SLF001
+        case_svc._mark_documents_review(db, case_id)  # noqa: SLF001
+    return rev
