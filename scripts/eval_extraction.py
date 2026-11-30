@@ -81,6 +81,7 @@ def run(cases, ctx, adapter=None):
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-llm", action="store_true")
+    ap.add_argument("--manifest", default=str(ROOT / "models/kanana/model-manifest.json"))
     a = ap.parse_args()
     data = json.loads((ROOT / "tests/eval/extraction_cases.json").read_text("utf-8"))
     ctx = data["context"]
@@ -88,7 +89,7 @@ def main() -> int:
     report["rules_only"], report["rules_only_by_item"], _ = run(data["cases"], ctx)
     if not a.no_llm:
         from app.inference.kanana import KananaAdapter  # noqa: PLC0415
-        ad = KananaAdapter(ROOT / "models/kanana/model-manifest.json")
+        ad = KananaAdapter(Path(a.manifest))
         if not ad.status().available:
             report["kanana"] = {"available": False, "reason": ad.status().reason}
         else:
