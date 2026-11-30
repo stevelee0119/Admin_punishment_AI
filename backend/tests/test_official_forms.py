@@ -64,3 +64,36 @@ def test_d09_investigation_report_fills_official_form(api, tmp_path):
 
 def test_all_official_mappings_resolve():
     assert doc_svc.CATALOG["D09"].public_form == "ADM_3084:별지1"
+
+
+def _d34_bytes(api):
+    from app.documents import catalog_b2 as B2  # noqa: F401
+    from app.documents import official
+    from app.documents.service import CATALOG, _template_bytes
+    _, c = _case_with_act(api)
+    _patch(api, c, [{"path": "/case/notice_kind", "value": "수사기관"}, {"path": "/case/notice_agency", "value": "가상 군사경찰대"},
+                    {"path": "/case/notice_date", "value": "2026-11-20"}, {"path": "/case/notice_case_no", "value": "2026-가상-001"},
+                    {"path": "/case/proceed_decision", "value": "not_proceed"}])
+    full = api.get(f"/v1/cases/{c['id']}").json()["data"]
+    vals, _ = CATALOG["D34"].build_values(full)
+    return official.render(_template_bytes(CATALOG["D34"]), vals["__ops__"])
+
+
+def test_written_paragraph_drops_saved_line_breaks(api):
+    from app.documents import layout
+    d = layout.extract(_d34_bytes(api))
+    paras = [b for b in layout.walk(d) if b["type"] == "p"]
+    filled = [b for b in paras if any("가상 군사경찰대" in r["text"] for r in b["runs"])]
+    assert filled and all(b["lines"] is None for b in filled)
+    untouched = [b for b in paras if any("제59조의3제3항" in r["text"] for r in b["runs"])]
+    assert untouched and untouched[0]["lines"]
+
+
+def test_written_paragraph_keeps_linebreak():
+    from pathlib import Path
+    from app.documents import hwpx, layout, official
+    src = (Path(__file__).resolve().parents[2] / "packages/content/raw/forms/ADM_3084/별지5의2.hwpx").read_bytes()
+    out = official.render(src, official.Ops(cells=[("통보기관", "right", "가\n나")]))
+    d = layout.extract(out)
+    assert any(r["text"] == "가\n나" for b in layout.walk(d) if b["type"] == "p" for r in b["runs"])
+    assert b"lineBreak" in hwpx.read_package(out)["Contents/section0.xml"]

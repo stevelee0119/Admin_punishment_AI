@@ -42,7 +42,21 @@ def _text(el) -> str:
     return "".join(t.text or "" for t in el.iter(HP + "t"))
 
 
+def _drop_linesegs(el) -> None:
+    """값을 쓴 문단의 저장된 줄 나눔(hp:linesegarray)을 지운다. 한글은 열 때 다시 계산하고, 화면 렌더러는 칸 너비로 줄을 바꾼다."""
+    paras = [el] if el.tag == HP + "p" else list(el.iter(HP + "p"))
+    if not paras:
+        p = _parents.get(el)
+        while p is not None and p.tag != HP + "p":
+            p = _parents.get(p)
+        paras = [p] if p is not None else []
+    for p in paras:
+        for lsa in [c for c in p if c.tag == HP + "linesegarray"]:
+            p.remove(lsa)
+
+
 def _set_text(el, value: str) -> None:
+    _drop_linesegs(el)
     ts = list(el.iter(HP + "t"))
     if ts:
         hwpx.set_t(ts[0], value)
@@ -160,6 +174,7 @@ def fill_section(xml: bytes, ops: Ops) -> bytes:
         for t in root.iter(HP + "t"):
             if t.text and needle in t.text:
                 t.text = t.text.replace(needle, value)
+                _drop_linesegs(t)
                 hit = True
         if not hit:
             raise FormMappingError(f"서식에서 '{needle}' 문구를 찾지 못했습니다.")
