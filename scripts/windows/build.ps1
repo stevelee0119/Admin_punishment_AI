@@ -1,4 +1,4 @@
-# Windows x64 오프라인 설치본 빌드 (PRD §13.1). 반드시 Windows에서 실행한다. Linux 결과로 대체하지 않는다.
+﻿# Windows x64 오프라인 설치본 빌드 (PRD §13.1). 반드시 Windows에서 실행한다. Linux 결과로 대체하지 않는다.
 # 준비: Python 3.11 x64, Node 22, Visual Studio Build Tools(C++), 인터넷이 허용된 빌드 PC(설치 대상 PC는 오프라인).
 # 상태: 작성만 했고 실행하지 않았다(미실시). A단계 실제 PC 시험에서 실행·결과 기록.
 $ErrorActionPreference = "Stop"
