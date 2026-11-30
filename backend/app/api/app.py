@@ -480,6 +480,12 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         ex, *_ = conv._run_extraction(text, case, slot, adapter, st)  # noqa: SLF001 — 규칙 + Kanana 구절 선택
         return ex.candidates
 
+    def _dialogue_step(b: dict, c: dict) -> int:
+        s = b.get("step", c["current_step"])
+        if isinstance(s, bool) or not isinstance(s, int) or not 1 <= s <= 4:
+            raise ApiError(422, "INVALID_STEP", "대화는 1~4단계에서 쓸 수 있어요.")
+        return s
+
     @app.post("/v1/cases/{case_id}/dialogue/start")
     async def dialogue_start(request: Request, case_id: str):
         """대화 엔진(재설계): 단계 시작 안내와 첫 질문(단계마다 한 번)."""
@@ -489,7 +495,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         def run():
             from ..dialogue import engine as dlg  # noqa: PLC0415
             c = case_svc.get_case(ov.db, case_id)
-            return dlg.start_step(ov.db, c, int(b.get("step", c["current_step"])), request.state.rid), c["revision"]
+            return dlg.start_step(ov.db, c, _dialogue_step(b, c), request.state.rid), c["revision"]
         return idem(request, ov, "dialogue.start", b, run, status=201)
 
     @app.post("/v1/cases/{case_id}/dialogue/messages")
@@ -501,7 +507,9 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         def run():
             from ..dialogue import engine as dlg  # noqa: PLC0415
             c = case_svc.get_case(ov.db, case_id)
-            msgs = dlg.handle(ov.db, c, int(b.get("step", c["current_step"])), b.get("text", ""),
+            step = _dialogue_step(b, c)
+            case_svc.assert_revision(ov.db, case_id, b.get("expected_revision"))  # 바로 반영하므로 낡은 화면에서 보낸 답은 거절
+            msgs = dlg.handle(ov.db, c, step, b.get("text", ""),
                               lambda text, case, slot: _extractor(case, text, slot), request.state.rid)
             return msgs, case_svc.get_case(ov.db, case_id)["revision"]
         return idem(request, ov, "dialogue.message", b, run, status=201)
@@ -514,7 +522,11 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         def run():
             from ..dialogue import apply as dlg_apply  # noqa: PLC0415
             rev = dlg_apply.undo(ov.db, case_id, message_id, b.get("expected_revision"))
-            return case_svc.get_case(ov.db, case_id), rev
+            c = case_svc.get_case(ov.db, case_id)
+            if b.get("step") is not None:  # 대화 화면에서 되돌리면 비게 된 칸을 다시 묻는다
+                from ..dialogue import engine as dlg  # noqa: PLC0415
+                dlg.reask(ov.db, c, _dialogue_step(b, c), request.state.rid)
+            return c, rev
         return idem(request, ov, "messages.undo", b, run)
 
     @app.post("/v1/cases/{case_id}/candidates/{cs_id}/confirm")

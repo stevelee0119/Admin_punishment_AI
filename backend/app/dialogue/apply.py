@@ -108,10 +108,14 @@ def undo(db: Database, case_id: str, message_id: str, expected_revision: int) ->
             last = db.q1("SELECT seq FROM fact_history WHERE case_id = ? AND path = ? ORDER BY seq DESC LIMIT 1", (case_id, r["path"]))
             if last["seq"] != r["seq"]:
                 raise ApiError(409, "UNDO_STALE", "그 뒤에 같은 내용이 다시 바뀌어 되돌릴 수 없어요.")
+        created = [r["path"] for r in rows if r["new_state"] == "created"]
+        top = max(r["seq"] for r in rows)
+        for p in created:  # 새로 만든 일에 그 뒤 다른 답으로 내용이 더 쌓였으면 조용히 지우지 않는다
+            if db.q1("SELECT 1 AS x FROM fact_history WHERE case_id = ? AND seq > ? AND path LIKE ? LIMIT 1", (case_id, top, p + "/%")):
+                raise ApiError(409, "UNDO_HAS_LATER", "그 뒤에 이 일에 대한 내용이 더 기록되어 되돌릴 수 없어요. 고칠 내용을 말로 알려 주세요.")
         tag = "undo:" + message_id
         restore = [{"path": r["path"], "value": loads(r["old_value_json"]) if r["old_value_json"] else None,
                     "knowledge_state": r["old_state"]} for r in fields_ if r["old_state"]]
-        created = [r["path"] for r in rows if r["new_state"] == "created"]
         for r in fields_:
             if r["old_state"] is None and not any(r["path"].startswith(p + "/") for p in created):
                 ref = F.parse_path(r["path"])

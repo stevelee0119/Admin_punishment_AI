@@ -171,7 +171,7 @@ def test_dialogue_api_start_and_message(api):
     r = api.post(f"/v1/cases/{c['id']}/dialogue/start", {"step": 1})
     assert r.status_code == 201, r.text
     assert [m["type"] for m in r.json()["data"]] == ["intro", "question"]
-    r = api.post(f"/v1/cases/{c['id']}/dialogue/messages", {"step": 1, "text": "제3보병대대 병장 홍가상입니다."})
+    r = api.post(f"/v1/cases/{c['id']}/dialogue/messages", {"step": 1, "text": "제3보병대대 병장 홍가상입니다.", "expected_revision": _case(api, c)["revision"]})
     assert r.status_code == 201, r.text
     types = [m["type"] for m in r.json()["data"]]
     assert types[0] == "user_text" and "applied" in types

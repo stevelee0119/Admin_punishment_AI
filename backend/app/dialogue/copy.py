@@ -70,9 +70,12 @@ STEP_DONE = "{step}단계 정리가 끝났어요."
 TODO_HEAD = "직접 해 주실 일"
 MISSING_HEAD = "아직 빈 내용"
 SNAPSHOT_DONE = "혐의사실 v{v}을 확정했어요."
+WHICH_DROPPED = "어느 일의 내용인지 알 수 없어 반영하지 않았어요. 필요하면 ‘두 번째 일 장소는 …’처럼 다시 말해 주세요."
+AFTER_DONE = "이 단계 질문은 다 했어요. 고칠 내용이 있으면 ‘장소는 …’처럼 항목을 밝혀 말해 주세요."
 
 ALL: list[str] = [*INTRO.values(), TASKS_HEAD, DOC_NOTE, *ASK.values(), APPLIED, FIXED, SNAPSHOT_STALE, NOTHING, SKIPPED,
-                  WITHHELD, GUIDED, STEP_DONE, TODO_HEAD, MISSING_HEAD, SNAPSHOT_DONE, ACT_PREFIX, CONCRETE_LEAD]
+                  WITHHELD, GUIDED, STEP_DONE, TODO_HEAD, MISSING_HEAD, SNAPSHOT_DONE, ACT_PREFIX, CONCRETE_LEAD,
+                  WHICH_DROPPED, AFTER_DONE]
 
 
 def lint(text: str) -> list[str]:
