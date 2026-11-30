@@ -14,7 +14,7 @@ from ..repositories.db import Database
 
 LEGAL_DOCS = ("LAW_MPA", "DEC_MDD", "RUL_MDD", "ADM_3084")
 EXCLUDED_CHAPTERS = ("제4장 군무원징계",)
-QUOTE_MAX = 300
+QUOTE_MAX = 600  # 항 하나(각 호 목록 포함)까지. 목록을 자르면 '10년만 있는 것처럼' 읽힌다(계획 5 실측)
 TOTAL_MAX = 1800
 
 _STOP = {"언제", "어떻게", "얼마나", "몇", "무엇", "뭐", "뭘", "어디", "어디서", "왜", "누가", "누구", "있나요", "있어요", "없나요", "해야", "하면", "하는", "할", "한", "것",
@@ -24,7 +24,6 @@ _ENDINGS = sorted(["하나요", "되나요", "인가요", "할까요", "될까�
                    "에서", "에게", "까지", "부터", "으로", "로는", "이나", "라도", "하지", "하여", "하고", "하는", "받은", "받는", "되는", "되어", "된", "할", "한", "해",
                    "은", "는", "이", "가", "을", "를", "에", "의", "와", "과", "도", "만", "로", "요"], key=len, reverse=True)
 _VERBISH = re.compile(r"(?:야|면|려|을까요|ㄹ까요|까요|지만|는데)$")
-_PARA = re.compile(r"(?=[①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮])|\n+")
 # 질문 의도 → 그 의도에 답하는 항의 표현(발췌 고르기 가중치)
 _INTENT = ((re.compile(r"언제|기한|며칠|기간|까지|이내|얼마나"), re.compile(r"\d+\s*일|이내|전에|전까지|지체\s*없이|기간|년")),
            (re.compile(r"몇\s*명|인원|구성"), re.compile(r"\d+\s*명|명\s*이상|명\s*이하|위원")),
@@ -76,17 +75,30 @@ def _count(kw: str, hay: str) -> float:
     return r * min(hay.count(kw[: max(2, round(r * len(kw)))]), 3) if r else 0.0
 
 
+_HANG = re.compile(r"(?=[①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮])")
+_HO = re.compile(r"^\d+\.\s*")
+_MOK = re.compile(r"^[가-하]\.\s*")
+
+
 def _paragraphs(text: str) -> list[str]:
-    paras = []
-    for p in _PARA.split(_AMEND.sub("", text or "")):
-        p = p.strip()
-        if not p:
+    """항(①②…) 단위로 묶는다. 항에 딸린 각 호(1. 2. 3.)는 함께 두고(값·조건이 호에 나뉘어 있음), 목(가. 나.)은 길면 뺀다."""
+    out = []
+    for block in _HANG.split(_AMEND.sub("", text or "")):
+        lines = [x.strip() for x in block.split("\n") if x.strip()]
+        if not lines:
             continue
-        if len(p) > QUOTE_MAX:  # 긴 항은 문장 단위로
-            paras += [s.strip() for s in re.split(r"(?<=다\.)\s+", p) if s.strip()]
-        else:
-            paras.append(p)
-    return paras
+        full = " ".join(lines)
+        if len(full) <= QUOTE_MAX:
+            out.append(full)
+            continue
+        lead = [x for x in lines if not _HO.match(x) and not _MOK.match(x)]
+        hos = [x if len(x) <= 120 else x[:119] + "…" for x in lines if _HO.match(x)]
+        compact = " ".join(lead[:1] + hos)
+        if hos and len(compact) <= QUOTE_MAX:
+            out.append(compact)
+        else:  # 목록이 없는 긴 항은 문장 단위로
+            out += [x.strip() for x in re.split(r"(?<=다\.)\s+", full) if x.strip()]
+    return out
 
 
 def _clip(p: str) -> str:

@@ -301,6 +301,11 @@
    "path": "/v1/cases/{caseId}/messages/{messageId}/undo",
    "idem": true
   },
+  "messages.summary": {
+   "method": "POST",
+   "path": "/v1/cases/{caseId}/messages/{messageId}/summary",
+   "idem": true
+  },
   "dialogue.start": {
    "method": "POST",
    "path": "/v1/cases/{caseId}/dialogue/start",

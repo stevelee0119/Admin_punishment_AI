@@ -177,6 +177,29 @@ class KananaAdapter:
             raise ValueError("truncated")
         return str(json.loads(ch["message"]["content"])["text"])
 
+    def complete_json(self, system: str, user: str, schema: dict, max_tokens: int = 320) -> dict:
+        """근거 기반 답변 등 JSON 한 개를 받는다(1회 재시도, 잘림은 실패). 사실성 검증은 호출한 쪽(dialogue/qa.guard)이 한다."""
+        if self._llm is None:
+            raise RuntimeError("model not loaded")
+        last = None
+        for _ in range(2):
+            with self.use():
+                out = self._llm.create_chat_completion(
+                    messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+                    temperature=0, max_tokens=max_tokens, response_format={"type": "json_object", "schema": schema})
+            ch = out["choices"][0]
+            if ch.get("finish_reason") == "length":
+                last = "truncated"
+                continue
+            try:
+                d = json.loads(ch["message"]["content"])
+                if isinstance(d, dict):
+                    return d
+                last = "not object"
+            except ValueError as exc:
+                last = str(exc)
+        raise ValueError(f"schema failure: {last}")
+
     def extract(self, text: str, context: dict) -> Extraction:
         if self._llm is None:
             raise RuntimeError("model not loaded")

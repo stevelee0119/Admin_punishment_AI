@@ -530,6 +530,54 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             return c, rev
         return idem(request, ov, "messages.undo", b, run)
 
+    @app.post("/v1/cases/{case_id}/messages/{message_id}/summary")
+    async def message_summary(request: Request, case_id: str, message_id: str):
+        """근거 인용 답변의 쉬운 말 정리(계획 5, RAG 생성·검증). 같은 답변에는 하나만 만든다.
+        Kanana 호출은 오래 걸리므로 별도 스레드에서 하고, DB 기록은 여기서 한다."""
+        from starlette.concurrency import run_in_threadpool  # noqa: PLC0415
+        from ..dialogue import engine as dlg  # noqa: PLC0415
+        from ..dialogue import plan as dplan  # noqa: PLC0415
+        from ..dialogue import qa  # noqa: PLC0415
+        ov = session(request)
+        b = await body_of(request)
+
+        def target():
+            r = ov.db.q1("SELECT * FROM chat_messages WHERE id = ? AND case_id = ?", (message_id, case_id))
+            if not r:
+                raise not_found("메시지")
+            p = loads(r["payload_json"])
+            if r["type"] != "answer" or p.get("kind") or p.get("status") != "cited":
+                raise ApiError(422, "NOT_CITED_ANSWER", "근거를 찾은 답변에만 쉬운 말 정리를 만들 수 있어요.")
+            return r, p
+
+        def existing(step: int):
+            for m in ov.db.q("SELECT * FROM chat_messages WHERE case_id = ? AND step = ? AND type = 'answer' ORDER BY created_at, id", (case_id, step)):
+                p = loads(m["payload_json"])
+                if p.get("kind") == "answer_summary" and p.get("for") == message_id:
+                    return {"id": m["id"], "case_id": case_id, "step": step, "role": m["role"], "type": "answer_summary", "payload": p,
+                            "request_id": m["request_id"], "created_at": m["created_at"]}
+            return None
+
+        r, p = target()
+        res = None
+        if existing(r["step"]) is None:
+            c = case_svc.get_case(ov.db, case_id)
+            redact = [dplan.val(c["subject"], "name"), *[dplan.val(x["fields"], "alias") for x in c["parties"]]]
+            if adapter.status().available and hasattr(adapter, "complete_json"):
+                res = await run_in_threadpool(qa.summarize, adapter, p.get("question", ""), p.get("sources") or [], [x for x in redact if x])
+            else:
+                res = {"state": "failed", "reason": "AI를 쓸 수 없음"}
+
+        def run():
+            r2, _p = target()
+            ex = existing(r2["step"])
+            if ex:
+                return ex, None
+            c = case_svc.get_case(ov.db, case_id)
+            return dlg._msg(ov.db, c, r2["step"], "assistant", "answer_summary", {"for": message_id, **(res or {"state": "failed"}), "notice": qa.NOTICE},
+                            request.state.rid), None  # noqa: SLF001
+        return idem(request, ov, "messages.summary", b, run)
+
     @app.post("/v1/cases/{case_id}/candidates/{cs_id}/confirm")
     async def cand_confirm(request: Request, case_id: str, cs_id: str):
         ov = session(request)
