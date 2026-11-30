@@ -38,6 +38,8 @@ _LABEL = re.compile(r"^\s*(?:아\s*)?(소속|계급|성명|이름|직책|군번|
 # 'X 아니고/아니라 Y' — 앞의 값을 뒤의 값으로 고친다.
 _FIX = re.compile(r"^\s*(?:아니(?:요)?\s*,?\s+)?(?:(소속|계급|성명|이름|직책|군번|장소|상대방)\s*(?:은|는|이|가|:)?\s+)?"
                   r"(\S+?)\s*(?:이|가)?\s*(?:아니고|아니라|말고)\s*,?\s*(.+)$")
+# 말로 취소: '취소해 주세요', '방금 거 취소해 주세요', '되돌려 주세요'(대본 §2.1)
+_CANCEL = re.compile(r"^\s*(?:방금\s*(?:거|것|내용)?\s*(?:은|는|을|를)?\s*)?(?:취소|되돌려|되돌리)\S*(?:\s*주세요)?\s*[.!~]?\s*$")
 _TIMEWORD = re.compile(r"^(?:어제|오늘|그제|그저께|엊그제|당일|그날|아침|저녁|밤|새벽|낮|오전|오후|당시|그때|평소|\d+\s*(?:시|분|일|월|년)\S*)$")
 _LABEL_PATH = {"소속": "/subject/unit", "계급": "/subject/rank", "성명": "/subject/name", "이름": "/subject/name",
                "직책": "/subject/position", "군번": "/subject/service_number", "장소": "location", "상대방": "target"}
@@ -548,7 +550,7 @@ def _unknown_items(q: plan.Question, case: dict) -> tuple[list[dict], list[str]]
 
 # ---------- 메시지 ----------
 def _question_msg(db, case, step, q: plan.Question, rid, lead: str = "") -> dict:
-    payload = {"slot": q.slot, "text": lead + q.text, "why": q.why, "act_id": q.act_id}
+    payload = {"slot": q.slot, "text": lead + q.text, "why": q.why, "act_id": q.act_id, "example": C.EXAMPLE.get(q.slot, "")}
     if q.slot == "charge" and q.act_id:
         recs = CH.recommend(_act(case, q.act_id))
         payload["recommendations"] = recs
@@ -644,6 +646,8 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
     st = _state(db, case["id"], step)
     u = _msg(db, case, step, "user", "user_text", {"text": text}, rid)
     out = [u]
+    if _CANCEL.match(_bare(text)):
+        return out + _cancel(db, case, step, rid)
     qtext, ftext = _split_question(text)
     cur = _current(case, step, st) or plan.Question("done", C.AFTER_DONE)  # 단계가 끝난 뒤에도 고쳐 말하기는 받는다
     items: list[dict] = []
@@ -778,6 +782,22 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
             out.append(_step_done(db, case, step, rid))
     _save(db, case["id"], step, st)
     return out
+
+
+def _cancel(db: Database, case: dict, step: int, rid) -> list[dict]:
+    mid = A.last_undoable(db, case["id"], step)
+    if not mid:
+        out = [_msg(db, case, step, "assistant", "notice", {"text": C.NOTHING_TO_UNDO}, rid)]
+    else:
+        try:
+            A.undo(db, case["id"], mid, case["revision"])
+        except ApiError as e:
+            if e.status != 409:
+                raise
+            return [_msg(db, case, step, "assistant", "notice", {"level": "warning", "text": e.message}, rid)]
+        case = _fresh(db, case["id"])
+        out = [_msg(db, case, step, "assistant", "applied", {"text": C.UNDONE, "changes": []}, rid)]
+    return out + reask(db, _fresh(db, case["id"]), step, rid)
 
 
 def reask(db: Database, case: dict, step: int, rid) -> list[dict]:

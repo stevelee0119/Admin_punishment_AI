@@ -245,7 +245,9 @@ def layout_for(db: Database, case: dict, type_id: str, development: bool) -> dic
     available, why = t.availability(case)
     values, missing = t.build_values(case)
     return {"type_id": type_id, "title": t.title, "available": available, "reason": why, "form_label": form_label(t),
-            "layout": layout.extract(_render(t, values)), "missing": missing, "case_revision": case["revision"]}
+            "layout": layout.extract(_render(t, values)), "missing": missing, "case_revision": case["revision"],
+            # 초안에서 바로 고칠 수 있는 칸(작성자란, 대본 §3.2)과 지금 쓰는 작성자 정보
+            "editable": ["writer"] if any(k == "writer" for _l, k in t.lines) else [], "writer": F.writer(case)}
 
 
 # --- 목록·생성·미리보기·완료 ---

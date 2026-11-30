@@ -73,9 +73,53 @@ SNAPSHOT_DONE = "혐의사실 v{v}을 확정했어요."
 WHICH_DROPPED = "어느 일의 내용인지 알 수 없어 반영하지 않았어요. 필요하면 ‘두 번째 일 장소는 …’처럼 다시 말해 주세요."
 AFTER_DONE = "이 단계 질문은 다 했어요. 고칠 내용이 있으면 ‘장소는 …’처럼 항목을 밝혀 말해 주세요."
 
+UNDONE = "방금 반영한 내용을 되돌렸어요."
+NOTHING_TO_UNDO = "되돌릴 내용이 없어요."
+# 입력창 안내 예시(대본 3차안 §4~§7의 가상 사례 문장에서 가져옴). 새 사례를 만들지 않는다.
+EXAMPLE = {
+    "subject": "제3보병대대 1중대 상병 김가상이고 운전병이에요",
+    "position": "운전병이에요",
+    "service_number": "나중에 알려 드릴게요",
+    "at_act": "네, 같아요",
+    "acts": "후임한테 폭언을 했고, 위병 근무 때 근무지를 이탈했어요",
+    "specific": "“이 새끼야 똑바로 안 해?”라고 소리를 질렀대요",
+    "target": "후임 일병이요. 피해자 A로 할게요",
+    "when": "2026년 11월 3일 21시 30분경",
+    "location": "2생활관이요",
+    "circumstance": "점호 준비가 늦었다는 이유로요",
+    "count": "그날 한 번이었어요",
+    "notice": "2026년 11월 25일에 군사경찰대에서 수사 개시 통보를 받았어요",
+    "proceed": "수사 끝날 때까지 진행 안 하기로 했어요. 결정은 11월 26일이에요",
+    "stop_reason": "수사기관 수사 중이에요",
+    "charge": "첫 번째는 ①번이요",
+    "points": "다른 사람도 들었는지, 전에도 그런 적이 있는지요",
+    "parties": "같은 생활관 상병 목격자 B요",
+    "surcharge": "없어요",
+    "victim_prefs": "진술은 하겠대요. 일정 안내랑 결과 통보 다 원한대요",
+    "awards": "상은 없고, 2026년 9월 15일에 휴가제한 5일 받았어요",
+    "conduct": "운전 업무는 성실한 편인데 구두 주의를 2번 받았어요",
+    "mitigation": "피해자에게 사과했고, 피해자가 받아들였대요",
+    "materials": "위병소 근무일지, 피해자·목격자 진술서 3부요",
+    "change": "달라진 건 없어요",
+    "opinion": "피해자·목격자 진술이 일치해 의결요구가 필요하다고 봅니다",
+    "duty": "‘같은 법 제25조에 따르면 군인은 허가 없이 근무지를 이탈하여서는 아니 된다.’로 해 주세요",
+    "decision": "네, 의결요구하기로 했어요",
+    "violation": "해당하는 거 없어요. 형사처벌이나 변상도 없어요",
+    "confirm_snapshot": "네, 확정해 주세요",
+    "not_required_reason": "1회성이고 피해자와 화해했으며 깊이 반성하고 있어서요",
+    "warning": "네, 줄 예정이에요",
+    "subject_duty": "대대 지휘차량 운전이요",
+    "future_attitude": "없어요",
+    "correction": "소속은 제3보병대대 2중대예요",
+    "which_act": "두 번째요",
+    "year": "2026년이요",
+    "time": "21시 30분쯤이요",
+    "more_times": "둘 다 저녁 9시쯤이요",
+}
+
 ALL: list[str] = [*INTRO.values(), TASKS_HEAD, DOC_NOTE, *ASK.values(), APPLIED, FIXED, SNAPSHOT_STALE, NOTHING, SKIPPED,
                   WITHHELD, GUIDED, STEP_DONE, TODO_HEAD, MISSING_HEAD, SNAPSHOT_DONE, ACT_PREFIX, CONCRETE_LEAD,
-                  WHICH_DROPPED, AFTER_DONE]
+                  WHICH_DROPPED, AFTER_DONE, UNDONE, NOTHING_TO_UNDO, *EXAMPLE.values()]
 
 
 def lint(text: str) -> list[str]:
