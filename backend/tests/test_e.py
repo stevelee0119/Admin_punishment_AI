@@ -212,3 +212,24 @@ def test_kanana_stays_on_without_avx2_in_compat_mode():
     with mock.patch.object(S, "_avx2", return_value=False), mock.patch.object(S, "_avx", return_value=True):
         st = KananaAdapter(man).status()
     assert st.available and "호환" in (st.reason or "") and "[AVX(호환 모드)]" in st.build_id
+
+
+def test_system_minimum_and_recommended_grading(tmp_path):
+    """최소 사양(AVX·4스레드·8GB)과 권장 사양(AVX2·4코어·16GB) 판정. 최소 미달이어도 AI는 끄지 않고 안내만 한다."""
+    from unittest import mock
+
+    import app.services.system as S
+
+    def run(avx2, avx, threads, ram):
+        with mock.patch.object(S, "_avx2", return_value=avx2), mock.patch.object(S, "_avx", return_value=avx), \
+                mock.patch.object(S, "_ram_gb", return_value=ram), mock.patch.object(S.os, "cpu_count", return_value=threads):
+            return S.check(tmp_path, {"available": True})
+    d = run(True, True, 8, 16.0)
+    assert d["meets_minimum"] and d["meets_recommended"]
+    d = run(False, True, 4, 8.0)  # Intel 2~3세대급
+    assert d["meets_minimum"] and not d["meets_recommended"]
+    d = run(False, False, 4, 16.0)  # AVX 없음
+    assert not d["meets_minimum"] and "최소 사양 미달" in d["message"]
+    d = run(True, True, 2, 16.0)  # 2스레드
+    assert not d["meets_minimum"]
+    assert "AVX" in d["minimum"]["text"] and "AVX2" in d["recommended"]["text"]

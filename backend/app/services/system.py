@@ -11,8 +11,16 @@ import platform
 import shutil
 from pathlib import Path
 
-RECOMMENDED = {"os": "Windows 11 64비트", "cpu_cores": 4, "avx2": True, "ram_gb": 16, "min_ram_gb": 8, "free_disk_gb": 10,
-               "note": "개발 환경 실측 기반 잠정 권장 사양입니다. 운영 PC(Windows 11) 실측 후 확정합니다."}
+# 사용자 결정(2026-11-30): 모델은 Q4_K_M 하나로 유지하고 실측 기반 최소·권장 사양을 안내한다.
+# 사용 가능 속도 기준: 첫 응답 30초 이내, 같은 단계 이후 응답 15초 이내.
+# 근거(대상자 질문, 첫/반복): AVX2 엔진 8.5/3.7초(로컬 4코어)·8.9/3.0~5.4초(Windows 2코어),
+# AVX 엔진 19.9/7.3초(로컬 4코어), 기본(SSE) 엔진 50.0/11.8초(로컬 4코어)·120초 초과(Windows 2코어).
+MINIMUM = {"cpu_level": "AVX", "threads": 4, "ram_gb": 8, "free_disk_gb": 10,
+           "text": "AVX 지원 CPU(Intel 2세대·2011년 이후) · 4스레드 이상 · 메모리 8GB · 여유 공간 10GB"}
+RECOMMENDED = {"os": "Windows 11 64비트", "cpu_level": "AVX2", "cpu_cores": 4, "avx2": True, "ram_gb": 16, "min_ram_gb": 8,
+               "free_disk_gb": 10, "minimum": MINIMUM,
+               "text": "AVX2 지원 CPU(Intel 4세대·2013년 이후) · 4코어 이상 · 메모리 16GB · 여유 공간 10GB",
+               "note": "개발 환경과 GitHub Windows 서버 실측 기반입니다. 운영 PC 실측 후 다시 확인합니다."}
 
 
 def _ram_gb() -> float | None:
@@ -56,21 +64,40 @@ def _avx() -> bool | None:
 
 def check(data_dir: Path, ai: dict) -> dict:
     ram = _ram_gb()
-    cores = os.cpu_count()
-    avx2 = _avx2()
+    threads = os.cpu_count()
+    avx2, avx = _avx2(), _avx()
     data_dir.mkdir(parents=True, exist_ok=True)
     free = round(shutil.disk_usage(data_dir).free / 1024**3, 1)
+    level = "AVX2" if avx2 else ("AVX" if avx else ("기본" if avx is False else None))
+
+    def grade(value, minimum, recommended):
+        if value is None:
+            return None, None
+        return value >= minimum, value >= recommended
+
+    lv = {"기본": 0, "AVX": 1, "AVX2": 2}
+    cpu_min, cpu_rec = grade(lv.get(level) if level else None, 1, 2)
+    thr_min, thr_rec = grade(threads, MINIMUM["threads"], RECOMMENDED["cpu_cores"])
+    ram_min, ram_rec = grade(ram, MINIMUM["ram_gb"] - 0.5, RECOMMENDED["ram_gb"] - 0.5)
+    disk_min, disk_rec = grade(free, MINIMUM["free_disk_gb"], RECOMMENDED["free_disk_gb"])
     items = [
-        {"key": "cpu_cores", "label": "CPU 코어", "value": cores, "recommended": f"{RECOMMENDED['cpu_cores']}개 이상",
-         "ok": None if cores is None else cores >= RECOMMENDED["cpu_cores"]},
-        {"key": "avx2", "label": "CPU AVX2 지원", "value": avx2, "recommended": "지원(미지원 PC는 호환 엔진으로 느리게 동작)", "ok": avx2},
-        {"key": "ram_gb", "label": "메모리", "value": ram, "recommended": f"{RECOMMENDED['ram_gb']}GB 권장(최소 {RECOMMENDED['min_ram_gb']}GB)",
-         "ok": None if ram is None else ram >= RECOMMENDED["ram_gb"], "below_min": None if ram is None else ram < RECOMMENDED["min_ram_gb"] - 0.5},
-        {"key": "free_disk_gb", "label": "저장 공간 여유", "value": free, "recommended": f"{RECOMMENDED['free_disk_gb']}GB 이상",
-         "ok": free >= RECOMMENDED["free_disk_gb"]},
+        {"key": "cpu_level", "label": "CPU 명령어", "value": level, "minimum": "AVX", "recommended": "AVX2", "meets_min": cpu_min, "ok": cpu_rec},
+        {"key": "cpu_cores", "label": "CPU 스레드", "value": threads, "minimum": f"{MINIMUM['threads']}개", "recommended": f"{RECOMMENDED['cpu_cores']}코어 이상",
+         "meets_min": thr_min, "ok": thr_rec},
+        {"key": "ram_gb", "label": "메모리", "value": ram, "minimum": f"{MINIMUM['ram_gb']}GB", "recommended": f"{RECOMMENDED['ram_gb']}GB",
+         "meets_min": ram_min, "ok": ram_rec, "below_min": None if ram_min is None else not ram_min},
+        {"key": "free_disk_gb", "label": "저장 공간 여유", "value": free, "minimum": f"{MINIMUM['free_disk_gb']}GB", "recommended": f"{RECOMMENDED['free_disk_gb']}GB",
+         "meets_min": disk_min, "ok": disk_rec},
+        {"key": "avx2", "label": "CPU AVX2 지원", "value": avx2, "minimum": "-", "recommended": "지원", "meets_min": True, "ok": avx2},
     ]
-    meets = all(i["ok"] is not False for i in items)
-    msg = ("권장 사양을 충족합니다." if meets else
-           "권장 사양보다 낮은 항목이 있습니다. AI 정리 응답이 느려질 수 있습니다. 응답이 늦거나 실패해도 입력·저장·규칙 점검·문서 초안은 계속 쓸 수 있습니다.")
-    return {"os": f"{platform.system()} {platform.release()}", "items": items, "meets_recommended": meets, "message": msg,
-            "recommended": RECOMMENDED, "ai": ai}
+    meets_min = all(i["meets_min"] is not False for i in items)
+    meets_rec = meets_min and all(i["ok"] is not False for i in items)
+    if meets_rec:
+        msg = "권장 사양을 충족합니다."
+    elif meets_min:
+        msg = "최소 사양은 충족합니다. 권장 사양보다 낮은 항목이 있어 AI 응답이 다소 느릴 수 있습니다."
+    else:
+        msg = ("최소 사양 미달 — AI 응답이 매우 느릴 수 있습니다(1분 이상). AI는 그대로 사용할 수 있고, "
+               "기다리기 어려우면 질문 아래 입력 카드로 직접 입력할 수 있습니다.")
+    return {"os": f"{platform.system()} {platform.release()}", "items": items, "meets_minimum": meets_min,
+            "meets_recommended": meets_rec, "message": msg, "recommended": RECOMMENDED, "minimum": MINIMUM, "ai": ai}

@@ -115,7 +115,9 @@ class KananaAdapter:
             except Exception:  # noqa: BLE001
                 pass
             level = cpu_level()
-            note = None if level == "AVX2" else f"이 PC는 {level} 엔진으로 실행합니다. 권장 사양 PC보다 응답이 느릴 수 있습니다."
+            note = (None if level == "AVX2" else
+                    f"이 PC는 {level} 엔진으로 실행합니다. 권장 사양 PC보다 응답이 느릴 수 있습니다." if level.startswith("AVX") else
+                    f"최소 사양 미달(AVX 미지원) — {level} 엔진으로 실행하며 AI 응답이 매우 느릴 수 있습니다.")
             self._status = AdapterStatus(True, f"{MODEL_ID}@{m.get('source_revision')}:{m.get('quantization')} [{level}]", "kanana", note)
         except ModuleNotFoundError:
             self._status = AdapterStatus(False, "none", "kanana", "llama-cpp-python이 설치되지 않았습니다.")

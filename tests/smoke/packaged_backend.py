@@ -50,7 +50,7 @@ def main() -> int:
         req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", method=method, headers=h,
                                      data=json.dumps(body).encode() if body is not None else None)
         try:
-            with urllib.request.urlopen(req, timeout=120) as r:
+            with urllib.request.urlopen(req, timeout=int(os.environ.get('SMOKE_TIMEOUT', '120'))) as r:
                 return r.status, json.loads(r.read() or b"{}")
         except urllib.error.HTTPError as e:
             return e.code, json.loads(e.read() or b"{}")
@@ -80,7 +80,7 @@ def main() -> int:
         print("system:", json.dumps({i["key"]: i["value"] for i in r["data"]["items"]}), "ai:", r["data"]["ai"]["available"], r["data"]["ai"]["reason"])
         if os.environ.get("DA_MODEL_MANIFEST"):
             assert r["data"]["ai"]["available"] and r["data"]["ai"]["kind"] == "kanana", r["data"]["ai"]  # 모델을 지정했으면 반드시 로딩
-        if r["data"]["ai"]["available"]:
+        if r["data"]["ai"]["available"] and os.environ.get("SMOKE_EXTRACT", "1") == "1":
             t1 = time.time()
             st, r = call("POST", f"/v1/cases/{cid}/messages", {"text": "제3보병대대 병장 홍가상입니다.", "mode": "auto", "step": 1,
                                                               "guide_item": "s01_subject"}, idem=True)

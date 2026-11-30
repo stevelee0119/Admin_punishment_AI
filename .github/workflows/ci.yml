@@ -116,15 +116,25 @@ jobs:
           New-Item -ItemType Directory -Force -Path $env:RUNNER_TEMP\da-data2 | Out-Null
           $env:DA_MODEL_MANIFEST = (Resolve-Path models\kanana\model-manifest.json).Path
           backend\.venv\Scripts\python tests\smoke\packaged_backend.py backend\dist\DisciplineAssistantBackend\DisciplineAssistantBackend.exe $env:RUNNER_TEMP\da-data2
-      - name: packaged backend smoke with Kanana on basic CPU engine only (old-PC simulation)
+      - name: minimum-spec simulation (AVX engine only) with Kanana timings
+        shell: pwsh
+        run: |
+          Copy-Item -Recurse backend\dist\DisciplineAssistantBackend $env:RUNNER_TEMP\avx-backend
+          Get-ChildItem $env:RUNNER_TEMP\avx-backend -Recurse -Filter "ggml-cpu-*.dll" | Where-Object { $_.Name -notin @("ggml-cpu-x64.dll", "ggml-cpu-sse42.dll", "ggml-cpu-sandybridge.dll") } | Remove-Item
+          Get-ChildItem $env:RUNNER_TEMP\avx-backend -Recurse -Filter "ggml-cpu-*.dll" | ForEach-Object { Write-Host "kept: $($_.Name)" }
+          New-Item -ItemType Directory -Force -Path $env:RUNNER_TEMP\da-data3 | Out-Null
+          $env:DA_MODEL_MANIFEST = (Resolve-Path models\kanana\model-manifest.json).Path
+          $env:SMOKE_TIMEOUT = "300"
+          backend\.venv\Scripts\python tests\smoke\packaged_backend.py $env:RUNNER_TEMP\avx-backend\DisciplineAssistantBackend.exe $env:RUNNER_TEMP\da-data3
+      - name: below-minimum simulation (basic engine only) - Kanana loads
         shell: pwsh
         run: |
           Copy-Item -Recurse backend\dist\DisciplineAssistantBackend $env:RUNNER_TEMP\basic-backend
           Get-ChildItem $env:RUNNER_TEMP\basic-backend -Recurse -Filter "ggml-cpu-*.dll" | Where-Object { $_.Name -notin @("ggml-cpu-x64.dll", "ggml-cpu-sse42.dll") } | Remove-Item
-          Get-ChildItem $env:RUNNER_TEMP\basic-backend -Recurse -Filter "ggml-cpu-*.dll" | ForEach-Object { Write-Host "kept: $($_.Name)" }
-          New-Item -ItemType Directory -Force -Path $env:RUNNER_TEMP\da-data3 | Out-Null
+          New-Item -ItemType Directory -Force -Path $env:RUNNER_TEMP\da-data4 | Out-Null
           $env:DA_MODEL_MANIFEST = (Resolve-Path models\kanana\model-manifest.json).Path
-          backend\.venv\Scripts\python tests\smoke\packaged_backend.py $env:RUNNER_TEMP\basic-backend\DisciplineAssistantBackend.exe $env:RUNNER_TEMP\da-data3
+          $env:SMOKE_EXTRACT = "0"
+          backend\.venv\Scripts\python tests\smoke\packaged_backend.py $env:RUNNER_TEMP\basic-backend\DisciplineAssistantBackend.exe $env:RUNNER_TEMP\da-data4
       - name: web bundle
         working-directory: apps/web
         run: npm ci && npx vite build
