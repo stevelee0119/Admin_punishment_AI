@@ -40,8 +40,10 @@ def _snapshot_rows(case, m: Missing) -> list[str]:
         m.items.append({"path": "allegation_snapshot", "label": "혐의사실 재확정(확정 뒤 행위가 바뀜)"})
     rows = []
     pos = (case["case_fields"].get("allegation_position") or {})
-    if pos.get("knowledge_state") == "known" and pos.get("value") and any(a.get("allegation_text") for a in snap.get("content", [])):
-        rows.append(pos["value"])  # 4단계에서 저장한 직책 문장(기재례 ① 부분)
+    content = snap.get("content", [])
+    if any(a.get("allegation_text") or a.get("specific") for a in content):  # 기재례 ① 직책 문장(저장한 것, 없으면 사건 정보로)
+        from ..services import allegation  # noqa: PLC0415
+        rows.append(pos["value"] if pos.get("knowledge_state") == "known" and pos.get("value") else allegation.position_text(case)[0])
     for a in snap.get("content", []):
         if a.get("allegation_text") or a.get("specific"):  # 저장한 문안, 없으면 대화로 모인 사실 요소로 엮은 기재례 문장
             from ..services import allegation  # noqa: PLC0415

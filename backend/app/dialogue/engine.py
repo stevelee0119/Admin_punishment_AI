@@ -22,7 +22,8 @@ from . import copy as C
 
 Extractor = Callable[[str, dict, str | None], list[Candidate]]
 MAX_TEXT = 8000
-_QUESTION = re.compile(r"\?|나요|까요|인가요|습니까|어떻게|되나요|뭔가요|맞나요")
+# 질문 판정은 문장 끝의 물음 형태로만 한다('어떻게 적혀 있는지요'처럼 확인할 점을 말하는 간접 표현은 질문이 아님).
+_QUESTION = re.compile(r"\?|(?:나요|까요|인가요|습니까|되나요|뭔가요|맞나요|건가요|을까|ㄹ까|어떻게\s*(?:돼|되|해|하)\S*)\s*[.!]?\s*$")
 _HYPO = re.compile(r"^\s*(만약|가령|예를 들어|예컨대|만일)")
 _UNKNOWN = re.compile(r"모르|몰라|모름|나중에|기억이?\s*안|확인\s*못|아직\s*몰")
 _NO = re.compile(r"없어|없습니다|없음|없고|없었|아니요|아뇨|해당\s*(?:하는\s*거|사항)?\s*없|안\s*했")
@@ -34,7 +35,7 @@ _ALIAS = re.compile(r"(피해자|목격자|참고인|관련자)\s?([A-Z]|갑|을
 _RANK = re.compile(r"(이병|일병|상병|병장|하사|중사|상사|원사|소위|중위|대위|소령|중령|대령)")
 _ORD = {"첫": 1, "두": 2, "세": 3, "네": 4, "다섯": 5, "1": 1, "2": 2, "3": 3, "4": 4, "5": 5, "①": 1, "②": 2, "③": 3}
 _WHICH = re.compile(r"(첫|두|세|네|다섯)\s*번째|행위\s*(\d)|(\d)\s*번(?:째)?\s*(?:일|행위)")
-_LEGACY = {"subject": "s01_subject", "acts": "s01_acts", "when": "s01_acts", "notice": "s01_notice", "points": "s02_narrative",
+_LEGACY = {"subject": "s01_subject", "when": "s01_acts", "notice": "s01_notice", "points": "s02_narrative",
            "parties": "s02_parties", "victim_prefs": "s03_prefs", "awards": "s03_awards", "opinion": "s04_opinion",
            "decision": "s04_decision", "charge": "s02_narrative"}
 _PUN = re.compile(r"징계|휴가제한|견책|근신|감봉|강등|군기교육|영창|경고|벌")
@@ -302,7 +303,7 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
         neg = re.compile(r"원하지\s*않|안\s*원|싫|거부")
         both = re.search(r"다\s*원|모두\s*원|둘\s*다", text)
         if "진술" in text:
-            items.append(_it(f"/parties/{v['id']}/statement_intent", "no" if re.search(r"진술.*(?:안|않|거부)", text) else "yes"))
+            items.append(_it(f"/parties/{v['id']}/statement_intent", "no" if re.search(r"진술\S*\s*(?:은|는)?\s*(?:안\s*하|하지\s*않|거부|싫)", text) else "yes"))
         for key, word in (("schedule_notice", "일정"), ("result_notice", "결과")):
             if word in text or both:
                 items.append(_it(f"/parties/{v['id']}/{key}", "no" if neg.search(text) and not both else "yes"))
@@ -341,8 +342,8 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
                 if len(w.dates) >= 2:
                     keep_time = plan.val(target["fields"], "time_text")
                     items += [i for i in _when_items(target["id"], w) if not i["path"].endswith("time_text")]
-                    cnt = re.search(r"(한|두|세|네|다섯|\d+)\s*(?:번|회)", text)
-                    items.append(_it(_ap(target["id"], "count_text"), _count(cnt.group(0)) if cnt else f"총 {len(w.dates)}회"))
+                    cnts = list(re.finditer(r"(한|두|세|네|다섯|\d+)\s*(?:번|회)", text))  # '한 번이 아니라 세 번' → 마지막 것
+                    items.append(_it(_ap(target["id"], "count_text"), _count(cnts[-1].group(0)) if cnts else f"총 {len(w.dates)}회"))
                     if keep_time:
                         flags.append("more_times")
                         st["more_times_act"] = target["id"]

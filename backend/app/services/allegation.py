@@ -331,6 +331,8 @@ def _plain(s: str) -> str:
 
 def to_past(s: str) -> str:
     t = _plain(s)
+    t = re.sub(r"(았|었|였|했|왔|웠|졌|렸|쳤|겼|켰|냈|섰|갔|봤|줬|됐)(?:어요|습니다)$", r"\1다", t)  # 구어 과거 → '~했다'
+    t = re.sub(r"해요$", "한다", t)
     if t.endswith("다"):
         return t + "."
     if t[-1:] in _PAST:
@@ -378,11 +380,15 @@ def compose_act(case: dict, act: dict) -> str:
     start, end = _when_phrase(f)
     loc = _v(f.get("location"))
     parts = [start]
-    if loc:
-        parts.append(loc if loc.endswith("에서") else loc + "에서")
     duty_ctx = _v(f.get("on_duty"))
-    if duty_ctx and duty_ctx not in (_v(f.get("specific")) or ""):
-        parts.append(duty_ctx)
+    m = re.match(rf"{re.escape(loc)}\s*(근무|당직|경계)\s*중", duty_ctx or "") if loc else None
+    if m:  # '위병소' + '위병소 근무 중' → '위병소에서 근무하던 중'(기재례 문체, 장소 중복 없음)
+        parts.append(f"{loc}에서 {m.group(1)}하던 중")
+    else:
+        if loc:
+            parts.append(loc if loc.endswith("에서") else loc + "에서")
+        if duty_ctx and duty_ctx not in (_v(f.get("specific")) or ""):
+            parts.append(duty_ctx)
     if _v(f.get("circumstance")):
         parts.append(_v(f.get("circumstance")))
     if _v(f.get("target")):
@@ -390,8 +396,8 @@ def compose_act(case: dict, act: dict) -> str:
     specific = _v(f.get("specific")) or _v(f.get("content")) or "[확인 필요: 실제 말·행동]"
     count = _v(f.get("count_text")) or ""
     n = re.search(r"(\d+)\s*회", count)
-    if end:
-        body = f"{to_adnominal(specific)}을 비롯하여, 그 무렵부터 {end}까지 사이에 {count + '에 걸쳐 ' if n else ''}같은 행위를 하였다."
+    if end:  # 첫 행위를 쓰고, 기간·횟수는 다음 문장으로(어색한 관형형 변환을 피함)
+        body = f"{to_past(specific)} 그 무렵부터 {end}까지 사이에 {count + '에 걸쳐 ' if n else ''}같은 행위를 하였다."
     else:
         body = (f"{count}에 걸쳐 " if n and int(n.group(1)) > 1 else "") + to_past(specific)
     sentence = lead + " ".join(p for p in parts if p) + " " + body
