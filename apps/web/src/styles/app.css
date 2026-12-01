@@ -471,3 +471,14 @@ kbd { font-family: var(--sans); font-size: 11px; font-weight: 600; color: var(--
 /* 보내기 버튼 */
 .send-btn { width: 40px; height: 40px; border-radius: 12px; background: linear-gradient(135deg, #2F5BFF, #4A7BFF); box-shadow: 0 4px 12px rgba(47, 91, 255, .3); }
 .send-btn:disabled { background: #D5DCEA; box-shadow: none; }
+
+/* AI 설명(A.X 4.0 Light, 사용자 결정 2026-12-01): 원문 확인 필요 표시와 함께, 아래 원문·강조 위에 */
+.ai-explain { margin-top: 8px; padding: 10px 14px; border-radius: 14px; background: linear-gradient(120deg, #F3F6FF, #F0FBFD); border: 1px solid #DCE5FF; }
+.ax-head { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--signal-ink); }
+.ax-head svg { color: var(--signal); }
+.ax-text { margin: 6px 0 0; font-size: 14.5px; line-height: 1.75; white-space: pre-wrap; }
+.ax-foot { margin: 6px 0 0; font-size: 12px; color: var(--muted); }
+.cite { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 4px; margin: 0 2px; border-radius: 8px;
+  background: var(--signal); color: #fff; font-size: 10.5px; font-weight: 700; vertical-align: 2px; }
+.src-no { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; margin-right: 6px; border-radius: 9px;
+  background: var(--signal-tint); color: var(--signal-ink); font-size: 11px; font-weight: 700; }

@@ -215,7 +215,7 @@ def test_kanana_stays_on_without_avx2_in_compat_mode():
 
 
 def test_system_minimum_and_recommended_grading(tmp_path):
-    """최소 사양(AVX·4스레드·8GB)과 권장 사양(AVX2·4코어·16GB) 판정. 최소 미달이어도 AI는 끄지 않고 안내만 한다."""
+    """최소 사양(AVX·4스레드·16GB, 2026-12-01 A.X 4.0 Light 도입)과 권장 사양(AVX2·4코어·16GB) 판정. 최소 미달이어도 AI는 끄지 않고 안내만 한다."""
     from unittest import mock
 
     import app.services.system as S
@@ -226,8 +226,10 @@ def test_system_minimum_and_recommended_grading(tmp_path):
             return S.check(tmp_path, {"available": True})
     d = run(True, True, 8, 16.0)
     assert d["meets_minimum"] and d["meets_recommended"]
-    d = run(False, True, 4, 8.0)  # Intel 2~3세대급
+    d = run(False, True, 4, 16.0)  # Intel 2~3세대급
     assert d["meets_minimum"] and not d["meets_recommended"]
+    d = run(True, True, 8, 8.0)  # 메모리 8GB: 최소 미달(AI 설명 모델 7.6GB)
+    assert not d["meets_minimum"]
     d = run(False, False, 4, 16.0)  # AVX 없음
     assert not d["meets_minimum"] and "최소 사양 미달" in d["message"]
     d = run(True, True, 2, 16.0)  # 2스레드

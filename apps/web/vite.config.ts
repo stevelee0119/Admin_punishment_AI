@@ -26,6 +26,12 @@ function devBridge(): Plugin {
       const env: Record<string, string> = { DA_PROFILE: 'development', DA_DATA_DIR: dataDir };
       const manifest = path.join(root, 'models/kanana/model-manifest.json');
       if (fs.existsSync(manifest) && process.env.DA_USE_MOCK !== '1') env.DA_MODEL_MANIFEST = manifest;
+      // 의미 검색(e5)·AI 설명(A.X 4.0 Light) 모델: 실제 모델 실행일 때만. Mock에서 DA_MOCK_EXPLAIN=1이면 개발용 가짜 설명.
+      for (const [k, rel] of [['DA_EMBED_MANIFEST', 'models/e5/model-manifest.json'], ['DA_EXPLAIN_MANIFEST', 'models/ax4/model-manifest.json']]) {
+        const m = path.join(root, rel);
+        if (fs.existsSync(m) && process.env.DA_USE_MOCK !== '1') env[k] = m;
+      }
+      if (process.env.DA_USE_MOCK === '1' && process.env.DA_MOCK_EXPLAIN === '1') Object.assign(env, { DA_USE_MOCK: '1', DA_MOCK_EXPLAIN: '1' });
       const be = startBackend({ python: py, cwd: path.join(root, 'backend'), env });
       server.httpServer?.on('close', () => be.stop());
       const bridge = createBridge({ operations: ops, getBackend: () => be.ready });

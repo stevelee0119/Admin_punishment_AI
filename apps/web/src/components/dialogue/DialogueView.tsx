@@ -6,6 +6,11 @@ import { AdviceSay, BotSay, BotTyping, UserSay } from './Bubbles';
 import { ClipboardGavel, LegalOfficer, SparkIcon, TaskIcons } from '../illustrations';
 import { canUndo, highlightFor, kindOf, sentenceList } from './messages';
 
+/** AI 설명의 [n] 근거 번호를 작은 표시로 바꾼다(글자는 그대로). */
+function withCites(t: string) {
+  return t.split(/(\[\d+\])/).map((x, i) => (/^\[\d+\]$/.test(x) ? <sup key={i} className="cite" title={`근거 ${x.slice(1, -1)}`}>{x.slice(1, -1)}</sup> : x));
+}
+
 /** 1~4단계 대화 말풍선(대본 §1): 시작 안내 → 질문 → 답 → 반영했어요[되돌리기] → 유의사항 → … → 단계 마무리[다음 단계로]. */
 /** 근거 인용 답변(계획 5): 찾은 조문 원문을 보여 주고, AI가 고른 '답하는 문장'을 원문 그대로 강조한다(바꿔 쓰지 않음). */
 function CitedAnswer({ m, messages, failed }: { m: Message; messages: Message[]; failed: boolean }) {
@@ -14,10 +19,20 @@ function CitedAnswer({ m, messages, failed }: { m: Message; messages: Message[];
   const picked = new Set<string>(hl?.state === 'ok' ? (hl.picks ?? []).map((x: any) => x.label) : []);
   const sents = sentenceList(p.sources ?? []);
   const pending = p.highlight === 'pending' && !hl && !failed;
+  const ex = hl?.explanation;
   return (
     <div>
       <p style={{ margin: 0 }}>{p.text}</p>
-      {pending && <p className="nt" role="status" style={{ margin: '4px 0 0' }}>답이 되는 문장을 찾는 중이에요… (AI, 잠시 걸릴 수 있어요)</p>}
+      {pending && <p className="nt" role="status" style={{ margin: '4px 0 0' }}>AI 설명과 답이 되는 문장을 준비하는 중이에요… (잠시 걸릴 수 있어요)</p>}
+      {ex?.state === 'ok' && (
+        <div className="ai-explain" aria-label="AI 설명">
+          <div className="ax-head"><SparkIcon /><b>AI 설명</b><Chip tone="w">원문 확인 필요</Chip></div>
+          <p className="ax-text">{withCites(ex.text)}</p>
+          <p className="ax-foot">AI가 아래 원문을 바탕으로 정리한 글이에요. 틀릴 수 있으니 반드시 아래 원문과 강조된 문장을 확인하세요.</p>
+        </div>
+      )}
+      {ex?.state === 'withheld' && <p className="nt" style={{ margin: '4px 0 0' }}>AI 설명에 원문에 없는 숫자가 있어 보여 드리지 않았어요. 아래 원문을 확인해 주세요.</p>}
+      {ex?.state === 'not_found' && <p className="nt" style={{ margin: '4px 0 0' }}>AI가 찾은 원문에서 질문에 대한 답을 찾지 못했어요. 아래 원문을 확인해 주세요.</p>}
       {hl?.state === 'ok' && <p className="nt" style={{ margin: '4px 0 0' }}>답이 되는 문장을 표시했어요. <Chip tone="w">{hl.notice}</Chip></p>}
       {hl?.state === 'not_found' && <p className="nt" style={{ margin: '4px 0 0' }}>찾은 규정에서 질문에 딱 맞는 문장을 고르지 못했어요. 원문을 확인해 주세요.</p>}
       {(p.sources ?? []).map((s: any, i: number) => {
@@ -26,7 +41,7 @@ function CitedAnswer({ m, messages, failed }: { m: Message; messages: Message[];
         const open = picked.size ? mine.some((x) => picked.has(x.label)) : i === 0;
         return (
           <details key={s.id} open={open} style={{ marginTop: 6 }} data-source={`${s.doc_id}:${s.article_locator}`}>
-            <summary className="nt" style={{ cursor: 'pointer' }}><b>{s.document_name} {s.article_locator}{s.title ? `(${s.title})` : ''}</b> <Chip tone="w">법무 검토 전 원문</Chip></summary>
+            <summary className="nt" style={{ cursor: 'pointer' }}><span className="src-no">{i + 1}</span><b>{s.document_name} {s.article_locator}{s.title ? `(${s.title})` : ''}</b> <Chip tone="w">법무 검토 전 원문</Chip></summary>
             <div className="quote" style={{ fontSize: 13 }}>
               {mine.map((x) => (
                 <span key={x.label}>{picked.has(x.label) ? <mark data-picked={x.label}>{x.text}</mark> : x.text} </span>

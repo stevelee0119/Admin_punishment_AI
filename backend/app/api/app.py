@@ -565,10 +565,17 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         if existing(r["step"]) is None:
             c = case_svc.get_case(ov.db, case_id)
             redact = [dplan.val(c["subject"], "name"), *[dplan.val(x["fields"], "alias") for x in c["parties"]]]
+            q_text, srcs, red = p.get("search_question") or p.get("question", ""), p.get("sources") or [], [x for x in redact if x]
             if adapter.status().available and hasattr(adapter, "complete_json"):
-                res = await run_in_threadpool(qa.select, adapter, p.get("search_question") or p.get("question", ""), p.get("sources") or [], [x for x in redact if x])
+                res = await run_in_threadpool(qa.select, adapter, q_text, srcs, red)
             else:
                 res = {"state": "failed", "picks": [], "reason": "AI를 쓸 수 없음"}
+            # AI 설명(A.X 4.0 Light, 사용자 결정 2026-12-01): 모델이 있을 때만. 화면은 '원문 확인 필요' 표시와 함께 원문·강조 위에 보인다.
+            from ..inference import explainer  # noqa: PLC0415
+            ex = explainer.get()
+            if ex is not None:
+                e = await run_in_threadpool(ex.explain, q_text, srcs, red)
+                res = {**res, "explanation": {**e, "notice": explainer.NOTICE}}
 
         def run():
             r2, _p = target()

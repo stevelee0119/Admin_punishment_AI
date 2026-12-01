@@ -74,6 +74,43 @@ jobs:
           bash scripts/build_kanana_gguf.sh
           rm -rf models/kanana/hf-* models/kanana/tools models/kanana/*-f16.gguf
           ls -la models/kanana
+  explain-model:
+    # AI 설명 모델 skt/A.X-4.0-Light(Apache-2.0) 공식 리비전 → GGUF Q4_K_M(scripts/build_ax4_gguf.sh). 결과(약 4.4GB)는 캐시에만 둔다.
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: models/ax4
+          key: ax4light-ba21c20e-q4km-lcp0.3.38-v1
+          enableCrossOsArchive: true
+      - uses: actions/setup-python@v5
+        if: steps.cache.outputs.cache-hit != 'true'
+        with: { python-version: "3.11" }
+      - name: convert (cache miss only)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          python3.11 -m venv backend/.venv
+          backend/.venv/bin/pip install -q -r backend/requirements.lock.txt
+          LCP_VER=0.3.38; mkdir -p models/kanana/tools
+          backend/.venv/bin/pip download -q --no-deps --no-binary :all: "llama-cpp-python==$LCP_VER" -d models/kanana/tools
+          tar -xzf models/kanana/tools/llama_cpp_python-$LCP_VER.tar.gz -C models/kanana/tools
+          python3.11 -m venv models/kanana/tools/venv
+          models/kanana/tools/venv/bin/pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          models/kanana/tools/venv/bin/pip install -q "numpy<2.3" sentencepiece "transformers==4.48.3" safetensors protobuf
+          models/kanana/tools/venv/bin/pip install -q "models/kanana/tools/llama_cpp_python-$LCP_VER/vendor/llama.cpp/gguf-py"
+          bash scripts/build_ax4_gguf.sh
+          rm -rf models/kanana
+          ls -la models/ax4
+      # 설치 파일(NSIS 2GB 한도)에 넣지 못하므로 별도 모델 묶음으로 올린다. 설치 안내: docs/설치_안내.md
+      - name: model bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DisciplineAssistant-model-ax4
+          path: models/ax4
+          retention-days: 14
   embed-model:
     # 의미 검색 모델 multilingual-e5-base(MIT) 공식 리비전 → GGUF Q8_0(scripts/build_e5_gguf.sh). 결과는 캐시에만 둔다.
     runs-on: ubuntu-latest
@@ -108,7 +145,7 @@ jobs:
     # Windows 설치본 빌드와 설치본 백엔드 실행 점검(Kanana 포함). 모델은 model 작업의 캐시에서 받는다.
     runs-on: windows-latest
     timeout-minutes: 60
-    needs: [windows, model, embed-model]
+    needs: [windows, model, embed-model, explain-model]
     permissions:
       contents: write
     steps:
@@ -133,6 +170,13 @@ jobs:
         with:
           path: models/kanana
           key: kanana-7df4bc35-q4km-lcp0.3.38-v1
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: restore A.X explain model
+        uses: actions/cache/restore@v4
+        with:
+          path: models/ax4
+          key: ax4light-ba21c20e-q4km-lcp0.3.38-v1
           enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: restore e5 embedding model

@@ -15,11 +15,13 @@ from pathlib import Path
 # 사용 가능 속도 기준: 첫 응답 30초 이내, 같은 단계 이후 응답 15초 이내.
 # 근거(대상자 질문, 첫/반복): AVX2 엔진 8.5/3.7초(로컬 4코어)·8.9/3.0~5.4초(Windows 2코어),
 # AVX 엔진 19.9/7.3초(로컬 4코어), 기본(SSE) 엔진 50.0/11.8초(로컬 4코어)·120초 초과(Windows 2코어).
-MINIMUM = {"cpu_level": "AVX", "threads": 4, "ram_gb": 8, "free_disk_gb": 10,
-           "text": "AVX 지원 CPU(Intel 2세대·2011년 이후) · 4스레드 이상 · 메모리 8GB · 여유 공간 10GB"}
-RECOMMENDED = {"os": "Windows 11 64비트", "cpu_level": "AVX2", "cpu_cores": 4, "avx2": True, "ram_gb": 16, "min_ram_gb": 8,
-               "free_disk_gb": 10, "minimum": MINIMUM,
-               "text": "AVX2 지원 CPU(Intel 4세대·2013년 이후) · 4코어 이상 · 메모리 16GB · 여유 공간 10GB",
+# (2026-12-01 사용자 결정) AI 설명에 A.X 4.0 Light(메모리 약 7.6GB)를 쓰고, 메모리가 부족한 PC에서는 이 프로그램을 쓰지 않는다.
+# Kanana 2.1B(약 2.9GB)·e5(약 0.55GB)와 함께 올라가므로 메모리 16GB를 최소로 한다. 모델 파일 합계 약 6.3GB.
+MINIMUM = {"cpu_level": "AVX", "threads": 4, "ram_gb": 16, "free_disk_gb": 15,
+           "text": "AVX 지원 CPU(Intel 2세대·2011년 이후) · 4스레드 이상 · 메모리 16GB · 여유 공간 15GB"}
+RECOMMENDED = {"os": "Windows 11 64비트", "cpu_level": "AVX2", "cpu_cores": 4, "avx2": True, "ram_gb": 16, "min_ram_gb": 16,
+               "free_disk_gb": 15, "minimum": MINIMUM,
+               "text": "AVX2 지원 CPU(Intel 4세대·2013년 이후) · 4코어 이상 · 메모리 16GB · 여유 공간 15GB",
                "note": "개발 환경과 GitHub Windows 서버 실측 기반입니다. 운영 PC 실측 후 다시 확인합니다."}
 
 

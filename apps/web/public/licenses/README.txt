@@ -13,3 +13,8 @@
 - multilingual-e5-base (intfloat), 원본 리비전 d128750597153bb5987e10b1c3493a34e5a4502a
   라이선스: MIT (모델 카드 표기). 출처: https://huggingface.co/intfloat/multilingual-e5-base
   사용 방식: 근거 조문을 의미로 찾는 데만 씀(답 문장을 만들지 않음). 원본 가중치를 GGUF로 바꾸고 Q8_0으로 양자화함(내용 수정 없음).
+
+- A.X 4.0 Light (SK Telecom, skt/A.X-4.0-Light), 원본 리비전 ba21c20ea1b31ded1ec3e2fb432335077dc4be98
+  라이선스: Apache-2.0. 출처: https://huggingface.co/skt/A.X-4.0-Light (라이선스 전문은 설치 폴더 explain/SOURCE_LICENSE)
+  사용 방식: 찾은 근거 조문을 바탕으로 'AI 설명'을 만듦. 화면에 '원문 확인 필요'를 표시하고 원문과 강조 문장을 함께 보여 줌.
+  원본 가중치를 GGUF로 바꾸고 Q4_K_M으로 양자화함(내용 수정 없음).
