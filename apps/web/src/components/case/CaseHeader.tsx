@@ -1,6 +1,4 @@
-import { useNavigate } from 'react-router-dom';
-import { useQueryClient } from '@tanstack/react-query';
-import { invoke } from '../../lib/api';
+import { Link } from 'react-router-dom';
 import { useUi } from '../../lib/store';
 import type { Case } from '../../lib/types';
 import { Check } from '../icons';
@@ -11,12 +9,11 @@ const LC: Record<string, string> = { active: '진행 중', waiting: '회신 대�
 export function CaseHeader({ c, draftSavedAt, draftState, warnCount }: {
   c: Case; draftSavedAt: string | null; draftState: 'idle' | 'saving' | 'saved' | 'error'; warnCount: number;
 }) {
-  const nav = useNavigate();
-  const qc = useQueryClient();
   const setDrawer = useUi((s) => s.setDrawer);
   const time = draftSavedAt ? new Date(draftSavedAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false }) : null;
   return (
     <header className="hd">
+      <nav aria-label="위치" className="crumb"><Link to="/cases">사건 목록</Link><span aria-hidden="true">/</span></nav>
       <h2>{c.title}</h2>
       <Chip>{LC[c.lifecycle] ?? c.lifecycle}</Chip>
       {draftState === 'error' ? <Chip tone="e">임시저장 실패 · 입력 유지</Chip>
@@ -26,7 +23,7 @@ export function CaseHeader({ c, draftSavedAt, draftState, warnCount }: {
       <span className="nt">내부번호 {c.internal_number}{c.official_number ? ` · 공식번호 ${c.official_number}` : ''}</span>
       <span className="sp" />
       <button className="btn sm drawer-btn" onClick={() => setDrawer(true)}>문서·점검</button>
-      <button className="btn sm" onClick={async () => { await invoke('auth.lock', { body: {} }); qc.clear(); nav('/unlock', { replace: true }); }}>잠금</button>
+
     </header>
   );
 }

@@ -5,7 +5,8 @@ import { invoke, newKey } from '../lib/api';
 import { useUi } from '../lib/store';
 import type { AuthStatus } from '../App';
 import type { Case } from '../lib/types';
-import { BookIcon, CaseIcon, ClockIcon, GearIcon, HelpIcon, ListIcon, Plus } from './icons';
+import { BookIcon, CaseIcon, ClockIcon, GearIcon, HelpIcon, ListIcon, LockIcon, PanelIcon, Plus, SearchIcon } from './icons';
+import { CommandPalette } from './CommandPalette';
 import { ErrorBanner } from './ui';
 
 /** 신규 사건: 서버에서 임시 사건을 즉시 만든다. 재클릭 방지 + Idempotency-Key(PRD §3.1). */
@@ -44,51 +45,63 @@ function useIdleLock(minutes: number) {
 export function AppShell({ auth }: { auth: AuthStatus }) {
   useIdleLock(auth.auto_lock_minutes);
   const create = useCreateCase();
+  const nav = useNavigate();
+  const qc = useQueryClient();
   const inCase = useMatch('/cases/:caseId/steps/:step');
   const lastCaseId = useUi((s) => s.lastCaseId);
+  const collapsed = useUi((s) => s.sidebarCollapsed);
+  const setSidebar = useUi((s) => s.setSidebar);
+  const setPalette = useUi((s) => s.setPalette);
   const [err, setErr] = useState<unknown>(null);
   const caseLink = inCase ? inCase.pathname : lastCaseId ? `/cases/${lastCaseId}/steps/1` : null;
+  const newCase = () => create.mutate(undefined, { onError: setErr });
+  const lock = async () => { try { await invoke('auth.lock', { body: {} }); } finally { qc.clear(); nav('/unlock', { replace: true }); } };
 
-  const items = [
-    { to: '/cases', label: '사건 목록', icon: <ListIcon /> },
-    { to: '/reminders', label: '기한·확인사항', icon: <ClockIcon /> },
-    { to: '/knowledge', label: '법령·서식', icon: <BookIcon /> },
-    { to: '/settings', label: '설정', icon: <GearIcon /> },
-    { to: '/help', label: '도움말', icon: <HelpIcon /> },
+  // 메뉴는 하는 일별로 묶는다(업무 / 자료 / 환경)
+  const groups = [
+    { name: '업무', items: [{ to: '/cases', label: '사건 목록', icon: <ListIcon /> }, { to: '/reminders', label: '기한·확인사항', icon: <ClockIcon /> }] },
+    { name: '자료', items: [{ to: '/knowledge', label: '법령·서식', icon: <BookIcon /> }] },
+    { name: '환경', items: [{ to: '/settings', label: '설정', icon: <GearIcon /> }, { to: '/help', label: '도움말', icon: <HelpIcon /> }] },
   ];
 
   return (
-    <div className="app">
+    <div className={'app' + (collapsed ? ' sb-collapsed' : '')}>
       <nav className="sb" aria-label="주 메뉴">
-        <h1>징계업무 보조 AI</h1>
-        <div className="sub">사건정보 정리와 문서 초안</div>
-        <button
-          type="button"
-          className="nb new"
-          aria-label="새 사건 시작"
-          title="새 사건 시작"
-          disabled={create.isPending}
-          onClick={() => create.mutate(undefined, { onError: setErr })}
-        >
+        <div className="sb-top">
+          <h1>징계업무 보조 AI</h1>
+          <button type="button" className="sb-toggle" aria-label={collapsed ? '메뉴 펼치기' : '메뉴 접기'} title={collapsed ? '메뉴 펼치기' : '메뉴 접기'}
+            aria-expanded={!collapsed} onClick={() => setSidebar(!collapsed)}><PanelIcon /></button>
+        </div>
+        <button type="button" className="nb search" aria-label="검색·이동 (Ctrl+K)" title="검색·이동 (Ctrl+K)" onClick={() => setPalette(true)}>
+          <SearchIcon /><span className="lbl">검색·이동</span><kbd className="lbl">Ctrl K</kbd>
+        </button>
+        <button type="button" className="nb new" aria-label="새 사건 시작" title="새 사건 시작" disabled={create.isPending} onClick={newCase}>
           <Plus /><span className="lbl">새 사건 시작</span>
         </button>
-        {caseLink && (
-          <NavLink to={caseLink} className={() => 'nb' + (inCase ? ' cur' : '')} aria-label="현재 사건" title="현재 사건">
-            <CaseIcon /><span className="lbl">현재 사건</span>
-          </NavLink>
-        )}
-        {items.map((it) => (
-          <NavLink key={it.to} to={it.to} className="nb" aria-label={it.label} title={it.label} end>
-            {it.icon}<span className="lbl">{it.label}</span>
-          </NavLink>
+        {groups.map((g) => (
+          <div key={g.name} className="sb-group" role="group" aria-label={g.name}>
+            <div className="sb-gname lbl">{g.name}</div>
+            {g.name === '업무' && caseLink && (
+              <NavLink to={caseLink} className={() => 'nb' + (inCase ? ' cur' : '')} aria-label="현재 사건" title="현재 사건">
+                <CaseIcon /><span className="lbl">현재 사건</span>
+              </NavLink>
+            )}
+            {g.items.map((it) => (
+              <NavLink key={it.to} to={it.to} className="nb" aria-label={it.label} title={it.label} end>
+                {it.icon}<span className="lbl">{it.label}</span>
+              </NavLink>
+            ))}
+          </div>
         ))}
         <div className="foot">
-          오프라인 · 암호화 저장<br />{auth.auto_lock_minutes}분 후 자동 잠금
-          {auth.profile === 'development' && <><br /><span style={{ color: 'var(--warn)', fontWeight: 600 }}>개발 프로필</span></>}
+          <button type="button" className="nb" aria-label="잠금" title="잠금" onClick={lock}><LockIcon /><span className="lbl">잠금</span></button>
+          <div className="sb-status lbl"><span className="live" aria-hidden="true" />오프라인, 암호화 저장<br />{auth.auto_lock_minutes}분 동안 쓰지 않으면 잠금
+            {auth.profile === 'development' && <span className="dev">개발 프로필</span>}</div>
         </div>
       </nav>
       {err ? <div style={{ position: 'absolute', left: 220, top: 8, zIndex: 60 }}><ErrorBanner error={err} /></div> : null}
       <Outlet />
+      <CommandPalette onNewCase={newCase} onLock={lock} />
     </div>
   );
 }

@@ -248,13 +248,14 @@ export function SidePanel({ c, docs, docsLoading, ev, tab, setTab, footer, advic
 }) {
   const open = useUi((s) => s.drawerOpen);
   const setDrawer = useUi((s) => s.setDrawer);
+  const todoCount = (briefing?.tasks ?? []).filter((t: any) => t.status === 'todo').length + (ev?.needs_confirmation ?? 0);
   return (
     <aside className={'rp card' + (open ? ' open' : '')} aria-label="문서·점검·근거">
       <div className="row" style={{ minHeight: 0 }}>
         <div className="tabs" role="tablist" style={{ flex: 1 }}>
           <button className="tab" role="tab" aria-selected={tab === 'docs'} onClick={() => setTab('docs')}>문서 초안</button>
-          <button className="tab" role="tab" aria-selected={tab === 'check'} onClick={() => setTab('check')}>할 일</button>
-          <button className="tab" role="tab" aria-selected={tab === 'src'} onClick={() => setTab('src')}>근거</button>
+          <button className="tab" role="tab" aria-selected={tab === 'check'} onClick={() => setTab('check')}>할 일{todoCount > 0 && <span className="cnt" aria-label={`${todoCount}건`}>{todoCount}</span>}</button>
+          <button className="tab" role="tab" aria-selected={tab === 'src'} onClick={() => setTab('src')}>근거{advice.length > 0 && <span className="cnt" aria-label={`${advice.length}건`}>{advice.length}</span>}</button>
         </div>
         <button className="btn sm rp-close" aria-label="패널 닫기" onClick={() => setDrawer(false)}>닫기</button>
       </div>

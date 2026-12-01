@@ -17,6 +17,9 @@ export const ListIcon = nav('M5 4h8M5 8h8M5 12h8M2.5 4h.01M2.5 8h.01M2.5 12h.01'
 export const ClockIcon = nav('M8 2.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 0 0 0-11zM8 5v3.2l2 1.3');
 export const BookIcon = nav('M3 3h4a1.5 1.5 0 0 1 1 1v9a1.5 1.5 0 0 0-1-1H3zM13 3H9a1.5 1.5 0 0 0-1 1v9a1.5 1.5 0 0 1 1-1h4z');
 export const GearIcon = nav('M8 5.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5zM8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4');
+export const SearchIcon = nav('M7 2.5a4.5 4.5 0 1 0 0 9a4.5 4.5 0 0 0 0-9zM10.4 10.4l3.1 3.1');
+export const LockIcon = nav('M4 7h8v6.5H4zM5.5 7V5a2.5 2.5 0 0 1 5 0v2');
+export const PanelIcon = nav('M2.5 3h11v10h-11zM6 3v10');
 export const HelpIcon = nav('M8 2.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 0 0 0-11zM6.3 6.3a1.8 1.8 0 1 1 2.4 1.7c-.5.2-.7.6-.7 1.1v.4M8 11.3v.01');
 export const Emblem = () => (
   // 사용권이 확인된 엠블럼이 없으므로 중립 아이콘(저울)을 쓴다(PRD §3.1).
