@@ -566,7 +566,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             c = case_svc.get_case(ov.db, case_id)
             redact = [dplan.val(c["subject"], "name"), *[dplan.val(x["fields"], "alias") for x in c["parties"]]]
             if adapter.status().available and hasattr(adapter, "complete_json"):
-                res = await run_in_threadpool(qa.select, adapter, p.get("question", ""), p.get("sources") or [], [x for x in redact if x])
+                res = await run_in_threadpool(qa.select, adapter, p.get("search_question") or p.get("question", ""), p.get("sources") or [], [x for x in redact if x])
             else:
                 res = {"state": "failed", "picks": [], "reason": "AI를 쓸 수 없음"}
 

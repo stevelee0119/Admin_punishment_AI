@@ -55,6 +55,6 @@ v4.0의 고정 수치(시효 3년, 통지 3일, 위원 수 등)와 판례 번호
 - Kanana 실측: `backend/.venv/bin/python -I scripts/bench_kanana.py`
 - 질문별 추출 평가: `backend/.venv/bin/python -I scripts/eval_extraction.py [--no-llm]` (평가 세트 `tests/eval/extraction_cases.json`, 가상 문장만)
 - 근거 검색 평가: `backend/.venv/bin/python -I scripts/eval_search.py` (평가 세트 `tests/eval/search_cases.json`, 재현율 1.0 기준)
-- 근거 질의응답 평가: `backend/.venv/bin/python -I scripts/eval_qa.py [--llm]` (평가 세트 `tests/eval/qa_cases.json`, 상위 3개 적중 14/15 이상)
+- 근거 질의응답 평가: `backend/.venv/bin/python -I scripts/eval_qa.py [--llm]` (평가 세트 `tests/eval/qa_cases.json`, 상위 3개 적중 14/15 이상). 바꿔 말한 질문: `--cases tests/eval/qa_paraphrase_cases.json --quiet` (2026-12-01 62/63). 동의어 사전 `retrieval/synonyms.py`(더하는 낱말은 조문에 있는 표현만), 이어 묻기 `answer.follow_up`.
 - 5~10단계 화면 흐름(대화): `node tests/e2e/later.mjs <출력폴더>` (walkthrough 뒤)
 - 데스크톱 실행 점검: `cd apps/desktop && DA_SMOKE=1 xvfb-run -a npx electron . --no-sandbox` → `DA_SMOKE_OK` (Windows CI는 패키지된 exe로 실행)

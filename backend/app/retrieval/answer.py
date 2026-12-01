@@ -12,6 +12,7 @@ import re
 from datetime import date
 
 from ..repositories.db import Database
+from .synonyms import expand
 
 LEGAL_DOCS = ("LAW_MPA", "DEC_MDD", "RUL_MDD", "ADM_3084", "LAW_MSB", "LAW_RTA")  # 군인복무기본법(의무)·도로교통법 제44조(2026-12-01 추가)
 EXCLUDED_CHAPTERS = ("제4장 군무원징계",)
@@ -109,7 +110,9 @@ def _clip(p: str) -> str:
 
 def find_sources(db: Database, question: str, k: int = 3, on_date: str | None = None) -> list[dict]:
     """on_date(기본: 오늘)에 시행 중인 조문만 쓴다. 시행 전·실효된 판(같은 조문의 다른 시행일 판)은 근거로 쓰지 않는다."""
-    kws = keywords((question or "")[:200])
+    q200 = (question or "")[:200]
+    kws = keywords(q200)
+    kws += [t for t in expand(q200) if t not in kws]  # 업무 동의어(개선안 B): 입말을 규정 낱말로 넓힌다
     if not kws:
         return []
     day = on_date or date.today().isoformat()
@@ -131,6 +134,8 @@ def find_sources(db: Database, question: str, k: int = 3, on_date: str | None = 
         if not any(_prefix_hit(kw, r["title"]) >= 0.66 for kw in kws) and not any(kw in r["text"] for kw in specific):
             continue
         s = sum(idf[kw] * (3 * _prefix_hit(kw, r["title"]) + _count(kw, r["text"])) for kw in kws)
+        if r["doc_id"] == "LAW_MPA" and not (r["chapter"] or "").startswith("제10장"):
+            s *= 0.5  # 군인사법의 징계 장(제10장) 밖(임용·진급·전역 등)은 징계 업무 질문에서 뒤로
         if s > 0 and any(w.search(r["title"]) for w in t_intents):
             s *= 1.5  # 낱말이 맞는 조문 중 질문 의도(기간·구성·절차)를 다루는 조문을 앞으로
         if s > 0:
@@ -165,3 +170,17 @@ def find_sources(db: Database, question: str, k: int = 3, on_date: str | None = 
         out.append({"id": r["id"], "doc_id": r["doc_id"], "document_name": r["document_name"], "article_locator": r["article_locator"],
                     "title": r["title"], "chapter": r["chapter"], "review_state": r["review_state"], "quotes": quotes, "score": round(s, 3)})
     return out
+
+
+_FOLLOW = re.compile(r"^\s*(?:그럼|그러면|그렇다면|그건|그거는?|그때는?|거기(?:서|는)?|또|그리고|만약|반대로|그\s*경우)")
+
+
+def follow_up(prev_question: str | None, question: str) -> str | None:
+    """이어 묻기(개선안 D): 짧은 후속 질문("그럼 병사는요?")이면 앞 질문과 합친 검색어를, 아니면 None.
+    이어 말하는 말(그럼·그건…)로 시작하지 않고 핵심 낱말이 2개 이상이거나 10글자(공백 제외)를 넘는 질문은 그대로 둔다."""
+    if not prev_question or not question:
+        return None
+    q = question.strip()
+    if not _FOLLOW.match(q) and (len(keywords(q)) >= 2 or len(q.replace(" ", "")) > 10):
+        return None
+    return f"{prev_question.strip()} {_FOLLOW.sub('', q).strip()}"

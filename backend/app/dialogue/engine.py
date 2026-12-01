@@ -1105,6 +1105,16 @@ def facts_sections(case: dict) -> list[dict]:
     return [s for s in out if s["items"]]
 
 
+def _prev_question(db, case_id: str) -> str | None:
+    """바로 앞의 규정 질문(최근 메시지 8개 안). 그사이 다른 답(사실 입력)이 끼어 있어도 질문만 본다."""
+    from ..domain.util import loads  # noqa: PLC0415
+    for r in db.q("SELECT payload_json FROM chat_messages WHERE case_id = ? ORDER BY rowid DESC LIMIT 8", (case_id,)):
+        p = loads(r["payload_json"]) or {}
+        if p.get("status") in ("cited", "withheld") and p.get("question"):
+            return p.get("search_question") or p["question"]
+    return None
+
+
 def _answer_msg(db, case, step, qtext, rid, can_summarize: bool = False) -> dict:
     from ..services import procedure  # noqa: PLC0415
     from ..services.conversation import _procedure_q, _related_articles  # noqa: PLC0415
@@ -1113,11 +1123,14 @@ def _answer_msg(db, case, step, qtext, rid, can_summarize: bool = False) -> dict
         return _msg(db, case, step, "assistant", "answer", {"status": "guided", "question": qtext, "text": b["purpose"] + " " + C.GUIDED,
                                                             "tasks": b["tasks"]}, rid)
     from ..retrieval import answer, terms  # noqa: PLC0415
-    sources = answer.find_sources(db, qtext)
+    prev = _prev_question(db, case["id"])
+    joined = answer.follow_up(prev, qtext)  # 이어 묻기: 짧은 후속 질문은 앞 질문과 합쳐 찾는다
+    sources = answer.find_sources(db, joined or qtext)
+    extra = {"search_question": joined, "follow_up_of": prev} if joined else {}
     if sources:  # 근거 인용 답변(RAG 검색 단계). 답하는 문장 강조는 별도 요청(/messages/{id}/highlight)으로 만든다.
-        return _msg(db, case, step, "assistant", "answer", {"status": "cited", "question": qtext, "text": C.CITED, "sources": sources,
+        return _msg(db, case, step, "assistant", "answer", {"status": "cited", "question": qtext, **extra, "text": C.CITED, "sources": sources,
                                                             "term_hints": terms.hints(qtext),
                                                             "highlight": "pending" if can_summarize else "unavailable"}, rid)
-    return _msg(db, case, step, "assistant", "answer", {"status": "withheld", "question": qtext, "text": C.WITHHELD,
+    return _msg(db, case, step, "assistant", "answer", {"status": "withheld", "question": qtext, **extra, "text": C.WITHHELD,
                                                         "related_articles": _related_articles(db, qtext),
                                                         "term_hints": terms.hints(qtext)}, rid)

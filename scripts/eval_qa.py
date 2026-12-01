@@ -3,7 +3,7 @@
 기본: 검색 — 정답 조문이 상위 3개 근거에 드는 비율(적중률). 14/15 미만이면 종료 코드 1.
 --llm: 실제 Kanana(models/kanana/model-manifest.json)가 근거 문장 중 답하는 문장을 고르게 하고(원문 강조형),
        고른 문장에 핵심 표현(key)이 들어 있는 비율과 질문당 시간을 잰다.
-사용: backend/.venv/bin/python -I scripts/eval_qa.py [--llm]
+사용: backend/.venv/bin/python -I scripts/eval_qa.py [--llm] [--cases tests/eval/qa_paraphrase_cases.json --min 0.9 --quiet]
 """
 from __future__ import annotations
 
@@ -24,8 +24,11 @@ from tests.conftest import PASSWORD, make_api  # noqa: E402
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--llm", action="store_true")
+    ap.add_argument("--cases", default="tests/eval/qa_cases.json", help="평가 세트(바꿔 말한 질문: tests/eval/qa_paraphrase_cases.json)")
+    ap.add_argument("--min", type=float, default=None, help="통과 기준 적중률(기본: 1건 빼고 모두)")
+    ap.add_argument("--quiet", action="store_true", help="틀린 질문만 출력")
     a = ap.parse_args()
-    cases = json.loads((ROOT / "tests/eval/qa_cases.json").read_text(encoding="utf-8"))["cases"]
+    cases = json.loads((ROOT / a.cases).read_text(encoding="utf-8"))["cases"]
     api = make_api(Path(tempfile.mkdtemp(prefix="da-eval-qa-")))
     api.session = api.post("/v1/auth/setup", {"password": PASSWORD}, mutate=False).json()["data"]["session"]
     db = api.c.app.state.da.require(api.session).db
@@ -52,13 +55,15 @@ def main() -> int:
             ok += key_ok
             line.update({"select": r.get("state"), "key_hit": key_ok, "seconds": dt, "picks": [p["label"] + " " + p["text"][:60] for p in r.get("picks", [])]})
         rows.append(line)
-        print(json.dumps(line, ensure_ascii=False))
+        if not a.quiet or not hit:
+            print(json.dumps(line, ensure_ascii=False))
     res = {"retrieval_hit": f"{hits}/{len(cases)}"}
     if adapter is not None:
         res.update({"key_sentence_hit": f"{ok}/{len(times)}", "seconds_avg": round(sum(times) / len(times), 1) if times else None,
                     "seconds_max": max(times) if times else None})
     print(json.dumps(res, ensure_ascii=False))
-    return 0 if hits >= len(cases) - 1 else 1
+    need = len(cases) - 1 if a.min is None else a.min * len(cases)
+    return 0 if hits >= need else 1
 
 
 if __name__ == "__main__":
