@@ -1,7 +1,7 @@
 """답변 근거 검색(계획 5 Task 1, RAG의 검색 단계).
 
 질문에서 핵심 낱말을 뽑아 법령·훈령(군인 장) 조문을 점수로 고르고, 조문마다 질문과 맞는 항을 발췌한다.
-- 근거 자료: 군인사법·군인 징계령·시행규칙·징계업무처리 훈령(제4장 군무원징계 제외). 편람·예규·통계·서식 원문은 쓰지 않는다.
+- 근거 자료: 군인사법·군인 징계령·시행규칙·징계업무처리 훈령(제4장 군무원징계 제외)·군인복무기본법(의무 규정)·도로교통법 제44조. 편람·예규·통계·서식 원문은 쓰지 않는다.
 - 점수: 낱말별 IDF 가중. 제목 일치 3배, 본문은 등장 횟수(최대 3). 제목에 그대로 없으면 앞부분(2글자까지)으로 다시 맞춘다.
 - 의미 검색(임베딩)은 쓰지 않는다(PRD §703: 실측 뒤 검토).
 """
@@ -13,7 +13,7 @@ from datetime import date
 
 from ..repositories.db import Database
 
-LEGAL_DOCS = ("LAW_MPA", "DEC_MDD", "RUL_MDD", "ADM_3084")
+LEGAL_DOCS = ("LAW_MPA", "DEC_MDD", "RUL_MDD", "ADM_3084", "LAW_MSB", "LAW_RTA")  # 군인복무기본법(의무)·도로교통법 제44조(2026-12-01 추가)
 EXCLUDED_CHAPTERS = ("제4장 군무원징계",)
 QUOTE_MAX = 600  # 항 하나(각 호 목록 포함)까지. 목록을 자르면 '10년만 있는 것처럼' 읽힌다(계획 5 실측)
 TOTAL_MAX = 1800
@@ -113,7 +113,7 @@ def find_sources(db: Database, question: str, k: int = 3, on_date: str | None = 
     if not kws:
         return []
     day = on_date or date.today().isoformat()
-    rows = [r for r in db.q("SELECT * FROM source_articles WHERE doc_id IN (?, ?, ?, ?)", LEGAL_DOCS)
+    rows = [r for r in db.q(f"SELECT * FROM source_articles WHERE doc_id IN ({','.join('?' * len(LEGAL_DOCS))})", LEGAL_DOCS)
             if (r["chapter"] or "") not in EXCLUDED_CHAPTERS
             and (not r["effective_from"] or r["effective_from"] <= day) and (not r["effective_to"] or r["effective_to"] >= day)]
     if not rows:
