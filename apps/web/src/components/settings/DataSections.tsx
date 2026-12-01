@@ -170,7 +170,7 @@ export function SystemCard() {
   return (
     <div className="card">
       <b>이 PC 점검 · 최소/권장 사양</b>
-      <p className="nt">AI 정리(Kanana)는 이 PC 안에서만 실행돼요. 최소 사양: {d.minimum.text}. 권장 사양: {d.recommended.text}. {d.recommended.note}</p>
+      <p className="nt">AI(Kanana 정리·A.X 설명·의미 검색)는 모두 이 PC 안에서만 실행돼요. 최소 사양: {d.minimum.text}. 권장 사양: {d.recommended.text}. {d.recommended.note}</p>
       <table className="tbl"><thead><tr><th>항목</th><th>이 PC</th><th>최소</th><th>권장</th><th>판정</th></tr></thead>
         <tbody>
           <tr><td>운영체제</td><td>{d.os}</td><td colSpan={2}>{d.recommended.os}</td><td /></tr>
@@ -179,6 +179,9 @@ export function SystemCard() {
           ))}
           <tr><td>AI 모델</td><td colSpan={4}>{d.ai.available ? (d.ai.kind === 'mock' ? '개발용 Mock(실제 AI 아님)' : `Kanana 사용 중 · ${d.ai.build_id}`) : `사용 불가 — ${d.ai.reason ?? '모델 파일 확인 필요'}`}
             {d.ai.available && d.ai.reason ? <div className="nt w-t">{d.ai.reason}</div> : null}</td></tr>
+          {(d.models ?? []).map((m: { key: string; label: string; available: boolean; note: string | null }) => (
+            <tr key={m.key}><td>{m.label}</td><td colSpan={4}>{m.available ? <Chip tone="ok">사용 중</Chip> : <><Chip tone="w">없음</Chip> <span className="nt">{m.note}</span></>}</td></tr>
+          ))}
         </tbody></table>
       <p className={'nt' + (d.meets_recommended ? ' ok-t' : ' w-t')} style={{ marginTop: 6 }}>{d.message}</p>
     </div>

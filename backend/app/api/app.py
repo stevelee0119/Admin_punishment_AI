@@ -882,7 +882,17 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
     @app.get("/v1/system/check")
     async def system_check(request: Request):
         st = adapter.status()
-        return _ok(system.check(settings.data_dir, {"available": st.available, "kind": st.kind, "build_id": st.build_id, "reason": st.reason}),
-                   request.state.rid)
+        d = system.check(settings.data_dir, {"available": st.available, "kind": st.kind, "build_id": st.build_id, "reason": st.reason})
+        from ..inference import explainer  # noqa: PLC0415
+        from ..retrieval import semantic  # noqa: PLC0415
+        from starlette.concurrency import run_in_threadpool  # noqa: PLC0415
+        ex, sem = await run_in_threadpool(explainer.get), await run_in_threadpool(semantic.get)  # 첫 호출은 모델 파일 확인값 계산(수 초)
+        d["models"] = [
+            {"key": "explain", "label": "AI 설명(A.X 4.0 Light)", "available": ex is not None,
+             "note": None if ex is not None else "모델 묶음이 없거나 확인값이 맞지 않아요. 규정 질문에 원문과 강조만 보여요."},
+            {"key": "semantic", "label": "의미 검색(e5)", "available": sem is not None,
+             "note": None if sem is not None else "낱말 검색만 써요."},
+        ]
+        return _ok(d, request.state.rid)
 
     return app
