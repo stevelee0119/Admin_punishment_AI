@@ -85,6 +85,11 @@ try {
   await say('출석통지서는 언제까지 보내야 하나요?');
   await page.locator('[data-source="DEC_MDD:제9조"]').first().waitFor();
   await page.locator('mark[data-picked]').first().waitFor({ timeout: 20000 });
+  if (process.env.EXPECT_EXPLAIN === '1') {  // 개발 서버를 DA_MOCK_EXPLAIN=1로 띄운 경우: AI 설명 상자와 '원문 확인 필요' 표시
+    const ex = page.locator('.ai-explain').first();
+    await ex.waitFor({ timeout: 20000 });
+    if (!(await ex.innerText()).includes('원문 확인 필요')) throw new Error('AI 설명에 원문 확인 필요 표시 없음');
+  }
   await expectSlot('acts', '질문 뒤 흐름 유지');
   await shot('02b-cited-answer');
   // 정리 보기: 사건 기록으로 정리표
