@@ -1,0 +1,43 @@
+"""모델 확인값 캐시: 처음에만 sha256을 계산하고, 파일 크기·수정 시각이 같으면 다시 읽지 않는다. 파일이 바뀌면 다시 확인한다."""
+from __future__ import annotations
+
+import hashlib
+import json
+
+from app.inference import kanana as K
+
+
+def _setup(tmp_path, data: bytes, sha: str | None = None):
+    g = tmp_path / "m.gguf"
+    g.write_bytes(data)
+    man = tmp_path / "model-manifest.json"
+    man.write_text(json.dumps({"model_id": K.AX4_ID, "file": "m.gguf", "sha256": sha or hashlib.sha256(data).hexdigest()}), "utf-8")
+    return g, man
+
+
+def test_hash_once_then_cached(tmp_path, monkeypatch):
+    g, man = _setup(tmp_path, b"model-bytes")
+    cache = tmp_path / "data" / "model-verified.json"
+    calls = []
+    real = hashlib.sha256
+    monkeypatch.setattr(K.hashlib, "sha256", lambda *a: calls.append(1) or real(*a))
+    K.KananaAdapter(man, verify_cache=cache)  # llama-cpp 로딩 실패 여부와 관계없이 확인 단계는 끝난다
+    assert cache.exists() and len(calls) == 1
+    K.KananaAdapter(man, verify_cache=cache)
+    assert len(calls) == 1  # 두 번째는 다시 계산하지 않음
+
+
+def test_changed_file_is_rechecked(tmp_path):
+    g, man = _setup(tmp_path, b"model-bytes")
+    cache = tmp_path / "model-verified.json"
+    K.KananaAdapter(man, verify_cache=cache)
+    g.write_bytes(b"tampered-bytes!")  # 크기가 바뀜 → 다시 계산 → 해시 불일치
+    a = K.KananaAdapter(man, verify_cache=cache)
+    assert not a.status().available and "해시" in (a.status().reason or "")
+
+
+def test_wrong_hash_not_cached(tmp_path):
+    g, man = _setup(tmp_path, b"model-bytes", sha="0" * 64)
+    cache = tmp_path / "model-verified.json"
+    a = K.KananaAdapter(man, verify_cache=cache)
+    assert not a.status().available and not cache.exists()

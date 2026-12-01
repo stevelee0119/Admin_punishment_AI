@@ -36,7 +36,7 @@ def main() -> int:
     ap.add_argument("--runs", type=int, default=1)
     args = ap.parse_args()
     t0 = time.perf_counter()
-    a = KananaAdapter(ROOT / "models/kanana/model-manifest.json")
+    a = KananaAdapter(ROOT / "models/ax4/model-manifest.json")
     load_s = time.perf_counter() - t0
     st = a.status()
     if not st.available:

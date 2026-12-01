@@ -1,7 +1,7 @@
 """근거 질의응답(RAG) 평가(계획 5). 개발 자료 패키지를 임시 암호화 DB에 설치하고 평가 세트를 돌린다.
 
 기본: 검색 — 정답 조문이 상위 3개 근거에 드는 비율(적중률). 14/15 미만이면 종료 코드 1.
---llm: 실제 Kanana(models/kanana/model-manifest.json)가 근거 문장 중 답하는 문장을 고르게 하고(원문 강조형),
+--llm: 실제 Kanana(models/ax4/model-manifest.json)가 근거 문장 중 답하는 문장을 고르게 하고(원문 강조형),
        고른 문장에 핵심 표현(key)이 들어 있는 비율과 질문당 시간을 잰다.
 사용: backend/.venv/bin/python -I scripts/eval_qa.py [--llm] [--cases tests/eval/qa_paraphrase_cases.json --min 0.9 --quiet] [--semantic]
 """
@@ -38,7 +38,7 @@ def main() -> int:
     adapter = None
     if a.llm:
         from app.inference.kanana import KananaAdapter  # noqa: PLC0415
-        adapter = KananaAdapter(ROOT / "models/kanana/model-manifest.json")
+        adapter = KananaAdapter(ROOT / "models/ax4/model-manifest.json")
         print("Kanana:", adapter.status())
         from app.dialogue import qa  # noqa: PLC0415
     sem = None

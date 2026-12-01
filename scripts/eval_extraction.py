@@ -81,7 +81,7 @@ def run(cases, ctx, adapter=None):
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-llm", action="store_true")
-    ap.add_argument("--manifest", default=str(ROOT / "models/kanana/model-manifest.json"))
+    ap.add_argument("--manifest", default=str(ROOT / "models/ax4/model-manifest.json"))
     a = ap.parse_args()
     data = json.loads((ROOT / "tests/eval/extraction_cases.json").read_text("utf-8"))
     ctx = data["context"]

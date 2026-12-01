@@ -58,3 +58,29 @@ def test_highlight_without_explainer_has_no_explanation(api, monkeypatch):
     ans, _u = _cited(api, c)
     d = api.post(f"/v1/cases/{c['id']}/messages/{ans['id']}/highlight", {}).json()["data"]
     assert "explanation" not in d["payload"]
+
+
+def test_share_uses_main_ax4_adapter(monkeypatch):
+    """A.X 하나로 통합(2026-12-01): 주 모델이 A.X면 AI 설명도 같은 인스턴스를 쓴다. 다른 모델이면 쓰지 않는다."""
+    monkeypatch.setattr(X, "_CHECKED", False)
+    monkeypatch.setattr(X, "_INSTANCE", None)
+
+    class Other:
+        model_id = "kakaocorp/kanana-1.5-2.1b-instruct-2505"
+
+        def complete_text(self, s, u, n):
+            return "x"
+    X.share(Other())
+    assert X._INSTANCE is None
+
+    class Ax:
+        model_id = "skt/A.X-4.0-Light"
+        calls = []
+
+        def complete_text(self, s, u, n):
+            self.calls.append(n)
+            return "출석통지서는 개최일 3일 전에 도달해야 합니다. [1]"
+    ax = Ax()
+    X.share(ax)
+    r = X.get().explain("언제까지?", SRC)
+    assert r["state"] == "ok" and ax.calls == [X.MAX_TOKENS]

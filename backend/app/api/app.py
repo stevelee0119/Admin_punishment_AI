@@ -40,7 +40,7 @@ LOOPBACK = ("127.0.0.1", "localhost")
 
 def select_adapter(settings: Settings) -> InferenceAdapter:
     """지정 Kanana만 운영에 사용. 개발 프로필에서 모델이 없으면 Mock을 명확히 구분해 사용한다."""
-    kanana = KananaAdapter(settings.model_manifest)
+    kanana = KananaAdapter(settings.model_manifest, verify_cache=settings.data_dir / "model-verified.json")
     if kanana.status().available:
         return kanana
     if settings.is_development:
@@ -66,6 +66,8 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
     app = FastAPI(title="DisciplineAssistant local API", version="0.1.0", docs_url=None, redoc_url=None, openapi_url="/v1/openapi.json")
     state = AppState(settings, kdf_overrides)
     adapter = adapter or select_adapter(settings)
+    from ..inference import explainer as _explainer  # noqa: PLC0415
+    _explainer.share(adapter)  # 주 모델이 A.X면 AI 설명도 같은 모델로(통합 구성)
     if isinstance(adapter, KananaAdapter):
         # 첫 질문 지연을 줄이기 위해 1단계 질문의 지시문을 시작 직후 미리 처리(백그라운드)
         from ..inference import extract as _X  # noqa: PLC0415

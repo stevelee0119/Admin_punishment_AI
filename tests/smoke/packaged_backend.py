@@ -101,8 +101,8 @@ def main() -> int:
         print("models:", models)
         if os.environ.get("DA_EMBED_MANIFEST"):
             assert models.get("semantic"), r["data"]["models"]  # 의미 검색 모델을 지정했으면 반드시 사용
-        if os.environ.get("DA_EXPLAIN_MANIFEST"):
-            assert models.get("explain"), r["data"]["models"]  # AI 설명 모델(A.X 4.0 Light)을 지정했으면 반드시 사용
+        if os.environ.get("DA_EXPLAIN_MANIFEST") or os.environ.get("SMOKE_EXPLAIN") == "1":
+            assert models.get("explain"), r["data"]["models"]  # AI 설명(A.X 4.0 Light, 주 모델과 같은 인스턴스)을 반드시 사용
             # 규정 질문 → 근거 인용 답변 → 문장 강조·AI 설명(실제 모델, Windows)
             cs = call("POST", "/v1/cases", {}, idem=True)[1]["data"]
             call("POST", f"/v1/cases/{cs['id']}/dialogue/start", {"step": 1}, idem=True)

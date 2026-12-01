@@ -24,10 +24,9 @@ function devBridge(): Plugin {
       const py = path.join(root, 'backend/.venv/bin/python');
       const dataDir = process.env.DA_DATA_DIR || path.join(root, '.devdata');
       const env: Record<string, string> = { DA_PROFILE: 'development', DA_DATA_DIR: dataDir };
-      const manifest = path.join(root, 'models/kanana/model-manifest.json');
-      if (fs.existsSync(manifest) && process.env.DA_USE_MOCK !== '1') env.DA_MODEL_MANIFEST = manifest;
-      // 의미 검색(e5)·AI 설명(A.X 4.0 Light) 모델: 실제 모델 실행일 때만. Mock에서 DA_MOCK_EXPLAIN=1이면 개발용 가짜 설명.
-      for (const [k, rel] of [['DA_EMBED_MANIFEST', 'models/e5/model-manifest.json'], ['DA_EXPLAIN_MANIFEST', 'models/ax4/model-manifest.json']]) {
+      // AI 모델(2026-12-01: A.X 4.0 Light 하나로 통합 — 추출·문장 고르기·AI 설명)과 의미 검색(e5): 실제 모델 실행일 때만.
+      // Mock에서 DA_MOCK_EXPLAIN=1이면 개발용 가짜 설명.
+      for (const [k, rel] of [['DA_MODEL_MANIFEST', 'models/ax4/model-manifest.json'], ['DA_EMBED_MANIFEST', 'models/e5/model-manifest.json']]) {
         const m = path.join(root, rel);
         if (fs.existsSync(m) && process.env.DA_USE_MOCK !== '1') env[k] = m;
       }

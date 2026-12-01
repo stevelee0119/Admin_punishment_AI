@@ -16,7 +16,7 @@ from pathlib import Path
 # 근거(대상자 질문, 첫/반복): AVX2 엔진 8.5/3.7초(로컬 4코어)·8.9/3.0~5.4초(Windows 2코어),
 # AVX 엔진 19.9/7.3초(로컬 4코어), 기본(SSE) 엔진 50.0/11.8초(로컬 4코어)·120초 초과(Windows 2코어).
 # (2026-12-01 사용자 결정) AI 설명에 A.X 4.0 Light(메모리 약 7.6GB)를 쓰고, 메모리가 부족한 PC에서는 이 프로그램을 쓰지 않는다.
-# Kanana 2.1B(약 2.9GB)·e5(약 0.55GB)와 함께 올라가므로 메모리 16GB를 최소로 한다. 모델 파일 합계 약 6.3GB.
+# (같은 날 통합) A.X 하나가 추출·문장 고르기·설명을 맡는다. e5(약 0.55GB)와 함께 약 8~9GB를 쓰므로 메모리 16GB를 최소로 한다.
 MINIMUM = {"cpu_level": "AVX", "threads": 4, "ram_gb": 16, "free_disk_gb": 15,
            "text": "AVX 지원 CPU(Intel 2세대·2011년 이후) · 4스레드 이상 · 메모리 16GB · 여유 공간 15GB"}
 RECOMMENDED = {"os": "Windows 11 64비트", "cpu_level": "AVX2", "cpu_cores": 4, "avx2": True, "ram_gb": 16, "min_ram_gb": 16,

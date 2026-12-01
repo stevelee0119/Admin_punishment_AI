@@ -57,19 +57,17 @@ function launchBackend() {
   const cmd = backendCommand();
   const env = { DA_PROFILE: process.env.DA_PROFILE || (packaged ? 'production' : 'development') };
   if (process.env.DA_DATA_DIR) env.DA_DATA_DIR = process.env.DA_DATA_DIR;
-  const manifest = packaged ? path.join(process.resourcesPath, 'model', 'model-manifest.json') : path.join(repo, 'models/kanana/model-manifest.json');
-  if (fs.existsSync(manifest)) env.DA_MODEL_MANIFEST = manifest;
-  // 의미 검색 모델(e5, 근거 찾기 보조). 없으면 낱말 검색만 쓴다.
-  const embed = packaged ? path.join(process.resourcesPath, 'embed', 'model-manifest.json') : path.join(repo, 'models/e5/model-manifest.json');
-  if (fs.existsSync(embed)) env.DA_EMBED_MANIFEST = embed;
-  // AI 설명 모델(A.X 4.0 Light, 사용자 결정 2026-12-01). 약 4.4GB라 설치 파일(NSIS 2GB 한도)에 넣지 못하고 별도 모델 묶음으로 배포한다.
-  // 찾는 순서: 설치 폴더의 models\ax4 → C:\ProgramData\DisciplineAssistant\models\ax4. 없으면 설명 없이 원문·강조만 보인다.
-  const explainCandidates = packaged
+  // AI 모델(2026-12-01 사용자 결정: A.X 4.0 Light 하나로 통합 — 추출·문장 고르기·AI 설명). 약 4.4GB라 설치 파일(NSIS 2GB 한도)에
+  // 넣지 못하고 별도 모델 묶음으로 배포한다. 찾는 순서: 설치 폴더의 models\ax4 → C:\ProgramData\DisciplineAssistant\models\ax4.
+  const modelCandidates = packaged
     ? [path.join(path.dirname(process.execPath), 'models', 'ax4', 'model-manifest.json'),
        path.join(process.env.ProgramData || 'C:\\ProgramData', 'DisciplineAssistant', 'models', 'ax4', 'model-manifest.json')]
     : [path.join(repo, 'models/ax4/model-manifest.json')];
-  const explain = explainCandidates.find((p) => fs.existsSync(p));
-  if (explain) env.DA_EXPLAIN_MANIFEST = explain;
+  const manifest = modelCandidates.find((p) => fs.existsSync(p));
+  if (manifest) env.DA_MODEL_MANIFEST = manifest;
+  // 의미 검색 모델(e5, 근거 찾기 보조). 없으면 낱말 검색만 쓴다.
+  const embed = packaged ? path.join(process.resourcesPath, 'embed', 'model-manifest.json') : path.join(repo, 'models/e5/model-manifest.json');
+  if (fs.existsSync(embed)) env.DA_EMBED_MANIFEST = embed;
   backend = startBackend({ ...cmd, env, onExit: (code) => { if (win && !app.isQuitting) win.webContents.reload(); console.error('backend exited', code); } });
   bridge = createBridge({
     operations,

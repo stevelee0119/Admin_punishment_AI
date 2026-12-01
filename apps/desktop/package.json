@@ -40,16 +40,6 @@
         "to": "backend"
       },
       {
-        "from": "../../models/kanana",
-        "to": "model",
-        "filter": [
-          "*Q4_K_M.gguf",
-          "model-manifest.json",
-          "SOURCE_LICENSE",
-          "NOTICE"
-        ]
-      },
-      {
         "from": "../../models/e5",
         "to": "embed",
         "filter": [

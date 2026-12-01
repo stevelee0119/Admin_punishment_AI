@@ -12,6 +12,7 @@
 - (2026-12-01) 화면 글꼴은 저작권 문제가 없고 공개된 글꼴만 쓴다(사용자 결정). 현재 강한육군체(육군 전용서체, 사용자 지정 2026-12-01; Medium·Bold TTF를 수정 없이 `apps/web/src/assets/fonts/roka/`에 동봉, 고지 `apps/web/public/licenses/README.txt`). 원본 TTF는 Chromium OTS가 거부해(표 순서·kern) fontTools로 다시 저장하고 kern·sfct 표를 뺐다. walkthrough가 ROKA 로드를 확인한다. 육군 업무용 프로그램이므로 별도 라이선스 검토는 하지 않는다(사용자 결정 2026-12-01). 디자인: 진행 궤도·Ctrl+K 검색·이동·묶인 사이드바(업무 도구형).
 - (2026-12-01) 혐의사실 문장은 규칙으로 만든다. 보강 내용은 `docs/혐의사실_문장_작성_한계와_대안.md` §6: 입말 사전, 유형별 빈칸(부위·이탈 시간·혈중알코올농도·차량·기기)과 챗봇 질문, AI는 요소를 원문 구절로만 고름(s01_act_detail), 말로 문장 고치기(act_sentence). 평가 `scripts/eval_rewrite.py --model rule2`는 사실 15/15를 유지해야 한다.
 - (2026-12-01, 답변 생성 실측 뒤 사용자 결정) 규정 질문의 'AI 설명' 모델은 **A.X 4.0 Light**(skt, Apache-2.0, Q4_K_M 약 4.4GB, 메모리 약 7.6GB; `scripts/build_ax4_gguf.sh` → `models/ax4`, 평가 `docs/eval/2026-12-01-답변생성비교`). 화면은 'AI 설명 · 원문 확인 필요' 표시를 단 설명 아래에 원문과 강조 문장을 그대로 보여 준다(`inference/explainer.py`: 근거 밖 숫자가 있으면 설명을 보이지 않음, 없는 근거 번호는 지움). 메모리가 부족한 PC에서는 이 프로그램을 쓰지 않으므로 모델 전환(대체 모드)은 만들지 않는다. 최소 사양 메모리 16GB·여유 공간 15GB. 설치 파일(NSIS 2GB 한도)에 넣지 못해 별도 모델 묶음(설치 폴더 `models\ax4` 또는 `C:\ProgramData\DisciplineAssistant\models\ax4`, `DA_EXPLAIN_MANIFEST`)으로 배포한다. 비교에 쓴 Qwen3-4B·Kanana 1.5 8B는 삭제했다. Kanana 2.1B는 추출·문장 고르기에 계속 쓴다(A.X 추출 실측: 재현율 0.974 대 Kanana 1.000, 2.7배 느림 → 통합하지 않음). 세 모델 동시 메모리 약 10.7GB(Linux).
+- (2026-12-01, 사용자 결정) **AI 모델을 A.X 4.0 Light 하나로 통합**: 대화 정보 추출·답 문장 고르기·AI 설명 모두 A.X(`inference/kanana.KananaAdapter`는 llama.cpp 공용 어댑터로 A.X를 연다, kind 'kanana'는 내부 호환용 이름; `explainer.share`로 같은 인스턴스 사용). Kanana 모델 파일은 삭제했다. 실측: 추출 재현율 0.974(Kanana 1.000), 추출 9~16초. 설치 파일에는 AI 모델이 없고 A.X 모델 묶음을 반드시 함께 설치한다(설치 폴더 `models\ax4` 또는 `C:\ProgramData\DisciplineAssistant\models\ax4`). 시작마다 4.4GB 해시를 다시 계산하지 않도록 데이터 폴더 `model-verified.json`(크기·수정 시각)으로 한 번만 확인한다. 아래 Kanana 관련 결정은 이 통합 전 기록이다.
 - (2026-11-30) 재설계: 대화·화면을 처음부터 다시 설계하고 내부 기능(암호화·근거·HWPX·Kanana·설치본)은 유지. 기준 문서 `docs/superpowers/specs/2026-11-30-대화대본-1-4단계-design.md`.
 - (2026-11-30) 사용자 입력 정보는 확인 없이 바로 반영하고, 고치겠다고 하거나 다른 값을 다시 말하면 그 값으로 수정 반영(반영 내용 표시·되돌리기·변경 이력 유지, 원문 근거 검증은 유지). 일시는 연도·월·일·시간까지 묻고 연도를 추정하지 않는다. 가치판단 표현(폭언 등)은 실제 말·행동으로 구체화하도록 묻는다. 사실 질문은 기재례 수준으로.
 
@@ -42,7 +43,7 @@ v4.0의 고정 수치(시효 3년, 통지 3일, 위원 수 등)와 판례 번호
 - `apps/web/` React+Vite. `apps/desktop/` Electron main/preload. `packages/bridge/` main과 개발 서버가 같이 쓰는 중계.
 - `packages/contracts/operations.json` renderer 허용 작업 목록. 새 엔드포인트를 renderer에 열 때 여기에 추가.
 - `packages/content/` 자료 패키지(공개 법령 원문·서식·참고자료), `scripts/` 수집·변환·빌드.
-- `models/kanana/` 변환된 GGUF(저장소 제외, `scripts/build_kanana_gguf.sh`로 재생성).
+- `models/ax4/` AI 모델 A.X 4.0 Light GGUF(저장소 제외, `scripts/build_ax4_gguf.sh`; 변환 도구는 `models/kanana/tools`를 `scripts/build_kanana_gguf.sh` 2~3단계로 준비). `models/e5/` 의미 검색 모델.
 
 ## 명령
 - 백엔드 시험: `cd backend && .venv/bin/python -m pytest -q`
@@ -53,7 +54,7 @@ v4.0의 고정 수치(시효 3년, 통지 3일, 위원 수 등)와 판례 번호
 - 화면 흐름 시험(1~4단계 대화): 새 데이터 폴더로 개발 서버 실행 후 `node tests/e2e/walkthrough.mjs <출력폴더>`, 이어서 `forms.mjs`. AI 설명 화면까지 보려면 서버를 `DA_USE_MOCK=1 DA_MOCK_EXPLAIN=1`로 띄우고 `EXPECT_EXPLAIN=1 node tests/e2e/walkthrough.mjs`
 - Electron: `cd apps/desktop && npx electron .` (헤드리스 Linux는 `xvfb-run -a ... --no-sandbox`)
 - 자료 재생성: (별표 표→글자: `backend/.venv/bin/python -I scripts/build_byeolpyo_text.py --hwp5proc <pyhwp의 hwp5proc>`, 결과는 `packages/content/raw/byeolpyo/`에 커밋, pyhwp는 설치본에 넣지 않음) `python3 -I scripts/build_content_package.py`, `build_examples_package.py`(징계혐의사실 기재례), `fetch_forms.py`, `build_forms_package.py`, `build_yegyu_package.py`, `build_manual_package.py`, `build_stats_package.py`
-- Kanana 실측: `backend/.venv/bin/python -I scripts/bench_kanana.py`
+- AI 모델 실측: `backend/.venv/bin/python -I scripts/bench_kanana.py` (이름은 옛것, A.X 4.0 Light를 연다)
 - 질문별 추출 평가: `backend/.venv/bin/python -I scripts/eval_extraction.py [--no-llm]` (평가 세트 `tests/eval/extraction_cases.json`, 가상 문장만)
 - 근거 검색 평가: `backend/.venv/bin/python -I scripts/eval_search.py` (평가 세트 `tests/eval/search_cases.json`, 재현율 1.0 기준)
 - 근거 질의응답 평가: `backend/.venv/bin/python -I scripts/eval_qa.py [--llm]` (평가 세트 `tests/eval/qa_cases.json`, 상위 3개 적중 14/15 이상). 바꿔 말한 질문: `--cases tests/eval/qa_paraphrase_cases.json --quiet` (2026-12-01 별표 포함 70/72). 별표는 장 이름 '별표'로 검색(처분 수준 질문이 아니면 점수 낮춤). 동의어 사전 `retrieval/synonyms.py`(더하는 낱말은 조문에 있는 표현만), 이어 묻기 `answer.follow_up`. 의미 검색(2026-12-01): multilingual-e5-base Q8_0(MIT, `scripts/build_e5_gguf.sh` → `models/e5`, 색인 `scripts/build_semantic_index.py` → `packages/content/semantic-index`), 낱말 상위 2 + 의미 1, 유사도 0.80/0.83 문턱, `DA_EMBED_MANIFEST`가 있을 때만 켜짐. 처음 보는 질문 세트 `tests/eval/qa_unseen_cases.json`(이 세트에 맞춰 사전·규칙을 고치지 않는다): 낱말 17/24 → 혼합 21/24(`--semantic`).

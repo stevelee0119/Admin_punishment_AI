@@ -46,11 +46,13 @@ def load_settings() -> Settings:
     data_dir = Path(os.environ.get("DA_DATA_DIR", default_dir))
     manifest = os.environ.get("DA_MODEL_MANIFEST")
     if not manifest:
-        # 배포 묶음에 포함된 모델(설치 폴더/models/kanana)을 기본으로 쓴다. Kanana는 기본 사용 구성이다.
+        # (2026-12-01 사용자 결정) AI 모델은 A.X 4.0 Light 하나. 설치 파일(NSIS 2GB 한도)에 넣지 못해 별도 모델 묶음으로 배포하며
+        # 설치 폴더의 models/ax4 또는 C:/ProgramData/DisciplineAssistant/models/ax4에서 찾는다.
         import sys  # noqa: PLC0415
-        roots = [Path(getattr(sys, "_MEIPASS", "")), Path(sys.executable).resolve().parent, Path(__file__).resolve().parents[2]]
+        roots = [Path(getattr(sys, "_MEIPASS", "")), Path(sys.executable).resolve().parent, Path(__file__).resolve().parents[2],
+                 Path(os.environ.get("ProgramData", "C:/ProgramData")) / "DisciplineAssistant"]
         for r in roots:
-            cand = r / "models" / "kanana" / "model-manifest.json"
+            cand = r / "models" / "ax4" / "model-manifest.json"
             if str(r) and cand.exists():
                 manifest = str(cand)
                 break

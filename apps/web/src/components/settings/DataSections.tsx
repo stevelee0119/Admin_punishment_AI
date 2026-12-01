@@ -159,7 +159,7 @@ export function UpdateCard() {
 }
 
 type SysItem = { key: string; label: string; value: number | boolean | string | null; minimum: string; recommended: string; meets_min: boolean | null; ok: boolean | null };
-/** 최소·권장 사양 안내와 현재 PC 점검(사용자 결정 2026-11-30). Kanana는 사양과 관계없이 켜 둔다. */
+/** 최소·권장 사양 안내와 현재 PC 점검(사용자 결정 2026-11-30). AI는 사양과 관계없이 켜 둔다(2026-12-01: A.X 4.0 Light 하나로 통합). */
 export function SystemCard() {
   const q = useQuery({ queryKey: ['system'], queryFn: async () => (await invoke<any>('system.check')).data });
   if (!q.data) return q.error ? <ErrorBanner error={q.error} /> : null;
@@ -170,14 +170,14 @@ export function SystemCard() {
   return (
     <div className="card">
       <b>이 PC 점검 · 최소/권장 사양</b>
-      <p className="nt">AI(Kanana 정리·A.X 설명·의미 검색)는 모두 이 PC 안에서만 실행돼요. 최소 사양: {d.minimum.text}. 권장 사양: {d.recommended.text}. {d.recommended.note}</p>
+      <p className="nt">AI(A.X 4.0 Light: 정보 정리·문장 고르기·AI 설명, 의미 검색)는 모두 이 PC 안에서만 실행돼요. 최소 사양: {d.minimum.text}. 권장 사양: {d.recommended.text}. {d.recommended.note}</p>
       <table className="tbl"><thead><tr><th>항목</th><th>이 PC</th><th>최소</th><th>권장</th><th>판정</th></tr></thead>
         <tbody>
           <tr><td>운영체제</td><td>{d.os}</td><td colSpan={2}>{d.recommended.os}</td><td /></tr>
           {d.items.filter((i: SysItem) => i.key !== 'avx2').map((i: SysItem) => (
             <tr key={i.key}><td>{i.label}</td><td>{show(i.value, i.key)}</td><td>{i.minimum}</td><td>{i.recommended}</td><td>{verdict(i)}</td></tr>
           ))}
-          <tr><td>AI 모델</td><td colSpan={4}>{d.ai.available ? (d.ai.kind === 'mock' ? '개발용 Mock(실제 AI 아님)' : `Kanana 사용 중 · ${d.ai.build_id}`) : `사용 불가 — ${d.ai.reason ?? '모델 파일 확인 필요'}`}
+          <tr><td>AI 모델</td><td colSpan={4}>{d.ai.available ? (d.ai.kind === 'mock' ? '개발용 Mock(실제 AI 아님)' : `사용 중 · ${d.ai.build_id}`) : `사용 불가 — ${d.ai.reason ?? '모델 파일 확인 필요'}`}
             {d.ai.available && d.ai.reason ? <div className="nt w-t">{d.ai.reason}</div> : null}</td></tr>
           {(d.models ?? []).map((m: { key: string; label: string; available: boolean; note: string | null }) => (
             <tr key={m.key}><td>{m.label}</td><td colSpan={4}>{m.available ? <Chip tone="ok">사용 중</Chip> : <><Chip tone="w">없음</Chip> <span className="nt">{m.note}</span></>}</td></tr>

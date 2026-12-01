@@ -109,6 +109,14 @@ def _verify(manifest: Path) -> bool:
     return h.hexdigest() == m["sha256"]
 
 
+def share(adapter) -> None:
+    """(2026-12-01 사용자 결정: A.X 하나로 통합) 주 AI 모델이 A.X 4.0 Light면 그 인스턴스로 설명을 쓴다(모델을 두 번 올리지 않음)."""
+    global _INSTANCE, _CHECKED
+    if getattr(adapter, "model_id", None) == "skt/A.X-4.0-Light" and hasattr(adapter, "complete_text"):
+        _INSTANCE = Explainer(None, complete=lambda s, u: adapter.complete_text(s, u, MAX_TOKENS))
+        _CHECKED = True
+
+
 def get() -> Explainer | None:
     """DA_EXPLAIN_MANIFEST(데스크톱이 설정)의 모델을 검증해 한 번만 준비한다(모델은 첫 설명 때 연다).
     설정 없음·개발 Mock(DA_USE_MOCK)·해시 불일치·llama-cpp 없음이면 None(설명 없이 원문·강조만)."""

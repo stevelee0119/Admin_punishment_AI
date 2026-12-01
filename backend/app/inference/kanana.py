@@ -20,6 +20,10 @@ from pathlib import Path
 from .base import AdapterStatus, Candidate, Extraction, INTENTS
 
 MODEL_ID = "kakaocorp/kanana-1.5-2.1b-instruct-2505"
+# (2026-12-01 사용자 결정) AI 모델을 A.X 4.0 Light 하나로 합쳤다: 추출·문장 고르기·AI 설명을 한 모델이 맡는다.
+# 이 어댑터는 llama.cpp 채팅 모델 공용이며, 아래 목록의 모델만 연다(kind는 내부 호환을 위해 'kanana'로 둔다 = 로컬 LLM).
+AX4_ID = "skt/A.X-4.0-Light"
+ALLOWED_MODELS = (AX4_ID, MODEL_ID)
 
 SYSTEM_PROMPT = (
     "당신은 징계업무 보조 프로그램의 입력 정리기입니다. 사용자 문장에서 사건정보 후보만 JSON으로 추출합니다.\n"
@@ -112,7 +116,9 @@ def _chat(llm, system: str, user: str, max_tokens: int):
 
 
 class KananaAdapter:
-    def __init__(self, manifest_path: Path | None):
+    def __init__(self, manifest_path: Path | None, verify_cache: Path | None = None):
+        """verify_cache: 확인값(sha256)을 한 번 계산한 뒤 파일 크기·수정 시각과 함께 적어 두는 파일(사건 정보 없음).
+        A.X 모델(4.4GB)은 시작마다 전체를 다시 읽으면 처음 실행 때 수십 초~2분이 더 걸려, 파일이 바뀌지 않았으면 다시 계산하지 않는다."""
         self._llm = None
         self.lock = threading.Lock()  # llama.cpp 인스턴스는 동시에 한 요청만 처리한다(예열 스레드와 요청 직렬화)
         self.warm = False
@@ -122,17 +128,32 @@ class KananaAdapter:
             return
         try:
             m = json.loads(manifest_path.read_text("utf-8"))
-            if m.get("model_id") != MODEL_ID:
+            if m.get("model_id") not in ALLOWED_MODELS:
                 self._status = AdapterStatus(False, "none", "kanana", "지정 모델이 아닙니다.")
                 return
             gguf = manifest_path.parent / m["file"]
-            h = hashlib.sha256()
-            with open(gguf, "rb") as fh:
-                for chunk in iter(lambda: fh.read(1 << 20), b""):
-                    h.update(chunk)
-            if h.hexdigest() != m["sha256"]:
-                self._status = AdapterStatus(False, "none", "kanana", "모델 파일 해시가 manifest와 다릅니다.")
-                return
+            st = gguf.stat()
+            stamp = {"file": str(gguf.resolve()), "size": st.st_size, "mtime_ns": st.st_mtime_ns, "sha256": m["sha256"]}
+            cached = None
+            if verify_cache is not None and verify_cache.exists():
+                try:
+                    cached = json.loads(verify_cache.read_text("utf-8"))
+                except (OSError, ValueError):
+                    cached = None
+            if cached != stamp:
+                h = hashlib.sha256()
+                with open(gguf, "rb") as fh:
+                    for chunk in iter(lambda: fh.read(1 << 20), b""):
+                        h.update(chunk)
+                if h.hexdigest() != m["sha256"]:
+                    self._status = AdapterStatus(False, "none", "kanana", "모델 파일 해시가 manifest와 다릅니다.")
+                    return
+                if verify_cache is not None:
+                    try:
+                        verify_cache.parent.mkdir(parents=True, exist_ok=True)
+                        verify_cache.write_text(json.dumps(stamp, ensure_ascii=False), "utf-8")
+                    except OSError:
+                        pass
             # CPU 세대에 맞는 엔진 선택: 설치본에는 CPU 명령어 수준별 엔진(ggml-cpu-*: AVX512·AVX2·AVX·SSE 등)이 함께 들어 있고,
             # llama.cpp가 이 PC에서 실행 가능한 것 중 가장 빠른 엔진을 고른다. AVX2가 없는 PC에서도 Kanana를 쓴다(느릴 수 있음).
             _load_cpu_backends()
@@ -149,7 +170,8 @@ class KananaAdapter:
             note = (None if level == "AVX2" else
                     f"이 PC는 {level} 엔진으로 실행합니다. 권장 사양 PC보다 응답이 느릴 수 있습니다." if level.startswith("AVX") else
                     f"최소 사양 미달(AVX 미지원) — {level} 엔진으로 실행하며 AI 응답이 매우 느릴 수 있습니다.")
-            self._status = AdapterStatus(True, f"{MODEL_ID}@{m.get('source_revision')}:{m.get('quantization')} [{level}]", "kanana", note)
+            self.model_id = m["model_id"]
+            self._status = AdapterStatus(True, f"{m['model_id']}@{m.get('source_revision')}:{m.get('quantization')} [{level}]", "kanana", note)
         except ModuleNotFoundError:
             self._status = AdapterStatus(False, "none", "kanana", "llama-cpp-python이 설치되지 않았습니다.")
         except (OSError, KeyError, ValueError) as exc:
@@ -212,6 +234,14 @@ class KananaAdapter:
             def count(text: str) -> int:
                 return len(llm.tokenize(text.encode("utf-8"), add_bos=False))
         return _C()
+
+    def complete_text(self, system: str, user: str, max_tokens: int = 400) -> str:
+        """자유 글(AI 설명). 검사는 호출한 쪽(inference/explainer.check)이 한다."""
+        if self._llm is None:
+            raise RuntimeError("model not loaded")
+        with self.use():
+            ch = _chat(self._llm, system, user, max_tokens)
+        return ch["message"]["content"] or ""
 
     def complete_json(self, system: str, user: str, schema: dict, max_tokens: int = 320) -> dict:
         """JSON 한 개를 받는다(1회 재시도, 잘림은 실패). 형식은 지시문으로만 요청하고 결과에서 찾아 읽는다."""

@@ -20,13 +20,10 @@ backend\.venv-win\Scripts\pyinstaller --noconfirm backend\DisciplineAssistantBac
 Write-Host "[3/6] 웹 번들"
 Push-Location apps\web; npm ci; npm run build; Pop-Location
 
-Write-Host "[4/6] 모델(Q4_K_M) 확인: models\kanana\model-manifest.json 의 sha256과 대조"
-backend\.venv-win\Scripts\python -I -c "import json,hashlib,pathlib;m=json.load(open('models/kanana/model-manifest.json',encoding='utf-8'));p=pathlib.Path('models/kanana')/m['file'];h=hashlib.sha256(p.read_bytes()).hexdigest();assert h==m['sha256'],'model hash mismatch';print('model ok')"
-
 Write-Host "[4b/6] 의미 검색 모델(e5 Q8_0) 확인: models\e5\model-manifest.json (bash scripts/build_e5_gguf.sh로 생성)"
 backend\.venv-win\Scripts\python -I -c "import json,hashlib,pathlib;m=json.load(open('models/e5/model-manifest.json',encoding='utf-8'));p=pathlib.Path('models/e5')/m['file'];h=hashlib.sha256(p.read_bytes()).hexdigest();assert h==m['sha256'],'e5 hash mismatch';print('e5 ok')"
 
-Write-Host "[4c/6] AI 설명 모델(A.X 4.0 Light Q4_K_M) 확인: models\ax4\model-manifest.json (bash scripts/build_ax4_gguf.sh로 생성). 설치 파일에는 넣지 않고 별도 묶음으로 배포(NSIS 2GB 한도)"
+Write-Host "[4c/6] AI 모델(A.X 4.0 Light Q4_K_M, 추출·문장 고르기·AI 설명 통합) 확인: models\ax4\model-manifest.json (bash scripts/build_ax4_gguf.sh로 생성). 설치 파일에는 넣지 않고 별도 묶음으로 배포(NSIS 2GB 한도)"
 backend\.venv-win\Scripts\python -I -c "import json,hashlib,pathlib;m=json.load(open('models/ax4/model-manifest.json',encoding='utf-8'));p=pathlib.Path('models/ax4')/m['file'];h=hashlib.sha256();f=open(p,'rb');[h.update(b) for b in iter(lambda:f.read(1<<20),b'')];assert h.hexdigest()==m['sha256'],'ax4 hash mismatch';print('ax4 ok')"
 
 Write-Host "[5/6] Electron 설치본"
