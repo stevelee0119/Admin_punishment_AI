@@ -84,7 +84,7 @@ export function AppShell({ auth }: { auth: AuthStatus }) {
         ))}
         <div className="foot">
           오프라인 · 암호화 저장<br />{auth.auto_lock_minutes}분 후 자동 잠금
-          {auth.profile === 'development' && <><br /><span style={{ color: '#FDE68A' }}>개발 프로필</span></>}
+          {auth.profile === 'development' && <><br /><span style={{ color: 'var(--warn)', fontWeight: 600 }}>개발 프로필</span></>}
         </div>
       </nav>
       {err ? <div style={{ position: 'absolute', left: 220, top: 8, zIndex: 60 }}><ErrorBanner error={err} /></div> : null}

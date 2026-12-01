@@ -12,7 +12,7 @@ export function StepProgress({ c, viewing }: { c: Case; viewing: number }) {
   }, [c.current_step]);
   return (
     <section className="card st" aria-label="진행 단계">
-      <b>진행 단계<span className="frac">{c.current_step} / 10</span></b>
+      <b>진행 단계<span className="frac">{c.current_step}/10</span></b>
       <ol ref={ref}>
         {STEP_TITLES.map((t, i) => {
           const n = i + 1;
@@ -29,11 +29,8 @@ export function StepProgress({ c, viewing }: { c: Case; viewing: number }) {
                 title={future ? `${t} — 앞 단계를 진행한 뒤 열 수 있습니다` : st?.state === 'advanced_with_exception' ? `${t} — 예외 진행` : t}
                 onClick={() => nav(`/cases/${c.id}/steps/${n}`)}
               >
-                <span className="head"><span className="n">{n}</span><span className="t">{n === 1 ? <>사건 등록·<br />기초검토</> : t}</span></span>
-                {/* 결재란의 서명 칸: 지금 단계는 인주 도장, 끝난 단계는 먹 도장 */}
-                <span className="sign" aria-hidden="true">
-                  {n === c.current_step ? <span className="stamp cur">진행</span> : done ? <span className="stamp done">완료</span> : null}
-                </span>
+                <span className="dot">{n}</span>
+                <span className="t">{n === 1 ? <>사건 등록·<br />기초검토</> : t}</span>
                 {st?.state === 'advanced_with_exception' && <span className="rv">예외 진행</span>}
                 {st?.needs_review && <span className="rv">재검토</span>}
               </button>
