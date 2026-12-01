@@ -100,6 +100,8 @@ def _act_question(case: dict, act: dict, asked_acts: set) -> Question | None:
     if not rec(f, "date_mode"):
         return _q("when", None, act, pre)
     if not rec(f, "location"):
+        if concrete.kind(" ".join(x for x in (val(f, "content"), val(f, "specific")) if x)) == "absence":
+            return _q("location", C.ASK["duty_place"], act, pre)  # 근무지 이탈: 근무해야 하는 장소
         return _q("location", None, act, pre)
     if needs_target(act) and not rec(f, "circumstance"):
         return _q("circumstance", None, act, pre)
@@ -117,21 +119,55 @@ _HAS_VEHICLE = re.compile(r"승용|차량|트럭|오토바이|이륜|버스|화�
 _HAS_DEVICE = re.compile(r"휴대\s*폰|핸드폰|스마트폰|카메라|USB|노트북|문서|비밀|자료|파일")
 
 
+_HAS_FORCE = re.compile(r"주먹|손바닥|손으로|발로|발길질|무릎|팔꿈치|머리로|박치기|던졌|던져|몽둥이|막대|도구|밀쳤|걷어|꼬집|할퀴|멱살")
+_HAS_CLASSIFIED = re.compile(r"비밀|군사\s*자료|작전|문서|자료|도면|지도|좌표")
+_HAS_GAME = re.compile(r"카드|토토|화투|사다리|포커|홀짝|바카라|경마|스포츠|게임|바둑|윷")
+_HAS_AMOUNT = re.compile(r"\d[\d,]*\s*(?:만\s*)?원")
+_HAS_DOCUMENT = re.compile(r"증|일지|문서|대장|보고서|명부|서류|기록|장부|확인서|신청서|일보|결재")
+_CONTACT = re.compile(r"만졌|만지|접촉|껴안|안았|주물|쓰다듬|입맞|뽀뽀|비볐|엉덩이|가슴")
+
+
 def _frame_question(act: dict, pre: str) -> Question | None:
+    """비위 유형별 기재례 빈칸(사용자 결정 2026-12-01).
+    폭행: 신체 부위·유형력의 행사·동기 / 근무지 이탈: 근무 장소·이탈 시작·종료 시간·동기 / 음주운전: 혈중알코올농도·이동 거리 /
+    보안위규: 군사자료·군사비밀·기기 / 성희롱(신체 접촉): 부위 / 도박: 종류·금액·횟수 / 공문서 위·변조: 문서명·사용(행사)."""
     f = act["fields"]
     text = " ".join(x for x in (val(f, "content"), val(f, "specific")) if x)
     k = concrete.kind(text)
-    if k == "violence" and not rec(f, "body_part") and not _HAS_BODY.search(text):
-        return _q("body_part", None, act, pre)
-    if k == "absence" and not rec(f, "count_text") and not _HAS_TIME.search(text):
-        return _q("count", C.ASK["duration"], act, pre)
+    if k == "violence":
+        if not rec(f, "body_part") and not _HAS_BODY.search(text):
+            return _q("body_part", None, act, pre)
+        if not rec(f, "means") and not _HAS_FORCE.search(text):
+            return _q("force", None, act, pre)
+    if k == "absence":
+        if not rec(f, "leave_from"):
+            return _q("leave_time", None, act, pre)
+        if not rec(f, "circumstance"):
+            return _q("circumstance", C.ASK["absence_why"], act, pre)
     if k == "drunk_driving":
         if not rec(f, "bac") and not _HAS_BAC.search(text):
             return _q("bac", None, act, pre)
-        if not rec(f, "means") and not _HAS_VEHICLE.search(text):
-            return _q("vehicle", None, act, pre)
-    if k == "security" and not rec(f, "means") and not _HAS_DEVICE.search(text):
-        return _q("device", None, act, pre)
+        if not rec(f, "distance"):
+            return _q("distance", None, act, pre)
+    if k == "security":
+        if not rec(f, "classified") and not _HAS_CLASSIFIED.search(text):
+            return _q("classified", None, act, pre)
+        if not rec(f, "means") and not _HAS_DEVICE.search(text):
+            return _q("device", None, act, pre)
+    if _CONTACT.search(text) and not rec(f, "body_part") and not _HAS_BODY.search(text.replace("몸을", "")):
+        return _q("body_part", C.ASK["contact_part"], act, pre)
+    if k == "gambling":
+        if not rec(f, "means") and not _HAS_GAME.search(text):
+            return _q("gamble_kind", None, act, pre)
+        if not rec(f, "amount") and not _HAS_AMOUNT.search(text):
+            return _q("amount", None, act, pre)
+        if not rec(f, "count_text"):
+            return _q("count", None, act, pre)
+    if k == "forgery":
+        if not rec(f, "document") and not _HAS_DOCUMENT.search(text):
+            return _q("document", None, act, pre)
+        if not rec(f, "used_for"):
+            return _q("used_for", None, act, pre)
     return None
 
 

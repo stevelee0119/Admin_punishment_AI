@@ -36,8 +36,19 @@ ASK = {
     "duration": "얼마 동안 자리를 비웠나요? 예: 30분, 2시간. 모르면 “모름”이라고 해 주세요.",
     "body_part": "몸의 어디를 때렸나요? 예: 왼쪽 뺨, 등. 기재례는 부위를 함께 적어요. 모르면 “모름”이라고 해 주세요.",
     "bac": "측정한 혈중알코올농도를 알면 알려 주세요. 예: 0.08%. 모르면 “모름”이라고 해 주세요.",
+    "force": "무엇으로 어떻게 힘을 가했나요? 예: 주먹으로, 손바닥으로, 물건을 집어던져서. 모르면 “모름”이라고 해 주세요.",
+    "duty_place": "그때 근무해야 했던 장소는 어디였나요? 예: 위병소, 탄약고 초소.",
+    "leave_time": "몇 시부터 몇 시까지 근무지를 벗어나 있었나요? 예: 14시부터 15시 30분까지. 모르면 “모름”이라고 해 주세요.",
+    "absence_why": "근무지를 벗어난 이유(동기)를 아는 만큼 알려 주세요. 모르면 “모름”이라고 해 주세요.",
+    "distance": "술을 마신 상태로 이동한 거리는 얼마였나요? 예: 약 3km, 또는 ‘부대 정문에서 읍내 사거리까지’. 모르면 “모름”이라고 해 주세요.",
+    "classified": "어떤 군사자료나 군사비밀이었나요? 비밀이면 등급도 알려 주세요. 예: 작전계획 문서, 군사 3급 비밀. 모르면 “모름”이라고 해 주세요.",
+    "contact_part": "신체 접촉이 있었다면 어느 부위였나요? 예: 어깨, 허리. 모르면 “모름”이라고 해 주세요.",
+    "gamble_kind": "어떤 도박이었나요? 예: 인터넷 스포츠 토토, 카드 게임. 모르면 “모름”이라고 해 주세요.",
+    "amount": "건 돈(도박 금액)은 모두 얼마였나요? 예: 합계 30만 원. 모르면 “모름”이라고 해 주세요.",
+    "document": "어떤 문서였나요? 예: 휴가증, 근무일지. 모르면 “모름”이라고 해 주세요.",
+    "used_for": "그 문서를 누구에게 내거나 어디에 사용했나요? 없으면 “없어요”라고 해 주세요.",
     "vehicle": "어떤 차량을 운전했나요? 예: 승용차량, 오토바이. 모르면 “모름”이라고 해 주세요.",
-    "device": "어떤 기기나 자료였나요? 예: 개인 휴대폰, 군사 3급 비밀 문서. 모르면 “모름”이라고 해 주세요.",
+    "device": "어떤 기기를 썼나요? 예: 개인 휴대폰, USB. 모르면 “모름”이라고 해 주세요.",
     "notice": "이 일로 수사기관(군사경찰 등)이나 감사원에서 받은 통보가 있나요?",
     "proceed": "징계권자는 절차를 진행하기로 했나요, 진행하지 않기로 했나요? 아직이면 “미정”이라고 해 주세요.",
     "stop_reason": "절차를 멈추는 이유를 짧게 알려 주세요.",
@@ -107,6 +118,7 @@ APPLIED = "반영했어요: {items}"
 ACKS = ["{items} 적었어요.", "네, {items} 정리했어요.", "알겠어요. {items} 넣어 둘게요.", "좋아요, {items} 적어 둘게요."]
 ACK_UNKNOWN = "{label}{eun} 모르는 것으로 두고, 알게 되면 말씀해 주세요."
 ACK_FIX = "말씀하신 대로 고쳤어요. {items}"
+DUTY_SUGGEST = "비위 유형에 맞는 의무 조문을 찾았어요(군인의 지위 및 복무에 관한 기본법 원문 그대로). “{text}” 이대로 쓸까요? 다르게 쓰려면 문장을 알려 주세요."
 ACK_ACT = "말씀하신 일을 혐의사실 문체로 정리했어요."
 CLEARED = "{label} 지웠어요. 잘못 지웠으면 ‘취소해 주세요’라고 말해 주세요."
 DROPPED = "{nth} 일을 삭제했어요(기록은 남아 있어 ‘취소해 주세요’로 되살릴 수 있어요)."
@@ -152,6 +164,17 @@ EXAMPLE = {
     "body_part": "왼쪽 뺨이요",
     "bac": "0.08%였어요",
     "vehicle": "승용차량이요",
+    "force": "손바닥으로요",
+    "duty_place": "위병소요",
+    "leave_time": "14시부터 15시 30분까지요",
+    "absence_why": "간식을 사려고요",
+    "distance": "약 3km요",
+    "classified": "작전계획 문서요, 군사 3급 비밀이에요",
+    "contact_part": "어깨요",
+    "gamble_kind": "카드 게임이요",
+    "amount": "합계 30만 원이요",
+    "document": "휴가증이요",
+    "used_for": "중대장에게 제출했어요",
     "device": "개인 휴대폰이요",
     "notice": "2026년 11월 25일에 군사경찰대에서 수사 개시 통보를 받았어요",
     "proceed": "수사 끝날 때까지 진행 안 하기로 했어요. 결정은 11월 26일이에요",
@@ -211,7 +234,7 @@ EXAMPLE = {
     "more_times": "둘 다 저녁 9시쯤이요",
 }
 
-ALL: list[str] = [*INTRO.values(), *ACKS, ACK_UNKNOWN, ACK_FIX, ACK_ACT, PREVIEW, CLEARED, DROPPED, EDIT_WHICH, EDIT_EMPTY, EDIT_DATE, BACK_TO, SUBJECT_MORE, TASKS_HEAD, DOC_NOTE, *ASK.values(), APPLIED, FIXED, SNAPSHOT_STALE, NOTHING, SKIPPED,
+ALL: list[str] = [*INTRO.values(), *ACKS, ACK_UNKNOWN, ACK_FIX, DUTY_SUGGEST, ACK_ACT, PREVIEW, CLEARED, DROPPED, EDIT_WHICH, EDIT_EMPTY, EDIT_DATE, BACK_TO, SUBJECT_MORE, TASKS_HEAD, DOC_NOTE, *ASK.values(), APPLIED, FIXED, SNAPSHOT_STALE, NOTHING, SKIPPED,
                   WITHHELD, GUIDED, STEP_DONE, TODO_HEAD, MISSING_HEAD, SNAPSHOT_DONE, ACT_PREFIX, CONCRETE_LEAD,
                   WHICH_DROPPED, AFTER_DONE, UNDONE, NOTHING_TO_UNDO, TALLY, TALLY_NONE, CITED, FACTS_HEAD, *EXAMPLE.values()]
 

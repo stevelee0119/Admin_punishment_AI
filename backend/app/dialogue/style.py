@@ -20,7 +20,8 @@ _PAST_END = re.compile(r"(았|었|였|했|왔|웠|졌|렸|쳤|겼|켰|냈|섰|�
 # 신체에 힘을 가한 동사: 과거형 → 이음형(…때려)
 _VIOLENT = {"때렸다": "때려", "밀쳤다": "밀쳐", "걷어찼다": "걷어차", "찼다": "차", "꼬집었다": "꼬집어", "쳤다": "쳐",
             "할퀴었다": "할퀴어", "밀었다": "밀어", "던졌다": "던져", "잡아당겼다": "잡아당겨", "비틀었다": "비틀어", "깨물었다": "깨물어",
-            "짓밟았다": "짓밟아", "밟았다": "밟아", "눌렀다": "눌러", "조였다": "조여", "졸랐다": "졸라"}
+            "짓밟았다": "짓밟아", "밟았다": "밟아", "눌렀다": "눌러", "조였다": "조여", "졸랐다": "졸라",
+            "집어던졌다": "집어던져", "내던졌다": "내던져"}
 _VIOLENT_HINT = re.compile(r"주먹|손바닥|발로|발길질|뺨|머리|얼굴|배를|가슴|어깨|정강이|목을|팔을|다리|멱살|몸을")
 _SAY = re.compile(r"(라고|하고|다고|냐고|자고)\s*(?:하였다|말하였다|소리쳤다|소리를\s*질렀다|욕하였다)$")
 _SAY_CONN = {"말하였다": "말하여", "소리쳤다": "소리쳐", "소리를질렀다": "소리를 질러", "욕하였다": "욕하여"}
@@ -90,14 +91,31 @@ def _join(parts: list[str]) -> str:
     for i, p in enumerate(parts):
         if i < len(parts) - 1:
             p = re.sub(r"(였|었|았|했|하였)다$", r"\1고,", p)
+            if p.endswith("다") and len(p) > 1 and "가" <= p[-2] <= "힣" and (ord(p[-2]) - 0xAC00) % 28 == 20:  # 냈다 → 냈고,
+                p = p[:-1] + "고,"
             if not p.endswith(","):
                 p += ","
         out.append(p)
     return " ".join(out)
 
 
+_INJURY = re.compile(r"[,\s]*(?:그래서\s*|그\s*결과\s*)?(?:\S+(?:이|가|는|은)\s*)?전치\s*(\d+)\s*주\S*.*$")
+_CONN_PAST = {"때려": "때렸다", "밀쳐": "밀쳤다", "걷어차": "걷어찼다", "차": "찼다", "꼬집어": "꼬집었다", "쳐": "쳤다",
+              "던져": "던졌다", "집어던져": "집어던졌다", "할퀴어": "할퀴었다"}
+
+
 def written(text: str, label: str | None = None) -> str:
     t = _LEAD.sub("", (text or "").strip())
+    injury = None
+    m = _INJURY.search(t)
+    if m:  # '때려서 전치 2주 진단이 나왔어요' → 상해(주 수만 옮김), 남은 '때려서'는 '때렸다'로
+        injury = m.group(1)
+        t = t[: m.start()].rstrip(" ,.")
+        last = t.split()[-1] if t.split() else ""
+        for conn, pst in sorted(_CONN_PAST.items(), key=lambda x: -len(x[0])):
+            if re.fullmatch(rf"{conn}(?:서|고)?", last):
+                t = t[: len(t) - len(last)] + pst
+                break
     t = _ACTOR.sub("징계혐의자", t)
     t = re.sub(r"(?<=[가-힣A-Z)])한테(?=\s|$)", "에게", t)  # 구어 조사 → 문어 조사
     for pat, rep in _LEX:
@@ -120,9 +138,10 @@ def written(text: str, label: str | None = None) -> str:
             return f"{head} {conn} {label}하였다."
         return f"{head} {verb}."
     for verb, conn in _VIOLENT.items():
-        if t.endswith(verb) and (verb in ("때렸다", "밀쳤다", "걷어찼다", "꼬집었다", "할퀴었다") or _VIOLENT_HINT.search(t)
-                                 or label in ("폭행",)):
-            return t[: -len(verb)] + f"{conn} 폭행하였다."
+        if t.endswith(verb) and (verb in ("때렸다", "밀쳤다", "걷어찼다", "꼬집었다", "할퀴었다", "집어던졌다", "내던졌다")
+                                 or _VIOLENT_HINT.search(t) or re.search(r"(?:에게|한테|향해)", t) and "던" in verb or label in ("폭행",) or injury):
+            # 사용자 결정(2026-12-01): 기본은 '폭행', '전치 N주' 표현이 있으면 '상해'
+            return t[: -len(verb)] + (f"{conn} 전치 {injury}주의 상해를 가하였다." if injury else f"{conn} 폭행하였다.")
     return t + ("" if t.endswith(".") else ".")
 
 
@@ -164,16 +183,52 @@ def place_target(sentence: str, target: str | None, body_part: str | None = None
 _DRIVE = re.compile(r"(?:술\S*\s*(?:을|를)?\s*(?:마시|먹)\S*\s*)?(?:\S*(?:차|차량|오토바이)\S*\s*(?:을|를)?\s*)?운전하였(?:다|고)")
 
 
-def frame(sentence: str, raw: str, f: dict) -> str:
-    """비위 유형별 기재례 틀. 음주운전: ‘혈중알코올농도 0.080%의 술에 취한 상태로 승용차량을 운전하였다’(사용자가 말한 값만)."""
+def _base(word: str) -> str:
+    return re.sub(r"\([^)]*\)$", "", word).strip()
+
+
+def frame(sentence: str, raw: str, f: dict, kind: str | None = None) -> str:
+    """비위 유형별 기재례 틀(사용자가 말한 값만 넣는다).
+    음주운전: ‘혈중알코올농도 0.080%의 술에 취한 상태로 승용차량을 약 3km 운전하였다’
+    보안위규: ‘개인 휴대폰으로 작전계획 문서(군사 3급 비밀)를 촬영하였다’ / 도박: ‘…, 그 금액은 합계 30만 원이다’"""
     bac = f.get("bac")
     if bac and "운전하였" in sentence:
         veh = f.get("means") or "차량"
+        dist = f.get("distance")
         m = _DRIVE.search(sentence)
         if m:
             head = re.sub(r"\s*혈중\s*알코올\s*농도.*$", "", sentence[: m.start()]).rstrip(" ,")
-            return (head + " " if head else "") + f"혈중알코올농도 {bac}%의 술에 취한 상태로 {veh}{_eul(veh)} 운전하였다."
+            route = f"{dist} " if dist and "까지" in dist else ""
+            far = f"{dist} " if dist and "까지" not in dist else ""
+            return (head + " " if head else "") + f"{route}혈중알코올농도 {bac}%의 술에 취한 상태로 {veh}{_eul(_base(veh))} {far}운전하였다."
+    cl, means = f.get("classified"), f.get("means")
+    if kind == "security" and cl and cl not in sentence:
+        tool = f"{means}{'로' if not _closed(_base(means)) or _base(means).endswith('ㄹ') else '으로'} " if means and means not in sentence else ""
+        new = re.sub(r"사진\s*(?:을|를)?\s*(?:찍었다|촬영하였다)\.?$", f"{tool}{cl}{_eul(_base(cl))} 촬영하였다.", sentence)
+        if new != sentence:
+            return new
+        return f"{cl}과 관련하여 " + sentence
+    amt = f.get("amount")
+    if kind == "gambling" and amt and amt not in sentence:
+        total = re.sub(r"^합계\s*", "", amt)
+        return join_sentences([sentence, f"그 금액은 합계 {total}이다."])
+    doc = f.get("document")
+    if kind == "forgery" and doc and doc not in sentence:
+        return f"{doc}에 관하여 " + sentence
     return sentence
+
+
+def join_sentences(parts: list[str]) -> str:
+    return _join([p.rstrip(".") for p in parts]) + "."
+
+
+def insert_means(sentence: str, means: str) -> str:
+    """폭행: 유형력의 행사 수단이 문장에 없으면 동사 앞에 넣는다(‘등을 때려’ → ‘등을 손바닥으로 때려’)."""
+    if means in sentence:
+        return sentence
+    ro = "로" if not _closed(means) or (ord(means[-1]) - 0xAC00) % 28 == 8 else "으로"
+    return re.sub(r"(\S+)\s+(폭행하였다|전치 \d+주의 상해를 가하였다)\.$",
+                  lambda m: f"{means}{ro} {m.group(1)} {m.group(2)}.", sentence, count=1)
 
 
 def duration(count: str, sentence: str) -> str | None:

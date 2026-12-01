@@ -19,6 +19,19 @@
       "attachment_count": 0
     },
     {
+      "doc_id": "LAW_MSB",
+      "name": "군인의 지위 및 복무에 관한 기본법",
+      "kind": "법률",
+      "issuer": "국방부",
+      "url": "https://www.law.go.kr/법령/군인의지위및복무에관한기본법",
+      "in_force_as_of": "2026-01-08",
+      "promulgation": "법률 제20641호, 2025. 1. 7., 일부개정",
+      "raw_sha256": "d76f6e4b3149dd338f9aa93f44cd3ae4c7d23531f77456f52759c8f00215f0be",
+      "retrieved_at": "2026-12-01",
+      "article_count": 20,
+      "attachment_count": 0
+    },
+    {
       "doc_id": "DEC_MDD",
       "name": "군인 징계령",
       "kind": "대통령령",

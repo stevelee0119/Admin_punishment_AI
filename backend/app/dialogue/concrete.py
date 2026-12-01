@@ -38,10 +38,13 @@ def prompt(cat: str) -> str:
     return PROMPT[cat]
 
 
-_PHYSICAL = re.compile(r"때렸|때리|밀쳤|걷어|발로\s*찼|꼬집|할퀴|멱살|뺨을|주먹으로|발길질|목을\s*졸|짓밟")
+_PHYSICAL = re.compile(r"때렸|때리|밀쳤|걷어|발로\s*찼|꼬집|할퀴|멱살|뺨을|주먹으로|발길질|목을\s*졸|짓밟|"
+                       r"(?:에게|한테|을\s*향해|를\s*향해)\s*\S*\s*(?:집어\s*)?(?:던졌|던지|내던)")  # 사람에게 물건을 던진 것도 유형력 행사
 _SPEECH = re.compile(r"[“”\"'‘’].+[“”\"'‘’]\s*(?:이?라고|하고)|욕을\s*했|욕했")
 
 
+_GAMBLING = re.compile(r"도박|토토|베팅|배팅|판돈|화투|사다리\s*게임|돈을\s*걸")
+_FORGERY = re.compile(r"위조|변조|(?:날짜|내용|숫자|서명)\S*\s*(?:을|를)?\s*고쳐|허위\S*\s*(?:로)?\s*(?:작성|기재|입력)|조작")
 _DRUNK = re.compile(r"음주\s*운전|술\S*\s*(?:을|를)?\s*(?:마시|먹)\S*\s.*운전|혈중\s*알코올")
 _SECURITY = re.compile(r"보안\s*(?:구역|위규|규정)|비밀\S*\s*(?:을|를)?\s*(?:파기|유출|반출|복사)|휴대\s*폰\S*\s*(?:으로)?\s*(?:사진|촬영)|무단\s*(?:촬영|반출)")
 _ABSENCE = re.compile(r"(?:허가|허락)\s*(?:없이|도\s*없이|받지\s*않고)|무단\s*(?:이탈|외출|퇴영)|자리를\s*비웠|근무지\S*\s*이탈")
@@ -58,6 +61,10 @@ def kind(text: str) -> str | None:
         return "violence"
     if _DRUNK.search(text):
         return "drunk_driving"
+    if _GAMBLING.search(text):
+        return "gambling"
+    if _FORGERY.search(text):
+        return "forgery"
     if _SECURITY.search(text):
         return "security"
     if _ABSENCE.search(text):

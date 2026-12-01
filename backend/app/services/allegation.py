@@ -17,6 +17,7 @@ from functools import lru_cache
 
 from ..resources import content_root
 from ..dialogue import style as ST
+from ..dialogue.concrete import kind as ST_kind
 
 DUTY_PLACEHOLDER = "[확인 필요: 의무 근거(관련 법령·조문과 의무 내용)]"
 _CAT = re.compile(r"^\s*(.+?의무)\s*위반\s*(?:\(\s*(.+?)\s*\))?\s*$")
@@ -378,28 +379,46 @@ def compose_act(case: dict, act: dict) -> str:
     f = act["fields"]
     duty = _v(f.get("duty_basis"))
     lead = ("그럼에도 불구하고 " if duty else "") + "징계혐의자는 "
+    raw = _v(f.get("specific")) or _v(f.get("content"))
+    kind = ST_kind(" ".join(x for x in (_v(f.get("content")), _v(f.get("specific"))) if x))
     start, end = _when_phrase(f)
     loc = _v(f.get("location"))
+    lf, lt = _v(f.get("leave_from")), _v(f.get("leave_to"))
+    absence = kind == "absence" and loc
+    if absence and lf and lt and _v(f.get("date_mode")) == "exact" and _v(f.get("date_exact")):
+        start = f"{fmt_date(_v(f.get('date_exact')))} {lf}경부터 {lt}경까지"  # 근무지 이탈: 이탈 시작·종료 시간
     parts = [start]
     duty_ctx = _v(f.get("on_duty"))
     m = re.match(rf"{re.escape(loc)}\s*(근무|당직|경계)\s*중", duty_ctx or "") if loc else None
-    if m:  # '위병소' + '위병소 근무 중' → '위병소에서 근무하던 중'(기재례 문체, 장소 중복 없음)
+    if absence:
+        pass  # 근무 장소는 아래 '근무지인 …을 이탈하여'로 쓴다
+    elif m:  # '위병소' + '위병소 근무 중' → '위병소에서 근무하던 중'(기재례 문체, 장소 중복 없음)
         parts.append(f"{loc}에서 {m.group(1)}하던 중")
     else:
-        if loc:
-            parts.append(loc if loc.endswith("에서") else loc + "에서")
+        if loc and loc in (raw or ""):
+            pass  # 행위 문장에 장소가 이미 있으면 다시 쓰지 않는다
+        elif loc:
+            dist = _v(f.get("distance"))
+            parts.append(loc + ("부터" if kind == "drunk_driving" and dist and "까지" not in dist else "")
+                         if loc.endswith("에서") else loc + ("에서부터" if kind == "drunk_driving" and dist and "까지" not in dist else "에서"))
         if duty_ctx and duty_ctx not in (_v(f.get("specific")) or ""):
             parts.append(duty_ctx)
     if _v(f.get("circumstance")):
         parts.append(_v(f.get("circumstance")))
-    raw = _v(f.get("specific")) or _v(f.get("content"))
+    if absence:
+        parts.append(f"근무지인 {josa(loc, '을/를')} 이탈하여")
     specific = ST.written(to_past(raw), ST.label_of(_v(f.get("content")))) if raw else "[확인 필요: 실제 말·행동]"  # 구어 → 기재례 문체
-    specific = ST.frame(specific, raw or "", {k: _v(f.get(k)) for k in ("bac", "means", "body_part")})  # 유형별 빈칸(음주운전 등)
+    specific = ST.frame(specific, raw or "", {k: _v(f.get(k)) for k in ("bac", "means", "body_part", "distance", "classified",
+                                                                     "amount", "document")}, kind)
     specific, placed = ST.place_target(specific, _v(f.get("target")), _v(f.get("body_part")))
     if _v(f.get("target")) and not placed:
         parts.append(ST.target_phrase(_v(f.get("target"))) + "에게")
+    if kind == "violence" and _v(f.get("means")):
+        specific = ST.insert_means(specific, _v(f.get("means")))
+    if kind == "forgery" and _v(f.get("used_for")):
+        specific = ST.join_sentences([specific, ST.written(to_past(_v(f.get("used_for"))))])
     count = _v(f.get("count_text")) or ""
-    dur = ST.duration(count, specific)
+    dur = None if (absence and lf and lt) else ST.duration(count, specific)
     if dur:
         parts.append(dur)
     if _v(f.get("act_sentence")):  # 사용자가 말로 직접 고친 문장은 그대로 쓴다(의무 문장·결론은 붙임)

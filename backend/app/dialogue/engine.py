@@ -58,6 +58,7 @@ _LEGACY = {"legality": "s07_legality", "final": "s07_final", "approval": "s07_ap
            "subject": "s01_subject", "when": "s01_acts", "notice": "s01_notice", "points": "s02_narrative",
            "parties": "s02_parties", "victim_prefs": "s03_prefs", "awards": "s03_awards", "opinion": "s04_opinion",
            "decision": "s04_decision", "charge": "s02_narrative"}
+_ACCEPT = re.compile(r"^\s*(?:네|예|응|좋아요?|그대로|그렇게|그걸로|제안대로|맞아요?)(?:[\s,.!]|$)")
 _PUN = re.compile(r"징계|휴가제한|견책|근신|감봉|강등|군기교육|영창|경고|벌")
 
 
@@ -118,8 +119,9 @@ def _content_of(clause: str) -> str:
 
 
 def _split_acts(text: str) -> list[str]:
+    text = re.sub(r"(라고|하고|다고)\s+(말하고|하고)\s+", lambda m: f"{m.group(1)} {m.group(2)}\u2060", text)  # '…라고 말하고 몸을 만졌어요'는 한 가지 일(나누지 않음)
     parts = re.split(r"(?<=했고|였고|었고|았고|하고|웠고|졌고|렸고|쳤고|겼고|켰고|냈고|섰고|갔고|봤고|줬고|됐고|찼고)\s*,?\s+|\s*,\s*(?:그리고|또)\s+|\s+그리고\s+", text.strip())
-    return [p for p in (x.strip(" ,.") for x in parts) if len(p) >= 4]
+    return [p.replace("\u2060", " ") for p in (x.strip(" ,.") for x in parts) if len(p) >= 4]
 
 
 _QUOTED = re.compile(r"[“\"‘'][^”\"’']*[”\"’']")
@@ -346,8 +348,34 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
         m = re.search(r"(\d+(?:\.\d+)?)\s*%?", text)
         if m:
             items.append(_it(_ap(aid, "bac"), m.group(1)))
-    elif slot in ("vehicle", "device"):
+    elif slot in ("vehicle", "device", "gamble_kind"):
         items.append(_it(_ap(aid, "means"), clean(text)))
+    elif slot == "force":
+        items.append(_it(_ap(aid, "means"), re.sub(r"\s*(?:으로|로)(?:요)?$", "", clean(text)).strip() or clean(text)))
+    elif slot == "leave_time":
+        ts = [t for t in (when.parse(x).time_text for x in re.split(r"부터|에서|~|-", text, maxsplit=1)) if t]
+        if len(ts) == 2:
+            items += [_it(_ap(aid, "leave_from"), ts[0]), _it(_ap(aid, "leave_to"), ts[1])]
+        else:
+            follow = C.ASK["leave_time"]
+    elif slot == "distance":
+        d = clean(re.sub(r"(?:쯤|정도|가량)", "", text)).strip()
+        items.append(_it(_ap(aid, "distance"), d if "까지" in d or d.startswith("약") else f"약 {d}"))
+    elif slot == "classified":
+        parts = [clean(p).strip() for p in re.split(r"\s*,\s*", text) if clean(p).strip()]
+        grade = next((p for p in parts if "비밀" in p and re.search(r"\d\s*급|대외비", p)), None)
+        rest = [p for p in parts if p != grade]
+        items.append(_it(_ap(aid, "classified"), f"{rest[0]}({grade})" if grade and rest else (grade or clean(text))))
+    elif slot == "amount":
+        m = re.search(r"\d[\d,]*\s*(?:만|천|백)?\s*원", text)
+        items.append(_it(_ap(aid, "amount"), re.sub(r"(\d)\s*(만|천|백)?\s*원", lambda x: x.group(1) + (x.group(2) or "") + " 원", m.group(0)) if m else clean(text)))
+    elif slot == "document":
+        items.append(_it(_ap(aid, "document"), clean(text)))
+    elif slot == "used_for":
+        if _is_no(text):
+            items.append(_it(_ap(aid, "used_for"), None, "explicitly_none"))
+        else:
+            items.append(_it(_ap(aid, "used_for"), clean(text)))
     elif slot == "notice":
         if _is_no(text):  # '통보는 받은 적 없어요' — 부정이면 후보를 쓰지 않는다
             items.append(_it("/case/investigation_notice", None, "explicitly_none"))
@@ -558,9 +586,13 @@ def _unknown_items(q: plan.Question, case: dict) -> tuple[list[dict], list[str]]
               "committee": "/case/committee_name"}
     act_keys = {"specific": "specific", "target": "target", "location": "location", "circumstance": "circumstance",
                 "count": "count_text", "charge": "charge_category", "points": "narrative", "duty": "duty_basis",
-                "body_part": "body_part", "bac": "bac", "vehicle": "means", "device": "means"}
+                "body_part": "body_part", "bac": "bac", "vehicle": "means", "device": "means", "force": "means",
+                "gamble_kind": "means", "leave_time": "leave_from", "distance": "distance", "classified": "classified",
+                "amount": "amount", "document": "document", "used_for": "used_for"}
     if q.slot in simple:
         return [_it(simple[q.slot], None, "unknown")], []
+    if q.slot == "body_part" and a:  # 사용자 결정(2026-12-01): 신체 부위를 모르면 '부위불상'으로 표기
+        return [_it(_ap(a, "body_part"), "부위불상")], []
     if q.slot in act_keys and a:
         return [_it(_ap(a, act_keys[q.slot]), None, "unknown")], []
     if q.slot == "when" and a:
@@ -574,8 +606,24 @@ def _unknown_items(q: plan.Question, case: dict) -> tuple[list[dict], list[str]]
 
 
 # ---------- 메시지 ----------
+def _duty_suggestion(db, case, act_id) -> dict | None:
+    from . import duty as DU  # noqa: PLC0415
+    a = _act(case, act_id)
+    if not a:
+        return None
+    f = a["fields"]
+    return DU.suggest(db, plan.val(f, "charge_category"), plan.val(f, "date_exact") or plan.val(f, "date_start"))
+
+
 def _question_msg(db, case, step, q: plan.Question, rid, lead: str = "") -> dict:
     payload = {"slot": q.slot, "text": lead + q.text, "why": q.why, "act_id": q.act_id, "example": C.EXAMPLE.get(q.slot, "")}
+    if q.slot == "duty" and q.act_id:  # 군인복무기본법 의무 조문 원문으로 만든 제안(받아들이면 그대로 들어감)
+        sug = _duty_suggestion(db, case, q.act_id)
+        if sug:
+            payload["text"] = lead + C.DUTY_SUGGEST.format(text=sug["text"])
+            payload["suggestion"] = sug["text"]
+            from ..retrieval import knowledge  # noqa: PLC0415
+            payload["sources"] = knowledge.get_articles(db, sug["articles"])
     if q.slot == "charge" and q.act_id:
         recs = CH.recommend(_act(case, q.act_id))
         payload["recommendations"] = recs
@@ -631,6 +679,8 @@ def _preview(case: dict, changes: list[dict]) -> str | None:
 
 
 def _show(v) -> str:
+    if isinstance(v, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
+        return A_.fmt_date(v)  # 반영 확인에는 '2026. 11. 3.'처럼
     if isinstance(v, list):
         return ", ".join(map(str, v)) or "해당 없음"
     return _WORD.get(str(v), str(v))
@@ -823,6 +873,8 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
             st.pop("pending", None)
             if not unk and not items and not fl:
                 out.append(_msg(db, case, step, "assistant", "notice", {"text": C.SKIPPED}, rid))
+        elif cur.slot == "duty" and _ACCEPT.match(ftext) and _duty_suggestion(db, case, cur.act_id):
+            items.append(_it(_ap(cur.act_id, "duty_basis"), _duty_suggestion(db, case, cur.act_id)["text"]))
         else:
             items, cands, follow, fl = _answer(cur.slot, cur, case, ftext, st, extractor)
             st["flags"] = sorted(set(st.get("flags", [])) | set(fl))

@@ -28,6 +28,8 @@ RETRIEVED_AT = "2026-11-29"
 SOURCES = [
     {"file": "군인사법.md", "doc_id": "LAW_MPA", "name": "군인사법", "kind": "법률",
      "issuer": "국방부", "url": "https://www.law.go.kr/법령/군인사법"},
+    {"file": "군인복무기본법.md", "doc_id": "LAW_MSB", "name": "군인의 지위 및 복무에 관한 기본법", "kind": "법률",
+     "issuer": "국방부", "url": "https://www.law.go.kr/법령/군인의지위및복무에관한기본법", "retrieved_at": "2026-12-01"},
     {"file": "군인징계령.md", "doc_id": "DEC_MDD", "name": "군인 징계령", "kind": "대통령령",
      "issuer": "국방부", "url": "https://www.law.go.kr/법령/군인징계령"},
     {"file": "군인징계령시행규칙.md", "doc_id": "RUL_MDD", "name": "군인 징계령 시행규칙", "kind": "국방부령",
@@ -72,7 +74,7 @@ def parse(src: dict) -> tuple[dict, list[dict], list[dict]]:
     in_force = date(int(hm.group(1)), int(hm.group(2)), int(hm.group(3))).isoformat()
     meta = {**{k: src[k] for k in ("doc_id", "name", "kind", "issuer", "url")},
             "in_force_as_of": in_force, "promulgation": hm.group(4).strip(),
-            "raw_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(), "retrieved_at": RETRIEVED_AT}
+            "raw_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(), "retrieved_at": src.get("retrieved_at", RETRIEVED_AT)}
 
     # 본문: '## 법령명' 이후부터 부칙 전까지
     start = next(i for i, ln in enumerate(raw_lines) if ln.startswith("## "))
@@ -115,7 +117,7 @@ def parse(src: dict) -> tuple[dict, list[dict], list[dict]]:
             "doc_id": src["doc_id"], "document_name": src["name"], "document_kind": src["kind"],
             "article_locator": a["locator"], "title": a["title"], "chapter": a["chapter"], "text": body,
             "effective_from": a["effective_from"], "effective_to": None,
-            "source_url": src["url"], "source_origin": "law.go.kr 화면 수집", "retrieved_at": RETRIEVED_AT,
+            "source_url": src["url"], "source_origin": "law.go.kr 화면 수집", "retrieved_at": src.get("retrieved_at", RETRIEVED_AT),
             "review_state": "under_review", "deleted": body.startswith("삭제"),
         }
         prev = seen.get(a["locator"])
@@ -136,7 +138,7 @@ def parse(src: dict) -> tuple[dict, list[dict], list[dict]]:
             "id": f"{src['doc_id']}:{m.group(1)}{m.group(2).replace(' ', '')}",
             "doc_id": src["doc_id"], "document_name": src["name"], "kind": m.group(1),
             "number": m.group(2).strip(), "title": m.group(3).strip(), "files": files,
-            "retrieved_at": RETRIEVED_AT, "review_state": "under_review",
+            "retrieved_at": src.get("retrieved_at", RETRIEVED_AT), "review_state": "under_review",
         })
     return meta, out, attachments
 

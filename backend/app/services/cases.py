@@ -121,7 +121,8 @@ ALLEGATION_KEYS = ("title", "charge_name", "content", "location", "date_mode", "
 # 4단계 문안 항목. 값이 있을 때만 스냅샷에 넣어, 이 항목이 생기기 전에 확정한 스냅샷의 지문이 바뀌지 않게 한다.
 ALLEGATION_TEXT_KEYS = ("charge_category", "duty_basis", "allegation_text",
                         "time_text", "target", "specific", "circumstance", "count_text", "on_duty", "result", "means",
-                        "body_part", "bac", "act_sentence")
+                        "body_part", "bac", "act_sentence", "leave_from", "leave_to", "distance", "classified",
+                        "amount", "document", "used_for")
 
 
 def allegation_content(acts: list[dict]) -> list[dict]:
