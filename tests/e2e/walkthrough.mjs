@@ -47,6 +47,9 @@ try {
   // ---- 최초 설정: 작성자 정보(대본 §1.1) ----
   await page.goto(BASE);
   await page.getByRole('heading', { name: '공용 비밀번호와 복구키' }).waitFor({ timeout: 60000 });
+  // 화면 글꼴(강한육군체)이 실제로 불러와졌는지: 글꼴 검사기(OTS)가 거부하면 대체 글꼴로 조용히 바뀐다(2026-12-01 발견)
+  const fontsOk = await page.evaluate(async () => { await document.fonts.ready; return [...document.fonts].filter((f) => f.family.replace(/"/g, '') === 'ROKA').map((f) => f.status); });
+  if (!fontsOk.length || fontsOk.some((x) => x !== 'loaded')) throw new Error('화면 글꼴(ROKA)을 불러오지 못함: ' + JSON.stringify(fontsOk));
   await page.getByLabel('공용 비밀번호', { exact: true }).fill(PW);
   await page.getByLabel('비밀번호 확인').fill(PW);
   await page.getByRole('button', { name: '다음: 복구키 발급' }).click();
