@@ -122,7 +122,7 @@ ALLEGATION_KEYS = ("title", "charge_name", "content", "location", "date_mode", "
 ALLEGATION_TEXT_KEYS = ("charge_category", "duty_basis", "allegation_text",
                         "time_text", "target", "specific", "circumstance", "count_text", "on_duty", "result", "means",
                         "body_part", "bac", "act_sentence", "leave_from", "leave_to", "distance", "classified",
-                        "amount", "document", "used_for")
+                        "amount", "document", "used_for", "doc_author", "doc_permission", "before_text", "after_text")
 
 
 def allegation_content(acts: list[dict]) -> list[dict]:

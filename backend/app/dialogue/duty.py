@@ -23,7 +23,12 @@ MAP: list[tuple[str, list[tuple[str, int | None, int | None]]]] = [
     (r"직무태만|성실|보고의무", [("제21조", None, None)]),
     (r"청렴|금품|향응", [("제23조", 1, None)]),
     (r"명령\s*불복종|복종", [("제25조", None, None)]),
-    (r"음주\s*운전|법령\s*준수", [("제34조:헌법", 1, None)]),  # 2026. 12. 10. 시행 조문 — 그 전 행위에는 제안하지 않음
+    (r"법령\s*준수", [("제34조:헌법", 1, None)]),  # 2026. 12. 10. 시행 조문 — 그 전 행위에는 제안하지 않음
+]
+# 사용자 결정(2026-12-01): 음주운전은 도로교통법 제44조 제1항을 금지규범으로 쓴다(사용자가 정한 문장 그대로).
+FIXED: list[tuple[str, str, str]] = [
+    (r"음주\s*운전", "LAW_RTA:제44조",
+     "도로교통법 제44조(술에 취한 상태에서의 운전 금지) 제1항에 따라 누구든지 술에 취한 상태에서 자동차등을 운전하여서는 아니 된다."),
 ]
 _CIRCLED = "①②③④⑤⑥⑦⑧⑨"
 
@@ -83,6 +88,9 @@ def suggest(db, category: str | None, act_date: str | None) -> dict | None:
     """{'text': 제안 문장, 'articles': [조문 id…]} 또는 None."""
     if not category:
         return None
+    for pat, art, text in FIXED:
+        if re.search(pat, category):
+            return {"text": text, "articles": [art]}
     for pat, refs in MAP:
         if not re.search(pat, category):
             continue

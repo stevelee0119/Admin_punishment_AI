@@ -213,9 +213,38 @@ def frame(sentence: str, raw: str, f: dict, kind: str | None = None) -> str:
         total = re.sub(r"^합계\s*", "", amt)
         return join_sentences([sentence, f"그 금액은 합계 {total}이다."])
     doc = f.get("document")
-    if kind == "forgery" and doc and doc not in sentence:
-        return f"{doc}에 관하여 " + sentence
+    if kind == "forgery":
+        before, after = f.get("before_text"), f.get("after_text")
+        name = doc or _doc_in(raw)
+        if before and after and name:  # 변조: '휴가증에 기재된 ‘11월 3일’을 ‘11월 5일’로 고쳐 변조하였다'
+            return f"{name}에 기재된 ‘{before}’{_eul(before)} ‘{after}’{_ro(after)} 고쳐 변조하였다."
+        author = f.get("doc_author")
+        if author:  # 위조: '작성권자인 중대장의 허락 없이 외출증을 …만들어 위조하였다'
+            perm = f.get("doc_permission") or ""
+            head = f"작성권자인 {author}의 허락 없이 " if "없" in perm else f"작성권자가 {author}인 문서와 관련하여 "
+            body = re.sub(r"(만들었다|작성하였다)\.?$", lambda m: ("만들어" if m.group(1) == "만들었다" else "작성하여") + " 위조하였다.", sentence)
+            if doc and doc not in body:
+                body = f"{doc}에 관하여 " + body
+            return head + body
+        if doc and doc not in sentence:
+            return f"{doc}에 관하여 " + sentence
     return sentence
+
+
+_DOCWORD = re.compile(r"(\S*(?:증|일지|문서|대장|보고서|명부|서류|기록|장부|확인서|신청서|일보))")
+
+
+def _doc_in(raw: str) -> str | None:
+    m = _DOCWORD.search(raw or "")
+    return re.sub(r"(?:을|를|의|에)$", "", m.group(1)) if m else None
+
+
+def _ro(w: str) -> str:
+    ch = (w or "")[-1:]
+    if not ("가" <= ch <= "힣"):
+        return "로"
+    jong = (ord(ch) - 0xAC00) % 28
+    return "로" if jong in (0, 8) else "으로"
 
 
 def join_sentences(parts: list[str]) -> str:

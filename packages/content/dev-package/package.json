@@ -32,6 +32,19 @@
       "attachment_count": 0
     },
     {
+      "doc_id": "LAW_RTA",
+      "name": "도로교통법",
+      "kind": "법률",
+      "issuer": "경찰청",
+      "url": "https://www.law.go.kr/법령/도로교통법",
+      "in_force_as_of": "2026-10-13",
+      "promulgation": "법률 제22067호, 2026. 10. 13., 일부개정",
+      "raw_sha256": "6a63d6c1b817b16bc1c132140849a4efd515a5cb8fd39079491c2cd3ed2c32da",
+      "retrieved_at": "2026-12-01",
+      "article_count": 2,
+      "attachment_count": 0
+    },
+    {
       "doc_id": "DEC_MDD",
       "name": "군인 징계령",
       "kind": "대통령령",

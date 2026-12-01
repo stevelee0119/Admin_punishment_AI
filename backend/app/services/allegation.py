@@ -409,7 +409,8 @@ def compose_act(case: dict, act: dict) -> str:
         parts.append(f"근무지인 {josa(loc, '을/를')} 이탈하여")
     specific = ST.written(to_past(raw), ST.label_of(_v(f.get("content")))) if raw else "[확인 필요: 실제 말·행동]"  # 구어 → 기재례 문체
     specific = ST.frame(specific, raw or "", {k: _v(f.get(k)) for k in ("bac", "means", "body_part", "distance", "classified",
-                                                                     "amount", "document")}, kind)
+                                                                     "amount", "document", "doc_author", "doc_permission",
+                                                                     "before_text", "after_text")}, kind)
     specific, placed = ST.place_target(specific, _v(f.get("target")), _v(f.get("body_part")))
     if _v(f.get("target")) and not placed:
         parts.append(ST.target_phrase(_v(f.get("target"))) + "에게")

@@ -58,7 +58,7 @@ def test_violence_asks_body_part_and_writes_it(api):
 
 
 def test_body_part_unknown_is_bubulsang(api):
-    """사용자 결정(2026-12-01): 신체 부위를 모르면 '부위불상'으로 표기."""
+    """사용자 결정(2026-12-01): 신체 부위를 모르면 '신체 불상 부위'(문장 흐름을 고려한 표기)."""
     c = _new(api)
     say(api, c, "후임을 주먹으로 때렸어요")
     for t in ("후임 일병이요. 피해자 A로 할게요.", "2026년 11월 3일 21시예요", "2생활관이요", "모름", "한 번이요"):
@@ -66,7 +66,7 @@ def test_body_part_unknown_is_bubulsang(api):
     m = say(api, c, "모르겠어요")
     assert q(m)["slot"] != "body_part"
     s = AL.compose_act(_case(api, c), _case(api, c)["acts"][0])
-    assert "피해자 A(후임 일병)의 부위불상을 주먹으로 때려 폭행하였다." in s
+    assert "피해자 A(후임 일병)의 신체 불상 부위를 주먹으로 때려 폭행하였다." in s
 
 
 def test_drunk_driving_frame():
@@ -197,18 +197,43 @@ def test_gambling_frame(api):
     assert "그 금액은 합계 30만 원이다." in s and "생활관에서 생활관" not in s
 
 
-def test_forgery_frame(api):
+def test_alteration_frame(api):
+    """변조: 문서, 변조 전 내용, 변경된 내용, 제출·사용처(사용자 결정 2026-12-01)."""
     c = _new(api)
-    m = say(api, c, "휴가증 날짜를 고쳐서 냈어요")
+    say(api, c, "휴가증 날짜를 고쳐서 냈어요")
     seen = []
-    for t in ("2026년 11월 3일 9시예요", "행정반이요"):
-        m = say(api, c, t)
-        seen.append(q(m)["slot"])
-    assert "document" not in seen  # '휴가증'이 문장에 있으면 묻지 않는다
-    assert "used_for" in seen
+    m = say(api, c, "2026년 11월 3일 9시예요")
+    seen.append(q(m)["slot"])
+    m = say(api, c, "행정반이요")
+    seen.append(q(m)["slot"])
+    assert "document" not in seen and seen[-1] == "before_text"
+    m = say(api, c, "11월 3일이었어요")
+    assert q(m)["slot"] == "after_text"
+    m = say(api, c, "11월 5일로 고쳤어요")
+    assert q(m)["slot"] == "used_for"
     say(api, c, "중대장에게 제출했어요")
+    a = f(api, c)
+    assert a["before_text"]["value"] == "11월 3일" and a["after_text"]["value"] == "11월 5일"
     s = AL.compose_act(_case(api, c), _case(api, c)["acts"][0])
-    assert "중대장에게 제출하였다." in s
+    assert "휴가증에 기재된 ‘11월 3일’을 ‘11월 5일’로 고쳐 변조하였고, 중대장에게 제출하였다." in s
+
+
+def test_forgery_frame(api):
+    """위조: 작성권자, 작성권자의 허락 부재, 문서명, 제출·사용처."""
+    from app.dialogue import concrete
+    assert concrete.kind("외출증을 몰래 만들었어요") == "forgery"
+    c = _new(api)
+    say(api, c, "외출증을 몰래 만들었어요")
+    say(api, c, "2026년 11월 3일 9시예요")
+    m = say(api, c, "행정반이요")
+    assert q(m)["slot"] == "doc_author"
+    m = say(api, c, "중대장이요")
+    assert q(m)["slot"] == "doc_permission"
+    m = say(api, c, "아니요, 허락받지 않았어요")
+    assert q(m)["slot"] == "used_for"
+    say(api, c, "위병소 근무자에게 보여 주고 나갔어요")
+    s = AL.compose_act(_case(api, c), _case(api, c)["acts"][0])
+    assert "작성권자인 중대장의 허락 없이 외출증을 몰래 만들어 위조하였고, 위병소 근무자에게 보여 주고 나갔다." in s
 
 
 def test_sexual_contact_asks_body_part(api):

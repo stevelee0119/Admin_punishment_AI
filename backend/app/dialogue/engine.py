@@ -371,6 +371,14 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
         items.append(_it(_ap(aid, "amount"), re.sub(r"(\d)\s*(만|천|백)?\s*원", lambda x: x.group(1) + (x.group(2) or "") + " 원", m.group(0)) if m else clean(text)))
     elif slot == "document":
         items.append(_it(_ap(aid, "document"), clean(text)))
+    elif slot == "doc_author":
+        items.append(_it(_ap(aid, "doc_author"), clean(text)))
+    elif slot == "doc_permission":
+        items.append(_it(_ap(aid, "doc_permission"), "허락 없음" if _NEG.search(text) else clean(text)))
+    elif slot in ("before_text", "after_text"):
+        v = re.sub(r"\s*(?:으로|로)\s*(?:고쳤|바꿨|바꾸었|수정했|고쳐)\S*$", "", text.strip().rstrip(".!~ "))
+        v = re.sub(r"\s*(?:이었|였|이에|예)?(?:어요|어|습니다|요)$", "", v).strip(" ‘’'\"")
+        items.append(_it(_ap(aid, slot), v))
     elif slot == "used_for":
         if _is_no(text):
             items.append(_it(_ap(aid, "used_for"), None, "explicitly_none"))
@@ -588,11 +596,12 @@ def _unknown_items(q: plan.Question, case: dict) -> tuple[list[dict], list[str]]
                 "count": "count_text", "charge": "charge_category", "points": "narrative", "duty": "duty_basis",
                 "body_part": "body_part", "bac": "bac", "vehicle": "means", "device": "means", "force": "means",
                 "gamble_kind": "means", "leave_time": "leave_from", "distance": "distance", "classified": "classified",
-                "amount": "amount", "document": "document", "used_for": "used_for"}
+                "amount": "amount", "document": "document", "used_for": "used_for", "doc_author": "doc_author",
+                "doc_permission": "doc_permission", "before_text": "before_text", "after_text": "after_text"}
     if q.slot in simple:
         return [_it(simple[q.slot], None, "unknown")], []
-    if q.slot == "body_part" and a:  # 사용자 결정(2026-12-01): 신체 부위를 모르면 '부위불상'으로 표기
-        return [_it(_ap(a, "body_part"), "부위불상")], []
+    if q.slot == "body_part" and a:  # 사용자 결정(2026-12-01): 신체 부위를 모르면 '신체 불상 부위'(문장 흐름을 고려한 표기)
+        return [_it(_ap(a, "body_part"), "신체 불상 부위")], []
     if q.slot in act_keys and a:
         return [_it(_ap(a, act_keys[q.slot]), None, "unknown")], []
     if q.slot == "when" and a:

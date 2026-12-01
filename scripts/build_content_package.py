@@ -30,6 +30,8 @@ SOURCES = [
      "issuer": "국방부", "url": "https://www.law.go.kr/법령/군인사법"},
     {"file": "군인복무기본법.md", "doc_id": "LAW_MSB", "name": "군인의 지위 및 복무에 관한 기본법", "kind": "법률",
      "issuer": "국방부", "url": "https://www.law.go.kr/법령/군인의지위및복무에관한기본법", "retrieved_at": "2026-12-01"},
+    {"file": "도로교통법_제44조.md", "doc_id": "LAW_RTA", "name": "도로교통법", "kind": "법률",
+     "issuer": "경찰청", "url": "https://www.law.go.kr/법령/도로교통법", "retrieved_at": "2026-12-01"},
     {"file": "군인징계령.md", "doc_id": "DEC_MDD", "name": "군인 징계령", "kind": "대통령령",
      "issuer": "국방부", "url": "https://www.law.go.kr/법령/군인징계령"},
     {"file": "군인징계령시행규칙.md", "doc_id": "RUL_MDD", "name": "군인 징계령 시행규칙", "kind": "국방부령",

@@ -93,7 +93,11 @@ FIELDS: dict[str, FieldSpec] = {
         _f("act", "classified", "군사자료·군사비밀", "text", 1, 200),  # 보안위규
         _f("act", "amount", "도박 금액", "text", 1, 100),             # 도박
         _f("act", "document", "문서명", "text", 1, 200),              # 공문서 위·변조
-        _f("act", "used_for", "문서 사용(행사)", "text", 1, 300),  # 사용자가 말로 직접 고친 행위 문장(있으면 이 문장을 그대로 씀)
+        _f("act", "used_for", "문서 사용(행사)", "text", 1, 300),
+        _f("act", "doc_author", "문서 작성권자", "text", 1, 100),          # 위조
+        _f("act", "doc_permission", "작성권자 허락 여부", "text", 1, 100),
+        _f("act", "before_text", "변조 전 내용", "text", 1, 300),          # 변조
+        _f("act", "after_text", "변조 후 내용", "text", 1, 300),  # 사용자가 말로 직접 고친 행위 문장(있으면 이 문장을 그대로 씀)
         # S02 — 행위별 확인 내용, 관련자(비식별 표기)
         _f("act", "narrative", "확인하려는 내용", "text", 2, 2000),
         _f("act", "issue_notes", "쟁점 메모", "text", 2, 2000),

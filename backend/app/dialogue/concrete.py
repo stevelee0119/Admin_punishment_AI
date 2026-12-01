@@ -44,7 +44,7 @@ _SPEECH = re.compile(r"[“”\"'‘’].+[“”\"'‘’]\s*(?:이?라고|하�
 
 
 _GAMBLING = re.compile(r"도박|토토|베팅|배팅|판돈|화투|사다리\s*게임|돈을\s*걸")
-_FORGERY = re.compile(r"위조|변조|(?:날짜|내용|숫자|서명)\S*\s*(?:을|를)?\s*고쳐|허위\S*\s*(?:로)?\s*(?:작성|기재|입력)|조작")
+_FORGERY = re.compile(r"위조|변조|가짜|몰래\s*만들|(?:증|서|문서|일지|대장)\S*\s*(?:을|를)?\s*(?:임의로\s*|몰래\s*)?만들|(?:날짜|내용|숫자|서명)\S*\s*(?:을|를)?\s*고쳐|허위\S*\s*(?:로)?\s*(?:작성|기재|입력)|조작")
 _DRUNK = re.compile(r"음주\s*운전|술\S*\s*(?:을|를)?\s*(?:마시|먹)\S*\s.*운전|혈중\s*알코올")
 _SECURITY = re.compile(r"보안\s*(?:구역|위규|규정)|비밀\S*\s*(?:을|를)?\s*(?:파기|유출|반출|복사)|휴대\s*폰\S*\s*(?:으로)?\s*(?:사진|촬영)|무단\s*(?:촬영|반출)")
 _ABSENCE = re.compile(r"(?:허가|허락)\s*(?:없이|도\s*없이|받지\s*않고)|무단\s*(?:이탈|외출|퇴영)|자리를\s*비웠|근무지\S*\s*이탈")
@@ -72,3 +72,11 @@ def kind(text: str) -> str | None:
     if _SPEECH.search(text):
         return "speech"
     return None
+
+
+_ALTER = re.compile(r"변조|고쳐|고친|고쳤|바꿔|바꾼|바꿨|수정|지우고|지웠|덧붙|덧써")
+
+
+def forgery_type(text: str) -> str:
+    """공문서 위·변조 구분(사용자 결정 2026-12-01): 이미 있는 문서의 내용을 바꾸면 '변조', 새로 만들면 '위조'."""
+    return "alteration" if _ALTER.search(text or "") else "forgery"

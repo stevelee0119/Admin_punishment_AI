@@ -163,9 +163,19 @@ def _frame_question(act: dict, pre: str) -> Question | None:
             return _q("amount", None, act, pre)
         if not rec(f, "count_text"):
             return _q("count", None, act, pre)
-    if k == "forgery":
+    if k == "forgery":  # 위조: 작성권자·허락 부재·문서명·제출/사용처 / 변조: 문서·변조 전·후 내용·제출/사용처
         if not rec(f, "document") and not _HAS_DOCUMENT.search(text):
             return _q("document", None, act, pre)
+        if concrete.forgery_type(text) == "forgery":
+            if not rec(f, "doc_author"):
+                return _q("doc_author", None, act, pre)
+            if not rec(f, "doc_permission"):
+                return _q("doc_permission", None, act, pre)
+        else:
+            if not rec(f, "before_text"):
+                return _q("before_text", None, act, pre)
+            if not rec(f, "after_text"):
+                return _q("after_text", None, act, pre)
         if not rec(f, "used_for"):
             return _q("used_for", None, act, pre)
     return None

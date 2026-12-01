@@ -17,9 +17,18 @@ def test_violence_and_sexual_item(api):
     assert s.endswith("제27조 제1항 제1호에 따르면 군인은 성희롱ㆍ성추행 및 성폭력 등의 행위를 하여서는 아니 된다.")
 
 
+def test_drunk_driving_uses_road_traffic_act(api):
+    """사용자 결정(2026-12-01): 음주운전은 도로교통법 제44조 제1항."""
+    s = D.suggest(_db(api), "품위유지의무위반(음주운전)", "2026-11-03")
+    assert s["text"] == "도로교통법 제44조(술에 취한 상태에서의 운전 금지) 제1항에 따라 누구든지 술에 취한 상태에서 자동차등을 운전하여서는 아니 된다."
+    from app.retrieval import knowledge
+    arts = knowledge.get_articles(_db(api), s["articles"])
+    assert arts and "술에 취한 상태" in arts[0]["snippet"]
+
+
 def test_effective_date_respected(api):
-    assert D.suggest(_db(api), "품위유지의무위반(음주운전)", "2026-11-03") is None  # 제34조(법령 준수)는 2026. 12. 10. 시행
-    s = D.suggest(_db(api), "품위유지의무위반(음주운전)", "2026-12-15")
+    assert D.suggest(_db(api), "법령준수의무위반", "2026-11-03") is None  # 제34조(헌법 및 국방 관계 법령 준수)는 2026. 12. 10. 시행
+    s = D.suggest(_db(api), "법령준수의무위반", "2026-12-15")
     assert s and "「대한민국헌법」과 법령을 준수하며" in s["text"]
 
 
