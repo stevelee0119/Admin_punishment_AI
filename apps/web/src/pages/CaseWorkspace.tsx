@@ -14,7 +14,8 @@ import { DialogueView } from '../components/dialogue/DialogueView';
 import { DialogueComposer } from '../components/dialogue/DialogueComposer';
 import { useDialogue } from '../components/dialogue/useDialogue';
 import { lastQuestion, placeholderFor } from '../components/dialogue/messages';
-import type { AdviceItem, Case, Evaluation, StepInfo } from '../lib/types';
+import { STEP_TITLES, type AdviceItem, type Case, type Evaluation, type StepInfo } from '../lib/types';
+import { LegalOfficer } from '../components/illustrations';
 
 /** 1~10단계 대화 화면(재설계, 1~4·5~10단계 대본). 우측은 문서 초안 | 할 일 | 근거. */
 function DialogueWorkspace({ cs, viewing, info, ev, stepLoading }: { cs: Case; viewing: number; info: StepInfo | undefined; ev: Evaluation | undefined; stepLoading: boolean }) {
@@ -29,6 +30,10 @@ function DialogueWorkspace({ cs, viewing, info, ev, stepLoading }: { cs: Case; v
   return (
     <div className="bd">
       <section className="ch" aria-label="대화">
+        <div className="ch-head">
+          <span className="ch-av"><LegalOfficer size={40} /><i className="on" aria-hidden="true" /></span>
+          <div className="ch-who"><b>징계업무 도우미</b><span>{viewing}단계 {STEP_TITLES[viewing - 1]} · 말씀하시면 오른쪽 서식에 바로 채워요</span></div>
+        </div>
         {d.loading ? <Skeleton lines={5} /> : (
           <ChatTimeline messages={d.messages}>
             <CaseBanners c={cs} viewing={viewing} />

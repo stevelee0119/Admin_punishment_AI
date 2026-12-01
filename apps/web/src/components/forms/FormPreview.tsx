@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { EmptyDocs } from '../illustrations';
+import { DocIcon, EmptyDocs } from '../illustrations';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { invoke } from '../../lib/api';
 import type { Case, DocEntry } from '../../lib/types';
@@ -66,8 +66,10 @@ export function FormPreview({ c, docs }: { c: Case; docs: DocEntry[] }) {
       )}
       {q.isLoading ? <Skeleton lines={8} /> : q.isError ? <ErrorBanner error={q.error} onRetry={() => q.refetch()} /> : q.data && (
         <>
-          <div className="row" style={{ minHeight: 0, gap: 6 }}>
-            <p className="nt" style={{ margin: 0, flex: 1 }}>{q.data.form_label}{q.data.missing.length ? ` · 아직 빈 내용 ${q.data.missing.length}` : ''}</p>
+          <div className="doc-head">
+            <span className="doc-ic"><DocIcon /></span>
+            <div className="doc-t"><b>{q.data.title}</b><span>{q.data.form_label}</span></div>
+            {q.data.missing.length > 0 && <span className="doc-fill todo">빈 내용 {q.data.missing.length}</span>}
             {q.data.editable?.includes('writer') && c.lifecycle === 'active' && (
               <button ref={writerBtn} className="btn sm" onClick={() => setEditWriter(true)}>작성자 고치기</button>
             )}

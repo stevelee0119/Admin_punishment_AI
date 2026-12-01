@@ -13,7 +13,7 @@ export function HwpxPage({ layout, width, highlight = [] }: { layout: Layout; wi
   const m = layout.page.margin;
   return (
     <div className="hwpx-wrap">
-      {missing.length > 0 && <p className="nt w-t" role="note">이 PC에 없는 글꼴: {missing.join(', ')} (비슷한 글꼴로 표시)</p>}
+      {missing.length > 0 && <p className="font-note" role="note">이 PC에 없는 글꼴({missing.join(', ')})은 비슷한 글꼴로 보여 줘요. 한글로 열면 원래 글꼴로 나옵니다.</p>}
       <div className="hwpx-page" data-testid="hwpx-page" style={{
         width: px(layout.page.width - m.left - m.right), minHeight: px(layout.page.height - m.top - m.bottom), zoom,
         padding: `${px(m.top)}px ${px(m.right)}px ${px(m.bottom)}px ${px(m.left)}px`,
