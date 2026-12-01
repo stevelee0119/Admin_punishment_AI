@@ -659,6 +659,7 @@ def _ack(changes: list[dict], fixed: list[dict], st: dict) -> str:
     if fixed:
         return C.ACK_FIX.format(items=", ".join(f"{c['label']} {_show(c['old'])} → {_show(c['new'])}" for c in fixed))
     vis = [c for c in changes if not c["path"].endswith(_HIDE)]
+    grouped, vis = _group_ack(vis)
     acts_said = [c for c in vis if c["path"].endswith(("/content", "/specific")) and c["new"] != "모름"]
     lead = C.ACK_ACT if acts_said else ""
     vis = [c for c in vis if c not in acts_said]
@@ -674,7 +675,38 @@ def _ack(changes: list[dict], fixed: list[dict], st: dict) -> str:
     if unknown:
         lab = "·".join(c["label"] for c in unknown)
         parts.append(C.ACK_UNKNOWN.format(label=lab, eun=A_.josa(lab, "은/는")[len(lab):]))
+    if grouped:  # 표결·위원은 사람(의견)별로 묶어 한 문장으로
+        parts.insert(0, " ".join(grouped))
     return " ".join(([lead] if lead else []) + parts) or C.APPLIED.format(items="")
+
+
+def _group_ack(vis: list[dict]) -> tuple[list[str], list[dict]]:
+    """6단계 표결·위원 명단: 칸 이름을 나열하지 않고 '근신 10일 3표, 견책 1표'처럼 묶는다. (문장들, 나머지 변경)"""
+    ents: dict[str, dict[str, dict]] = {}
+    rest = []
+    for c in vis:
+        m = re.match(r"^/(votes|members)/([^/]+)/(\w+)$", c["path"])
+        if m and c["new"] not in (None, "모름"):
+            ents.setdefault(f"{m.group(1)}/{m.group(2)}", {})[m.group(3)] = c
+        else:
+            rest.append(c)
+    votes, members = [], []
+    for key, f in ents.items():
+        v = {k: str(c["new"]) for k, c in f.items()}
+        if key.startswith("votes/"):
+            votes.append(" ".join(x for x in (v.get("disposition"), v.get("period")) if x) + (f" {v['count']}표" if v.get("count") else ""))
+        else:
+            who = " ".join(x for x in (v.get("role"), v.get("position"), v.get("rank")) if x)
+            if v.get("attendance") == "불참":
+                who += "(불참)"
+            if who:
+                members.append(who)
+    out = []
+    if votes:
+        out.append(C.ACK_VOTES.format(items=", ".join(votes)))
+    if members:
+        out.append(C.ACK_MEMBERS.format(n=len(members), items=", ".join(members)))
+    return out, rest
 
 
 def _preview(case: dict, changes: list[dict]) -> str | None:

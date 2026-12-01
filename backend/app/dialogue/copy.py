@@ -123,6 +123,8 @@ ACKS = ["{items} 적었어요.", "네, {items} 정리했어요.", "알겠어요.
 ACK_UNKNOWN = "{label}{eun} 모르는 것으로 두고, 알게 되면 말씀해 주세요."
 ACK_FIX = "말씀하신 대로 고쳤어요. {items}"
 DUTY_SUGGEST = "비위 유형에 맞는 의무 조문을 찾았어요(군인의 지위 및 복무에 관한 기본법 원문 그대로). “{text}” 이대로 쓸까요? 다르게 쓰려면 문장을 알려 주세요."
+ACK_VOTES = "표결은 {items}로 정리했어요."
+ACK_MEMBERS = "위원 {n}명을 {items} 순서로 적었어요."
 ACK_ACT = "말씀하신 일을 혐의사실 문체로 정리했어요."
 CLEARED = "{label} 지웠어요. 잘못 지웠으면 ‘취소해 주세요’라고 말해 주세요."
 DROPPED = "{nth} 일을 삭제했어요(기록은 남아 있어 ‘취소해 주세요’로 되살릴 수 있어요)."
@@ -242,7 +244,7 @@ EXAMPLE = {
     "more_times": "둘 다 저녁 9시쯤이요",
 }
 
-ALL: list[str] = [*INTRO.values(), *ACKS, ACK_UNKNOWN, ACK_FIX, DUTY_SUGGEST, ACK_ACT, PREVIEW, CLEARED, DROPPED, EDIT_WHICH, EDIT_EMPTY, EDIT_DATE, BACK_TO, SUBJECT_MORE, TASKS_HEAD, DOC_NOTE, *ASK.values(), APPLIED, FIXED, SNAPSHOT_STALE, NOTHING, SKIPPED,
+ALL: list[str] = [*INTRO.values(), *ACKS, ACK_UNKNOWN, ACK_FIX, ACK_VOTES, ACK_MEMBERS, DUTY_SUGGEST, ACK_ACT, PREVIEW, CLEARED, DROPPED, EDIT_WHICH, EDIT_EMPTY, EDIT_DATE, BACK_TO, SUBJECT_MORE, TASKS_HEAD, DOC_NOTE, *ASK.values(), APPLIED, FIXED, SNAPSHOT_STALE, NOTHING, SKIPPED,
                   WITHHELD, GUIDED, STEP_DONE, TODO_HEAD, MISSING_HEAD, SNAPSHOT_DONE, ACT_PREFIX, CONCRETE_LEAD,
                   WHICH_DROPPED, AFTER_DONE, UNDONE, NOTHING_TO_UNDO, TALLY, TALLY_NONE, CITED, FACTS_HEAD, *EXAMPLE.values()]
 
