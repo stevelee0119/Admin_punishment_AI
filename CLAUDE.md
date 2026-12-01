@@ -55,6 +55,6 @@ v4.0의 고정 수치(시효 3년, 통지 3일, 위원 수 등)와 판례 번호
 - Kanana 실측: `backend/.venv/bin/python -I scripts/bench_kanana.py`
 - 질문별 추출 평가: `backend/.venv/bin/python -I scripts/eval_extraction.py [--no-llm]` (평가 세트 `tests/eval/extraction_cases.json`, 가상 문장만)
 - 근거 검색 평가: `backend/.venv/bin/python -I scripts/eval_search.py` (평가 세트 `tests/eval/search_cases.json`, 재현율 1.0 기준)
-- 근거 질의응답 평가: `backend/.venv/bin/python -I scripts/eval_qa.py [--llm]` (평가 세트 `tests/eval/qa_cases.json`, 상위 3개 적중 14/15 이상). 바꿔 말한 질문: `--cases tests/eval/qa_paraphrase_cases.json --quiet` (2026-12-01 별표 포함 70/72). 별표는 장 이름 '별표'로 검색(처분 수준 질문이 아니면 점수 낮춤). 동의어 사전 `retrieval/synonyms.py`(더하는 낱말은 조문에 있는 표현만), 이어 묻기 `answer.follow_up`.
+- 근거 질의응답 평가: `backend/.venv/bin/python -I scripts/eval_qa.py [--llm]` (평가 세트 `tests/eval/qa_cases.json`, 상위 3개 적중 14/15 이상). 바꿔 말한 질문: `--cases tests/eval/qa_paraphrase_cases.json --quiet` (2026-12-01 별표 포함 70/72). 별표는 장 이름 '별표'로 검색(처분 수준 질문이 아니면 점수 낮춤). 동의어 사전 `retrieval/synonyms.py`(더하는 낱말은 조문에 있는 표현만), 이어 묻기 `answer.follow_up`. 의미 검색(2026-12-01): multilingual-e5-base Q8_0(MIT, `scripts/build_e5_gguf.sh` → `models/e5`, 색인 `scripts/build_semantic_index.py` → `packages/content/semantic-index`), 낱말 상위 2 + 의미 1, 유사도 0.80/0.83 문턱, `DA_EMBED_MANIFEST`가 있을 때만 켜짐. 처음 보는 질문 세트 `tests/eval/qa_unseen_cases.json`(이 세트에 맞춰 사전·규칙을 고치지 않는다): 낱말 17/24 → 혼합 21/24(`--semantic`).
 - 5~10단계 화면 흐름(대화): `node tests/e2e/later.mjs <출력폴더>` (walkthrough 뒤)
 - 데스크톱 실행 점검: `cd apps/desktop && DA_SMOKE=1 xvfb-run -a npx electron . --no-sandbox` → `DA_SMOKE_OK` (Windows CI는 패키지된 exe로 실행)

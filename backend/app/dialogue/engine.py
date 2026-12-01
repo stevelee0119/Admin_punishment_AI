@@ -1122,10 +1122,10 @@ def _answer_msg(db, case, step, qtext, rid, can_summarize: bool = False) -> dict
         b = procedure.briefing(case, step)
         return _msg(db, case, step, "assistant", "answer", {"status": "guided", "question": qtext, "text": b["purpose"] + " " + C.GUIDED,
                                                             "tasks": b["tasks"]}, rid)
-    from ..retrieval import answer, terms  # noqa: PLC0415
+    from ..retrieval import answer, semantic, terms  # noqa: PLC0415
     prev = _prev_question(db, case["id"])
     joined = answer.follow_up(prev, qtext)  # 이어 묻기: 짧은 후속 질문은 앞 질문과 합쳐 찾는다
-    sources = answer.find_sources(db, joined or qtext)
+    sources = answer.find_sources(db, joined or qtext, semantic=semantic.get())  # 의미 검색 모델이 있으면 혼합 검색
     extra = {"search_question": joined, "follow_up_of": prev} if joined else {}
     if sources:  # 근거 인용 답변(RAG 검색 단계). 답하는 문장 강조는 별도 요청(/messages/{id}/highlight)으로 만든다.
         return _msg(db, case, step, "assistant", "answer", {"status": "cited", "question": qtext, **extra, "text": C.CITED, "sources": sources,

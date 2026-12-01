@@ -4,7 +4,7 @@
 - 근거 자료: 군인사법·군인 징계령·시행규칙·징계업무처리 훈령(제4장 군무원징계 제외)·군인복무기본법(의무 규정)·도로교통법 제44조,
   훈령·시행규칙 별표(양정기준 등, 표를 행 단위 글자로 바꾼 것. 군무원 별표 13 제외). 편람·예규·통계·서식 원문은 쓰지 않는다.
 - 점수: 낱말별 IDF 가중. 제목 일치 3배, 본문은 등장 횟수(최대 3). 제목에 그대로 없으면 앞부분(2글자까지)으로 다시 맞춘다.
-- 의미 검색(임베딩)은 쓰지 않는다(PRD §703: 실측 뒤 검토).
+- 의미 검색(개선안 C, 2026-12-01 실측 뒤 도입): semantic 함수가 주어지면 낱말 상위 2개 + 의미 상위 1개로 합친다(retrieval/semantic.py).
 """
 from __future__ import annotations
 
@@ -109,19 +109,21 @@ def _clip(p: str) -> str:
     return p if len(p) <= QUOTE_MAX else p[: QUOTE_MAX - 1].rstrip() + "…"
 
 
-def find_sources(db: Database, question: str, k: int = 3, on_date: str | None = None) -> list[dict]:
-    """on_date(기본: 오늘)에 시행 중인 조문만 쓴다. 시행 전·실효된 판(같은 조문의 다른 시행일 판)은 근거로 쓰지 않는다."""
+def legal_rows(db: Database, on_date: str | None = None) -> list:
+    """on_date(기본: 오늘)에 시행 중인 조문만. 시행 전·실효된 판(같은 조문의 다른 시행일 판)은 근거로 쓰지 않는다."""
+    day = on_date or date.today().isoformat()
+    return [r for r in db.q(f"SELECT * FROM source_articles WHERE doc_id IN ({','.join('?' * len(LEGAL_DOCS))})", LEGAL_DOCS)
+            if (r["chapter"] or "") not in EXCLUDED_CHAPTERS
+            and (not r["effective_from"] or r["effective_from"] <= day) and (not r["effective_to"] or r["effective_to"] >= day)]
+
+
+def lexical_scores(question: str, rows: list) -> tuple[list[str], dict, list]:
+    """낱말 점수(IDF·제목 가중·의도). 반환: (검색 낱말, 낱말별 IDF, [(점수, 조문)] 점수순). 관련성 문턱을 넘지 못한 조문은 뺀다."""
     q200 = (question or "")[:200]
     kws = keywords(q200)
     kws += [t for t in expand(q200) if t not in kws]  # 업무 동의어(개선안 B): 입말을 규정 낱말로 넓힌다
-    if not kws:
-        return []
-    day = on_date or date.today().isoformat()
-    rows = [r for r in db.q(f"SELECT * FROM source_articles WHERE doc_id IN ({','.join('?' * len(LEGAL_DOCS))})", LEGAL_DOCS)
-            if (r["chapter"] or "") not in EXCLUDED_CHAPTERS
-            and (not r["effective_from"] or r["effective_from"] <= day) and (not r["effective_to"] or r["effective_to"] >= day)]
-    if not rows:
-        return []
+    if not kws or not rows:
+        return kws, {}, []
     n = len(rows)
     idf = {}
     for kw in kws:
@@ -145,6 +147,22 @@ def find_sources(db: Database, question: str, k: int = 3, on_date: str | None = 
         if s > 0:
             scored.append((s, r))
     scored.sort(key=lambda x: (-x[0], LEGAL_DOCS.index(x[1]["doc_id"]), x[1]["article_locator"] or ""))
+    return kws, idf, scored
+
+
+def find_sources(db: Database, question: str, k: int = 3, on_date: str | None = None, semantic=None) -> list[dict]:
+    """근거 조문 상위 k개와 발췌. semantic(질문, 조문들) → {조문 id: 유사도}가 있으면 낱말 순위와 합친다(혼합 검색, 개선안 C)."""
+    rows = legal_rows(db, on_date)
+    kws, idf, scored = lexical_scores(question, rows)
+    if semantic is not None and rows and kws:  # 검색 낱말이 하나도 없는 말(음…?)은 의미 검색도 하지 않는다
+        try:
+            scored = _fuse(scored, semantic(question, rows), rows)
+        except Exception:  # noqa: BLE001 — 의미 검색이 실패해도 낱말 검색 결과로 답한다
+            pass
+    if not scored:
+        return []
+    if not idf:
+        idf = {kw: 1.0 for kw in kws} or {"": 1.0}
     out, used, seen = [], 0, set()
     for s, r in scored:
         if len(out) >= k:
@@ -155,7 +173,7 @@ def find_sources(db: Database, question: str, k: int = 3, on_date: str | None = 
         # 별표(표를 글자로 바꾼 것, 개선안 A)는 한 줄이 표의 한 행이다. 행 단위로 발췌한다.
         paras = ([x.strip() for x in (r["text"] or "").split("\n") if x.strip() and not re.search(r"[【\[]\s*별표|^■", x)]
                  if r["chapter"] == "별표" else _paragraphs(r["text"]))  # 별표 제목 줄은 발췌하지 않는다(제목은 따로 보임)
-        top = max(idf.values())
+        top = max(idf.values()) if idf else 1.0
         intents = [want for ask, want in _INTENT if ask.search(question or "")]
 
         table = r["chapter"] == "별표"
@@ -195,3 +213,29 @@ def follow_up(prev_question: str | None, question: str) -> str | None:
     if not _FOLLOW.match(q) and (len(keywords(q)) >= 2 or len(q.replace(" ", "")) > 10):
         return None
     return f"{prev_question.strip()} {_FOLLOW.sub('', q).strip()}"
+
+
+
+SEM_MIN = 0.80       # 의미 검색으로 근거를 더하는 최소 유사도(e5-base 실측: 업무 질문 최상위 최소 0.804, 무관한 질문 0.77~0.79)
+SEM_ONLY_MIN = 0.83  # 낱말 검색이 아무것도 못 찾았을 때 의미 검색만으로 답할 최소 유사도(군 생활 잡담 0.81~0.82를 거름)
+LEX_KEEP = 2         # 혼합: 낱말 상위 2개 + 의미 상위 중 아직 없는 조문 1개
+
+
+def _fuse(scored: list, sims: dict, rows: list) -> list:
+    """혼합 검색(개선안 C): 낱말 상위 2개를 지키고, 의미 유사도 1위 중 아직 없는 조문 1개를 더한다.
+    점수를 섞는 RRF는 낱말 검색이 맞히던 질문을 떨어뜨려(실측 70→66) 쓰지 않는다. 반환 점수는 정렬용."""
+    by_id = {r["id"]: r for r in rows}
+    key = lambda r: (r["doc_id"], r["article_locator"])  # noqa: E731
+    lex = [r for _s, r in scored]
+    top = lex[:LEX_KEEP]
+    have = {key(r) for r in top}
+    floor = SEM_MIN if lex else SEM_ONLY_MIN
+    for rid, v in sorted(sims.items(), key=lambda x: -x[1]):
+        if v < floor:
+            break
+        if rid in by_id and key(by_id[rid]) not in have:
+            top.append(by_id[rid])
+            have.add(key(by_id[rid]))
+            break
+    out = top + [r for r in lex[LEX_KEEP:] if key(r) not in have]
+    return [(len(out) - i, r) for i, r in enumerate(out)]

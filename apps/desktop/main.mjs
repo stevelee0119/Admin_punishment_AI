@@ -59,6 +59,9 @@ function launchBackend() {
   if (process.env.DA_DATA_DIR) env.DA_DATA_DIR = process.env.DA_DATA_DIR;
   const manifest = packaged ? path.join(process.resourcesPath, 'model', 'model-manifest.json') : path.join(repo, 'models/kanana/model-manifest.json');
   if (fs.existsSync(manifest)) env.DA_MODEL_MANIFEST = manifest;
+  // 의미 검색 모델(e5, 근거 찾기 보조). 없으면 낱말 검색만 쓴다.
+  const embed = packaged ? path.join(process.resourcesPath, 'embed', 'model-manifest.json') : path.join(repo, 'models/e5/model-manifest.json');
+  if (fs.existsSync(embed)) env.DA_EMBED_MANIFEST = embed;
   backend = startBackend({ ...cmd, env, onExit: (code) => { if (win && !app.isQuitting) win.webContents.reload(); console.error('backend exited', code); } });
   bridge = createBridge({
     operations,

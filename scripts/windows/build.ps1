@@ -23,6 +23,9 @@ Push-Location apps\web; npm ci; npm run build; Pop-Location
 Write-Host "[4/6] 모델(Q4_K_M) 확인: models\kanana\model-manifest.json 의 sha256과 대조"
 backend\.venv-win\Scripts\python -I -c "import json,hashlib,pathlib;m=json.load(open('models/kanana/model-manifest.json',encoding='utf-8'));p=pathlib.Path('models/kanana')/m['file'];h=hashlib.sha256(p.read_bytes()).hexdigest();assert h==m['sha256'],'model hash mismatch';print('model ok')"
 
+Write-Host "[4b/6] 의미 검색 모델(e5 Q8_0) 확인: models\e5\model-manifest.json (bash scripts/build_e5_gguf.sh로 생성)"
+backend\.venv-win\Scripts\python -I -c "import json,hashlib,pathlib;m=json.load(open('models/e5/model-manifest.json',encoding='utf-8'));p=pathlib.Path('models/e5')/m['file'];h=hashlib.sha256(p.read_bytes()).hexdigest();assert h==m['sha256'],'e5 hash mismatch';print('e5 ok')"
+
 Write-Host "[5/6] Electron 설치본"
 Push-Location apps\desktop; npm ci; npm run dist:win; Pop-Location
 

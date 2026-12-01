@@ -48,6 +48,16 @@
           "SOURCE_LICENSE",
           "NOTICE"
         ]
+      },
+      {
+        "from": "../../models/e5",
+        "to": "embed",
+        "filter": [
+          "*Q8_0.gguf",
+          "model-manifest.json",
+          "SOURCE_README.md",
+          "NOTICE"
+        ]
       }
     ],
     "win": {

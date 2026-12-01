@@ -3,7 +3,7 @@
 기본: 검색 — 정답 조문이 상위 3개 근거에 드는 비율(적중률). 14/15 미만이면 종료 코드 1.
 --llm: 실제 Kanana(models/kanana/model-manifest.json)가 근거 문장 중 답하는 문장을 고르게 하고(원문 강조형),
        고른 문장에 핵심 표현(key)이 들어 있는 비율과 질문당 시간을 잰다.
-사용: backend/.venv/bin/python -I scripts/eval_qa.py [--llm] [--cases tests/eval/qa_paraphrase_cases.json --min 0.9 --quiet]
+사용: backend/.venv/bin/python -I scripts/eval_qa.py [--llm] [--cases tests/eval/qa_paraphrase_cases.json --min 0.9 --quiet] [--semantic]
 """
 from __future__ import annotations
 
@@ -27,6 +27,7 @@ def main() -> int:
     ap.add_argument("--cases", default="tests/eval/qa_cases.json", help="평가 세트(바꿔 말한 질문: tests/eval/qa_paraphrase_cases.json)")
     ap.add_argument("--min", type=float, default=None, help="통과 기준 적중률(기본: 1건 빼고 모두)")
     ap.add_argument("--quiet", action="store_true", help="틀린 질문만 출력")
+    ap.add_argument("--semantic", action="store_true", help="의미 검색 혼합(models/e5, 색인 packages/content/semantic-index)")
     a = ap.parse_args()
     cases = json.loads((ROOT / a.cases).read_text(encoding="utf-8"))["cases"]
     api = make_api(Path(tempfile.mkdtemp(prefix="da-eval-qa-")))
@@ -38,9 +39,13 @@ def main() -> int:
         adapter = KananaAdapter(ROOT / "models/kanana/model-manifest.json")
         print("Kanana:", adapter.status())
         from app.dialogue import qa  # noqa: PLC0415
+    sem = None
+    if a.semantic:
+        from app.retrieval import semantic as S  # noqa: PLC0415
+        sem = S.SemanticSearch(ROOT / "models/e5/model-manifest.json")
     hits, ok, times, rows = 0, 0, [], []
     for c in cases:
-        src = A.find_sources(db, c["q"])
+        src = A.find_sources(db, c["q"], semantic=sem)
         got = [f"{s['doc_id']}:{s['article_locator']}" for s in src]
         hit = any(g in c["expect"] for g in got)
         hits += hit
