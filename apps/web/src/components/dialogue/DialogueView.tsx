@@ -3,6 +3,7 @@ import { Check, Warn } from '../icons';
 import { Chip, ErrorBanner } from '../ui';
 import { AnswerCard } from '../case/Chat';
 import { AdviceSay, BotSay, BotTyping, UserSay } from './Bubbles';
+import { ClipboardGavel, RobotFace } from '../illustrations';
 import { canUndo, highlightFor, kindOf, sentenceList } from './messages';
 
 /** 1~4단계 대화 말풍선(대본 §1): 시작 안내 → 질문 → 답 → 반영했어요[되돌리기] → 유의사항 → … → 단계 마무리[다음 단계로]. */
@@ -55,8 +56,12 @@ export function DialogueView({ c, messages, onUndo, undoError, undoing, onAdvanc
             return <UserSay key={m.id}><span style={{ whiteSpace: 'pre-wrap' }}>{p.text}</span></UserSay>;
           case 'intro':
             return (
-              <BotSay key={m.id} wide>
-                <p style={{ margin: 0 }}>{p.text}</p>
+              <BotSay key={m.id} wide tone="intro">
+                <div className="intro-hero">
+                  <RobotFace />
+                  <p className="intro-text">{p.text}</p>
+                  <span className="intro-art"><ClipboardGavel /></span>
+                </div>
                 {p.tasks?.length > 0 && (
                   <div className="check-box" aria-label="이 단계에서 할 일">
                     <b style={{ fontSize: 14 }}>{p.tasks_head}</b>

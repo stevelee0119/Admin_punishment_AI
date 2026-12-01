@@ -23,7 +23,7 @@ export function UserAvatar() {
 }
 
 /** 챗봇 말풍선. cont: 바로 앞도 챗봇 말이면 아바타를 생략해 한 사람이 이어 말하는 것처럼 묶는다. */
-export function BotSay({ children, num, wide, cont, tone }: { children: ReactNode; num?: number; wide?: boolean; cont?: boolean; tone?: 'ask' | 'ok' | 'advice' }) {
+export function BotSay({ children, num, wide, cont, tone }: { children: ReactNode; num?: number; wide?: boolean; cont?: boolean; tone?: 'ask' | 'ok' | 'advice' | 'intro' }) {
   return (
     <div className={'bot-row' + (cont ? ' cont' : '')}>
       {num ? <span className="qnum" aria-label={`질문 ${num}`}>{num}</span> : null}

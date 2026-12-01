@@ -350,3 +350,26 @@ kbd { font-family: var(--sans); font-size: 11px; font-weight: 600; color: var(--
 .cp-empty { padding: 16px 12px; color: var(--muted); font-size: 14px; }
 .cp-foot { display: flex; align-items: center; gap: 6px; padding: 8px 14px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); background: #F8F9FB; }
 @media (prefers-reduced-motion: reduce) { .sb { transition: none; } }
+
+/* ---- 그림 요소(2026-12-01): 로고, 단계 시작 안내 카드, 사이드바 풍경, 탭 아이콘, 빈 상태 ---- */
+.sb { position: relative; overflow: hidden; }
+.sb-brand { display: inline-flex; align-items: center; gap: 9px; min-width: 0; }
+.sb-scene { display: block; flex: none; margin: auto -12px 0; width: calc(100% + 24px); height: 128px; pointer-events: none; }
+.sb .foot { margin-top: 0; border-top: 0; padding-top: 6px; }
+.app.sb-collapsed .sb-scene, .app.sb-collapsed .sb-brand svg + h1 { display: none; }
+@media (max-width: 1199px) { .sb-scene { display: none; } }
+
+/* 단계 시작 안내: 로봇 얼굴 + 인사 + 점검표 그림 */
+.ch .bot-bubble.intro { background: linear-gradient(120deg, #F2F5FF 0%, #EAF4FF 60%, #EFFBFF 100%); border: 1px solid #DCE5FF; border-radius: 18px; padding: 16px 18px; }
+.intro-hero { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 14px; }
+.intro-text { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.6; color: var(--text); }
+.intro-art { align-self: end; margin: -6px -4px -8px 0; }
+.ch .bot-bubble.intro .check-box { background: rgba(255, 255, 255, .75); border-color: #DCE5FF; }
+@media (max-width: 1279px) { .intro-art { display: none; } .intro-hero { grid-template-columns: auto 1fr; } }
+
+/* 탭 아이콘, 다음 단계 안내 전구, 빈 상태 */
+.tabs .tab { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.next-card { display: flex; gap: 10px; align-items: flex-start; }
+.bulb { flex: none; width: 34px; height: 34px; border-radius: 50%; background: #FFF6DB; display: inline-flex; align-items: center; justify-content: center; }
+.empty-docs { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 28px 12px; text-align: center; }
+.empty-docs .nt { max-width: 300px; }

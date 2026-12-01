@@ -8,6 +8,7 @@ import { Chip, ErrorBanner, Skeleton, StatusLabel, reviewLabel } from '../ui';
 import { useIdemMutation } from './hooks';
 import { CaseStatusPanel } from './LaterForms';
 import { FormPreview } from '../forms/FormPreview';
+import { ChecklistIcon, DocIcon, GuideIcon } from '../illustrations';
 
 export function focusPath(path: string) {
   // 누락 항목을 누르면 해당 입력 칸으로 이동(PRD §3.7).
@@ -253,9 +254,9 @@ export function SidePanel({ c, docs, docsLoading, ev, tab, setTab, footer, advic
     <aside className={'rp card' + (open ? ' open' : '')} aria-label="문서·점검·근거">
       <div className="row" style={{ minHeight: 0 }}>
         <div className="tabs" role="tablist" style={{ flex: 1 }}>
-          <button className="tab" role="tab" aria-selected={tab === 'docs'} onClick={() => setTab('docs')}>문서 초안</button>
-          <button className="tab" role="tab" aria-selected={tab === 'check'} onClick={() => setTab('check')}>할 일{todoCount > 0 && <span className="cnt" aria-label={`${todoCount}건`}>{todoCount}</span>}</button>
-          <button className="tab" role="tab" aria-selected={tab === 'src'} onClick={() => setTab('src')}>근거{advice.length > 0 && <span className="cnt" aria-label={`${advice.length}건`}>{advice.length}</span>}</button>
+          <button className="tab" role="tab" aria-selected={tab === 'docs'} onClick={() => setTab('docs')}><DocIcon />문서 초안</button>
+          <button className="tab" role="tab" aria-selected={tab === 'check'} onClick={() => setTab('check')}><ChecklistIcon />할 일{todoCount > 0 && <span className="cnt" aria-label={`${todoCount}건`}>{todoCount}</span>}</button>
+          <button className="tab" role="tab" aria-selected={tab === 'src'} onClick={() => setTab('src')}><GuideIcon />근거{advice.length > 0 && <span className="cnt" aria-label={`${advice.length}건`}>{advice.length}</span>}</button>
         </div>
         <button className="btn sm rp-close" aria-label="패널 닫기" onClick={() => setDrawer(false)}>닫기</button>
       </div>

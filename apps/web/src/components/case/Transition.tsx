@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { BulbIcon } from '../illustrations';
 import { useNavigate } from 'react-router-dom';
 import { ApiError, invoke, newKey } from '../../lib/api';
 import { STEP_TITLES, type Case, type Evaluation, type RuleResult } from '../../lib/types';
@@ -142,8 +143,9 @@ export function TransitionFooter({ c, viewing, ev, onShowChecks, registerAdvance
     <div className="foot-actions">
       {hint && (
         <div className="next-card">
-          <b>다음 단계 안내</b>
-          <p className="nt" style={{ fontSize: 14 }}>{c.current_step + 1} {next} 단계에서는 {hint}</p>
+          <BulbIcon />
+          <div><b>다음 단계 안내</b>
+          <p className="nt" style={{ fontSize: 14 }}>{c.current_step + 1} {next} 단계에서는 {hint}</p></div>
         </div>
       )}
       {warn > 0 ? (

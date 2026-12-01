@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { EmptyDocs } from '../illustrations';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { invoke } from '../../lib/api';
 import type { Case, DocEntry } from '../../lib/types';
@@ -55,7 +56,7 @@ export function FormPreview({ c, docs }: { c: Case; docs: DocEntry[] }) {
   return (
     // 너비를 재는 상자는 서식이 없을 때도 항상 그려 둔다(나중에 서식이 생겨도 패널 폭에 맞게).
     <div ref={box} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      {!usable.length && <p className="nt">이 단계에서 쓰는 공식 서식은 아직 없어요. 필요한 서식은 대화가 진행되면 여기에 나타나요.</p>}
+      {!usable.length && <div className="empty-docs"><EmptyDocs /><p className="nt">이 단계에서 쓰는 공식 서식은 아직 없어요. 필요한 서식은 대화가 진행되면 여기에 나타나요.</p></div>}
       {usable.length > 1 && (
         <div className="form-chips" role="tablist" aria-label="서식 선택">
           {usable.map((d) => (

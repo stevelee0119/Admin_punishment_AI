@@ -7,6 +7,7 @@ import type { AuthStatus } from '../App';
 import type { Case } from '../lib/types';
 import { BookIcon, CaseIcon, ClockIcon, GearIcon, HelpIcon, ListIcon, LockIcon, PanelIcon, Plus, SearchIcon } from './icons';
 import { CommandPalette } from './CommandPalette';
+import { LogoMark, OutpostScene } from './illustrations';
 import { ErrorBanner } from './ui';
 
 /** 신규 사건: 서버에서 임시 사건을 즉시 만든다. 재클릭 방지 + Idempotency-Key(PRD §3.1). */
@@ -68,7 +69,7 @@ export function AppShell({ auth }: { auth: AuthStatus }) {
     <div className={'app' + (collapsed ? ' sb-collapsed' : '')}>
       <nav className="sb" aria-label="주 메뉴">
         <div className="sb-top">
-          <h1>징계업무 보조 AI</h1>
+          <span className="sb-brand"><LogoMark /><h1>징계업무 보조 AI</h1></span>
           <button type="button" className="sb-toggle" aria-label={collapsed ? '메뉴 펼치기' : '메뉴 접기'} title={collapsed ? '메뉴 펼치기' : '메뉴 접기'}
             aria-expanded={!collapsed} onClick={() => setSidebar(!collapsed)}><PanelIcon /></button>
         </div>
@@ -93,6 +94,7 @@ export function AppShell({ auth }: { auth: AuthStatus }) {
             ))}
           </div>
         ))}
+        <OutpostScene />
         <div className="foot">
           <button type="button" className="nb" aria-label="잠금" title="잠금" onClick={lock}><LockIcon /><span className="lbl">잠금</span></button>
           <div className="sb-status lbl"><span className="live" aria-hidden="true" />오프라인, 암호화 저장<br />{auth.auto_lock_minutes}분 동안 쓰지 않으면 잠금
