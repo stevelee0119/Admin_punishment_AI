@@ -1,3 +1,6 @@
+/* 화면 글꼴: 강한육군체(대한민국 육군 전용서체, 지식재산권 육군). 본문형 Medium(400), 제목형 Bold(700). 파일은 수정 없이 동봉. */
+@font-face { font-family: "ROKA"; src: url("../assets/fonts/roka/RokaMedium.ttf") format("truetype"); font-weight: 100 599; font-style: normal; font-display: swap; }
+@font-face { font-family: "ROKA"; src: url("../assets/fonts/roka/RokaB.ttf") format("truetype"); font-weight: 600 900; font-style: normal; font-display: swap; }
 /* 디자인 시안(징계업무 보조 AI — 작업 화면 개선안)의 공용 스타일을 이식. 토큰 값은 PRD §3.2. */
 :root {
   /* 진행 궤도(2026-12-01 디자인 개편): 서늘한 서리색 바탕 + 흰 작업면 + 전기 청람 신호색 하나. */
@@ -32,7 +35,7 @@
   --err-bg: #FDE6E3;
   --radius-card: 14px;
   --radius-btn: 10px;
-  --sans: "Wanted Sans Variable", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
+  --sans: "ROKA", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
   font-family: var(--sans);
   font-feature-settings: "tnum" 1;
 }
@@ -305,7 +308,7 @@ body { letter-spacing: -.005em; }
 .sb .foot { display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
 .sb-status { display: block; gap: 4px 6px; padding: 0 12px; line-height: 1.45; color: var(--muted); }
 .sb-status .live { display: inline-block; margin-right: 6px; vertical-align: 1px; width: 7px; height: 7px; border-radius: 50%; background: #18B26B; box-shadow: 0 0 0 3px #DDF5EA; }
-.sb-status .dev { color: var(--warn); font-weight: 650; }
+.sb-status .dev { display: block; color: var(--warn); font-weight: 650; }
 kbd { font-family: var(--sans); font-size: 11px; font-weight: 600; color: var(--muted); background: #fff; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; line-height: 18px; }
 /* 접힌 사이드바: 아이콘만 */
 .app.sb-collapsed .sb { width: 64px; padding: 14px 8px; }

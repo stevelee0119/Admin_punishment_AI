@@ -3,7 +3,6 @@ import ReactDOM from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { HashRouter } from 'react-router-dom';
 import { App } from './App';
-import 'wanted-sans/fonts/webfonts/variable/complete/WantedSansVariable.css';
 import './styles/app.css';
 
 const qc = new QueryClient({

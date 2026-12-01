@@ -1,7 +1,8 @@
 이 프로그램에 함께 들어 있는 글꼴
 
-- Wanted Sans Variable (원티드 산스)
-  저작권: Copyright 2024 The Wanted Sans Project Authors (예약 글꼴 이름: Wanted Sans Variable)
-  출처: https://github.com/wanteddev/wanted-sans
-  라이선스: SIL Open Font License 1.1 (전문: WantedSans-OFL.txt)
-  사용 방식: 수정하지 않은 웹 글꼴(woff2)을 화면 표시용으로 동봉. 글꼴 파일만 따로 판매하지 않음.
+- 강한육군체 (ROKA Medium, ROKA Bold), Version 1.01
+  저작권: Copyright (C) ROKA. All Rights Reserved. ('강한육군'체의 지식재산권은 대한민국 육군에 있음)
+  제작: 대한민국 육군·헤움디자인 공동 개발(2020)
+  출처: 육군 누리집 '육군 전용서체' https://www.army.mil.kr/army/273/subview.do (무료 내려받기 제공)
+  사용 방식: 수정하지 않은 글꼴 파일(TTF)을 프로그램 화면 표시용으로만 동봉. 글꼴 파일을 따로 배포·판매하지 않음.
+  참고: 누리집에 소프트웨어 동봉(재배포) 범위를 정한 별도 라이선스 문구는 없음. 배포 전 육군(저작권자) 확인 권장.
