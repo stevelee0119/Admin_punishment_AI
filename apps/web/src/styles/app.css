@@ -482,3 +482,6 @@ kbd { font-family: var(--sans); font-size: 11px; font-weight: 600; color: var(--
   background: var(--signal); color: #fff; font-size: 10.5px; font-weight: 700; vertical-align: 2px; }
 .src-no { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; margin-right: 6px; border-radius: 9px;
   background: var(--signal-tint); color: var(--signal-ink); font-size: 11px; font-weight: 700; }
+
+/* 라이선스·고지 전문 */
+.lic-pre { max-height: 320px; overflow: auto; white-space: pre-wrap; font-size: 12px; line-height: 1.5; background: #F6F8FB; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 6px 0 0; }

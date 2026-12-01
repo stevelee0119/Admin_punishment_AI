@@ -1,0 +1,3 @@
+intfloat/multilingual-e5-base (https://huggingface.co/intfloat/multilingual-e5-base)
+License: MIT (모델 카드 표기). Copyright (c) the authors (Liang Wang et al., Microsoft).
+이 파일은 원본 가중치를 llama.cpp 변환기로 GGUF로 바꾸고 Q8_0으로 양자화한 것이다(내용 수정 없음).

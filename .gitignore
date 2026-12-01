@@ -10,3 +10,7 @@ backend/dist
 .pytest_cache
 *.tar.gz
 .superpowers/
+
+# 빌드 때 만드는 라이선스 목록(scripts/collect_licenses.py)
+apps/web/licenses/python-packages.txt
+apps/web/licenses/npm-packages.txt

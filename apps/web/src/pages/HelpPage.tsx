@@ -1,3 +1,5 @@
+import { LicensesCard } from '../components/LicensesCard';
+
 /** /help 도움말 (시안 J, PRD §2.1). */
 export function HelpPage() {
   return (
@@ -29,6 +31,7 @@ export function HelpPage() {
           <b>지원 정보</b>
           <p className="nt" style={{ fontSize: 14 }}>프로그램 버전 0.1.0 (개발 시제품). 자료 패키지 버전은 ‘법령·서식’ 화면에서 확인할 수 있습니다.</p>
         </div>
+        <LicensesCard />
       </div>
     </main>
   );

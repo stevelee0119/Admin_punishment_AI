@@ -45,9 +45,14 @@
         "filter": [
           "*Q8_0.gguf",
           "model-manifest.json",
+          "SOURCE_LICENSE",
           "SOURCE_README.md",
           "NOTICE"
         ]
+      },
+      {
+        "from": "../web/licenses",
+        "to": "licenses"
       }
     ],
     "win": {

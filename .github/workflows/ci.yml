@@ -82,6 +82,10 @@ jobs:
           bash scripts/build_ax4_gguf.sh
           rm -rf models/kanana
           ls -la models/ax4
+      - name: model bundle licenses (라이선스 파일이 빠지면 실패)
+        run: |
+          cp apps/web/licenses/models/ax4/NOTICE.txt models/ax4/NOTICE  # 고지는 저장소의 최신본으로(예전 캐시 갱신)
+          for f in NOTICE SOURCE_LICENSE SOURCE_README.md model-manifest.json; do test -s models/ax4/$f || { echo "missing models/ax4/$f"; exit 1; }; done
       # 설치 파일(NSIS 2GB 한도)에 넣지 못하므로 별도 모델 묶음으로 올린다. 설치 안내: docs/설치_안내.md
       - name: model bundle artifact
         uses: actions/upload-artifact@v4
@@ -185,9 +189,16 @@ jobs:
           $env:DA_MODEL_MANIFEST = (Resolve-Path models\ax4\model-manifest.json).Path
           $env:SMOKE_TIMEOUT = "900"
           backend\.venv\Scripts\python tests\smoke\packaged_backend.py $env:RUNNER_TEMP\avx-backend\DisciplineAssistantBackend.exe $env:RUNNER_TEMP\da-data3
+      - name: licenses (라이선스·고지 모으기, 빠지면 실패)
+        shell: pwsh
+        run: |
+          Push-Location apps\web; npm ci; Pop-Location
+          if (-not (Test-Path models\e5\SOURCE_LICENSE)) { Copy-Item scripts\licenses\e5_SOURCE_LICENSE.txt models\e5\SOURCE_LICENSE }  # 예전 캐시에는 없음
+          backend\.venv\Scripts\python -I scripts\collect_licenses.py
+          backend\.venv\Scripts\python -I scripts\collect_licenses.py --check
       - name: web bundle
         working-directory: apps/web
-        run: npm ci && npx vite build
+        run: npx vite build
       - name: Electron installer (NSIS)
         working-directory: apps/desktop
         shell: pwsh

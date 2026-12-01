@@ -35,6 +35,7 @@ PYEOF
 
 echo "[4/4] manifest·고지"
 cp "$SRC/README.md" "$OUT/SOURCE_README.md"
+cp "$ROOT/scripts/licenses/e5_SOURCE_LICENSE.txt" "$OUT/SOURCE_LICENSE"  # 원본 저장소에 LICENSE 파일이 없어 모델 카드 표기(MIT)를 전문으로 둔다
 cat > "$OUT/NOTICE" <<'EOF'
 intfloat/multilingual-e5-base (https://huggingface.co/intfloat/multilingual-e5-base)
 License: MIT (모델 카드 표기). Copyright (c) the authors (Liang Wang et al., Microsoft).
@@ -49,7 +50,7 @@ m = {"model_id": "intfloat/multilingual-e5-base", "source_revision": rev, "licen
      "size": f.stat().st_size, "quantization": "Q8_0", "pooling": "mean", "query_prefix": "query: ", "passage_prefix": "passage: ",
      "source_weights_sha256": sha(out / f"hf-{rev}" / "model.safetensors"),
      "converter_commit": f"llama-cpp-python==0.3.38 vendored llama.cpp; convert_hf_to_gguf.py sha256={sha(conv)}",
-     "runtime_version": "llama-cpp-python==0.3.38", "license_files": ["SOURCE_README.md", "NOTICE"],
+     "runtime_version": "llama-cpp-python==0.3.38", "license_files": ["SOURCE_LICENSE", "SOURCE_README.md", "NOTICE"],
      "verification": "개발용 Linux에서 변환. 평가: docs/eval/2026-12-01-의미검색.md. Windows 운영 PC 속도·메모리는 미실시."}
 (out / "model-manifest.json").write_text(json.dumps(m, ensure_ascii=False, indent=2), "utf-8")
 print(json.dumps(m, ensure_ascii=False, indent=2))
