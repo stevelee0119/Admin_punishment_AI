@@ -1,7 +1,8 @@
 """답변 근거 검색(계획 5 Task 1, RAG의 검색 단계).
 
 질문에서 핵심 낱말을 뽑아 법령·훈령(군인 장) 조문을 점수로 고르고, 조문마다 질문과 맞는 항을 발췌한다.
-- 근거 자료: 군인사법·군인 징계령·시행규칙·징계업무처리 훈령(제4장 군무원징계 제외)·군인복무기본법(의무 규정)·도로교통법 제44조. 편람·예규·통계·서식 원문은 쓰지 않는다.
+- 근거 자료: 군인사법·군인 징계령·시행규칙·징계업무처리 훈령(제4장 군무원징계 제외)·군인복무기본법(의무 규정)·도로교통법 제44조,
+  훈령·시행규칙 별표(양정기준 등, 표를 행 단위 글자로 바꾼 것. 군무원 별표 13 제외). 편람·예규·통계·서식 원문은 쓰지 않는다.
 - 점수: 낱말별 IDF 가중. 제목 일치 3배, 본문은 등장 횟수(최대 3). 제목에 그대로 없으면 앞부분(2글자까지)으로 다시 맞춘다.
 - 의미 검색(임베딩)은 쓰지 않는다(PRD §703: 실측 뒤 검토).
 """
@@ -128,6 +129,7 @@ def find_sources(db: Database, question: str, k: int = 3, on_date: str | None = 
         idf[kw] = math.log((n + 1) / (df + 1)) + 0.1
     scored = []
     t_intents = [want for ask, want in _TITLE_INTENT if ask.search(question or "")]
+    sizing = "양정" in kws or bool(re.search(r"기준|처리기준|가중|감경|수위|얼마|퍼센트|금액", question or ""))
     specific = {kw for kw in kws if idf[kw] >= math.log((n + 1) / (0.03 * n + 1))}  # 조문 3% 이하에만 나오는 낱말
     for r in rows:
         # 관련성 문턱: 제목에 낱말(앞부분 2/3 이상)이 있거나, 드물게 쓰이는 낱말이 본문에 있어야 한다. 아니면 근거로 쓰지 않는다(보류).
@@ -136,6 +138,8 @@ def find_sources(db: Database, question: str, k: int = 3, on_date: str | None = 
         s = sum(idf[kw] * (3 * _prefix_hit(kw, r["title"]) + _count(kw, r["text"])) for kw in kws)
         if r["doc_id"] == "LAW_MPA" and not (r["chapter"] or "").startswith("제10장"):
             s *= 0.5  # 군인사법의 징계 장(제10장) 밖(임용·진급·전역 등)은 징계 업무 질문에서 뒤로
+        if r["chapter"] == "별표" and not sizing:
+            s *= 0.4  # 별표(양정기준 표)는 처분 수준을 묻는 질문이 아니면 조문 뒤로(표에는 의무 이름이 두루 나온다)
         if s > 0 and any(w.search(r["title"]) for w in t_intents):
             s *= 1.5  # 낱말이 맞는 조문 중 질문 의도(기간·구성·절차)를 다루는 조문을 앞으로
         if s > 0:
@@ -148,16 +152,23 @@ def find_sources(db: Database, question: str, k: int = 3, on_date: str | None = 
         if (r["doc_id"], r["article_locator"]) in seen:  # 같은 조문은 한 번만
             continue
         seen.add((r["doc_id"], r["article_locator"]))
-        paras = _paragraphs(r["text"])
+        # 별표(표를 글자로 바꾼 것, 개선안 A)는 한 줄이 표의 한 행이다. 행 단위로 발췌한다.
+        paras = ([x.strip() for x in (r["text"] or "").split("\n") if x.strip() and not re.search(r"[【\[]\s*별표|^■", x)]
+                 if r["chapter"] == "별표" else _paragraphs(r["text"]))  # 별표 제목 줄은 발췌하지 않는다(제목은 따로 보임)
         top = max(idf.values())
         intents = [want for ask, want in _INTENT if ask.search(question or "")]
 
+        table = r["chapter"] == "별표"
+        # 별표: 표 제목에 든 낱말은 모든 행에 해당하므로 행 고르기에서 빼고, 값이 있는 행(— 뒤 처리기준)을 앞세운다
+        row_kws = [kw for kw in kws if kw not in (r["title"] or "")] or kws if table else kws
+
         def pscore(p: str) -> float:
-            base = sum(idf[kw] * (1 if kw in p else _prefix_hit(kw, p) * 0.5) for kw in kws)
-            return base + (top * sum(1 for w in intents if w.search(p)) if base > 0 else 0)
+            base = sum(idf[kw] * (1 if kw in p else _prefix_hit(kw, p) * 0.5) for kw in row_kws)
+            return base + (top * sum(1 for w in intents if w.search(p)) if base > 0 else 0) + (0.01 if table and " — " in p else 0)
         # 점수가 같으면 앞쪽 항(대개 원칙 조항)을 고른다
         ps = sorted(((pscore(p), -i, p) for i, p in enumerate(paras)), reverse=True)
-        pick = sorted([(-ni, p) for sc, ni, p in ps[:2] if sc > 0]) or ([(0, paras[0])] if paras else [])
+        first = ([(i, p) for i, p in enumerate(paras) if " — " in p][:2] if table else []) or ([(0, paras[0])] if paras else [])
+        pick = sorted([(-ni, p) for sc, ni, p in ps[:2] if sc >= 0.05]) or first
         quotes = []
         for _i, p in pick:
             q = _clip(p)

@@ -145,11 +145,30 @@ def parse(src: dict) -> tuple[dict, list[dict], list[dict]]:
     return meta, out, attachments
 
 
+BYEOLPYO = RAW / "byeolpyo"  # scripts/build_byeolpyo_text.py 결과(별표 표 → 글자, 개선안 A)
+
+
+def byeolpyo_articles(src: dict) -> list[dict]:
+    """별표를 조문처럼 검색되게 넣는다. 한 줄이 표의 한 행(행 이름 / 열 이름: 값)이다. 법무 검토 전."""
+    out = []
+    for f in sorted(BYEOLPYO.glob(f"{src['doc_id']}_별표*.json")):
+        b = json.loads(f.read_text("utf-8"))
+        out.append({
+            "id": f"{src['doc_id']}:{b['number']}", "doc_id": src["doc_id"], "document_name": src["name"], "document_kind": src["kind"],
+            "article_locator": b["number"], "title": b["title"], "chapter": "별표", "text": "\n".join(b["lines"]),
+            "effective_from": None, "effective_to": None, "source_url": src["url"],
+            "source_origin": f"law.go.kr 별표 원본 {b['method']}(표 배치는 원본과 다름)",
+            "retrieved_at": src.get("retrieved_at", RETRIEVED_AT), "review_state": "under_review", "deleted": False,
+        })
+    return out
+
+
 def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     docs, arts, atts = [], [], []
     for s in SOURCES:
         m, a, t = parse(s)
+        a += byeolpyo_articles(s)
         docs.append({**m, "article_count": len(a), "attachment_count": len(t)})
         arts += a
         atts += t
