@@ -84,6 +84,9 @@ FIELDS: dict[str, FieldSpec] = {
         _f("act", "on_duty", "당시 근무·직무", "text", 1, 200),
         _f("act", "result", "결과·피해", "text", 1, 500),
         _f("act", "means", "수단·물건", "text", 1, 200),
+        _f("act", "body_part", "신체 부위", "text", 1, 100),          # 폭행 기재례: '피해자의 왼쪽 뺨을'
+        _f("act", "bac", "혈중알코올농도", "text", 1, 20),            # 음주운전 기재례: '혈중알코올농도 0.080%의'
+        _f("act", "act_sentence", "의무위반행위 문장", "text", 1, 2000),  # 사용자가 말로 직접 고친 행위 문장(있으면 이 문장을 그대로 씀)
         # S02 — 행위별 확인 내용, 관련자(비식별 표기)
         _f("act", "narrative", "확인하려는 내용", "text", 2, 2000),
         _f("act", "issue_notes", "쟁점 메모", "text", 2, 2000),

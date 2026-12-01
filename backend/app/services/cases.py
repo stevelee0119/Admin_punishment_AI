@@ -120,7 +120,8 @@ def get_case(db: Database, case_id: str) -> dict:
 ALLEGATION_KEYS = ("title", "charge_name", "content", "location", "date_mode", "date_exact", "date_start", "date_end", "date_text")
 # 4단계 문안 항목. 값이 있을 때만 스냅샷에 넣어, 이 항목이 생기기 전에 확정한 스냅샷의 지문이 바뀌지 않게 한다.
 ALLEGATION_TEXT_KEYS = ("charge_category", "duty_basis", "allegation_text",
-                        "time_text", "target", "specific", "circumstance", "count_text", "on_duty", "result", "means")
+                        "time_text", "target", "specific", "circumstance", "count_text", "on_duty", "result", "means",
+                        "body_part", "bac", "act_sentence")
 
 
 def allegation_content(acts: list[dict]) -> list[dict]:

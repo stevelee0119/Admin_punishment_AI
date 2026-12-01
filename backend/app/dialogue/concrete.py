@@ -42,6 +42,11 @@ _PHYSICAL = re.compile(r"때렸|때리|밀쳤|걷어|발로\s*찼|꼬집|할퀴|
 _SPEECH = re.compile(r"[“”\"'‘’].+[“”\"'‘’]\s*(?:이?라고|하고)|욕을\s*했|욕했")
 
 
+_DRUNK = re.compile(r"음주\s*운전|술\S*\s*(?:을|를)?\s*(?:마시|먹)\S*\s.*운전|혈중\s*알코올")
+_SECURITY = re.compile(r"보안\s*(?:구역|위규|규정)|비밀\S*\s*(?:을|를)?\s*(?:파기|유출|반출|복사)|휴대\s*폰\S*\s*(?:으로)?\s*(?:사진|촬영)|무단\s*(?:촬영|반출)")
+_ABSENCE = re.compile(r"(?:허가|허락)\s*(?:없이|도\s*없이|받지\s*않고)|무단\s*(?:이탈|외출|퇴영)|자리를\s*비웠|근무지\S*\s*이탈")
+
+
 def kind(text: str) -> str | None:
     """상대방이 있는 행위인지 보기 위한 종류. 구체적으로 말한 경우(‘주먹으로 때렸어’)도 종류를 돌려준다."""
     if not text:
@@ -51,6 +56,12 @@ def kind(text: str) -> str | None:
             return cat
     if _PHYSICAL.search(text):
         return "violence"
+    if _DRUNK.search(text):
+        return "drunk_driving"
+    if _SECURITY.search(text):
+        return "security"
+    if _ABSENCE.search(text):
+        return "absence"
     if _SPEECH.search(text):
         return "speech"
     return None

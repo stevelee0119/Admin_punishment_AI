@@ -25,7 +25,8 @@ ALIAS = {"이름": ("subject", "name"), "성명": ("subject", "name"), "소속":
          "일시": ("act", "when"), "날짜": ("act", "when"), "시간": ("act", "when"), "행위 일시": ("act", "when"),
          "장소": ("act", "location"), "상대방": ("act", "target"), "피해자": ("act", "target"),
          "경위": ("act", "circumstance"), "이유": ("act", "circumstance"), "횟수": ("act", "count_text"),
-         "내용": ("act", "specific"), "행동": ("act", "specific"), "한 말": ("act", "specific"), "행위 내용": ("act", "specific")}
+         "내용": ("act", "specific"), "혐의사실 문장": ("act", "act_sentence"), "혐의사실": ("act", "act_sentence"),
+         "행위 문장": ("act", "act_sentence"), "부위": ("act", "body_part"), "행동": ("act", "specific"), "한 말": ("act", "specific"), "행위 내용": ("act", "specific")}
 _ACT_SLOT = {"when": "when", "location": "location", "target": "target", "circumstance": "circumstance",
              "count_text": "count", "specific": "specific"}
 

@@ -266,7 +266,10 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
         else:
             items.append(_it("/subject/unit_at_act", clean(text)))
     elif slot == "acts":
-        for i, clause in enumerate(_split_acts(text) or [text], start=1):
+        clauses = _split_acts(text) or [text]
+        if len(clauses) == 1 and concrete.kind(text) in ("violence", "drunk_driving", "security"):
+            cands = extractor(text, case, "s01_act_detail")  # 부위·도구·농도(원문 구절 검증 후 반영)
+        for i, clause in enumerate(clauses, start=1):
             content = _content_of(clause)
             items += [_it(f"/acts/+{i}/content", content), _it(f"/acts/+{i}/title", content[:40])]
             if not concrete.category(clause):
@@ -337,6 +340,14 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
                 items[0]["value"] = clean(re.split(r"[.]\s*", text)[0])
     elif slot == "count":
         items.append(_it(_ap(aid, "count_text"), _count(text)))
+    elif slot == "body_part":
+        items.append(_it(_ap(aid, "body_part"), clean(re.sub(r"(?:을|를)\s*(?:때렸|맞았|쳤)\S*", "", text))))
+    elif slot == "bac":
+        m = re.search(r"(\d+(?:\.\d+)?)\s*%?", text)
+        if m:
+            items.append(_it(_ap(aid, "bac"), m.group(1)))
+    elif slot in ("vehicle", "device"):
+        items.append(_it(_ap(aid, "means"), clean(text)))
     elif slot == "notice":
         if _is_no(text):  # '통보는 받은 적 없어요' — 부정이면 후보를 쓰지 않는다
             items.append(_it("/case/investigation_notice", None, "explicitly_none"))
@@ -546,7 +557,8 @@ def _unknown_items(q: plan.Question, case: dict) -> tuple[list[dict], list[str]]
               "referral_date": "/case/referral_date", "directions": "/case/hearing_directions", "notice_special": "/case/notice_special",
               "committee": "/case/committee_name"}
     act_keys = {"specific": "specific", "target": "target", "location": "location", "circumstance": "circumstance",
-                "count": "count_text", "charge": "charge_category", "points": "narrative", "duty": "duty_basis"}
+                "count": "count_text", "charge": "charge_category", "points": "narrative", "duty": "duty_basis",
+                "body_part": "body_part", "bac": "bac", "vehicle": "means", "device": "means"}
     if q.slot in simple:
         return [_it(simple[q.slot], None, "unknown")], []
     if q.slot in act_keys and a:
@@ -708,6 +720,10 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
     if _CANCEL.match(_bare(text)):
         return out + _cancel(db, case, step, rid)
     cmd = ED.parse(_bare(text), step)
+    if cmd and cmd.kind == "set" and (cmd.key == "act_sentence" or not cmd.value.strip()):
+        cmd = ED.parse(text, step) or cmd  # 따옴표 속 문장이 곧 새 값인 경우(따옴표를 지우고 읽으면 값이 빈다)
+    if cmd and cmd.kind == "set" and not cmd.value.strip():
+        cmd = None
     if cmd:
         res = _edit(db, case, step, st, cmd, text, extractor, u, rid)
         if res is not None:
@@ -918,7 +934,7 @@ def _edit(db, case, step, st, cmd, text, extractor, u, rid) -> list[dict] | None
             items = [_it(f"/{cmd.scope}/{cmd.key}", v)]
         else:
             path = _ap(act["id"], cmd.key) if act else f"/{cmd.scope}/{cmd.key}"
-            items = [_it(path, clean(cmd.value))]
+            items = [_it(path, cmd.value.strip() if cmd.key == "act_sentence" else clean(cmd.value))]  # 직접 고친 문장은 그대로
         if not items:
             return None
         res = A.apply_values(db, case, items, u["id"])

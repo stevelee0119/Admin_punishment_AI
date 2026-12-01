@@ -394,10 +394,17 @@ def compose_act(case: dict, act: dict) -> str:
         parts.append(_v(f.get("circumstance")))
     raw = _v(f.get("specific")) or _v(f.get("content"))
     specific = ST.written(to_past(raw), ST.label_of(_v(f.get("content")))) if raw else "[확인 필요: 실제 말·행동]"  # 구어 → 기재례 문체
-    specific, placed = ST.place_target(specific, _v(f.get("target")))
+    specific = ST.frame(specific, raw or "", {k: _v(f.get(k)) for k in ("bac", "means", "body_part")})  # 유형별 빈칸(음주운전 등)
+    specific, placed = ST.place_target(specific, _v(f.get("target")), _v(f.get("body_part")))
     if _v(f.get("target")) and not placed:
         parts.append(ST.target_phrase(_v(f.get("target"))) + "에게")
     count = _v(f.get("count_text")) or ""
+    dur = ST.duration(count, specific)
+    if dur:
+        parts.append(dur)
+    if _v(f.get("act_sentence")):  # 사용자가 말로 직접 고친 문장은 그대로 쓴다(의무 문장·결론은 붙임)
+        concl, _ = conclusion_text(_v(f.get("charge_category")))
+        return "\n".join(x for x in (duty, _v(f.get("act_sentence")).rstrip(".") + ".", concl) if x)
     n = re.search(r"(\d+)\s*회", count)
     if end:  # 첫 행위를 쓰고, 기간·횟수는 다음 문장으로(어색한 관형형 변환을 피함)
         body = f"{specific} 그 무렵부터 {end}까지 사이에 {count + '에 걸쳐 ' if n else ''}같은 행위를 하였다."

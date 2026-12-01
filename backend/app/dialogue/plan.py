@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 
+import re
+
 from dataclasses import dataclass, field
 
 from . import concrete
@@ -103,6 +105,33 @@ def _act_question(case: dict, act: dict, asked_acts: set) -> Question | None:
         return _q("circumstance", None, act, pre)
     if needs_target(act) and not rec(f, "count_text"):
         return _q("count", None, act, pre)
+    return _frame_question(act, pre)
+
+
+# 비위 유형별 기재례 빈칸(사용자 결정 2026-11-30, docs/혐의사실_문장_작성_한계와_대안.md 대안 A).
+# 이미 말한 내용(문장 속 낱말)이 있으면 묻지 않는다. 모르면 '모름'으로 두고 문장에는 쓰지 않는다(지어내지 않음).
+_HAS_BODY = re.compile(r"뺨|얼굴|머리|등을|배를|가슴|어깨|정강이|목을|팔을|다리|엉덩이|허벅지|옆구리|턱|코를|이마")
+_HAS_TIME = re.compile(r"\d+\s*(?:분|시간)|반나절|하루")
+_HAS_BAC = re.compile(r"\d+(?:\.\d+)?\s*%")
+_HAS_VEHICLE = re.compile(r"승용|차량|트럭|오토바이|이륜|버스|화물|SUV|군\s*차량|전술\s*차량")
+_HAS_DEVICE = re.compile(r"휴대\s*폰|핸드폰|스마트폰|카메라|USB|노트북|문서|비밀|자료|파일")
+
+
+def _frame_question(act: dict, pre: str) -> Question | None:
+    f = act["fields"]
+    text = " ".join(x for x in (val(f, "content"), val(f, "specific")) if x)
+    k = concrete.kind(text)
+    if k == "violence" and not rec(f, "body_part") and not _HAS_BODY.search(text):
+        return _q("body_part", None, act, pre)
+    if k == "absence" and not rec(f, "count_text") and not _HAS_TIME.search(text):
+        return _q("count", C.ASK["duration"], act, pre)
+    if k == "drunk_driving":
+        if not rec(f, "bac") and not _HAS_BAC.search(text):
+            return _q("bac", None, act, pre)
+        if not rec(f, "means") and not _HAS_VEHICLE.search(text):
+            return _q("vehicle", None, act, pre)
+    if k == "security" and not rec(f, "means") and not _HAS_DEVICE.search(text):
+        return _q("device", None, act, pre)
     return None
 
 

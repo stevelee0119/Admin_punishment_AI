@@ -434,6 +434,29 @@
    "text": "만약 강등으로 정하면 승인이 필요한가요?",
    "expect": {},
    "question": true
+  },
+  {
+   "item": "s01_act_detail",
+   "text": "후임의 오른쪽 어깨를 주먹으로 세 번 때렸어요.",
+   "expect": {
+    "/acts/+1/body_part": "오른쪽 어깨",
+    "/acts/+1/means": "주먹"
+   }
+  },
+  {
+   "item": "s01_act_detail",
+   "text": "휴가 중에 술 마시고 오토바이를 운전했는데 혈중알코올농도가 0.06%였대요.",
+   "expect": {
+    "/acts/+1/means": "오토바이",
+    "/acts/+1/bac": "0.06"
+   }
+  },
+  {
+   "item": "s01_act_detail",
+   "text": "보안구역에서 개인 노트북으로 작전 문서를 촬영했어요.",
+   "expect": {
+    "/acts/+1/means": "개인 노트북"
+   }
   }
  ]
 }

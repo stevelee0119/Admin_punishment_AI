@@ -16,7 +16,7 @@ _LEAD = re.compile(r"^\s*(?:그럼에도\s*불구하고\s*)?(?:징계\s*혐의�
 _ACTOR = re.compile(r"가해자")
 # 구어 과거 끝맺음 → ‘~다’
 _PAST_END = re.compile(r"(았|었|였|했|왔|웠|졌|렸|쳤|겼|켰|냈|섰|갔|봤|줬|됐|찼|뤘|녔|셨|썼|잤|샀|탔|팠|껐|챘|렀|랐|났|췄|웠|팠|쳤|겠)"
-                       r"(?:어요|어|습니다|음|지요|죠|지|거든요|거든|더라고요|더라고|대요|답니다)$")
+                       r"(?:어요|어|습니다|음|지요|죠|지|거든요|거든|더라고요|더라고|대요|대|래요|래|답니다)$")
 # 신체에 힘을 가한 동사: 과거형 → 이음형(…때려)
 _VIOLENT = {"때렸다": "때려", "밀쳤다": "밀쳐", "걷어찼다": "걷어차", "찼다": "차", "꼬집었다": "꼬집어", "쳤다": "쳐",
             "할퀴었다": "할퀴어", "밀었다": "밀어", "던졌다": "던져", "잡아당겼다": "잡아당겨", "비틀었다": "비틀어", "깨물었다": "깨물어",
@@ -37,18 +37,76 @@ def label_of(text: str | None) -> str | None:
     return None
 
 
+def _closed(word: str) -> bool:
+    ch = (word or "")[-1:]
+    return bool(ch) and "가" <= ch <= "힣" and (ord(ch) - 0xAC00) % 28 != 0
+
+
+def _eul(word: str) -> str:
+    return "을" if _closed(word) else "를"
+
+
+def _iga(word: str) -> str:
+    return "이" if _closed(word) else "가"
+
+
+# 입말 → 기재례 표현(뜻이 같은 것만). 숫자·사람·물건 낱말은 건드리지 않는다.
+_LEX: list[tuple[re.Pattern, object]] = [
+    (re.compile(r"(\S+?)\s+안\s*해\s*놓고"), lambda m: f"{m.group(1)}{_eul(m.group(1))} 하지 않고도"),
+    (re.compile(r"(\S+?)\s+안\s*하고"), lambda m: f"{m.group(1)}{_eul(m.group(1))} 하지 않고"),
+    (re.compile(r"근무\s+서다가"), "근무를 서던 중"),
+    (re.compile(r"(?<![가-힣])(\S+?)\s+끝나고"), lambda m: f"{m.group(1)}{_iga(m.group(1))} 끝난 후"),
+    (re.compile(r"했다고"), "하였다고"),
+    (re.compile(r"안\s+갚았"), "갚지 않았"),
+    (re.compile(r"(았|었|였)는데\s+합쳐서\s+"), r"\1으며, 그 금액은 합계 "),
+    (re.compile(r"술\s+마시고"), "술을 마시고"),
+    (re.compile(r"(?<=[가-힣])(?:거든요?|잖아요?)(?=[\s.,]|$)"), ""),
+]
+_NOUN_END = re.compile(r"([가-힣])음$")  # 찍음 → 찍었다(받침 있는 어간 + 음)
+_COUNT_OBJ = re.compile(r"(\d+\s*(?:장|개|권|병|대|명|건|통|부))\s+(?=[가-힣]+(?:었다|았다|였다)$)")
+
+
+def _noun_end(t: str) -> str:
+    m = _NOUN_END.search(t)
+    if not m or not _closed(m.group(1)) or (ord(m.group(1)) - 0xAC00) % 28 == 20:  # ㅆ 받침(…었음)은 past()가 처리
+        return t
+    stem = m.group(1)
+    vowel = ((ord(stem) - 0xAC00) // 28) % 21  # 0=ㅏ, 8=ㅗ
+    return t[: m.start()] + stem + ("았다" if vowel in (0, 8) else "었다")
+
+
 def past(text: str) -> str:
     t = re.sub(r"\s+", " ", (text or "").strip()).rstrip(".!~ ")
     t = _PAST_END.sub(r"\1다", t)
     t = re.sub(r"했다$", "하였다", t)
+    t = _noun_end(t)
+    t = re.sub(r"(이)?야$", "이다", t) if re.search(r"[가-힣]\s*(?:원|개|명)이?야$", t) else t  # '15만 원이야' → '15만 원이다'
     return t
+
+
+def _join(parts: list[str]) -> str:
+    """여러 문장을 기재례처럼 한 문장으로: 앞 문장의 '~하였다/~었다'를 '~하였고,'로 잇는다."""
+    out = []
+    for i, p in enumerate(parts):
+        if i < len(parts) - 1:
+            p = re.sub(r"(였|었|았|했|하였)다$", r"\1고,", p)
+            if not p.endswith(","):
+                p += ","
+        out.append(p)
+    return " ".join(out)
 
 
 def written(text: str, label: str | None = None) -> str:
     t = _LEAD.sub("", (text or "").strip())
     t = _ACTOR.sub("징계혐의자", t)
     t = re.sub(r"(?<=[가-힣A-Z)])한테(?=\s|$)", "에게", t)  # 구어 조사 → 문어 조사
+    for pat, rep in _LEX:
+        t = pat.sub(rep, t)
+    sents = [x for x in re.split(r"(?<=[가-힣%])[.!?]\s+", t.strip()) if x.strip()]
+    if len(sents) > 1:  # 여러 문장은 각각 끝맺음을 바꾼 뒤 한 문장으로 잇는다
+        t = _join([past(x) for x in sents])
     t = past(t)
+    t = _COUNT_OBJ.sub(lambda m: m.group(1) + _eul(m.group(1)) + " ", t)
     if _DONE.search(t):
         return t.rstrip(".") + "."
     m = _SAY.search(t)
@@ -90,12 +148,37 @@ def _josa(word: str, kind: str) -> str:
     return kind if kind in ("에게", "의") else "에게"
 
 
-def place_target(sentence: str, target: str | None) -> tuple[str, bool]:
-    """문장 속 ‘피해자를/후임에게’ 같은 자리를 사용자가 말한 상대방으로 바꾼다. (문장, 바꿨는지)"""
+def place_target(sentence: str, target: str | None, body_part: str | None = None) -> tuple[str, bool]:
+    """문장 속 ‘피해자를/후임에게’ 같은 자리를 사용자가 말한 상대방으로 바꾼다. 부위가 있으면 ‘…의 왼쪽 뺨을’. (문장, 바꿨는지)"""
     if not target:
         return sentence, False
     tp = target_phrase(target)
     m = _OBJ.search(sentence)
     if not m:
         return sentence, False
+    if body_part and m.group(2) in ("을", "를") and body_part not in sentence:
+        return sentence[: m.start()] + f"{tp}의 {body_part}{_eul(body_part)}" + sentence[m.end():], True
     return sentence[: m.start()] + tp + _josa(tp, m.group(2)) + sentence[m.end():], True
+
+
+_DRIVE = re.compile(r"(?:술\S*\s*(?:을|를)?\s*(?:마시|먹)\S*\s*)?(?:\S*(?:차|차량|오토바이)\S*\s*(?:을|를)?\s*)?운전하였(?:다|고)")
+
+
+def frame(sentence: str, raw: str, f: dict) -> str:
+    """비위 유형별 기재례 틀. 음주운전: ‘혈중알코올농도 0.080%의 술에 취한 상태로 승용차량을 운전하였다’(사용자가 말한 값만)."""
+    bac = f.get("bac")
+    if bac and "운전하였" in sentence:
+        veh = f.get("means") or "차량"
+        m = _DRIVE.search(sentence)
+        if m:
+            head = re.sub(r"\s*혈중\s*알코올\s*농도.*$", "", sentence[: m.start()]).rstrip(" ,")
+            return (head + " " if head else "") + f"혈중알코올농도 {bac}%의 술에 취한 상태로 {veh}{_eul(veh)} 운전하였다."
+    return sentence
+
+
+def duration(count: str, sentence: str) -> str | None:
+    """근무지 이탈 등 ‘30분쯤’ → ‘약 30분간’(문장에 이미 있으면 None)."""
+    m = re.search(r"(\d+\s*(?:분|시간))", count or "")
+    if not m or m.group(1).replace(" ", "") in sentence.replace(" ", ""):
+        return None
+    return f"약 {m.group(1)}간"
