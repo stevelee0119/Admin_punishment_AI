@@ -1,0 +1,6 @@
+kanana-1.5-2.1b-instruct-2505-Q4_K_M.gguf	statute(LAW_MPA 제59조의2)	chars=616	hangul=368	tokens=423	tok/100chars=68.7	tok/100hangul=114.9	vocab=128259
+kanana-1.5-2.1b-instruct-2505-Q4_K_M.gguf	colloquial(rewrite_cases 15 inputs)	chars=450	hangul=297	tokens=311	tok/100chars=69.1	tok/100hangul=104.7	vocab=128259
+A.X-3.1-Light.Q4_K_M.gguf	statute(LAW_MPA 제59조의2)	chars=616	hangul=368	tokens=295	tok/100chars=47.9	tok/100hangul=80.2	vocab=102400
+A.X-3.1-Light.Q4_K_M.gguf	colloquial(rewrite_cases 15 inputs)	chars=450	hangul=297	tokens=229	tok/100chars=50.9	tok/100hangul=77.1	vocab=102400
+gemma-4-E4B-it-Q4_K_M.gguf	statute(LAW_MPA 제59조의2)	chars=616	hangul=368	tokens=409	tok/100chars=66.4	tok/100hangul=111.1	vocab=262144
+gemma-4-E4B-it-Q4_K_M.gguf	colloquial(rewrite_cases 15 inputs)	chars=450	hangul=297	tokens=306	tok/100chars=68.0	tok/100hangul=103.0	vocab=262144
