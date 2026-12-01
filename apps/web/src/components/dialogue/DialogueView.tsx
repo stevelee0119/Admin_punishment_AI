@@ -3,7 +3,7 @@ import { Check, Warn } from '../icons';
 import { Chip, ErrorBanner } from '../ui';
 import { AnswerCard } from '../case/Chat';
 import { AdviceSay, BotSay, BotTyping, UserSay } from './Bubbles';
-import { ClipboardGavel, RobotFace } from '../illustrations';
+import { ClipboardGavel, LegalOfficer, SparkIcon, TaskIcons } from '../illustrations';
 import { canUndo, highlightFor, kindOf, sentenceList } from './messages';
 
 /** 1~4단계 대화 말풍선(대본 §1): 시작 안내 → 질문 → 답 → 반영했어요[되돌리기] → 유의사항 → … → 단계 마무리[다음 단계로]. */
@@ -39,12 +39,33 @@ function CitedAnswer({ m, messages, failed }: { m: Message; messages: Message[];
   );
 }
 
-export function DialogueView({ c, messages, onUndo, undoError, undoing, onAdvance, hlFailed, pendingText }: {
+const HIDE = /\/(title|linked_act_ids|date_mode)$/;
+const ISO = /^(\d{4})-(\d{2})-(\d{2})( \d{2}:\d{2})?$/;
+function pillValue(v: unknown): string {
+  if (Array.isArray(v)) return v.join(', ');
+  const s = String(v ?? '');
+  const m = ISO.exec(s);
+  if (m) return `${+m[1]}. ${+m[2]}. ${+m[3]}.${m[4] ?? ''}`;
+  return s.length > 26 ? s.slice(0, 25) + '…' : s;
+}
+/** 질문에 바로 누를 수 있는 답(질문 문구가 안내한 것만): '모르면 모름', '없으면 없어요'. */
+function quickReplies(text: string): string[] {
+  const out: string[] = [];
+  if (/모르면|모름/.test(text)) out.push('모름');
+  if (/없으면|없어요|해당 없/.test(text)) out.push('없어요');
+  if (/나중에/.test(text)) out.push('나중에 알려 드릴게요');
+  return out;
+}
+
+export function DialogueView({ c, messages, onUndo, undoError, undoing, onAdvance, hlFailed, pendingText, onQuick, sending }: {
   c: Case; messages: Message[]; onUndo: (messageId: string) => void; undoError: Record<string, unknown>; undoing: boolean; onAdvance?: () => void;
-  hlFailed?: Set<string>; pendingText?: string | null;
+  hlFailed?: Set<string>; pendingText?: string | null; onQuick?: (text: string) => void; sending?: boolean;
 }) {
   const closed = c.lifecycle !== 'active';
   const shown = messages.filter((m) => kindOf(m) !== 'highlight');
+  const lastQ = [...shown].reverse().find((m) => kindOf(m) === 'question')?.id;
+  const lastIsQ = shown.length > 0 && shown[shown.length - 1].id === lastQ;
+  let qn = 0;
   return (
     <>
       {shown.map((m, i) => {
@@ -56,24 +77,26 @@ export function DialogueView({ c, messages, onUndo, undoError, undoing, onAdvanc
             return <UserSay key={m.id}><span style={{ whiteSpace: 'pre-wrap' }}>{p.text}</span></UserSay>;
           case 'intro':
             return (
-              <BotSay key={m.id} wide tone="intro">
+              <BotSay key={m.id} wide tone="intro" cont>
                 <div className="intro-hero">
-                  <RobotFace />
+                  <LegalOfficer size={72} />
                   <p className="intro-text">{p.text}</p>
                   <span className="intro-art"><ClipboardGavel /></span>
                 </div>
                 {p.tasks?.length > 0 && (
-                  <div className="check-box" aria-label="이 단계에서 할 일">
-                    <b style={{ fontSize: 14 }}>{p.tasks_head}</b>
-                    <ul style={{ margin: '4px 0 0', paddingLeft: 18, fontSize: 14 }}>{p.tasks.map((t: string) => <li key={t}>{t}</li>)}</ul>
+                  <div className="task-cards" aria-label="이 단계에서 할 일">
+                    <b className="task-head">{p.tasks_head}</b>
+                    <ul>{p.tasks.map((t: string, k: number) => { const I = TaskIcons[k % TaskIcons.length]; return <li key={t}><span className="task-ic"><I /></span><span>{t}</span></li>; })}</ul>
                   </div>
                 )}
-                {p.note && <p className="nt" style={{ marginTop: 4 }}>{p.note}</p>}
+                {p.note && <p className="intro-note"><SparkIcon />{p.note}</p>}
               </BotSay>
             );
-          case 'question':
+          case 'question': {
+            qn += 1;
+            const qr = m.id === lastQ && lastIsQ && !closed && onQuick ? quickReplies(p.text ?? '') : [];
             return (
-              <BotSay key={m.id} cont={cont} tone="ask">
+              <BotSay key={m.id} cont={cont} tone="ask" num={qn}>
                 <p style={{ margin: 0, whiteSpace: 'pre-wrap' }} data-slot={p.slot}>{p.recommendations ? p.text.split(' 1. ')[0] : p.text}</p>
                 {p.recommendations?.length > 0 && (
                   <ol style={{ margin: '4px 0 0', paddingLeft: 20, fontSize: 14 }}>
@@ -82,13 +105,24 @@ export function DialogueView({ c, messages, onUndo, undoError, undoing, onAdvanc
                 )}
                 {p.warning && <p className="w-t" style={{ margin: '4px 0 0', fontSize: 13 }}><Warn /> {p.warning}</p>}
                 {p.why && <details style={{ marginTop: 4 }}><summary className="nt">왜 묻나요?</summary><p className="nt" style={{ margin: '2px 0 0' }}>{p.why}</p></details>}
+                {qr.length > 0 && (
+                  <div className="quick" role="group" aria-label="빠른 답">
+                    {qr.map((t) => <button key={t} type="button" className="quick-btn" disabled={sending} onClick={() => onQuick!(t)}>{t}</button>)}
+                  </div>
+                )}
               </BotSay>
             );
-          case 'applied':
+          }
+          case 'applied': {
+            const pills = ((p.changes ?? []) as any[]).filter((x) => !HIDE.test(x.path) && x.new !== null && x.new !== '');
             return (
               <BotSay key={m.id} cont={cont} tone="ok">
-                <p style={{ margin: 0 }}><span className="ok-mark" aria-hidden="true"><Check /></span>{p.text}
-                  {canUndo(m) && !closed && <> <button className="btn plain sm link-btn" disabled={undoing} onClick={() => onUndo(p.undo_message_id)}>되돌리기</button></>}</p>
+                <div className="ok-head"><span className="ok-badge"><Check />반영</span>
+                  {canUndo(m) && !closed && <button className="btn plain sm link-btn" disabled={undoing} onClick={() => onUndo(p.undo_message_id)}>되돌리기</button>}</div>
+                {pills.length > 0 && pills.length <= 8 && (
+                  <div className="pills">{pills.map((x) => <span key={x.path} className="pill"><span className="pl">{x.label}</span>{pillValue(x.new)}</span>)}</div>
+                )}
+                <p className="ok-text">{p.text}</p>
                 {p.preview && (
                   <figure className="draft-preview" aria-label={p.preview_head}>
                     <figcaption>{p.preview_head}</figcaption>
@@ -98,6 +132,7 @@ export function DialogueView({ c, messages, onUndo, undoError, undoing, onAdvanc
                 {undoError[p.undo_message_id] ? <ErrorBanner error={undoError[p.undo_message_id]} /> : null}
               </BotSay>
             );
+          }
           case 'advice':
             return <AdviceSay key={m.id} cont={cont} a={{ id: m.id, title: p.title, text: p.text, level: p.level, sources: p.sources ?? [], source_ids: [], guide_item: null }} />;
           case 'answer':

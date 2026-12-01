@@ -132,3 +132,60 @@ export function BulbIcon() {
     </span>
   );
 }
+
+/** 법무관 캐릭터(챗봇 얼굴). 정모와 저울 휘장, 제복 깃. 직접 그린 그림. size 36이면 말풍선 옆 얼굴, 크게 쓰면 시작 안내. */
+export function LegalOfficer({ size = 36, ring = true }: { size?: number; ring?: boolean }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+      <defs>
+        <linearGradient id="lo-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#EAF0FF" /><stop offset="1" stopColor="#D7F3FB" /></linearGradient>
+        <linearGradient id="lo-cap" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#3E5A45" /><stop offset="1" stopColor="#2C4233" /></linearGradient>
+        <clipPath id="lo-clip"><circle cx="32" cy="32" r="32" /></clipPath>
+      </defs>
+      {ring && <circle cx="32" cy="32" r="32" fill="url(#lo-bg)" />}
+      <g clipPath="url(#lo-clip)">
+        {/* 제복 */}
+        <path d="M10 66c2-12 10-18 22-18s20 6 22 18z" fill="#3E5A45" />
+        <path d="M26 48l6 9 6-9" fill="#F7F7F2" />
+        <path d="M30.5 52l1.5 9 1.5-9-1.5-2z" fill="#1B2A55" />
+        <circle cx="22" cy="55" r="2.2" fill="#E8B64A" />
+        <circle cx="42" cy="55" r="2.2" fill="#E8B64A" />
+        {/* 목·얼굴 */}
+        <rect x="28" y="40" width="8" height="9" rx="3" fill="#F2C9A5" />
+        <ellipse cx="32" cy="32" rx="12.5" ry="13.5" fill="#F7D6B8" />
+        <ellipse cx="19.8" cy="33" rx="2.2" ry="3.2" fill="#F2C9A5" />
+        <ellipse cx="44.2" cy="33" rx="2.2" ry="3.2" fill="#F2C9A5" />
+        {/* 머리카락 */}
+        <path d="M19.5 28c1-6 6-9 12.5-9s11.5 3 12.5 9c-3-2-7-3-12.5-3s-9.5 1-12.5 3z" fill="#2B2B33" />
+        {/* 눈·눈썹·입·볼 */}
+        <path d="M24.5 30.5q2.5-1.6 5 0M34.5 30.5q2.5-1.6 5 0" stroke="#2B2B33" strokeWidth="1.4" fill="none" strokeLinecap="round" />
+        <ellipse cx="27" cy="34" rx="1.6" ry="1.9" fill="#2B2B33" />
+        <ellipse cx="37" cy="34" rx="1.6" ry="1.9" fill="#2B2B33" />
+        <circle cx="27.5" cy="33.4" r=".5" fill="#fff" />
+        <circle cx="37.5" cy="33.4" r=".5" fill="#fff" />
+        <path d="M28.5 39.5q3.5 2.6 7 0" stroke="#C2654D" strokeWidth="1.5" fill="none" strokeLinecap="round" />
+        <ellipse cx="23.5" cy="38" rx="2.2" ry="1.3" fill="#F4A9A0" opacity=".55" />
+        <ellipse cx="40.5" cy="38" rx="2.2" ry="1.3" fill="#F4A9A0" opacity=".55" />
+        {/* 정모 */}
+        <path d="M17 22c0-8 7-13 15-13s15 5 15 13z" fill="url(#lo-cap)" />
+        <rect x="16" y="20.5" width="32" height="4.5" rx="2" fill="#24372A" />
+        <path d="M18 25c4 2.6 24 2.6 28 0l-1.5 2.6c-5 1.8-20 1.8-25 0z" fill="#1E2B22" />
+        <rect x="19" y="21.6" width="26" height="1.4" rx=".7" fill="#E8B64A" />
+        {/* 저울 휘장 */}
+        <circle cx="32" cy="15.5" r="4.2" fill="#E8B64A" />
+        <path d="M32 12.6v5.6M29.3 14.3h5.4M29.3 14.3l-1 2.2h2zM34.7 14.3l-1 2.2h2z" stroke="#7A5A12" strokeWidth=".8" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      </g>
+    </svg>
+  );
+}
+
+/** 작은 그림 아이콘(그래픽 카드용). */
+export const ShieldIcon = ic('M9 2.5l5.5 2v4.2c0 3.4-2.3 5.8-5.5 6.8-3.2-1-5.5-3.4-5.5-6.8V4.5zM9 6.5v3.2M9 12v.01');
+export const SparkIcon = ic('M9 2.5v3M9 12.5v3M2.5 9h3M12.5 9h3M4.4 4.4l2 2M11.6 11.6l2 2M4.4 13.6l2-2M11.6 6.4l2-2');
+export const TaskIcons = [
+  ic('M9 3a3 3 0 1 1 0 6a3 3 0 0 1 0-6zM3.5 15.5c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5'),
+  ic('M4.5 2.5h6l3 3v10h-9zM7 9.5h4.5M7 12.5h4.5'),
+  ic('M8 3a5 5 0 1 1 0 10a5 5 0 0 1 0-10zM11.6 11.6l3.4 3.4'),
+  ic('M3 15.5h12M5 15.5V8l4-4 4 4v7.5M7.5 15.5v-4h3v4'),
+  ic('M3 4.5h12v9H3zM3 4.5l6 5 6-5'),
+];

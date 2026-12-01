@@ -33,7 +33,7 @@ function DialogueWorkspace({ cs, viewing, info, ev, stepLoading }: { cs: Case; v
           <ChatTimeline messages={d.messages}>
             <CaseBanners c={cs} viewing={viewing} />
             <DialogueView c={cs} messages={d.messages} onUndo={d.undo} undoError={d.undoError} undoing={d.undoing}
-              onAdvance={() => advance.current?.()} hlFailed={d.hlFailed} pendingText={d.pendingText} />
+              onAdvance={() => advance.current?.()} hlFailed={d.hlFailed} pendingText={d.pendingText} onQuick={(t) => { d.send(t).catch(() => undefined); }} sending={d.sending} />
             {d.listError ? <ErrorBanner error={d.listError} /> : null}
             {/* 10단계 마무리 뒤 종결(보관)은 말이 아니라 버튼으로(되돌리기 어려운 동작) */}
             {viewing === 10 && cs.lifecycle === 'active' && d.messages.some((m) => m.type === 'step_done') && <div className="inline-form"><CloseCard c={cs} /></div>}

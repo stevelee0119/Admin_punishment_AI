@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { AdviceItem } from '../../lib/types';
 import { Chip } from '../ui';
-import { Warn } from '../icons';
+import { LegalOfficer, ShieldIcon } from '../illustrations';
 
 /** 챗봇 아바타(자체 제작 중립 아이콘, PRD §3.2: 장식은 선택이며 외부 자산을 쓰지 않음). */
 export function BotAvatar() {
@@ -22,12 +22,15 @@ export function UserAvatar() {
   );
 }
 
-/** 챗봇 말풍선. cont: 바로 앞도 챗봇 말이면 아바타를 생략해 한 사람이 이어 말하는 것처럼 묶는다. */
+/** 챗봇 말풍선. 법무관 캐릭터 얼굴을 옆에 둔다. cont: 바로 앞도 챗봇 말이면 얼굴을 생략해 한 사람이 이어 말하는 것처럼 묶는다. */
 export function BotSay({ children, num, wide, cont, tone }: { children: ReactNode; num?: number; wide?: boolean; cont?: boolean; tone?: 'ask' | 'ok' | 'advice' | 'intro' }) {
   return (
     <div className={'bot-row' + (cont ? ' cont' : '')}>
-      {num ? <span className="qnum" aria-label={`질문 ${num}`}>{num}</span> : null}
-      <div className={'bot-bubble' + (wide ? ' wide' : '') + (tone ? ' ' + tone : '')}>{children}</div>
+      {cont ? <span className="avatar-gap" aria-hidden="true" /> : <span className="officer"><LegalOfficer size={38} /></span>}
+      <div className={'bot-bubble' + (wide ? ' wide' : '') + (tone ? ' ' + tone : '')}>
+        {num ? <span className="qnum" aria-label={`질문 ${num}`}>{num}</span> : null}
+        {children}
+      </div>
     </div>
   );
 }
@@ -36,6 +39,7 @@ export function BotSay({ children, num, wide, cont, tone }: { children: ReactNod
 export function BotTyping() {
   return (
     <div className="bot-row">
+      <span className="officer"><LegalOfficer size={38} /></span>
       <div className="bot-bubble typing" role="status" aria-label="답을 정리하는 중"><i /><i /><i /></div>
     </div>
   );
@@ -53,16 +57,19 @@ export function UserSay({ children, action }: { children: ReactNode; action?: Re
 export function AdviceSay({ a, cont }: { a: AdviceItem; cont?: boolean }) {
   return (
     <BotSay cont={cont} tone="advice">
-      <div className="row" style={{ minHeight: 0, gap: 6 }}>
-        <span className={a.level === 'caution' ? 'w-t' : 'nt'} style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}><Warn />유의사항</span>
-        <b style={{ fontSize: 14 }}>{a.title}</b>
+      <div className="advice-card">
+        <span className={'adv-ic' + (a.level === 'caution' ? ' caution' : '')}><ShieldIcon /></span>
+        <div>
+          <div className="adv-head"><span className="adv-tag">유의사항</span><b>{a.title}</b></div>
+          <p className="adv-text">{a.text}</p>
+          {a.sources.length > 0 && (
+            <div className="adv-src">
+              {a.sources.map((s) => <span key={s.id} className="src-pill">{s.document_name} {s.article_locator}</span>)}
+              <Chip tone="w">법무 검토 전 원문</Chip>
+            </div>
+          )}
+        </div>
       </div>
-      <p style={{ margin: '2px 0 0', fontSize: 14 }}>{a.text}</p>
-      {a.sources.length > 0 && (
-        <p className="nt" style={{ marginTop: 2 }}>
-          근거: {a.sources.map((s) => `${s.document_name} ${s.article_locator}`).join(', ')} <Chip tone="w">법무 검토 전 원문</Chip>
-        </p>
-      )}
     </BotSay>
   );
 }
