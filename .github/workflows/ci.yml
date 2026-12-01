@@ -207,14 +207,19 @@ jobs:
           npm ci
           npx electron-builder --win --x64 --publish never
       - name: packaged Electron smoke (창·preload·CSP·백엔드 연결)
+        timeout-minutes: 6
         working-directory: apps/desktop
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path $env:RUNNER_TEMP\da-smoke | Out-Null
           $env:DA_SMOKE = "1"; $env:DA_DATA_DIR = "$env:RUNNER_TEMP\da-smoke"; $env:DA_SMOKE_OUT = "$env:RUNNER_TEMP\da-smoke.txt"
-          $p = Start-Process -FilePath .\dist\win-unpacked\DisciplineAssistant.exe -Wait -PassThru
+          # -Wait는 자식 프로세스까지 기다려 멈출 수 있다. 본 프로세스만 최대 180초 기다리고 남은 프로세스는 정리한다.
+          $p = Start-Process -FilePath .\dist\win-unpacked\DisciplineAssistant.exe -PassThru
+          if (-not $p.WaitForExit(180000)) { Write-Host "180초 안에 끝나지 않음" }
+          Get-Process | Where-Object { $_.Name -like "DisciplineAssistant*" } | ForEach-Object { Write-Host "남은 프로세스: $($_.Name) $($_.Id)"; Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
           $out = if (Test-Path $env:DA_SMOKE_OUT) { Get-Content $env:DA_SMOKE_OUT -Raw } else { "(결과 파일 없음)" }
           Write-Host "exit=$($p.ExitCode) $out"
+          Get-ChildItem $env:DA_DATA_DIR -Recurse -Filter *.log -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "== $($_.Name)"; Get-Content $_.FullName -Tail 20 }
           if ($out -notmatch 'DA_SMOKE_OK') { throw "Electron smoke failed" }
       - uses: actions/upload-artifact@v4
         # 설치본(AI 모델은 별도 묶음 DisciplineAssistant-model-ax4). 실패해도 빌드 결과 판정에는 영향 없음.
