@@ -1,33 +1,41 @@
 /* 디자인 시안(징계업무 보조 AI — 작업 화면 개선안)의 공용 스타일을 이식. 토큰 값은 PRD §3.2. */
 :root {
-  --brand: #6D28D9;
-  --brand-strong: #4C1D95;
-  --brand-grad-top: #7C3AED;
-  --select: #EDE9FE;
-  --select-2: #DDD6FE;
-  --sidebar: #24164F;
-  --sidebar-active: #3A2A78;
-  --sidebar-text: #E6E0FA;
-  --sidebar-muted: #D4CCF0;
-  --bg: #F7F5FC;
-  --card: #FFFFFF;
-  --line: #E4DFF3;
-  --line-soft: #F0EDF9;
-  --input-line: #CFC8E6;
-  --text: #202331;
-  --muted: #606477;
-  --muted-2: #4A4E62;
-  --chip-idle: #ECE8F7;
-  --tab-idle: #F1EEFA;
-  --ok: #166534;
-  --ok-bg: #DCFCE7;
-  --warn: #92400E;
-  --warn-bg: #FEF3C7;
-  --err: #B91C1C;
-  --err-bg: #FEE2E2;
-  --radius-card: 14px;
-  --radius-btn: 10px;
-  font-family: "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
+  /* 결재 서류철(2026-12-01 디자인 개편): 책상 위 사건 서류철. 잉크 군청 + 종이 + 인주 빨강(현재 단계 도장에만). */
+  --ink: #1E2B45;
+  --ink-2: #33415F;
+  --desk: #ECEEEA;
+  --paper: #FCFCFA;
+  --seal: #B5372B;
+  --brand: #1E2B45;
+  --brand-strong: #1E2B45;
+  --brand-grad-top: #2A3A5C;
+  --select: #E6EAF2;
+  --select-2: #CBD3E3;
+  --sidebar: #1E2B45;
+  --sidebar-active: #33415F;
+  --sidebar-text: #E3E8F1;
+  --sidebar-muted: #B9C2D3;
+  --bg: #ECEEEA;
+  --card: #FCFCFA;
+  --line: #D9DDD6;
+  --line-soft: #E7EAE4;
+  --input-line: #C3C9C0;
+  --text: #23272F;
+  --muted: #5D6270;
+  --muted-2: #444A57;
+  --chip-idle: #E4E7E1;
+  --tab-idle: #E7EAE4;
+  --ok: #1F6B45;
+  --ok-bg: #DDEFE3;
+  --warn: #8A4B0C;
+  --warn-bg: #F6EBCF;
+  --err: #A82A1E;
+  --err-bg: #F8E1DD;
+  --radius-card: 6px;
+  --radius-btn: 6px;
+  --sans: "IBM Plex Sans KR", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
+  --serif: "Noto Serif KR", "Batang", "바탕", serif;
+  font-family: var(--sans);
 }
 
 * { box-sizing: border-box; }
@@ -222,5 +230,49 @@ button, input, select, textarea { font: inherit; }
 .ch .cmp { border: 1px solid var(--line); border-radius: 28px; padding: 8px 8px 8px 20px; min-height: 56px; align-items: center;
   box-shadow: 0 4px 16px rgba(36, 22, 79, .08); }
 .send-btn { flex: none; width: 38px; height: 38px; border-radius: 19px; border: 0; background: var(--brand); color: #fff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
-.send-btn:disabled { background: #D9D3EE; cursor: default; }
+.send-btn:disabled { background: #C9CED8; cursor: default; }
 .ch .inline-form, .ch .chat-actions { margin-left: 0; }
+
+/* ---- 결재 서류철 테마(2026-12-01) ---- */
+.btn.pri { background: var(--ink); }
+.btn.pri:hover:not(:disabled) { background: var(--ink-2); }
+.nb.new { background: transparent; border: 1px solid rgba(255,255,255,.35); }
+.nb.new:hover { background: rgba(255,255,255,.08); }
+.sb h1 { font-family: var(--serif); font-weight: 700; font-size: 18px; letter-spacing: -.01em; }
+.hd h1, .hd h2 { font-family: var(--serif); font-weight: 700; letter-spacing: -.01em; }
+
+/* 결재란: 단계 표시를 공문서 결재란처럼 — 위 칸에 단계 이름, 아래 칸(서명란)에 도장 */
+.st { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-card); padding: 10px 14px; }
+.st > b { font-family: var(--serif); font-weight: 700; font-size: 15px; width: 84px; display: flex; flex-direction: column; gap: 2px; }
+.st > b .frac { font-family: var(--sans); font-size: 22px; font-weight: 600; color: var(--ink); letter-spacing: -.02em; }
+.st ol { border: 1.5px solid var(--ink); border-radius: 2px; background: var(--paper); }
+.st li { border-left: 1px solid var(--ink); min-width: 84px; }
+.st li:first-child { border-left: 0; }
+.st li button { border-radius: 0; padding: 0; gap: 0; color: var(--muted-2); height: 100%; justify-content: flex-start; }
+.st li button:hover:not(:disabled) { background: var(--select); }
+.st li .head { width: 100%; height: 50px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  padding: 3px 4px; border-bottom: 1px solid var(--ink); }
+.st li span.n { width: auto; height: auto; border-radius: 0; background: none; font-size: 12px; color: var(--ink); font-weight: 600; }
+.st li .t { font-size: 12px; line-height: 1.25; }
+.st li.on .head { background: var(--ink); }
+.st li.on .head, .st li.on span.n { color: #fff; }
+.st li.dn span.n, .st li.on button { color: inherit; }
+.st li.dn span.n, .st li.on span.n { background: none; }
+.st li .sign { width: 100%; height: 38px; display: flex; align-items: center; justify-content: center; }
+.st li .stamp { width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font-family: var(--serif); font-size: 11px; font-weight: 700; transform: rotate(-12deg); }
+.st li .stamp.cur { color: var(--seal); border: 2px solid var(--seal); background: rgba(181, 55, 43, .05); }
+.st li .stamp.done { color: #5F6676; border: 1.5px solid #8B91A0; }
+
+/* 대화: 종이 위 대화, 질문은 먹색 굵기로, 사용자 말은 옅은 군청 */
+.ch { background: var(--paper); border-color: var(--line); border-radius: var(--radius-card); }
+.ch .bot-bubble.ask { font-weight: 500; color: var(--ink); }
+.ch .user-row .me { background: var(--select); border-radius: 18px 18px 4px 18px; }
+.ch .draft-preview { border-left: 3px solid var(--seal); }
+.ch .draft-preview blockquote, .draft-preview blockquote { font-family: var(--serif); font-weight: 500; }
+.ch .cmp { border-radius: 10px; box-shadow: 0 2px 10px rgba(30, 43, 69, .08); }
+.send-btn { border-radius: 8px; background: var(--ink); }
+
+/* 오른쪽: 책상 위 종이 문서 */
+.rp .hwpx-page, .rp .paper { box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 8px 24px rgba(30, 43, 69, .12); }
+.rp .hwpx-wrap { background: var(--desk); padding: 12px; border-radius: 4px; }

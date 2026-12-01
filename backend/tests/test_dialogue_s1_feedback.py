@@ -179,3 +179,9 @@ def test_change_in_late_step(api):
 
 def test_written_colloquial_particle():
     assert S.written("후임한테 폭언을 했음") == "후임에게 폭언을 하였다."
+
+
+def test_ack_shows_readable_values():
+    assert E._show("2026-12-15 09:00") == "2026. 12. 15. 09:00"
+    assert E._show("2026-11-03") == "2026. 11. 3."
+    assert E._show("delivered") == "교부함"

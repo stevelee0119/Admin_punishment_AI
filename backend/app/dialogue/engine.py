@@ -644,7 +644,7 @@ def _question_msg(db, case, step, q: plan.Question, rid, lead: str = "") -> dict
 
 _WORD = {"unknown": "모름", "exact": "하루", "range": "기간", "free_text": "원문 그대로", "yes": "예", "no": "아니요", "none": "없음",
          "changed": "바뀜", "request": "의결요구", "not_required": "의결 불요구", "not_proceed": "진행하지 않음", "proceed": "진행",
-         "exists": "있음"}
+         "exists": "있음", "delivered": "교부함", "not_yet": "아직 교부 안 함", "undeliverable": "교부하지 못함"}
 
 
 _HIDE = ("/title", "/linked_act_ids", "/date_mode")
@@ -690,6 +690,8 @@ def _preview(case: dict, changes: list[dict]) -> str | None:
 def _show(v) -> str:
     if isinstance(v, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
         return A_.fmt_date(v)  # 반영 확인에는 '2026. 11. 3.'처럼
+    if isinstance(v, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", v):
+        return f"{A_.fmt_date(v[:10])} {v[11:]}"
     if isinstance(v, list):
         return ", ".join(map(str, v)) or "해당 없음"
     return _WORD.get(str(v), str(v))
