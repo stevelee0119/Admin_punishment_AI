@@ -26,7 +26,12 @@ OUT = ROOT / "packages/content/semantic-index"
 
 
 def main() -> int:
-    manifest = ROOT / "models/e5/model-manifest.json"
+    import argparse  # noqa: PLC0415
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--manifest", default=str(ROOT / "models/e5/model-manifest.json"))
+    ap.add_argument("--out", default=str(OUT))
+    a = ap.parse_args()
+    manifest, out = Path(a.manifest), Path(a.out)
     api = make_api(Path(tempfile.mkdtemp(prefix="da-semidx-")))
     api.session = api.post("/v1/auth/setup", {"password": PASSWORD}, mutate=False).json()["data"]["session"]
     db = api.c.app.state.da.require(api.session).db
@@ -39,14 +44,14 @@ def main() -> int:
     s = S.SemanticSearch(manifest, index_dir=Path(tempfile.mkdtemp()), n_batch=512)  # 색인은 조각 전체(최대 400자)를 쓴다
     t0 = time.time()
     keys = list(uniq)
-    vecs = s._vecs([S.PASSAGE_PREFIX + uniq[k] for k in keys])  # noqa: SLF001
-    OUT.mkdir(parents=True, exist_ok=True)
-    np.save(OUT / "vectors.npy", vecs.astype("float16"))
+    vecs = s._vecs([s.pp + uniq[k] for k in keys])  # noqa: SLF001
+    out.mkdir(parents=True, exist_ok=True)
+    np.save(out / "vectors.npy", vecs.astype("float16"))
     m = json.loads(manifest.read_text("utf-8"))
-    (OUT / "index.json").write_text(json.dumps({"model_id": m["model_id"], "source_revision": m["source_revision"], "quantization": m["quantization"],
+    (out / "index.json").write_text(json.dumps({"model_id": m["model_id"], "source_revision": m["source_revision"], "quantization": m["quantization"],
                                                 "model_sha256": m["sha256"], "chunks": len(keys),
                                                 "keys": keys, "note": "조각 글자 sha256 앞 24자 → vectors.npy 행"}, ensure_ascii=False), "utf-8")
-    print(f"조각 {len(keys)}개, {time.time() - t0:.0f}초, {(OUT / 'vectors.npy').stat().st_size // 1024}KB")
+    print(f"조각 {len(keys)}개, {time.time() - t0:.0f}초, {(out / 'vectors.npy').stat().st_size // 1024}KB")
     return 0
 
 

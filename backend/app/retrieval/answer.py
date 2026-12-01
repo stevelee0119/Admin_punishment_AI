@@ -156,7 +156,8 @@ def find_sources(db: Database, question: str, k: int = 3, on_date: str | None = 
     kws, idf, scored = lexical_scores(question, rows)
     if semantic is not None and rows and kws:  # 검색 낱말이 하나도 없는 말(음…?)은 의미 검색도 하지 않는다
         try:
-            scored = _fuse(scored, semantic(question, rows), rows)
+            scored = _fuse(scored, semantic(question, rows), rows,
+                           getattr(semantic, "sem_min", SEM_MIN), getattr(semantic, "sem_only_min", SEM_ONLY_MIN))
         except Exception:  # noqa: BLE001 — 의미 검색이 실패해도 낱말 검색 결과로 답한다
             pass
     if not scored:
@@ -221,7 +222,7 @@ SEM_ONLY_MIN = 0.83  # 낱말 검색이 아무것도 못 찾았을 때 의미 �
 LEX_KEEP = 2         # 혼합: 낱말 상위 2개 + 의미 상위 중 아직 없는 조문 1개
 
 
-def _fuse(scored: list, sims: dict, rows: list) -> list:
+def _fuse(scored: list, sims: dict, rows: list, sem_min: float = SEM_MIN, sem_only_min: float = SEM_ONLY_MIN) -> list:
     """혼합 검색(개선안 C): 낱말 상위 2개를 지키고, 의미 유사도 1위 중 아직 없는 조문 1개를 더한다.
     점수를 섞는 RRF는 낱말 검색이 맞히던 질문을 떨어뜨려(실측 70→66) 쓰지 않는다. 반환 점수는 정렬용."""
     by_id = {r["id"]: r for r in rows}
@@ -229,7 +230,7 @@ def _fuse(scored: list, sims: dict, rows: list) -> list:
     lex = [r for _s, r in scored]
     top = lex[:LEX_KEEP]
     have = {key(r) for r in top}
-    floor = SEM_MIN if lex else SEM_ONLY_MIN
+    floor = sem_min if lex else sem_only_min  # 문턱은 모델마다 다르다(유사도 범위가 다름, manifest의 sem_min·sem_only_min)
     for rid, v in sorted(sims.items(), key=lambda x: -x[1]):
         if v < floor:
             break

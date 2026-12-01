@@ -28,6 +28,8 @@ def main() -> int:
     ap.add_argument("--min", type=float, default=None, help="통과 기준 적중률(기본: 1건 빼고 모두)")
     ap.add_argument("--quiet", action="store_true", help="틀린 질문만 출력")
     ap.add_argument("--semantic", action="store_true", help="의미 검색 혼합(models/e5, 색인 packages/content/semantic-index)")
+    ap.add_argument("--embed-manifest", default=None, help="다른 임베딩 모델 비교용 manifest")
+    ap.add_argument("--embed-index", default=None, help="그 모델로 만든 색인 폴더")
     a = ap.parse_args()
     cases = json.loads((ROOT / a.cases).read_text(encoding="utf-8"))["cases"]
     api = make_api(Path(tempfile.mkdtemp(prefix="da-eval-qa-")))
@@ -42,7 +44,8 @@ def main() -> int:
     sem = None
     if a.semantic:
         from app.retrieval import semantic as S  # noqa: PLC0415
-        sem = S.SemanticSearch(ROOT / "models/e5/model-manifest.json")
+        sem = S.SemanticSearch(Path(a.embed_manifest) if a.embed_manifest else ROOT / "models/e5/model-manifest.json",
+                               Path(a.embed_index) if a.embed_index else None)
     hits, ok, times, rows = 0, 0, [], []
     for c in cases:
         src = A.find_sources(db, c["q"], semantic=sem)

@@ -49,6 +49,11 @@ class SemanticSearch:
         self.model_path = Path(manifest).parent / self.manifest["file"] if manifest else None
         self._embed = embed
         self.n_batch = n_batch
+        self.qp = self.manifest.get("query_prefix", QUERY_PREFIX)
+        self.pp = self.manifest.get("passage_prefix", PASSAGE_PREFIX)
+        self.sem_min = float(self.manifest.get("sem_min", A.SEM_MIN))
+        self.sem_only_min = float(self.manifest.get("sem_only_min", A.SEM_ONLY_MIN))
+        self.pooling = {"mean": 1, "cls": 2}.get(self.manifest.get("pooling", "mean"), 1)
         self._llm = None
         self._lock = threading.Lock()
         self.vectors: dict[str, list[float]] = {}
@@ -73,7 +78,7 @@ class SemanticSearch:
                     # 배치 128토큰: llama.cpp가 배치 크기 × 어휘 수만큼 출력 버퍼를 잡아(512면 약 490MB) 질문 길이에 맞게 줄인다.
                     # 더 긴 글은 앞 128토큰만 쓴다(truncate). 색인은 build_semantic_index.py가 미리 계산한다.
                     self._llm = llama_cpp.Llama(model_path=str(self.model_path), embedding=True, n_ctx=512, n_batch=self.n_batch, n_ubatch=self.n_batch,
-                                                pooling_type=1, n_gpu_layers=0, verbose=False, n_threads=max(1, min(4, os.cpu_count() or 1)))
+                                                pooling_type=self.pooling, n_gpu_layers=0, verbose=False, n_threads=max(1, min(4, os.cpu_count() or 1)))
                 v = np.array([self._llm.embed(t, truncate=True) for t in texts], dtype="float32")
         return v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-9)
 
@@ -83,9 +88,9 @@ class SemanticSearch:
         keys = [text_key(t) for _i, t in cs]
         missing = [(k, t) for k, (_i, t) in zip(keys, cs) if k not in self.vectors][:MISSING_MAX]
         if missing:
-            for (k, _t), v in zip(missing, self._vecs([PASSAGE_PREFIX + t for _k, t in missing])):
+            for (k, _t), v in zip(missing, self._vecs([self.pp + t for _k, t in missing])):
                 self.vectors[k] = v
-        q = self._vecs([QUERY_PREFIX + (question or "")[:300]])[0]
+        q = self._vecs([self.qp + (question or "")[:300]])[0]
         out: dict[str, float] = {}
         for (aid, _t), k in zip(cs, keys):
             v = self.vectors.get(k)
