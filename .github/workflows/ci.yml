@@ -94,6 +94,8 @@ jobs:
         run: |
           python3.11 -m venv backend/.venv
           backend/.venv/bin/pip install -q -r backend/requirements.lock.txt
+          # 양자화(llama_model_quantize)에 쓰는 엔진: build_kanana_gguf.sh와 같은 CPU 빌드
+          CMAKE_ARGS="-DGGML_NATIVE=OFF -DGGML_AVX2=ON -DGGML_BLAS=OFF" backend/.venv/bin/pip install -q --no-cache-dir "llama-cpp-python==0.3.38"
           LCP_VER=0.3.38; mkdir -p models/kanana/tools
           backend/.venv/bin/pip download -q --no-deps --no-binary :all: "llama-cpp-python==$LCP_VER" -d models/kanana/tools
           tar -xzf models/kanana/tools/llama_cpp_python-$LCP_VER.tar.gz -C models/kanana/tools
@@ -131,6 +133,8 @@ jobs:
         run: |
           python3.11 -m venv backend/.venv
           backend/.venv/bin/pip install -q -r backend/requirements.lock.txt
+          # 양자화(llama_model_quantize)에 쓰는 엔진: build_kanana_gguf.sh와 같은 CPU 빌드
+          CMAKE_ARGS="-DGGML_NATIVE=OFF -DGGML_AVX2=ON -DGGML_BLAS=OFF" backend/.venv/bin/pip install -q --no-cache-dir "llama-cpp-python==0.3.38"
           LCP_VER=0.3.38; mkdir -p models/kanana/tools
           backend/.venv/bin/pip download -q --no-deps --no-binary :all: "llama-cpp-python==$LCP_VER" -d models/kanana/tools
           tar -xzf models/kanana/tools/llama_cpp_python-$LCP_VER.tar.gz -C models/kanana/tools
