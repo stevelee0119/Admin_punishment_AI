@@ -96,6 +96,27 @@ def main() -> int:
                 assert st == 201
                 times.append(time.time() - t2)
             print("kanana timings(s):", [round(x, 1) for x in times])
+        st, r = call("GET", "/v1/system/check")
+        models = {m["key"]: m["available"] for m in r["data"].get("models", [])}
+        print("models:", models)
+        if os.environ.get("DA_EMBED_MANIFEST"):
+            assert models.get("semantic"), r["data"]["models"]  # 의미 검색 모델을 지정했으면 반드시 사용
+        if os.environ.get("DA_EXPLAIN_MANIFEST"):
+            assert models.get("explain"), r["data"]["models"]  # AI 설명 모델(A.X 4.0 Light)을 지정했으면 반드시 사용
+            # 규정 질문 → 근거 인용 답변 → 문장 강조·AI 설명(실제 모델, Windows)
+            cs = call("POST", "/v1/cases", {}, idem=True)[1]["data"]
+            call("POST", f"/v1/cases/{cs['id']}/dialogue/start", {"step": 1}, idem=True)
+            cs = call("GET", f"/v1/cases/{cs['id']}")[1]["data"]
+            st, r = call("POST", f"/v1/cases/{cs['id']}/dialogue/messages", {"text": "출석통지서는 언제까지 보내야 하나요?", "step": 1,
+                                                                             "expected_revision": cs["revision"]}, idem=True)
+            assert st == 201, r
+            ans = next(m for m in r["data"] if m["type"] == "answer" and m["payload"].get("status") == "cited")
+            t3 = time.time()
+            st, r = call("POST", f"/v1/cases/{cs['id']}/messages/{ans['id']}/highlight", {}, idem=True)
+            assert st == 200, r
+            ex = r["data"]["payload"].get("explanation") or {}
+            print(f"explain {time.time() - t3:.1f}s:", ex.get("state"), (ex.get("text") or "")[:120])
+            assert ex.get("state") in ("ok", "not_found", "withheld"), ex
         st, r = call("GET", "/v1/settings")
         print("cipher:", r["data"]["cipher_version"], "backups:", [b["kind"] for b in r["data"]["backups"]])
         print("SMOKE OK")

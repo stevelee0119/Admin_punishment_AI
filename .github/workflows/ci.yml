@@ -195,11 +195,14 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path $env:RUNNER_TEMP\da-data | Out-Null
           backend\.venv\Scripts\python tests\smoke\packaged_backend.py backend\dist\DisciplineAssistantBackend\DisciplineAssistantBackend.exe $env:RUNNER_TEMP\da-data
-      - name: packaged backend smoke with Kanana on Windows
+      - name: packaged backend smoke with Kanana, e5 and A.X 4.0 Light on Windows
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path $env:RUNNER_TEMP\da-data2 | Out-Null
           $env:DA_MODEL_MANIFEST = (Resolve-Path models\kanana\model-manifest.json).Path
+          $env:DA_EMBED_MANIFEST = (Resolve-Path models\e5\model-manifest.json).Path
+          $env:DA_EXPLAIN_MANIFEST = (Resolve-Path models\ax4\model-manifest.json).Path
+          $env:SMOKE_TIMEOUT = "600"
           backend\.venv\Scripts\python tests\smoke\packaged_backend.py backend\dist\DisciplineAssistantBackend\DisciplineAssistantBackend.exe $env:RUNNER_TEMP\da-data2
       - name: minimum-spec simulation (AVX engine only) with Kanana timings
         shell: pwsh
