@@ -105,6 +105,7 @@ def _npm() -> int:
 
 
 def main() -> int:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # Windows 콘솔(cp1252)에서 한글 출력 오류 방지
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true")
     a = ap.parse_args()
