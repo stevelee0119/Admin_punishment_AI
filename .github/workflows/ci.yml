@@ -176,13 +176,15 @@ jobs:
           key: kanana-7df4bc35-q4km-lcp0.3.38-v1
           enableCrossOsArchive: true
           fail-on-cache-miss: true
+      # A.X(4.4GB)는 설치 파일에 넣지 않는 별도 묶음이다. 캐시 전송 한도 등으로 받지 못하면 AI 설명 점검만 건너뛴다(로그에 '미실시').
       - name: restore A.X explain model
+        id: ax4
         uses: actions/cache/restore@v4
+        continue-on-error: true
         with:
           path: models/ax4
           key: ax4light-ba21c20e-q4km-lcp0.3.38-v1
           enableCrossOsArchive: true
-          fail-on-cache-miss: true
       - name: restore e5 embedding model
         uses: actions/cache/restore@v4
         with:
@@ -201,7 +203,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $env:RUNNER_TEMP\da-data2 | Out-Null
           $env:DA_MODEL_MANIFEST = (Resolve-Path models\kanana\model-manifest.json).Path
           $env:DA_EMBED_MANIFEST = (Resolve-Path models\e5\model-manifest.json).Path
-          $env:DA_EXPLAIN_MANIFEST = (Resolve-Path models\ax4\model-manifest.json).Path
+          if (Test-Path models\ax4\model-manifest.json) { $env:DA_EXPLAIN_MANIFEST = (Resolve-Path models\ax4\model-manifest.json).Path } else { Write-Host "A.X 모델 없음: AI 설명 점검 미실시" }
           $env:SMOKE_TIMEOUT = "600"
           backend\.venv\Scripts\python tests\smoke\packaged_backend.py backend\dist\DisciplineAssistantBackend\DisciplineAssistantBackend.exe $env:RUNNER_TEMP\da-data2
       - name: minimum-spec simulation (AVX engine only) with Kanana timings
