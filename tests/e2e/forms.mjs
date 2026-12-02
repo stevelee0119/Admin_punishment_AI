@@ -28,9 +28,9 @@ const fail = (m) => { errors.push(m); console.log('[forms] FAIL', m); };
 try {
   await page.goto(BASE);
   await page.waitForTimeout(800);
-  if (await page.getByRole('heading', { name: '잠금 해제' }).isVisible().catch(() => false)) {
+  if (await page.getByRole('heading', { name: '로그인' }).isVisible().catch(() => false)) {
     await page.getByLabel('비밀번호').fill(PW);
-    await page.getByRole('button', { name: '잠금 해제' }).click();
+    await page.getByRole('button', { name: '로그인', exact: true }).click();
     await page.waitForTimeout(800);
   }
   await api('settings.patch', { body: { values: { 'writer.unit': '가상 본부', 'writer.position': '징계업무담당', 'writer.rank': '중사', 'writer.name': '이가상', 'unit.name': '가상 제1대대' } }, idempotencyKey: key() });

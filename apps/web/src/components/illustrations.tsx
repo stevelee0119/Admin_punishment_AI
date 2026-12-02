@@ -8,7 +8,7 @@ export function LogoMark({ size = 30 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
       <defs>
-        <linearGradient id="lg-logo" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#2F5BFF" /><stop offset="1" stopColor="#19C3E6" /></linearGradient>
+        <linearGradient id="lg-logo" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#3559E0" /><stop offset="1" stopColor="#5BB4D8" /></linearGradient>
       </defs>
       <rect x="0" y="0" width="32" height="32" rx="9" fill="url(#lg-logo)" />
       <g fill="none" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
@@ -26,11 +26,11 @@ export function RobotFace({ size = 64 }: { size?: number }) {
     <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
       <defs>
         <linearGradient id="rb-head" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#FFFFFF" /><stop offset="1" stopColor="#DDE5FF" /></linearGradient>
-        <linearGradient id="rb-visor" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#1B2A55" /><stop offset="1" stopColor="#2F5BFF" /></linearGradient>
+        <linearGradient id="rb-visor" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#1B2A55" /><stop offset="1" stopColor="#3559E0" /></linearGradient>
       </defs>
-      <ellipse cx="32" cy="58" rx="16" ry="3" fill="#2F5BFF" opacity=".12" />
+      <ellipse cx="32" cy="58" rx="16" ry="3" fill="#3559E0" opacity=".12" />
       <line x1="32" y1="6" x2="32" y2="13" stroke="#8EA4FF" strokeWidth="2" strokeLinecap="round" />
-      <circle cx="32" cy="5" r="3" fill="#19C3E6" />
+      <circle cx="32" cy="5" r="3" fill="#5BB4D8" />
       <rect x="9" y="25" width="6" height="14" rx="3" fill="#C3D0FF" />
       <rect x="49" y="25" width="6" height="14" rx="3" fill="#C3D0FF" />
       <rect x="12" y="12" width="40" height="40" rx="16" fill="url(#rb-head)" stroke="#C3D0FF" strokeWidth="1.5" />
@@ -48,12 +48,12 @@ export function ClipboardGavel({ width = 150 }: { width?: number }) {
     <svg width={width} height={width * 0.72} viewBox="0 0 150 108" aria-hidden="true">
       <defs>
         <linearGradient id="cg-board" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#FFFFFF" /><stop offset="1" stopColor="#E8EEFF" /></linearGradient>
-        <linearGradient id="cg-gavel" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#2F5BFF" /><stop offset="1" stopColor="#5B7CFF" /></linearGradient>
+        <linearGradient id="cg-gavel" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#3559E0" /><stop offset="1" stopColor="#5E7DEA" /></linearGradient>
       </defs>
-      <ellipse cx="78" cy="101" rx="56" ry="5" fill="#2F5BFF" opacity=".10" />
+      <ellipse cx="78" cy="101" rx="56" ry="5" fill="#3559E0" opacity=".10" />
       <g transform="rotate(-8 60 52)">
         <rect x="26" y="10" width="64" height="84" rx="8" fill="url(#cg-board)" stroke="#B9C7FF" strokeWidth="1.5" />
-        <rect x="44" y="4" width="28" height="12" rx="4" fill="#5B7CFF" />
+        <rect x="44" y="4" width="28" height="12" rx="4" fill="#5E7DEA" />
         {[30, 48, 66].map((y) => (
           <g key={y}>
             <rect x="36" y={y} width="10" height="10" rx="2.5" fill="#fff" stroke="#9FB3FF" strokeWidth="1.3" />
@@ -79,12 +79,12 @@ export function OutpostScene() {
   return (
     <svg className="sb-scene" viewBox="0 0 240 120" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
       <defs>
-        <linearGradient id="os-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#F8F9FB" stopOpacity="0" /><stop offset="1" stopColor="#E3EAFF" /></linearGradient>
+        <linearGradient id="os-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#FAF7F2" stopOpacity="0" /><stop offset="1" stopColor="#E3EAFF" /></linearGradient>
       </defs>
       <rect x="0" y="0" width="240" height="120" fill="url(#os-sky)" />
       <path d="M0 88 Q50 62 104 78 T240 70 V120 H0z" fill="#C9D6FF" opacity=".55" />
       <path d="M0 100 Q70 74 130 92 T240 88 V120 H0z" fill="#9FB3FF" opacity=".55" />
-      <g fill="#5B7CFF" opacity=".55">
+      <g fill="#5E7DEA" opacity=".55">
         {/* 깃발 */}
         <rect x="150" y="38" width="2" height="54" rx="1" />
         <path d="M152 39 q14 -5 24 2 q-10 7 -24 3z" />
@@ -106,14 +106,14 @@ export function OutpostScene() {
 export function EmptyDocs({ width = 140 }: { width?: number }) {
   return (
     <svg width={width} height={width * 0.6} viewBox="0 0 140 84" aria-hidden="true">
-      <ellipse cx="70" cy="78" rx="44" ry="4" fill="#2F5BFF" opacity=".08" />
+      <ellipse cx="70" cy="78" rx="44" ry="4" fill="#3559E0" opacity=".08" />
       <rect x="40" y="10" width="44" height="58" rx="6" fill="#fff" stroke="#C9D5FF" strokeWidth="1.5" transform="rotate(-6 62 39)" />
       <rect x="54" y="6" width="44" height="58" rx="6" fill="#F5F8FF" stroke="#9FB3FF" strokeWidth="1.5" />
       <rect x="62" y="18" width="28" height="3" rx="1.5" fill="#C9D5FF" />
       <rect x="62" y="26" width="22" height="3" rx="1.5" fill="#DCE4FF" />
       <rect x="62" y="34" width="26" height="3" rx="1.5" fill="#DCE4FF" />
-      <circle cx="96" cy="58" r="11" fill="#fff" stroke="#2F5BFF" strokeWidth="2" />
-      <path d="M96 53v6M96 62.5v.01" stroke="#2F5BFF" strokeWidth="2.2" strokeLinecap="round" />
+      <circle cx="96" cy="58" r="11" fill="#fff" stroke="#3559E0" strokeWidth="2" />
+      <path d="M96 53v6M96 62.5v.01" stroke="#3559E0" strokeWidth="2.2" strokeLinecap="round" />
     </svg>
   );
 }
@@ -138,7 +138,7 @@ export function LegalOfficer({ size = 36, ring = true }: { size?: number; ring?:
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
       <defs>
-        <linearGradient id="lo-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#EAF0FF" /><stop offset="1" stopColor="#D7F3FB" /></linearGradient>
+        <linearGradient id="lo-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ECEFFC" /><stop offset="1" stopColor="#F3E6D6" /></linearGradient>
         <linearGradient id="lo-cap" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#3E5A45" /><stop offset="1" stopColor="#2C4233" /></linearGradient>
         <clipPath id="lo-clip"><circle cx="32" cy="32" r="32" /></clipPath>
       </defs>

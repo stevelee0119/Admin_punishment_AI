@@ -42,9 +42,9 @@ const key = () => crypto.randomUUID();
 try {
   await page.goto(BASE);
   await settle();
-  if (await page.getByRole('heading', { name: '잠금 해제' }).isVisible().catch(() => false)) {
+  if (await page.getByRole('heading', { name: '로그인' }).isVisible().catch(() => false)) {
     await page.getByLabel('비밀번호').fill(PW);
-    await click(page.getByRole('button', { name: '잠금 해제' }));
+    await click(page.getByRole('button', { name: '로그인', exact: true }));
   }
   // ---- 준비: 1~4단계 ----
   let c = await api('cases.create', { body: {}, idempotencyKey: key() });

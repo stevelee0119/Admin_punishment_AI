@@ -3,30 +3,30 @@
 @font-face { font-family: "ROKA"; src: url("../assets/fonts/roka/RokaB.ttf") format("truetype"); font-weight: 600 900; font-style: normal; font-display: swap; }
 /* 디자인 시안(징계업무 보조 AI — 작업 화면 개선안)의 공용 스타일을 이식. 토큰 값은 PRD §3.2. */
 :root {
-  /* 진행 궤도(2026-12-01 디자인 개편): 서늘한 서리색 바탕 + 흰 작업면 + 전기 청람 신호색 하나. */
-  --signal: #2F5BFF;
-  --signal-2: #19C3E6;
-  --signal-tint: #EAF0FF;
+  /* 진행 궤도(2026-12-01 디자인 개편): 따뜻한 바탕(2026-12-02 사용자 선택 A안) + 흰 작업면 + 청람 신호색 하나. */
+  --signal: #3559E0;
+  --signal-2: #5BB4D8;
+  --signal-tint: #ECEFFC;
   --signal-ink: #1B2A55;
-  --brand: #2F5BFF;
+  --brand: #3559E0;
   --brand-strong: #1B2A55;
-  --brand-grad-top: #2F5BFF;
-  --select: #EAF0FF;
-  --select-2: #D3DEFF;
-  --sidebar: #FFFFFF;
-  --sidebar-active: #EAF0FF;
-  --sidebar-text: #2A3345;
-  --sidebar-muted: #6B7385;
-  --bg: #F2F4F7;
+  --brand-grad-top: #3559E0;
+  --select: #ECEFFC;
+  --select-2: #D8DFFA;
+  --sidebar: #FBF8F3;
+  --sidebar-active: #ECEFFC;
+  --sidebar-text: #3A332B;
+  --sidebar-muted: #7A7064;
+  --bg: #F6F2EC;
   --card: #FFFFFF;
-  --line: #E2E6EC;
-  --line-soft: #EDF0F4;
-  --input-line: #CCD3DE;
-  --text: #141A26;
-  --muted: #5B6475;
-  --muted-2: #3F4859;
-  --chip-idle: #EEF1F5;
-  --tab-idle: #EEF1F5;
+  --line: #E8E1D6;
+  --line-soft: #F0EAE1;
+  --input-line: #D6CCBE;
+  --text: #2A2520;
+  --muted: #6B6358;
+  --muted-2: #4A443C;
+  --chip-idle: #F2ECE3;
+  --tab-idle: #F2ECE3;
   --ok: #0F7A4D;
   --ok-bg: #DDF5EA;
   --warn: #8A5300;
@@ -267,7 +267,7 @@ body { letter-spacing: -.005em; }
 .st li .dot { position: relative; width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 650;
   background: #fff; border: 2px solid var(--line); color: var(--muted); transition: box-shadow .15s; }
 .st li.dn .dot { background: var(--signal); border-color: var(--signal); color: #fff; }
-.st li.on .dot { background: #fff; border-color: var(--signal); color: var(--signal); box-shadow: 0 0 0 4px rgba(47, 91, 255, .14); }
+.st li.on .dot { background: #fff; border-color: var(--signal); color: var(--signal); box-shadow: 0 0 0 4px rgba(53, 89, 224, .14); }
 .st li.on .dot::after { content: ""; position: absolute; width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--signal);
   animation: pulse 2.4s ease-out infinite; }
 .st li.on button { color: var(--text); font-weight: 650; }
@@ -293,7 +293,7 @@ body { letter-spacing: -.005em; }
 .rp .hwpx-page { box-shadow: 0 1px 2px rgba(20, 26, 38, .06), 0 10px 30px rgba(20, 26, 38, .08); }
 
 /* ---- 업무 도구형 배치(2026-12-01): 묶인 사이드바·접기, 검색·이동(Ctrl+K), 이동 경로, 탭 건수 ---- */
-.sb { width: 232px; padding: 14px 12px; gap: 2px; background: #F8F9FB; transition: width .18s ease; }
+.sb { width: 232px; padding: 14px 12px; gap: 2px; background: #FAF7F2; transition: width .18s ease; }
 .sb-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 10px; }
 .sb-top h1 { font-size: 16px; white-space: nowrap; }
 .sb-toggle { width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
@@ -348,7 +348,7 @@ kbd { font-family: var(--sans); font-size: 11px; font-weight: 600; color: var(--
 .cp-item.on { background: var(--signal-tint); color: var(--signal-ink); }
 .cp-hint { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .cp-empty { padding: 16px 12px; color: var(--muted); font-size: 14px; }
-.cp-foot { display: flex; align-items: center; gap: 6px; padding: 8px 14px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); background: #F8F9FB; }
+.cp-foot { display: flex; align-items: center; gap: 6px; padding: 8px 14px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); background: #FAF7F2; }
 @media (prefers-reduced-motion: reduce) { .sb { transition: none; } }
 
 /* ---- 그림 요소(2026-12-01): 로고, 단계 시작 안내 카드, 사이드바 풍경, 탭 아이콘, 빈 상태 ---- */
@@ -393,8 +393,8 @@ kbd { font-family: var(--sans); font-size: 11px; font-weight: 600; color: var(--
 .ch .bot-bubble.intro { max-width: 100%; flex: 1; border-radius: 22px; }
 .ch .bot-row.cont:has(.bot-bubble.intro) .avatar-gap { display: none; }
 .ch .user-row { margin: 6px 0 2px; }
-.ch .user-row .me { background: linear-gradient(135deg, #2F5BFF, #4A7BFF); color: #fff; border-radius: 18px 6px 18px 18px; padding: 10px 16px;
-  box-shadow: 0 6px 16px rgba(47, 91, 255, .22); font-weight: 500; }
+.ch .user-row .me { background: linear-gradient(135deg, #3559E0, #4C6FE8); color: #fff; border-radius: 18px 6px 18px 18px; padding: 10px 16px;
+  box-shadow: 0 6px 16px rgba(53, 89, 224, .22); font-weight: 500; }
 
 /* 반영: 배지 + 값 알약 */
 .ok-head { display: flex; align-items: center; gap: 10px; }
@@ -466,10 +466,10 @@ kbd { font-family: var(--sans); font-size: 11px; font-weight: 600; color: var(--
 .foot-actions .row.w-t, .foot-actions .row.ok-t { border-radius: 10px; padding: 6px 10px; }
 .foot-actions .row.w-t { background: #FFF7E6; }
 .foot-actions .row.ok-t { background: var(--ok-bg); }
-.foot-actions .btn.pri { min-height: 44px; border-radius: 12px; background: linear-gradient(135deg, #2F5BFF, #4A7BFF); box-shadow: 0 6px 16px rgba(47, 91, 255, .25); border: 0; }
+.foot-actions .btn.pri { min-height: 44px; border-radius: 12px; background: linear-gradient(135deg, #3559E0, #4C6FE8); box-shadow: 0 6px 16px rgba(53, 89, 224, .25); border: 0; }
 
 /* 보내기 버튼 */
-.send-btn { width: 40px; height: 40px; border-radius: 12px; background: linear-gradient(135deg, #2F5BFF, #4A7BFF); box-shadow: 0 4px 12px rgba(47, 91, 255, .3); }
+.send-btn { width: 40px; height: 40px; border-radius: 12px; background: linear-gradient(135deg, #3559E0, #4C6FE8); box-shadow: 0 4px 12px rgba(53, 89, 224, .3); }
 .send-btn:disabled { background: #D5DCEA; box-shadow: none; }
 
 /* AI 설명(A.X 4.0 Light, 사용자 결정 2026-12-01): 원문 확인 필요 표시와 함께, 아래 원문·강조 위에 */
@@ -484,7 +484,7 @@ kbd { font-family: var(--sans); font-size: 11px; font-weight: 600; color: var(--
   background: var(--signal-tint); color: var(--signal-ink); font-size: 11px; font-weight: 700; }
 
 /* 라이선스·고지 전문 */
-.lic-pre { max-height: 320px; overflow: auto; white-space: pre-wrap; font-size: 12px; line-height: 1.5; background: #F6F8FB; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 6px 0 0; }
+.lic-pre { max-height: 320px; overflow: auto; white-space: pre-wrap; font-size: 12px; line-height: 1.5; background: #FAF7F2; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 6px 0 0; }
 
 /* ---- 낱말 단위 줄바꿈(2026-12-02 사용자 의견: '작성 완료'가 글자 중간에서 줄이 바뀜) ----
    한국어는 띄어쓰기에서만 줄을 바꾼다(keep-all). 칸보다 긴 한 덩어리(파일 이름·주소 등)만 넘칠 때 끊는다(break-word).
