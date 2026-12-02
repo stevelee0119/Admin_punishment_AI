@@ -26,7 +26,7 @@ from ..dialogue import qa as _qa
 NOTICE = "AI 설명 · 원문 확인 필요 · 법무 검토 전"
 MAX_TOKENS = _qa.EXPLAIN_TOKENS
 MAX_CHARS = 900
-SYSTEM = _qa.SYSTEM  # 문장 고르기와 같은 지시문(앞부분 재사용)
+SYSTEM = _qa.SYSTEM  # 평가에 쓴 지시문(scripts/eval_answer.py와 같음)
 ABSTAIN = re.compile(r"찾지 못|찾을 수 없|근거에(?:는)? (?:없|나와 있지 않|명시되어 있지 않|포함되어 있지 않)|확인되지 않|확인할 수 없|알 수 없")
 # 숫자+단위(+범위 말). 앞이 숫자·소수점이면 다른 수의 일부이므로 따로 세지 않는다('11년' 안의 '1년').
 NUM = re.compile(r"(?<![\d.])(\d+(?:\.\d+)?)\s*(퍼센트|%|개월|년|일|명|시간|분|배|회|계급|단계|주)(?:\s*(이상|이하|이내|미만|초과))?")
@@ -36,7 +36,17 @@ ART = re.compile(r"제\s*(\d+)\s*조(?:\s*의\s*(\d+))?")
 
 
 def build_user(question: str, sources: list[dict], redact: list[str] | None = None, prev: str | None = None) -> str:
-    return _qa.shared_user(question, sources, redact, prev)
+    """(2026-12-02 재검토) 평가(docs/eval/2026-12-01-답변생성비교)에 쓴 형식 그대로: 조문별 발췌 묶음 + 질문.
+    문장마다 번호를 붙인 공용 형식으로 바꾸자 직접 검토에서 뜻 오류가 4건 → 7~8건으로 늘어 되돌렸다. 이어 묻기면 앞 질문만 덧붙인다."""
+    def mask(t: str) -> str:
+        for w in redact or []:
+            if w and len(w) >= 2:
+                t = t.replace(w, "○○")
+        return t.strip()[:300]
+    parts = [f"[{i}] {s['document_name']} {s['article_locator']}({s.get('title') or ''})\n" + "\n".join(s.get("quotes") or [])
+             for i, s in enumerate(sources, 1)]
+    tail = (f"\n\n[앞 질문]\n{mask(prev)}" if prev else "") + f"\n\n[질문]\n{mask(question or '')}"
+    return "[근거]\n" + "\n\n".join(parts) + tail
 
 
 def _num_keys(text: str) -> list[tuple[str, tuple[str, str, str]]]:
@@ -113,7 +123,7 @@ class Explainer:
 
     def explain(self, question: str, sources: list[dict], redact: list[str] | None = None, prev: str | None = None) -> dict:
         """question: 사용자가 한 말 그대로. prev: 이어 묻기로 합쳐 찾았을 때만 앞 질문.
-        sources는 문장 고르기와 같은 것(qa.fit으로 자른 것)을 넘겨야 앞부분이 같아 다시 계산하지 않는다."""
+        sources는 문장 고르기와 같은 것(qa.fit으로 자른 것)."""
         if not sources:
             return {"state": "not_found", "text": "", "outside_numbers": []}
         try:

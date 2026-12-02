@@ -154,7 +154,7 @@ def test_select_uses_verified_prompt_and_explain_uses_shared():
     es, eu = seen[0]
     ss, su = qa.build_prompt("출석통지서는 언제까지?", SRC)
     assert ss == qa.SELECT_SYSTEM and su.startswith("[질문]\n출석통지서는 언제까지?") and "[근거 문장]" in su
-    assert es == qa.SYSTEM and eu.rstrip().endswith("출석통지서는 언제까지?") and "[1-1]" in eu
+    assert es == qa.SYSTEM and eu.startswith("[근거]\n[1] ") and eu.rstrip().endswith("출석통지서는 언제까지?") and "[1-1]" not in eu
 
 
 def test_prev_question_given_separately():
