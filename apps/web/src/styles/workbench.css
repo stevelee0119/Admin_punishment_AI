@@ -1,0 +1,69 @@
+/* ---- 작업대 정돈(2026-12-02) ----
+   참고: 법률 문서 작업 도구(대화 + 문서 캔버스 나란히, 예: 문서 편집기 안의 AI 도우미 창)의 공통 배치.
+   원칙: 문서가 주인공이다(우측 폭 확대), 머리·단계 표시는 얇게, 장식 그러데이션·그림자는 줄이고 신호색 하나만 쓴다. */
+
+:root { --bg: #F3F5F8; --radius-card: 12px; }
+body { background: var(--bg); }
+
+/* 머리: 제목 줄 높이를 줄인다 */
+.mn.ws { gap: 8px; padding: 10px 14px 12px; }
+.hd { min-height: 34px; gap: 8px; }
+.hd h2 { font-size: 17px; }
+
+/* 단계 표시: 얇은 궤도(점 22px, 이름 한 줄) */
+.st { padding: 6px 14px; gap: 14px; border-radius: 12px; }
+.st > b { width: auto; flex-direction: row; align-items: baseline; gap: 6px; white-space: nowrap; font-size: 12px; }
+.st > b .frac { font-size: 18px; }
+.st li { min-width: 70px; }
+.st li::before { top: 11px; }
+.st li .dot, .st li.on .dot::after { width: 22px; height: 22px; font-size: 11px; }
+.st li.on .dot { box-shadow: 0 0 0 3px rgba(47, 91, 255, .14); }
+.st li button { gap: 4px; }
+.st li .t { font-size: 11.5px; -webkit-line-clamp: 1; max-width: 100%; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; display: block; }
+
+/* 본문 배치: 대화 | 문서. 문서 쪽을 넓힌다 */
+.bd { gap: 10px; }
+.ch { flex: 48; border-radius: 12px; }
+.rp { flex: 52; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px 12px; }
+@media (min-width: 1600px) { .ch { flex: 44; } .rp { flex: 56; } }
+
+/* 대화 머리: 한 줄, 흰 바탕 */
+.ch-head { padding: 8px 16px; background: #fff; gap: 10px; }
+.ch-head .ch-av svg { width: 32px; height: 32px; }
+.ch-who b { font-size: 14px; }
+.ch-who span { font-size: 12px; }
+.ch .tl { background: #fff; padding-top: 16px; }
+
+/* 사용자 말풍선: 평면 신호색 */
+.ch .user-row .me { background: var(--signal); box-shadow: none; }
+
+/* 우측 탭: 밑줄형 */
+.rp .tabs { gap: 0; border-bottom: 1px solid var(--line); }
+.rp .tab { background: transparent; border-radius: 0; min-height: 38px; font-size: 13.5px; color: var(--muted); box-shadow: none; }
+.rp .tab[aria-selected="true"] { background: transparent; color: var(--signal-ink); box-shadow: inset 0 -2px var(--signal); }
+.rp .tab .cnt { height: 18px; min-width: 18px; font-size: 11px; }
+
+/* 문서 머리: 얇게 */
+.doc-head { padding: 8px 10px; border-radius: 10px; }
+.doc-ic { width: 28px; height: 28px; border-radius: 8px; }
+.rp .hwpx-wrap { background: #E9EDF3; border-radius: 10px; padding: 12px; }
+
+/* 아래 진행 영역: 한 덩어리로 압축 */
+.foot-actions { gap: 6px; padding-top: 8px; }
+.next-card { padding: 8px 12px; gap: 10px; border-radius: 10px; background: #F5F8FF; }
+.next-card > svg { width: 20px; height: 20px; }
+.next-card b { font-size: 13px; }
+.next-card p.nt { font-size: 12.5px !important; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.foot-actions .row.w-t, .foot-actions .row.ok-t { min-height: 0 !important; padding: 4px 10px; font-size: 12.5px; }
+.foot-actions .row.w-t span, .foot-actions .row.ok-t span { font-size: 12.5px !important; }
+.foot-actions .btn.pri { min-height: 40px; border-radius: 10px; background: var(--signal); box-shadow: none; }
+.send-btn { background: var(--signal); box-shadow: none; }
+
+/* 사이드바 장면 그림: 작은 화면 높이에서는 숨김 */
+@media (max-height: 820px) { .sb-scene { display: none; } }
+
+/* 키보드 초점 */
+.tab:focus-visible, .btn:focus-visible, .st li button:focus-visible, .quick-btn:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+
+/* 입력창 안내 문구는 한 줄로 */
+.cmp textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
