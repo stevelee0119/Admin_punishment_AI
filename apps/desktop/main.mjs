@@ -35,6 +35,9 @@ function smokeEnd(ok, info) {
   console.log(line);
   // Windows GUI 실행 파일은 콘솔 출력을 받을 수 없어 지정한 파일에도 쓴다.
   if (process.env.DA_SMOKE_OUT) { try { fs.writeFileSync(process.env.DA_SMOKE_OUT, line + '\n', 'utf-8'); } catch { /* noop */ } }
+  // 백엔드 종료 알림(onExit)이 창을 다시 불러오면 Windows에서 종료가 멈출 수 있어(CI 2026-12-02) 먼저 종료 중으로 표시하고 창을 닫는다.
+  app.isQuitting = true;
+  win?.destroy();
   backend?.stop();
   app.exit(ok ? 0 : 1);
 }
