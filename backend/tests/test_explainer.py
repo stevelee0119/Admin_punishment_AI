@@ -145,15 +145,16 @@ def test_check_sentence_labels_become_source_numbers():
     assert r["state"] == "ok" and "[1]" in r["text"] and "[1-1]" not in r["text"] and r["text"].count("[1]") == 1
 
 
-def test_explain_shares_prefix_with_select():
-    """문장 고르기와 AI 설명은 같은 지시문, 같은 앞부분(근거+질문)을 쓰고 고르기 지시만 맨 뒤에 붙는다(llama.cpp 앞부분 재사용)."""
+def test_select_uses_verified_prompt_and_explain_uses_shared():
+    """(2026-12-02 재평가) 문장 고르기는 15/15로 검증된 원래 지시문·형식([질문] → [근거 문장])을 쓰고,
+    AI 설명은 공용 지시문(설명 평가에 쓴 것)과 근거+질문 앞부분을 쓴다."""
     from app.dialogue import qa
     seen = []
     X.Explainer(None, complete=lambda s, u: seen.append((s, u)) or "3일 전입니다. [1]").explain("출석통지서는 언제까지?", SRC)
     es, eu = seen[0]
     ss, su = qa.build_prompt("출석통지서는 언제까지?", SRC)
-    assert es == ss and su.startswith(eu) and su[len(eu):] == qa.SELECT_TASK
-    assert eu.rstrip().endswith("출석통지서는 언제까지?") and "[1-1]" in eu
+    assert ss == qa.SELECT_SYSTEM and su.startswith("[질문]\n출석통지서는 언제까지?") and "[근거 문장]" in su
+    assert es == qa.SYSTEM and eu.rstrip().endswith("출석통지서는 언제까지?") and "[1-1]" in eu
 
 
 def test_prev_question_given_separately():

@@ -2,7 +2,7 @@
 
 실측에서 Kanana가 법령을 쉬운 말로 바꿔 쓰면 15건 중 4건이 뜻이 바뀌거나 요건을 빠뜨렸다(원문 대조 규칙 검사로 못 잡음).
 그래서 Kanana는 글을 쓰지 않고, 근거 문장 목록에서 질문에 답하는 문장의 번호만 고른다. 화면은 그 원문 문장을 강조한다.
-- 모델 입력: 공용 지시문(AI 설명과 같음) + 번호 붙인 근거 문장 + 질문 + 문장 고르기 지시(맨 뒤, 2026-12-02). 사건 사실은 넣지 않고, 질문 속 대상자 성명 등(redact)은 가린다.
+- 모델 입력: 원래 지시문(SELECT_SYSTEM) + 질문 + 번호 붙인 근거 문장(15/15 검증 형식). AI 설명은 공용 지시문(SYSTEM)과 shared_user를 쓴다. 사건 사실은 넣지 않고, 질문 속 대상자 성명 등(redact)은 가린다.
 - 검증: 고른 번호가 실제 목록에 있어야 한다(최대 3개). 없는 번호뿐이면 실패로 보고 원문만 보여 준다.
 """
 from __future__ import annotations
@@ -25,11 +25,13 @@ SYSTEM = (
     "3. 근거로 답할 수 없으면 '제시된 근거에서 답을 찾지 못했습니다.'라고 씁니다. 일부만 답할 수 있으면 답할 수 있는 부분만 쓰고, 나머지는 근거에 없다고 밝힙니다.\n"
     "4. 존댓말로 3~5문장 이내로 씁니다. 위법 여부나 처분 수준을 판단하지 않습니다."
 )
-SELECT_TASK = (
-    "\n\n[지시]\n이번에는 설명을 쓰지 않습니다. [근거]의 문장 중 [질문]에 직접 답하는 문장을 최대 3개 골라 문장 번호만 냅니다.\n"
-    "규칙: 1) 문장을 고쳐 쓰지 말고 번호(예: 1-2)만 고릅니다. 2) 답에 필요한 조건·예외(다만, ~경우) 문장도 함께 고릅니다. "
-    "3) 질문에 답하는 문장이 없으면 found를 false로 합니다.\n"
-    "JSON {\"found\": bool, \"picks\": [\"1-1\"]} 하나만 출력합니다."
+# (2026-12-02 재평가) 공용 지시문으로 고르면 핵심 문장 적중이 15/15 → 13/15로 떨어져, 문장 고르기는 원래 지시문(15/15 검증)을 쓴다.
+# 앞부분 재사용은 포기하지만 강조가 먼저 나가고 AI 설명은 따로 요청되므로 첫 결과까지 걸리는 시간은 그대로다(정확도 우선, 사용자 결정 2026-11-30).
+SELECT_SYSTEM = (
+    "너는 군 징계업무 담당자를 돕는 안내자다. [질문]에 직접 답하는 문장을 [근거 문장] 목록에서 최대 3개 고른다.\n"
+    "규칙: 1) 문장을 고쳐 쓰지 말고 번호만 고른다. 2) 답에 필요한 조건·예외(다만, ~경우) 문장도 함께 고른다. "
+    "3) 질문에 답하는 문장이 없으면 found를 false로 한다.\n"
+    "JSON {\"found\": bool, \"picks\": [\"1-1\"]}로만 답한다."
 )
 SCHEMA = {"type": "object", "properties": {"found": {"type": "boolean"},
                                            "picks": {"type": "array", "maxItems": MAX_PICKS, "items": {"type": "string"}}},
@@ -80,8 +82,19 @@ def shared_user(question: str, sources: list[dict], redact: list[str] | None = N
 
 
 def build_prompt(question: str, sources: list[dict], redact: list[str] | None = None, prev: str | None = None) -> tuple[str, str]:
-    """문장 고르기 입력: 공용 지시문, 공용 앞부분 + 문장 고르기 지시(맨 뒤)."""
-    return SYSTEM, shared_user(question, sources, redact, prev) + SELECT_TASK
+    """문장 고르기 입력(원래 형식, 15/15 검증): [질문] → [근거 문장]. 이어 묻기면 앞 질문을 함께 적는다."""
+    lines = []
+    if prev:
+        lines.append(f"[앞 질문]\n{_mask(prev, redact)}")
+    lines += [f"[질문]\n{_mask(question, redact)}", "[근거 문장]"]
+    cur = 0
+    for st in sentences(sources):
+        if st["source"] != cur:
+            cur = st["source"]
+            s = sources[cur - 1]
+            lines.append(f"({s['document_name']} {s['article_locator']} {s.get('title') or ''})")
+        lines.append(f"[{st['label']}] {st['text']}")
+    return SELECT_SYSTEM, "\n".join(lines)
 
 
 def fit_sources(question: str, sources: list[dict], counter, max_tokens: int, redact: list[str] | None = None,
@@ -90,7 +103,8 @@ def fit_sources(question: str, sources: list[dict], counter, max_tokens: int, re
     srcs = [dict(s, quotes=list(s.get("quotes") or [])) for s in sources]
     def size():
         system, user = build_prompt(question, srcs, redact, prev)
-        return counter.count(system) + counter.count(user)
+        shared = counter.count(SYSTEM) + counter.count(shared_user(question, srcs, redact, prev))  # AI 설명 입력
+        return max(counter.count(system) + counter.count(user), shared)
     while srcs and size() + max_tokens + TOKEN_MARGIN > counter.n_ctx:
         if len(srcs[-1]["quotes"]) > 1:
             srcs[-1]["quotes"].pop()
