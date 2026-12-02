@@ -13,6 +13,8 @@ export function DialogueComposer({ disabled, placeholder, onSend, sending, error
   disabled?: boolean; placeholder: string; onSend: (text: string) => Promise<unknown>; sending: boolean; error: unknown; focusKey?: string;
 }) {
   const [text, setText] = useState('');
+  // placeholder '답변 입력 (예: …)'에서 예시 문장만 뽑는다.
+  const example = /\(예: (.+)\)\s*$/.exec(placeholder)?.[1]?.trim() ?? '';
   const ref = useRef<HTMLTextAreaElement>(null);
   const busy = useRef(false);
   // 포커스가 갈 곳이 없을 때(문서 본문)나 이미 입력창에 있을 때만 입력창으로 되돌린다. 다른 단추·칸에 있으면 그대로 둔다.
@@ -36,11 +38,16 @@ export function DialogueComposer({ disabled, placeholder, onSend, sending, error
       {error && text.trim() ? <div style={{ marginBottom: 6 }}><button type="button" className="btn sm" onClick={submit} disabled={sending}>다시 보내기</button></div> : null}
       <form className="cmp" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <label className="sr-only" htmlFor="dialogue-input">답변 입력</label>
-        <textarea id="dialogue-input" ref={ref} rows={1} value={text} disabled={disabled} readOnly={sending} aria-busy={sending || undefined} placeholder={placeholder}
+        {example && <span id="dialogue-tab-hint" className="sr-only">Tab 키를 누르면 예시 답변 "{example}"이 입력창에 채워집니다.</span>}
+        <textarea id="dialogue-input" ref={ref} rows={1} value={text} disabled={disabled} readOnly={sending} aria-busy={sending || undefined} placeholder={placeholder} aria-describedby={example ? "dialogue-tab-hint" : undefined}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
+            // Tab: 입력창이 비어 있으면 연하게 보이는 예시 답변을 실제 글로 채운다(그대로 보내거나 고쳐 쓰기, 2026-12-02 사용자 의견).
+            // 이미 글이 있거나 예시가 없으면 Tab은 원래대로 다음 칸으로 이동한다.
+            if (e.key === 'Tab' && !e.shiftKey && !text && example && !sending) { e.preventDefault(); setText(example); return; }
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); submit(); }
           }} />
+        {!text && example && !disabled && <span className="tab-hint" aria-hidden="true">Tab 예시 넣기</span>}
         {over && <span className="nt e-t" role="status">{text.length.toLocaleString()} / {MAX.toLocaleString()}자 — 나누어 입력해 주세요</span>}
         <button type="submit" className="send-btn" aria-label={sending ? '반영 중' : '보내기'} title="보내기 (Enter)" disabled={disabled || !text.trim() || over || sending}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" /></svg>

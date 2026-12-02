@@ -162,3 +162,7 @@ mark.ax-flag { background: #FFE58A; border-radius: 3px; padding: 0 2px; }
 
 /* 강조 문장 안 핵심어(기한·수치·질문 낱말): 진하게 + 밑줄 */
 mark .key-term { font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; text-decoration-color: #D97706; }
+
+/* 입력창 예시 답변: Tab으로 채우기 안내(작은 키 표시) */
+.cmp { position: relative; }
+.tab-hint { flex: none; font-size: 11.5px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; background: #F6F8FB; white-space: nowrap; }
