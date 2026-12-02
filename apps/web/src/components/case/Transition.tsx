@@ -157,7 +157,7 @@ export function TransitionFooter({ c, viewing, ev, onShowChecks, registerAdvance
       )}
       {err && !dialog ? <ErrorBanner error={err} /> : null}
       <div style={{ display: 'flex', gap: 8 }}>
-        <button className="btn pri" style={{ flex: 1 }} disabled={busy} onClick={() => go()}>{next} 단계로</button>
+        <button className="btn pri" style={{ flex: 1 }} disabled={busy} title={hint ? `${c.current_step + 1} ${next} 단계에서는 ${hint}` : undefined} onClick={() => go()}>{next} 단계로</button>
         {warn > 0 && <button className="btn" onClick={onShowChecks}>확인 필요 보기</button>}
       </div>
       {dialog && (

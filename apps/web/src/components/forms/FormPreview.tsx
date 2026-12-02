@@ -41,6 +41,7 @@ export function FormPreview({ c, docs }: { c: Case; docs: DocEntry[] }) {
   const prev = useRef<{ type?: string; set: Set<string> }>({ set: new Set() });
   const [hl, setHl] = useState<string[]>([]);
   const [editWriter, setEditWriter] = useState(false);
+  const [showMissing, setShowMissing] = useState(false);
   const writerBtn = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!q.data) return;
@@ -69,11 +70,19 @@ export function FormPreview({ c, docs }: { c: Case; docs: DocEntry[] }) {
           <div className="doc-head">
             <span className="doc-ic"><DocIcon /></span>
             <div className="doc-t"><b>{q.data.title}</b><span>{q.data.form_label}</span></div>
-            {q.data.missing.length > 0 && <span className="doc-fill todo">빈 내용 {q.data.missing.length}</span>}
+            {q.data.missing.length > 0 && (
+              <button type="button" className="doc-fill todo" aria-expanded={showMissing} onClick={() => setShowMissing((x) => !x)}
+                title="서식 파일에는 빈칸으로 두고 화면에서만 알려 줘요. 누르면 목록을 봅니다.">빈 내용 {q.data.missing.length}</button>
+            )}
             {q.data.editable?.includes('writer') && c.lifecycle === 'active' && (
               <button ref={writerBtn} className="btn sm" onClick={() => setEditWriter(true)}>작성자 고치기</button>
             )}
           </div>
+          {showMissing && q.data.missing.length > 0 && (
+            <ul className="form-missing" aria-label="빈 내용">
+              {q.data.missing.map((m) => <li key={m.path + m.label}>{m.label}</li>)}
+            </ul>
+          )}
           {editWriter && q.data.writer && (
             <WriterDialog c={c} current={q.data.writer} onClose={() => { setEditWriter(false); writerBtn.current?.focus(); }} />
           )}

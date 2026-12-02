@@ -67,6 +67,10 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
     state = AppState(settings, kdf_overrides)
     adapter = adapter or select_adapter(settings)
     from ..inference import explainer as _explainer  # noqa: PLC0415
+    from ..retrieval import semantic as _semantic  # noqa: PLC0415
+    # 모델 확인값은 한 번만 계산해 데이터 폴더에 적어 둔다(시작마다 다시 읽지 않음, 2026-12-02 e5·별도 설명 모델에도 적용)
+    _explainer.VERIFY_CACHE = settings.data_dir / "explain-verified.json"
+    _semantic.VERIFY_CACHE = settings.data_dir / "embed-verified.json"
     _explainer.share(adapter)  # 주 모델이 A.X면 AI 설명도 같은 모델로(통합 구성)
     if isinstance(adapter, KananaAdapter):
         # 첫 질문 지연을 줄이기 위해 1단계 질문의 지시문을 시작 직후 미리 처리(백그라운드)
@@ -534,60 +538,107 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             return c, rev
         return idem(request, ov, "messages.undo", b, run)
 
+    hl_locks: dict[tuple[str, str, str], Any] = {}  # (작업, 사건, 메시지) → asyncio.Lock: 같은 답변에 모델을 두 번 돌리지 않는다
+
+    def _hl_lock(kind: str, case_id: str, message_id: str):
+        import asyncio  # noqa: PLC0415
+        if len(hl_locks) > 256:  # 쓰지 않는 잠금은 정리
+            for k in [k for k, v in hl_locks.items() if not v.locked()]:
+                hl_locks.pop(k, None)
+        return hl_locks.setdefault((kind, case_id, message_id), asyncio.Lock())
+
+    def _cited_target(ov, case_id: str, message_id: str):
+        r = ov.db.q1("SELECT * FROM chat_messages WHERE id = ? AND case_id = ?", (message_id, case_id))
+        if not r:
+            raise not_found("메시지")
+        p = loads(r["payload_json"])
+        if r["type"] != "answer" or p.get("kind") or p.get("status") != "cited":
+            raise ApiError(422, "NOT_CITED_ANSWER", "근거를 찾은 답변에만 문장 강조를 할 수 있어요.")
+        return r, p
+
+    def _highlight_of(ov, case_id: str, message_id: str, step: int):
+        for m in ov.db.q("SELECT * FROM chat_messages WHERE case_id = ? AND step = ? AND type = 'answer' ORDER BY rowid", (case_id, step)):
+            p = loads(m["payload_json"])
+            if p.get("kind") == "answer_highlight" and p.get("for") == message_id:
+                return {"id": m["id"], "case_id": case_id, "step": step, "role": m["role"], "type": "answer_highlight", "payload": p,
+                        "request_id": m["request_id"], "created_at": m["created_at"]}
+        return None
+
+    def _qa_inputs(ov, case_id: str, p: dict):
+        """모델에 넘길 질문: 사용자가 한 말 그대로. 이어 묻기로 합쳐 찾았으면 앞 질문을 따로 넘긴다(합친 검색어는 넘기지 않음)."""
+        from ..dialogue import plan as dplan  # noqa: PLC0415
+        c = case_svc.get_case(ov.db, case_id)
+        redact = [dplan.val(c["subject"], "name"), *[dplan.val(x["fields"], "alias") for x in c["parties"]]]
+        prev = p.get("follow_up_of") if p.get("search_question") else None
+        return p.get("question", ""), prev, p.get("sources") or [], [x for x in redact if x]
+
     @app.post("/v1/cases/{case_id}/messages/{message_id}/highlight")
     async def message_highlight(request: Request, case_id: str, message_id: str):
         """근거 인용 답변에서 질문에 답하는 원문 문장 고르기(계획 5, RAG 생성 단계 — 원문 강조형). 같은 답변에는 하나만 만든다.
-        Kanana 호출은 오래 걸리므로 별도 스레드에서 하고, DB 기록은 여기서 한다."""
+        모델 호출은 오래 걸리므로 별도 스레드에서 하고, DB 기록은 여기서 한다. 같은 답변에 대한 요청이 겹치면 앞 요청이 끝나길 기다려
+        그 결과를 돌려준다(모델을 두 번 돌리지 않음). AI 설명은 강조를 먼저 보이도록 별도 요청(/explain)으로 만든다(2026-12-02)."""
         from starlette.concurrency import run_in_threadpool  # noqa: PLC0415
         from ..dialogue import engine as dlg  # noqa: PLC0415
-        from ..dialogue import plan as dplan  # noqa: PLC0415
         from ..dialogue import qa  # noqa: PLC0415
+        from ..inference import explainer  # noqa: PLC0415
         ov = session(request)
         b = await body_of(request)
+        async with _hl_lock("highlight", case_id, message_id):
+            r, p = _cited_target(ov, case_id, message_id)
+            res = None
+            if _highlight_of(ov, case_id, message_id, r["step"]) is None:
+                q_text, prev, srcs, red = _qa_inputs(ov, case_id, p)
+                if adapter.status().available and hasattr(adapter, "complete_json"):
+                    res = await run_in_threadpool(qa.select, adapter, q_text, srcs, red, prev)
+                else:
+                    res = {"state": "failed", "picks": [], "reason": "AI를 쓸 수 없음"}
+                if await run_in_threadpool(explainer.get) is not None:  # AI 설명은 /explain에서 만든다(화면은 '설명 정리 중…')
+                    res = {**res, "explanation": {"state": "pending", "notice": explainer.NOTICE}}
 
-        def target():
-            r = ov.db.q1("SELECT * FROM chat_messages WHERE id = ? AND case_id = ?", (message_id, case_id))
-            if not r:
-                raise not_found("메시지")
-            p = loads(r["payload_json"])
-            if r["type"] != "answer" or p.get("kind") or p.get("status") != "cited":
-                raise ApiError(422, "NOT_CITED_ANSWER", "근거를 찾은 답변에만 문장 강조를 할 수 있어요.")
-            return r, p
+            def run():
+                r2, _p = _cited_target(ov, case_id, message_id)
+                ex = _highlight_of(ov, case_id, message_id, r2["step"])
+                if ex:
+                    return ex, None
+                c = case_svc.get_case(ov.db, case_id)
+                return dlg._msg(ov.db, c, r2["step"], "assistant", "answer_highlight", {"for": message_id, **(res or {"state": "failed", "picks": []}), "notice": qa.NOTICE},
+                                request.state.rid), None  # noqa: SLF001
+            return idem(request, ov, "messages.highlight", b, run)
 
-        def existing(step: int):
-            for m in ov.db.q("SELECT * FROM chat_messages WHERE case_id = ? AND step = ? AND type = 'answer' ORDER BY rowid", (case_id, step)):
-                p = loads(m["payload_json"])
-                if p.get("kind") == "answer_highlight" and p.get("for") == message_id:
-                    return {"id": m["id"], "case_id": case_id, "step": step, "role": m["role"], "type": "answer_highlight", "payload": p,
-                            "request_id": m["request_id"], "created_at": m["created_at"]}
-            return None
+    @app.post("/v1/cases/{case_id}/messages/{message_id}/explain")
+    async def message_explain(request: Request, case_id: str, message_id: str):
+        """AI 설명(A.X 4.0 Light, 사용자 결정 2026-12-01): 문장 강조가 나온 뒤 따로 만든다(2026-12-02, 강조를 먼저 보이게).
+        문장 고르기와 같은 지시문·같은 앞부분을 써서 바로 앞 문장 고르기의 계산을 다시 쓴다. 결과는 강조 메시지에 덧붙인다.
+        화면은 '원문 확인 필요' 표시와 함께 원문·강조 위에 보인다. 같은 답변에는 한 번만 만든다."""
+        from starlette.concurrency import run_in_threadpool  # noqa: PLC0415
+        from ..dialogue import qa  # noqa: PLC0415
+        from ..inference import explainer  # noqa: PLC0415
+        ov = session(request)
+        b = await body_of(request)
+        async with _hl_lock("explain", case_id, message_id):
+            r, p = _cited_target(ov, case_id, message_id)
+            hl = _highlight_of(ov, case_id, message_id, r["step"])
+            if hl is None:
+                raise ApiError(409, "HIGHLIGHT_FIRST", "문장 강조가 끝난 뒤 AI 설명을 만들 수 있어요.", retryable=True)
+            e = None
+            if (hl["payload"].get("explanation") or {}).get("state") == "pending":
+                ex = await run_in_threadpool(explainer.get)
+                if ex is None:
+                    e = {"state": "failed", "text": "", "outside_numbers": []}
+                else:
+                    q_text, prev, srcs, red = _qa_inputs(ov, case_id, p)
+                    srcs = qa.fit(adapter, q_text, srcs, red, prev)  # 문장 고르기와 같은 근거(같은 앞부분)
+                    e = await run_in_threadpool(ex.explain, q_text, srcs, red, prev)
 
-        r, p = target()
-        res = None
-        if existing(r["step"]) is None:
-            c = case_svc.get_case(ov.db, case_id)
-            redact = [dplan.val(c["subject"], "name"), *[dplan.val(x["fields"], "alias") for x in c["parties"]]]
-            q_text, srcs, red = p.get("search_question") or p.get("question", ""), p.get("sources") or [], [x for x in redact if x]
-            if adapter.status().available and hasattr(adapter, "complete_json"):
-                res = await run_in_threadpool(qa.select, adapter, q_text, srcs, red)
-            else:
-                res = {"state": "failed", "picks": [], "reason": "AI를 쓸 수 없음"}
-            # AI 설명(A.X 4.0 Light, 사용자 결정 2026-12-01): 모델이 있을 때만. 화면은 '원문 확인 필요' 표시와 함께 원문·강조 위에 보인다.
-            from ..inference import explainer  # noqa: PLC0415
-            ex = explainer.get()
-            if ex is not None:
-                e = await run_in_threadpool(ex.explain, q_text, srcs, red)
-                res = {**res, "explanation": {**e, "notice": explainer.NOTICE}}
-
-        def run():
-            r2, _p = target()
-            ex = existing(r2["step"])
-            if ex:
-                return ex, None
-            c = case_svc.get_case(ov.db, case_id)
-            return dlg._msg(ov.db, c, r2["step"], "assistant", "answer_highlight", {"for": message_id, **(res or {"state": "failed", "picks": []}), "notice": qa.NOTICE},
-                            request.state.rid), None  # noqa: SLF001
-        return idem(request, ov, "messages.highlight", b, run)
+            def run():
+                r2, _p = _cited_target(ov, case_id, message_id)
+                cur = _highlight_of(ov, case_id, message_id, r2["step"])
+                if e is not None and (cur["payload"].get("explanation") or {}).get("state") == "pending":
+                    pl = {**cur["payload"], "explanation": {**e, "notice": explainer.NOTICE}}
+                    ov.db.x("UPDATE chat_messages SET payload_json = ? WHERE id = ?", (dumps(pl), cur["id"]))
+                    cur = {**cur, "payload": pl}
+                return cur, None
+            return idem(request, ov, "messages.explain", b, run)
 
     @app.post("/v1/cases/{case_id}/candidates/{cs_id}/confirm")
     async def cand_confirm(request: Request, case_id: str, cs_id: str):

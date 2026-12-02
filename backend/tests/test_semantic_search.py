@@ -91,3 +91,30 @@ def test_get_is_off_without_manifest(monkeypatch):
 def test_real_model_finds_paraphrase(api):
     sem = S.SemanticSearch(S.Path(__file__).resolve().parents[2] / "models/e5/model-manifest.json")
     assert "DEC_MDD:제27조" in _keys(A.find_sources(_db(api), "항고하면서 변호인을 쓸 수 있나요?", semantic=sem))
+
+
+def test_byeolpyo_chunks_are_not_cut_at_40_rows():
+    """(2026-12-02) 별표는 행이 많아도 모두 검색 조각으로 넣는다(조문 항은 40개까지)."""
+    rows = [{"id": "t", "document_name": "훈령", "article_locator": "별표 1", "title": "양정기준", "chapter": "별표",
+             "text": "\n".join(f"행 {i} — 감봉" for i in range(60))},
+            {"id": "a", "document_name": "훈령", "article_locator": "제1조", "title": "목적", "chapter": "제1장",
+             "text": "\n".join(f"① 항 {i}이다." for i in range(60))}]
+    cs = S.chunks(rows)
+    assert sum(1 for i, _t in cs if i == "t") == 60
+    assert sum(1 for i, _t in cs if i == "a") <= 40
+
+
+def test_verify_uses_cache(tmp_path, monkeypatch):
+    import hashlib
+    import json
+    g = tmp_path / "e5.gguf"
+    g.write_bytes(b"e5")
+    man = tmp_path / "model-manifest.json"
+    man.write_text(json.dumps({"file": "e5.gguf", "sha256": hashlib.sha256(b"e5").hexdigest()}), "utf-8")
+    monkeypatch.setattr(S, "VERIFY_CACHE", tmp_path / "embed-verified.json")
+    from app.inference import kanana as K
+    calls = []
+    real = hashlib.sha256
+    monkeypatch.setattr(K.hashlib, "sha256", lambda *a: calls.append(1) or real(*a))
+    assert S._verify(man) and S._verify(man)
+    assert len(calls) == 1

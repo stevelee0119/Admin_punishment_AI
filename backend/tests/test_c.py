@@ -229,22 +229,20 @@ def test_step8_documents_and_undeliverable(api):
 
 def test_official_forms_render_valid_hwpx_with_values(api):
     """공식 원본에 채운 결과가 유효한 HWPX이고 값이 들어갔는지(서식 고정 문구 보존)."""
-    from app.documents import catalog_c as C
     from app.documents import official
     from app.documents.service import CATALOG, _template_bytes
     v, c = _full_to(api, 8)
     c = _patch(api, c, [{"path": "/case/disposition_date", "value": "2026-12-20"}, {"path": "/case/delivery_status", "value": "delivered"},
                         {"path": "/case/delivered_at", "value": "2026-12-21 09:30"}, {"path": "/subject/service_number", "value": "00-00000000"}])
     full = api.get(f"/v1/cases/{c['id']}").json()["data"]
-    for tid, fn, must in (("D12", C.official_d12, "노트북 무단 사용"), ("D13", C.official_d13, "회의실"), ("D17", C.official_d17, "군기교육 10일"),
-                          ("D21", C.official_d21, "군기교육 10일에 처함"), ("D22", C.official_d22, "2026. 12. 21. 09:30"),
-                          ("D23", C.official_d23, "2026. 12. 20.")):
-        vals, _ = fn(full)
+    for tid, must in (("D12", "노트북 무단 사용"), ("D13", "회의실"), ("D17", "군기교육 10일"),
+                      ("D21", "군기교육 10일에 처함"), ("D22", "2026. 12. 21. 09:30"), ("D23", "2026. 12. 20.")):
+        vals, _ = CATALOG[tid].build_values(full)
         out = official.render(_template_bytes(CATALOG[tid]), vals["__ops__"])
         xml = hwpx.read_package(out)["Contents/section0.xml"].decode("utf-8")
         assert must in xml, tid
         assert "가상대상자" in xml, tid
-    vals, _ = C.official_d21(full)
+    vals, _ = CATALOG["D21"].build_values(full)
     xml = hwpx.read_package(official.render(_template_bytes(CATALOG["D21"]), vals["__ops__"]))["Contents/section0.xml"].decode()
     assert "항고할 수 있습니다" in xml  # 고정 안내 문구 보존
 

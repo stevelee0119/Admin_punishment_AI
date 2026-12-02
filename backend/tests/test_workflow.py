@@ -163,7 +163,9 @@ def test_document_draft_with_missing_and_completion_blocked(api):
     v1 = r.json()["data"]
     assert v1["version_no"] == 1 and v1["status"] == "draft" and any(m["label"] == "성명" for m in v1["missing"])
     pv = api.get(f"/v1/document-versions/{v1['id']}/preview").json()["data"]
-    assert any("[미입력: 성명]" in str(i["value"]) for i in pv["items"]) and pv["origin"] == "official_public"
+    # 빠진 값은 미리보기 자료에도 '[미입력]' 표시 없이 비워 두고 빠진 항목 목록으로만 알린다(사용자 결정 2026-12-02)
+    assert not any("[미입력" in str(i["value"]) for i in pv["items"]) and pv["origin"] == "official_public"
+    assert any(m["label"] == "성명" for m in pv["missing"])
     comp = api.post(f"/v1/document-versions/{v1['id']}/complete", {"expected_revision": c["revision"], "acknowledged": True})
     assert comp.status_code == 422 and comp.json()["error"]["code"] == "COMPLETION_BLOCKED"
     e1 = api.post(f"/v1/document-versions/{v1['id']}/export", {}).json()["data"]

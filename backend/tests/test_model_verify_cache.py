@@ -41,3 +41,11 @@ def test_wrong_hash_not_cached(tmp_path):
     cache = tmp_path / "model-verified.json"
     a = K.KananaAdapter(man, verify_cache=cache)
     assert not a.status().available and not cache.exists()
+
+
+def test_mock_mode_does_not_auto_find_model(monkeypatch):
+    """(2026-12-02) 개발 Mock(DA_USE_MOCK=1)에서는 저장소의 models/ax4를 스스로 찾지 않는다(A.X 4.4GB를 올리던 문제)."""
+    from app import config
+    monkeypatch.delenv("DA_MODEL_MANIFEST", raising=False)
+    monkeypatch.setenv("DA_USE_MOCK", "1")
+    assert config.load_settings().model_manifest is None

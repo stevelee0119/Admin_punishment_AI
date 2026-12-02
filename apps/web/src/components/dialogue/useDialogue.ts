@@ -41,6 +41,19 @@ export function useDialogue(c: Case, step: number) {
     }
   }, [msgs.data, c.id, step, qc]);
 
+  // 강조가 나온 뒤 AI 설명을 따로 한 번만 요청한다(2026-12-02: 강조를 먼저 보이고 설명은 '설명 정리 중…' 뒤에 붙음).
+  const explained = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    for (const h of msgs.data ?? []) {
+      const answerId = h.payload?.for;
+      if (h.type !== 'answer_highlight' || h.payload?.explanation?.state !== 'pending' || !answerId || explained.current.has(answerId)) continue;
+      explained.current.add(answerId);
+      invoke('messages.explain', { params: { caseId: c.id, messageId: answerId }, body: {}, idempotencyKey: newKey() })
+        .then(() => qc.invalidateQueries({ queryKey: ['messages', c.id, step] }))
+        .catch(() => setHlFailed((x) => new Set(x).add(`ex:${answerId}`)));  // 설명 실패는 'ex:답변 id'로 같은 목록에 둔다
+    }
+  }, [msgs.data, c.id, step, qc]);
+
   const send = useIdemMutation<string, unknown>('dialogue.message',
     (text) => ({ params: { caseId: c.id }, body: { step, text, expected_revision: c.revision } }), refresh);
   const [undoError, setUndoError] = useState<Record<string, unknown>>({});

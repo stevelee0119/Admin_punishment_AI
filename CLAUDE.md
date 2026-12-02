@@ -13,6 +13,7 @@
 - (2026-12-01) 혐의사실 문장은 규칙으로 만든다. 보강 내용은 `docs/혐의사실_문장_작성_한계와_대안.md` §6: 입말 사전, 유형별 빈칸(부위·이탈 시간·혈중알코올농도·차량·기기)과 챗봇 질문, AI는 요소를 원문 구절로만 고름(s01_act_detail), 말로 문장 고치기(act_sentence). 평가 `scripts/eval_rewrite.py --model rule2`는 사실 15/15를 유지해야 한다.
 - (2026-12-01, 답변 생성 실측 뒤 사용자 결정) 규정 질문의 'AI 설명' 모델은 **A.X 4.0 Light**(skt, Apache-2.0, Q4_K_M 약 4.4GB, 메모리 약 7.6GB; `scripts/build_ax4_gguf.sh` → `models/ax4`, 평가 `docs/eval/2026-12-01-답변생성비교`). 화면은 'AI 설명 · 원문 확인 필요' 표시를 단 설명 아래에 원문과 강조 문장을 그대로 보여 준다(`inference/explainer.py`: 근거 밖 숫자가 있으면 설명을 보이지 않음, 없는 근거 번호는 지움). 메모리가 부족한 PC에서는 이 프로그램을 쓰지 않으므로 모델 전환(대체 모드)은 만들지 않는다. 최소 사양 메모리 16GB·여유 공간 15GB. 설치 파일(NSIS 2GB 한도)에 넣지 못해 별도 모델 묶음(설치 폴더 `models\ax4` 또는 `C:\ProgramData\DisciplineAssistant\models\ax4`, `DA_EXPLAIN_MANIFEST`)으로 배포한다. 비교에 쓴 Qwen3-4B·Kanana 1.5 8B는 삭제했다. Kanana 2.1B는 추출·문장 고르기에 계속 쓴다(A.X 추출 실측: 재현율 0.974 대 Kanana 1.000, 2.7배 느림 → 통합하지 않음). 세 모델 동시 메모리 약 10.7GB(Linux).
 - (2026-12-01, 사용자 결정) **AI 모델을 A.X 4.0 Light 하나로 통합**: 대화 정보 추출·답 문장 고르기·AI 설명 모두 A.X(`inference/kanana.KananaAdapter`는 llama.cpp 공용 어댑터로 A.X를 연다, kind 'kanana'는 내부 호환용 이름; `explainer.share`로 같은 인스턴스 사용). Kanana 모델 파일은 삭제했다. 실측: 추출 재현율 0.974(Kanana 1.000), 추출 9~16초. 설치 파일에는 AI 모델이 없고 A.X 모델 묶음을 반드시 함께 설치한다(설치 폴더 `models\ax4` 또는 `C:\ProgramData\DisciplineAssistant\models\ax4`). 시작마다 4.4GB 해시를 다시 계산하지 않도록 데이터 폴더 `model-verified.json`(크기·수정 시각)으로 한 번만 확인한다. 아래 Kanana 관련 결정은 이 통합 전 기록이다.
+- (2026-12-02 점검) 규정 질문: 문장 고르기와 AI 설명은 같은 지시문·같은 앞부분(근거+질문)을 쓰고(llama.cpp 앞부분 재사용), 강조(`/highlight`)를 먼저 돌려준 뒤 설명은 별도 `/explain`(`messages.explain`)으로 만든다. 개발 Mock(`DA_USE_MOCK=1`)은 모델을 스스로 찾지 않는다. 기록 `docs/eval/2026-12-01-RAG점검.md` §7.
 - (2026-12-01, 사용자 결정) **배포본·설치 시험본 모두 라이선스·고지를 포함**한다. `scripts/collect_licenses.py`가 빌드 때 `apps/web/licenses/`(모델 고지·전문, llama.cpp·SQLCipher 전문, Python·npm 패키지 목록)를 만들고 `--check`로 빠짐을 검사(CI에서 실패 처리). 도움말 '라이선스·고지'에서 보이고 설치 폴더 `resources/licenses`에도 복사된다. AI 모델 묶음(models/ax4)에는 NOTICE·SOURCE_LICENSE·SOURCE_README.md를 반드시 함께 둔다(CI 검사).
 - (2026-11-30) 재설계: 대화·화면을 처음부터 다시 설계하고 내부 기능(암호화·근거·HWPX·Kanana·설치본)은 유지. 기준 문서 `docs/superpowers/specs/2026-11-30-대화대본-1-4단계-design.md`.
 - (2026-11-30) 사용자 입력 정보는 확인 없이 바로 반영하고, 고치겠다고 하거나 다른 값을 다시 말하면 그 값으로 수정 반영(반영 내용 표시·되돌리기·변경 이력 유지, 원문 근거 검증은 유지). 일시는 연도·월·일·시간까지 묻고 연도를 추정하지 않는다. 가치판단 표현(폭언 등)은 실제 말·행동으로 구체화하도록 묻는다. 사실 질문은 기재례 수준으로.
@@ -23,6 +24,7 @@
 - (2026-11-30) 5~10단계도 대화로 진행(대본 `docs/superpowers/specs/2026-11-30-대화대본-5-10단계-design.md`, 엔진 `dialogue/late.py`). 위원 구성·표결도 말로 받고, 의결 결과는 사용자가 말한 값만(표 수 집계는 참고). 입력 카드 화면(GuidedConversation)은 삭제. 종결·단계 이동은 버튼으로만.
 - (2026-11-30, 1단계 점검 반영·모든 단계 공통) 메시지는 만든 순서(rowid)로 보여 준다(반영 확인 → 다음 질문). 유의사항은 관련 질문과 함께 보여 준다(예: 일시 질문에 징계시효). 말로 고치기·지우기 지원(‘장소를 …로 바꿔 줘’, ‘계급 지워 줘’, ‘두 번째 일 삭제해 줘’, `dialogue/edit.py`, ‘취소해 주세요’로 되돌림). 반영 확인은 값을 담은 문장으로 말하고, 일부만 들은 항목은 남은 것만 묻는다. 행위 답은 기재례 문체로 정리(`dialogue/style.py`: 주어 정리·끝맺음·한테→에게, 신체 유형력은 ‘…때려 폭행하였다’, 말의 성격은 사용자가 쓴 평가 낱말이 있을 때만) 하고 반영 메시지에 혐의사실 문장을 미리 보여 준다. 상대방은 ‘피해자 A(후임 일병)’ 순서.
 - (2026-11-30) 붙임 「징계혐의사실」은 1단계부터 우측에 보여 준다. 진술서·상벌발췌확인서는 육군 규정 양식을 사용자가 나중에 제공(그 전까지 없음).
+- (2026-12-02, 사용자 결정) 서식 묶음: 서식 이름표·파일·단계·채울 위치(앵커)는 `packages/content/form-sets/<묶음>/formset.json`에 두고 코드는 역할(role)별 값만 만든다(`documents/service.ROLES`). 기본 `mnd-hunryeong-3084`, 육군 규정 묶음으로 바꿀 때 `DA_FORM_SET`(묶음에 없는 역할은 안 보임, 다른 묶음으로 대신 채우지 않음; 방법 `form-sets/README.md`, 점검 `scripts/check_form_sets.py`). (a) 별지 제16호 처분서 '2. 비행사실'은 "별지 ‘징계대상사실’과 같음" + 붙임 D21S 유지, D21S는 서식이 지정하지 않은 붙임으로 표시(별지 번호 없음). (b) 별지 제1호: 본문 '※ 붙임 : 「징계혐의사실」 참조'는 그대로, 개요에 사실을 넣지 않고 사실은 붙임 D09A에만. 서식에 없는 덧붙임(조사 의견 등)을 넣지 않고 원래 문구('징계권자의 조치 : 요구')를 보존. (c) 빠진 값은 서식(HWPX·미리보기 자료)에 '[미입력]' 등 표시 없이 빈칸으로 두고 화면에서만 알림(빈 칸 노란 강조·'빈 내용' 목록). (d) 7·9단계는 관련 서식 없음. 10단계는 별지 제24호 징계(원심)사건기록(D38, 기록된 값만). 별지 제3·14·15호는 대화가 그 상황(철회·징계유예)을 만들지 않아 연결하지 않음(육군 규정 자료가 오면 재결정).
 
 ## 문서 우선순위
 사용자 최신 결정 > `docs/PRD_상세설계_v5.0.md` > `docs/의견반영표.md` > `docs/개발계획_v1.0.md` > `docs/PRD_v4.0_참고용.md`.
@@ -44,6 +46,7 @@ v4.0의 고정 수치(시효 3년, 통지 3일, 위원 수 등)와 판례 번호
 - `apps/web/` React+Vite. `apps/desktop/` Electron main/preload. `packages/bridge/` main과 개발 서버가 같이 쓰는 중계.
 - `packages/contracts/operations.json` renderer 허용 작업 목록. 새 엔드포인트를 renderer에 열 때 여기에 추가.
 - `packages/content/` 자료 패키지(공개 법령 원문·서식·참고자료), `scripts/` 수집·변환·빌드.
+- `packages/content/form-sets/` 서식 묶음 선언(역할·이름표·파일·sha256·앵커). 채움 엔진 `documents/official.py`(cell·after·token·lines_after·box, 빈칸이 아니면 오류), 역할별 값 `documents/catalog_*.py`.
 - `models/ax4/` AI 모델 A.X 4.0 Light GGUF(저장소 제외, `scripts/build_ax4_gguf.sh`; 변환 도구는 `models/kanana/tools`를 `scripts/build_kanana_gguf.sh` 2~3단계로 준비). `models/e5/` 의미 검색 모델.
 
 ## 명령

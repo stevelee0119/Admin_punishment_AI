@@ -100,9 +100,10 @@ function DocumentCard({ c, d, plain = false }: { c: Case; d: DocEntry; plain?: b
   const statusChip = !v ? <Chip>초안 전</Chip>
     : v.status === 'completed' ? <Chip tone="ok">작성 완료 v{v.version_no}</Chip>
     : <Chip tone="w">초안 v{v.version_no}</Chip>;
+  // 이름표는 서식 묶음 선언에서 온다(서버 form_label). 붙임 문서는 별지 번호 없이 '붙임'으로만 표시한다.
   const formLabel = d.origin === 'development_sample' ? '개발용 예시 양식'
-    : d.origin === 'attachment' ? '붙임 · 공식 양식 없음(기재례 형식)'
-    : d.form_kind === 'official' ? '공식 서식' : '업무 보조 양식';
+    : d.origin === 'attachment' ? (d.form_label ?? '붙임 · 공식 양식 없음(기재례 형식)')
+    : d.form_label ?? (d.form_kind === 'official' ? '공식 서식' : '업무 보조 양식');
   return (
     <div className="dc">
       <div className="row" style={{ minHeight: 26 }}>
@@ -116,7 +117,7 @@ function DocumentCard({ c, d, plain = false }: { c: Case; d: DocEntry; plain?: b
       {note && <p className="nt">{note}</p>}
       {d.public_form && (
         <div className="row" style={{ minHeight: 0, gap: 6 }}>
-          <span className="nt" style={{ flex: 1 }}>공개 원본 서식 후보: {d.public_form.replace('ADM_3084:', '국방부 훈령 ')} (법무 검토 전)</span>
+          <span className="nt" style={{ flex: 1 }}>빈 원본 서식: {d.form_label ?? d.title} (법무 검토 전)</span>
           <button className="btn sm" disabled={publicForm.isPending} onClick={() => publicForm.mutate()}>빈 원본 서식 저장</button>
         </div>
       )}

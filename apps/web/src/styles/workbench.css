@@ -88,3 +88,6 @@ body { background: var(--bg); }
 .home-note b { color: var(--muted-2); font-size: 13px; }
 .home-note ul { margin: 4px 0 0; padding-left: 18px; line-height: 1.6; }
 @media (max-width: 900px) { .home-acts { grid-template-columns: 1fr; } }
+
+/* 화면 높이가 낮으면 '다음 단계 안내' 카드를 숨겨 문서 미리보기 높이를 확보(안내 내용은 다음 단계 버튼에 마우스를 올리면 보임) */
+@media (max-height: 900px) { .rp .next-card { display: none; } }

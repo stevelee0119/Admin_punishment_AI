@@ -108,7 +108,7 @@ def fill_section(xml: bytes, values: dict, id_seed: list[int]) -> tuple[bytes, s
             continue
         key = m.group(1)
         used.add(key)
-        val = values.get(key, f"[미입력: {key}]")
+        val = values.get(key, "")  # 값이 없으면 비워 둔다(서식 안에 '미입력' 표시를 넣지 않음, 사용자 결정 2026-12-02)
         if isinstance(val, list):
             para = paragraph_of(t)
             container = parent_of.get(para)
@@ -116,7 +116,7 @@ def fill_section(xml: bytes, values: dict, id_seed: list[int]) -> tuple[bytes, s
                 raise HwpxError("list placeholder must be inside a paragraph")
             idx = list(container).index(para)
             container.remove(para)
-            items = [ln for it in (val or ["[미입력]"]) for ln in str(it).split("\n")]  # 여러 줄 항목은 문단으로 나눈다
+            items = [ln for it in (val or [""]) for ln in str(it).split("\n")]  # 여러 줄 항목은 문단으로 나눈다
             for offset, item in enumerate(items):
                 clone = copy.deepcopy(para)
                 for ct in clone.iter(t_tag):

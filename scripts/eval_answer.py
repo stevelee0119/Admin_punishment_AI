@@ -6,7 +6,8 @@
 - 근거 밖 숫자: 답에 나온 숫자+단위(일·개월·년·명·시간·분·퍼센트 등)가 근거 발췌에 없으면 '근거 밖 숫자'로 센다(지어냄 의심).
 - 인용: 문장마다 [n] 근거 번호가 붙었는지, 번호가 실제 근거 범위 안인지.
 - 시간·메모리: 입력 토큰, 첫 글자까지 시간(입력 처리), 생성 속도, 총 시간, 최대 RSS.
-사용: backend/.venv/bin/python -I scripts/eval_answer.py <gguf> <이름> <결과 jsonl> [--threads 4] [--ctx 4096]
+사용: backend/.venv/bin/python -I scripts/eval_answer.py <gguf> <이름> <결과 jsonl> [--threads 4] [--ctx 4096] [--only 0,1,5] [--shared]
+--shared(2026-12-02): 앱과 같은 입력(문장 고르기와 같은 지시문·앞부분, inference/explainer.build_user)으로 묻고 [1-2]를 [1]로 바꿔 채점한다.
 """
 from __future__ import annotations
 
@@ -63,16 +64,27 @@ def main() -> int:
     ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--ctx", type=int, default=4096)
     ap.add_argument("--max-tokens", type=int, default=400)
+    ap.add_argument("--only", default=None, help="일부 질문만(번호 쉼표 구분)")
+    ap.add_argument("--shared", action="store_true", help="앱과 같은 공용 앞부분 입력")
     a = ap.parse_args()
+    system, make = SYSTEM, prompt
+    if a.shared:
+        import sys  # noqa: PLC0415
+        sys.path.insert(0, str(ROOT / "backend"))
+        from app.inference import explainer as X  # noqa: PLC0415
+        system, make = X.SYSTEM, (lambda c: X.build_user(c["q"], c["sources"]))
     from llama_cpp import Llama  # noqa: PLC0415
     t0 = time.time()
     llm = Llama(model_path=a.gguf, n_ctx=a.ctx, n_threads=a.threads, n_gpu_layers=0, verbose=False)
     load_s = time.time() - t0
     cases = json.loads((ROOT / "tests/eval/qa_answer_cases.json").read_text("utf-8"))["cases"]
     out = open(a.out, "w", encoding="utf-8")
+    only = {int(x) for x in a.only.split(",")} if a.only else None
     for i, c in enumerate(cases):
-        msgs = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt(c)}]
-        n_in = len(llm.tokenize(prompt(c).encode() + SYSTEM.encode()))
+        if only is not None and i not in only:
+            continue
+        msgs = [{"role": "system", "content": system}, {"role": "user", "content": make(c)}]
+        n_in = len(llm.tokenize(make(c).encode() + system.encode()))
         t = time.time()
         first = None
         text = ""
@@ -86,6 +98,8 @@ def main() -> int:
                 n_out += 1
         total = time.time() - t
         text = re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
+        if a.shared:
+            text = re.sub(r"\[(\d+)-\d+\]", r"[\1]", text)  # 문장 번호 → 근거 번호(앱의 explainer.check와 같음)
         g = grade(c, text)
         rec = {"model": a.name, "i": i, "q": c["q"], "answerable": c["answerable"], "answer": text, **g,
                "in_tokens": n_in, "first_s": round(first or total, 1), "total_s": round(total, 1),

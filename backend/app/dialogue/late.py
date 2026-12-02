@@ -12,7 +12,7 @@ from . import copy as C
 from . import when
 
 SLOTS = {"committee", "referral_date", "hearing", "directions", "notice_delivery", "attend_delivery", "notice_special",
-         "members", "recusal", "held_at", "participation", "admission", "record", "vote", "decision_result",
+         "members", "gender", "recusal", "held_at", "participation", "admission", "record", "vote", "decision_result",
          "legality", "legality_reply", "final", "reduction", "approval",
          "disposition_date", "delivery", "victim_result", "order", "edu", "edu_recipient", "result_summary", "remaining", "recipient_report"}
 _DISP = re.compile(r"(강등|군기교육|감봉|휴가단축|근신|견책|불문|징계하지\s*않(?:음|기로|는))\s*(\d+\s*(?:일|개월|월|계급))?")
@@ -156,6 +156,59 @@ def _members(text: str) -> tuple[list[dict], str | None]:
     return out, None
 
 
+_FEM = r"여성|여자|여군|(?<![가-힣])여(?=$|[\s,.]|이|예|요)"
+_MAL = r"남성|남자|남군|(?<![가-힣])남(?=$|[\s,.]|이|예|요)"
+_SKIP = re.compile(r"넘어갈|넘어가|생략|건너뛰|안\s*적|적지\s*않|말하지\s*않|안\s*할래|패스")
+
+
+def _genders(case: dict, text: str) -> tuple[list[dict], str | None, bool]:
+    """위원 성별(선택): '모두 남성', '인사과장이 여성이고 나머지는 남성', '여성 위원은 없어요'.
+    반환 (items, 되물을 질문, 건너뛰기). 이름·직위로 맞추지 못한 인원수만 있는 답은 되묻는다."""
+    it = _e()._it
+    ms = case["members"]
+    if _SKIP.search(text) or not ms:
+        return [], None, True
+    pos = {m["id"]: ((m["fields"].get("position") or {}).get("value") or "") for m in ms}
+
+    def g_of(t: str) -> str | None:
+        f, m_ = re.search(_FEM, t), re.search(_MAL, t)
+        if f and not m_:
+            return "여"
+        if m_ and not f:
+            return "남"
+        return None
+    if re.search(r"(?:" + _FEM + r")\S*\s*(?:위원\S*\s*)?(?:은|는|이)?\s*(?:없|한\s*명도\s*없)", text):
+        return [it(f"/members/{i}/gender", "남") for i in pos], None, False
+    if re.search(r"(?:" + _MAL + r")\S*\s*(?:위원\S*\s*)?(?:은|는|이)?\s*(?:없|한\s*명도\s*없)", text):
+        return [it(f"/members/{i}/gender", "여") for i in pos], None, False
+    got: dict[str, str] = {}
+    rest = None
+    for cl in re.split(r"\s*[,，.]\s*|(?<=고)\s+|(?<=며)\s+|(?<=고)(?=나머지|그\s*외|다른)", text):
+        g = g_of(cl)
+        if not g:
+            continue
+        if re.search(r"나머지|그\s*외|다른\s*(?:분|위원)", cl):
+            rest = g
+            continue
+        if re.search(r"모두|전원|전부|다\s", cl) and not any(p_ and p_ in cl for p_ in pos.values()):
+            rest = g
+            continue
+        for i, p_ in sorted(pos.items(), key=lambda x: -len(x[1])):
+            if p_ and p_ in cl and i not in got and not any(p_ in q_ and p_ != q_ and q_ in cl for q_ in pos.values()):
+                got[i] = g
+    if rest:
+        for i in pos:
+            got.setdefault(i, rest)
+    if not got:
+        g = g_of(text)
+        n = re.search(r"(\d+)\s*명", text)
+        if g and not n and len(ms) == 1:
+            got = {next(iter(pos)): g}
+        else:
+            return [], C.ASK["gender_who"], False
+    return [it(f"/members/{i}/gender", g) for i, g in got.items()], None, False
+
+
 def unknown(slot: str, case: dict, st: dict) -> tuple[list[dict], list[str]]:
     """'모르겠어요': 그 칸을 '모름'으로 두거나 건너뛰기 표시를 해서 같은 질문을 반복하지 않는다."""
     E = _e()
@@ -189,7 +242,8 @@ def unknown(slot: str, case: dict, st: dict) -> tuple[list[dict], list[str]]:
         return [it("/case/approval_needed", "unknown")], []
     if slot == "recusal":
         return [it(f"/members/{m['id']}/recusal", "확인 필요") for m in case["members"]], ["recusal"]
-    return [], {"members": ["members_skip"], "record": ["record"], "vote": ["vote_skip"], "victim_result": ["victim_result"]}.get(slot, [])
+    return [], {"members": ["members_skip"], "gender": ["gender"], "record": ["record"], "vote": ["vote_skip"],
+                "victim_result": ["victim_result"]}.get(slot, [])
 
 
 def _clauses(text: str) -> list[str]:
@@ -284,6 +338,10 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
                       it(f"/members/+{i}/attendance", m["attendance"])]
             if m["rank"]:
                 items.append(it(f"/members/+{i}/rank", m["rank"]))
+    elif slot == "gender":
+        items, follow, skip = _genders(case, text)
+        if skip or items:  # 일부만 말해도 다시 묻지 않는다(선택 질문)
+            flags.append("gender")
     elif slot == "recusal":
         flags.append("recusal")
         kinds = list(re.finditer(r"제척|기피|회피", text))
@@ -338,6 +396,10 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
             items.append(it("/case/decision_disposition", _disp(m)))
             if m.group(2):
                 items.append(it("/case/decision_period", re.sub(r"\s+", "", m.group(2))))
+            elif _cf(case, "decision_period"):  # 기간 없는 처분으로 고쳐 말하면 이전 기간을 지운다
+                items.append(it("/case/decision_period", None, "not_applicable"))
+            if case.get("votes"):
+                st["after"] = "tally_cmp"  # 반영 뒤 참고 집계와 다르면 알려 준다(값은 바꾸지 않음, engine)
     elif slot == "legality":
         pend = st.get("pending") or {}
         if pend.get("slot") != slot and E._is_no(text) and not re.search(r"요청|신청", text):
@@ -417,7 +479,11 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
         for p_ in victims:
             al = (p_["fields"].get("alias") or {}).get("value") or ""
             mine = [c_ for c_ in cls if al and al in c_]
-            items.append(it(f"/parties/{p_['id']}/result_notice", wants(mine[0] if mine else text)))
+            v = wants(mine[0] if mine else text)
+            if (p_["fields"].get("result_notice") or {}).get("value") != v:  # 3단계 값과 같으면 다시 적지 않는다
+                items.append(it(f"/parties/{p_['id']}/result_notice", v))
+        if victims and not items:
+            st["after"] = "victim_kept"
     elif slot == "order":
         r = re.search(r"(\S+?)(?:으로|로|에|에게)\s*(?:통보|보내|요청|알려)", text)
         items.append(it("/case/recipient_order", r.group(1) if r else E.clean(text)))

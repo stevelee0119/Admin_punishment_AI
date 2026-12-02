@@ -81,3 +81,48 @@ def test_highlight_requires_cited(api):
     c = _new(api)
     _ans, u = _cited(api, c)
     assert api.post(f"/v1/cases/{c['id']}/messages/{u['id']}/highlight", {}).status_code == 422
+
+
+def test_concurrent_highlight_runs_model_once(api, monkeypatch):
+    """(2026-12-02) 같은 답변에 강조 요청이 겹치면 모델은 한 번만 돌고 두 요청 모두 같은 결과를 받는다."""
+    import asyncio
+    import time
+    import uuid
+
+    import httpx
+
+    from tests.conftest import TOKEN
+    c = _new(api)
+    ans, _u = _cited(api, c)
+    calls = []
+
+    def slow_select(adapter, question, sources, redact=None, prev=None):
+        calls.append(question)
+        time.sleep(0.3)
+        return {"state": "ok", "picks": qa.sentences(sources)[:1]}
+    monkeypatch.setattr(qa, "select", slow_select)
+
+    async def both():
+        tr = httpx.ASGITransport(app=api.c.app)
+        async with httpx.AsyncClient(transport=tr, base_url="http://127.0.0.1") as cl:
+            def h():
+                return {"X-DA-Token": TOKEN, "X-DA-Session": api.session, "Idempotency-Key": str(uuid.uuid4())}
+            url = f"/v1/cases/{c['id']}/messages/{ans['id']}/highlight"
+            return await asyncio.gather(cl.post(url, json={}, headers=h()), cl.post(url, json={}, headers=h()))
+    r1, r2 = asyncio.run(both())
+    assert r1.status_code == 200 and r2.status_code == 200, (r1.text, r2.text)
+    assert r1.json()["data"]["id"] == r2.json()["data"]["id"] and len(calls) == 1
+
+
+def test_highlight_passes_original_question_and_prev(api, monkeypatch):
+    """이어 묻기로 합쳐 찾은 답변: 모델에는 사용자가 한 말 그대로와 앞 질문을 따로 넘긴다(합친 검색어가 아님)."""
+    from tests.test_dialogue_review import say
+    c = _new(api)
+    say(api, c, "징계시효는 얼마나 되나요?")
+    m = say(api, c, "병사는요?")
+    ans = next(x for x in m if x["type"] == "answer")
+    assert ans["payload"]["status"] == "cited"
+    seen = []
+    monkeypatch.setattr(qa, "select", lambda a, q, s, r=None, prev=None: seen.append((q, prev)) or {"state": "not_found", "picks": []})
+    assert api.post(f"/v1/cases/{c['id']}/messages/{ans['id']}/highlight", {}).status_code == 200
+    assert seen == [("병사는요?", "징계시효는 얼마나 되나요?")]

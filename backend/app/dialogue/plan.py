@@ -54,7 +54,7 @@ def _why(slot: str) -> str | None:
               "parties": "s02_parties", "victim_prefs": "s03_prefs", "awards": "s03_awards", "materials": "s03_materials",
               "change": "s04_change", "opinion": "s04_opinion", "decision": "s04_decision", "duty": "s04_allegation",
               "committee": "s05_hearing", "hearing": "s05_hearing", "notice_delivery": "s05_delivery", "attend_delivery": "s05_delivery",
-              "members": "s06_members", "vote": "s06_vote", "record": "s06_record",
+              "members": "s06_members", "gender": "s06_gender", "vote": "s06_vote", "record": "s06_record", "notice_special": "s05_special",
               "legality": "s07_legality", "final": "s07_final", "approval": "s07_approval", "delivery": "s08_delivery",
               "victim_result": "s08_victim", "order": "s09_order", "edu": "s09_edu", "result_summary": "s10_result"}
     extra = {"specific": "혐의사실에는 ‘폭언’ 같은 평가 대신 실제로 한 말·행동이 들어가야 해요.",
@@ -62,13 +62,19 @@ def _why(slot: str) -> str | None:
              "service_number": "확인서·조사결과 보고의 계급(군번)란에 들어가요.",
              "conduct": "확인서의 ‘혐의자의 평소 행실’ 칸에 들어가요.",
              "mitigation": "확인서의 ‘그 밖의 정상 참작 사유’와 조사결과 보고의 정상자료에 들어가요.",
-             "violation": "확인서(별지 제2호)의 비위유형·형사처벌 칸에 들어가요.",
+             "violation": "확인서의 비위유형·형사처벌 칸에 들어가요.",
              "charge": "조사결과 보고의 징계건명과 혐의사실 결론 문장에 들어가요."}
     return extra.get(slot) or WHY.get(legacy.get(slot, ""))
 
 
 def _q(slot: str, text: str | None = None, act: dict | None = None, prefix: str = "") -> Question:
     return Question(slot, prefix + (text or C.ASK[slot]), _why(slot), act["id"] if act else None)
+
+
+def _ga(word: str) -> str:
+    """피해자 A가 / 피해자 갑이"""
+    ch = word[-1:] if word else ""
+    return "이" if ch and "가" <= ch <= "힣" and (ord(ch) - 0xAC00) % 28 else "가"
 
 
 def _ra(word: str) -> str:
@@ -284,6 +290,8 @@ def next_question(case: dict, step: int, state: dict) -> Question | None:
     if step == 6:
         if not case.get("members") and "members_skip" not in flags:
             return _q("members")
+        if "gender" not in flags and any(not rec(m["fields"], "gender") for m in case["members"]):
+            return _q("gender")  # 선택 질문(대본 5~10단계 §3): 의결서에는 적지 않고 구성 확인에만
         if "recusal" not in flags and any(not rec(m["fields"], "recusal") for m in case["members"]):
             return _q("recusal")
         if not rec(cf, "hearing_held_at"):
@@ -317,8 +325,11 @@ def next_question(case: dict, step: int, state: dict) -> Question | None:
         if not rec(cf, "delivery_status"):
             return _q("delivery")
         victims = [p for p in case["parties"] if val(p["fields"], "relation") == "피해자"]
-        if victims and "victim_result" not in flags and not all(rec(p["fields"], "result_notice") for p in victims):
-            return _q("victim_result")
+        if victims and "victim_result" not in flags:
+            if all(val(p["fields"], "result_notice") == "yes" for p in victims):  # 3단계에서 원했으면 확인만(대본 §5)
+                who = "·".join(val(p["fields"], "alias") or "피해자" for p in victims)
+                return _q("victim_result", C.ASK["victim_result_confirm"].format(who=who, ga=_ga(who)))
+            return _q("victim_result")  # 원하지 않았거나 모르면 다시 묻고 기록
         return None
     if step == 9:
         if not rec(cf, "recipient_order"):

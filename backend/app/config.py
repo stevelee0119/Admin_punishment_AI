@@ -45,7 +45,8 @@ def load_settings() -> Settings:
     default_dir = Path(os.environ.get("LOCALAPPDATA", Path.home() / ".local/share")) / "DisciplineAssistant"
     data_dir = Path(os.environ.get("DA_DATA_DIR", default_dir))
     manifest = os.environ.get("DA_MODEL_MANIFEST")
-    if not manifest:
+    # 개발 Mock(DA_USE_MOCK=1)에서는 모델을 찾지 않는다(찾으면 A.X 4.4GB를 메모리에 올림, 2026-12-02 점검). 직접 지정한 경우만 연다.
+    if not manifest and os.environ.get("DA_USE_MOCK") != "1":
         # (2026-12-01 사용자 결정) AI 모델은 A.X 4.0 Light 하나. 설치 파일(NSIS 2GB 한도)에 넣지 못해 별도 모델 묶음으로 배포하며
         # 설치 폴더의 models/ax4 또는 C:/ProgramData/DisciplineAssistant/models/ax4에서 찾는다.
         import sys  # noqa: PLC0415

@@ -98,6 +98,9 @@ export type DocEntry = {
   unavailable_reason: string | null;
   optional: boolean;
   public_form: string | null;
+  /** 서식 묶음 선언에서 온 이름표(예: '국방부 군인·군무원 징계업무처리훈령 별지 제1호서식', 붙임은 붙임 설명) */
+  form_label?: string;
+  role?: string;
 };
 
 export type GuideItem = {

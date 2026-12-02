@@ -1,9 +1,11 @@
 """공식 서식 원본(HWPX)에 값을 채우는 엔진 (PRD §10.2~10.3).
 
-- 원본 서식의 배치를 바꾸지 않고, 표의 '머리글 칸'을 기준으로 옆·아래 칸의 텍스트만 바꾼다.
-- 본문 문단은 '머리말 문단'(예: ' 증거요지')을 기준으로 바로 다음 문단(들)의 텍스트를 바꾼다.
+- 원본 서식의 배치를 바꾸지 않는다. 서식에 있는 '머리글·표지 문구'(앵커)를 찾아 그 옆 빈칸이나 자리 표시 문구만 바꾼다.
+- 앵커는 서식 묶음 선언(packages/content/form-sets/<묶음>/formset.json)에 적고, 채울 값은 역할별 채움 함수가 만든다.
+- 글자 모양을 지키려고 값은 자리 표시 문구가 있던 그 글자 묶음(run)에 쓴다. 서식 문단 전체를 코드 문자열로 바꿔 쓰지 않는다.
+- 빈칸 점검: 값을 쓸 칸은 비어 있거나(날짜 틀·※작성요령 포함) 선언에 적힌 원래 안내 문구와 같아야 한다. 아니면 오류(서식 개정 감지).
+- 값이 없으면 칸을 비워 두거나 서식의 자리 표시 문구를 그대로 둔다. '[미입력]' 같은 표시는 서식에 넣지 않는다(화면에서만 알림).
 - XML은 defusedxml로 파싱하고 텍스트 노드만 수정한다. 문자열 치환으로 XML을 고치지 않는다.
-- 머리글을 찾지 못하면 조용히 넘어가지 않고 오류로 알린다(서식 개정 감지).
 """
 from __future__ import annotations
 
@@ -17,9 +19,10 @@ import defusedxml.ElementTree as DET
 from . import hwpx
 
 HP = "{http://www.hancom.co.kr/hwpml/2011/paragraph}"
-_WS = re.compile(r"\s+")
-# 값 칸으로 써도 되는 '빈 자리' 문구(날짜 틀 등). 다른 머리글 칸을 덮어쓰지 않도록 점검한다.
-_PLACEHOLDER = re.compile(r"^(?:[년월일.:0-9]*|※.*)$")  # 빈칸·날짜 틀·작성 요령(※) 문구
+_WS = re.compile(r"[\s\ue000-\uf8ff]+")  # 공백과 기호 글꼴 글자(사용자 정의 영역: 서식의 글머리 기호)
+# 값 칸으로 써도 되는 '빈 자리' 문구(빈칸·날짜 틀·작성요령 ※). 다른 머리글 칸을 덮어쓰지 않도록 점검한다.
+_PLACEHOLDER = re.compile(r"^(?:[년월일.:0-9·]*|※.*)$")
+_BOX = re.compile(r"\[\s*\]")
 
 
 class FormMappingError(Exception):
@@ -28,10 +31,17 @@ class FormMappingError(Exception):
 
 @dataclass
 class Ops:
-    cells: list[tuple[str, str, str]] = field(default_factory=list)  # (머리글, 'below'|'right'|'right!'|'inline', 값)
-    paras: list[tuple[str, list[str]]] = field(default_factory=list)  # (머리말 시작 문자열, 다음 문단에 쓸 줄들)
-    replace_para: list[tuple[str, str]] = field(default_factory=list)  # (문단 시작 문자열, 새 문단 텍스트)
-    substr: list[tuple[str, str]] = field(default_factory=list)  # (텍스트 노드 안 부분 문자열, 바꿀 값)
+    # (머리글[#n], 'below'|'right', 값, 원래 안내 문구 또는 None). 값 칸이 빈칸이 아니면 안내 문구와 같아야 한다.
+    cells: list[tuple] = field(default_factory=list)
+    # (머리말 문구, 줄들): 머리말 바로 뒤의 빈 문단(같은 칸·같은 본문)에 줄을 쓴다.
+    paras: list[tuple[str, list[str]]] = field(default_factory=list)
+    # (표지 문구, 값, 뒤 간격): 표지 문구 뒤의 빈칸(공백)에 값을 쓴다. 표지와 값은 같은 글자 묶음에 있다.
+    after: list[tuple[str, str, str]] = field(default_factory=list)
+    # (자리 표시 문구, 값, 문단 표지 또는 ""): 한 글자 묶음 안의 자리 표시 문구를 값으로 바꾼다.
+    substr: list[tuple] = field(default_factory=list)
+    # (표지 문구, 고를 칸 번호 0부터): 표지 문구가 있는 칸·문단의 '[ ]' 중 하나에 √를 넣는다.
+    boxes: list[tuple[str, int]] = field(default_factory=list)
+    blank_cells: list[tuple[int, int, int]] = field(default_factory=list)  # 결과: 비워 둔 값 칸(표 순번, 열, 행) — 화면 강조용
 
 
 def _norm(s: str) -> str:
@@ -43,13 +53,26 @@ def _text(el) -> str:
     return "".join("".join(t.itertext()) for t in el.iter(HP + "t"))
 
 
+def _plain(t) -> bool:
+    """하위 요소(탭·줄바꿈 등)가 없는 글자 노드인지 — 부분 치환은 이런 노드에서만 한다."""
+    return len(t) == 0
+
+
+_parents: dict = {}
+
+
+def _para_of(el):
+    p = el if el.tag == HP + "p" else _parents.get(el)
+    while p is not None and p.tag != HP + "p":
+        p = _parents.get(p)
+    return p
+
+
 def _drop_linesegs(el) -> None:
     """값을 쓴 문단의 저장된 줄 나눔(hp:linesegarray)을 지운다. 한글은 열 때 다시 계산하고, 화면 렌더러는 칸 너비로 줄을 바꾼다."""
     paras = [el] if el.tag == HP + "p" else list(el.iter(HP + "p"))
     if not paras:
-        p = _parents.get(el)
-        while p is not None and p.tag != HP + "p":
-            p = _parents.get(p)
+        p = _para_of(el)
         paras = [p] if p is not None else []
     for p in paras:
         for lsa in [c for c in p if c.tag == HP + "linesegarray"]:
@@ -57,11 +80,15 @@ def _drop_linesegs(el) -> None:
 
 
 def _set_text(el, value: str) -> None:
+    """빈 칸·빈 문단에 값을 쓴다. 글자가 있던(자리 표시) 노드가 있으면 그 노드의 글자 모양을 쓴다."""
     _drop_linesegs(el)
     ts = list(el.iter(HP + "t"))
     if ts:
-        hwpx.set_t(ts[0], value)
-        for t in ts[1:]:
+        keep = next((t for t in ts if "".join(t.itertext()).strip()), ts[0])
+        hwpx.set_t(keep, value)
+        for t in ts:
+            if t is keep:
+                continue
             t.text = ""
             for c in list(t):
                 t.remove(c)  # 탭·줄바꿈 등 하위 요소 정리
@@ -87,14 +114,210 @@ def _cells(tbl):
     return out
 
 
-_parents: dict = {}
-
-
 def _owner_table(el):
     p = _parents.get(el)
     while p is not None and p.tag != HP + "tbl":
         p = _parents.get(p)
     return p
+
+
+def _split_nth(anchor: str) -> tuple[str, int]:
+    """'결  과#2' → ('결  과', 2): 같은 머리글이 여러 번 나오면 문서 순서로 n번째."""
+    m = re.match(r"^(.*)#(\d+)$", anchor)
+    return (m.group(1), int(m.group(2))) if m else (anchor, 1)
+
+
+def _fill_cells(root, tables, ops: Ops) -> None:
+    for entry in ops.cells:
+        header, where, value = entry[0], entry[1], entry[2]
+        guide = entry[3] if len(entry) > 3 else None
+        guide_lines = entry[4] if len(entry) > 4 else None
+        if where not in ("below", "right"):
+            raise FormMappingError(f"알 수 없는 칸 위치: {where}")
+        name, nth = _split_nth(header)
+        seen, done = 0, False
+        for ti, tbl in enumerate(tables):
+            cells = _cells(tbl)
+            for (col, row), tc in cells.items():
+                if _norm(_text(tc)) != _norm(name):
+                    continue
+                seen += 1
+                if seen < nth:
+                    continue
+                # 병합 칸을 고려해 같은 행(오른쪽)·같은 열(아래)에서 가장 가까운 칸을 찾는다.
+                if where == "below":
+                    cand = sorted(((r, c), t) for (c, r), t in cells.items() if c == col and r > row)
+                else:
+                    cand = sorted(((c, r), t) for (c, r), t in cells.items() if r == row and c > col)
+                if not cand:
+                    raise FormMappingError(f"'{header}' 옆 칸이 없습니다(서식 구조 확인 필요).")
+                target = cand[0][1]
+                a = target.find(HP + "cellAddr")
+                where_blank = (ti, int(a.get("colAddr")), int(a.get("rowAddr")))
+                if guide_lines:
+                    _fill_cell_lines(target, header, guide_lines, value)
+                    if not value:
+                        ops.blank_cells.append(where_blank)
+                    done = True
+                    break
+                orig = _norm(_text(target))
+                if not _PLACEHOLDER.match(orig) and not (guide and orig == _norm(guide)):
+                    raise FormMappingError(f"'{header}' 옆 칸이 비어 있지 않습니다(서식 구조 확인 필요).")
+                if value in (None, ""):
+                    if guide and orig == _norm(guide):
+                        _set_text(target, "")  # 작성요령 문구는 지운다(빈칸으로 둠)
+                    ops.blank_cells.append(where_blank)
+                else:
+                    _set_text(target, value)
+                done = True
+                break
+            if done:
+                break
+        if not done:
+            raise FormMappingError(f"서식에서 '{header}' 칸을 찾지 못했습니다.")
+
+
+def _fill_cell_lines(target, header: str, guide_lines: list[str], value) -> None:
+    """칸 안 문단마다 안내 문구가 있는 서식(예: '(현재)', '(혐의 당시)'): 각 문단 끝에 값을 잇는다. 문단·글자 모양은 그대로."""
+    sub = target.find(HP + "subList")
+    ps = [p for p in (sub if sub is not None else []) if p.tag == HP + "p"]
+    if [_norm(_text(p)) for p in ps] != [_norm(g) for g in guide_lines]:
+        raise FormMappingError(f"'{header}' 옆 칸의 안내 문구가 선언과 다릅니다(서식 구조 확인 필요).")
+    vals = value if isinstance(value, list) else ([value] if value else [])
+    for p, v in zip(ps, vals):
+        if v in (None, ""):
+            continue
+        ts = [t for t in p.iter(HP + "t") if "".join(t.itertext()).strip()]
+        t = ts[-1]
+        if not _plain(t):
+            raise FormMappingError(f"'{header}' 칸의 문단에 값을 이을 수 없습니다.")
+        t.text = t.text.rstrip() + " " + str(v)
+        _drop_linesegs(p)
+
+
+def _blankish(p) -> bool:
+    return _PLACEHOLDER.match(_norm(_text(p))) is not None
+
+
+def _fill_paras(root, ops: Ops) -> None:
+    paras = [p for p in root.iter(HP + "p") if not any(True for _ in p.iter(HP + "tbl"))]
+    seed = [1_900_000_000]
+    for heading, lines in ops.paras:
+        hits = [p for p in paras if _norm(_text(p)).startswith(_norm(heading))]
+        if not hits:
+            raise FormMappingError(f"서식에서 '{heading}' 머리말을 찾지 못했습니다.")
+        head = hits[0]
+        container = _parents[head]
+        sibs = list(container)
+        body = []
+        for p in sibs[sibs.index(head) + 1:]:
+            if p.tag != HP + "p" or not _blankish(p) or any(True for _ in p.iter(HP + "tbl")):
+                break
+            body.append(p)
+        if not body:
+            raise FormMappingError(f"'{heading}' 아래에 쓸 빈 문단이 없습니다.")
+        if not lines:
+            continue  # 값이 없으면 서식의 빈 문단을 그대로 둔다
+        # 빈 문단이 여럿이면 마지막 하나는 다음 머리말과의 간격으로 남긴다. 줄이 더 많으면 첫 빈 문단을 복제해 잇는다.
+        usable = body[:-1] if len(body) > 1 else body
+        prefix = re.match(r"^([\s\ue000-\uf8ff]*)", _text(body[0])).group(1)  # 들여쓰기·글머리 기호는 그대로 둔다
+        last = None
+        for i, line in enumerate(lines):
+            if i < len(usable):
+                target = usable[i]
+            else:
+                target = copy.deepcopy(usable[0])
+                seed[0] += 1
+                target.set("id", str(seed[0]))
+                container.insert(list(container).index(last) + 1, target)
+            _set_text(target, prefix + line)
+            last = target
+
+
+def _t_nodes(root, para: str = "", within: str = ""):
+    """글자 노드 목록. para: 그 문단 글자에 이 문구가 있는 것만, within: 그 칸(표 칸, 없으면 문단)에 이 문구가 있는 것만."""
+    out = [t for t in root.iter(HP + "t")]
+    if para:
+        out = [t for t in out if _norm(para) in _norm(_text(_para_of(t)))]
+    if within:
+        def box(t):
+            p = _parents.get(t)
+            while p is not None and p.tag != HP + "tc":
+                p = _parents.get(p)
+            return p if p is not None else _para_of(t)
+        out = [t for t in out if _norm(within) in _norm(_text(box(t)))]
+    return out
+
+
+def _fill_after(root, ops: Ops) -> None:
+    for entry in ops.after:
+        label, value, tail = entry[0], entry[1], entry[2]
+        para, within, newline = (entry[3], entry[4], entry[5]) if len(entry) > 5 else ("", "", False)
+        hits = [t for t in _t_nodes(root, para, within) if t.text and label in t.text]
+        if len(hits) != 1:
+            raise FormMappingError(f"서식에서 '{label}' 표지를 {'찾지 못했습니다' if not hits else '여러 곳에서 찾았습니다'}.")
+        t = hits[0]
+        if value in (None, ""):
+            continue
+        i = t.text.index(label) + len(label)
+        rest = t.text[i:]
+        gap = len(rest) - len(rest.lstrip(" "))
+        after = rest[gap:]
+        if newline and _plain(t) and not after:
+            hwpx.set_t(t, t.text[:i] + "\n" + value)
+        else:
+            t.text = t.text[:i] + " " + value.replace("\n", " ") + ((tail if after else "") or "") + after
+        _drop_linesegs(t)
+
+
+def _fill_substr(root, ops: Ops) -> None:
+    for entry in ops.substr:
+        needle, value = entry[0], entry[1]
+        para = entry[2] if len(entry) > 2 else ""
+        within = entry[3] if len(entry) > 3 else ""
+        cands = [t for t in _t_nodes(root, para, within) if t.text and needle in t.text]
+        if not cands:
+            raise FormMappingError(f"서식에서 '{needle}' 문구를 찾지 못했습니다.")
+        if value is None:
+            continue  # 값이 없으면 서식의 자리 표시 문구를 그대로 둔다
+        t = cands[0]
+        head, _, rest = t.text.partition(needle)
+        if "\n" in str(value) and _plain(t):
+            hwpx.set_t(t, head + str(value) + rest)
+        else:
+            t.text = head + str(value) + rest
+        _drop_linesegs(t)
+
+
+def _slots(scope):
+    """글자 칸 목록: (요소, 'text'|'tail'). 고정폭 빈칸 요소 뒤 글자(tail)도 포함한다."""
+    for t in scope.iter(HP + "t"):
+        yield t, t, "text"
+        for c in t:
+            yield t, c, "tail"
+
+
+def _fill_boxes(root, tables, ops: Ops) -> None:
+    for anchor, index in ops.boxes:
+        scope = None
+        for tbl in tables:
+            for tc in _cells(tbl).values():
+                if _norm(anchor) in _norm(_text(tc)) and not any(True for _ in tc.iter(HP + "tbl")):
+                    scope = tc
+                    break
+            if scope is not None:
+                break
+        if scope is None:
+            raise FormMappingError(f"서식에서 '{anchor}' 선택란을 찾지 못했습니다.")
+        boxes = [(t, el, attr, m) for t, el, attr in _slots(scope) for m in _BOX.finditer(getattr(el, attr) or "")]
+        if len(boxes) < 2:
+            raise FormMappingError(f"'{anchor}' 선택란에 [ ] 칸이 없습니다.")
+        if index is None:
+            continue
+        t, el, attr, m = boxes[index]
+        txt = getattr(el, attr)
+        setattr(el, attr, txt[:m.start()] + "[√]" + txt[m.end():])
+        _drop_linesegs(t)
 
 
 def fill_section(xml: bytes, ops: Ops) -> bytes:
@@ -103,82 +326,13 @@ def fill_section(xml: bytes, ops: Ops) -> bytes:
     _parents.clear()
     _parents.update({c: p for p in root.iter() for c in p})
     tables = list(root.iter(HP + "tbl"))
-
-    for header, where, value in ops.cells:
-        done = False
-        for tbl in tables:
-            cells = _cells(tbl)
-            for (col, row), tc in cells.items():
-                if _norm(_text(tc)) == _norm(header):
-                    if where == "inline":  # 머리글과 값이 한 칸에 있는 서식: 칸 전체를 '머리글 값'으로 쓴다.
-                        _set_text(tc, value)
-                        done = True
-                        break
-                    force = where.endswith("!")
-                    where = where.rstrip("!")
-                    # 병합 칸을 고려해 같은 행(오른쪽)·같은 열(아래)에서 가장 가까운 칸을 찾는다.
-                    if where == "below":
-                        cand = sorted((r, t) for (c, r), t in cells.items() if c == col and r > row)
-                    else:
-                        cand = sorted((c, t) for (c, r), t in cells.items() if r == row and c > col)
-                    target = cand[0][1] if cand else None
-                    if target is not None and not force and not _PLACEHOLDER.match(_norm(_text(target))):
-                        raise FormMappingError(f"'{header}' 옆 칸이 비어 있지 않습니다(서식 구조 확인 필요).")
-                    if target is not None:
-                        _set_text(target, value)
-                        done = True
-                        break
-            if done:
-                break
-        if not done:
-            raise FormMappingError(f"서식에서 '{header}' 칸을 찾지 못했습니다.")
-
-    paras = [p for p in root.iter(HP + "p") if not any(True for _ in p.iter(HP + "tbl"))]
-    for start, new in ops.replace_para:
-        hit = next((p for p in paras if _text(p).strip().startswith(start)), None)
-        if hit is None:
-            raise FormMappingError(f"서식에서 '{start}' 문단을 찾지 못했습니다.")
-        _set_text(hit, new)
-
-    seed = [1_900_000_000]
-    for heading, lines in ops.paras:
-        idx = next((i for i, p in enumerate(paras) if _norm(_text(p)).startswith(_norm(heading))), None)
-        if idx is None:
-            raise FormMappingError(f"서식에서 '{heading}' 머리말을 찾지 못했습니다.")
-        body = []
-        for p in paras[idx + 1:]:
-            if not _text(p).strip() and body:
-                break
-            if _text(p).strip().startswith(""):
-                break
-            if _text(p).strip() or not body:
-                body.append(p)
-        body = [p for p in body if _text(p) or list(p.iter(HP + "t"))] or body
-        if not body:
-            raise FormMappingError(f"'{heading}' 아래에 쓸 문단이 없습니다.")
-        prefix = re.match(r"^(\s*?\s*)", _text(body[0])).group(1) if body else ""
-        container = _parents[body[0]]
-        for i, line in enumerate(lines or [""]):
-            if i < len(body):
-                _set_text(body[i], prefix + line)
-            else:
-                clone = copy.deepcopy(body[-1])
-                seed[0] += 1
-                clone.set("id", str(seed[0]))
-                _set_text(clone, prefix + line)
-                container.insert(list(container).index(body[-1]) + (i - len(body) + 1), clone)
-        for extra in body[len(lines or [""]):]:
-            _set_text(extra, "")
-
-    for needle, value in ops.substr:
-        hit = False
-        for t in root.iter(HP + "t"):
-            if t.text and needle in t.text:
-                t.text = t.text.replace(needle, value)
-                _drop_linesegs(t)
-                hit = True
-        if not hit:
-            raise FormMappingError(f"서식에서 '{needle}' 문구를 찾지 못했습니다.")
+    ops.blank_cells.clear()
+    _fill_boxes(root, tables, ops)  # 칸 비교 전에 선택란부터(머리글 문구는 바뀌지 않는다)
+    _fill_cells(root, tables, ops)
+    for step in (_fill_after, _fill_substr, _fill_paras):
+        _parents.clear()  # 앞 단계가 만든 글자 노드까지 부모를 다시 잡는다
+        _parents.update({c: p for p in root.iter() for c in p})
+        step(root, ops)
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
 
@@ -188,3 +342,63 @@ def render(template: bytes, ops: Ops) -> bytes:
     out = hwpx.write_package(entries)
     hwpx.read_package(out)
     return out
+
+
+# ---- 서식 묶음 선언의 앵커 → 채움 작업 ----
+def ops_from(anchors: dict, fields: dict) -> Ops:
+    """앵커 선언({이름: {종류: 문구, ...}})과 채움 함수가 만든 값({이름: 값})으로 채움 작업을 만든다.
+
+    값이 None·""·[]이면 칸을 비워 두고(자리 표시 문구는 그대로) 서식 앵커 존재만 점검한다.
+    앵커에 없는 값 이름은 오류다(선언과 채움 함수가 어긋남).
+    """
+    unknown = set(fields) - set(anchors)
+    if unknown:
+        raise FormMappingError(f"서식 묶음 선언에 없는 값 이름: {sorted(unknown)}")
+    ops = Ops()
+    for name, a in anchors.items():
+        val = fields.get(name)
+        if "cell" in a:
+            v = (val or None) if a.get("guide_lines") else _str(val)
+            ops.cells.append((a["cell"], a.get("dir", "below"), v, a.get("guide"), a.get("guide_lines")))
+        elif "after" in a:
+            ops.after.append((a["after"], _str(val), a.get("tail", "  "), a.get("para", ""), a.get("within", ""), bool(a.get("newline"))))
+        elif "token" in a:
+            empty = val in (None, "")
+            ops.substr.append((a["token"], ("" if a.get("blank_if_empty") else None) if empty else _str(val),
+                               a.get("para", ""), a.get("within", "")))
+        elif "lines_after" in a:
+            ops.paras.append((a["lines_after"], [str(x) for x in (val or []) if x not in (None, "")]))
+        elif "box" in a:
+            ops.boxes.append((a["box"], val if isinstance(val, int) else None))
+        else:
+            raise FormMappingError(f"알 수 없는 앵커 종류: {name}")
+    return ops
+
+
+def _str(v):
+    if v is None:
+        return None
+    if isinstance(v, list):
+        return "\n".join(str(x) for x in v if x not in (None, ""))
+    return str(v)
+
+
+def check_anchors(template: bytes, anchors: dict) -> list[str]:
+    """선언의 앵커가 모두 서식 파일에 있는지 점검한다(빈 값·시험 값 두 번 채워 봄). 문제 목록을 돌려준다."""
+    problems = []
+    for probe in (None, "가"):
+        vals = {}
+        for n, a in anchors.items():
+            if "box" in a:
+                vals[n] = 0 if probe else None
+            elif a.get("guide_lines"):
+                vals[n] = [probe] * len(a["guide_lines"]) if probe else None
+            elif "lines_after" in a:
+                vals[n] = [probe] if probe else []
+            else:
+                vals[n] = probe
+        try:
+            render(template, ops_from(anchors, vals))
+        except (FormMappingError, hwpx.HwpxError) as e:
+            problems.append(str(e))
+    return sorted(set(problems))

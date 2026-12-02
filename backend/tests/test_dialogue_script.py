@@ -136,7 +136,9 @@ def run_steps_1_to_4(api):
     assert "위병소에서 근무하던 중 허락 없이 PX 앞 자판기에 갔다가 돌아왔다." in att
     assert "소리를 질러 폭언하였다. 그 무렵부터 2026. 11. 10. 21:00경까지 사이에 총 3회에 걸쳐 같은 행위를 하였다." in att
     d09 = _text(S.layout_for(db, _case(api, c), "D09", True)["layout"])
-    assert "김가상" in d09 and "의결요구가 필요" in d09
+    # 별지 제1호: 조사 의견 같은 서식 밖 덧붙임은 넣지 않고 건의란에 '요구'만(사용자 결정 2026-12-02 (b))
+    assert "김가상" in d09 and "의결요구가 필요" not in d09 and "건    의 : 요구" in d09
+    assert "※ 붙임 : 「징계혐의사실」 참조" in d09 and "위병소에서 근무하던 중" not in d09
     d35 = _text(S.layout_for(db, _case(api, c), "D35", True)["layout"])
     assert "구두 주의" in d35 and "[√] 해당 없음" in d35
     return c

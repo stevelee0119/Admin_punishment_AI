@@ -89,6 +89,9 @@ ASK = {
     "vote_count": "만장일치였군요. 몇 분이 표결에 참여했는지 알려 주시겠어요?",
     "edu_recipient": "군기교육 입소 의뢰 공문은 어디로 보내나요?",
     "recusal": "제척·기피·회피에 해당하는 위원이 있나요? 없으면 ‘해당 없어요’라고 해 주세요.",
+    "gender": "위원 성별 구성을 알려 주실래요? 의결서에는 적지 않고 구성 확인에만 써요. 넘어가려면 ‘넘어갈게요’라고 해 주세요.",
+    "gender_who": "어느 위원이 여성(또는 남성)인지 직위로 알려 주시겠어요? 예: ‘인사과장이 여성이고 나머지는 남성이에요’",
+    "victim_result_confirm": "3단계에서 {who}{ga} 결과 통보를 원한다고 하셨어요. 그대로 결과 통보서(별지 제17호)를 준비할까요? 바뀌었으면 ‘원하지 않는대요’라고 해 주세요.",
     "held_at": "위원회는 실제로 언제 열렸나요? 연도·날짜·시간까지 알려 주세요.",
     "participation": "대상자는 출석했나요? 변호인이나 도움을 준 사람이 있었는지도 알려 주세요.",
     "admission": "대상자가 혐의사실을 인정했나요? 일부만 인정했다면 어느 부분인지 알려 주세요.",
@@ -152,6 +155,10 @@ FACTS_HEAD = "지금까지 정리한 내용이에요."
 UNDONE = "방금 반영한 내용을 되돌렸어요."
 TALLY = "참고 집계예요(위원회 의결을 대신하지 않아요): {result}"
 TALLY_NONE = "참고 집계로는 과반수에 이른 의견이 없어요. 위원회 의결 결과를 알려 주세요."
+TALLY_DIFF = "말씀하신 의결 결과({said})는 참고 집계({calc})와 달라요. 의결 결과는 말씀하신 값으로 두었어요. 위원회 의결서와 맞는지 한 번 더 확인해 주세요."
+VICTIM_KEPT = "결과 통보 희망은 3단계에서 말씀하신 대로 두었어요."
+ACK_MEMBER_ATTR = "위원 {label} {items} 적었어요."
+CLOSE_BY_BUTTON = "사건을 종결(보관)하려면 아래 ‘결과 정리 완료·종결(보관)’ 칸에 종결 사유를 적고 ‘종결(보관)’ 버튼을 눌러 주세요. 종결은 말로는 하지 않아요. 종결해도 자료는 보관되고, 삭제는 설정에서 따로 해요."
 NOTHING_TO_UNDO = "되돌릴 내용이 없어요."
 # 입력창 안내 예시(대본 3차안 §4~§7의 가상 사례 문장에서 가져옴). 새 사례를 만들지 않는다.
 EXAMPLE = {
@@ -219,6 +226,7 @@ EXAMPLE = {
     "notice_special": "없어요",
     "members": "위원장은 부대대장 중령, 위원은 작전과장 소령, 인사과장 대위, 주임원사요",
     "recusal": "해당 없어요",
+    "gender": "모두 남성이에요",
     "held_at": "2026년 12월 10일 14시에 열렸어요",
     "participation": "본인이 출석했고 변호인은 없었어요",
     "admission": "모두 인정했어요",
@@ -246,7 +254,7 @@ EXAMPLE = {
 
 ALL: list[str] = [*INTRO.values(), *ACKS, ACK_UNKNOWN, ACK_FIX, ACK_VOTES, ACK_MEMBERS, DUTY_SUGGEST, ACK_ACT, PREVIEW, CLEARED, DROPPED, EDIT_WHICH, EDIT_EMPTY, EDIT_DATE, BACK_TO, SUBJECT_MORE, TASKS_HEAD, DOC_NOTE, *ASK.values(), APPLIED, FIXED, SNAPSHOT_STALE, NOTHING, SKIPPED,
                   WITHHELD, GUIDED, STEP_DONE, TODO_HEAD, MISSING_HEAD, SNAPSHOT_DONE, ACT_PREFIX, CONCRETE_LEAD,
-                  WHICH_DROPPED, AFTER_DONE, UNDONE, NOTHING_TO_UNDO, TALLY, TALLY_NONE, CITED, FACTS_HEAD, *EXAMPLE.values()]
+                  WHICH_DROPPED, AFTER_DONE, UNDONE, NOTHING_TO_UNDO, TALLY, TALLY_NONE, TALLY_DIFF, VICTIM_KEPT, ACK_MEMBER_ATTR, CLOSE_BY_BUTTON, CITED, FACTS_HEAD, *EXAMPLE.values()]
 
 
 def lint(text: str) -> list[str]:

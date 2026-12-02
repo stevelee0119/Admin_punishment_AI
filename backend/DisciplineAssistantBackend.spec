@@ -32,6 +32,7 @@ a = Analysis(
         ('../packages/content/dev-package-manual', 'content/dev-package-manual'),
         ('../packages/content/dev-package-stats', 'content/dev-package-stats'),
         ('../packages/content/form-candidates.json', 'content'),
+        ('../packages/content/form-sets', 'content/form-sets'),
         ('../packages/content/examples/allegation_examples.json', 'content/examples'),
         ('../packages/content/raw/forms', 'content/raw/forms'),
         ('../packages/content/semantic-index', 'content/semantic-index'),

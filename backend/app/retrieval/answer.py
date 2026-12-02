@@ -205,14 +205,28 @@ def find_sources(db: Database, question: str, k: int = 3, on_date: str | None = 
 _FOLLOW = re.compile(r"^\s*(?:그럼|그러면|그렇다면|그건|그거는?|그때는?|거기(?:서|는)?|또|그리고|만약|반대로|그\s*경우)")
 
 
+# 이어 묻기에서 '대상만 바꾸는' 말(사람·계급·징계 종류·신분). 이런 낱말만 있는 짧은 질문("병사는요?")은 앞 질문의 주제를 이어받는다.
+# 그 밖의 낱말(음주운전·출석통지서 등)이 있으면 스스로 주제가 있는 새 질문으로 본다(2026-12-02 점검: '징계위원회 몇 명' 뒤 '음주운전은?'을 합치던 문제).
+_SUBJECT_ONLY = re.compile(r"^(?:병사?|간부|장교|부사관|준사관|군무원|장성|장군|사관생도|후보생|이병|일병|상병|병장|하사|중사|상사|원사|준위|소위|중위|대위|"
+                           r"소령|중령|대령|준장|소장|중장|대장|현역|예비역|피해자|대상자|심의대상자|상관|하급자|선임|후임|"
+                           r"견책|근신|감봉|정직|강등|해임|파면|휴가단축|군기교육|경징계|중징계|징계부가금|"
+                           r"남자|여자|남성|여성|민간인|공무원|병역|본인|부모|가족|유족|대리인)$")
+
+
 def follow_up(prev_question: str | None, question: str) -> str | None:
     """이어 묻기(개선안 D): 짧은 후속 질문("그럼 병사는요?")이면 앞 질문과 합친 검색어를, 아니면 None.
-    이어 말하는 말(그럼·그건…)로 시작하지 않고 핵심 낱말이 2개 이상이거나 10글자(공백 제외)를 넘는 질문은 그대로 둔다."""
+    - 이어 말하는 말(그럼·그건…)로 시작하면 합친다.
+    - 아니면 짧고(핵심 낱말 1개 이하·10글자 이하) 그 낱말이 대상만 바꾸는 말(병사·간부·감봉 등)이거나 낱말이 없을 때만 합친다.
+      스스로 주제가 있는 짧은 질문('음주운전은?')은 새 질문으로 찾는다."""
     if not prev_question or not question:
         return None
     q = question.strip()
-    if not _FOLLOW.match(q) and (len(keywords(q)) >= 2 or len(q.replace(" ", "")) > 10):
-        return None
+    if not _FOLLOW.match(q):
+        kws = keywords(q)
+        if len(kws) >= 2 or len(q.replace(" ", "")) > 10:
+            return None
+        if any(not _SUBJECT_ONLY.match(k) for k in kws):
+            return None
     return f"{prev_question.strip()} {_FOLLOW.sub('', q).strip()}"
 
 
@@ -220,6 +234,7 @@ def follow_up(prev_question: str | None, question: str) -> str | None:
 SEM_MIN = 0.80       # 의미 검색으로 근거를 더하는 최소 유사도(e5-base 실측: 업무 질문 최상위 최소 0.804, 무관한 질문 0.77~0.79)
 SEM_ONLY_MIN = 0.83  # 낱말 검색이 아무것도 못 찾았을 때 의미 검색만으로 답할 최소 유사도(군 생활 잡담 0.81~0.82를 거름)
 LEX_KEEP = 2         # 혼합: 낱말 상위 2개 + 의미 상위 중 아직 없는 조문 1개
+LEX_STRONG = 0.9     # 낱말 3위 점수가 1위의 이 비율 이상이면 낱말 상위 3개를 그대로 둔다(의미 근거는 4위로 밀림)
 
 
 def _fuse(scored: list, sims: dict, rows: list, sem_min: float = SEM_MIN, sem_only_min: float = SEM_ONLY_MIN) -> list:
@@ -228,7 +243,9 @@ def _fuse(scored: list, sims: dict, rows: list, sem_min: float = SEM_MIN, sem_on
     by_id = {r["id"]: r for r in rows}
     key = lambda r: (r["doc_id"], r["article_locator"])  # noqa: E731
     lex = [r for _s, r in scored]
-    top = lex[:LEX_KEEP]
+    # 낱말 3위가 1위만큼 강하면(LEX_STRONG 이상) 낱말 상위 3개를 지킨다(2026-12-02: 의미 검색이 강한 낱말 3위를 밀어내 70→69).
+    keep = LEX_KEEP + 1 if len(scored) > LEX_KEEP and scored[0][0] > 0 and scored[LEX_KEEP][0] >= LEX_STRONG * scored[0][0] else LEX_KEEP
+    top = lex[:keep]
     have = {key(r) for r in top}
     floor = sem_min if lex else sem_only_min  # 문턱은 모델마다 다르다(유사도 범위가 다름, manifest의 sem_min·sem_only_min)
     for rid, v in sorted(sims.items(), key=lambda x: -x[1]):
@@ -238,5 +255,5 @@ def _fuse(scored: list, sims: dict, rows: list, sem_min: float = SEM_MIN, sem_on
             top.append(by_id[rid])
             have.add(key(by_id[rid]))
             break
-    out = top + [r for r in lex[LEX_KEEP:] if key(r) not in have]
+    out = top + [r for r in lex[keep:] if key(r) not in have]
     return [(len(out) - i, r) for i, r in enumerate(out)]

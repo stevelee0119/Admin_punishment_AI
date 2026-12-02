@@ -108,11 +108,109 @@ def _require(d: dict, schema: dict | None) -> dict:
     return d
 
 
-def _chat(llm, system: str, user: str, max_tokens: int):
-    """JSON 문법 제약(response_format) 없이 생성한다(사용자 결정 2026-11-30: 지연의 주원인, 출력 문장은 같음)."""
-    out = llm.create_chat_completion(messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
-                                     temperature=0, max_tokens=max_tokens)
+def verify_file(path: Path, sha256: str, verify_cache: Path | None = None) -> bool:
+    """모델 파일 확인값(sha256) 검사. verify_cache가 있으면 한 번 맞은 뒤 파일 크기·수정 시각과 함께 적어 두고,
+    파일이 바뀌지 않았으면 다시 계산하지 않는다(사건 정보 없음). 파일이 없으면 OSError."""
+    st = path.stat()
+    stamp = {"file": str(path.resolve()), "size": st.st_size, "mtime_ns": st.st_mtime_ns, "sha256": sha256}
+    cached = None
+    if verify_cache is not None and verify_cache.exists():
+        try:
+            cached = json.loads(verify_cache.read_text("utf-8"))
+        except (OSError, ValueError):
+            cached = None
+    if cached == stamp:
+        return True
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    if h.hexdigest() != sha256:
+        return False
+    if verify_cache is not None:
+        try:
+            verify_cache.parent.mkdir(parents=True, exist_ok=True)
+            verify_cache.write_text(json.dumps(stamp, ensure_ascii=False), "utf-8")
+        except OSError:
+            pass
+    return True
+
+
+def physical_cores() -> int:
+    """물리 코어 수(하이퍼스레딩 제외). llama.cpp는 물리 코어 수만큼 스레드를 쓸 때 가장 빠르다.
+    기본값(논리 프로세서의 절반)은 하이퍼스레딩이 없는 PC에서 코어 절반만 쓴다. 알 수 없으면 os.cpu_count()."""
+    try:
+        if sys.platform == "win32":
+            import ctypes  # noqa: PLC0415
+            from ctypes import wintypes  # noqa: PLC0415
+
+            class _Info(ctypes.Structure):  # SYSTEM_LOGICAL_PROCESSOR_INFORMATION
+                _fields_ = [("mask", ctypes.c_size_t), ("rel", ctypes.c_int), ("rest", ctypes.c_ulonglong * 2)]
+            n = wintypes.DWORD(0)
+            k32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+            k32.GetLogicalProcessorInformation(None, ctypes.byref(n))
+            buf = (_Info * (n.value // ctypes.sizeof(_Info)))()
+            if k32.GetLogicalProcessorInformation(buf, ctypes.byref(n)):
+                cores = sum(1 for x in buf if x.rel == 0)  # RelationProcessorCore
+                if cores:
+                    return cores
+        else:
+            pairs, phys = set(), "0"
+            for line in Path("/proc/cpuinfo").read_text().splitlines():
+                k, _, v = line.partition(":")
+                if k.strip() == "physical id":
+                    phys = v.strip()
+                elif k.strip() == "core id":
+                    pairs.add((phys, v.strip()))
+            if pairs:
+                return min(len(pairs), os.cpu_count() or len(pairs))
+    except Exception:  # noqa: BLE001
+        pass
+    return max(1, os.cpu_count() or 1)
+
+
+def n_threads(manifest: dict) -> int:
+    """모델 실행 스레드 수: manifest의 n_threads가 있으면 그 값, 없으면 물리 코어 수."""
+    try:
+        v = int(manifest.get("n_threads") or 0)
+    except (TypeError, ValueError):
+        v = 0
+    return v if v > 0 else physical_cores()
+
+
+YIELD_MAX = 300  # AI 설명이 기다리는 다른 요청에 양보하는 최대 횟수(0.2초씩, 약 1분)
+FIX_JSON = "형식이 맞지 않습니다. 설명 없이 위에서 요청한 JSON 하나만 다시 출력하세요."
+
+
+def _chat(llm, system: str, user: str, max_tokens: int, history: list[dict] | None = None):
+    """JSON 문법 제약(response_format) 없이 생성한다(사용자 결정 2026-11-30: 지연의 주원인, 출력 문장은 같음).
+    history: 재시도 때 앞 답과 고쳐 달라는 말(앞부분이 같아 이미 처리한 지시문을 다시 계산하지 않는다)."""
+    msgs = [{"role": "system", "content": system}, {"role": "user", "content": user}, *(history or [])]
+    out = llm.create_chat_completion(messages=msgs, temperature=0, max_tokens=max_tokens)
     return out["choices"][0]
+
+
+def _retrying(adapter, system: str, user: str, max_tokens: int, parse):
+    """한 번 생성하고 틀리면 1회만 재시도한다(CLAUDE.md '틀리면 1회 재시도').
+    온도 0에서는 같은 입력을 다시 넣으면 같은 답이 나오므로, 재시도는 입력을 바꾼다:
+    - 잘림: 출력 한도를 두 배로 늘린다.
+    - 형식 오류: 앞 답 뒤에 'JSON만 다시 출력하세요'를 붙인다."""
+    history, limit, last = None, max_tokens, None
+    for attempt in range(2):
+        with adapter.use():
+            ch = _chat(adapter._llm, system, user, limit, history)  # noqa: SLF001
+        raw = ch["message"]["content"] or ""
+        if ch.get("finish_reason") == "length":
+            last = "truncated"  # 잘림은 성공으로 처리하지 않는다.
+            limit, history = max_tokens * 2, None
+            continue
+        try:
+            return parse(raw)
+        except (ValueError, KeyError, TypeError) as exc:
+            last = str(exc)
+            if attempt == 0:
+                history = [{"role": "assistant", "content": raw}, {"role": "user", "content": FIX_JSON}]
+    raise ValueError(f"schema failure: {last}")
 
 
 class KananaAdapter:
@@ -132,35 +230,16 @@ class KananaAdapter:
                 self._status = AdapterStatus(False, "none", "kanana", "지정 모델이 아닙니다.")
                 return
             gguf = manifest_path.parent / m["file"]
-            st = gguf.stat()
-            stamp = {"file": str(gguf.resolve()), "size": st.st_size, "mtime_ns": st.st_mtime_ns, "sha256": m["sha256"]}
-            cached = None
-            if verify_cache is not None and verify_cache.exists():
-                try:
-                    cached = json.loads(verify_cache.read_text("utf-8"))
-                except (OSError, ValueError):
-                    cached = None
-            if cached != stamp:
-                h = hashlib.sha256()
-                with open(gguf, "rb") as fh:
-                    for chunk in iter(lambda: fh.read(1 << 20), b""):
-                        h.update(chunk)
-                if h.hexdigest() != m["sha256"]:
-                    self._status = AdapterStatus(False, "none", "kanana", "모델 파일 해시가 manifest와 다릅니다.")
-                    return
-                if verify_cache is not None:
-                    try:
-                        verify_cache.parent.mkdir(parents=True, exist_ok=True)
-                        verify_cache.write_text(json.dumps(stamp, ensure_ascii=False), "utf-8")
-                    except OSError:
-                        pass
+            if not verify_file(gguf, m["sha256"], verify_cache):
+                self._status = AdapterStatus(False, "none", "kanana", "모델 파일 해시가 manifest와 다릅니다.")
+                return
             # CPU 세대에 맞는 엔진 선택: 설치본에는 CPU 명령어 수준별 엔진(ggml-cpu-*: AVX512·AVX2·AVX·SSE 등)이 함께 들어 있고,
             # llama.cpp가 이 PC에서 실행 가능한 것 중 가장 빠른 엔진을 고른다. AVX2가 없는 PC에서도 Kanana를 쓴다(느릴 수 있음).
             _load_cpu_backends()
             from llama_cpp import Llama  # noqa: PLC0415 — 선택 의존성
 
             self._llm = Llama(model_path=str(gguf), n_ctx=int(m.get("n_ctx", 2048)), n_gpu_layers=0,
-                              n_threads=m.get("n_threads"), verbose=False)
+                              n_threads=n_threads(m), verbose=False)
             try:  # 질문마다 다른 지시문(프롬프트 앞부분) 처리 결과를 메모리에 보관해 같은 질문의 재처리를 줄인다
                 from llama_cpp import LlamaRAMCache  # noqa: PLC0415
                 self._llm.set_cache(LlamaRAMCache(capacity_bytes=512 * 1024 * 1024))
@@ -235,10 +314,17 @@ class KananaAdapter:
                 return len(llm.tokenize(text.encode("utf-8"), add_bos=False))
         return _C()
 
-    def complete_text(self, system: str, user: str, max_tokens: int = 400) -> str:
-        """자유 글(AI 설명). 검사는 호출한 쪽(inference/explainer.check)이 한다."""
+    def complete_text(self, system: str, user: str, max_tokens: int = 400, yield_to_waiting: bool = False) -> str:
+        """자유 글(AI 설명). 검사는 호출한 쪽(inference/explainer.check)이 한다.
+        yield_to_waiting: 다른 요청(대화 정보 추출 등)이 모델을 기다리고 있으면 먼저 쓰게 하고 시작한다(최대 YIELD_MAX번)."""
         if self._llm is None:
             raise RuntimeError("model not loaded")
+        if yield_to_waiting:
+            import time  # noqa: PLC0415
+            for _ in range(YIELD_MAX):
+                if not self.waiting:
+                    break
+                time.sleep(0.2)
         with self.use():
             ch = _chat(self._llm, system, user, max_tokens)
         return ch["message"]["content"] or ""
@@ -247,34 +333,13 @@ class KananaAdapter:
         """JSON 한 개를 받는다(1회 재시도, 잘림은 실패). 형식은 지시문으로만 요청하고 결과에서 찾아 읽는다."""
         if self._llm is None:
             raise RuntimeError("model not loaded")
-        last = None
-        for _ in range(2):
-            with self.use():
-                ch = _chat(self._llm, system, user, max_tokens)
-            if ch.get("finish_reason") == "length":
-                last = "truncated"
-                continue
-            try:
-                return _require(find_json(ch["message"]["content"]), schema)
-            except ValueError as exc:
-                last = str(exc)
-        raise ValueError(f"schema failure: {last}")
+        return _retrying(self, system, user, max_tokens, lambda raw: _require(find_json(raw), schema))
 
     def extract(self, text: str, context: dict) -> Extraction:
         if self._llm is None:
             raise RuntimeError("model not loaded")
-        last_err = None
-        for _attempt in range(2):  # 최초 1회 + 제한된 재시도 1회
-            with self.use():  # 문법 제약 없이 생성(값의 사실성은 원문 범위 검증으로 따로 확인)
-                choice = _chat(self._llm, SYSTEM_PROMPT, text, 384)
-            if choice.get("finish_reason") == "length":
-                last_err = "truncated"  # 잘림은 성공으로 처리하지 않는다.
-                continue
-            try:
-                return _parse(choice["message"]["content"], text)
-            except (ValueError, KeyError, TypeError) as exc:
-                last_err = str(exc)
-        raise ValueError(f"schema failure: {last_err}")
+        # 최초 1회 + 입력을 바꾼 재시도 1회. 문법 제약 없이 생성(값의 사실성은 원문 범위 검증으로 따로 확인)
+        return _retrying(self, SYSTEM_PROMPT, text, 384, lambda raw: _parse(raw, text))
 
 
 def _parse(raw: str, text: str) -> Extraction:
@@ -295,19 +360,10 @@ def extract_items(adapter: "KananaAdapter", system_prompt: str, schema: dict, te
     """질문별 구절 선택(2차 LLM 추출). 모델은 항목 이름·원문 구절만 낸다. 1회만 재시도한다."""
     if adapter._llm is None:  # noqa: SLF001
         raise RuntimeError("model not loaded")
-    last = None
-    for _ in range(2):
-        with adapter.use():
-            ch = _chat(adapter._llm, system_prompt, text, max_tokens)  # noqa: SLF001
-        if ch.get("finish_reason") == "length":
-            last = "truncated"
-            continue
-        try:
-            d = find_json(ch["message"]["content"])
-            items = d["items"]
-            if not isinstance(items, list):
-                raise ValueError("items")
-            return [i for i in items if isinstance(i, dict)]
-        except (ValueError, KeyError, TypeError) as exc:
-            last = str(exc)
-    raise ValueError(f"schema failure: {last}")
+
+    def parse(raw: str) -> list[dict]:
+        items = find_json(raw)["items"]
+        if not isinstance(items, list):
+            raise ValueError("items")
+        return [i for i in items if isinstance(i, dict)]
+    return _retrying(adapter, system_prompt, text, max_tokens, parse)

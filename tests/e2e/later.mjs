@@ -103,7 +103,9 @@ try {
   // 6단계
   await nextStep(6);
   await talk('위원장은 부대대장 중령, 위원은 작전과장 소령, 인사과장 대위, 군수과장 대위, 주임원사요. 군수과장은 불참했어요.');
-  for (const t of ['해당 없어요', '2026년 12월 10일 14시에 열렸어요', '본인이 출석했고 변호인은 없었어요', '모두 인정했어요', '없어요', '근신 10일 3표, 견책 1표요']) await talk(t);
+  if (!(await page.locator('[data-slot]').last().innerText()).includes('성별')) fail('6단계: 위원 성별(선택)을 묻지 않음');
+  if (!(await page.getByText('3명 이상 7명 이하').count())) fail('6단계: 위원회 구성(제5조) 안내 없음');
+  for (const t of ['모두 남성이에요', '해당 없어요', '2026년 12월 10일 14시에 열렸어요', '본인이 출석했고 변호인은 없었어요', '모두 인정했어요', '없어요', '근신 10일 3표, 견책 1표요']) await talk(t);
   await page.getByText('참고 집계예요').first().waitFor();
   await shot('c-02-s06-tally');
   await talk('근신 10일로 의결했어요');
@@ -118,6 +120,8 @@ try {
   // 8단계
   await nextStep(8);
   for (const t of ['2026년 12월 15일이요', '2026년 12월 15일 9시에 직접 줬어요']) await talk(t);
+  if (!(await page.locator('[data-slot]').last().innerText()).includes('3단계에서 피해자 A가')) fail('8단계: 피해자 결과 통보 확인 질문 없음');
+  await talk('네');
   await done(8);
   if (!(await panelText('징계처분서')).includes('근신')) fail('8단계: 처분서에 근신 없음');
   await shot('c-04-s08');
@@ -128,6 +132,7 @@ try {
   await nextStep(10);
   for (const t of ['근신 10일 처분을 했고 피해자에게 결과를 통보했어요', '항고 기간이 남아 있어요', '대대장에게 보고해요']) await talk(t);
   await done(10);
+  await page.getByText('‘종결(보관)’ 버튼을 눌러 주세요').first().waitFor();
   await page.getByLabel('종결 사유').fill('화면 시험 종결(가상)');
   await click(page.getByRole('button', { name: '종결(보관)' }));
   await page.getByText('종결(보관)된 사건입니다').first().waitFor({ timeout: 15000 });

@@ -1,26 +1,49 @@
-import { useMemo, type CSSProperties } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
+import '../../styles/forms.css';
 import { alignCss, borderCss, fontStack, missingFonts, paraRatio, px, sliceRuns, type Block, type Cell, type Layout, type Para, type Run, type Table } from './hwpxStyle';
 
 /**
  * 서식 직접 그리기(사용자 결정 2026-11-30): 채운 HWPX의 배치 JSON을 원본의 글꼴·글자 크기·칸 너비대로 그린다.
  * - 원본 문단은 한글이 저장한 줄 나눔 위치를 그대로 쓰고, 값을 쓴 문단은 칸 너비 안에서 브라우저가 줄을 바꾼다.
- * - 쪽 전체를 패널 너비에 맞춰 줄인다(CSS zoom). 한글과 줄바꿈 위치가 조금 다를 수 있음을 아래에 알린다.
+ * - 기본은 패널 폭에 맞춘 A4 쪽(폭 맞춤). 도구줄에서 줄이기·키우기·폭 맞춤을 고른다(CSS zoom).
+ * - 채울 칸인데 값이 없는 칸은 화면에서만 옅은 노란색으로 보여 준다(서식 파일에는 표시하지 않음, 사용자 결정 2026-12-02).
  */
+const STEPS = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
+const CANVAS_PAD = 12;
+
 export function HwpxPage({ layout, width, highlight = [] }: { layout: Layout; width: number; highlight?: string[] }) {
   const pageW = px(layout.page.width);
-  const zoom = Math.min(1.5, width / pageW);
+  const fit = Math.max(0.2, Math.min(1.5, (width - CANVAS_PAD * 2) / pageW));
+  const [manual, setManual] = useState<number | null>(null);
+  const zoom = manual ?? fit;
   const missing = useMemo(() => missingFonts(layout.fonts), [layout.fonts]);
   const m = layout.page.margin;
+  const bigger = STEPS.find((z) => z > zoom + 0.001);
+  const smaller = [...STEPS].reverse().find((z) => z < zoom - 0.001);
   return (
-    <div className="hwpx-wrap">
-      {missing.length > 0 && <p className="font-note" role="note">이 PC에 없는 글꼴({missing.join(', ')})은 비슷한 글꼴로 보여 줘요. 한글로 열면 원래 글꼴로 나옵니다.</p>}
-      <div className="hwpx-page" data-testid="hwpx-page" style={{
-        width: px(layout.page.width - m.left - m.right), minHeight: px(layout.page.height - m.top - m.bottom), zoom,
-        padding: `${px(m.top)}px ${px(m.right)}px ${px(m.bottom)}px ${px(m.left)}px`,
-      } as CSSProperties}>
-        <Blocks blocks={layout.blocks} hl={highlight} />
+    <div className="hwpx-view">
+      <div className="hwpx-bar" role="toolbar" aria-label="서식 보기 배율">
+        <button type="button" className="hwpx-zb" aria-label="줄이기" disabled={!smaller} onClick={() => smaller && setManual(smaller)}>−</button>
+        <span className="hwpx-pct" aria-live="polite">{Math.round(zoom * 100)}%</span>
+        <button type="button" className="hwpx-zb" aria-label="키우기" disabled={!bigger} onClick={() => bigger && setManual(bigger)}>+</button>
+        <button type="button" className={'hwpx-fit' + (manual === null ? ' on' : '')} aria-pressed={manual === null} onClick={() => setManual(null)}>폭 맞춤</button>
+        <span className="hwpx-sp" />
+        {missing.length > 0 && (
+          <span className="hwpx-font" role="note"
+            title={`이 PC에 없는 글꼴(${missing.join(', ')})은 비슷한 글꼴로 보여 줘요. 한글로 열면 원래 글꼴로 나옵니다. 입력한 값의 줄바꿈 위치도 한글과 조금 다를 수 있어요.`}>
+            <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" strokeWidth="1.5" /><path d="M8 7v4M8 4.6v.1" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
+            대체 글꼴로 표시
+          </span>
+        )}
       </div>
-      <p className="nt">원본 서식의 글꼴·글자 크기·칸 너비대로 그린 초안입니다. 입력한 값의 줄바꿈 위치는 한글과 조금 다를 수 있어요.</p>
+      <div className="hwpx-canvas" style={{ padding: CANVAS_PAD }}>
+        <div className="hwpx-page" data-testid="hwpx-page" style={{
+          width: px(layout.page.width - m.left - m.right), minHeight: px(layout.page.height - m.top - m.bottom), zoom,
+          padding: `${px(m.top)}px ${px(m.right)}px ${px(m.bottom)}px ${px(m.left)}px`,
+        } as CSSProperties}>
+          <Blocks blocks={layout.blocks} hl={highlight} />
+        </div>
+      </div>
     </div>
   );
 }
@@ -85,12 +108,13 @@ function TableView({ t, hl }: { t: Table; hl: string[] }) {
         {rows.map((cells, ri) => (
           <tr key={ri} style={{ height: px(t.rows[ri]) }}>
             {cells.map((c) => (
-              <td key={`${c.row}-${c.col}`} rowSpan={c.rowspan} colSpan={c.colspan} style={{
+              <td key={`${c.row}-${c.col}`} rowSpan={c.rowspan} colSpan={c.colspan}
+                className={c.blank ? 'hwpx-blank' : undefined} title={c.blank ? '아직 채울 값이 없는 칸(서식 파일에는 빈칸으로 저장)' : undefined} style={{
                 padding: `${px(c.margin.top)}px ${px(c.margin.right)}px ${px(c.margin.bottom)}px ${px(c.margin.left)}px`,
                 verticalAlign: c.valign === 'CENTER' ? 'middle' : c.valign === 'BOTTOM' ? 'bottom' : 'top',
                 borderLeft: borderCss(c.border.left), borderRight: borderCss(c.border.right),
                 borderTop: borderCss(c.border.top), borderBottom: borderCss(c.border.bottom),
-                background: c.fill ?? undefined, overflow: 'hidden',
+                background: c.blank ? undefined : c.fill ?? undefined, overflow: 'hidden',
               }}>
                 <Blocks blocks={c.blocks} hl={hl} />
               </td>

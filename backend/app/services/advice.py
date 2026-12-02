@@ -15,6 +15,25 @@ def _cf(c, k):
     return cell.get("value") if cell.get("knowledge_state") == "known" else None
 
 
+def _refused(c) -> bool:
+    """5단계 답에서 수령 거부를 말했을 때(교부 상태 답이나 '특별한 사정' 답)."""
+    return "거부" in (_cf(c, "notice_special") or "")
+
+
+_SEXUAL = ("성희롱", "성폭력", "성추행", "성폭행", "강제추행", "성범죄", "불법촬영")
+
+
+def _sexual_case(c) -> bool:
+    if "sexual_violence" in (_cf(c, "violation_types") or []):  # 'harassment' 칸은 성매매도 포함해 쓰지 않는다
+        return True
+    for a in c.get("acts", []):
+        f = a["fields"]
+        txt = " ".join(str((f.get(k) or {}).get("value") or "") for k in ("charge_category", "content", "title"))
+        if any(w in txt for w in _SEXUAL):
+            return True
+    return False
+
+
 @dataclass(frozen=True)
 class Advice:
     id: str
@@ -78,14 +97,25 @@ ADVICE: list[Advice] = [
     Advice("a05_waiver", 5, "출석 진술 포기·서면심사",
            "심의대상자가 출석 진술을 원하지 않으면 출석 진술 포기서를 받아 기록에 첨부하고 서면심사로 의결할 수 있습니다. 포기서 없이 정당한 이유 없이 출석하지 않으면 그 사실을 기록에 남기고 서면심사로 의결할 수 있습니다.",
            ("DEC_MDD:제9조",), "s05_delivery"),
+    Advice("a05_refuse", 5, "출석통지서 수령 거부",
+           "심의대상자가 출석통지서 수령을 거부하면 징계위원회에서의 진술권을 포기한 것으로 봅니다. 다만 수령을 거부한 경우에도 위원회에 출석해 진술할 수 있습니다. "
+           "소속 부대(기관)의 장을 거쳐 교부했는데 거부했다면, 교부상황을 위원회에 통보할 때 수령 거부 사실을 증명하는 서류를 첨부해야 합니다.",
+           ("DEC_MDD:제9조",), "s05_delivery", "caution", lambda c: _refused(c)),
     Advice("a05_victim", 5, "피해자 개최일시 안내",
            "3단계에서 피해자가 위원회 일정 안내를 원한다고 확인했습니다. 개최일시를 피해자에게 안내해 주세요(안내 양식은 원본 서식을 받으면 제공합니다). 피해자 이름·연락처는 문서에 넣지 않습니다.",
            ("ADM_3084:제27조",), "s05_hearing", "info",
            lambda c: any((p["fields"].get("schedule_notice") or {}).get("value") == "yes" for p in c["parties"])),
     # S06
+    Advice("a06_compose", 6, "징계위원회 구성",
+           "징계위원회는 위원장 1명을 포함해 3명 이상 7명 이하의 위원으로 구성합니다. 위원은 장교(심의대상자가 부사관이나 병이면 장교 및 그보다 선임인 부사관) 중에서 징계권자가 임명하고, "
+           "위원장은 위원 중 최상위 서열자입니다. 인원·자격 충족 여부는 프로그램이 판단하지 않습니다.",
+           ("DEC_MDD:제5조",), "s06_members", "caution"),
+    Advice("a06_gender", 6, "성범죄·성희롱 사건의 위원 성별",
+           "성폭력범죄나 성희롱 사건을 심의하는 징계위원회는 피해자와 같은 성별의 위원이 3분의 1 이상 포함되어야 합니다. 부득이하게 그렇게 구성할 수 없으면 정해진 승인권자의 사전 승인을 받아야 합니다.",
+           ("DEC_MDD:제5조",), "s06_gender", "caution", lambda c: _sexual_case(c)),
     Advice("a06_quorum", 6, "의결 정족수와 부사관 위원",
            "징계위원회는 위원장을 포함한 위원 과반수의 출석과 출석위원 과반수의 찬성으로 의결하며, 4명 이하로 구성된 경우 3명 이상이 출석해야 합니다. 심의대상자가 병이면 부사관인 위원 1명 이상이 출석해 심의·의결에 참여해야 합니다.",
-           ("DEC_MDD:제14조",), "s06_members", "caution"),
+           ("DEC_MDD:제14조",), "s06_vote", "caution"),
     Advice("a06_vote", 6, "의견이 나뉠 때의 의결 방법",
            "어떤 하나의 의견이 출석위원 과반수에 이르지 못하면, 과반수에 이를 때까지 심의대상자에게 가장 불리한 의견에 차례로 유리한 의견을 더해 그중 가장 유리한 의견을 합의된 의견으로 봅니다. 의결은 무기명 투표로 합니다.",
            ("DEC_MDD:제14조",), "s06_vote", "caution"),
@@ -117,7 +147,7 @@ ADVICE: list[Advice] = [
            "징계처분을 받은 사람의 질병, 구속 등으로 집행할 수 없으면 징계권자가 집행을 연기하거나 중지할 수 있습니다. 앱은 실제 입소·종료 등 집행 결과를 추적하지 않습니다.",
            ("DEC_MDD:제23조",), "s09_order"),
     Advice("a09_edu", 9, "군기교육",
-           "군기교육은 국방부령으로 정하는 기관에서 교육·훈련하는 것이며 기간은 15일 이내입니다. 입소 의뢰 공문의 일정은 ‘예정’ 값입니다.",
+           "군기교육은 국방부령으로 정하는 기관에서 교육·훈련하는 것이며 기간은 15일 이내입니다. 여기에 적는 입소 일정은 의뢰할 때 쓰는 ‘예정’ 값입니다(의뢰 공문은 프로그램이 만들지 않습니다).",
            ("LAW_MPA:제57조",), "s09_edu", "info", lambda c: _cf(c, "final_disposition") == "군기교육"),
     # S10
     Advice("a10_scope", 10, "결과보고 범위",

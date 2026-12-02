@@ -13,7 +13,7 @@ function withCites(t: string) {
 
 /** 1~4단계 대화 말풍선(대본 §1): 시작 안내 → 질문 → 답 → 반영했어요[되돌리기] → 유의사항 → … → 단계 마무리[다음 단계로]. */
 /** 근거 인용 답변(계획 5): 찾은 조문 원문을 보여 주고, AI가 고른 '답하는 문장'을 원문 그대로 강조한다(바꿔 쓰지 않음). */
-function CitedAnswer({ m, messages, failed }: { m: Message; messages: Message[]; failed: boolean }) {
+function CitedAnswer({ m, messages, failed, exFailed }: { m: Message; messages: Message[]; failed: boolean; exFailed?: boolean }) {
   const p = m.payload;
   const hl = highlightFor(messages, m.id)?.payload;
   const picked = new Set<string>(hl?.state === 'ok' ? (hl.picks ?? []).map((x: any) => x.label) : []);
@@ -23,7 +23,11 @@ function CitedAnswer({ m, messages, failed }: { m: Message; messages: Message[];
   return (
     <div>
       <p style={{ margin: 0 }}>{p.text}</p>
-      {pending && <p className="nt" role="status" style={{ margin: '4px 0 0' }}>AI 설명과 답이 되는 문장을 준비하는 중이에요… (잠시 걸릴 수 있어요)</p>}
+      {p.on_date?.date && <p className="nt" style={{ margin: '2px 0 0' }}>{pillValue(p.on_date.date)} {p.on_date.basis ?? ''}에 시행 중인 조문으로 찾았어요.</p>}
+      {pending && <p className="nt" role="status" style={{ margin: '4px 0 0' }}>답이 되는 문장을 고르는 중이에요… (잠시 걸릴 수 있어요)</p>}
+      {ex?.state === 'pending' && !exFailed && <p className="nt" role="status" style={{ margin: '4px 0 0' }}>설명 정리 중… (아래 원문과 강조 문장은 먼저 볼 수 있어요)</p>}
+      {ex?.state === 'pending' && exFailed && <p className="nt" style={{ margin: '4px 0 0' }}>AI 설명을 만들지 못했어요. 아래 원문을 확인해 주세요.</p>}
+      {ex?.state === 'failed' && <p className="nt" style={{ margin: '4px 0 0' }}>AI 설명을 만들지 못했어요. 아래 원문을 확인해 주세요.</p>}
       {ex?.state === 'ok' && (
         <div className="ai-explain" aria-label="AI 설명">
           <div className="ax-head"><SparkIcon /><b>AI 설명</b><Chip tone="w">원문 확인 필요</Chip></div>
@@ -159,7 +163,7 @@ export function DialogueView({ c, messages, onUndo, undoError, undoing, onAdvanc
                     <p style={{ margin: 0 }}>{p.text}</p>
                     <ul style={{ margin: '4px 0 0', paddingLeft: 18, fontSize: 14 }}>{(p.tasks ?? []).map((t: any) => <li key={t.id}>{t.text}</li>)}</ul>
                   </>
-                ) : p.status === 'cited' ? <CitedAnswer m={m} messages={messages} failed={!!hlFailed?.has(m.id)} /> : <AnswerCard m={m} />}
+                ) : p.status === 'cited' ? <CitedAnswer m={m} messages={messages} failed={!!hlFailed?.has(m.id)} exFailed={!!hlFailed?.has(`ex:${m.id}`)} /> : <AnswerCard m={m} />}
                 {(p.term_hints ?? []).map((h: any) => (
                   <p key={h.term} className="nt" style={{ margin: '4px 0 0' }}>‘{h.term}’은 지금은 쓰지 않는 용어예요. 현행 용어는 ‘{h.current}’이에요. {h.note}
                     {h.review_state !== 'reviewed' && <> <Chip tone="w">법무 검토 전</Chip></>}</p>

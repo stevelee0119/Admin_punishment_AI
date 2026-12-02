@@ -84,6 +84,7 @@ def test_api_step_range(api):
     assert api.post(f"/v1/cases/{c['id']}/dialogue/start", {"step": 11}).status_code == 422
 
 
+GENDER = "모두 남성이에요"
 MEMBERS = "위원장은 부대대장 중령, 위원은 작전과장 소령, 인사과장 대위, 군수과장 대위, 주임원사요. 군수과장은 불참했어요."
 
 
@@ -92,7 +93,9 @@ def mem(api, c):
 
 
 def test_members_parsed_per_person(api):
-    c = start(api, 6)
+    c = new_case(api)
+    first = E.start_step(_db(api), _case(api, c), 6, None)
+    assert any(x["type"] == "advice" and x["payload"]["title"] == "징계위원회 구성" for x in first)  # 제5조(3~7명) 안내는 위원 질문과 함께
     m = say(api, c, MEMBERS, 6)
     ms = mem(api, c)
     assert len(ms) == 5 and sum(1 for x in ms if x.get("role") == "위원장") == 1
@@ -101,7 +104,9 @@ def test_members_parsed_per_person(api):
     log = next(x for x in ms if x.get("position") == "군수과장")
     assert log["attendance"] == "불참" and log["rank"] == "대위"
     assert next(x for x in ms if x.get("position") == "주임원사")["attendance"] == "출석"
-    assert q(m)["slot"] == "recusal"
+    assert q(m)["slot"] == "gender"
+    m = say(api, c, GENDER, 6)
+    assert {x["gender"] for x in mem(api, c)} == {"남"} and q(m)["slot"] == "recusal"
 
 
 def test_member_name_refused(api):
@@ -112,7 +117,7 @@ def test_member_name_refused(api):
 
 def test_vote_does_not_set_decision(api):
     c = start(api, 6)
-    for t in (MEMBERS, "해당 없어요", "2026년 12월 10일 14시에 열렸어요", "본인이 출석했고 변호인은 없었어요", "모두 인정했어요", "없어요"):
+    for t in (MEMBERS, GENDER, "해당 없어요", "2026년 12월 10일 14시에 열렸어요", "본인이 출석했고 변호인은 없었어요", "모두 인정했어요", "없어요"):
         say(api, c, t, 6)
     m = say(api, c, "근신 10일 3표, 견책 1표요", 6)
     vs = [{k: (v or {}).get("value") for k, v in x["fields"].items()} for x in _case(api, c)["votes"]]
@@ -126,7 +131,7 @@ def test_vote_does_not_set_decision(api):
 
 def test_s6_flow_fields(api):
     c = start(api, 6)
-    for t in (MEMBERS, "해당 없어요"):
+    for t in (MEMBERS, GENDER, "해당 없어요"):
         say(api, c, t, 6)
     assert all(x.get("recusal") == "해당 없음" for x in mem(api, c))
     say(api, c, "2026년 12월 10일 14시에 열렸어요", 6)
@@ -193,10 +198,10 @@ def test_script_steps_5_to_10(api):
     c = run_steps_1_to_4(api)
     scene = {5: ["대대 징계위원회요, 징계권자는 대대장이에요.", "2026년 12월 1일에 요구했어요.", "2026년 12월 10일 14시, 대대 본부 회의실이요.",
                  "없어요", "둘 다 2026년 12월 3일 10시에 직접 줬어요", "없어요"],
-             6: [MEMBERS, "해당 없어요", "2026년 12월 10일 14시에 열렸어요", "본인이 출석했고 변호인은 없었어요", "모두 인정했어요", "없어요",
+             6: [MEMBERS, GENDER, "해당 없어요", "2026년 12월 10일 14시에 열렸어요", "본인이 출석했고 변호인은 없었어요", "모두 인정했어요", "없어요",
                  "근신 10일 3표, 견책 1표요", "근신 10일로 의결했어요"],
              7: ["대상 아니에요", "의결대로 근신 10일이에요", "필요 없어요"],
-             8: ["2026년 12월 15일이요", "2026년 12월 15일 9시에 직접 줬어요"],
+             8: ["2026년 12월 15일이요", "2026년 12월 15일 9시에 직접 줬어요", "네"],
              9: ["인사과로 통보해요"],
              10: ["근신 10일 처분을 했고 피해자에게 결과를 통보했어요", "항고 기간이 남아 있어요", "대대장에게 보고해요"]}
     for step, lines in scene.items():

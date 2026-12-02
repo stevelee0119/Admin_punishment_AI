@@ -5,7 +5,7 @@ from app.dialogue import engine as E
 from tests.conftest import new_case
 from tests.test_b2 import _patch
 from tests.test_dialogue_engine import _case, _db
-from tests.test_dialogue_s5_10 import MEMBERS, cf, mem, q, say, start
+from tests.test_dialogue_s5_10 import GENDER, MEMBERS, cf, mem, q, say, start
 
 S5 = ["대대 징계위원회요, 징계권자는 대대장이에요.", "2026년 12월 1일이요", "2026년 12월 10일 14시, 대대 본부 회의실이요.", "없어요", "없어요"]
 
@@ -36,7 +36,7 @@ def test_members_variants(api):
 
 
 def test_recusal_by_position_and_rank(api):
-    c = at(api, 6, [MEMBERS, "작전과장 소령이 회피했어요"])
+    c = at(api, 6, [MEMBERS, GENDER, "작전과장 소령이 회피했어요"])
     ms = {x["position"]: x for x in mem(api, c)}
     assert ms["작전과장"]["recusal"] == "회피" and ms["부대대장"]["recusal"] == "해당 없음"
 
@@ -112,7 +112,7 @@ def test_position_names_not_refused(api):
 
 
 def test_vote_variants(api):
-    base = [MEMBERS, "해당 없어요", "2026년 12월 10일 14시에 열렸어요", "본인이 출석했고 변호인은 없었어요", "모두 인정했어요", "없어요"]
+    base = [MEMBERS, GENDER, "해당 없어요", "2026년 12월 10일 14시에 열렸어요", "본인이 출석했고 변호인은 없었어요", "모두 인정했어요", "없어요"]
     for t, want in (("근신 10일에 3표, 견책에 1표요", {("근신", "3"), ("견책", "1")}),
                     ("근신 10일(3표), 견책(1표)", {("근신", "3"), ("견책", "1")}),
                     ("3표는 근신 10일, 1표는 견책이에요", {("근신", "3"), ("견책", "1")}),

@@ -6,6 +6,8 @@
 - 서식의 항목명·고정 문구를 검색할 수 있게 PDF 텍스트를 넣는다. 표 배치는 텍스트 추출이라 보존되지 않는다.
 - 원본 HWP 파일은 raw/forms에 그대로 보관한다(HWPX 템플릿 변환 전 원본).
 
+- 끝에 서식 묶음 선언(packages/content/form-sets)의 앵커 점검(scripts/check_form_sets.py)을 함께 돌린다.
+
 사용: python3 -I scripts/build_forms_package.py
 """
 from __future__ import annotations
@@ -61,7 +63,19 @@ def main() -> int:
     (OUT / "articles.json").write_text(json.dumps(articles, ensure_ascii=False, indent=1), "utf-8")
     (OUT / "attachments.json").write_text("[]", "utf-8")
     print(f"서식 원문: {len(articles)}개, 텍스트 없음 {len(missing)}개 {missing}")
-    return 0
+    return check_form_sets()
+
+
+def check_form_sets() -> int:
+    """서식 묶음 선언(form-sets)의 앵커가 서식 파일에 모두 있는지 함께 점검한다(서식 개정 감지). 백엔드 가상환경이 필요하다."""
+    import subprocess  # noqa: PLC0415
+    py = ROOT / "backend/.venv/bin/python"
+    if not py.exists():
+        py = ROOT / "backend/.venv/Scripts/python.exe"
+    if not py.exists():
+        print("서식 묶음 점검: 백엔드 가상환경이 없어 건너뜀(미실시). backend/.venv에서 scripts/check_form_sets.py를 실행하세요.")
+        return 0
+    return subprocess.call([str(py), "-I", str(ROOT / "scripts/check_form_sets.py")])
 
 
 if __name__ == "__main__":

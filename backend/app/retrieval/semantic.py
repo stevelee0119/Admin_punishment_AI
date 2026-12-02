@@ -33,9 +33,15 @@ def chunks(rows) -> list[tuple[str, str]]:
         text = r["text"] or ""
         paras = [x for x in text.split("\n") if x.strip()] if r["chapter"] == "별표" else A._paragraphs(text)
         head = f'{r["document_name"]} {r["article_locator"]} {r["title"] or ""}'.strip()
-        for p in (paras or [""])[:40]:
+        # 별표(양정기준 표)는 행이 많아도 모두 넣는다(2026-12-02: 앞 40행만 넣어 뒤쪽 비위 유형을 의미 검색이 못 찾았음).
+        for p in (paras or [""]) if r["chapter"] == "별표" else (paras or [""])[:40]:
             out.append((r["id"], f"{head}: {p[:CHUNK_MAX]}"))
     return out
+
+
+def _cores() -> int:
+    from ..inference.kanana import physical_cores  # noqa: PLC0415
+    return physical_cores()
 
 
 def text_key(t: str) -> str:
@@ -78,7 +84,7 @@ class SemanticSearch:
                     # 배치 128토큰: llama.cpp가 배치 크기 × 어휘 수만큼 출력 버퍼를 잡아(512면 약 490MB) 질문 길이에 맞게 줄인다.
                     # 더 긴 글은 앞 128토큰만 쓴다(truncate). 색인은 build_semantic_index.py가 미리 계산한다.
                     self._llm = llama_cpp.Llama(model_path=str(self.model_path), embedding=True, n_ctx=512, n_batch=self.n_batch, n_ubatch=self.n_batch,
-                                                pooling_type=self.pooling, n_gpu_layers=0, verbose=False, n_threads=max(1, min(4, os.cpu_count() or 1)))
+                                                pooling_type=self.pooling, n_gpu_layers=0, verbose=False, n_threads=max(1, min(4, _cores())))
                 v = np.array([self._llm.embed(t, truncate=True) for t in texts], dtype="float32")
         return v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-9)
 
@@ -106,16 +112,17 @@ _INSTANCE: SemanticSearch | None = None
 _CHECKED = False
 
 
+VERIFY_CACHE: Path | None = None  # 모델 확인값 기록 파일(create_app이 데이터 폴더의 embed-verified.json으로 정한다)
+
+
 def _verify(manifest: Path) -> bool:
+    """확인값(sha256)은 한 번 맞은 뒤 파일 크기·수정 시각과 함께 적어 두고 다시 계산하지 않는다(A.X와 같은 방식, 시작마다 303MB를 읽지 않음)."""
+    from ..inference.kanana import verify_file  # noqa: PLC0415
     m = json.loads(manifest.read_text("utf-8"))
     p = manifest.parent / m["file"]
     if not p.exists():
         return False
-    h = hashlib.sha256()
-    with p.open("rb") as f:
-        for b in iter(lambda: f.read(1 << 20), b""):
-            h.update(b)
-    return h.hexdigest() == m["sha256"]
+    return verify_file(p, m["sha256"], VERIFY_CACHE)
 
 
 def get() -> SemanticSearch | None:

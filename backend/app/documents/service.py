@@ -1,13 +1,12 @@
 """DocumentService (PRD §3.6, §10).
 
-- 필수값이 빠져도 누락 표기를 넣은 초안은 생성·저장할 수 있다.
+- 필수값이 빠져도 초안은 생성·저장할 수 있다. 빠진 값은 서식에 표시 없이 빈칸으로 두고 화면 목록으로만 알린다(사용자 결정 2026-12-02).
 - '작성 완료'는 필수값 충족 + 템플릿 검토 상태 + 최신성 + 사용자 확인을 서버에서 검사한다.
 - 생성 버전은 불변이며 재생성은 새 버전이다. 내보내기는 기존 파일을 덮어쓰지 않는다.
 """
 from __future__ import annotations
 
 import hashlib
-import re
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -21,7 +20,7 @@ from ..security import crypto
 from . import catalog_b2 as B2
 from . import catalog_c as C
 from . import catalog_forms as F
-from . import devtemplate, hwpx
+from . import devtemplate, formsets, hwpx
 
 BLOB_FORMAT = b"da-blob-v1"
 
@@ -31,136 +30,78 @@ class TemplateDef:
     type_id: str
     title: str
     step: int
-    form_kind: str  # official | assistant
+    form_kind: str  # official
     review_state: str  # draft | under_review | reviewed
-    origin: str  # official_public(공개 별지 원본) | attachment(공식 서식이 지정한 붙임·별지, 양식 없음)
+    origin: str  # official_public(공개 서식 원본) | attachment(서식이 가리키는 붙임 문서, 양식 없음)
     version: str
     lines: tuple[tuple[str, str], ...]
     build_values: Callable[[dict], tuple[dict, list[dict]]]
     availability: Callable[[dict], tuple[bool, str | None]] = B2.always
     optional: bool = False
-    # 공개 원본 서식 후보(빈 양식 내려받기용). 법무 검토 전이며 자동 채움에 쓰지 않는다.
+    # 빈 원본 서식 내려받기용 식별자(예: 'ADM_3084:별지1'). 붙임 문서는 None.
     public_form: str | None = None
     also_steps: tuple[int, ...] = ()  # 이 단계들에서도 우측에 보여 줌(붙임 「징계혐의사실」은 1단계부터, 사용자 결정 2026-11-30)
+    role: str = ""
+    label: str = ""  # 서식 묶음 선언의 이름표(예: '별지 제1호서식', 붙임은 붙임 이름)
+    note: str = ""  # 붙임 문서 설명(서식 지정 여부)
+    file: Path | None = None
+    set_id: str = ""
+    set_name: str = ""
+    anchors: dict | None = None
 
 
-def _v(cell):
-    return cell.get("value") if cell and cell.get("knowledge_state") == "known" else None
-
-
-def _act_date_text(a: dict) -> tuple[str | None, str | None]:
-    f = a["fields"]
-    mode = _v(f.get("date_mode"))
-    if mode == "exact" and _v(f.get("date_exact")):
-        return _v(f.get("date_exact")) + " (단일일)", None
-    if mode == "range" and _v(f.get("date_start")) and _v(f.get("date_end")):
-        return f"{_v(f.get('date_start'))} ~ {_v(f.get('date_end'))} (기간)", None
-    if mode == "free_text" and _v(f.get("date_text")):
-        return f"{_v(f.get('date_text'))} (원문, 계산 불가)", "행위 기간"
-    return None, "행위 일자"
-
-
-def _d01_values(case: dict) -> tuple[dict, list[dict]]:
-    missing: list[dict] = []
-
-    def need(path: str, label: str, val):
-        if val in (None, ""):
-            missing.append({"path": path, "label": label})
-            return f"[미입력: {label}]"
-        return val
-
-    s = case["subject"]
-    values = {
-        "internal_number": case["internal_number"],
-        "subject_name": need("/subject/name", "성명", _v(s.get("name"))),
-        "subject_rank": need("/subject/rank", "계급", _v(s.get("rank"))),
-        "subject_unit": need("/subject/unit", "소속", _v(s.get("unit"))),
-        "official_number": _v(case["case_fields"].get("official_number")) or "(선택 입력 · 미입력)",
-    }
-    rows = []
-    if not case["acts"]:
-        missing.append({"path": "acts", "label": "행위"})
-        rows.append("[미입력: 행위]")
-    for a in case["acts"]:
-        title = _v(a["fields"].get("title")) or _v(a["fields"].get("content"))
-        if not title:
-            missing.append({"path": f"/acts/{a['id']}/title", "label": f"행위 {a['position']} 행위명"})
-            title = "[미입력: 행위명]"
-        d, miss = _act_date_text(a)
-        if miss:
-            missing.append({"path": f"/acts/{a['id']}/date_mode", "label": f"행위 {a['position']} {miss}"})
-            d = f"[확인 필요: {miss}]" if miss == "행위 기간" else f"[미입력: {miss}]"
-        rows.append(f"{a['position']}. {title} — {d}")
-    values["acts_block"] = rows
-    return values, missing
-
-
-def _d02_values(case: dict) -> tuple[dict, list[dict]]:
-    missing: list[dict] = []
-    rows = []
-    if not case["acts"]:
-        missing.append({"path": "acts", "label": "행위"})
-        rows.append("[미입력: 행위]")
-    for a in case["acts"]:
-        f = a["fields"]
-        content = _v(f.get("content"))
-        loc = _v(f.get("location"))
-        d, miss = _act_date_text(a)
-        if not content:
-            missing.append({"path": f"/acts/{a['id']}/content", "label": f"행위 {a['position']} 행위 내용"})
-        if not loc:
-            missing.append({"path": f"/acts/{a['id']}/location", "label": f"행위 {a['position']} 장소"})
-        if miss:
-            missing.append({"path": f"/acts/{a['id']}/date_mode", "label": f"행위 {a['position']} {miss}"})
-        rows.append(
-            f"{a['position']}. 일시: {d or '[미입력: 행위 일자]'} / 장소: {loc or '[미입력: 장소]'} / "
-            f"내용: {content or '[미입력: 행위 내용]'}"
-        )
-    name = _v(case["subject"].get("name")) or "[미입력: 성명]"
-    return {"internal_number": case["internal_number"], "subject_name": name, "facts_block": rows}, missing
-
-
-CATALOG: dict[str, TemplateDef] = {
-    "D34": TemplateDef("D34", "징계등 절차 진행 중지 통보서", 1, "official", "under_review", "official_public", "훈령3084-별지5의2",
-                       (("인적 사항", "subject"), ("대상 사건", "notice")), B2.official_d34, B2.only_not_proceed,
-                       public_form="ADM_3084:별지5의2"),
-    "D36": TemplateDef("D36", "징계절차 중지결정서", 1, "official", "under_review", "official_public", "훈령3084-별지5",
-                       (("징계혐의자", "subject"), ("중지사유", "reason")), F.official_d36, B2.only_not_proceed,
-                       public_form="ADM_3084:별지5"),
-    "D09": TemplateDef("D09", "징계혐의 사실조사결과 보고", 4, "official", "under_review", "official_public", "훈령3084-별지1",
-                       (("징계혐의자", "subject"), ("징계건명", "charge"), ("징계혐의사실", "facts"), ("증거요지", "evidence"), ("정상자료", "mitigation"),
-                        ("건의", "suggestion"), ("조사 의견", "opinion"), ("붙임", "attachment")),
-                       B2.official_d09, public_form="ADM_3084:별지1"),
-    # 별지 제1호가 '붙임 「징계혐의사실」'로 지정한 문서. 공식 양식이 없어 기재례 형식 본문만 둔다(임의 양식 아님).
-    "D09A": TemplateDef("D09A", "붙임 「징계혐의사실」", 4, "official", "under_review", "attachment", "붙임-1",
-                        (("", "facts_block"),), F.d09a, also_steps=(1, 2, 3)),
-    "D35": TemplateDef("D35", "확인서", 4, "official", "under_review", "official_public", "훈령3084-별지2",
-                       (("인적사항", "subject"), ("작성자", "writer")), F.official_d35, F.only_request,
-                       public_form="ADM_3084:별지2"),
-    "D33": TemplateDef("D33", "경고장", 4, "official", "under_review", "official_public", "훈령3084-별지4",
-                       (("대상자", "subject"), ("징계건명", "charge")), F.official_d33, F.only_warning,
-                       public_form="ADM_3084:별지4"),
-    "D12": TemplateDef("D12", "징계의결등 요구 고지서", 5, "official", "under_review", "official_public", "훈령3084-별지6",
-                       (("심의대상자", "subject"), ("징계사유(징계심의대상사실)", "reason"), ("위원회 예정일시", "hearing"),
-                        ("징계부가금 부과 대상", "surcharge"), ("안내", "notice")), C.official_d12, public_form="ADM_3084:별지6"),
-    "D13": TemplateDef("D13", "출석통지서", 5, "official", "under_review", "official_public", "훈령3084-별지6의2",
-                       (("심의대상자", "subject"), ("출석 이유", "reason"), ("출석 일시", "when"), ("출석 장소", "place"),
-                        ("찾아오는 방법", "directions")), C.official_d13, public_form="ADM_3084:별지6의2"),
-    "D17": TemplateDef("D17", "징계등 의결서", 6, "official", "under_review", "official_public", "훈령3084-별지9",
-                       (("심의대상자", "subject"), ("의결주문", "decision"), ("비행건명", "charge"), ("징계등 혐의사실", "facts"),
-                        ("심사개요(사용자 입력 기록)", "record"), ("안내", "notice")), C.official_d17, public_form="ADM_3084:별지9"),
-    "D21": TemplateDef("D21", "징계처분서", 8, "official", "under_review", "official_public", "훈령3084-별지16",
-                       (("대상자", "subject"), ("처분", "disposition"), ("비행건명", "charge"), ("처분이유", "reason"), ("별지", "attachment")),
-                       C.official_d21, public_form="ADM_3084:별지16"),
-    "D21S": TemplateDef("D21S", "징계대상사실(처분서 별지)", 8, "official", "under_review", "attachment", "붙임-16",
-                        (("", "facts_block"),), C.d21s),
-    "D22": TemplateDef("D22", "수령증", 8, "official", "under_review", "official_public", "훈령3084-별지16의2",
-                       (("수령인", "receiver"), ("수령 서류", "documents"), ("수령 일시", "received_at")), C.official_d22,
-                       public_form="ADM_3084:별지16의2"),
-    "D23": TemplateDef("D23", "징계처분등 결과 통보서(피해자)", 8, "official", "under_review", "official_public", "훈령3084-별지17",
-                       (("대상자", "subject"), ("의결 결과", "decision"), ("처분 결과", "disposition"), ("처분일", "date"), ("안내", "notice")),
-                       C.official_d23, C.victim_result, public_form="ADM_3084:별지17"),
+# 역할(role) → 채움 함수. 채움 함수는 (미리보기 값, 서식에 쓸 값, 빠진 항목)을 돌려준다. 칸 위치는 서식 묶음 선언에 있다.
+ROLES: dict[str, Callable] = {
+    "stop_notice": B2.stop_notice, "stop_decision": F.stop_decision, "fact_report": B2.fact_report,
+    "fact_attachment": F.fact_attachment, "confirmation": F.confirmation, "warning": F.warning,
+    "request_notice": C.request_notice, "attendance_notice": C.attendance_notice, "resolution": C.resolution,
+    "disposition": C.disposition, "disposition_attachment": C.disposition_attachment, "receipt": C.receipt,
+    "result_notice": C.result_notice, "case_record": C.case_record,
 }
+# 선언의 condition 키 → 사용 가능 조건
+CONDITIONS: dict[str, Callable] = {"always": B2.always, "not_proceed": B2.only_not_proceed, "request": F.only_request,
+                                   "warning": F.only_warning, "victim_result": C.victim_result}
+
+
+def _builder(fill: Callable, anchors: dict | None, official_form: bool) -> Callable:
+    def build(case: dict) -> tuple[dict, list[dict]]:
+        preview, fields, missing = fill(case)
+        if official_form:
+            from . import official  # noqa: PLC0415
+            preview = {**preview, "__ops__": official.ops_from(anchors or {}, fields)}
+        return preview, missing
+    return build
+
+
+def build_catalog(data: dict) -> dict[str, TemplateDef]:
+    """서식 묶음 선언 → 문서 목록. 선언에 없는 역할은 목록에 넣지 않는다(다른 묶음으로 대신하지 않음)."""
+    out: dict[str, TemplateDef] = {}
+    for f in data["forms"]:
+        fill = ROLES.get(f["role"])
+        cond = CONDITIONS.get(f["condition"])
+        if fill is None or cond is None:
+            raise formsets.FormSetError(f"{f['doc']}: 이 프로그램이 모르는 역할·조건입니다({f['role']}, {f['condition']}).")
+        official_form = f["kind"] == "official_public"
+        path = formsets.form_path(data, f) if official_form else None
+        steps = list(f["steps"])
+        out[f["doc"]] = TemplateDef(
+            f["doc"], f["title"], steps[0], "official", data.get("review_state", "under_review"), f["kind"],
+            f"{data['set_id']}:{f['label']}", tuple((x[0], x[1]) for x in f.get("preview", [])),
+            _builder(fill, f.get("anchors"), official_form), cond, bool(f.get("optional")),
+            f"{path.parent.name}:{path.stem}" if path else None, tuple(steps[1:]) + tuple(f.get("also_steps", [])),
+            f["role"], f["label"], f.get("note", ""), path, data["set_id"], data.get("name", ""), f.get("anchors") or {})
+    return out
+
+
+CATALOG: dict[str, TemplateDef] = build_catalog(formsets.load())
+
+
+def use_set(set_id: str | None = None, base: Path | None = None) -> dict:
+    """다른 서식 묶음으로 바꾼다(시험·설정용). CATALOG를 그 자리에서 바꿔 끼운다."""
+    data = formsets.load(set_id, base)
+    CATALOG.clear()
+    CATALOG.update(build_catalog(data))
+    return data
 
 
 def templates_for_step(step: int, development: bool) -> list[TemplateDef]:
@@ -170,8 +111,7 @@ def templates_for_step(step: int, development: bool) -> list[TemplateDef]:
 
 def _template_bytes(t: TemplateDef) -> bytes:
     if t.origin == "official_public":
-        doc, label = t.public_form.split(":", 1)
-        return (FORMS_DIR / doc / f"{label}.hwpx").read_bytes()
+        return t.file.read_bytes()
     if t.origin == "attachment":
         return devtemplate.build_template(t.title.split("(")[0].replace("붙임 ", "").strip("「」"), list(t.lines), banner=None)
     return devtemplate.build_template(t.title, list(t.lines))
@@ -226,13 +166,10 @@ def with_settings(case: dict, values: dict) -> dict:
 
 
 def form_label(t: TemplateDef) -> str:
+    """화면 이름표: 공식 서식은 '<묶음 이름> <서식 이름표>', 붙임은 선언의 이름표와 설명."""
     if t.origin == "attachment":
-        return "붙임(공식 서식이 지정한 문서 · 양식 없음, 기재례 형식)"
-    doc, label = (t.public_form or ":").split(":", 1)
-    m = re.match(r"별지(\d+)(?:의(\d+))?$", label)
-    num = f"제{m.group(1)}호" + (f"의{m.group(2)}" if m and m.group(2) else "") if m else label
-    name = {"ADM_3084": "국방부 군인·군무원 징계업무처리훈령"}.get(doc, doc)
-    return f"{name} 별지 {num}서식"
+        return f"{t.label} — {t.note}" if t.note else t.label
+    return f"{t.set_name} {t.label}".strip()
 
 
 def layout_for(db: Database, case: dict, type_id: str, development: bool) -> dict:
@@ -244,8 +181,16 @@ def layout_for(db: Database, case: dict, type_id: str, development: bool) -> dic
     case = with_settings(case, settings_values(db))
     available, why = t.availability(case)
     values, missing = t.build_values(case)
+    lay = layout.extract(_render(t, values))
+    if "__ops__" in values:  # 비워 둔 값 칸을 화면에서만 강조한다(서식 파일에는 표시하지 않음, 사용자 결정 2026-12-02)
+        blanks = set(values["__ops__"].blank_cells)
+        tables = [b for b in layout.walk(lay) if b["type"] == "table"]
+        for ti, tbl in enumerate(tables):
+            for c in tbl["cells"]:
+                if (ti, c["col"], c["row"]) in blanks:
+                    c["blank"] = True
     return {"type_id": type_id, "title": t.title, "available": available, "reason": why, "form_label": form_label(t),
-            "layout": layout.extract(_render(t, values)), "missing": missing, "case_revision": case["revision"],
+            "layout": lay, "missing": missing, "case_revision": case["revision"],
             # 초안에서 바로 고칠 수 있는 칸(작성자란, 대본 §3.2)과 지금 쓰는 작성자 정보
             "editable": ["writer"] if any(k == "writer" for _l, k in t.lines) else [], "writer": F.writer(case)}
 
@@ -266,6 +211,7 @@ def list_for_case(db: Database, case: dict, step: int, development: bool) -> lis
             "type_id": t.type_id, "title": t.title, "form_kind": t.form_kind, "review_state": t.review_state,
             "origin": t.origin, "template_version": t.version, "missing_now": missing_now, "latest_version": latest,
             "available": available, "unavailable_reason": why, "optional": t.optional, "public_form": t.public_form,
+            "form_label": form_label(t), "role": t.role,
         })
     return out
 
@@ -404,30 +350,19 @@ def export(db: Database, blobs_dir: Path, blob_key: bytes, version_id: str, case
             "notice": "내보낸 파일은 앱 암호화·자동 백업 범위 밖입니다. 허용된 위치에 보관해 주세요."}
 
 
-from ..resources import content_root  # noqa: E402
-
-FORMS_DIR = content_root() / "raw/forms"
-
-
 def export_public_form(db: Database, form_id: str, dest_dir: Path, internal_number: str) -> dict:
     """공개 원본 서식(빈 양식) 사본을 내보낸다. 내용을 채우지 않고 원본 그대로 복사한다(검토 전 원본)."""
-    allowed = {t.public_form for t in CATALOG.values() if t.public_form}
-    if form_id not in allowed:
+    t = next((t for t in CATALOG.values() if t.public_form and t.public_form == form_id), None)
+    if t is None:
         raise not_found("공개 서식")
-    doc, label = form_id.split(":", 1)
-    src = None
-    for ext in ("hwpx", "hwp"):
-        p = FORMS_DIR / doc / f"{label}.{ext}"
-        if p.exists():
-            src = p
-            break
-    if src is None:
+    src = t.file
+    if src is None or not src.exists():
         raise ApiError(404, "FORM_FILE_MISSING", "원본 서식 파일이 자료 패키지에 없습니다.")
     data = src.read_bytes()
     if src.suffix == ".hwpx":
         hwpx.read_package(data)  # 안전 검사
     dest_dir.mkdir(parents=True, exist_ok=True)
-    base = f"{internal_number}_원본서식_{doc}_{label}"
+    base = f"{internal_number}_원본서식_{t.label.replace(' ', '')}"
     name, i = base + src.suffix, 2
     while (dest_dir / name).exists():
         name = f"{base}({i}){src.suffix}"

@@ -98,7 +98,6 @@ def test_draft_with_ai_guarded(api):
 
 
 def test_saved_text_flows_to_snapshot_and_official_form(api):
-    from app.documents import catalog_c as C
     from app.documents import official
     from app.documents.service import CATALOG, _template_bytes
 
@@ -117,7 +116,7 @@ def test_saved_text_flows_to_snapshot_and_official_form(api):
     assert r.status_code == 201
     full = api.get(f"/v1/cases/{cid}").json()["data"]
     assert full["allegation_snapshot"]["content"][0]["allegation_text"] == text
-    vals, _ = C.official_d12(full)
+    vals, _ = CATALOG["D12"].build_values(full)
     out = official.render(_template_bytes(CATALOG["D12"]), vals["__ops__"])
     xml = hwpx.read_package(out)["Contents/section0.xml"].decode("utf-8")
     assert "1. 품위유지의무위반(기타)" in xml and "노트북을 무단 사용하였다." in xml

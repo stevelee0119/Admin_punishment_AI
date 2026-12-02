@@ -306,6 +306,11 @@
    "path": "/v1/cases/{caseId}/messages/{messageId}/highlight",
    "idem": true
   },
+  "messages.explain": {
+   "method": "POST",
+   "path": "/v1/cases/{caseId}/messages/{messageId}/explain",
+   "idem": true
+  },
   "dialogue.start": {
    "method": "POST",
    "path": "/v1/cases/{caseId}/dialogue/start",

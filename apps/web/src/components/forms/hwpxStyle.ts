@@ -13,6 +13,8 @@ export type Cell = {
   row: number; col: number; rowspan: number; colspan: number; width: number; height: number;
   margin: { left: number; right: number; top: number; bottom: number }; valign: string;
   border: Partial<Record<'left' | 'right' | 'top' | 'bottom', Border>>; fill: string | null; blocks: Block[];
+  /** 채울 칸인데 값이 없어 비워 둔 칸(화면에서만 강조, 서식 파일에는 표시 없음) */
+  blank?: boolean;
 };
 export type Table = { type: 'table'; width: number; cols: number[]; rows: number[]; cells: Cell[] };
 export type Block = Para | Table;

@@ -49,10 +49,12 @@ def test_procedure_question_gets_guided_answer_not_withheld(api):
 
 def test_live_preview_reflects_current_input_without_saving(api):
     _, c = _case_with_act(api)
-    c = _patch(api, c, [{"path": "/case/investigation_opinion", "value": "가상 조사 의견"}])
+    c = _patch(api, c, [{"path": "/case/referral_decision", "value": "request"}])
     d = api.get(f"/v1/cases/{c['id']}/documents/D09/live-preview").json()["data"]
     vals = {i["label"]: i["value"] for i in d["items"]}
-    assert "가상 조사 의견" in str(vals["조사 의견"]) and "노트북 무단 사용" in str(vals["징계혐의사실"])
+    assert vals["건의"] == "요구"
+    d = api.get(f"/v1/cases/{c['id']}/documents/D09A/live-preview").json()["data"]
+    assert "노트북 무단 사용" in str(d["items"][0]["value"])
     assert api.get(f"/v1/cases/{c['id']}").json()["data"]["revision"] == c["revision"]
 
 

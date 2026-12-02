@@ -54,10 +54,12 @@ _RANK = re.compile(r"(이병|일병|상병|병장|하사|중사|상사|원사|�
 _ORD = {"첫": 1, "두": 2, "세": 3, "네": 4, "다섯": 5, "1": 1, "2": 2, "3": 3, "4": 4, "5": 5, "①": 1, "②": 2, "③": 3}
 _WHICH = re.compile(r"(첫|두|세|네|다섯)\s*번째|행위\s*(\d)|(\d)\s*번(?:째)?\s*(?:일|행위)")
 _LEGACY = {"legality": "s07_legality", "final": "s07_final", "approval": "s07_approval", "delivery": "s08_delivery",
-           "victim_result": "s08_victim", "order": "s09_order", "edu": "s09_edu", "result_summary": "s10_result", "members": "s06_members", "vote": "s06_vote", "record": "s06_record", "hearing": "s05_hearing", "committee": "s05_hearing", "notice_delivery": "s05_delivery", "attend_delivery": "s05_delivery",
+           "victim_result": "s08_victim", "order": "s09_order", "edu": "s09_edu", "result_summary": "s10_result", "members": "s06_members", "gender": "s06_gender", "vote": "s06_vote", "decision_result": "s06_vote", "record": "s06_record", "hearing": "s05_hearing", "notice_special": "s05_delivery", "committee": "s05_hearing", "notice_delivery": "s05_delivery", "attend_delivery": "s05_delivery",
            "subject": "s01_subject", "when": "s01_acts", "notice": "s01_notice", "points": "s02_narrative",
            "parties": "s02_parties", "victim_prefs": "s03_prefs", "awards": "s03_awards", "opinion": "s04_opinion",
            "decision": "s04_decision", "charge": "s02_narrative"}
+_CLOSE_REQ = re.compile(r"종결|보관\s*처리|사건\s*(?:을\s*)?(?:닫|끝내|마무리)")
+_CLOSE_ASK = re.compile(r"(?:해|하여)\s*(?:주세요|줘|줄래|주실래)|할게요|할까요|하고\s*싶|하려면|해도\s*(?:돼|될)")
 _ACCEPT = re.compile(r"^\s*(?:네|예|응|좋아요?|그대로|그렇게|그걸로|제안대로|맞아요?)(?:[\s,.!]|$)")
 _PUN = re.compile(r"징계|휴가제한|견책|근신|감봉|강등|군기교육|영창|경고|벌")
 
@@ -691,8 +693,14 @@ def _group_ack(vis: list[dict]) -> tuple[list[str], list[dict]]:
         else:
             rest.append(c)
     votes, members = [], []
+    attrs: dict[str, dict[str, int]] = {}  # 위원 한 칸만 바뀐 경우(성별·제척 등): '위원 성별은 남 4명, 여 1명으로'
     for key, f in ents.items():
         v = {k: str(c["new"]) for k, c in f.items()}
+        if key.startswith("members/") and not ({"role", "position", "rank"} & set(v)):
+            for k, c in f.items():
+                cnt = attrs.setdefault(c["label"], {})
+                cnt[str(c["new"])] = cnt.get(str(c["new"]), 0) + 1
+            continue
         if key.startswith("votes/"):
             votes.append(" ".join(x for x in (v.get("disposition"), v.get("period")) if x) + (f" {v['count']}표" if v.get("count") else ""))
         else:
@@ -706,6 +714,9 @@ def _group_ack(vis: list[dict]) -> tuple[list[str], list[dict]]:
         out.append(C.ACK_VOTES.format(items=", ".join(votes)))
     if members:
         out.append(C.ACK_MEMBERS.format(n=len(members), items=", ".join(members)))
+    for lab, cnt in attrs.items():
+        items = f"모두 {next(iter(cnt))}" if len(cnt) == 1 else ", ".join(f"{v} {n}명" for v, n in cnt.items())
+        out.append(C.ACK_MEMBER_ATTR.format(label=A_.josa(lab, "은/는"), items=_with_ro(items)))
     return out, rest
 
 
@@ -766,6 +777,30 @@ def _step_done(db, case, step, rid) -> dict:
     return _msg(db, case, step, "assistant", "step_done", {"text": text, "summary": b["purpose"], "todo": todo, "missing": missing}, rid)
 
 
+def _finish(db, case, step, rid) -> list[dict]:
+    """단계 마무리. 10단계는 종결(보관)을 버튼으로 하도록 안내한다(대본 5~10 §7 마무리, 종결은 말로 실행하지 않음)."""
+    out = [_step_done(db, case, step, rid)]
+    if step == 10 and case.get("lifecycle", "active") == "active":
+        out.append(_msg(db, case, step, "assistant", "notice", {"text": C.CLOSE_BY_BUTTON}, rid))
+    return out
+
+
+def _tally_diff(db, case, step, rid) -> list[dict]:
+    from ..services import committee  # noqa: PLC0415
+    dec, per = plan.val(case["case_fields"], "decision_disposition"), plan.val(case["case_fields"], "decision_period")
+    if not dec:
+        return []
+    try:
+        r = committee.calculate(db, case["id"]).get("result")
+    except ApiError:
+        return []
+    if not r or (r["disposition"], r.get("period") or None) == (dec, per or None):
+        return []
+    show = lambda d, p: d + (f" {p}" if p else "")  # noqa: E731
+    return [_msg(db, case, step, "assistant", "notice",
+                 {"level": "warning", "text": C.TALLY_DIFF.format(said=show(dec, per), calc=show(r["disposition"], r.get("period")))}, rid)]
+
+
 # ---------- 공개 함수 ----------
 def start_step(db: Database, case: dict, step: int, rid) -> list[dict]:
     from ..services import procedure  # noqa: PLC0415
@@ -784,7 +819,7 @@ def start_step(db: Database, case: dict, step: int, rid) -> list[dict]:
         out.append(_question_msg(db, case, step, q, rid))
     else:  # 이미 다 답한 단계를 열면 바로 마무리(10단계 종결 버튼 등이 보이게)
         st["done"] = True
-        out.append(_step_done(db, case, step, rid))
+        out += _finish(db, case, step, rid)
     _save(db, case["id"], step, st)
     return out
 
@@ -823,6 +858,12 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
             return out + res
     if len(_bare(text).strip()) <= _FACTS_MAX and _FACTS_REQ.search(_bare(text)):
         out.append(_msg(db, case, step, "assistant", "facts", {"text": C.FACTS_HEAD, "sections": facts_sections(case)}, rid))
+        nq = _current(case, step, st)
+        if nq:
+            out.append(_question_msg(db, case, step, nq, rid))
+        return out
+    if step == 10 and len(_bare(text).strip()) <= 30 and _CLOSE_REQ.search(text) and _CLOSE_ASK.search(text):
+        out.append(_msg(db, case, step, "assistant", "notice", {"text": C.CLOSE_BY_BUTTON}, rid))  # 말로 종결하지 않음
         nq = _current(case, step, st)
         if nq:
             out.append(_question_msg(db, case, step, nq, rid))
@@ -902,7 +943,8 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
                 cur = nq or cur
                 slot = cur.slot
         elif cur.slot == "done":
-            out.append(_msg(db, case, step, "assistant", "notice", {"text": C.AFTER_DONE}, rid))
+            close_req = step == 10 and _CLOSE_REQ.search(bare)  # 종결은 말로 하지 않고 버튼으로(되돌리기 어려운 동작)
+            out.append(_msg(db, case, step, "assistant", "notice", {"text": C.CLOSE_BY_BUTTON if close_req else C.AFTER_DONE}, rid))
         elif _is_unknown(ftext) and cur.slot not in ("acts", "subject"):
             if cur.slot == "when" and pend.get("need") == "time" and cur.act_id:  # '시간 모름' — 날짜는 그대로
                 items.append(_it(_ap(cur.act_id, "time_text"), "시간불상"))
@@ -929,6 +971,7 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
         have = {i["path"] for i in items}
         items += [_it(c.path, c.value) for c in cands if c.path not in have and _valid_candidate(ftext, c)]
     was_current = bool(case.get("allegation_snapshot") and case["allegation_snapshot"]["is_current"])
+    after = st.pop("after", None)  # 5~10단계 반영 뒤 덧붙일 안내(late가 정함)
     if items:
         res = A.apply_values(db, case, items, u["id"])
         fixed = [c for c in res.changes if c["old"] not in (None, "") and c["old"] != c["new"]]
@@ -940,7 +983,7 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
         out.append(_msg(db, case, step, "assistant", "applied", payload, rid))
         if was_current and case.get("allegation_snapshot") and not case["allegation_snapshot"]["is_current"]:
             out.append(_msg(db, case, step, "assistant", "notice", {"level": "warning", "text": C.SNAPSHOT_STALE}, rid))
-        if st.pop("after", None) == "tally":  # 6단계 표결 반영 뒤 참고 집계(군인 징계령 제14조③ 방식, 법무 검토 전)
+        if after == "tally":  # 6단계 표결 반영 뒤 참고 집계(군인 징계령 제14조③ 방식, 법무 검토 전)
             from ..services import committee  # noqa: PLC0415
             try:
                 calc = committee.calculate(db, case["id"])
@@ -949,8 +992,12 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
                 out.append(_msg(db, case, step, "assistant", "notice", {"text": txt, "warnings": calc.get("warnings", [])}, rid))
             except ApiError:
                 pass
+        if after == "tally_cmp":  # 의결 결과는 사용자가 말한 값 그대로. 참고 집계와 다르면 다르다고만 알린다(대본 5~10 §3)
+            out += _tally_diff(db, case, step, rid)
         if slot and slot != "done":
             out += _advice_msgs(db, case, step, slot, st, rid)
+    elif after == "victim_kept":  # 8단계: 3단계에서 정한 결과 통보 희망을 확인만 함
+        out.append(_msg(db, case, step, "assistant", "notice", {"text": C.VICTIM_KEPT}, rid))
     elif ftext and not follow and not qtext and not flagged and not any(m["type"] == "notice" for m in out) and cur.slot not in ("confirm_snapshot", "done"):
         follow = C.NOTHING + " " + cur.text
     if st.pop("do_snapshot", False):
@@ -972,7 +1019,7 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
             out.append(_question_msg(db, case, step, nq, rid))
         elif not st.get("done"):
             st["done"] = True
-            out.append(_step_done(db, case, step, rid))
+            out += _finish(db, case, step, rid)
     _save(db, case["id"], step, st)
     return out
 
@@ -1111,8 +1158,20 @@ def _prev_question(db, case_id: str) -> str | None:
     for r in db.q("SELECT payload_json FROM chat_messages WHERE case_id = ? ORDER BY rowid DESC LIMIT 8", (case_id,)):
         p = loads(r["payload_json"]) or {}
         if p.get("status") in ("cited", "withheld") and p.get("question"):
-            return p.get("search_question") or p["question"]
+            # 사용자가 한 말 그대로 돌려준다(합친 검색어가 아님 → 이어 묻기가 계속 쌓이지 않음, 2026-12-02).
+            # 앞 질문이 이어 묻기였으면 그 바탕 질문을 쓴다('징계시효는?' → '병사는요?' → '간부는요?'도 징계시효로 찾음).
+            return (p.get("follow_up_of") if p.get("search_question") else None) or p["question"]
     return None
+
+
+def _act_date(case) -> str | None:
+    """규정 질문 근거 조문을 고를 기준일: 사건의 행위일(여러 건이면 가장 이른 날, dialogue/duty와 같음). 없으면 None(오늘)."""
+    days = []
+    for a in case.get("acts") or []:
+        v = plan.val(a["fields"], "date_exact") or plan.val(a["fields"], "date_start")
+        if isinstance(v, str) and re.match(r"^\d{4}-\d{2}-\d{2}", v):
+            days.append(v[:10])
+    return min(days) if days else None
 
 
 def _answer_msg(db, case, step, qtext, rid, can_summarize: bool = False) -> dict:
@@ -1125,8 +1184,11 @@ def _answer_msg(db, case, step, qtext, rid, can_summarize: bool = False) -> dict
     from ..retrieval import answer, semantic, terms  # noqa: PLC0415
     prev = _prev_question(db, case["id"])
     joined = answer.follow_up(prev, qtext)  # 이어 묻기: 짧은 후속 질문은 앞 질문과 합쳐 찾는다
-    sources = answer.find_sources(db, joined or qtext, semantic=semantic.get())  # 의미 검색 모델이 있으면 혼합 검색
+    on_date = _act_date(case)  # 행위일에 시행 중인 조문(없으면 오늘). 화면에 기준일을 함께 보인다.
+    sources = answer.find_sources(db, joined or qtext, on_date=on_date, semantic=semantic.get())  # 의미 검색 모델이 있으면 혼합 검색
     extra = {"search_question": joined, "follow_up_of": prev} if joined else {}
+    if on_date:
+        extra["on_date"] = {"date": on_date, "basis": "행위일"}
     if sources:  # 근거 인용 답변(RAG 검색 단계). 답하는 문장 강조는 별도 요청(/messages/{id}/highlight)으로 만든다.
         return _msg(db, case, step, "assistant", "answer", {"status": "cited", "question": qtext, **extra, "text": C.CITED, "sources": sources,
                                                             "term_hints": terms.hints(qtext),

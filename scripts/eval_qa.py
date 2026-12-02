@@ -30,6 +30,7 @@ def main() -> int:
     ap.add_argument("--semantic", action="store_true", help="의미 검색 혼합(models/e5, 색인 packages/content/semantic-index)")
     ap.add_argument("--embed-manifest", default=None, help="다른 임베딩 모델 비교용 manifest")
     ap.add_argument("--embed-index", default=None, help="그 모델로 만든 색인 폴더")
+    ap.add_argument("--explain", action="store_true", help="--llm과 함께: 문장 고르기 뒤 AI 설명까지 만들어 시간을 잰다(앞부분 재사용 확인)")
     a = ap.parse_args()
     cases = json.loads((ROOT / a.cases).read_text(encoding="utf-8"))["cases"]
     api = make_api(Path(tempfile.mkdtemp(prefix="da-eval-qa-")))
@@ -57,11 +58,19 @@ def main() -> int:
             t = time.time()
             r = qa.select(adapter, c["q"], src)
             dt = round(time.time() - t, 1)
+            if a.explain:
+                from app.inference import explainer as X  # noqa: PLC0415
+                t2 = time.time()
+                e = X.Explainer(None, complete=lambda s_, u_: adapter.complete_text(s_, u_, X.MAX_TOKENS)).explain(c["q"], qa.fit(adapter, c["q"], src))
+                line_ex = {"explain_state": e["state"], "explain_seconds": round(time.time() - t2, 1), "explain": e["text"][:120]}
+            else:
+                line_ex = {}
             times.append(dt)
             picked = " ".join(p["text"] for p in r.get("picks", []))
             key_ok = r["state"] == "ok" and c.get("key", "") in picked
             ok += key_ok
-            line.update({"select": r.get("state"), "key_hit": key_ok, "seconds": dt, "picks": [p["label"] + " " + p["text"][:60] for p in r.get("picks", [])]})
+            line.update({"select": r.get("state"), "key_hit": key_ok, "seconds": dt, "picks": [p["label"] + " " + p["text"][:60] for p in r.get("picks", [])],
+                         **line_ex})
         rows.append(line)
         if not a.quiet or not hit:
             print(json.dumps(line, ensure_ascii=False))
