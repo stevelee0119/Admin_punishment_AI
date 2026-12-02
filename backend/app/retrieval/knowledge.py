@@ -181,12 +181,36 @@ def _search_core(db: Database, q: str, doc_id: str | None, on_date: str | None, 
     return results[:limit]
 
 
-def list_articles(db: Database, doc_id: str) -> list[dict]:
-    """자료 한 건의 조문·서식 목차(원문 제외). 화면에서 자료를 고르면 이 목록을 보여 주고, 항목을 누르면 원문을 연다."""
-    rows = db.q("SELECT id, doc_id, article_locator, title, chapter FROM source_articles WHERE doc_id = ? ORDER BY rowid", (doc_id,))
+def list_articles(db: Database, doc_id: str, full: bool = False) -> list[dict]:
+    """자료 한 건의 조문·서식 목차. full이면 원문·시행 기간까지 담아 자료 전체를 한 번에 보여 줄 수 있게 한다(2026-12-02, 법령·서식 화면)."""
+    rows = db.q("SELECT * FROM source_articles WHERE doc_id = ? ORDER BY rowid", (doc_id,))
     if not rows and db.q1("SELECT 1 AS x FROM source_articles LIMIT 1") is not None and not any(d["doc_id"] == doc_id for d in list_documents(db)):
         raise not_found("자료")
+    if full:
+        return [_article_dto(r) for r in rows]
     return [{k: r[k] for k in ("id", "doc_id", "article_locator", "title", "chapter")} for r in rows]
+
+
+def form_layout(form_id: str) -> dict:
+    """공개 원본 서식(빈 양식)을 화면에 그대로 그리기 위한 배치. HWPX 원본이 있을 때만 그린다(HWP만 있으면 그리지 않고 이유를 돌려줌)."""
+    from ..documents import hwpx, layout  # noqa: PLC0415
+    man = content_root() / "raw" / "forms" / "manifest.json"
+    forms = json.loads(man.read_text("utf-8")).get("forms", []) if man.is_file() else []
+    f = next((x for x in forms if x.get("id") == form_id), None)
+    if f is None:
+        raise not_found("서식")
+    info = (f.get("files") or {}).get("hwpx")
+    if not info:
+        return {"id": form_id, "layout": None, "reason": "이 서식은 HWPX 원본이 없어(HWP·PDF만 있음) 화면에 그대로 그릴 수 없습니다."}
+    rel = str(info["path"]).split("packages/content/", 1)[-1]
+    path = (content_root() / rel).resolve()
+    if content_root().resolve() not in path.parents or not path.is_file():
+        raise ApiError(404, "FORM_FILE_MISSING", "원본 서식 파일이 자료 패키지에 없습니다.")
+    data = path.read_bytes()
+    if info.get("sha256") and hashlib.sha256(data).hexdigest() != info["sha256"]:
+        raise ApiError(409, "FORM_FILE_CHANGED", "원본 서식 파일의 확인값이 자료 목록과 다릅니다.")
+    hwpx.read_package(data)  # 안전 검사
+    return {"id": form_id, "layout": layout.extract(data), "reason": None}
 
 
 def get_article(db: Database, article_id: str) -> dict:

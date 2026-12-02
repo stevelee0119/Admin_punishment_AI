@@ -279,7 +279,14 @@
   },
   "knowledge.toc": {
    "method": "GET",
-   "path": "/v1/knowledge/documents/{docId}/articles"
+   "path": "/v1/knowledge/documents/{docId}/articles",
+   "query": [
+    "full"
+   ]
+  },
+  "knowledge.formLayout": {
+   "method": "GET",
+   "path": "/v1/knowledge/forms/{formId}/layout"
   },
   "documents.livePreview": {
    "method": "GET",

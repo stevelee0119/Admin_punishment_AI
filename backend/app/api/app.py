@@ -776,7 +776,13 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
     @app.get("/v1/knowledge/documents/{doc_id}/articles")
     async def kn_toc(request: Request, doc_id: str):
         ov = session(request)
-        return _ok(knowledge.list_articles(ov.db, doc_id), request.state.rid)
+        return _ok(knowledge.list_articles(ov.db, doc_id, request.query_params.get("full") == "1"), request.state.rid)
+
+    @app.get("/v1/knowledge/forms/{form_id:path}/layout")
+    async def kn_form_layout(request: Request, form_id: str):
+        session(request)
+        from starlette.concurrency import run_in_threadpool  # noqa: PLC0415
+        return _ok(await run_in_threadpool(knowledge.form_layout, form_id), request.state.rid)
 
     @app.get("/v1/knowledge/articles/{article_id:path}")
     async def kn_article(request: Request, article_id: str):
