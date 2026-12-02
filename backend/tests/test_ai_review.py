@@ -57,3 +57,17 @@ def test_known_misreading_in_note_withholds():
     assert bad["state"] == "withheld" and any("검토된 해석과 다름" in u for u in bad["unsupported"])
     good = X.check("피해자가 신청하면 위원회가 개최일 3일 전에 피해자에게 개최일시를 안내해야 합니다. [1]", srcs)
     assert good["state"] == "ok"
+
+
+def test_note_0004_0005_misreadings():
+    """사용자 확인 NOTE-0004(제2항 각 호는 가중사유 아님)·NOTE-0005(항고서 제출처는 항고심사권자)."""
+    s20 = [{"id": "DEC_MDD:제20조", "doc_id": "DEC_MDD", "document_name": "군인 징계령", "article_locator": "제20조", "title": "징계감경",
+            "quotes": ["②징계권자는 제1항에도 불구하고 징계사유가 다음 각 호의 어느 하나에 해당하는 경우에는 징계를 감경할 수 없다."]}]
+    s20 = s20 + notes.for_sources(_FakeDb(), s20)
+    assert X.check("징계사유가 특정 가중사유에 해당하면 감경할 수 없습니다. [1]", s20)["state"] == "withheld"
+    assert X.check("성범죄 등 제2항 각 호의 징계사유에는 감경할 수 없습니다. [1]", s20)["state"] == "ok"
+    s26 = [{"id": "DEC_MDD:제26조", "doc_id": "DEC_MDD", "document_name": "군인 징계령", "article_locator": "제26조", "title": "항고의 제기 등",
+            "quotes": ["①항고를 제기할 때에는 항고심사권자에게 항고서에 징계처분서 사본을 첨부하여 제출하여야 한다."]}]
+    s26 = s26 + notes.for_sources(_FakeDb(), s26)
+    assert X.check("항고서는 항고심사권자(항고심사위원회)에게 제출해야 합니다. [1]", s26)["state"] == "withheld"
+    assert X.check("항고서는 항고심사권자에게 제출해야 합니다. [1]", s26)["state"] == "ok"
