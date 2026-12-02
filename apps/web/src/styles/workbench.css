@@ -91,3 +91,19 @@ body { background: var(--bg); }
 
 /* 화면 높이가 낮으면 '다음 단계 안내' 카드를 숨겨 문서 미리보기 높이를 확보(안내 내용은 다음 단계 버튼에 마우스를 올리면 보임) */
 @media (max-height: 900px) { .rp .next-card { display: none; } }
+
+/* 목록 단추: 긴 이름이 겹치지 않게(줄어들지 않고 내용만큼 높아짐) */
+.list-btn { flex-shrink: 0; height: auto; padding: 8px 12px; align-items: flex-start; line-height: 1.45; border-radius: 10px; }
+.list-btn:hover { border-color: var(--signal); }
+.list-btn[aria-current="true"] { border-color: var(--signal); background: var(--signal-tint); }
+.list-btn .nt { font-size: 12.5px; }
+
+/* 카드 안 소제목 간격(도움말 등) */
+.card > b { display: block; }
+.card > p.nt + b { margin-top: 12px; }
+.card > b + p.nt { margin-top: 2px; }
+
+/* 모든 탭: 밑줄형으로 통일 */
+.tabs { gap: 0; border-bottom: 1px solid var(--line); }
+.tabs .tab { background: transparent; border-radius: 0; min-height: 38px; color: var(--muted); box-shadow: none; }
+.tabs .tab[aria-selected="true"] { background: transparent; color: var(--signal-ink); font-weight: 700; box-shadow: inset 0 -2px var(--signal); }
