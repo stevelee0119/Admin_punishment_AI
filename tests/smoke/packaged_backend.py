@@ -114,6 +114,10 @@ def main() -> int:
             t3 = time.time()
             st, r = call("POST", f"/v1/cases/{cs['id']}/messages/{ans['id']}/highlight", {}, idem=True)
             assert st == 200, r
+            print(f"highlight {time.time() - t3:.1f}s:", r["data"]["payload"].get("state"))
+            # (2026-12-02) AI 설명은 강조 뒤 따로 요청한다
+            st, r = call("POST", f"/v1/cases/{cs['id']}/messages/{ans['id']}/explain", {}, idem=True)
+            assert st == 200, r
             ex = r["data"]["payload"].get("explanation") or {}
             print(f"explain {time.time() - t3:.1f}s:", ex.get("state"), (ex.get("text") or "")[:120])
             assert ex.get("state") in ("ok", "not_found", "withheld"), ex

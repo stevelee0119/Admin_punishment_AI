@@ -608,7 +608,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
     @app.post("/v1/cases/{case_id}/messages/{message_id}/explain")
     async def message_explain(request: Request, case_id: str, message_id: str):
         """AI 설명(A.X 4.0 Light, 사용자 결정 2026-12-01): 문장 강조가 나온 뒤 따로 만든다(2026-12-02, 강조를 먼저 보이게).
-        문장 고르기와 같은 지시문·같은 앞부분을 써서 바로 앞 문장 고르기의 계산을 다시 쓴다. 결과는 강조 메시지에 덧붙인다.
+        문장 고르기와 같은 근거 목록을 쓴다(지시문은 다름, 2026-12-02 재평가). 결과는 강조 메시지에 덧붙인다.
         화면은 '원문 확인 필요' 표시와 함께 원문·강조 위에 보인다. 같은 답변에는 한 번만 만든다."""
         from starlette.concurrency import run_in_threadpool  # noqa: PLC0415
         from ..dialogue import qa  # noqa: PLC0415
@@ -627,7 +627,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
                     e = {"state": "failed", "text": "", "outside_numbers": []}
                 else:
                     q_text, prev, srcs, red = _qa_inputs(ov, case_id, p)
-                    srcs = qa.fit(adapter, q_text, srcs, red, prev)  # 문장 고르기와 같은 근거(같은 앞부분)
+                    srcs = qa.fit(adapter, q_text, srcs, red, prev)  # 문장 고르기와 같은 근거
                     e = await run_in_threadpool(ex.explain, q_text, srcs, red, prev)
 
             def run():
