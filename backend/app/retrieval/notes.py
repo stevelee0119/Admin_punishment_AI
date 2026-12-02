@@ -38,7 +38,9 @@ def all_notes(db: Database, include_inactive: bool = False) -> list[dict]:
 
 def as_source(n: dict) -> dict:
     return {"id": n["id"], "doc_id": DOC_ID, "document_name": "검토된 해석", "article_locator": n["title"], "title": "",
-            "chapter": None, "review_state": "user_confirmed", "quotes": [n["text"]], "origin": n.get("origin", ""), "note": True}
+            "chapter": None, "review_state": "user_confirmed", "quotes": [n["text"]], "origin": n.get("origin", ""), "note": True,
+            # 알려진 오독 표현(정규식). AI 설명이 이 표현을 쓰면 검증이 필요한 설명으로 돌린다(explainer.check).
+            "misreadings": list(n.get("misreadings") or [])}
 
 
 def for_sources(db: Database, sources: list[dict]) -> list[dict]:

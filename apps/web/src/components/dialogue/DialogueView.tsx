@@ -43,7 +43,10 @@ function CitedAnswer({ c, m, messages, failed, exFailed }: { c: Case; m: Message
           {ex.text && (
             <details className="ax-held">
               <summary>검증이 필요한 AI 설명 보기(걸린 부분 표시)</summary>
-              <p className="ax-text">{markFlags(ex.text, [...(ex.unsupported ?? []), ...(ex.outside_numbers ?? [])])}</p>
+              <p className="ax-text">{markFlags(ex.text, [...(ex.unsupported ?? []), ...(ex.outside_numbers ?? [])].map((f: string) => (f.includes('): ') ? f.split('): ').slice(1).join('): ') : f)))}</p>
+              {(ex.unsupported ?? []).some((f: string) => f.startsWith('검토된 해석과 다름')) && (
+                <p className="nt" style={{ margin: '4px 0 0' }}>검토된 해석(사용자 확인)과 다르게 읽은 부분이 있어요. 아래 ‘사용자 확인 해석’을 함께 확인하세요.</p>
+              )}
               <p className="ax-foot">노란 부분이 원문으로 확인되지 않은 내용이에요. 원문과 대조해 맞는지 판단해 주세요.</p>
               <ExplainReview c={c} answer={m} feedback={ex.feedback} />
             </details>

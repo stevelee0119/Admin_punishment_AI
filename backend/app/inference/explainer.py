@@ -121,6 +121,11 @@ def check(text: str, sources: list[dict]) -> dict:
     if outside:
         return {"state": "withheld", "text": t, "outside_numbers": outside, "unsupported": []}
     claims = unsupported_claims(t, sources)
+    for src in sources:  # 검토된 해석 메모에 적힌 '알려진 오독 표현'(사용자 확인, 2026-12-02)
+        for pat in src.get("misreadings") or []:
+            m = re.search(pat, t)
+            if m:
+                claims.append(f"검토된 해석과 다름({src.get('article_locator', '')}): {m.group(0)}")
     if claims:
         return {"state": "withheld", "text": t, "outside_numbers": [], "unsupported": claims}
     if ABSTAIN.search(t) and not re.search(r"\[\d+\]", t):

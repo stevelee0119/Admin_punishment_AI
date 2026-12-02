@@ -46,3 +46,14 @@ def test_feedback_endpoint_saves_note_and_attaches_next_time(api):
     assert arts and all(not a.startswith("NOTE") for a in arts)
     off = api.post(f"/v1/ai-review/notes/{nid}/active", {"active": False})
     assert off.status_code == 200 and not next(n for n in api.get("/v1/ai-review").json()["data"]["notes"] if n["id"] == nid)["active"]
+
+
+def test_known_misreading_in_note_withholds():
+    """검토된 해석 메모의 '알려진 오독 표현'(NOTE-0002: 피해자 진술 3일 전 신청)을 쓰면 검증이 필요한 설명으로 돌린다."""
+    srcs = [{"id": "ADM_3084:제27조", "doc_id": "ADM_3084", "document_name": "훈령", "article_locator": "제27조", "title": "피해자의 진술권",
+             "quotes": ["① 징계위원회는 피해자의 신청이 있는 때에는 징계위원회 개최일 3일 전에 피해자에게 징계위원회 개최일시를 안내하여야 한다."]}]
+    srcs = srcs + notes.for_sources(_FakeDb(), srcs)
+    bad = X.check("피해 병사는 징계위원회 개최일 3일 전에 징계위원회에 신청해야 합니다. [1]", srcs)
+    assert bad["state"] == "withheld" and any("검토된 해석과 다름" in u for u in bad["unsupported"])
+    good = X.check("피해자가 신청하면 위원회가 개최일 3일 전에 피해자에게 개최일시를 안내해야 합니다. [1]", srcs)
+    assert good["state"] == "ok"
