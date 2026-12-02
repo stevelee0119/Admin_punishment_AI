@@ -161,3 +161,24 @@ def test_prev_question_given_separately():
     from app.dialogue import qa
     u = qa.shared_user("병사는요?", SRC, prev="징계시효는 얼마나 되나요?")
     assert "[앞 질문]\n징계시효는 얼마나 되나요?" in u and u.endswith("[질문]\n병사는요?")
+
+
+SRC_NEG = [{"document_name": "군인 징계령", "article_locator": "제20조", "title": "징계감경",
+            "quotes": ["징계권자는 공적이 있는 경우 한 단계 감경하여 징계처분을 할 수 있다."]}]
+
+
+def test_withhold_legal_judgement():
+    """(2026-12-02) 위법·적법·복종 여부 같은 법적 판단 표현은 보이지 않는다."""
+    r = X.check("명령을 내리는 사람의 의무가 있습니다. [1] 따라서 부당한 명령은 따를 필요가 없습니다. [1]", SRC_NEG)
+    assert r["state"] == "withheld" and r["unsupported"]
+
+
+def test_withhold_negative_claim_without_negative_source():
+    r = X.check("공적이 있으면 감경할 수 있습니다. [1] 다만 처분받은 적이 있으면 감경할 수 없습니다. [1]", SRC_NEG)
+    assert r["state"] == "withheld"
+
+
+def test_negative_claim_grounded_in_source_is_ok():
+    src = [{**SRC_NEG[0], "quotes": [*SRC_NEG[0]["quotes"], "징계사유가 성범죄인 경우에는 징계를 감경할 수 없다."]}]
+    r = X.check("성범죄가 징계사유이면 감경할 수 없습니다. [1]", src)
+    assert r["state"] == "ok"

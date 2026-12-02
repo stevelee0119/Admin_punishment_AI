@@ -80,6 +80,31 @@ def outside_numbers(text: str, sources: list[dict]) -> list[str]:
     return out
 
 
+# (2026-12-02 직접 검토 뒤) 숫자 검사로 못 잡는 뜻 오류 중 두 가지를 결정적으로 막는다.
+# 1) 법적 판단 표현('따를 필요 없다', '위법입니다' 등): 프로그램은 위법·적법을 판단하지 않는다(CLAUDE.md).
+# 2) 금지·불가 표현('할 수 없습니다', '불가능합니다' 등): 그 문장이 인용한 근거(번호가 없으면 전체 근거)에 부정 표현이 하나도 없으면 근거 밖 주장이다.
+# 측정: 39문항 세 번 실행에서 보류 실패 #15·법적 판단 #31을 매번 잡고, 맞는 답은 하나도 막지 않았다(docs/eval/2026-12-01-RAG점검.md §7.4).
+JUDGE = re.compile(r"따를 필요(?:가|는)? 없|따르지 않아도|거부할 수 있습니다|위법입니다|적법합니다|불법입니다|정당합니다")
+NEG_CLAIM = re.compile(r"할 수 없|불가능|불가(?:합니다|하다)?|안 됩니다|하면 안 |해서는 안|못합니다|받을 수 없|되지 않습니다")
+NEG_SRC = re.compile(r"할 수 없|하지 못|못한다|아니한다|아니 된다|아니된다|금지|불가|없다|않는다")
+
+
+def unsupported_claims(text: str, sources: list[dict]) -> list[str]:
+    """법적 판단 문장, 근거에 부정 표현이 없는데 '할 수 없다'류로 단정한 문장."""
+    out = []
+    for s in re.split(r"(?<=[.다요])\s+", text):
+        if not s.strip():
+            continue
+        if JUDGE.search(s):
+            out.append(s.strip()[:80])
+        elif NEG_CLAIM.search(s):
+            nums = [int(n) for n in re.findall(r"\[(\d+)", s)] or list(range(1, len(sources) + 1))
+            src = " ".join(q for n in nums if 1 <= n <= len(sources) for q in sources[n - 1].get("quotes") or [])
+            if not NEG_SRC.search(src):
+                out.append(s.strip()[:80])
+    return out
+
+
 def check(text: str, sources: list[dict]) -> dict:
     """보여 주기 전 검사. 반환 {state: ok|not_found|withheld, text, outside_numbers}."""
     t = re.sub(r"<think>.*?</think>", "", text or "", flags=re.S).strip()
@@ -93,6 +118,9 @@ def check(text: str, sources: list[dict]) -> dict:
         return {"state": "failed", "text": "", "outside_numbers": []}
     if outside:
         return {"state": "withheld", "text": "", "outside_numbers": outside}
+    claims = unsupported_claims(t, sources)
+    if claims:
+        return {"state": "withheld", "text": "", "outside_numbers": [], "unsupported": claims}
     if ABSTAIN.search(t) and not re.search(r"\[\d+\]", t):
         return {"state": "not_found", "text": t, "outside_numbers": []}
     return {"state": "ok", "text": t, "outside_numbers": []}

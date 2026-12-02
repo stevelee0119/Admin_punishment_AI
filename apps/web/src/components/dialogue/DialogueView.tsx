@@ -35,7 +35,7 @@ function CitedAnswer({ m, messages, failed, exFailed }: { m: Message; messages: 
           <p className="ax-foot">AI가 아래 원문을 바탕으로 정리한 글이에요. 틀릴 수 있으니 반드시 아래 원문과 강조된 문장을 확인하세요.</p>
         </div>
       )}
-      {ex?.state === 'withheld' && <p className="nt" style={{ margin: '4px 0 0' }}>AI 설명에 원문에 없는 숫자가 있어 보여 드리지 않았어요. 아래 원문을 확인해 주세요.</p>}
+      {ex?.state === 'withheld' && <p className="nt" style={{ margin: '4px 0 0' }}>AI 설명에 원문으로 확인되지 않는 내용(숫자·조문 번호·금지 단정·법적 판단)이 있어 보여 드리지 않았어요. 아래 원문을 확인해 주세요.</p>}
       {ex?.state === 'not_found' && <p className="nt" style={{ margin: '4px 0 0' }}>AI가 찾은 원문에서 질문에 대한 답을 찾지 못했어요. 아래 원문을 확인해 주세요.</p>}
       {hl?.state === 'ok' && <p className="nt" style={{ margin: '4px 0 0' }}>답이 되는 문장을 표시했어요. <Chip tone="w">{hl.notice}</Chip></p>}
       {hl?.state === 'not_found' && <p className="nt" style={{ margin: '4px 0 0' }}>찾은 규정에서 질문에 딱 맞는 문장을 고르지 못했어요. 원문을 확인해 주세요.</p>}
