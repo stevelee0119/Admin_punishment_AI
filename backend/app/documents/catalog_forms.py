@@ -74,7 +74,7 @@ def warning(case):
     name = m.need("/subject/name", "성명", v(s.get("name")))
     unit_at = v(s.get("unit_at_act"))
     unit_txt = unit + (f"({unit_at})" if unit and unit_at and unit_at != unit else "")  # ② 전 소속은 괄호
-    charges = [v(a["fields"].get("charge_category")) or v(a["fields"].get("charge_name")) or v(a["fields"].get("title")) for a in case["acts"]]
+    charges = [v(a["fields"].get("charge_category")) or v(a["fields"].get("charge_name")) for a in case["acts"]]  # 행위 내용은 건명이 아님
     charge = ", ".join(dict.fromkeys(c for c in charges if c))
     duty = m.need("/case/subject_duty", "징계혐의자의 임무", _cf(case, "subject_duty"))
     facts = _snapshot_rows(case, m) if case.get("allegation_snapshot") else [

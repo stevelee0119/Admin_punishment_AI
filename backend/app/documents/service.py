@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from typing import Callable
 
@@ -321,28 +323,62 @@ def complete(db: Database, version_id: str, case: dict, body: dict) -> dict:
     return _version_dto(db.q1("SELECT * FROM document_versions WHERE id = ?", (version_id,)))
 
 
+_BAD_NAME = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
+
+
+def _safe(s: str) -> str:
+    """Windows 파일 이름에 쓸 수 없는 글자를 뺀다(한글·괄호·「」는 그대로)."""
+    return _BAD_NAME.sub("", s).strip().rstrip(".")
+
+
+def export_base_name(case: dict, type_id: str, today: date | None = None) -> str:
+    """내보낼 파일의 기본 이름(확장자 제외): 'YYMMDD 문서명(계급 성명)'. 예: '261202 징계혐의사실조사결과보고(상병 이창민)'.
+
+    문서명은 서식 이름에서 띄어쓰기를 뺀 것, 계급·성명은 대상자 정보(둘 다 없으면 사건 내부번호). 날짜는 이 PC의 오늘 날짜.
+    (2026-12-02 사용자 요청)
+    """
+    t = _template_of(type_id)
+    subj = case.get("subject") or {}
+    who = " ".join(str(subj.get(k, {}).get("value") or "").strip() for k in ("rank", "name")).strip()
+    day = (today or date.today()).strftime("%y%m%d")
+    title = _safe(t.title.replace(" ", ""))
+    suffix = "_개발용예시" if t.origin == "development_sample" else ""
+    return f"{day} {title}({_safe(who) or case['internal_number']}){suffix}"
+
+
+def _free_name(dest_dir: Path, base: str) -> str:
+    name, i = base + ".hwpx", 2
+    while (dest_dir / name).exists():  # 기존 파일(한글에서 편집했거나 열려 있을 수 있음)을 덮어쓰지 않는다.
+        name = f"{base}({i}).hwpx"
+        i += 1
+    return name
+
+
 def export(db: Database, blobs_dir: Path, blob_key: bytes, version_id: str, case: dict, dest_dir: Path,
-           capability_id: str) -> dict:
+           capability_id: str, file_name: str | None = None) -> dict:
+    """초안을 HWPX 파일로 내보낸다. file_name이 있으면(사용자가 저장 대화상자에서 고른 이름, 덮어쓰기 확인은 OS 대화상자가 함)
+    그 이름으로, 없으면 기본 이름에 (2)·(3)을 붙여 기존 파일을 덮어쓰지 않는다."""
     v = _version_row(db, version_id)
     if case["id"] != v["case_id"]:
         raise not_found("문서 버전")
     data = load_blob(db, blobs_dir, blob_key, v["blob_id"])
-    t = _template_of(v["type_id"])
-    suffix = "_개발용예시" if t.origin == "development_sample" else ""
-    base = f"{case['internal_number']}_{t.title.replace(' ', '')}_v{v['version_no']:03d}{suffix}"
     dest_dir.mkdir(parents=True, exist_ok=True)
-    name = base + ".hwpx"
-    i = 2
-    while (dest_dir / name).exists():  # 기존 파일(한글에서 편집했을 수 있음)을 덮어쓰지 않는다.
-        name = f"{base}({i}).hwpx"
-        i += 1
+    name = file_name or _free_name(dest_dir, export_base_name(case, v["type_id"]))
     final = dest_dir / name
     tmp = dest_dir / (name + ".partial")
-    with open(tmp, "wb") as fh:
-        fh.write(data)
-        fh.flush()
-        os.fsync(fh.fileno())
-    os.replace(tmp, final)
+    try:
+        with open(tmp, "wb") as fh:
+            fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, final)
+    except PermissionError as e:  # Windows: 같은 이름 파일이 한글에서 열려 있으면 바꿀 수 없다
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise ApiError(409, "FILE_LOCKED", "같은 이름의 파일이 다른 프로그램(한글 등)에서 열려 있어 저장하지 못했습니다. "
+                       "한글에서 그 파일을 닫거나 다른 이름으로 저장해 주세요.") from e
     eid = new_id()
     db.x("INSERT INTO document_exports(id, version_id, export_capability_id, file_name, exported_at) VALUES (?, ?, ?, ?, ?)",
          (eid, version_id, capability_id, name, now_utc()))

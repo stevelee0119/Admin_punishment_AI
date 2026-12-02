@@ -63,7 +63,8 @@ def _why(slot: str) -> str | None:
              "conduct": "확인서의 ‘혐의자의 평소 행실’ 칸에 들어가요.",
              "mitigation": "확인서의 ‘그 밖의 정상 참작 사유’와 조사결과 보고의 정상자료에 들어가요.",
              "violation": "확인서의 비위유형·형사처벌 칸에 들어가요.",
-             "charge": "조사결과 보고의 징계건명과 혐의사실 결론 문장에 들어가요."}
+             "charge": "조사결과 보고의 징계건명과 혐의사실 결론 문장에 들어가요.",
+             "decision": "조사결과 보고의 ‘건의’란에 들어가요. ‘징계권자의 조치’란은 징계권자가 출력본에 직접 적도록 비워 둬요."}
     return extra.get(slot) or WHY.get(legacy.get(slot, ""))
 
 
@@ -235,8 +236,7 @@ def next_question(case: dict, step: int, state: dict) -> Question | None:
             return _q("awards")
         if not rec(cf, "conduct"):
             return _q("conduct")
-        if not rec(cf, "mitigation"):
-            return _q("mitigation")
+        # 정상 참작 사유는 묻지 않는다(사용자 결정 2026-12-02): 조사결과 보고의 정상자료는 '상벌발췌확인서'로 고정.
         if "materials" not in flags and not case["materials"]:
             return _q("materials")
         return None
@@ -270,8 +270,12 @@ def next_question(case: dict, step: int, state: dict) -> Question | None:
                     return _q("future_attitude")
         return None
     if step == 5:
-        if not (rec(cf, "committee_name") and rec(cf, "authority_title")):
+        if not (rec(cf, "committee_name") or rec(cf, "authority_title")):
             return _q("committee")
+        if not rec(cf, "authority_title"):  # 들은 것은 다시 묻지 않고 남은 것만(사용자 의견 2026-12-02)
+            return _q("committee", C.ASK["authority_only"])
+        if not rec(cf, "committee_name"):
+            return _q("committee", C.ASK["committee_only"])
         if not rec(cf, "referral_date"):
             return _q("referral_date")
         if not (rec(cf, "hearing_datetime") and rec(cf, "hearing_place")):

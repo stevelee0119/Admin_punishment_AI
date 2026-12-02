@@ -93,7 +93,7 @@ export function SettingsPage() {
           )}
           {sec === '한글 열기' && (
             <div className="card">
-              <p className="nt" style={{ fontSize: 14 }}>‘한글로 열기’는 사용자가 고른 위치에 내보낸 HWPX 사본을 설치된 한컴 한글로 엽니다. 한글에서 편집한 내용은 앱에 자동 반영되지 않습니다. 내보낸 파일은 앱 암호화·자동 백업 범위 밖입니다.</p>
+              <p className="nt" style={{ fontSize: 14 }}>‘한글로 열기’는 현재 초안을 이 PC의 프로그램 데이터 폴더(hangul-open)에 새 이름의 사본으로 만들어, HWPX에 연결된 프로그램(설치된 한컴 한글)으로 엽니다. 연결된 프로그램이 없으면 안내가 나옵니다. ‘HWPX 저장’은 저장 위치와 파일 이름(기본: ‘YYMMDD 문서명(계급 성명).hwpx’)을 고르게 합니다. 한글에서 편집한 내용은 앱에 자동 반영되지 않으며, 내보낸 파일과 열기용 사본은 앱 암호화·자동 백업 범위 밖입니다.</p>
               <p className="nt">한컴 한글 연결은 실제 Windows PC에서 시험해야 합니다(미실시).</p>
             </div>
           )}

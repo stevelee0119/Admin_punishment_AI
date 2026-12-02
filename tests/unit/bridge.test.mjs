@@ -40,3 +40,46 @@ test('session is captured by the bridge and not returned to the renderer', async
   assert.equal(h['X-DA-Token'], 'T0KEN');
   assert.ok(calls.at(-1).url.startsWith('http://127.0.0.1:1234/'));
 });
+
+test('HWPX 저장: 기본 이름으로 저장 대화상자를 열고 고른 파일 경로에만 capability를 발급한다', async () => {
+  const seen = [];
+  const local = [];
+  const f = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    local.push({ url: String(url), init });
+    const u = String(url);
+    const body = u.includes('/export-name') ? { data: { file_name: '261202 징계혐의사실조사결과보고(상병 이창민).hwpx' } }
+      : u.includes('/internal/capabilities') ? { data: { capability_id: 'CAP1' } } : { data: { file_name: 'x.hwpx' } };
+    return { status: 200, json: async () => body };
+  };
+  try {
+    const b = createBridge({ operations, getBackend: async () => ({ port: 1, token: 'T' }),
+      chooseExportFile: async (name) => { seen.push(name); return 'C:\\문서\\' + name; } });
+    const r = await b.invoke('documents.export', { params: { versionId: 'v1' }, body: {}, idempotencyKey: '00000000-0000-4000-8000-000000000009' });
+    assert.equal(r.status, 200);
+    assert.deepEqual(seen, ['261202 징계혐의사실조사결과보고(상병 이창민).hwpx']);
+    const cap = local.find((c) => c.url.includes('/internal/capabilities'));
+    assert.equal(JSON.parse(cap.init.body).kind, 'export_file');
+    assert.equal(JSON.parse(local.at(-1).init.body).capability_id, 'CAP1');
+    const cancel = createBridge({ operations, getBackend: async () => ({ port: 1, token: 'T' }), chooseExportFile: async () => null });
+    assert.equal((await cancel.invoke('documents.export', { params: { versionId: 'v1' }, body: {}, idempotencyKey: '00000000-0000-4000-8000-000000000009' })).body.error.code, 'CANCELLED');
+  } finally { globalThis.fetch = f; }
+});
+
+test('한글로 열기: 사본 경로는 host가 열고 renderer에는 돌려주지 않는다', async () => {
+  const f = globalThis.fetch;
+  globalThis.fetch = async () => ({ status: 200, json: async () => ({ data: { path: '/data/hangul-open/가.hwpx', file_name: '가.hwpx', notice: 'n' } }) });
+  try {
+    const opened = [];
+    const ok = createBridge({ operations, getBackend: async () => ({ port: 1, token: 'T' }), openPath: async (p) => { opened.push(p); return ''; } });
+    const r = await ok.invoke('documents.openInHangul', { params: { versionId: 'v1' }, body: {}, idempotencyKey: '00000000-0000-4000-8000-00000000000a' });
+    assert.equal(r.status, 200);
+    assert.deepEqual(opened, ['/data/hangul-open/가.hwpx']);
+    assert.equal(JSON.stringify(r).includes('/data/'), false);
+    const noApp = createBridge({ operations, getBackend: async () => ({ port: 1, token: 'T' }), openPath: async () => 'No application is associated' });
+    const e = await noApp.invoke('documents.openInHangul', { params: { versionId: 'v1' }, body: {}, idempotencyKey: '00000000-0000-4000-8000-00000000000b' });
+    assert.equal(e.body.error.code, 'OPEN_FAILED');
+    const dev = createBridge({ operations, getBackend: async () => ({ port: 1, token: 'T' }) });
+    assert.equal((await dev.invoke('documents.openInHangul', { params: { versionId: 'v1' }, body: {}, idempotencyKey: '00000000-0000-4000-8000-00000000000c' })).body.error.code, 'OPEN_UNAVAILABLE');
+  } finally { globalThis.fetch = f; }
+});

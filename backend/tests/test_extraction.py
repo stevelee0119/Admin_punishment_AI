@@ -93,8 +93,11 @@ def test_clause_split_rules_do_not_split_nouns():
 
 def test_rank_particle_not_read_as_name():
     from app.inference import extract as X
-    for t in ("대상자는 김가상 상병이고 소속은 제12보병대대입니다.", "이름은 최가상이고 계급은 이병입니다."):
-        assert "/subject/name" not in {c.path for c in X.rule_extract(t, X.SPECS["s01_subject"], {})}, t
+    t = "대상자는 김가상 상병이고 소속은 제12보병대대입니다."
+    assert "/subject/name" not in {c.path for c in X.rule_extract(t, X.SPECS["s01_subject"], {})}, t
+    # '이름은 …'으로 밝혀 말하면 성명으로 읽는다(조사 '이고'는 빼고). 계급의 조사도 성명이 아님(2026-12-02)
+    got = {c.path: c.value for c in X.rule_extract("이름은 최가상이고 계급은 이병입니다.", X.SPECS["s01_subject"], {})}
+    assert got["/subject/name"] == "최가상" and got["/subject/rank"] == "이병"
     got = {c.path: c.value for c in X.rule_extract("병장 이가상입니다.", X.SPECS["s01_subject"], {})}
     assert got["/subject/name"] == "이가상"
 

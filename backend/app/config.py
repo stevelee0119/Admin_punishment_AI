@@ -37,6 +37,11 @@ class Settings:
         # development 프로필 전용 내보내기 위치. 운영에서는 main이 발급한 capability 경로만 사용한다.
         return self.data_dir / "dev-exports"
 
+    @property
+    def open_copies_dir(self) -> Path:
+        # '한글로 열기'용 사본(암호화 밖). 열 때마다 새 이름으로 쓰고 덮어쓰지 않는다.
+        return self.data_dir / "hangul-open"
+
 
 def load_settings() -> Settings:
     profile = os.environ.get("DA_PROFILE", "production")

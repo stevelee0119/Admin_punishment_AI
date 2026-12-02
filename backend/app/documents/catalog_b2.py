@@ -73,34 +73,31 @@ def fact_report(case):
     _snapshot_rows(case, m)  # 확정 여부만 점검(사실은 붙임 「징계혐의사실」에)
     duty = duty_word(case)
     if not duty:
-        m.items.append({"path": "acts", "label": "위반한 의무(개요)"})
+        m.items.append({"path": "acts#duty", "label": "위반한 의무(개요)"})  # 건명(acts)과 다른 열쇠(화면 목록 key)
+    # 건의(사용자 결정 2026-12-02): 담당자가 고른 '징계의결요구'·'징계의결불요구'·'징계의결불요구(서면경고)'.
+    # '징계권자의 조치 : 요구'는 서식 문구 그대로 두고 옆 칸은 비운다(징계권자가 출력본에 직접 적음).
     decision = _cf(case, "referral_decision")
     if decision == "request":
-        suggestion = "요구"
+        suggestion = "징계의결요구"
     elif decision == "not_required":
+        word = "징계의결불요구(서면경고)" if _cf(case, "warning_planned") == "yes" else "징계의결불요구"
         reason = m.need("/case/not_required_reason", "의결불요구 이유", _cf(case, "not_required_reason"))
-        suggestion = f"불요구 (이유: {reason})" if reason else "불요구"  # 훈령 제20조④ 후단: 불요구 이유를 적는다
+        suggestion = f"{word} (이유: {reason})" if reason else word  # 훈령 제20조④ 후단: 불요구 이유를 적는다
     else:
-        m.items.append({"path": "/case/referral_decision", "label": "의결요구 건의(요구·불요구)"})
+        m.items.append({"path": "/case/referral_decision", "label": "건의(징계의결요구·불요구)"})
         suggestion = None
     materials = [v(x["fields"].get("name")) for x in case["materials"] if v(x["fields"].get("name"))]
     if not materials:
         m.items.append({"path": "materials", "label": "증거요지"})
-    awards = []
-    st = _cf(case, "award_status")
-    if st == "exists":
-        awards = [_join(v(a["fields"].get("award_type")), _fmt_date(v(a["fields"].get("award_date"))), v(a["fields"].get("content")))
-                  for a in case.get("awards", [])]
-    mitig = _cf(case, "mitigation")
-    if mitig:
-        awards.append(mitig)
+    # 정상자료는 '상벌발췌확인서'로 고정(사용자 결정 2026-12-02). 상벌 내역은 상벌발췌확인서에 있다.
+    mitigation = ["상벌발췌확인서"]
     fields = {"official_number": _cf(case, "official_number"), "unit": unit, "position": position,
               "rank_sn": f"{rank}({sn})" if rank and sn else rank, "name": name, "charge": charge,
               "duty": duty, "subject_ref": f" {rank} {name}" if rank and name else None,
-              "evidence": materials, "mitigation": awards, "suggestion": suggestion}
+              "evidence": materials, "mitigation": mitigation, "suggestion": suggestion}
     preview = {"subject": _join(unit, rank, name), "charge": charge,
                "summary": f"{duty or '000'}의무 등을 위반한 {rank} {name}에 대한 사실조사 결과보고임.",
-               "evidence": materials, "mitigation": awards, "suggestion": suggestion or "",
+               "evidence": materials, "mitigation": mitigation, "suggestion": suggestion or "",
                "attachment": "「징계혐의사실」(붙임) — 서식 본문의 ‘※ 붙임 : 「징계혐의사실」 참조’ 그대로"}
     return preview, fields, m.items
 

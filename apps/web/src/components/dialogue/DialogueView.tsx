@@ -7,6 +7,28 @@ import { ClipboardGavel, LegalOfficer, SparkIcon, TaskIcons } from '../illustrat
 import { canUndo, highlightFor, kindOf, sentenceList } from './messages';
 import { ExplainReview, markFlags } from './ExplainReview';
 
+/** 강조 문장 안의 핵심어(2026-12-02 사용자 의견): 기한·수치 표현(예: '개최일 3일 전', '30일 이내')과 질문 낱말이 들어간 어절을
+ *  진하게·밑줄로 한 번 더 표시한다. 원문 글자는 바꾸지 않는다. */
+const NUM_TERM = /(?:[가-힣]{1,6}\s?)?\d+(?:\.\d+)?\s?(?:일|개월|년|시간|분|명|회|주|단계)\s?(?:전|후|이내|이상|이하|미만|초과|까지|부터|마다)?/g;
+function keyTerms(text: string, question: string) {
+  const qWords = (question.match(/[가-힣]{2,}/g) ?? []).map((w) => w.replace(/(은|는|이|가|을|를|에|의|도|만|요|나요|까지|에게|하나요|해야|하면)$/, '')).filter((w) => w.length >= 2);
+  const spans: [number, number][] = [];
+  for (const m of text.matchAll(NUM_TERM)) spans.push([m.index!, m.index! + m[0].length]);
+  for (const w of new Set(qWords)) {
+    let i = text.indexOf(w);
+    while (i >= 0) { spans.push([i, i + w.length]); i = text.indexOf(w, i + w.length); }
+  }
+  if (!spans.length) return text;
+  spans.sort((a, b) => a[0] - b[0]);
+  const merged: [number, number][] = [];
+  for (const sp of spans) { const last = merged[merged.length - 1]; if (last && sp[0] <= last[1]) last[1] = Math.max(last[1], sp[1]); else merged.push([...sp]); }
+  const out: (string | JSX.Element)[] = [];
+  let at = 0;
+  merged.forEach(([a, b], k) => { out.push(text.slice(at, a), <strong key={k} className="key-term">{text.slice(a, b)}</strong>); at = b; });
+  out.push(text.slice(at));
+  return out;
+}
+
 /** AI 설명의 [n] 근거 번호를 작은 표시로 바꾼다(글자는 그대로). */
 function withCites(t: string) {
   return t.split(/(\[\d+\])/).map((x, i) => (/^\[\d+\]$/.test(x) ? <sup key={i} className="cite" title={`근거 ${x.slice(1, -1)}`}>{x.slice(1, -1)}</sup> : x));
@@ -62,10 +84,10 @@ function CitedAnswer({ c, m, messages, failed, exFailed }: { c: Case; m: Message
         const open = picked.size ? mine.some((x) => picked.has(x.label)) : i === 0;
         return (
           <details key={s.id} open={open} style={{ marginTop: 6 }} data-source={`${s.doc_id}:${s.article_locator}`}>
-            <summary className="nt" style={{ cursor: 'pointer' }}><span className="src-no">{i + 1}</span><b>{s.document_name} {s.article_locator}{s.title ? `(${s.title})` : ''}</b> {s.note ? <Chip tone="ok">사용자 확인 해석 · 조문 원문 아님</Chip> : <Chip tone="w">법무 검토 전 원문</Chip>}</summary>
+            <summary className="nt" style={{ cursor: 'pointer' }}><span className="src-no">{i + 1}</span><b>{s.document_name} {s.article_locator}{s.title ? `(${s.title})` : ''}</b> {s.note ? <Chip tone="ok">사용자 확인 해석 · 조문 원문 아님</Chip> : s.reference ? <Chip tone="w">{s.reference_label || '참고자료 · 근거 법령 아님'}</Chip> : <Chip>{String(s.document_kind || '법령 원문').replace(/\s*\(.*\)\s*$/, '')}</Chip>}</summary>
             <div className="quote" style={{ fontSize: 13 }}>
               {mine.map((x) => (
-                <span key={x.label}>{picked.has(x.label) ? <mark data-picked={x.label}>{x.text}</mark> : x.text} </span>
+                <span key={x.label}>{picked.has(x.label) ? <mark data-picked={x.label}>{keyTerms(x.text, p.question ?? '')}</mark> : x.text} </span>
               ))}
             </div>
           </details>
@@ -115,9 +137,9 @@ export function DialogueView({ c, messages, onUndo, undoError, undoing, onAdvanc
             return (
               <BotSay key={m.id} wide tone="intro" cont>
                 <div className="intro-hero">
-                  <LegalOfficer size={72} />
+                  <LegalOfficer size={56} />
                   <p className="intro-text">{p.text}</p>
-                  <span className="intro-art"><ClipboardGavel /></span>
+                  <span className="intro-art"><ClipboardGavel width={96} /></span>
                 </div>
                 {p.tasks?.length > 0 && (
                   <div className="task-cards" aria-label="이 단계에서 할 일">

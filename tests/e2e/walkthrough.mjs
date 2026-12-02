@@ -23,7 +23,12 @@ page.on('requestfinished', fin); page.on('requestfailed', fin);
 const settle = async () => { await page.waitForTimeout(50); while (inflight > 0 || Date.now() - last < 300) await page.waitForTimeout(50); };
 const shot = async (n) => { await settle(); await page.screenshot({ path: `${out}/${n}.png` }); };
 const input = () => page.getByLabel('답변 입력');
-const say = async (t) => { await input().fill(t); await input().press('Enter'); await settle(); };
+// 보낸 뒤 답이 와도 입력창에 그대로 머물러야 한다(2026-12-02 사용자 의견: 답할 때마다 입력창을 다시 눌러야 했음).
+const say = async (t) => {
+  await input().fill(t); await input().press('Enter'); await settle();
+  const focused = await page.evaluate(() => document.activeElement?.id);
+  if (focused !== 'dialogue-input') throw new Error(`보낸 뒤 입력창 포커스 잃음: ${focused || "(없음)"}`);
+};
 const slot = async () => (await page.locator('[data-slot]').last().getAttribute('data-slot'));
 const expectSlot = async (s, why) => { const now = await slot(); if (now !== s) throw new Error(`${why}: 질문 ${now} (기대 ${s})`); };
 const panel = () => page.locator('aside');
@@ -155,7 +160,7 @@ try {
   await say('진술은 하겠대요. 일정 안내랑 결과 통보 다 원한대요.');
   await say('상은 없고, 2026년 9월 15일에 휴가제한 5일 받았어요.');
   await say('운전 업무는 성실한 편인데 생활관에서 후임들과 마찰이 잦았고 구두 주의를 2번 받았어요.');
-  await say('피해자에게 사과했고, 피해자가 받아들였대요.');
+  // 정상 참작 사유는 묻지 않는다(2026-12-02: 조사결과 보고의 정상자료는 '상벌발췌확인서' 고정)
   await say('위병소 근무일지, 피해자·목격자 진술서 3부요.');
   await page.getByText('3단계 정리가 끝났어요.').waitFor();
 
@@ -165,7 +170,9 @@ try {
   await say('둘 다 저녁 9시쯤이요.');
   await say('피해자·목격자 진술이 일치하고 근무일지로 이탈 시간이 확인돼 의결요구가 필요하다고 봅니다.');
   await say('첫 번째는 ‘군인의 지위 및 복무에 관한 기본법 제26조에 따르면 군인은 사적 제재를 하여서는 아니 된다.’, 두 번째는 ‘같은 법 제25조, 제29조에 따르면 군인은 허가 없이 근무지를 이탈하여서는 아니 된다.’로 해 주세요.');
-  await say('네, 의결요구하기로 했어요.');
+  await expectSlot('decision', '건의');
+  if (!(await page.locator('[data-slot]').last().innerText()).includes('징계의결불요구(서면경고)')) throw new Error('건의 세 가지를 안내하지 않음');
+  await say('징계의결요구로 건의할게요.');
   await say('해당하는 거 없어요. 형사처벌이나 변상도 없어요.');
   await say('네, 확정해 주세요.');
   await page.getByText('4단계 정리가 끝났어요.').waitFor();

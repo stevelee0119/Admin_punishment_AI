@@ -253,10 +253,11 @@ def test_short_no_only_is_none(api):
     for t in ("상벌 없어요", "성실한 편이에요"):
         E.handle(_db(api), _case(api, c), 3, t, fake_extractor, None)
     E.handle(_db(api), _case(api, c), 3, "없어요", fake_extractor, None)
-    assert _case(api, c)["case_fields"]["mitigation"]["knowledge_state"] == "explicitly_none"
+    # 정상 참작 사유는 묻지 않는다(2026-12-02) — '없어요'는 확보 자료 질문의 답
+    assert "mitigation" not in _case(api, c)["case_fields"]
     c4 = new_case(api)
     E._save(_db(api), c4["id"], 4, {"flags": []})
-    for t in ("변경 없어요", "가상 의견입니다", "의결을 요구하지 않기로 했어요", "가상 사유입니다", "네, 줄 예정이에요", "운전병"):
+    for t in ("변경 없어요", "가상 의견입니다", "징계의결불요구(서면경고)로 건의할게요", "가상 사유입니다", "운전병"):
         E.handle(_db(api), _case(api, c4), 4, t, fake_extractor, None)
     E.handle(_db(api), _case(api, c4), 4, "불만 없고 열심히 하겠대요", fake_extractor, None)
     fa = _case(api, c4)["case_fields"]["future_attitude"]

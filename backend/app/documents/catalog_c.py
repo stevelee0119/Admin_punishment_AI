@@ -64,8 +64,10 @@ def _snapshot_rows(case, m: Missing) -> list[str]:
 def _charges(case) -> str | None:
     snap = case.get("allegation_snapshot")
     acts = snap.get("content", []) if snap else []
-    names = [a.get("charge_name") or a.get("title") for a in acts] or [v(a["fields"].get("charge_name")) or v(a["fields"].get("title")) for a in case["acts"]]
-    names = [n for n in names if n]
+    # 징계건명은 2단계에서 고른 건명(charge_category)이다. 행위 내용(title)을 건명으로 쓰지 않는다(사용자 의견 2026-12-02).
+    names = [n for n in (a.get("charge_category") or a.get("charge_name") for a in acts) if n]
+    if not names:
+        names = [n for n in (v(a["fields"].get("charge_category")) or v(a["fields"].get("charge_name")) for a in case["acts"]) if n]
     return ", ".join(dict.fromkeys(names)) or None
 
 

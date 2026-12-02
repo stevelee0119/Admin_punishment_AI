@@ -102,7 +102,6 @@ def run_steps_1_to_4(api):
     aw = _case(api, c)["awards"][0]["fields"]
     assert aw["award_type"]["value"] == "벌" and aw["award_date"]["value"] == "2026-09-15" and "휴가제한 5일" in aw["content"]["value"]
     _say(api, c, 3, "운전 업무는 성실한 편인데 생활관에서 후임들과 마찰이 잦았고 구두 주의를 2번 받았어요.")
-    _say(api, c, 3, "피해자에게 사과했고, 피해자가 받아들였대요.")
     r = _say(api, c, 3, "위병소 근무일지, 피해자·목격자 진술서 3부요.")
     assert r["done"] and len(_case(api, c)["materials"]) >= 2
 
@@ -119,7 +118,7 @@ def run_steps_1_to_4(api):
     assert r["q"]["slot"] == "duty"
     r = _say(api, c, 4, "첫 번째는 ‘군인의 지위 및 복무에 관한 기본법 제26조에 따르면 군인은 사적 제재를 하여서는 아니 된다.’, 두 번째는 ‘같은 법 제25조, 제29조에 따르면 군인은 허가 없이 근무지를 이탈하여서는 아니 된다.’로 해 주세요.")
     assert r["q"]["slot"] == "decision"
-    r = _say(api, c, 4, "네, 의결요구하기로 했어요.")
+    r = _say(api, c, 4, "징계의결요구로 건의할게요.")
     assert r["q"]["slot"] == "violation" and "의결 요구 시 준비 서류" in r["advice"]
     r = _say(api, c, 4, "해당하는 거 없어요. 형사처벌이나 변상도 없어요.")
     assert r["q"]["slot"] == "confirm_snapshot"
@@ -137,8 +136,12 @@ def run_steps_1_to_4(api):
     assert "소리를 질러 폭언하였다. 그 무렵부터 2026. 11. 10. 21:00경까지 사이에 총 3회에 걸쳐 같은 행위를 하였다." in att
     d09 = _text(S.layout_for(db, _case(api, c), "D09", True)["layout"])
     # 별지 제1호: 조사 의견 같은 서식 밖 덧붙임은 넣지 않고 건의란에 '요구'만(사용자 결정 2026-12-02 (b))
-    assert "김가상" in d09 and "의결요구가 필요" not in d09 and "건    의 : 요구" in d09
+    assert "김가상" in d09 and "의결요구가 필요" not in d09 and "건    의 : 징계의결요구" in d09
     assert "※ 붙임 : 「징계혐의사실」 참조" in d09 and "위병소에서 근무하던 중" not in d09
+    # 사용자 의견(2026-12-02): 징계건명은 2단계에서 고른 건명, 정상자료는 '상벌발췌확인서', '징계권자의 조치'란은 비움
+    assert "품위유지의무위반(언어폭력), 복종의무위반(근무지이탈금지의무 위반)" in d09 and "후임한테 폭언" not in d09
+    assert "상벌발췌확인서" in d09 and "휴가제한" not in d09
+    assert "징계권자의 조치 : 요구0  0  0  0  0" in d09  # 서식 문구 '요구' 그대로, 옆에 아무것도 쓰지 않음(다음은 서명란 0 0 0)
     d35 = _text(S.layout_for(db, _case(api, c), "D35", True)["layout"])
     assert "구두 주의" in d35 and "[√] 해당 없음" in d35
     return c

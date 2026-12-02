@@ -69,6 +69,7 @@ try {
     const overflow = await pageEl.evaluate((el) => [...el.querySelectorAll('td')].filter((td) => td.scrollWidth > td.clientWidth + 1).length);
     if (overflow) fail(`${name}: 칸 밖으로 넘친 글자 ${overflow}칸`);
     if (!(await pageEl.innerText()).includes('김가상')) fail(`${name}: 대상자 이름이 서식에 없음`);
+    if (!(await pageEl.innerText()).includes('상벌발췌확인서')) fail(`${name}: 정상자료 '상벌발췌확인서' 없음`);
   }
   // 확인서(별지 제2호): 의결요구로 정해 사용할 수 있음
   await page.getByRole('tab', { name: '확인서' }).click();

@@ -29,6 +29,7 @@ _ABSENT = re.compile(r"([가-힣]+(?:\s+(?:" + _RANK_ALT + r"))?)\s*(?:은|는|�
 _VERBISH = re.compile(r"(?:했|어요|습니다|있|없|이고$|에요$|셋|넷|둘|다섯|\d+\s*명)")
 _YEAR = re.compile(r"(?<!\d)(\d{4})(?!\d)|(?<!\d)(\d{2})\s*년")
 _HHMM = re.compile(r"(\d{2}):(\d{2})")
+_SAME = re.compile(r"같이|함께|동시에|한꺼번에|같은\s*(?:날|때|시간|시각)|위와\s*같|앞과\s*같|똑같|마찬가지|그때")
 
 
 def _e():
@@ -246,6 +247,25 @@ def unknown(slot: str, case: dict, st: dict) -> tuple[list[dict], list[str]]:
                 "victim_result": ["victim_result"]}.get(slot, [])
 
 
+_AUTH_WORD = r"[가-힣\d○]+(?:장|관|사령관)"
+
+
+def committee_parts(text: str) -> tuple[str | None, str | None]:
+    """'3대대 징계위원회이고 징계권자는 3대대장이에요' → ('3대대 징계위원회', '3대대장'), '본부근무대장이 징계권자입니다' → (None, '본부근무대장')."""
+    m = re.search(r"((?:[가-힣\d○]+\s)?[가-힣\d○]*\s?징계위원회)", text)
+    com = re.sub(r"\s+", " ", m.group(1)).strip() if m else None
+    a = (re.search(r"징계권자\S*?(?:은|는|이|가|:)\s*(" + _AUTH_WORD + r")(?=이에요|예요|이고|입니다|이요|요|이며|[,.\s]|$)", text)
+         or re.search(r"(" + _AUTH_WORD + r")\s*(?:이|가|께서|님이|님)?\s*징계권자", text))
+    return com, (a.group(1) if a else None)
+
+
+def committee_of(authority: str | None) -> str | None:
+    """징계권자 직위에서 위원회 이름(사용자 결정 2026-12-02): 3대대장 → 3대대 징계위원회, 본부근무대장 → 본부근무대 징계위원회."""
+    if authority and authority.endswith("장") and len(authority) >= 3:
+        return f"{authority[:-1]} 징계위원회"
+    return None
+
+
 def _clauses(text: str) -> list[str]:
     return [c for c in re.split(r"\s*,\s*|(?<=고)\s+|(?<=며)\s+|(?<=[.])\s+", text) if c.strip()]
 
@@ -257,14 +277,20 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
     follow = None
     flags: list[str] = []
     if slot == "committee":
-        m = re.search(r"(\S*\s?\S*징계위원회)", text)
-        if m:
-            items.append(it("/case/committee_name", m.group(1).strip()))
-        a = re.search(r"징계권자\S*\s*(?:은|는|이|가)?\s*(\S+?)(?:이에요|예요|이고|입니다|이요|요)?(?:[,.\s]|$)", text)
-        if a:
-            items.append(it("/case/authority_title", a.group(1)))
-        if not items:
-            items.append(it("/case/committee_name", E.clean(text)))
+        # 원인(사용자 의견 2026-12-02): '본부근무대장이 징계권자입니다'처럼 직위를 앞에 말하면 징계권자를 못 읽어,
+        # 두 칸이 다 차야 넘어가는 질문이 그대로 다시 나왔다. 앞뒤 어순을 모두 읽고, 징계권자에서 위원회 이름을 만든다.
+        com, auth = committee_parts(text)
+        if not com and not auth and not _cf(case, "committee_name") and not re.search(r"징계권자", text):
+            com = E.clean(text) or None
+        if not auth and not _cf(case, "authority_title") and _cf(case, "committee_name") and not com:
+            auth = E.clean(text) or None  # 위원회만 들은 뒤 '징계권자 직위도…'에 대한 짧은 답('3대대장이요')
+        if com and com != _cf(case, "committee_name"):
+            items.append(it("/case/committee_name", com))
+        if auth:
+            items.append(it("/case/authority_title", auth))
+            derived = committee_of(auth)
+            if not com and not _cf(case, "committee_name") and derived:
+                items.append(it("/case/committee_name", derived))
     elif slot == "referral_date":
         v, follow, _src = _resolve_dt(slot, text, st, need_time=False)
         if v:
@@ -288,6 +314,15 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
         items.append(it("/case/hearing_directions", None, "explicitly_none") if E._short_no(text) else it("/case/hearing_directions", E.clean(text)))
     elif slot == "notice_special":
         items.append(it("/case/notice_special", None, "explicitly_none") if E._short_no(text) else it("/case/notice_special", E.formal(text)))
+    elif slot == "attend_delivery" and not (st.get("pending") or {}).get("slot") and _SAME.search(text) and not when.parse(text).dates \
+            and _cf(case, "notice_doc_status"):
+        # '같이 전달했어요'·'같은 날 줬어요'·'위와 같음': 앞의 고지서 전달을 이어 받는다(사용자 의견 2026-12-02).
+        # '같은 날 14시에'처럼 시각만 새로 말하면 날짜만 이어 받는다.
+        prev_at = _cf(case, "notice_received_at")
+        hm = _HHMM.search(when.parse("2000년 1월 1일 " + text).time_text or "")
+        items.append(it("/case/attend_doc_status", _cf(case, "notice_doc_status")))
+        if prev_at:
+            items.append(it("/case/attend_received_at", f"{prev_at[:10]} {hm.group(1)}:{hm.group(2)}" if hm else prev_at))
     elif slot in ("notice_delivery", "attend_delivery"):
         pend = st.get("pending") or {}
         extra = pend.get("extra") if pend.get("slot") == slot else None

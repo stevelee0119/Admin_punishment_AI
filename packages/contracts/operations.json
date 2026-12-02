@@ -103,10 +103,6 @@
    "path": "/v1/cases/{caseId}/documents",
    "idem": true
   },
-  "documents.preview": {
-   "method": "GET",
-   "path": "/v1/document-versions/{versionId}/preview"
-  },
   "documents.complete": {
    "method": "POST",
    "path": "/v1/document-versions/{versionId}/complete",
@@ -116,12 +112,14 @@
    "method": "POST",
    "path": "/v1/document-versions/{versionId}/export",
    "idem": true,
-   "capability": "export_dir"
+   "capability": "export_file",
+   "suggest_name": "/v1/internal/document-versions/{versionId}/export-name"
   },
-  "documents.open": {
-   "method": "GET",
-   "path": "/v1/internal/document-exports/{exportId}",
-   "bridge": "open_export"
+  "documents.openInHangul": {
+   "method": "POST",
+   "path": "/v1/document-versions/{versionId}/open-copy",
+   "idem": true,
+   "bridge": "open_copy"
   },
   "knowledge.documents": {
    "method": "GET",
@@ -133,7 +131,8 @@
    "query": [
     "q",
     "doc_id",
-    "effective_date"
+    "effective_date",
+    "scope"
    ]
   },
   "knowledge.terms": {
@@ -301,6 +300,10 @@
   "knowledge.formLayout": {
    "method": "GET",
    "path": "/v1/knowledge/forms/{formId}/layout"
+  },
+  "knowledge.formPdf": {
+   "method": "GET",
+   "path": "/v1/knowledge/forms/{formId}/pdf"
   },
   "documents.livePreview": {
    "method": "GET",

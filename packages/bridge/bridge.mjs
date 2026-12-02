@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 
 const PARAM_RE = /^[0-9A-Za-z가-힣:_\-.@]{1,128}$/;
 
-export function createBridge({ operations, getBackend, chooseExportDir, chooseImportFile, openPath }) {
+export function createBridge({ operations, getBackend, chooseExportDir, chooseExportFile, chooseImportFile, openPath }) {
   let session = null;
 
   async function call(method, path, { query, body, idem } = {}) {
@@ -45,17 +45,35 @@ export function createBridge({ operations, getBackend, chooseExportDir, chooseIm
     let path;
     try { path = buildPath(spec.path, params); } catch { return badPayload(); }
 
-    if (spec.bridge === 'open_export') {
-      if (!openPath) return { status: 501, body: { error: { code: 'OPEN_UNAVAILABLE', message: '이 환경에서는 한글로 열 수 없습니다. 저장 위치를 확인해 주세요.' } } };
-      const r = await call('GET', path);
+    // '한글로 열기': 백엔드가 현재 초안을 데이터 폴더의 열기용 폴더에 새 이름으로 쓰고, host가 OS 기본 연결 프로그램(한컴 한글)으로 연다.
+    // 경로는 renderer에 돌려주지 않는다.
+    if (spec.bridge === 'open_copy') {
+      if (!openPath) return { status: 501, body: { error: { code: 'OPEN_UNAVAILABLE', message: '이 환경(개발용 웹 화면)에서는 한글로 열 수 없습니다. 데스크톱 앱에서 이용해 주세요.' } } };
+      const r = await call(spec.method, path, { body: body ?? {}, idem: idempotencyKey });
       if (r.status !== 200) return r;
-      const err = await openPath(r.body.data.path);
+      const { path: filePath, file_name, notice } = r.body.data;
+      let err;
+      try { err = await openPath(filePath); } catch (e) { err = String(e?.message || e); }
       return err
-        ? { status: 502, body: { error: { code: 'OPEN_FAILED', message: '파일을 열지 못했습니다. 저장 위치 보기를 이용해 주세요.', details: { file_name: r.body.data.file_name } } } }
-        : { status: 200, body: { data: { opened: true, file_name: r.body.data.file_name } } };
+        ? { status: 502, body: { error: { code: 'OPEN_FAILED', message: `파일을 열지 못했습니다. HWPX 파일을 열 프로그램(한컴 한글 2018 이상)이 설치·연결되어 있는지 확인해 주세요. ‘HWPX 저장’으로 저장한 뒤 직접 열 수도 있습니다. (${err})`, details: { file_name } } } }
+        : { status: 200, body: { data: { opened: true, file_name, notice } } };
     }
 
     let outBody = body ?? (spec.method === 'GET' ? undefined : {});
+    // HWPX 저장: 백엔드가 정한 기본 이름('YYMMDD 문서명(계급 성명).hwpx')으로 OS 저장 대화상자를 열고, 고른 파일 경로에만 capability를 발급한다.
+    if (spec.capability === 'export_file' && chooseExportFile) {
+      let suggested;
+      if (spec.suggest_name) {
+        const n = await call('GET', buildPath(spec.suggest_name, params));
+        if (n.status !== 200) return n;
+        suggested = n.body.data.file_name;
+      }
+      const file = await chooseExportFile(suggested);
+      if (!file) return { status: 499, body: { error: { code: 'CANCELLED', message: '저장을 취소했습니다.' } } };
+      const cap = await call('POST', '/v1/internal/capabilities', { body: { kind: 'export_file', path: file } });
+      if (cap.status !== 200) return cap;
+      outBody = { ...outBody, capability_id: cap.body.data.capability_id };
+    }
     if (spec.capability === 'export_dir' && chooseExportDir) {
       const dir = await chooseExportDir();
       if (!dir) return { status: 499, body: { error: { code: 'CANCELLED', message: '저장을 취소했습니다.' } } };

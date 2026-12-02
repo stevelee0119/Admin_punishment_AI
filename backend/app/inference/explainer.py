@@ -23,7 +23,7 @@ from pathlib import Path
 
 from ..dialogue import qa as _qa
 
-NOTICE = "AI 설명 · 원문 확인 필요 · 법무 검토 전"
+NOTICE = "AI 설명 · 원문 확인 필요"
 MAX_TOKENS = _qa.EXPLAIN_TOKENS
 MAX_CHARS = 900
 SYSTEM = _qa.SYSTEM  # 평가에 쓴 지시문(scripts/eval_answer.py와 같음)

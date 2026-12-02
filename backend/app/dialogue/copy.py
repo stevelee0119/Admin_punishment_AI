@@ -10,7 +10,7 @@ INTRO = {
     1: "안녕하세요. 함께 차근차근 정리해 볼게요. 처음엔 누구의 어떤 일인지, 그리고 절차를 시작해도 되는지 살펴봐요.",
     2: "이번에는 무엇을, 누구에게 확인할지 정리해 볼게요. 여기서 정한 분들께 여쭤볼 내용을 다음 단계에서 함께 준비해 드려요.",
     3: "이제 관련된 분들을 만나 확인하는 단계예요. 누구에게 무엇을 여쭤보면 좋을지 도와드릴게요. 조사 결과를 제가 판단하지는 않아요.",
-    4: "조사하시느라 수고 많으셨어요. 이제 조사 결과를 보고하고, 징계위원회에 넘길지 정하는 단계예요.",
+    4: "조사하시느라 수고 많으셨어요. 이제 조사 결과를 보고하고, 징계의결요구 여부를 결정하는 단계예요.",
     5: "이제 징계위원회에 의결을 요구하고, 대상자에게 고지서와 출석통지서를 전하는 단계예요. 실제로 받은 날짜·시간을 기록해 두면 돼요.",
     6: "위원회 심의 단계예요. 위원 구성과 심의 내용, 표결 결과를 알려 주시면 의결서 초안에 채워 둘게요. 결과는 위원회가 정해요.",
     7: "징계권자가 최종 조치를 정하는 단계예요. 적법성심사·감경·승인이 필요한지 함께 확인해요.",
@@ -61,22 +61,24 @@ ASK = {
     "parties": "당시 현장에 있던 분이나 목격자가 있었나요? 이름 대신 ‘목격자 B’처럼, 계급과 어느 일과 관련 있는지 알려 주세요.",
     "surcharge": "혹시 금품을 받거나 공금을 쓴 일이 있었나요?",
     "victim_prefs": "피해자의 생각을 확인해 보셨나요? 확인한 것만 알려 주세요. (진술 의사 · 위원회 일정 안내 · 결과 통보)",
-    "awards": "대상자의 상과 벌(경고 포함)은 확인해 보셨어요? 날짜는 연도·월·일까지 알려 주세요.",
+    "awards": "대상자의 포상 및 처벌 내역(경고 포함)은 확인해 보셨어요? 날짜는 연도·월·일까지 알려 주세요.",
     "conduct": "평소 근무 태도는 어땠나요? 주의나 경고 받은 횟수도 아는 만큼 알려 주세요.",
     "mitigation": "참작할 만한 사정이 있을까요? 확인된 사실만 알려 주세요.",
     "materials": "확보한 자료가 있으면 이름만 알려 주세요. 파일은 넣지 않아요.",
     "change": "조사해 보니 처음 말씀과 달라진 점이 있나요?",
     "opinion": "조사결과 보고에 넣을 조사 의견을 짧게 알려 주세요.",
     "duty": "혐의사실 문안을 완성하려면 의무 근거가 필요해요. 관련 규정과 내용을 문장으로 알려 주세요. 조문은 제가 만들지 않아요.",
-    "decision": "징계권자는 의결요구를 하기로 했나요, 하지 않기로 했나요? 아직이면 “보고 후 정할게요”라고 해 주세요.",
+    "decision": "조사결과 보고의 ‘건의’란에 담당자 의견으로 무엇을 건의할까요? ‘징계의결요구’, ‘징계의결불요구’, ‘징계의결불요구(서면경고)’ 중에서 골라 주세요. 최종 결정은 징계권자가 출력한 보고서를 보고 ‘징계권자의 조치’란에 직접 적어요.",
     "violation": "확인서에 넣을 게 두 가지 남았어요. 성폭력·성희롱·음주운전·직무태만·갑질·은폐·채용비리·부정청탁·비밀 이용 중 해당하는 게 있나요? 그리고 형사처벌이나 변상이 진행된 게 있나요?",
     "confirm_snapshot": "이제 혐의사실을 확정할까요? 확정하면 고지서·의결서·처분서에 그대로 쓰여요. 나중에 바뀌면 다시 확정하면 돼요.",
-    "not_required_reason": "의결을 요구하지 않는 이유를 알려 주세요. 조사결과 보고의 건의란에 들어가요.",
-    "warning": "경고장을 줄 예정인가요?",
+    "not_required_reason": "징계의결불요구를 건의하는 이유를 알려 주세요. 조사결과 보고의 건의란에 들어가요.",
+    "warning": "징계의결불요구에 서면경고(경고장)도 함께 건의할까요?",
     "subject_duty": "경고장에 쓸, 대상자가 맡은 임무는 무엇인가요?",
     "future_attitude": "앞으로의 근무 자세에 대해 적을 말이 있나요? 없으면 “없어요”라고 해 주세요.",
     "correction": "어떤 내용을 어떻게 고칠까요?",
     "committee": "어느 징계위원회에 의결을 요구하나요? 징계권자 직위도 알려 주세요.",
+    "authority_only": "징계권자 직위도 알려 주시겠어요? 예: 3대대장",
+    "committee_only": "어느 징계위원회에 의결을 요구하나요? 예: 3대대 징계위원회",
     "referral_date": "의결요구는 언제 했나요(또는 할 예정인가요)? 연도·날짜까지 알려 주세요.",
     "hearing": "위원회는 언제, 어디서 열리나요? 연도·날짜·시간까지 알려 주세요.",
     "directions": "출석통지서에 찾아오는 방법을 적을까요? 없으면 ‘없어요’라고 해 주세요.",
@@ -137,6 +139,8 @@ EDIT_DATE = "날짜는 연도·월·일(필요하면 시간)까지 함께 말해
 BACK_TO = "이어서 여쭤볼게요. "
 PREVIEW = "혐의사실에는 지금 이렇게 들어가요."
 SUBJECT_MORE = "{items}도 알려 주시겠어요?"
+FROM_SETTINGS = "설정의 부대 정보에 저장된 징계권자로 채웠어요. 다르면 ‘징계권자는 …’처럼 말해 주세요."
+YEAR_OF = "{md}{eun} 몇 년도였나요? 월·일과 시간은 말씀하신 대로 적어 두었어요."
 FIXED = "고쳤어요: {items}"
 SNAPSHOT_STALE = "확정한 혐의사실과 달라졌어요. 다시 확정해야 고지서 등에 반영돼요."
 NOTHING = "제가 잘 알아듣지 못했어요. 다시 한번 알려 주시겠어요?"
@@ -208,7 +212,7 @@ EXAMPLE = {
     "change": "달라진 건 없어요",
     "opinion": "피해자·목격자 진술이 일치해 의결요구가 필요하다고 봅니다",
     "duty": "‘같은 법 제25조에 따르면 군인은 허가 없이 근무지를 이탈하여서는 아니 된다.’로 해 주세요",
-    "decision": "네, 의결요구하기로 했어요",
+    "decision": "징계의결요구로 건의할게요",
     "violation": "해당하는 거 없어요. 형사처벌이나 변상도 없어요",
     "confirm_snapshot": "네, 확정해 주세요",
     "not_required_reason": "1회성이고 피해자와 화해했으며 깊이 반성하고 있어서요",
@@ -252,7 +256,7 @@ EXAMPLE = {
     "more_times": "둘 다 저녁 9시쯤이요",
 }
 
-ALL: list[str] = [*INTRO.values(), *ACKS, ACK_UNKNOWN, ACK_FIX, ACK_VOTES, ACK_MEMBERS, DUTY_SUGGEST, ACK_ACT, PREVIEW, CLEARED, DROPPED, EDIT_WHICH, EDIT_EMPTY, EDIT_DATE, BACK_TO, SUBJECT_MORE, TASKS_HEAD, DOC_NOTE, *ASK.values(), APPLIED, FIXED, SNAPSHOT_STALE, NOTHING, SKIPPED,
+ALL: list[str] = [*INTRO.values(), *ACKS, ACK_UNKNOWN, ACK_FIX, ACK_VOTES, ACK_MEMBERS, DUTY_SUGGEST, ACK_ACT, PREVIEW, YEAR_OF, FROM_SETTINGS, CLEARED, DROPPED, EDIT_WHICH, EDIT_EMPTY, EDIT_DATE, BACK_TO, SUBJECT_MORE, TASKS_HEAD, DOC_NOTE, *ASK.values(), APPLIED, FIXED, SNAPSHOT_STALE, NOTHING, SKIPPED,
                   WITHHELD, GUIDED, STEP_DONE, TODO_HEAD, MISSING_HEAD, SNAPSHOT_DONE, ACT_PREFIX, CONCRETE_LEAD,
                   WHICH_DROPPED, AFTER_DONE, UNDONE, NOTHING_TO_UNDO, TALLY, TALLY_NONE, TALLY_DIFF, VICTIM_KEPT, ACK_MEMBER_ATTR, CLOSE_BY_BUTTON, CITED, FACTS_HEAD, *EXAMPLE.values()]
 

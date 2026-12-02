@@ -50,9 +50,11 @@ def test_d09_investigation_report_fills_official_form(api, tmp_path):
                         {"path": "/case/referral_decision", "value": "not_required"}, {"path": "/case/not_required_reason", "value": "가상 이유"}])
     v = api.post(f"/v1/cases/{c['id']}/documents", {"type_id": "D09", "expected_revision": c["revision"]}).json()["data"]
     cells, paras = _section_text(api, v["id"], tmp_path)
-    assert "가상대상자" in cells and "제1대대" in cells and "공용물품 무단 사용" in cells
+    assert "가상대상자" in cells and "제1대대" in cells
+    assert "공용물품 무단 사용" not in cells  # 징계건명은 고른 건명만(행위 내용으로 대신하지 않음, 2026-12-02)
     assert any("생활관 근무일지 사본" in p for p in paras)
-    assert any("건    의 : 불요구 (이유: 가상 이유)" in p for p in paras)  # 훈령 제20조④: 불요구 이유 명시
+    assert any("상벌발췌확인서" in p for p in paras)  # 정상자료 고정(2026-12-02)
+    assert any("건    의 : 징계의결불요구 (이유: 가상 이유)" in p for p in paras)  # 훈령 제20조④: 불요구 이유 명시
     # 서식에 없는 덧붙임(조사 의견)은 넣지 않고, 징계권자의 조치란은 서식 원래 문구 그대로(사용자 결정 2026-12-02)
     assert not any("조사 의견" in p or "입력한 사실 기준 의견" in p for p in paras)
     assert any("".join(p.split()).endswith("징계권자의조치:요구") for p in paras)

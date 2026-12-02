@@ -24,6 +24,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: t
 let win = null;
 let backend = null;
 let bridge = null;
+let lastExportDir = null; // 이번 실행에서 마지막으로 저장한 폴더(저장 대화상자 기본 위치)
 
 // Electron 34~45 호환성 변경 점검(2026-11-30): 35 WebRequestFilter.urls(필터 미사용) · 36 app.commandLine 소문자화(소문자 Chromium 스위치만 사용)
 // · 43 대화상자 기본 위치가 다운로드 폴더(기능 영향 없음) · 45 화면 캡처 권한 이름(모든 권한 거부라 영향 없음).
@@ -79,13 +80,31 @@ function launchBackend() {
       const r = await dialog.showOpenDialog(win, { title: 'HWPX 저장 위치 선택', properties: ['openDirectory', 'createDirectory'] });
       return r.canceled ? null : r.filePaths[0];
     },
+    // HWPX 저장: OS 저장 대화상자에 기본 이름('YYMMDD 문서명(계급 성명).hwpx')을 넣어 연다. 같은 이름이 있으면 OS가 덮어쓸지 묻는다.
+    chooseExportFile: async (suggested) => {
+      let base = app.getPath('documents');
+      try { if (lastExportDir && fs.statSync(lastExportDir).isDirectory()) base = lastExportDir; } catch { /* 지워진 폴더 */ }
+      const r = await dialog.showSaveDialog(win, {
+        title: 'HWPX 저장', defaultPath: path.join(base, suggested || '문서.hwpx'),
+        filters: [{ name: '한글 문서(HWPX)', extensions: ['hwpx'] }], properties: ['createDirectory', 'showOverwriteConfirmation'],
+      });
+      if (r.canceled || !r.filePath) return null;
+      const file = r.filePath.toLowerCase().endsWith('.hwpx') ? r.filePath : r.filePath + '.hwpx';
+      lastExportDir = path.dirname(file);
+      return file;
+    },
     chooseImportFile: async (kind) => {
       const filters = kind === 'update' ? [{ name: '업데이트 패키지', extensions: ['daup'] }] : [{ name: '백업 파일', extensions: ['dabk'] }];
       const r = await dialog.showOpenDialog(win, { title: kind === 'update' ? '업데이트 패키지 선택' : '복원할 백업 선택', properties: ['openFile'], filters });
       return r.canceled ? null : r.filePaths[0];
     },
-    // 앱이 내보낸 .hwpx만 OS 기본 연결 프로그램(한컴 한글)으로 연다. shell 문자열을 조합하지 않는다.
-    openPath: async (p) => (p.toLowerCase().endsWith('.hwpx') && fs.existsSync(p) ? shell.openPath(p) : 'not allowed'),
+    // 앱이 내보낸 .hwpx만 OS 기본 연결 프로그램(한컴 한글)으로 연다. shell 문자열을 조합하지 않는다(한글·띄어쓰기 경로 그대로 전달).
+    // shell.openPath는 성공하면 빈 문자열, 연결 프로그램이 없거나 실패하면 오류 문장을 돌려준다.
+    openPath: async (p) => {
+      const file = path.normalize(String(p || ''));
+      if (!path.isAbsolute(file) || !file.toLowerCase().endsWith('.hwpx') || !fs.existsSync(file)) return '열 파일을 찾지 못했습니다';
+      return shell.openPath(file);
+    },
   });
 }
 
@@ -104,6 +123,7 @@ async function lockNow(reason) {
 function createWindow() {
   win = new BrowserWindow({
     width: 1280, height: 800, minWidth: 1024, minHeight: 680, show: false, title: '징계업무 보조 AI',
+    icon: path.join(here, 'build', 'icon.png'),  // 창·작업 표시줄 아이콘: 화면 좌상단과 같은 저울(설치본 아이콘은 build/icon.ico)
     webPreferences: { preload: path.join(here, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: false, spellcheck: false },
   });
   win.removeMenu();

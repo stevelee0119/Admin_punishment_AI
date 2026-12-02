@@ -485,3 +485,28 @@ kbd { font-family: var(--sans); font-size: 11px; font-weight: 600; color: var(--
 
 /* 라이선스·고지 전문 */
 .lic-pre { max-height: 320px; overflow: auto; white-space: pre-wrap; font-size: 12px; line-height: 1.5; background: #F6F8FB; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 6px 0 0; }
+
+/* ---- 낱말 단위 줄바꿈(2026-12-02 사용자 의견: '작성 완료'가 글자 중간에서 줄이 바뀜) ----
+   한국어는 띄어쓰기에서만 줄을 바꾼다(keep-all). 칸보다 긴 한 덩어리(파일 이름·주소 등)만 넘칠 때 끊는다(break-word).
+   'anywhere'는 표 칸의 최소 폭 계산까지 줄여 글자마다 끊길 수 있어 쓰지 않는다. */
+body { word-break: keep-all; overflow-wrap: break-word; }
+/* 표의 짧은 용어 칸(굵은 낱말 하나뿐인 첫 칸)과 번호·날짜 칸은 한 줄로 */
+.tbl td:first-child:has(> b:only-child), .tbl td.nw, .nw { white-space: nowrap; }
+/* 서식 초안 그림(HwpxPage)은 서식 파일의 줄바꿈을 따로 흉내 내므로 화면 공통 규칙을 물려받지 않는다 */
+.hwpx-page { word-break: normal; overflow-wrap: normal; }
+
+/* ---- 시작 안내 압축(2026-12-02 사용자 의견: 새 사건 첫 화면에서 법무관 그림이 잘림) ----
+   그림·글·할 일 칸을 줄여 시작 안내와 첫 질문이 한 화면에 더 많이 들어오게 한다. */
+.ch .bot-bubble.intro { padding: 12px 14px; border-radius: 18px; }
+.intro-hero { gap: 12px; }
+.intro-hero > svg { flex: none; }
+.intro-text { font-size: 15px; line-height: 1.55; }
+
+.task-cards { margin-top: 8px; }
+.task-head { margin-bottom: 4px; font-size: 12.5px; }
+.task-cards ul { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; }
+.task-cards li { padding: 6px 10px; border-radius: 10px; font-size: 13.5px; line-height: 1.45; gap: 8px; align-items: center; }
+.task-ic { width: 24px; height: 24px; border-radius: 8px; }
+.task-ic svg { width: 15px; height: 15px; }
+.intro-note { margin-top: 6px; font-size: 12.5px; }
+.ch .bot-row:has(.bot-bubble.intro) { width: 100%; max-width: 760px; }

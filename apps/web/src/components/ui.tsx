@@ -28,6 +28,8 @@ export function StatusLabel({ status, width = 112 }: { status: string; width?: n
 export function ErrorBanner({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   if (!error) return null;
   const e = error instanceof ApiError ? error : new ApiError(0, 'UNKNOWN', '알 수 없는 오류가 발생했습니다.');
+  // 사용자가 직접 취소한 경우(저장 위치 선택 취소 등)는 오류가 아니므로 안내만 하고 오류 코드는 보이지 않는다(2026-12-02 사용자 의견).
+  if (e.code === 'CANCELLED') return <p className="nt" role="status" style={{ margin: 0 }}>{e.message}</p>;
   return (
     <div className="banner e" role="alert">
       <Warn />

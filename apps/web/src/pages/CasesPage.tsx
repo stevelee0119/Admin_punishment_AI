@@ -61,10 +61,10 @@ export function CasesPage() {
                   {list.data!.map((c) => (
                     <tr key={c.id}>
                       <td><b>{c.title}</b>{c.possible_duplicate && <> <Chip tone="w">같은 이름 사건 있음</Chip></>}</td>
-                      <td>{c.internal_number}</td>
+                      <td className="nw">{c.internal_number}</td>
                       <td>{c.current_step} {STEP_TITLES[c.current_step - 1]}</td>
                       <td><Chip tone={LIFECYCLE[c.lifecycle]?.tone}>{LIFECYCLE[c.lifecycle]?.label ?? c.lifecycle}</Chip></td>
-                      <td>{fmt(c.updated_at)}</td>
+                      <td className="nw">{fmt(c.updated_at)}</td>
                       <td><button className="btn sm" onClick={() => nav(`/cases/${c.id}/steps/${c.current_step}`)}>이어서 작업</button></td>
                     </tr>
                   ))}

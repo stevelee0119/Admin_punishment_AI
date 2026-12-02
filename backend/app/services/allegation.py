@@ -369,7 +369,8 @@ def _when_phrase(f: dict) -> tuple[str, str | None]:
         last = f" {ts[-1]}경" if len(ts) > 1 else ""
         return fmt_date(_v(f.get("date_start"))) + first, fmt_date(_v(f.get("date_end"))) + last
     if mode == "free_text" and _v(f.get("date_text")):
-        return _v(f.get("date_text")), None
+        dt = _v(f.get("date_text"))
+        return dt + (first if first and not dt.endswith(("경", "무렵", "쯤")) else ""), None
     return "일시불상경", None
 
 
@@ -385,6 +386,15 @@ def compose_act(case: dict, act: dict) -> str:
     loc = _v(f.get("location"))
     lf, lt = _v(f.get("leave_from")), _v(f.get("leave_to"))
     absence = kind == "absence" and loc
+    late = _v(f.get("late_arrival"))
+    if kind == "absence" and late and lf and lt and not _v(f.get("act_sentence")):
+        # 늦은 출근·복귀(사용자 의견 2026-12-02): 일시 → 동기 → 출근 시각·장소 → 실제 출근 시각 → 이탈 시작·종료
+        day = start.rsplit(" ", 1)[0] if re.search(r"\d{2}:\d{2}경$", start) else start
+        where = f"근무지인 {loc}에" if loc else ""
+        sentence = (lead + " ".join(p for p in (day, _v(f.get("circumstance")), f"{lf}경까지", where,
+                                                 f"{late}하여야 함에도 {lt}경 {late}하여 {lf}경부터 {lt}경까지 근무지를 이탈하였다.") if p))
+        concl, _ = conclusion_text(_v(f.get("charge_category")))
+        return "\n".join(x for x in (duty, sentence, concl) if x)
     if absence and lf and lt and _v(f.get("date_mode")) == "exact" and _v(f.get("date_exact")):
         start = f"{fmt_date(_v(f.get('date_exact')))} {lf}경부터 {lt}경까지"  # 근무지 이탈: 이탈 시작·종료 시간
     parts = [start]

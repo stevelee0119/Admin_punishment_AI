@@ -3,7 +3,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, invoke } from '../../lib/api';
 import { useUi } from '../../lib/store';
 import type { AdviceItem, Case, DocEntry, Evaluation, RuleResult, StepInfo } from '../../lib/types';
-import { Warn } from '../icons';
 import { Chip, ErrorBanner, Skeleton, StatusLabel, reviewLabel } from '../ui';
 import { useIdemMutation } from './hooks';
 import { CaseStatusPanel } from './LaterForms';
@@ -37,54 +36,19 @@ export function focusPath(path: string) {
   useUi.getState().setDrawer(false);
 }
 
-function PreviewDialog({ versionId, onClose }: { versionId: string; onClose: () => void }) {
-  const q = useQuery({ queryKey: ['preview', versionId], queryFn: async () => (await invoke<any>('documents.preview', { params: { versionId } })).data });
-  const data = q.data;
-  const err = q.error;
-  return (
-    <div className="ov" role="presentation" onClick={onClose}>
-      <div className="dlg" role="dialog" aria-modal="true" aria-label="내용 확인" onClick={(e) => e.stopPropagation()}>
-        <h3 className="tt">내용 확인 {data ? `· ${data.title} v${data.version_no}` : ''}</h3>
-        {err ? <ErrorBanner error={err} /> : !data ? <Skeleton /> : (
-          <>
-            <p className="nt">{data.notice}</p>
-            {data.origin === 'development_sample' && <div className="banner w"><Warn />개발용 예시 서식입니다. 공식 서식이 아닙니다.</div>}
-            <table className="tbl"><tbody>
-              {data.items.map((it: any) => (
-                <tr key={it.label}><td style={{ width: 140 }}>{it.label}</td>
-                  <td style={{ whiteSpace: 'pre-wrap' }}>{Array.isArray(it.value) ? it.value.join('\n') : it.value}</td></tr>
-              ))}
-            </tbody></table>
-            {data.missing.length > 0 && <p className="nt w-t">필수 누락: {data.missing.map((m: any) => m.label).join(', ')}</p>}
-          </>
-        )}
-        <div style={{ display: 'flex', justifyContent: 'flex-end' }}><button className="btn" onClick={onClose} autoFocus>닫기</button></div>
-      </div>
-    </div>
-  );
-}
-
 function DocumentCard({ c, d, plain = false }: { c: Case; d: DocEntry; plain?: boolean }) {
   const qc = useQueryClient();
   const v = d.latest_version;
-  const [preview, setPreview] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const done = () => Promise.all([qc.invalidateQueries({ queryKey: ['step', c.id] }), qc.invalidateQueries({ queryKey: ['case', c.id] })]);
   const create = useIdemMutation<void, any>('documents.create', () => ({ params: { caseId: c.id }, body: { type_id: d.type_id, expected_revision: c.revision } }), done);
   const exp = useIdemMutation<void, any>('documents.export', () => ({ params: { versionId: v!.id }, body: {} }),
     (r) => setNote(`저장했습니다: ${r.file_name}. ${r.notice}`));
   const complete = useIdemMutation<void, any>('documents.complete', () => ({ params: { versionId: v!.id }, body: { expected_revision: c.revision, acknowledged: true } }), done);
-  const [openErr, setOpenErr] = useState<unknown>(null);
-  async function openInHangul() {
-    setOpenErr(null);
-    try {
-      const r = await exp.mutateAsync();
-      await invoke('documents.open', { params: { exportId: r.export_id } });
-    } catch (e) {
-      if (e instanceof ApiError && e.code === 'OPEN_UNAVAILABLE') setNote(e.message);
-      else setOpenErr(e);
-    }
-  }
+  // 한글로 열기: 저장 위치를 묻지 않고 현재 초안을 열기용 사본(새 이름)으로 만들어 설치된 한컴 한글로 연다(main이 OS 기본 연결 프로그램 사용).
+  const openHangul = useIdemMutation<void, any>('documents.openInHangul', () => ({ params: { versionId: v!.id }, body: {} }),
+    (r) => setNote(`한글로 열었습니다: ${r.file_name}. ${r.notice ?? ''}`));
+  const openErr = openHangul.error instanceof ApiError && openHangul.error.code === 'OPEN_UNAVAILABLE' ? null : openHangul.error;
   const publicForm = useIdemMutation<void, any>('publicForms.export', () => ({ params: { caseId: c.id, formId: d.public_form! }, body: {} }),
     (r) => setNote(`${r.file_name} 저장. ${r.notice}`));
   if (!d.available) {
@@ -115,9 +79,10 @@ function DocumentCard({ c, d, plain = false }: { c: Case; d: DocEntry; plain?: b
       </p>
       {(create.error || exp.error || complete.error || openErr) ? <ErrorBanner error={create.error || exp.error || complete.error || openErr} /> : null}
       {note && <p className="nt">{note}</p>}
+      {openHangul.error instanceof ApiError && openHangul.error.code === 'OPEN_UNAVAILABLE' ? <p className="nt">{openHangul.error.message}</p> : null}
       {d.public_form && (
         <div className="row" style={{ minHeight: 0, gap: 6 }}>
-          <span className="nt" style={{ flex: 1 }}>빈 원본 서식: {d.form_label ?? d.title} (법무 검토 전)</span>
+          <span className="nt" style={{ flex: 1 }}>빈 원본 서식: {d.form_label ?? d.title}</span>
           <button className="btn sm" disabled={publicForm.isPending} onClick={() => publicForm.mutate()}>빈 원본 서식 저장</button>
         </div>
       )}
@@ -126,9 +91,8 @@ function DocumentCard({ c, d, plain = false }: { c: Case; d: DocEntry; plain?: b
         <div><button className="btn pri sm" disabled={create.isPending} onClick={() => create.mutate()}>초안 만들기</button></div>
       ) : (
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          <button className="btn sm" onClick={() => setPreview(true)}>내용 확인</button>
-          <button className="btn sm" disabled={exp.isPending} onClick={() => exp.mutate()}>HWPX 저장</button>
-          <button className="btn sm" onClick={openInHangul}>한글로 열기</button>
+          <button className="btn sm" disabled={exp.isPending} onClick={() => { setNote(null); exp.mutate(); }}>HWPX 저장</button>
+          <button className="btn sm" disabled={openHangul.isPending} onClick={() => { setNote(null); openHangul.mutate(); }}>한글로 열기</button>
           <button className="btn sm" disabled={create.isPending} onClick={() => create.mutate()}>새 버전</button>
           {v.status !== 'completed' && (
             <button className="btn sm" disabled={complete.isPending} onClick={() => complete.mutate()} title="필수값·서식 검토 상태·최신성을 서버에서 확인합니다">작성 완료</button>
@@ -142,7 +106,6 @@ function DocumentCard({ c, d, plain = false }: { c: Case; d: DocEntry; plain?: b
           ))}
         </ul>
       )}
-      {preview && v && <PreviewDialog versionId={v.id} onClose={() => setPreview(false)} />}
     </div>
   );
 }

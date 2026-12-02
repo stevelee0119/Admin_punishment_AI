@@ -759,18 +759,48 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             if v is None:
                 raise not_found("문서 버전")
             cap_id = b.get("capability_id")
+            name = None
             if cap_id:
                 cap = capabilities.get(cap_id)
-                if not cap or cap["expires"] < time.time() or cap["kind"] != "export_dir":
+                if not cap or cap["expires"] < time.time() or cap["kind"] not in ("export_dir", "export_file"):
                     raise ApiError(409, "CAPABILITY_EXPIRED", "저장 위치를 다시 선택해 주세요.")
                 dest = Path(cap["path"])
+                if cap["kind"] == "export_file":  # 저장 대화상자에서 고른 파일 이름 그대로(덮어쓰기 확인은 OS 대화상자)
+                    dest, name = dest.parent, dest.name
             elif settings.is_development:
                 cap_id, dest = "dev-exports", settings.exports_dir
             else:
                 raise ApiError(400, "CAPABILITY_REQUIRED", "저장 위치를 먼저 선택해 주세요.")
             c = case_svc.get_case(ov.db, v["case_id"])
-            return doc_svc.export(ov.db, settings.blobs_dir, ov.keys["blob"], version_id, c, dest, cap_id), None
+            return doc_svc.export(ov.db, settings.blobs_dir, ov.keys["blob"], version_id, c, dest, cap_id, name), None
         return idem(request, ov, "documents.export", b, run)
+
+    @app.post("/v1/document-versions/{version_id}/open-copy")
+    async def doc_open_copy(request: Request, version_id: str):
+        """'한글로 열기': 현재 초안을 데이터 폴더의 열기용 폴더(settings.open_copies_dir)에 새 이름으로 내보낸다.
+        여는 일(OS 기본 연결 프로그램)은 main이 한다. 이전에 연 파일이 한글에서 열려 있어도 덮어쓰지 않고 (2)·(3)을 붙인다."""
+        ov = session(request)
+        b = await body_of(request)
+
+        def run():
+            v = ov.db.q1("SELECT d.case_id FROM document_versions dv JOIN documents d ON d.id = dv.document_id WHERE dv.id = ?", (version_id,))
+            if v is None:
+                raise not_found("문서 버전")
+            c = case_svc.get_case(ov.db, v["case_id"])
+            r = doc_svc.export(ov.db, settings.blobs_dir, ov.keys["blob"], version_id, c, settings.open_copies_dir, "open-copy")
+            return {**r, "notice": "한글로 열기용 사본은 이 PC의 프로그램 데이터 폴더에 암호화 없이 저장됩니다. "
+                                   "한글에서 고친 내용은 앱에 자동 반영되지 않으니, 보관할 파일은 한글에서 원하는 위치에 저장해 주세요."}, None
+        return idem(request, ov, "documents.openCopy", b, run)
+
+    @app.get("/v1/internal/document-versions/{version_id}/export-name")
+    async def doc_export_name(request: Request, version_id: str):
+        """main 전용: 저장 대화상자의 기본 파일 이름('YYMMDD 문서명(계급 성명).hwpx')."""
+        ov = session(request)
+        v = ov.db.q1("SELECT d.case_id, d.type_id FROM document_versions dv JOIN documents d ON d.id = dv.document_id WHERE dv.id = ?", (version_id,))
+        if v is None:
+            raise not_found("문서 버전")
+        c = case_svc.get_case(ov.db, v["case_id"])
+        return _ok({"file_name": doc_svc.export_base_name(c, v["type_id"]) + ".hwpx"}, request.state.rid)
 
     # ---------- main 전용(renderer 허용 목록에 없음) ----------
     @app.post("/v1/internal/capabilities")
@@ -782,6 +812,9 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         if kind == "export_dir":
             if not p.is_absolute() or not p.is_dir():
                 raise ApiError(400, "BAD_CAPABILITY", "저장 위치가 올바르지 않습니다.")
+        elif kind == "export_file":  # 저장 대화상자에서 고른 .hwpx 파일 경로(폴더는 있어야 함)
+            if not p.is_absolute() or not p.parent.is_dir() or p.suffix.lower() != ".hwpx" or p.is_dir():
+                raise ApiError(400, "BAD_CAPABILITY", "저장 위치가 올바르지 않습니다.")
         elif kind == "import_file":
             if not p.is_absolute() or not p.is_file() or p.suffix not in (".dabk", ".daup"):
                 raise ApiError(400, "BAD_CAPABILITY", "선택한 파일이 올바르지 않습니다.")
@@ -790,19 +823,6 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         cid = secrets.token_urlsafe(16)
         capabilities[cid] = {"kind": kind, "path": str(p), "expires": time.time() + 600}
         return _ok({"capability_id": cid, "expires_in": 600}, request.state.rid)
-
-    @app.get("/v1/internal/document-exports/{export_id}")
-    async def export_resolve(request: Request, export_id: str):
-        ov = session(request)
-        r = ov.db.q1("SELECT * FROM document_exports WHERE id = ?", (export_id,))
-        if r is None:
-            raise not_found("내보낸 파일")
-        base = settings.exports_dir if r["export_capability_id"] == "dev-exports" else None
-        cap = capabilities.get(r["export_capability_id"])
-        base = Path(cap["path"]) if cap else base
-        if base is None:
-            raise ApiError(409, "LOCATION_UNKNOWN", "저장 위치를 확인할 수 없습니다. 저장 위치 보기를 이용해 주세요.")
-        return _ok({"path": str(base / r["file_name"]), "file_name": r["file_name"]}, request.state.rid)
 
     # ---------- 법령·서식 ----------
     @app.get("/v1/knowledge/documents")
@@ -814,7 +834,9 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
     async def kn_search(request: Request):
         ov = session(request)
         qp = request.query_params
-        return _ok(knowledge.search(ov.db, qp.get("q", ""), qp.get("doc_id") or None, qp.get("effective_date") or None),
+        # scope=browse: 법령·서식 화면 검색(참고 자료인 편람·통계·도로교통법은 빼고 찾음, 2026-12-02 사용자 의견)
+        exclude = knowledge.SEARCH_HIDDEN if qp.get("scope") == "browse" else ()
+        return _ok(knowledge.search(ov.db, qp.get("q", ""), qp.get("doc_id") or None, qp.get("effective_date") or None, exclude=exclude),
                    request.state.rid)
 
     @app.get("/v1/knowledge/terms")
@@ -833,6 +855,12 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         session(request)
         from starlette.concurrency import run_in_threadpool  # noqa: PLC0415
         return _ok(await run_in_threadpool(knowledge.form_layout, form_id), request.state.rid)
+
+    @app.get("/v1/knowledge/forms/{form_id:path}/pdf")
+    async def kn_form_pdf(request: Request, form_id: str):
+        session(request)
+        from starlette.concurrency import run_in_threadpool  # noqa: PLC0415
+        return _ok(await run_in_threadpool(knowledge.form_pdf, form_id), request.state.rid)
 
     @app.get("/v1/knowledge/articles/{article_id:path}")
     async def kn_article(request: Request, article_id: str):

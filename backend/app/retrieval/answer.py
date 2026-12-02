@@ -2,7 +2,9 @@
 
 질문에서 핵심 낱말을 뽑아 법령·훈령(군인 장) 조문을 점수로 고르고, 조문마다 질문과 맞는 항을 발췌한다.
 - 근거 자료: 군인사법·군인 징계령·시행규칙·징계업무처리 훈령(제4장 군무원징계 제외)·군인복무기본법(의무 규정)·도로교통법 제44조,
-  훈령·시행규칙 별표(양정기준 등, 표를 행 단위 글자로 바꾼 것. 군무원 별표 13 제외). 편람·예규·통계·서식 원문은 쓰지 않는다.
+  훈령·시행규칙 별표(양정기준 등, 표를 행 단위 글자로 바꾼 것. 군무원 별표 13 제외). 예규·통계·서식 원문은 쓰지 않는다.
+- 참고자료(2026-12-02 사용자 의견): 인사혁신처 「2022 징계업무편람」(국가공무원 대상, 근거 법령 아님)은 근거 조문을 찾은 경우에만
+  관련 발췌 하나를 근거 목록 맨 뒤에 '참고자료'로 덧붙인다(reference=True). 법령 근거를 밀어내지 않고, 편람만으로 답하지 않는다.
 - 점수: 낱말별 IDF 가중. 제목 일치 3배, 본문은 등장 횟수(최대 3). 제목에 그대로 없으면 앞부분(2글자까지)으로 다시 맞춘다.
 - 의미 검색(개선안 C, 2026-12-01 실측 뒤 도입): semantic 함수가 주어지면 낱말 상위 2개 + 의미 상위 1개로 합친다(retrieval/semantic.py).
 """
@@ -17,6 +19,10 @@ from .synonyms import expand
 
 LEGAL_DOCS = ("LAW_MPA", "DEC_MDD", "RUL_MDD", "ADM_3084", "LAW_MSB", "LAW_RTA")  # 군인복무기본법(의무)·도로교통법 제44조(2026-12-01 추가)
 EXCLUDED_CHAPTERS = ("제4장 군무원징계",)
+REFERENCE_DOC = "REF_MPM2022"  # 징계업무편람(참고자료)
+REFERENCE_LABEL = "참고자료 · 징계업무편람(국가공무원 대상, 근거 법령 아님)"
+REF_QUOTE_MAX = 400
+REF_MIN_HITS = 2  # 편람 발췌는 (편람에 나오는) 질문 낱말이 2개 이상(하나뿐이면 그 하나) 그대로 든 단락만
 QUOTE_MAX = 600  # 항 하나(각 호 목록 포함)까지. 목록을 자르면 '10년만 있는 것처럼' 읽힌다(계획 5 실측)
 TOTAL_MAX = 1800
 
@@ -146,12 +152,14 @@ def lexical_scores(question: str, rows: list) -> tuple[list[str], dict, list]:
             s *= 1.5  # 낱말이 맞는 조문 중 질문 의도(기간·구성·절차)를 다루는 조문을 앞으로
         if s > 0:
             scored.append((s, r))
-    scored.sort(key=lambda x: (-x[0], LEGAL_DOCS.index(x[1]["doc_id"]), x[1]["article_locator"] or ""))
+    order = {d: i for i, d in enumerate(LEGAL_DOCS)}
+    scored.sort(key=lambda x: (-x[0], order.get(x[1]["doc_id"], len(order)), x[1]["article_locator"] or ""))
     return kws, idf, scored
 
 
-def find_sources(db: Database, question: str, k: int = 3, on_date: str | None = None, semantic=None) -> list[dict]:
-    """근거 조문 상위 k개와 발췌. semantic(질문, 조문들) → {조문 id: 유사도}가 있으면 낱말 순위와 합친다(혼합 검색, 개선안 C)."""
+def find_sources(db: Database, question: str, k: int = 3, on_date: str | None = None, semantic=None, reference: bool = True) -> list[dict]:
+    """근거 조문 상위 k개와 발췌. semantic(질문, 조문들) → {조문 id: 유사도}가 있으면 낱말 순위와 합친다(혼합 검색, 개선안 C).
+    reference: 근거 조문이 있을 때 징계업무편람 발췌 하나를 맨 뒤에 참고자료로 덧붙인다(근거 조문 k개와 별도)."""
     rows = legal_rows(db, on_date)
     kws, idf, scored = lexical_scores(question, rows)
     if semantic is not None and rows and kws:  # 검색 낱말이 하나도 없는 말(음…?)은 의미 검색도 하지 않는다
@@ -197,9 +205,58 @@ def find_sources(db: Database, question: str, k: int = 3, on_date: str | None = 
             used += len(q)
         if not quotes:
             continue
-        out.append({"id": r["id"], "doc_id": r["doc_id"], "document_name": r["document_name"], "article_locator": r["article_locator"],
-                    "title": r["title"], "chapter": r["chapter"], "review_state": r["review_state"], "quotes": quotes, "score": round(s, 3)})
+        out.append({"id": r["id"], "doc_id": r["doc_id"], "document_name": r["document_name"], "document_kind": r["document_kind"],
+                    "article_locator": r["article_locator"], "title": r["title"], "chapter": r["chapter"], "review_state": r["review_state"],
+                    "quotes": quotes, "score": round(s, 3)})
+    if out and reference:
+        ref = reference_excerpt(db, question)
+        if ref:
+            out.append(ref)
     return out
+
+
+def _ref_paragraphs(text: str) -> list[str]:
+    """편람 본문: '(1)' 번호 단락·'판례' 머리로 나누고(● 목록은 단락 안에 둠), PDF 줄바꿈은 붙인다. 판례 단락은 쓰지 않는다."""
+    t = (text or "").replace("\x07", "")
+    parts = re.split(r"\n(?=\(\d+\)|판례\n|참고\n)", t)
+    out = []
+    for p in parts:
+        p = re.sub(r"\s*\n\s*", " ", p).strip()
+        if len(p) >= 15 and not p.startswith("판례"):
+            out.append(p)
+    return out
+
+
+def reference_excerpt(db: Database, question: str) -> dict | None:
+    """징계업무편람에서 질문과 가장 맞는 단락 하나(참고자료). 낱말 점수 문턱(REF_MIN_HITS)을 넘을 때만."""
+    rows = db.q("SELECT * FROM source_articles WHERE doc_id = ?", (REFERENCE_DOC,))
+    if not rows:
+        return None
+    kws, idf, scored = lexical_scores(question, rows)
+    if not scored:
+        return None
+    present = [kw for kw in kws if any(kw in r["title"] or kw in r["text"] for r in rows)]  # 편람에 아예 없는 낱말('년인' 등)은 세지 않음
+    need = min(REF_MIN_HITS, len(present))
+    if not need:
+        return None
+    best = None
+    for s, r in scored[:5]:
+        for p in _ref_paragraphs(r["text"]):
+            hits = [kw for kw in kws if kw in p]
+            if len(hits) < need:
+                continue
+            sc = sum(idf.get(kw, 0) for kw in hits) + s * 0.01
+            if best is None or sc > best[0] + 1e-9:  # 같으면 앞 단락(대개 원칙)
+                best = (sc, r, p)
+    if best is None:
+        return None
+    _sc, r, p = best
+    q = p if len(p) <= REF_QUOTE_MAX else p[: REF_QUOTE_MAX - 1].rstrip() + "…"
+    loc = re.sub(r"\s*\(PDF[^)]*\)\s*$", "", r["article_locator"] or "")
+    page = re.search(r"\(PDF\s*([^)]*)\)", r["article_locator"] or "")
+    return {"id": r["id"], "doc_id": r["doc_id"], "document_name": "징계업무편람(인사혁신처, 2022)", "document_kind": r["document_kind"],
+            "article_locator": loc, "title": "", "chapter": r["chapter"], "review_state": r["review_state"], "quotes": [q],
+            "score": 0.0, "reference": True, "reference_label": REFERENCE_LABEL, "page": page.group(1) if page else None}
 
 
 _FOLLOW = re.compile(r"^\s*(?:그럼|그러면|그렇다면|그건|그거는?|그때는?|거기(?:서|는)?|또|그리고|만약|반대로|그\s*경우)")

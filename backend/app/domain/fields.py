@@ -89,6 +89,7 @@ FIELDS: dict[str, FieldSpec] = {
         _f("act", "act_sentence", "의무위반행위 문장", "text", 1, 2000),
         _f("act", "leave_from", "이탈 시작 시간", "text", 1, 20),     # 근무지 이탈: '14:00경부터'
         _f("act", "leave_to", "이탈 종료 시간", "text", 1, 20),
+        _f("act", "late_arrival", "늦은 출근·복귀", "text", 1, 10),     # 근무지 이탈(지각): '출근'·'복귀'(사용자 의견 2026-12-02)
         _f("act", "distance", "음주상태 이동 거리", "text", 1, 200),   # 음주운전: '약 3km'
         _f("act", "classified", "군사자료·군사비밀", "text", 1, 200),  # 보안위규
         _f("act", "amount", "도박 금액", "text", 1, 100),             # 도박
@@ -123,7 +124,7 @@ FIELDS: dict[str, FieldSpec] = {
         _f("case", "investigation_opinion", "조사 의견", "text", 4, 4000),
         _f("case", "schedule_note", "일정 현황(선택)", "text", 4, 1000),
         _f("case", "leave_note", "휴가 현황(선택)", "text", 4, 1000),
-        _f("case", "referral_decision", "의결요구 검토", "enum", 4, choices=("request", "not_required")),
+        _f("case", "referral_decision", "건의", "enum", 4, choices=("request", "not_required")),
         _f("case", "not_required_reason", "의결불요구 사유", "text", 4, 2000),
         # 재설계(2026-11-30): 공식 서식 칸을 채우기 위한 항목 — 별지 제2호 확인서·제4호 경고장·제5호 중지결정서
         _f("subject", "unit_at_act", "비위 당시 소속", "text", 1, 100),
@@ -134,7 +135,7 @@ FIELDS: dict[str, FieldSpec] = {
         _f("case", "mitigation", "그 밖의 정상 참작 사유", "text", 3, 2000),
         _f("case", "violation_types", "비위유형(상훈감경 제외대상) 해당 항목", "choice_list", 4, choices=VIOLATION_TYPES),
         _f("case", "criminal_status", "형사처벌 및 변상책임 이행 상황", "text", 4, 1000),
-        _f("case", "warning_planned", "경고장 수여 예정", "enum", 4, choices=("yes", "no")),
+        _f("case", "warning_planned", "서면경고(경고장) 건의", "enum", 4, choices=("yes", "no")),
         _f("case", "subject_duty", "징계혐의자의 임무", "text", 4, 1000),
         _f("case", "future_attitude", "앞으로의 근무자세", "text", 4, 1000),
         _f("case", "writer_override", "작성자(소속|직책|계급|성명)", "text", 4, 200),

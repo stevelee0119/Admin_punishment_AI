@@ -3,7 +3,10 @@
 - 자료 패키지(조문·서식 목록)를 암호화 DB에 설치하고 FTS5 trigram으로 검색한다.
 - 사용자 입력을 FTS 쿼리 문법으로 직접 넣지 않는다: 큰따옴표 구문으로 감싸 리터럴 검색만 한다.
 - 3글자 미만 검색어(trigram 색인이 처리하지 못함)는 별도 LIKE 경로로 처리한다.
-- 원문 수집 패키지는 review_state='under_review'이며 화면에 '검토 전 원문'으로 표시한다.
+- 법률·대통령령·국방부령·훈령은 공포된 원문이므로 화면에 '검토 전' 표시 없이 자료 종류(법률 등)만 보인다(2026-12-02 사용자 의견).
+  편람·예규·통계는 '참고자료'로 표시한다.
+- 법령·서식 목록에는 징계 업무의 근거 법령·규정만 보인다. 편람·통계·도로교통법은 참고 자료라 목록에서 숨긴다
+  (도로교통법 제44조는 음주운전 의무 문장에, 편람은 규정 질문의 참고 발췌에 계속 쓴다).
 """
 from __future__ import annotations
 
@@ -25,6 +28,9 @@ DEV_PACKAGE_DIRS = [_CONTENT / "dev-package", _CONTENT / "dev-package-forms", _C
 FORM_CANDIDATES = _CONTENT / "form-candidates.json"
 _LOCATOR = re.compile(r"제\s*(\d+)\s*조(?:\s*의\s*(\d+))?")
 # 별지·별표 번호: '별지 제1호서식', '별지1', '별지 16의2' — DB 위치값은 '별지 1'과 '별지 제1호서식' 두 형식이 섞여 있다.
+# 법령·서식 목록·검색에서 숨기는 자료(근거 법령이 아닌 참고 자료, 2026-12-02 사용자 의견). 자료 자체는 설치·사용한다.
+LIST_HIDDEN = ("REF_MPM2022", "STAT_DISMISSAL", "LAW_RTA", "FORM_TEXT")
+SEARCH_HIDDEN = tuple(d for d in LIST_HIDDEN if d != "FORM_TEXT")  # 화면 검색은 서식 글자(출석통지서 등)는 찾는다
 _ATTACH = re.compile(r"(별지|별표)\s*(?:제\s*)?(\d+)\s*(?:호)?(?:\s*의\s*(\d+))?(?:\s*서식)?")
 
 
@@ -101,11 +107,15 @@ def _phrase(t: str) -> str:
     return '"' + t.replace('"', '""') + '"'  # FTS 문법을 쓰지 않는 리터럴 구문
 
 
-def search(db: Database, q: str, doc_id: str | None = None, on_date: str | None = None, limit: int = 20) -> list[dict]:
+def search(db: Database, q: str, doc_id: str | None = None, on_date: str | None = None, limit: int = 20,
+           exclude: tuple[str, ...] = ()) -> list[dict]:
+    """exclude: 결과에서 뺄 자료(법령·서식 화면은 LIST_HIDDEN 중 서식 글자(FORM_TEXT)를 뺀 참고 자료를 뺀다)."""
     q = (q or "").strip()
     if len(q) > 100:
         raise ApiError(422, "QUERY_TOO_LONG", "검색어는 100자 이내로 입력해 주세요.")
-    return _search_core(db, q, doc_id, on_date, limit, expand=True)
+    if not exclude:
+        return _search_core(db, q, doc_id, on_date, limit, expand=True)
+    return [r for r in _search_core(db, q, doc_id, on_date, 100000, expand=True) if r["doc_id"] not in exclude][:limit]
 
 
 def _search_core(db: Database, q: str, doc_id: str | None, on_date: str | None, limit: int, expand: bool) -> list[dict]:
@@ -191,26 +201,69 @@ def list_articles(db: Database, doc_id: str, full: bool = False) -> list[dict]:
     return [{k: r[k] for k in ("id", "doc_id", "article_locator", "title", "chapter")} for r in rows]
 
 
-def form_layout(form_id: str) -> dict:
-    """공개 원본 서식(빈 양식)을 화면에 그대로 그리기 위한 배치. HWPX 원본이 있을 때만 그린다(HWP만 있으면 그리지 않고 이유를 돌려줌)."""
-    from ..documents import hwpx, layout  # noqa: PLC0415
+def _form_manifest() -> list[dict]:
     man = content_root() / "raw" / "forms" / "manifest.json"
-    forms = json.loads(man.read_text("utf-8")).get("forms", []) if man.is_file() else []
-    f = next((x for x in forms if x.get("id") == form_id), None)
+    return json.loads(man.read_text("utf-8")).get("forms", []) if man.is_file() else []
+
+
+def _form_entry(form_id: str) -> dict:
+    f = next((x for x in _form_manifest() if x.get("id") == form_id), None)
     if f is None:
         raise not_found("서식")
-    info = (f.get("files") or {}).get("hwpx")
-    if not info:
-        return {"id": form_id, "layout": None, "reason": "이 서식은 HWPX 원본이 없어(HWP·PDF만 있음) 화면에 그대로 그릴 수 없습니다."}
-    rel = str(info["path"]).split("packages/content/", 1)[-1]
-    path = (content_root() / rel).resolve()
-    if content_root().resolve() not in path.parents or not path.is_file():
+    return f
+
+
+def _original_bytes(info: dict) -> bytes:
+    """자료 패키지에 든 원본 파일(서식·별표). 경로는 자료 폴더 안이어야 하고 확인값(sha256)이 목록과 같아야 한다."""
+    root = content_root().resolve()
+    rel = str(info.get("path") or "").split("packages/content/", 1)[-1]
+    path = (root / rel).resolve()
+    if not rel or root not in path.parents or not path.is_file():
         raise ApiError(404, "FORM_FILE_MISSING", "원본 서식 파일이 자료 패키지에 없습니다.")
     data = path.read_bytes()
-    if info.get("sha256") and hashlib.sha256(data).hexdigest() != info["sha256"]:
+    if not info.get("sha256") or hashlib.sha256(data).hexdigest() != info["sha256"]:
         raise ApiError(409, "FORM_FILE_CHANGED", "원본 서식 파일의 확인값이 자료 목록과 다릅니다.")
+    return data
+
+
+def form_originals(form_id: str) -> list[str]:
+    """화면에 원본 모양으로 보일 수 있는 파일 종류(hwpx: 앱이 그림, pdf: PDF 쪽 그림)."""
+    files = _form_entry(form_id).get("files") or {}
+    return [k for k in ("hwpx", "pdf") if (files.get(k) or {}).get("path")]
+
+
+def form_layout(form_id: str) -> dict:
+    """공개 원본 서식(빈 양식)을 화면에 그대로 그리기 위한 배치. HWPX 원본이 있을 때만 그린다.
+    HWPX가 없으면 layout 없이 돌려주고, PDF 원본이 있으면(has_pdf) 화면은 PDF 쪽을 그대로 그린다(form_pdf)."""
+    from ..documents import hwpx, layout  # noqa: PLC0415
+    f = _form_entry(form_id)
+    files = f.get("files") or {}
+    has_pdf = bool((files.get("pdf") or {}).get("path"))
+    info = files.get("hwpx")
+    if not info:
+        reason = ("이 서식은 HWPX 원본이 없어 공포된 PDF 원본을 그대로 보여 줍니다." if has_pdf
+                  else "이 서식은 원본 파일(HWPX·PDF)이 자료 패키지에 없어 화면에 그대로 그릴 수 없습니다.")
+        return {"id": form_id, "layout": None, "reason": reason, "has_pdf": has_pdf}
+    data = _original_bytes(info)
     hwpx.read_package(data)  # 안전 검사
-    return {"id": form_id, "layout": layout.extract(data), "reason": None}
+    return {"id": form_id, "layout": layout.extract(data), "reason": None, "has_pdf": has_pdf}
+
+
+PDF_MAX = 8 * 1024 * 1024
+
+
+def form_pdf(form_id: str) -> dict:
+    """서식·별표의 PDF 원본(국가법령정보센터 공개 파일, 자료 패키지에 동봉). 중계가 JSON만 다루므로 base64로 담아 보낸다.
+    확인값(sha256)이 자료 목록과 다르거나 PDF가 아니면 오류."""
+    import base64  # noqa: PLC0415
+    info = (_form_entry(form_id).get("files") or {}).get("pdf")
+    if not info:
+        raise ApiError(404, "FORM_PDF_MISSING", "이 서식은 PDF 원본이 없습니다.")
+    data = _original_bytes(info)
+    if len(data) > PDF_MAX or not data.startswith(b"%PDF-"):
+        raise ApiError(409, "FORM_FILE_CHANGED", "원본 PDF 파일 형식이 올바르지 않습니다.")
+    return {"id": form_id, "file_name": Path(str(info["path"])).name, "sha256": info["sha256"], "size": len(data),
+            "data_base64": base64.b64encode(data).decode("ascii")}
 
 
 def get_article(db: Database, article_id: str) -> dict:
@@ -220,20 +273,36 @@ def get_article(db: Database, article_id: str) -> dict:
     return _article_dto(r)
 
 
+def is_reference(kind: str | None) -> bool:
+    """편람·예규·통계 등 참고 자료(근거 법령 아님)."""
+    return bool(re.search(r"참고|통계", kind or ""))
+
+
+def kind_label(kind: str | None) -> str:
+    """화면 표시용 자료 종류: 공포된 법령·훈령은 종류 그대로(법률·대통령령·국방부령·국방부훈령), 참고 자료는 '참고자료'."""
+    if is_reference(kind):
+        return "참고자료"
+    return re.sub(r"\s*\(.*\)\s*$", "", kind or "").strip() or "원문"
+
+
 def list_documents(db: Database) -> list[dict]:
+    """listed: 법령·서식 목록에 보이는 자료인지(LIST_HIDDEN이 아님), label: 화면 표시용 종류."""
     out = []
     for p in db.q("SELECT * FROM content_packages ORDER BY installed_at"):
         meta = loads(p["effective_metadata_json"])
         for d in meta["documents"]:
             out.append({**d, "package_id": p["id"], "package_version": p["version"], "review_state": p["review_state"],
-                        "notice": meta.get("notice")})
+                        "notice": meta.get("notice"), "listed": d["doc_id"] not in LIST_HIDDEN, "label": kind_label(d.get("kind")),
+                        "reference": is_reference(d.get("kind"))})
     return out
 
 
 def list_attachments(db: Database, kind: str | None = None) -> list[dict]:
+    """originals: 자료 패키지에 든 원본 파일 종류(hwpx·pdf). 없으면 추출 글자만 볼 수 있다."""
+    local = {f.get("id"): [k for k in ("hwpx", "pdf") if ((f.get("files") or {}).get(k) or {}).get("path")] for f in _form_manifest()}
     rows = db.q("SELECT * FROM source_attachments ORDER BY doc_id, kind, rowid")
     return [{"id": r["id"], "doc_id": r["doc_id"], "document_name": r["document_name"], "kind": r["kind"], "number": r["number"],
-             "title": r["title"], "files": loads(r["files_json"]), "review_state": r["review_state"]}
+             "title": r["title"], "files": loads(r["files_json"]), "review_state": r["review_state"], "originals": local.get(r["id"], [])}
             for r in rows if not kind or r["kind"] == kind]
 
 

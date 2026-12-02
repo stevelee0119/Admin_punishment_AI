@@ -53,7 +53,7 @@ export function UserSay({ children, action }: { children: ReactNode; action?: Re
   );
 }
 
-/** 절차별 유의사항을 챗봇이 조언한다. 근거 조문을 함께 밝히며, 법무 검토 전 원문임을 표시한다. */
+/** 절차별 유의사항을 챗봇이 조언한다. 근거 조문을 함께 밝힌다(공포된 법령은 검토 전 표시를 하지 않음, 2026-12-02 사용자 의견). */
 export function AdviceSay({ a, cont }: { a: AdviceItem; cont?: boolean }) {
   return (
     <BotSay cont={cont} tone="advice">
@@ -65,7 +65,7 @@ export function AdviceSay({ a, cont }: { a: AdviceItem; cont?: boolean }) {
           {a.sources.length > 0 && (
             <div className="adv-src">
               {a.sources.map((s) => <span key={s.id} className="src-pill">{s.document_name} {s.article_locator}</span>)}
-              <Chip tone="w">법무 검토 전 원문</Chip>
+              <Chip>법령 원문</Chip>
             </div>
           )}
         </div>

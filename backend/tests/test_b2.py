@@ -163,7 +163,7 @@ def test_d09_and_public_form_export(api, tmp_path):
     _, c = _case_with_act(api)
     docs = {d["type_id"]: d for d in api.get(f"/v1/cases/{c['id']}/steps/4").json()["data"]["documents"]}
     labels = [m["label"] for m in docs["D09"]["missing_now"]]
-    assert "혐의사실 확정(4단계)" in labels and "의결요구 건의(요구·불요구)" in labels
+    assert "혐의사실 확정(4단계)" in labels and "건의(징계의결요구·불요구)" in labels and "징계 건명" in labels  # 건명은 행위 내용(title)으로 대신하지 않음
     assert docs["D09"]["public_form"] == "ADM_3084:별지1"
     r = api.post(f"/v1/cases/{c['id']}/public-forms/ADM_3084:별지1/export", {}, mutate=False)
     assert r.status_code == 200, r.text

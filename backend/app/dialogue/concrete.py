@@ -47,6 +47,7 @@ _GAMBLING = re.compile(r"도박|토토|베팅|배팅|판돈|화투|사다리\s*�
 _FORGERY = re.compile(r"위조|변조|가짜|몰래\s*만들|(?:증|서|문서|일지|대장)\S*\s*(?:을|를)?\s*(?:임의로\s*|몰래\s*)?만들|(?:날짜|내용|숫자|서명)\S*\s*(?:을|를)?\s*고쳐|허위\S*\s*(?:로)?\s*(?:작성|기재|입력)|조작")
 _DRUNK = re.compile(r"음주\s*운전|술\S*\s*(?:을|를)?\s*(?:마시|먹)\S*\s.*운전|혈중\s*알코올")
 _SECURITY = re.compile(r"보안\s*(?:구역|위규|규정)|비밀\S*\s*(?:을|를)?\s*(?:파기|유출|반출|복사)|휴대\s*폰\S*\s*(?:으로)?\s*(?:사진|촬영)|무단\s*(?:촬영|반출)")
+_LATE = re.compile(r"까지\s*(?:출근|복귀)\S*\s*(?:해야|하여야|했어야)|늦게\s*(?:출근|복귀)|지각")
 _ABSENCE = re.compile(r"(?:허가|허락)\s*(?:없이|도\s*없이|받지\s*않고)|무단\s*(?:이탈|외출|퇴영)|자리를\s*비웠|근무지\S*\s*이탈")
 
 
@@ -56,6 +57,8 @@ def kind(text: str) -> str | None:
         return None
     for cat, words in WORDS.items():
         if any(w in text for w in words):
+            if cat == "duty" and _LATE.search(text):
+                return "absence"  # 늦은 출근·복귀('…까지 출근해야 하는데 …에 출근')는 근무지 이탈 틀(근무 장소·이탈 시작·종료 시간·동기)
             return cat
     if _PHYSICAL.search(text):
         return "violence"

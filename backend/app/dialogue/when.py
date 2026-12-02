@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 
 from ..inference import extract as X
 
-_TIME = re.compile(r"(오전|오후|새벽|아침|낮|저녁|밤)?\s*(\d{1,2})\s*시\s*(?:(\d{1,2})\s*분|(반))?")
+_TIME = re.compile(r"(오전|오후|새벽|아침|낮|저녁|밤)?\s*(\d{1,2})\s*시(?!간)\s*(?:(\d{1,2})\s*분|(반))?")
 _CLOCK = re.compile(r"(?<![\d.])(\d{1,2}):(\d{2})(?!\d)")
 _UNKNOWN_TIME = re.compile(r"시간\S*\s*(?:은|는)?\s*(?:모르|몰라|모름|불상|기억\s*안|기억이\s*안)")
 _DAY_ONLY = re.compile(r"^\s*(?:,|와|과|및|그리고)?\s*(\d{1,2})\s*일")
@@ -59,9 +59,7 @@ def _times(text: str) -> list[str]:
 def parse(text: str, prev_year: int | None = None) -> When:
     """prev_year: 이미 기록된 같은 행위의 연도(4단계 정정 등). 주면 연도 없는 날짜에 그 연도를 쓴다."""
     w = When(quote=text)
-    if prev_year and not re.search(r"\d{2,4}\s*[년.]", text):
-        text = re.sub(r"(?<![\d.])(\d{1,2})\s*월", lambda m: f"{prev_year}년 {m.group(1)}월", text, count=1)
-    hits = X.find_dates(text, known_only=False)
+    hits = X.find_dates(text, known_only=False, default_year=prev_year)
     yearless = any(h.value is None for h in hits)
     last_end, last = None, None
     for h in hits:

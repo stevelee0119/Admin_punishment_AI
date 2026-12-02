@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 
-NOTICE = "AI가 고른 문장 · 원문 그대로 · 법무 검토 전"
+NOTICE = "AI가 고른 문장 · 원문 그대로"
 MAX_PICKS = 3
 TOKEN_MARGIN = 96  # 채팅 틀(템플릿) 등 여유
 SELECT_TOKENS = 64

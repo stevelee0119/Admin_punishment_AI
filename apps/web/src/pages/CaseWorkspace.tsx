@@ -35,7 +35,7 @@ function DialogueWorkspace({ cs, viewing, info, ev, stepLoading }: { cs: Case; v
           <div className="ch-who"><b>징계업무 도우미</b><span>{viewing}단계 {STEP_TITLES[viewing - 1]} · 말씀하시면 오른쪽 서식에 바로 채워요</span></div>
         </div>
         {d.loading ? <Skeleton lines={5} /> : (
-          <ChatTimeline messages={d.messages}>
+          <ChatTimeline messages={d.messages} follow={d.pendingText}>
             <CaseBanners c={cs} viewing={viewing} />
             <DialogueView c={cs} messages={d.messages} onUndo={d.undo} undoError={d.undoError} undoing={d.undoing}
               onAdvance={() => advance.current?.()} hlFailed={d.hlFailed} pendingText={d.pendingText} onQuick={(t) => { d.send(t).catch(() => undefined); }} sending={d.sending} />

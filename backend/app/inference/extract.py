@@ -17,10 +17,66 @@ from .base import Candidate
 
 RANKS = ("이병", "일병", "상병", "병장")
 # 날짜 표기: '2026년 11월 3일', '2026. 11. 3.', '2026.11.3', '2026-11-03', '2026/11/3', '26. 11. 3.', '26년 11월 3일'
-_DATE_FULL = re.compile(r"(?<!\d)(\d{4}|\d{2})\s*[년.\-/]\s*(\d{1,2})\s*[월.\-/]\s*(\d{1,2})(?!\d)\s*(?:일|\.(?!\d))?")
-# 연도를 생략한 날짜: '11월 3일'(점 표기 '11. 3.'은 다른 숫자와 헷갈려 받지 않음)
+# 세 번째 숫자 뒤에 '시'·':'가 오면 날짜가 아니라 '월. 일. 시각'이다('12. 2. 08시 30분' ≠ 2012-02-08).
+_DATE_FULL = re.compile(r"(?<!\d)(\d{4}|\d{2})\s*[년.\-/]\s*(\d{1,2})\s*[월.\-/]\s*(\d{1,2})(?!\d)(?!\s*(?:시|:\d))\s*(?:일|\.(?!\d))?")
+# 연도를 생략한 날짜: '11월 3일'
 _DATE_MD = re.compile(r"(?<![\d.년])(\d{1,2})\s*월\s*(\d{1,2})\s*일")
-_UNIT = re.compile(r"(제?\d+[가-힣]*(?:대대|중대|여단|사단|연대|소대|대))")
+# 연도를 생략한 점 표기: '12. 2.', '11.3.'(사용자 실사용 의견 2026-12-02). 숫자 둘이 모두 점으로 끝나고
+# 뒤에 또 '숫자.'가 오지 않을 때만(연·월·일 표기의 일부가 아님). 월 1~12·일 1~31만 받는다('0.08.' 같은 수치는 아님).
+_DATE_MD_DOT = re.compile(r"(?<![\d.])(\d{1,2})\s*\.\s*(\d{1,2})\s*\.(?!\d)(?!\s*\d{1,2}\s*\.(?!\s*\d))")
+# 소속 부대 이름(사용자 실사용 의견 2026-12-02): 숫자가 없는 이름(본부근무대·근무지원단·정비대대·○○사령부 본부대)도 받는다.
+# 낱말(띄어쓰기 단위)마다 부대 이름 끝말인지 보고, 이어진 낱말을 한 소속으로 묶는다.
+_UNIT_STRONG = re.compile(r"(?:대대|중대|소대|여단|사단|연대|군단|사령부|본부|함대|전대|비행단|지원단|근무대|경비대|수송대|정비대|의무대|통신대|본부대|헌병대|군사경찰대)$")
+_UNIT_WEAK = re.compile(r"[가-힣○◯OXㅇ\d]{2,}(?:대|단|부)$")  # 세 글자 이상(근무대·지원단·국방부)
+_UNIT_STOP = {"상대", "반대", "기대", "세대", "무대", "침대", "시대", "군대", "부대", "판단", "수단", "결단", "진단", "계단", "일부", "전부", "간부",
+              "가운데", "그대", "최대", "절대", "확대", "교대", "근무지원부"}
+_UNIT_TAIL = re.compile(r"(?:이에요|예요|이요|입니다|이고|이며|이다|소속(?:이고|이며|입니다|이에요)?|의|에서|에|은|는|이|가|요|,|\.)+$")
+
+
+def _unit_word(tok: str) -> str | None:
+    w = _UNIT_TAIL.sub("", tok.strip(" ,.()"))
+    if not w or w in _UNIT_STOP or w in RANKS:
+        return None
+    if re.fullmatch(r"제?\d+[가-힣]*", w) and _UNIT_STRONG.search(w):
+        return w
+    if _UNIT_STRONG.search(w) and len(w) >= 2:
+        return w
+    if len(w) >= 3 and _UNIT_WEAK.fullmatch(w):
+        return w
+    return None
+
+
+def find_unit(text: str, exclude: tuple[str, ...] = ()) -> str | None:
+    """소속 원문 구절. 부대 이름 낱말이 이어진 첫 묶음('제3보병대대 1중대', '○○사령부 본부대').
+    조사가 붙은 낱말('본부근무대이고')에서 묶음이 끝난다. 성명 등 exclude 낱말은 넣지 않는다."""
+    first = last_end = None
+    for m in re.finditer(r"\S+", text):
+        tok = m.group(0)
+        w = _unit_word(tok)
+        if w and not any(e and w.startswith(e) for e in exclude):
+            if first is None:
+                first = m.start()
+            last_end = m.start() + tok.find(w) + len(w)
+            if tok.strip(" ,.()") != w:  # 조사·쉼표가 붙어 있으면 여기서 끝
+                break
+        elif first is not None:
+            break
+    return text[first:last_end] if first is not None else None
+
+
+# 직책: '운전병', '분대장', '소총수', '행정병', '통신병', '취사병', '조장'. 계급(상병·병장)은 아님.
+_POSITION = re.compile(r"(?<![가-힣])([가-힣]{0,8}?(?:병|분대장|부분대장|조장|사수|부사수|소총수|기관총수|저격수|요원|담당|관리병|계원))"
+                       r"(?=이에요|예요|이요|입니다|이고|이며|이다|인데|요|으로|로|[\s,.)]|$)")
+
+
+def find_position(text: str, start: int = 0) -> re.Match | None:
+    for m in _POSITION.finditer(text, start):
+        if m.group(1) in RANKS or m.group(1).endswith(("이병", "일병", "상병")):
+            continue
+        return m
+    return None
+
+
 # 계급과 성명 사이에 띄어쓰기를 요구한다('상병이고'·'이병입니다'의 조사를 성명으로 읽지 않음).
 _RANK_NAME = re.compile(r"(" + "|".join(RANKS) + r")\s+([가-힣]{2,4}?)(?=입니다|이고|이며|이다|[\s,.(]|은|는|이|가|$)")
 # 날짜+시각: '2026년 12월 10일 14시', '2026-12-10 14:00', '12월 10일 오후 2시 30분'(연도 없으면 버림)
@@ -54,9 +110,10 @@ def _valid_ymd(y: int, mo: int, d: int) -> bool:
         return False
 
 
-def find_dates(text: str, today=None, known_only: bool = True) -> list[DateHit]:
+def find_dates(text: str, today=None, known_only: bool = True, default_year: int | None = None) -> list[DateHit]:
     """문장 속 날짜를 앞에서부터 찾는다. 연도를 생략하면 같은 문장 앞 날짜의 연도를 쓰고, 없으면 값을 만들지 않는다
-    (known_only=False일 때만 value=None으로 돌려준다 — 대화에서 연도를 묻기 위함)."""
+    (known_only=False일 때만 value=None으로 돌려준다 — 대화에서 연도를 묻기 위함).
+    default_year: 사용자가 따로 말한 연도(대화에서 되물어 들은 값). 추정한 연도가 아니다."""
     import datetime as _d  # noqa: PLC0415
     today = today or _d.date.today()
     hits: list[DateHit] = []
@@ -64,15 +121,21 @@ def find_dates(text: str, today=None, known_only: bool = True) -> list[DateHit]:
         y, mo, d = _year(m.group(1)), int(m.group(2)), int(m.group(3))
         if _valid_ymd(y, mo, d):
             hits.append(DateHit(m.start(), m.end(), m.group(0), f"{y:04d}-{mo:02d}-{d:02d}", False))
-    for m in _DATE_MD.finditer(text):
+    md = sorted([*_DATE_MD.finditer(text), *_DATE_MD_DOT.finditer(text)], key=lambda m: m.start())
+    for m in md:
         if any(h.start <= m.start() < h.end for h in hits):
             continue
         mo, d = int(m.group(1)), int(m.group(2))
-        prev = [h for h in hits if h.end <= m.start() and h.value]
+        if not (1 <= mo <= 12 and 1 <= d <= 31):
+            continue
+        prev = [h for h in hits if h.end <= m.start() and h.value and not h.inferred_year]
         if prev:  # 같은 답 안 앞 날짜의 연도를 이어 쓴다
             y = int(max(prev, key=lambda h: h.end).value[:4])
             if _valid_ymd(y, mo, d):
                 hits.append(DateHit(m.start(), m.end(), m.group(0), f"{y:04d}-{mo:02d}-{d:02d}", False))
+        elif default_year:  # 대화에서 연도를 따로 들은 경우(예: '몇 년도였나요?' → '2026년')
+            if _valid_ymd(default_year, mo, d):
+                hits.append(DateHit(m.start(), m.end(), m.group(0), f"{default_year:04d}-{mo:02d}-{d:02d}", False))
         else:  # 연도를 추정하지 않는다(사용자 결정 2026-11-30). 값 없이 표시만 하고 대화에서 연도를 묻는다.
             hits.append(DateHit(m.start(), m.end(), m.group(0), None, True))
     if known_only:
@@ -317,14 +380,34 @@ def rule_extract(text: str, spec: QuestionSpec, context: dict) -> list[Candidate
         if m:
             out += [c for c in (_cand(text, "/subject/rank", m.group(1), m.group(1)), _cand(text, "/subject/name", m.group(2), m.group(2))) if c]
         else:
-            r = re.search(r"(" + "|".join(RANKS) + r")(?=이고|이며|입니다|이다|[\s,.)]|$)", text)
+            r = re.search(r"(" + "|".join(RANKS) + r")(?=이고|이며|입니다|이다|이에요|예요|이요|요|[\s,.)]|$)", text)
             if r:  # 성명 없이 계급만 말한 경우
                 c = _cand(text, "/subject/rank", r.group(1), r.group(1))
                 if c:
                     out.append(c)
-        u = _UNIT.search(text)
+        name = m.group(2) if m else None
+        if not name:  # '이름은 김가상', '성명: 김가상'
+            nm = re.search(r"(?:이름|성명)\s*(?:은|는|이|:)?\s*([가-힣]{2,4}?)(?=이에요|예요|이요|입니다|이고|이며|요|[\s,.]|$)", text)
+            if nm and nm.group(1) not in RANKS:
+                name = nm.group(1)
+                c = _cand(text, "/subject/name", name, name)
+                if c:
+                    out.append(c)
+        u = find_unit(text, exclude=tuple(x for x in (name,) if x))
         if u:
-            c = _cand(text, "/subject/unit", u.group(1), u.group(1))
+            c = _cand(text, "/subject/unit", u, u)
+            if c:
+                out.append(c)
+        lab = re.search(r"직책\s*(?:은|는|이|:)?\s*([^\s,.]+?)(?:이에요|예요|이요|입니다|이고|이며|요)?(?=[\s,.]|$)", text)
+        pm = None if lab else find_position(text, m.end() if m else 0)
+        pos = lab.group(1) if lab else (pm.group(1) if pm else None)
+        if pos and pos not in RANKS:
+            c = _cand(text, "/subject/position", pos, pos)
+            if c:
+                out.append(c)
+        sn = re.search(r"(?<!\d)\d{2}-\d{5,8}(?!\d)", text)
+        if sn:  # 군번을 함께 말한 경우
+            c = _cand(text, "/subject/service_number", sn.group(0), sn.group(0))
             if c:
                 out.append(c)
     dts = list(_DT.finditer(text))

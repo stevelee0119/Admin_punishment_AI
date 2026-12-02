@@ -67,6 +67,7 @@ body { background: var(--bg); }
 
 /* 입력창 안내 문구는 한 줄로 */
 .cmp textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmp textarea[aria-busy="true"] { color: var(--muted); cursor: progress; } /* 보내는 중: 포커스는 유지하고 고칠 수만 없게 */
 
 /* 시작 화면: 질문 한 줄 + 할 일 카드 4개 */
 .mn.home { align-items: center; justify-content: center; gap: 18px; padding: 32px 24px; }
@@ -158,3 +159,6 @@ body { background: var(--bg); }
 .ai-explain.held { background: #FFFBF1; border-color: #F6E2B0; }
 .ax-held summary { cursor: pointer; font-size: 13px; color: var(--signal-ink); margin-top: 6px; }
 mark.ax-flag { background: #FFE58A; border-radius: 3px; padding: 0 2px; }
+
+/* 강조 문장 안 핵심어(기한·수치·질문 낱말): 진하게 + 밑줄 */
+mark .key-term { font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; text-decoration-color: #D97706; }
