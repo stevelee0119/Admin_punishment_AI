@@ -33,8 +33,22 @@ def _subj(case, m: Missing, sn_required: bool = True) -> dict:
             "sn": sn or ""}
 
 
-def _snapshot_rows(case, m: Missing) -> list[str]:
-    """확정한 혐의사실 스냅샷. 확정 전이거나 이후 행위가 바뀌었으면 빠진 항목으로 알린다(서식에는 표시하지 않음)."""
+# 단계별 주어(사용자 결정 2026-12-02): 사실조사결과 보고까지(1~4단계) '징계혐의자', 의결요구~징계위원회(5~6단계)
+# '징계심의대상자', 처분·교부 이후(8단계~) '징계대상자'. 저장한 스냅샷은 바꾸지 않고 서식에 그릴 때만 바꾼다.
+TERM_FACT, TERM_HEARING, TERM_DISPOSITION = "징계혐의자", "징계심의대상자", "징계대상자"
+
+
+def with_term(rows: list[str], term: str) -> list[str]:
+    return rows if term == TERM_FACT else [r.replace(TERM_FACT, term) for r in rows]
+
+
+def _snapshot_rows(case, m: Missing, term: str = TERM_FACT) -> list[str]:
+    """확정한 혐의사실 스냅샷. 확정 전이거나 이후 행위가 바뀌었으면 빠진 항목으로 알린다(서식에는 표시하지 않음).
+    term: 문장 주어(단계별, with_term 참고)."""
+    return with_term(_snapshot_rows_raw(case, m), term)
+
+
+def _snapshot_rows_raw(case, m: Missing) -> list[str]:
     snap = case.get("allegation_snapshot")
     if not snap:
         m.items.append({"path": "allegation_snapshot", "label": "혐의사실 확정(4단계)"})
@@ -93,7 +107,7 @@ def request_notice(case):
     """징계의결등 요구 고지서(훈령 제20조)."""
     m = Missing()
     s = _subj(case, m)
-    facts = _snapshot_rows(case, m)
+    facts = _snapshot_rows(case, m, TERM_HEARING)
     when = m.need("/case/hearing_datetime", "위원회 개최 예정 일시", _dt(_cf(case, "hearing_datetime")))
     sur = _cf(case, "surcharge_applicable")
     if sur not in ("yes", "no"):
@@ -125,7 +139,7 @@ def resolution(case):
     m = Missing()
     s = _subj(case, m)
     charge = m.need("acts", "비행건명", _charges(case))
-    facts = _snapshot_rows(case, m)
+    facts = _snapshot_rows(case, m, TERM_HEARING)
     dec = m.need("/case/decision_disposition", "의결 결과", _disp(case, "decision_disposition", "decision_period"))
     part = m.need("/case/participation", "당사자 및 본인 참여여부", _cf(case, "participation"))
     admit = m.need("/case/fact_admission", "심의대상사실 인정여부", _cf(case, "fact_admission"))
@@ -136,7 +150,9 @@ def resolution(case):
               "charge": [charge] if charge else [], "facts": facts, "participation": [part] if part else [],
               "statement": statement, "evidence": [", ".join(evidence)] if evidence else [], "mitigation": [mitig] if mitig else [],
               "conclusion": [dec] if dec else [], "committee_unit": _committee_unit(_cf(case, "committee_name")),
-              "record_charge": charge, "record_name": s["name"], "authority": _auth_line(case)}
+              "record_charge": charge, "record_name": s["name"], "authority": _auth_line(case),
+              # 이면 '2. 징계권자 조치 (1) 조치': 확인·감경·심사청구 중 하나(7단계에서 정한 값, 없으면 빈칸)
+              "authority_action": f"  (1) 조    치  {_cf(case, 'authority_action')}" if _cf(case, "authority_action") else None}
     return {"subject": _join(s["unit"], s["rank"], s["name"]), "decision": dec, "charge": charge, "facts": facts,
             "record": statement, "notice": "의결서 내용은 사용자가 입력한 위원회 기록이며 프로그램이 증거에서 도출하지 않았습니다."}, fields, m.items
 
@@ -168,7 +184,7 @@ def disposition(case):
 
 def disposition_attachment(case):
     m = Missing()
-    return {"facts_block": _snapshot_rows(case, m)}, {}, m.items
+    return {"facts_block": _snapshot_rows(case, m, TERM_DISPOSITION)}, {}, m.items
 
 
 def receipt(case):
@@ -213,12 +229,13 @@ def case_record(case):
               "name": s["name"], "charge": charge, "referral_date": _fmt_date(_cf(case, "referral_date")),
               "decision_date": _fmt_date(held.split(" ")[0]) if held else None,
               "decision": _disp(case, "decision_disposition", "decision_period"),
-              "action_date": _fmt_date(_cf(case, "disposition_date")), "action": _disp(case),
+              # '조치 결과'에는 처분이 아니라 징계권자 조치 '확인·감경·심사청구' 중 하나를 적는다(2026-12-02 사용자 확인)
+              "action_date": _fmt_date(_cf(case, "disposition_date")), "action": _cf(case, "authority_action"),
               "received_date": _fmt_date(got.split(" ")[0]) if got else None}
     for k, label in (("referral_date", "의결요구일"), ("decision", "의결 결과"), ("action", "징계권자 조치"), ("action_date", "처분일")):
         if not fields[k]:
             m.items.append({"path": "/case/" + {"referral_date": "referral_date", "decision": "decision_disposition",
-                                                "action": "final_disposition", "action_date": "disposition_date"}[k], "label": label})
+                                                "action": "authority_action", "action_date": "disposition_date"}[k], "label": label})
     return {"subject": _join(s["unit"], s["rank"], s["name"]), "charge": charge,
             "original": " / ".join(x for x in (fields["decision"], fields["action"]) if x)}, fields, m.items
 

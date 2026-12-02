@@ -110,12 +110,12 @@ PROCEDURE: dict[int, dict] = {
         ]},
     7: {"purpose": "징계권자가 의결 결과에 따라 최종 조치를 정합니다(적법성심사·감경·승인 확인).",
         "tasks": [
-            Task("t07_legality", "적법성심사 대상이면 군인권지키미에서 요청하고 회신 내용을 기록합니다.", (), ("DEC_MDD:제18조", "LAW_MPA:제59조의2"),
-                 lambda c: _rec(c, "legality_review")),
-            Task("t07_final", "징계권자가 최종 조치를 정합니다. 감경했다면 사유를 남깁니다.", (), ("DEC_MDD:제19조", "DEC_MDD:제20조"),
+            Task("t07_legality", "군기교육으로 의결했으면 군인권지키미에서 적법성심사를 요청하고 회신 내용을 기록합니다.", (), ("DEC_MDD:제18조", "LAW_MPA:제59조의2", "ADM_3084:제42조"),
+                 lambda c: _rec(c, "legality_review"), when=lambda c: _final_kind(c) == "군기교육"),
+            Task("t07_final", "징계권자가 조치(확인·감경·심사청구)를 정합니다. 감경했다면 사유를 남깁니다.", (), ("DEC_MDD:제19조", "DEC_MDD:제20조"),
                  lambda c: bool(_cf(c, "final_disposition"))),
-            Task("t07_approval", "강등 등 승인이 필요한 처분이면 승인을 건의합니다. 건의 공문은 프로그램이 만들지 않으며, 건의일·수신처·회신만 기록합니다.", (), (),
-                 lambda c: _rec(c, "approval_needed")),
+            Task("t07_approval", "강등이면 승인을 건의합니다(병: 연대장, 함정장 및 전대장 — 대령급 지휘관). 건의 공문은 프로그램이 만들지 않으며, 건의일·수신처·회신만 기록합니다.", (), ("LAW_MPA:제58조",),
+                 lambda c: _rec(c, "approval_needed"), when=lambda c: _final_kind(c) == "강등"),
         ]},
     8: {"purpose": "처분서를 대상자에게 교부하고, 요청한 피해자에게 결과를 통보합니다.",
         "tasks": [
@@ -138,6 +138,10 @@ PROCEDURE: dict[int, dict] = {
                   lambda c: c.get("lifecycle") == "closed"),
          ]},
 }
+
+def _final_kind(c) -> str | None:
+    return _cf(c, "final_disposition") or _cf(c, "decision_disposition")
+
 
 # 질문별 '이 답이 어디에 쓰이는지'
 WHY: dict[str, str] = {
@@ -167,7 +171,7 @@ WHY: dict[str, str] = {
     "s06_qa": "의결서의 주요 문답·최후 진술란에 들어가요(선택).",
     "s06_vote": "표결 결과를 집계해 의결서의 의결 주문에 들어가요.",
     "s07_legality": "적법성심사 대상이면 요청·회신 내용을 기록해 둬요.",
-    "s07_final": "징계처분서의 처분 내용에 들어가요.",
+    "s07_final": "의결서의 ‘징계권자 조치’란과 징계처분서의 처분 내용에 들어가요.",
     "s07_approval": "승인이 필요한 처분이면 건의일·수신처·회신을 기록해 둬요. 건의 공문은 프로그램이 만들지 않아요.",
     "s08_delivery": "처분서·수령증의 처분일·교부 일시에 들어가요.",
     "s08_victim": "피해자 결과 통보서(별지 제17호)를 준비할지 정해요.",

@@ -14,6 +14,12 @@
 .hwpx-canvas { overflow: auto; max-height: calc(100vh - 220px); min-height: 200px; }
 .hwpx-canvas .hwpx-page { box-sizing: content-box; background: #fff; color: #000; margin: 0 auto; box-shadow: 0 1px 2px rgba(20, 26, 38, .10), 0 6px 18px rgba(20, 26, 38, .10); }
 .hwpx-canvas .hwpx-page * { box-sizing: border-box; }
+/* 서식 모양 유지: 앱 본문의 자간·줄 높이·줄 나눔 설정이 서식 안으로 스며들지 않게 한다. */
+.hwpx-canvas .hwpx-page { letter-spacing: 0; word-spacing: 0; line-height: normal; word-break: normal; overflow-wrap: normal; font-kerning: none; }
+.hwpx-canvas .hwpx-p { margin-block: 0; }
+.hwpx-canvas .hwpx-line { overflow: visible; }
+/* 저장된 줄 나눔 한 줄: 장평·넘침 맞춤(fitLines)을 이 상자에 가로 배율로 준다. */
+.hwpx-canvas .hwpx-lc { display: inline-block; text-indent: 0; white-space: pre; transform-origin: 0 0; vertical-align: baseline; }
 .hwpx-table td.hwpx-blank { background: #FFF6CC; box-shadow: inset 0 0 0 1px rgba(214, 160, 0, .35); }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .hwpx-view { background: #2A2F37; }

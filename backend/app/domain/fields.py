@@ -183,6 +183,7 @@ FIELDS: dict[str, FieldSpec] = {
         _f("case", "legality_review", "적법성심사 적용", "enum", 7, choices=("applicable", "not_applicable", "unknown")),
         _f("case", "legality_requested_date", "군인권지키미 요청일", "date", 7),
         _f("case", "legality_reply", "적법성심사 회신 내용", "text", 7, 2000),
+        _f("case", "authority_action", "징계권자 조치", "enum", 7, choices=("확인", "감경", "심사청구")),  # 별지 제9호 이면 '2. 징계권자 조치'
         _f("case", "final_disposition", "징계권자 최종 조치", "enum", 7, choices=DISPOSITIONS),
         _f("case", "final_period", "최종 조치 기간", "text", 7, 20),
         _f("case", "reduction", "감경 여부", "enum", 7, choices=("none", "reduced")),

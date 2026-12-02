@@ -55,7 +55,7 @@ def _why(slot: str) -> str | None:
               "change": "s04_change", "opinion": "s04_opinion", "decision": "s04_decision", "duty": "s04_allegation",
               "committee": "s05_hearing", "hearing": "s05_hearing", "notice_delivery": "s05_delivery", "attend_delivery": "s05_delivery",
               "members": "s06_members", "gender": "s06_gender", "vote": "s06_vote", "record": "s06_record", "notice_special": "s05_special",
-              "legality": "s07_legality", "final": "s07_final", "approval": "s07_approval", "delivery": "s08_delivery",
+              "legality": "s07_legality", "final": "s07_final", "action": "s07_final", "approval": "s07_approval", "delivery": "s08_delivery",
               "victim_result": "s08_victim", "order": "s09_order", "edu": "s09_edu", "result_summary": "s10_result"}
     extra = {"specific": "혐의사실에는 ‘폭언’ 같은 평가 대신 실제로 한 말·행동이 들어가야 해요.",
              "at_act": "확인서의 ‘혐의 당시’ 칸과 혐의사실 첫 문장에 들어가요.",
@@ -188,6 +188,12 @@ def _frame_question(act: dict, pre: str) -> Question | None:
     return None
 
 
+def final_kind(case: dict) -> str | None:
+    """7단계 조건의 기준 처분: 최종 조치(감경 뒤)가 있으면 그것, 없으면 위원회 의결 결과."""
+    cf = case["case_fields"]
+    return val(cf, "final_disposition") or val(cf, "decision_disposition")
+
+
 def next_question(case: dict, step: int, state: dict) -> Question | None:
     s, cf, acts = case["subject"], case["case_fields"], case["acts"]
     flags, asked = set(state.get("flags", [])), set(state.get("asked_acts", []))
@@ -309,18 +315,28 @@ def next_question(case: dict, step: int, state: dict) -> Question | None:
         if not case.get("votes") and "vote_skip" not in flags:
             return _q("vote")
         if not rec(cf, "decision_disposition"):
+            prop = state.get("proposal")
+            if prop and case.get("votes"):  # 제14조제3항 방식으로 계산한 제안을 확인받는다(쓰지 않고 묻기만)
+                r = prop["disposition"] + (f" {prop['period']}" if prop.get("period") else "")
+                ch = r[-1]
+                jong = (ord(ch) - 0xAC00) % 28 if "가" <= ch <= "힣" else 0
+                return _q("decision_result", C.ASK["decision_confirm"].format(result=r, ro="으로" if jong not in (0, 8) else "로"))
             return _q("decision_result")
         return None
     if step == 7:
-        if not rec(cf, "legality_review"):
+        # 사용자 결정(2026-12-02): 적법성심사는 군기교육일 때만(훈령 제42조①, 군인사법 제59조의2③),
+        # 승인은 강등일 때만(군인사법 제58조③). 기준은 최종 조치(감경 뒤 처분), 정하기 전이면 의결 결과.
+        # 징계권자 조치는 의결서 '2. 징계권자 조치'에 쓰는 확인·감경·심사청구 중 하나로 받는다.
+        disp = final_kind(case)
+        if disp == "군기교육" and not rec(cf, "legality_review"):
             return _q("legality")
-        if val(cf, "legality_review") == "applicable" and not rec(cf, "legality_reply"):
+        if disp == "군기교육" and val(cf, "legality_review") == "applicable" and not rec(cf, "legality_reply"):
             return _q("legality_reply")
+        if not rec(cf, "authority_action") and not rec(cf, "final_disposition"):
+            return _q("action")
         if not rec(cf, "final_disposition"):
-            return _q("final")
-        if not rec(cf, "reduction"):
-            return _q("reduction")
-        if not rec(cf, "approval_needed"):
+            return _q("final", C.ASK["final_review"] if val(cf, "authority_action") == "심사청구" else C.ASK["final_reduced"])
+        if final_kind(case) == "강등" and not rec(cf, "approval_needed"):
             return _q("approval")
         return None
     if step == 8:

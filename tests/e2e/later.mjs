@@ -106,15 +106,18 @@ try {
   if (!(await page.locator('[data-slot]').last().innerText()).includes('성별')) fail('6단계: 위원 성별(선택)을 묻지 않음');
   if (!(await page.getByText('3명 이상 7명 이하').count())) fail('6단계: 위원회 구성(제5조) 안내 없음');
   for (const t of ['모두 남성이에요', '해당 없어요', '2026년 12월 10일 14시에 열렸어요', '본인이 출석했고 변호인은 없었어요', '모두 인정했어요', '없어요', '근신 10일 3표, 견책 1표요']) await talk(t);
-  await page.getByText('참고 집계예요').first().waitFor();
+  await page.getByText('군인 징계령 제14조제3항').first().waitFor();  // 표결로 계산한 제안(확인 전에는 쓰지 않음)
+  if (!(await page.locator('[data-slot]').last().innerText()).includes('근신 10일’로 의결된 것이 맞나요')) fail('6단계: 계산한 의결 결과를 확인받지 않음');
   await shot('c-02-s06-tally');
-  await talk('근신 10일로 의결했어요');
+  await talk('네, 맞아요');
   await done(6);
   if (!(await panelText()).includes('근신')) fail('6단계: 의결서에 근신 없음');
   await shot('c-03-s06');
   // 7단계(공식 서식 없음)
   await nextStep(7);
-  for (const t of ['대상 아니에요', '의결대로 근신 10일이에요', '필요 없어요']) await talk(t);
+  // 근신: 적법성심사(군기교육)·승인(강등) 질문 없이 징계권자 조치(확인·감경·심사청구)만
+  if (!(await page.locator('[data-slot]').last().innerText()).includes('확인')) fail('7단계: 징계권자 조치(확인·감경·심사청구)를 묻지 않음');
+  await talk('확인이요');
   await done(7);
   if (!(await panelText()).includes('공식 서식은 아직 없어요')) fail('7단계: 서식 없음 안내가 없음');
   // 8단계
@@ -130,7 +133,9 @@ try {
   await talk('인사과로 통보해요');
   await done(9);
   await nextStep(10);
-  for (const t of ['근신 10일 처분을 했고 피해자에게 결과를 통보했어요', '항고 기간이 남아 있어요', '대대장에게 보고해요']) await talk(t);
+  for (const t of ['근신 10일 처분을 했고 피해자에게 결과를 통보했어요', '항고 기간이 남아 있어요']) await talk(t);
+  if (!(await page.locator('[data-slot]').last().innerText()).includes('직근 상급부대 법무실')) fail('10단계: 결과보고 수신처 안내 없음');
+  await talk('직근 상급부대 법무실로 보내요');
   await done(10);
   await page.getByText('‘종결(보관)’ 버튼을 눌러 주세요').first().waitFor();
   await page.getByLabel('종결 사유').fill('화면 시험 종결(가상)');

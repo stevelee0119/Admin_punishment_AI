@@ -123,7 +123,7 @@ def test_vote_does_not_set_decision(api):
     vs = [{k: (v or {}).get("value") for k, v in x["fields"].items()} for x in _case(api, c)["votes"]]
     assert sorted((v["disposition"], v.get("period"), v["count"]) for v in vs) == [("견책", None, "1"), ("근신", "10일", "3")]
     assert not cf(api, c, "decision_disposition") and q(m)["slot"] == "decision_result"
-    assert any("참고" in x["payload"].get("text", "") for x in m)
+    assert any("제14조제3항" in x["payload"].get("text", "") for x in m)  # 계산 제안(확인 전에는 쓰지 않음)
     m = say(api, c, "근신 10일로 의결했어요", 6)
     assert cf(api, c, "decision_disposition")["value"] == "근신" and cf(api, c, "decision_period")["value"] == "10일"
     assert any(x["type"] == "step_done" for x in m)
@@ -145,23 +145,20 @@ def test_s7_flow(api):
     c = new_case(api)
     _patch(api, c, [{"path": "/case/decision_disposition", "value": "근신"}, {"path": "/case/decision_period", "value": "10일"}])
     start(api, 7, c)
-    m = say(api, c, "대상 아니에요", 7)
-    assert cf(api, c, "legality_review")["value"] == "not_applicable" and q(m)["slot"] == "final"
-    m = say(api, c, "의결대로 근신 10일이에요", 7)
+    m = say(api, c, "확인이요", 7)  # 근신: 적법성심사·승인 질문 없이 징계권자 조치만(2026-12-02)
+    assert cf(api, c, "authority_action")["value"] == "확인" and not cf(api, c, "legality_review")
     assert cf(api, c, "final_disposition")["value"] == "근신" and cf(api, c, "final_period")["value"] == "10일"
-    assert cf(api, c, "reduction")["value"] == "none" and q(m)["slot"] == "approval"
-    m = say(api, c, "필요 없어요", 7)
-    assert cf(api, c, "approval_needed")["value"] == "no" and any(x["type"] == "step_done" for x in m)
+    assert cf(api, c, "reduction")["value"] == "none" and any(x["type"] == "step_done" for x in m) and not cf(api, c, "approval_needed")
 
 
 def test_s7_reduction_asked_when_different(api):
     c = new_case(api)
     _patch(api, c, [{"path": "/case/decision_disposition", "value": "근신"}, {"path": "/case/decision_period", "value": "10일"}])
     start(api, 7, c)
-    say(api, c, "대상 아니에요", 7)
-    m = say(api, c, "견책으로 했어요", 7)
-    assert q(m)["slot"] == "reduction"
-    say(api, c, "표창 공적이 있어서 감경했어요", 7)
+    m = say(api, c, "감경했어요", 7)
+    assert cf(api, c, "authority_action")["value"] == "감경" and q(m)["slot"] == "final" and "감경한 처분" in q(m)["text"]
+    say(api, c, "표창 공적이 있어서 견책으로 했어요", 7)
+    assert cf(api, c, "final_disposition")["value"] == "견책"
     assert cf(api, c, "reduction")["value"] == "reduced" and "표창" in cf(api, c, "reduction_reason")["value"]
 
 
@@ -200,7 +197,7 @@ def test_script_steps_5_to_10(api):
                  "없어요", "둘 다 2026년 12월 3일 10시에 직접 줬어요", "없어요"],
              6: [MEMBERS, GENDER, "해당 없어요", "2026년 12월 10일 14시에 열렸어요", "본인이 출석했고 변호인은 없었어요", "모두 인정했어요", "없어요",
                  "근신 10일 3표, 견책 1표요", "근신 10일로 의결했어요"],
-             7: ["대상 아니에요", "의결대로 근신 10일이에요", "필요 없어요"],
+             7: ["확인이요"],
              8: ["2026년 12월 15일이요", "2026년 12월 15일 9시에 직접 줬어요", "네"],
              9: ["인사과로 통보해요"],
              10: ["근신 10일 처분을 했고 피해자에게 결과를 통보했어요", "항고 기간이 남아 있어요", "대대장에게 보고해요"]}
@@ -214,12 +211,17 @@ def test_script_steps_5_to_10(api):
             assert "2026. 12. 10." in text("D13") and "대대 본부 회의실" in text("D13")
         if step == 6:
             assert "근신" in text("D17")
+        if step == 7:  # 의결서 이면 '2. 징계권자 조치 (1) 조치'에 확인·감경·심사청구 중 하나(2026-12-02)
+            t17 = text("D17")
+            assert "(1) 조    치  확인" in t17 and "(1) 조    치  확인" not in t17.split("3. 승인권자 조치")[1]
         if step == 8:
             assert "근신" in text("D21") and "근신" in text("D23")
 
 
 def test_late_dates_ask_year_and_continue(api):
-    c = start(api, 7)
+    c = new_case(api)
+    _patch(api, c, [{"path": "/case/decision_disposition", "value": "군기교육"}, {"path": "/case/decision_period", "value": "5일"}])
+    start(api, 7, c)
     m = say(api, c, "대상이에요. 12월 11일에 요청했어요", 7)
     assert q(m)["text"] == "몇 년도였나요?"
     say(api, c, "2026년이요", 7)

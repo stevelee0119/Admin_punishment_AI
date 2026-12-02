@@ -1,10 +1,11 @@
-import { useMemo, useState, type CSSProperties } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import '../../styles/forms.css';
-import { alignCss, borderCss, fontStack, missingFonts, paraRatio, px, sliceRuns, type Block, type Cell, type Layout, type Para, type Run, type Table } from './hwpxStyle';
+import { alignCss, borderCss, fitLines, fontStack, lineHeightPx, missingFonts, paraRatio, ptPx, px, segments, segStyle, sliceRuns, spaceWidth, type Block, type Cell, type Layout, type Para, type Run, type Table } from './hwpxStyle';
 
 /**
  * 서식 직접 그리기(사용자 결정 2026-11-30): 채운 HWPX의 배치 JSON을 원본의 글꼴·글자 크기·칸 너비대로 그린다.
- * - 원본 문단은 한글이 저장한 줄 나눔 위치를 그대로 쓰고, 값을 쓴 문단은 칸 너비 안에서 브라우저가 줄을 바꾼다.
+ * - 원본 문단은 한글이 저장한 줄 나눔 위치를 그대로 쓰고, 값을 쓴 문단은 칸 너비 안에서 브라우저가 줄을 바꾼다(한글처럼 어절 단위).
+ * - 서식 모양 유지: 표는 칸 너비 고정(table-layout: fixed), 빈칸은 글자 크기의 절반, 자간은 글자 폭에 비례, 대체 글꼴로 줄이 넘치면 그 줄만 가로로 줄인다.
  * - 기본은 패널 폭에 맞춘 A4 쪽(폭 맞춤). 도구줄에서 줄이기·키우기·폭 맞춤을 고른다(CSS zoom).
  * - 채울 칸인데 값이 없는 칸은 화면에서만 옅은 노란색으로 보여 준다(서식 파일에는 표시하지 않음, 사용자 결정 2026-12-02).
  */
@@ -18,6 +19,14 @@ export function HwpxPage({ layout, width, highlight = [] }: { layout: Layout; wi
   const zoom = manual ?? fit;
   const missing = useMemo(() => missingFonts(layout.fonts), [layout.fonts]);
   const m = layout.page.margin;
+  const pageRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    fitLines(pageRef.current);
+    let live = true;
+    // 글꼴을 늦게 불러오면 줄 너비가 바뀌므로 한 번 더 맞춘다.
+    document.fonts?.ready.then(() => live && fitLines(pageRef.current)).catch(() => undefined);
+    return () => { live = false; };
+  }, [layout, zoom]);
   const bigger = STEPS.find((z) => z > zoom + 0.001);
   const smaller = [...STEPS].reverse().find((z) => z < zoom - 0.001);
   return (
@@ -37,7 +46,7 @@ export function HwpxPage({ layout, width, highlight = [] }: { layout: Layout; wi
         )}
       </div>
       <div className="hwpx-canvas" style={{ padding: CANVAS_PAD }}>
-        <div className="hwpx-page" data-testid="hwpx-page" style={{
+        <div ref={pageRef} className="hwpx-page" data-testid="hwpx-page" style={{
           width: px(layout.page.width - m.left - m.right), minHeight: px(layout.page.height - m.top - m.bottom), zoom,
           padding: `${px(m.top)}px ${px(m.right)}px ${px(m.bottom)}px ${px(m.left)}px`,
         } as CSSProperties}>
@@ -54,12 +63,16 @@ function Blocks({ blocks, hl }: { blocks: Block[]; hl: string[] }) {
 
 function RunView({ r, hl }: { r: Run; hl: string[] }) {
   const flash = r.text.trim() && hl.some((h) => h && r.text.includes(h));
+  const stack = fontStack(r.font);
+  const sizePx = ptPx(r.size / 100);
+  const segs = segments(r.text);
+  const spW = segs.some((g) => g.kind === 'sp') ? spaceWidth(stack, sizePx, r.bold) : null;
   return (
     <span className={flash ? 'hwpx-flash' : undefined} style={{
-      fontFamily: fontStack(r.font), fontSize: `${r.size / 100}pt`, fontWeight: r.bold ? 700 : 400,
+      fontFamily: stack, fontSize: `${r.size / 100}pt`, fontWeight: r.bold ? 700 : 400,
       fontStyle: r.italic ? 'italic' : 'normal', textDecoration: r.underline ? 'underline' : 'none',
-      color: r.color || '#000', letterSpacing: r.spacing ? `${r.spacing / 100}em` : undefined,
-    }}>{r.text}</span>
+      color: r.color || '#000', letterSpacing: 0, wordSpacing: 0,
+    }}>{segs.map((g, i) => <span key={i} style={segStyle(g.kind, r.spacing, sizePx, spW)}>{g.text}</span>)}</span>
   );
 }
 
@@ -67,12 +80,13 @@ function ParaView({ p, hl }: { p: Para; hl: string[] }) {
   const ratio = paraRatio(p) / 100;
   // 한글의 들여쓰기(양수)는 첫 줄만 안으로, 내어쓰기(음수)는 둘째 줄부터 안으로 들어간다.
   const hang = Math.max(0, -p.margin.indent);
+  const maxSize = Math.max(...p.runs.map((r) => r.size), 1000);
   const base: CSSProperties = {
     ...alignCss(p.align), marginLeft: px(p.margin.left), marginRight: px(p.margin.right), paddingLeft: px(hang),
     textIndent: px(p.margin.indent), marginTop: px(p.margin.prev), marginBottom: px(p.margin.next),
+    // 문단 자체의 글꼴·크기를 가장 큰 글자에 맞춰 둔다(줄 상자 기준선이 앱 글꼴 때문에 어긋나 줄이 높아지지 않게).
+    fontSize: `${maxSize / 100}pt`, fontFamily: fontStack((p.runs.find((r) => r.size === maxSize) ?? p.runs[0])?.font ?? ''), letterSpacing: 0,
   };
-  const squeeze: CSSProperties = ratio !== 1 ? { transform: `scaleX(${ratio})`, transformOrigin: '0 0', width: `${100 / ratio}%` } : {};
-  const maxSize = Math.max(...p.runs.map((r) => r.size), 1000);
   if (p.lines && p.lines.length) {
     const text = p.runs.map((r) => r.text).join('');
     return (
@@ -80,19 +94,24 @@ function ParaView({ p, hl }: { p: Para; hl: string[] }) {
         {p.lines.map((ln, i) => {
           const end = i + 1 < p.lines!.length ? p.lines![i + 1].start : text.length;
           return (
-            <div key={i} className="hwpx-line" style={{ height: px(ln.vertsize + ln.spacing), lineHeight: `${px(ln.vertsize)}px`, whiteSpace: 'pre', ...squeeze, textIndent: i === 0 ? base.textIndent : 0 }}>
-              {sliceRuns(p.runs, ln.start, end).map((r, k) => <RunView key={k} r={r} hl={hl} />)}{'​'}
+            <div key={i} className="hwpx-line" style={{ height: px(ln.vertsize + ln.spacing), lineHeight: `${px(ln.vertsize)}px`, whiteSpace: 'pre', textIndent: i === 0 ? base.textIndent : 0 }}>
+              <span className="hwpx-lc" data-ratio={ratio} style={ratio !== 1 ? { transform: `scaleX(${ratio})` } : undefined}>
+                {sliceRuns(p.runs, ln.start, end).map((r, k) => <RunView key={k} r={r} hl={hl} />)}
+              </span>{'\u200b'}
             </div>
           );
         })}
       </div>
     );
   }
-  const ls = p.line_spacing;
-  const lineHeight = ls.type === 'PERCENT' ? String(ls.value / 100) : ls.type === 'FIXED' ? `${px(ls.value)}px` : String(1.6);
+  const lh = lineHeightPx(p.line_spacing, maxSize / 100);
+  const squeeze: CSSProperties = ratio !== 1 ? { transform: `scaleX(${ratio})`, transformOrigin: '0 0', width: `${100 / ratio}%` } : {};
   return (
-    <div className="hwpx-p" style={{ ...base, lineHeight, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', minHeight: `${(maxSize / 100) * 1.33}px`, ...squeeze }}>
-      {p.runs.map((r, k) => <RunView key={k} r={r} hl={hl} />)}{'​'}
+    <div className="hwpx-p" style={{
+      ...base, lineHeight: `${lh}px`, minHeight: lh, whiteSpace: 'pre-wrap',
+      wordBreak: p.keep_word === false ? 'normal' : 'keep-all', overflowWrap: 'anywhere', ...squeeze,
+    }}>
+      {p.runs.map((r, k) => <RunView key={k} r={r} hl={hl} />)}{'\u200b'}
     </div>
   );
 }

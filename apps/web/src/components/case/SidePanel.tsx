@@ -217,10 +217,22 @@ export function SidePanel({ c, docs, docsLoading, ev, tab, setTab, footer, advic
   return (
     <aside className={'rp card' + (open ? ' open' : '')} aria-label="문서·점검·근거">
       <div className="row" style={{ minHeight: 0 }}>
-        <div className="tabs" role="tablist" style={{ flex: 1 }}>
-          <button className="tab" role="tab" aria-selected={tab === 'docs'} onClick={() => setTab('docs')}><DocIcon />문서 초안</button>
-          <button className="tab" role="tab" aria-selected={tab === 'check'} onClick={() => setTab('check')}><ChecklistIcon />할 일{todoCount > 0 && <span className="cnt" aria-label={`${todoCount}건`}>{todoCount}</span>}</button>
-          <button className="tab" role="tab" aria-selected={tab === 'src'} onClick={() => setTab('src')}><GuideIcon />근거{advice.length > 0 && <span className="cnt" aria-label={`${advice.length}건`}>{advice.length}</span>}</button>
+        {/* 2026-12-02 사용자 의견: 단조로운 글자 탭 대신 색·그림이 있는 카드형 탭(문서=청람, 할 일=호박색, 근거=청록) */}
+        <div className="tabs rp-tabs" role="tablist" style={{ flex: 1 }}>
+          <button className="tab rt docs" role="tab" aria-selected={tab === 'docs'} onClick={() => setTab('docs')}>
+            <span className="rt-ic" aria-hidden="true"><DocIcon /></span>
+            <span className="rt-t"><b>문서 초안</b><small>{docs?.length ? `서식 ${docs.length}종` : '이 단계 서식'}</small></span>
+          </button>
+          <button className="tab rt check" role="tab" aria-selected={tab === 'check'} onClick={() => setTab('check')}>
+            <span className="rt-ic" aria-hidden="true"><ChecklistIcon /></span>
+            <span className="rt-t"><b>할 일</b><small>{todoCount > 0 ? `${todoCount}건 남음` : '모두 확인'}</small></span>
+            {todoCount > 0 && <span className="cnt" aria-label={`${todoCount}건`}>{todoCount}</span>}
+          </button>
+          <button className="tab rt src" role="tab" aria-selected={tab === 'src'} onClick={() => setTab('src')}>
+            <span className="rt-ic" aria-hidden="true"><GuideIcon /></span>
+            <span className="rt-t"><b>근거</b><small>{advice.length > 0 ? `유의사항 ${advice.length}건` : '법령·유의사항'}</small></span>
+            {advice.length > 0 && <span className="cnt" aria-label={`${advice.length}건`}>{advice.length}</span>}
+          </button>
         </div>
         <button className="btn sm rp-close" aria-label="패널 닫기" onClick={() => setDrawer(false)}>닫기</button>
       </div>

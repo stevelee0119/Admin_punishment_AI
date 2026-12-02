@@ -99,7 +99,7 @@ def stop_decision(case):
     unit = m.need("/subject/unit", "소속", v(s.get("unit")))
     rank = m.need("/subject/rank", "계급", v(s.get("rank")))
     name = m.need("/subject/name", "성명", v(s.get("name")))
-    charges = [v(a["fields"].get("charge_category")) or v(a["fields"].get("charge_name")) or v(a["fields"].get("title")) for a in case["acts"]]
+    charges = [v(a["fields"].get("charge_category")) or v(a["fields"].get("charge_name")) for a in case["acts"]]  # 건명 칸은 고른 건명만(행위 내용 아님)
     facts = [v(a["fields"].get("allegation_text")) or v(a["fields"].get("content")) or "" for a in case["acts"]]
     reason = m.need("/case/stop_reason", "중지사유", _cf(case, "stop_reason"))
     a = authority(case)

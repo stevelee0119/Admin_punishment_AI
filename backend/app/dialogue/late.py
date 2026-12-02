@@ -13,7 +13,7 @@ from . import when
 
 SLOTS = {"committee", "referral_date", "hearing", "directions", "notice_delivery", "attend_delivery", "notice_special",
          "members", "gender", "recusal", "held_at", "participation", "admission", "record", "vote", "decision_result",
-         "legality", "legality_reply", "final", "reduction", "approval",
+         "legality", "legality_reply", "action", "final", "reduction", "approval",
          "disposition_date", "delivery", "victim_result", "order", "edu", "edu_recipient", "result_summary", "remaining", "recipient_report"}
 _DISP = re.compile(r"(강등|군기교육|감봉|휴가단축|근신|견책|불문|징계하지\s*않(?:음|기로|는))\s*(\d+\s*(?:일|개월|월|계급))?")
 _DISP_NAMED = r"(?P<d>강등|군기교육|감봉|휴가단축|근신|견책|불문|징계하지\s*않(?:음|기로|는))\s*(?P<p>\d+\s*(?:일|개월|월|계급))?"
@@ -218,7 +218,7 @@ def unknown(slot: str, case: dict, st: dict) -> tuple[list[dict], list[str]]:
     one = {"referral_date": ["referral_date"], "directions": ["hearing_directions"], "notice_special": ["notice_special"],
            "committee": ["committee_name", "authority_title"], "held_at": ["hearing_held_at"], "participation": ["participation"],
            "admission": ["fact_admission"], "decision_result": ["decision_disposition"], "legality_reply": ["legality_reply"],
-           "final": ["final_disposition"], "reduction": ["reduction"], "disposition_date": ["disposition_date"],
+           "final": ["final_disposition"], "reduction": ["reduction"], "action": ["authority_action"], "disposition_date": ["disposition_date"],
            "order": ["recipient_order"], "edu": ["edu_planned_date"], "edu_recipient": ["recipient_edu"], "result_summary": ["result_summary"],
            "remaining": ["remaining_procedures"], "recipient_report": ["recipient_report"]}
     if slot in one:
@@ -411,6 +411,10 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
         t = re.sub(r"[()（）\[\]]", " ", text)
         pairs = [(m.group("d"), m.group("p"), m.group("n")) for m in _VOTE.finditer(t)] or \
                 [(m.group("d"), m.group("p"), m.group("n")) for m in _VOTE_REV.finditer(t)]
+        each = re.search(r"각\s*(\d+)\s*표|(\d+)\s*표\s*씩", t)
+        if not pairs and each:  # '군기교육 1일, 감봉 1월, 근신 10일 각 1표'
+            n_each = each.group(1) or each.group(2)
+            pairs = [(m.group(1), m.group(2), n_each) for m in _DISP.finditer(t[: each.start()])]
         if not pairs and re.search(r"만장일치|전원\s*일치|모두\s*같", t):
             m = re.search(_DISP_NAMED, t)
             present = [x for x in case["members"] if (x["fields"].get("attendance") or {}).get("value") == "출석"]
@@ -427,7 +431,21 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
             st["after"] = "tally"  # 반영 뒤 참고 집계를 보여 준다(engine)
     elif slot == "decision_result":
         m = _DISP.search(text)
-        if m:
+        prop = st.get("proposal")
+        if prop and not m:
+            # 제14조제3항 방식으로 계산한 제안을 확인받는다(사용자 결정 2026-12-02). '네/맞아요'면 그 값, 아니면 다시 묻는다.
+            if re.search(r"^\s*(?:네|예|응|맞아|맞습니다|맞아요|그래요|그렇습니다|맞게|그대로)", text) and not E._is_no(text):
+                items.append(it("/case/decision_disposition", prop["disposition"]))
+                if prop.get("period"):
+                    items.append(it("/case/decision_period", prop["period"]))
+                elif _cf(case, "decision_period"):
+                    items.append(it("/case/decision_period", None, "not_applicable"))
+                st.pop("proposal", None)
+            else:
+                st.pop("proposal", None)
+                follow = C.ASK["decision_result"]
+        elif m:
+            st.pop("proposal", None)
             items.append(it("/case/decision_disposition", _disp(m)))
             if m.group(2):
                 items.append(it("/case/decision_period", re.sub(r"\s+", "", m.group(2))))
@@ -447,6 +465,25 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
                     items.append(it("/case/legality_requested_date", v))
     elif slot == "legality_reply":
         items.append(it("/case/legality_reply", E.formal(text)))
+    elif slot == "action":
+        # 의결서 '2. 징계권자 조치'란: 확인·감경·심사청구 중 하나(사용자 결정 2026-12-02)
+        dec, per = _cf(case, "decision_disposition"), _cf(case, "decision_period")
+        if re.search(r"심사\s*(?:\(재심사\)\s*)?청구|재심사", text):
+            items.append(it("/case/authority_action", "심사청구"))
+            st["after"] = "review_guide"
+        elif re.search(r"감경|낮췄|줄였|가볍게", text) and not re.search(r"감경\S*\s*(?:안|않|없)", text):
+            items += [it("/case/authority_action", "감경"), it("/case/reduction", "reduced")]
+            all_m = list(_DISP.finditer(text))
+            if all_m:  # '감경해서 근신 10일로 했어요'처럼 감경한 처분까지 말한 경우
+                d_, p_ = _disp(all_m[-1]), all_m[-1].group(2)
+                items.append(it("/case/final_disposition", d_))
+                if p_:
+                    items.append(it("/case/final_period", re.sub(r"\s+", "", p_)))
+                items.append(it("/case/reduction_reason", E.formal(text)))
+        elif re.search(r"확인|의결대로|의결한\s*대로|그대로|같아요|같습니다", text) and dec:
+            items += [it("/case/authority_action", "확인"), it("/case/final_disposition", dec), it("/case/reduction", "none")]
+            if per:
+                items.append(it("/case/final_period", per))
     elif slot == "final":
         dec, per = _cf(case, "decision_disposition"), _cf(case, "decision_period")
         mm = re.search(_DISP_NAMED + r"\s*(?:에서|보다)\s*" + _DISP_NAMED.replace("?P<d>", "?P<d2>").replace("?P<p>", "?P<p2>"), text)
@@ -468,7 +505,11 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
             items.append(it("/case/final_disposition", disp))
             if period:
                 items.append(it("/case/final_period", period))
-            if dec and disp == dec and (period or None) == (per or None):
+            if _cf(case, "authority_action") == "감경":
+                rest = _DISP.sub(" ", text)
+                if len(re.sub(r"[\s.,요이에로으]+", "", rest)) > 3 and not _cf(case, "reduction_reason"):
+                    items.append(it("/case/reduction_reason", E.formal(text)))  # '표창 공적이 있어 근신 10일로 감경했어요'
+            elif dec and disp == dec and (period or None) == (per or None):
                 items.append(it("/case/reduction", "none"))
             elif re.search(r"감경|낮췄|줄였|가볍게", text):
                 items += [it("/case/reduction", "reduced"), it("/case/reduction_reason", E.formal(text))]
@@ -548,6 +589,6 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
     elif slot == "remaining":
         items.append(it("/case/remaining_procedures", None, "explicitly_none") if E._short_no(text) else it("/case/remaining_procedures", E.formal(text)))
     elif slot == "recipient_report":
-        r = re.search(r"(\S+?)(?:으로|로|에|에게|께)\s*(?:보고|보내|올려)", text)
+        r = re.search(r"^\s*(.+?)\s*(?:으로|로|에게|께|에)\s*(?:보고|보내|올려)", text)  # '직근 상급부대 법무실로 보내요'(여러 낱말)
         items.append(it("/case/recipient_report", r.group(1) if r else E.clean(text)))
     return items, [], follow, flags

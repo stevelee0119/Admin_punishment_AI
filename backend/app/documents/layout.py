@@ -68,7 +68,7 @@ class _Styles:
                     "spacing": _int(sp.get("hangul")) if sp is not None else 0,
                     "ratio": _int(ra.get("hangul"), 100) if ra is not None else 100}
             elif n == "paraPr":
-                al, mg, ls = _kid(el, "align"), _find(el, "margin"), _find(el, "lineSpacing")
+                al, mg, ls, bk = _kid(el, "align"), _find(el, "margin"), _find(el, "lineSpacing"), _kid(el, "breakSetting")
                 m = {}
                 if mg is not None:
                     for c in mg:
@@ -78,7 +78,9 @@ class _Styles:
                     "align": (al.get("horizontal") if al is not None else "LEFT") or "LEFT",
                     "margin": {k: m.get(k, 0) for k in ("left", "right", "indent", "prev", "next")},
                     "line_spacing": {"type": ls.get("type", "PERCENT") if ls is not None else "PERCENT",
-                                     "value": _int(ls.get("value"), 160) if ls is not None else 160}}
+                                     "value": _int(ls.get("value"), 160) if ls is not None else 160},
+                    # 한글 낱말 줄 나눔: KEEP_WORD(어절 단위, 한글 기본) / BREAK_WORD(글자 단위)
+                    "keep_word": (bk.get("breakNonLatinWord") if bk is not None else "KEEP_WORD") != "BREAK_WORD"}
             elif n == "borderFill":
                 b = {}
                 for side in ("left", "right", "top", "bottom"):
@@ -104,8 +106,9 @@ def _text_of(t) -> str:
 def _para(p, st: _Styles, fonts: set) -> list[dict]:
     """문단 하나 → [문단 블록] + 그 안의 표 블록들(나온 순서)."""
     pp = st.paras.get(p.get("paraPrIDRef"), {"align": "LEFT", "margin": {k: 0 for k in ("left", "right", "indent", "prev", "next")},
-                                              "line_spacing": {"type": "PERCENT", "value": 160}})
+                                              "line_spacing": {"type": "PERCENT", "value": 160}, "keep_word": True})
     runs, tables, has_ctrl = [], [], False
+    ctrl_at: list[int] = []  # 구역·단 정의 같은 조판 부호의 글자 위치(한글 줄 나눔 위치 textpos에서 8글자로 센다)
     for r in _kids(p, "run"):
         ch = st.chars.get(r.get("charPrIDRef"), {"font": "", "size": 1000, "color": "#000000", "bold": False, "italic": False,
                                                  "underline": False, "spacing": 0, "ratio": 100})
@@ -120,8 +123,10 @@ def _para(p, st: _Styles, fonts: set) -> list[dict]:
             elif n == "tbl":
                 has_ctrl = True
                 tables.append(_table(c, st, fonts))
-            elif n not in ("secPr",):
-                has_ctrl = has_ctrl or n in ("ctrl", "pic", "rect", "line", "container", "equation")
+            elif n in ("secPr", "ctrl"):
+                ctrl_at.append(sum(len(x["text"]) for x in runs))
+            else:
+                has_ctrl = has_ctrl or n in ("pic", "rect", "line", "container", "equation")
     if not runs:  # 빈 문단도 높이를 차지하므로 글자 모양 하나는 남긴다
         r0 = _kid(p, "run")
         ch = st.chars.get(r0.get("charPrIDRef") if r0 is not None else None, {"font": "", "size": 1000})
@@ -131,7 +136,12 @@ def _para(p, st: _Styles, fonts: set) -> list[dict]:
     lines = None
     lsa = _kid(p, "linesegarray")
     if lsa is not None and not has_ctrl:
-        segs = [{"start": _int(s.get("textpos")), "vertsize": _int(s.get("vertsize")), "spacing": _int(s.get("spacing"))}
+        def idx(pos: int) -> int:
+            for at in ctrl_at:  # 앞에 있는 조판 부호마다 8글자씩 뺀다
+                if pos >= at + 8:
+                    pos -= 8
+            return pos
+        segs = [{"start": idx(_int(s.get("textpos"))), "vertsize": _int(s.get("vertsize")), "spacing": _int(s.get("spacing"))}
                 for s in _kids(lsa, "lineseg")]
         if segs and all(0 <= s["start"] <= text_len for s in segs):
             lines = segs
@@ -171,6 +181,10 @@ def _table(tbl, st: _Styles, fonts: set) -> dict:
     sz = _kid(tbl, "sz")
     width = _int(sz.get("width")) if sz is not None else 0
     nrow, ncol = _int(tbl.get("rowCnt")), _int(tbl.get("colCnt"))
+    im = _kid(tbl, "inMargin")
+    # 칸 안 여백: 칸에 hasMargin="1"이 있을 때만 칸 자신의 cellMargin을 쓰고, 아니면 표의 안쪽 여백(inMargin)을 쓴다(한글과 같음).
+    tbl_margin = ({k: _int(im.get(k)) for k in ("left", "right", "top", "bottom")} if im is not None else
+                  {"left": 510, "right": 510, "top": 141, "bottom": 141})
     cells = []
     for tr in _kids(tbl, "tr"):
         for tc in _kids(tr, "tc"):
@@ -183,8 +197,8 @@ def _table(tbl, st: _Styles, fonts: set) -> dict:
             cells.append({"row": _int(a.get("rowAddr")), "col": _int(a.get("colAddr")),
                           "rowspan": _int(sp.get("rowSpan"), 1), "colspan": _int(sp.get("colSpan"), 1),
                           "width": _int(cs.get("width")), "height": _int(cs.get("height")),
-                          "margin": {k: _int(cm.get(k)) for k in ("left", "right", "top", "bottom")} if cm is not None else
-                          {"left": 141, "right": 141, "top": 141, "bottom": 141},
+                          "margin": ({k: _int(cm.get(k)) for k in ("left", "right", "top", "bottom")}
+                                     if cm is not None and tc.get("hasMargin") == "1" else dict(tbl_margin)),
                           "valign": (sl.get("vertAlign") if sl is not None else "TOP") or "TOP",
                           "border": bf["border"], "fill": bf["fill"], "blocks": blocks})
     cols = _spread(ncol, [(c["col"], c["colspan"], c["width"]) for c in cells], width)

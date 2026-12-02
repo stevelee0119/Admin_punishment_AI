@@ -86,13 +86,14 @@ def test_delivery_right_document(api):
 def test_final_disposition_variants(api):
     c = new_case(api)
     _patch(api, c, [{"path": "/case/decision_disposition", "value": "근신"}, {"path": "/case/decision_period", "value": "10일"}])
-    at(api, 7, ["대상 아니에요", "근신 10일에서 견책으로 감경했어요"], c)
+    at(api, 7, ["근신 10일에서 견책으로 감경했어요"], c)  # 근신 의결: 적법성심사 질문 없음(2026-12-02)
     assert cf(api, c, "final_disposition")["value"] == "견책" and cf(api, c, "reduction")["value"] == "reduced"
     c = new_case(api)
     _patch(api, c, [{"path": "/case/decision_disposition", "value": "근신"}, {"path": "/case/decision_period", "value": "10일"}])
-    m = at(api, 7, ["대상 아니에요"], c)
-    m = say(api, c, "의결대로 근신이에요", 7)
-    assert cf(api, c, "final_period")["value"] == "10일" and cf(api, c, "reduction")["value"] == "none" and q(m)["slot"] == "approval"
+    m = at(api, 7, [], c)
+    m = say(api, c, "의결대로 근신이에요", 7)  # 징계권자 조치 '확인'
+    assert cf(api, c, "final_period")["value"] == "10일" and cf(api, c, "reduction")["value"] == "none"
+    assert cf(api, c, "authority_action")["value"] == "확인" and q(m) is None  # 강등이 아니면 승인 질문 없음
 
 
 def test_victims_each_wish(api):

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import copy
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from xml.etree import ElementTree as ET
 
@@ -195,6 +196,26 @@ def _fill_cell_lines(target, header: str, guide_lines: list[str], value) -> None
         _drop_linesegs(p)
 
 
+def _text_follows(t) -> bool:
+    """같은 문단에서 이 글자 노드 뒤에 보이는 글자가 더 있는지."""
+    p = _para_of(t)
+    if p is None:
+        return False
+    seen = False
+    for x in p.iter(HP + "t"):
+        if x is t:
+            seen = True
+            continue
+        if seen and "".join(x.itertext()).strip():
+            return True
+    return False
+
+
+def _width(s: str) -> int:
+    """서식 글꼴 기준 글자 너비(반각 빈칸 = 1, 한글·전각 = 2). 빈칸으로 맞춘 서식의 자리 계산용."""
+    return sum(2 if unicodedata.east_asian_width(c) in ("W", "F") else 1 for c in s)
+
+
 def _blankish(p) -> bool:
     return _PLACEHOLDER.match(_norm(_text(p))) is not None
 
@@ -221,6 +242,8 @@ def _fill_paras(root, ops: Ops) -> None:
         # 빈 문단이 여럿이면 마지막 하나는 다음 머리말과의 간격으로 남긴다. 줄이 더 많으면 첫 빈 문단을 복제해 잇는다.
         usable = body[:-1] if len(body) > 1 else body
         prefix = re.match(r"^([\s\ue000-\uf8ff]*)", _text(body[0])).group(1)  # 들여쓰기·글머리 기호는 그대로 둔다
+        if prefix.strip() and not prefix[-1].isspace():
+            prefix += " "  # 글머리 기호 바로 뒤에 값을 붙이지 않는다(서식의 다른 글머리 줄처럼 한 칸 띄움)
         last = None
         for i, line in enumerate(lines):
             if i < len(usable):
@@ -266,7 +289,14 @@ def _fill_after(root, ops: Ops) -> None:
         if newline and _plain(t) and not after:
             hwpx.set_t(t, t.text[:i] + "\n" + value)
         else:
-            t.text = t.text[:i] + " " + value.replace("\n", " ") + ((tail if after else "") or "") + after
+            v = value.replace("\n", " ")
+            filler = (tail if after else "") or ""
+            if tail and (after or _text_follows(t)):
+                # 같은 줄에 다음 머리글·글자가 이어지는 칸(예: '계급 : ____ 군번 :', 다음 글자 묶음의 '○ ○ ○'):
+                # 값이 차지한 만큼만 빈칸을 줄여 뒤 글자가 원래 서식의 자리에 그대로 있게 한다. 값이 빈칸보다 길면 최소 간격(tail)만 둔다.
+                room = gap - 1 - _width(v)
+                filler = " " * room if room > len(tail) else tail
+            t.text = t.text[:i] + " " + v + filler + after
         _drop_linesegs(t)
 
 

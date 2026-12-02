@@ -100,11 +100,15 @@ ASK = {
     "record": "주요 문답이나 최후 진술, 위원회 논의 중 의결서에 남길 내용이 있나요? 없으면 ‘없어요’라고 해 주세요.",
     "vote": "표결 결과를 알려 주세요. 의견별 처분과 기간, 표 수로요.",
     "decision_result": "위원회가 의결한 결과를 알려 주세요. 처분과 기간으로요.",
-    "legality": "적법성심사 대상인가요? 대상이면 군인권지키미에 언제 요청했는지 알려 주세요. 아니면 ‘대상 아니에요’라고 해 주세요.",
+    "decision_confirm": "‘{result}’{ro} 의결된 것이 맞나요? 맞으면 ‘네’, 다르면 의결 결과를 처분과 기간으로 알려 주세요.",
+    "legality": "군기교육은 적법성심사를 요청해야 해요(훈령 제42조①). 군인권지키미에 언제 요청했는지 알려 주세요. 아직이면 ‘아직’이라고 해 주세요.",
     "legality_reply": "적법성심사 회신은 어떻게 왔나요? 아직이면 ‘아직’이라고 해 주세요.",
-    "final": "징계권자가 정한 최종 조치는 무엇인가요? 처분과 기간을 알려 주세요. 의결과 같으면 ‘의결대로’라고 해도 돼요.",
+    "action": "징계권자의 조치는 ‘확인’, ‘감경’, ‘심사청구’ 중 무엇인가요? 의결서의 ‘징계권자 조치’란에 그대로 들어가요.",
+    "final": "징계권자가 정한 처분과 기간을 알려 주세요.",
+    "final_reduced": "감경한 처분과 기간을 알려 주세요. 감경 사유도 함께 알려 주시면 적어 둘게요.",
+    "final_review": "심사(재심사) 청구 결과에 따라 정한 처분과 기간을 알려 주세요. 아직 결과가 없으면 ‘아직’이라고 해 주세요.",
     "reduction": "의결과 다르게 정하셨네요. 감경했나요? 이유도 함께 알려 주세요.",
-    "approval": "승인이 필요한 처분인가요? 필요하면 언제, 어디로 건의했는지 알려 주세요. 아니면 ‘필요 없어요’라고 해 주세요.",
+    "approval": "강등은 승인을 받아야 해요(군인사법 제58조제3항제4호: 병의 강등은 연대장, 함정장 및 전대장(대령급 지휘관). 징계권자가 임용권자보다 상급자이면 예외). 언제, 어디로 승인을 건의했는지 알려 주세요. 예외에 해당하면 ‘필요 없어요’라고 해 주세요.",
     "disposition_date": "처분일은 언제인가요? 연도·날짜까지 알려 주세요.",
     "delivery": "처분서를 전했나요? 대상자가 실제로 받은 날짜·시간을 알려 주세요. 전하지 못했다면 이유를 알려 주세요.",
     "victim_result": "피해자가 징계 결과 통보를 원했나요?",
@@ -112,7 +116,8 @@ ASK = {
     "edu": "군기교육 입소 예정일과 기관, 의뢰할 곳을 알려 주세요. 공문에 쓰는 예정 값이에요.",
     "result_summary": "결과보고에 넣을 요약을 알려 주세요. 피해자 연락처나 위원별 표결은 넣지 않아요.",
     "remaining": "남은 절차가 있나요? 예: 항고 기간이 남아 있음. 없으면 ‘없어요’라고 해 주세요.",
-    "recipient_report": "결과보고는 어디로 보내나요?",
+    # 사용자 제공 실무 안내(2026-12-02, 법령 원문 아님): 결과보고는 직근 상급부대 법무실로 보낸다.
+    "recipient_report": "결과보고는 어디로 보내나요? (직근 상급부대 법무실로 보내야 해요)",
     "which_act": "몇 번째 일에 대한 내용인가요? 예: “첫 번째”, “두 번째”",
     "year": "몇 년도였나요?",
     "time": "몇 시쯤이었나요? 모르면 ‘시간 모름’이라고 해 주세요.",
@@ -158,6 +163,17 @@ CITED = "관련 규정에서 찾은 내용이에요. 이 사건에 대한 판단
 FACTS_HEAD = "지금까지 정리한 내용이에요."
 UNDONE = "방금 반영한 내용을 되돌렸어요."
 TALLY = "참고 집계예요(위원회 의결을 대신하지 않아요): {result}"
+# 군인 징계령 제14조제3항 원문(자료 패키지 DEC_MDD:제14조와 같음): 계산 근거를 함께 보여 준다.
+RULE_14_3 = "징계위원회의 의결에서 어떤 하나의 의견이 출석위원 과반수에 이르지 못하는 때에는 출석위원 과반수에 이를 때까지 징계등 심의대상자에게 가장 불리한 의견에 차례로 유리한 의견을 더하여 그 중 가장 유리한 의견을 합의된 의견으로 본다."
+TALLY_PROPOSE = ("표결 결과로 의결 결과를 계산해 봤어요(제안이에요). 군인 징계령 제14조제3항: “" + RULE_14_3 + "” "
+                 "불리한 의견(무거운 처분·긴 기간)부터 더하면 {order}이고, {base} 과반수는 {majority}표라 ‘{result}’에서 과반수에 이르러요. "
+                 "처분 경중 순서는 군인사법 제57조제2항의 열거 순서를 따랐고, 이 계산 기준은 법무 검토 전이에요.")
+REVIEW_GUIDE = ("심사청구로 적었어요. 군인사법 제59조제7항: “징계권자는 징계위원회의 의결 결과가 가볍다고 인정되면 징계처분등을 하기 전에 "
+                "법무장교가 배치된 징계권자의 차상급(次上級) 부대 또는 기관에 설치된 징계위원회(국방부에 설치된 징계위원회의 의결에 대하여는 그 징계위원회)에 "
+                "심사 또는 재심사를 청구할 수 있다. 이 경우 징계권자는 심사 또는 재심사의 의결 결과에 따라 징계처분등을 한다.” "
+                "청구서는 별지 제18호서식이며 의결서를 송부받은 날부터 15일 이내에 내요(훈령 제53조). 앱은 청구서를 만들지 않아요.")
+TALLY_BASE_PRESENT = "출석위원 {n}명의"
+TALLY_BASE_VOTES = "출석위원을 알 수 없어 투표 수 합계 {n}표를 기준으로 한"
 TALLY_NONE = "참고 집계로는 과반수에 이른 의견이 없어요. 위원회 의결 결과를 알려 주세요."
 TALLY_DIFF = "말씀하신 의결 결과({said})는 참고 집계({calc})와 달라요. 의결 결과는 말씀하신 값으로 두었어요. 위원회 의결서와 맞는지 한 번 더 확인해 주세요."
 VICTIM_KEPT = "결과 통보 희망은 3단계에서 말씀하신 대로 두었어요."
@@ -239,7 +255,10 @@ EXAMPLE = {
     "decision_result": "근신 10일로 의결했어요",
     "legality": "대상 아니에요",
     "legality_reply": "아직이에요",
-    "final": "의결대로 근신 10일이에요",
+    "action": "확인이요",
+    "final": "근신 10일이에요",
+    "final_reduced": "표창 공적이 있어 근신 10일로 감경했어요",
+    "final_review": "아직이에요",
     "reduction": "표창 공적이 있어서 감경했어요",
     "approval": "필요 없어요",
     "disposition_date": "2026년 12월 15일이요",
@@ -250,13 +269,13 @@ EXAMPLE = {
     "edu_recipient": "사단 인사처로 보내요",
     "result_summary": "근신 10일 처분을 했고 피해자에게 결과를 통보했어요",
     "remaining": "항고 기간이 남아 있어요",
-    "recipient_report": "대대장에게 보고해요",
+    "recipient_report": "직근 상급부대 법무실이요",
     "year": "2026년이요",
     "time": "21시 30분쯤이요",
     "more_times": "둘 다 저녁 9시쯤이요",
 }
 
-ALL: list[str] = [*INTRO.values(), *ACKS, ACK_UNKNOWN, ACK_FIX, ACK_VOTES, ACK_MEMBERS, DUTY_SUGGEST, ACK_ACT, PREVIEW, YEAR_OF, FROM_SETTINGS, CLEARED, DROPPED, EDIT_WHICH, EDIT_EMPTY, EDIT_DATE, BACK_TO, SUBJECT_MORE, TASKS_HEAD, DOC_NOTE, *ASK.values(), APPLIED, FIXED, SNAPSHOT_STALE, NOTHING, SKIPPED,
+ALL: list[str] = [*INTRO.values(), *ACKS, ACK_UNKNOWN, ACK_FIX, ACK_VOTES, ACK_MEMBERS, DUTY_SUGGEST, ACK_ACT, PREVIEW, YEAR_OF, FROM_SETTINGS, TALLY_PROPOSE, REVIEW_GUIDE, TALLY_BASE_PRESENT, TALLY_BASE_VOTES, CLEARED, DROPPED, EDIT_WHICH, EDIT_EMPTY, EDIT_DATE, BACK_TO, SUBJECT_MORE, TASKS_HEAD, DOC_NOTE, *ASK.values(), APPLIED, FIXED, SNAPSHOT_STALE, NOTHING, SKIPPED,
                   WITHHELD, GUIDED, STEP_DONE, TODO_HEAD, MISSING_HEAD, SNAPSHOT_DONE, ACT_PREFIX, CONCRETE_LEAD,
                   WHICH_DROPPED, AFTER_DONE, UNDONE, NOTHING_TO_UNDO, TALLY, TALLY_NONE, TALLY_DIFF, VICTIM_KEPT, ACK_MEMBER_ATTR, CLOSE_BY_BUTTON, CITED, FACTS_HEAD, *EXAMPLE.values()]
 

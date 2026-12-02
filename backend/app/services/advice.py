@@ -15,6 +15,11 @@ def _cf(c, k):
     return cell.get("value") if cell.get("knowledge_state") == "known" else None
 
 
+def _final_kind(c) -> str | None:
+    """7단계 조건의 기준 처분: 최종 조치(감경 뒤)가 있으면 그것, 없으면 의결 결과."""
+    return _cf(c, "final_disposition") or _cf(c, "decision_disposition")
+
+
 def _refused(c) -> bool:
     """5단계 답에서 수령 거부를 말했을 때(교부 상태 답이나 '특별한 사정' 답)."""
     return "거부" in (_cf(c, "notice_special") or "")
@@ -128,7 +133,10 @@ ADVICE: list[Advice] = [
            ("DEC_MDD:제19조",), "s07_final", "caution"),
     Advice("a07_legality", 7, "적법성심사",
            "적법성심사 요청은 군인권지키미에서 합니다. 앱은 요청서를 만들거나 외부 시스템에 접속하지 않고, 요청일과 회신 내용만 기록합니다. 의견과 달리 처분하려면 의결서에 그 사유를 밝혀 사본을 송부해야 합니다.",
-           ("DEC_MDD:제18조", "LAW_MPA:제59조의2"), "s07_legality"),
+           ("DEC_MDD:제18조", "LAW_MPA:제59조의2", "ADM_3084:제42조"), "s07_legality", "info", lambda c: _final_kind(c) == "군기교육"),
+    Advice("a07_approval", 7, "강등 승인",
+           "징계권자가 강등처분을 하려면 승인을 받아야 합니다. 병의 강등은 연대장, 함정장 및 전대장의 승인을 받습니다. 다만, 징계권자가 임용권자보다 상급자인 경우에는 그러하지 아니합니다.",
+           ("LAW_MPA:제58조",), "s07_approval", "caution", lambda c: _final_kind(c) == "강등"),
     Advice("a07_reduce", 7, "징계 감경",
            "징계권자는 공적 등 정해진 사유가 있으면 의결된 징계의 종류에서 한 단계 감경할 수 있습니다. 감경 사유는 직접 입력하며 앱이 자동으로 채우지 않습니다.",
            ("DEC_MDD:제20조",), "s07_final"),

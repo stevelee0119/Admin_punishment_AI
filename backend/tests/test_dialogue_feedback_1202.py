@@ -256,3 +256,203 @@ def test_both_delivered_together_skips_second_question(api):
     m = _say5(api, c, "고지서랑 출석통지서를 2026년 12월 3일 10시에 함께 전달했어요")
     assert cfv(api, c, "attend_received_at") == "2026-12-03 10:00" and cfv(api, c, "notice_received_at") == "2026-12-03 10:00"
     assert q(m)["slot"] == "notice_special"
+
+
+# ---- 24. 6단계: 표결로 의결 결과를 계산해 제안하고 확인받기(군인 징계령 제14조제3항) ----
+def _s6_votes(api, members, votes):
+    from app.dialogue import engine as E
+    from tests.test_dialogue_engine import _db
+    from tests.test_dialogue_s5_10 import GENDER
+    c = new_case(api)
+    E.start_step(_db(api), _case(api, c), 6, None)
+    for t in (members, GENDER, "해당 없어요", "2026년 12월 10일 14시에 열렸어요", "본인이 출석했고 변호인은 없었어요", "모두 인정했어요", "없어요"):
+        _say(api, c, t, 6)
+    return c, _say(api, c, votes, 6)
+
+
+def _say(api, c, text, step):
+    from app.dialogue import engine as E
+    from tests.test_dialogue_engine import _db, fake_extractor
+    return E.handle(_db(api), _case(api, c), step, text, fake_extractor, None)
+
+
+THREE = "위원장은 부대대장 중령, 위원은 작전과장 소령, 인사과장 대위요."
+FIVE = "위원장은 부대대장 중령, 위원은 작전과장 소령, 인사과장 대위, 군수과장 대위, 주임원사요."
+
+
+def test_vote_proposal_user_example(api):
+    c, m = _s6_votes(api, THREE, "군기교육 1일, 감봉 1월, 근신 10일 각 1표")
+    assert len(_case(api, c)["votes"]) == 3 and not cfv(api, c, "decision_disposition")  # 확인 전에는 쓰지 않음
+    note = next(x for x in m if x["type"] == "notice" and "제14조제3항" in x["payload"]["text"])["payload"]
+    assert "가장 불리한 의견에 차례로 유리한 의견을 더하여" in note["text"] and "과반수는 2표" in note["text"]
+    assert q(m)["slot"] == "decision_result" and q(m)["text"].startswith("‘감봉 1월’로 의결된 것이 맞나요?")
+    m = _say(api, c, "네, 맞아요", 6)
+    assert (cfv(api, c, "decision_disposition"), cfv(api, c, "decision_period")) == ("감봉", "1월")
+    assert any(x["type"] == "step_done" for x in m)
+
+
+def test_vote_proposal_heaviest_has_majority_and_user_override(api):
+    c, m = _s6_votes(api, FIVE, "군기교육 5일 3표, 근신 10일 2표")
+    assert q(m)["text"].startswith("‘군기교육 5일’로 의결된 것이 맞나요?")
+    _say(api, c, "근신 10일로 의결했어요", 6)  # 사용자가 말한 값이 의결 결과(계산과 다르면 알리기만)
+    assert (cfv(api, c, "decision_disposition"), cfv(api, c, "decision_period")) == ("근신", "10일")
+
+
+def test_vote_proposal_five_members_cumulative(api):
+    c, m = _s6_votes(api, FIVE, "감봉 2월 1표, 감봉 1월 1표, 휴가단축 5일 2표, 견책 1표")
+    assert q(m)["text"].startswith("‘휴가단축 5일’로 의결된 것이 맞나요?")  # 1+1+2 = 4 ≥ 3(5명 과반수)
+    m = _say(api, c, "아니요", 6)
+    assert q(m)["slot"] == "decision_result" and not cfv(api, c, "decision_disposition")
+
+
+# ---- 26·27·28. 7단계: 조건부 질문(군기교육·강등)과 징계권자 조치(확인·감경·심사청구) ----
+def _s7(api, disp, period=None):
+    from tests.test_b2 import _patch
+    from app.dialogue import engine as E
+    from tests.test_dialogue_engine import _db
+    c = new_case(api)
+    vals = [{"path": "/case/decision_disposition", "value": disp}] + ([{"path": "/case/decision_period", "value": period}] if period else [])
+    _patch(api, c, vals)
+    return c, E.start_step(_db(api), _case(api, c), 7, None)
+
+
+def _slots_until_done(api, c, answers):
+    seen = []
+    for t in answers:
+        m = _say(api, c, t, 7)
+        if q(m):
+            seen.append(q(m)["slot"])
+    return seen
+
+
+def test_s7_gamgbong_no_legality_no_approval(api):
+    for disp, per in (("감봉", "1월"), ("근신", "10일"), ("견책", None), ("휴가단축", "5일")):
+        c, m = _s7(api, disp, per)
+        assert q(m)["slot"] == "action"
+        m = _say(api, c, "확인이요", 7)
+        assert q(m) is None and any(x["type"] == "step_done" for x in m)
+        assert not cfv(api, c, "legality_review") and not cfv(api, c, "approval_needed")
+
+
+def test_s7_military_education_asks_legality_only(api):
+    c, m = _s7(api, "군기교육", "5일")
+    assert q(m)["slot"] == "legality"
+    _say(api, c, "2026년 12월 11일에 요청했어요", 7)
+    m = _say(api, c, "아직이에요", 7)
+    assert q(m)["slot"] == "action"
+    m = _say(api, c, "확인", 7)
+    assert cfv(api, c, "final_disposition") == "군기교육" and q(m) is None  # 승인 질문 없음
+
+
+def test_s7_demotion_asks_approval_only(api):
+    c, m = _s7(api, "강등")
+    assert q(m)["slot"] == "action"  # 적법성심사 없음
+    m = _say(api, c, "의결대로 확인했어요", 7)
+    assert q(m)["slot"] == "approval" and "연대장, 함정장 및 전대장" in q(m)["text"]
+
+
+def test_s7_reduction_changes_conditions(api):
+    c, m = _s7(api, "강등")
+    _say(api, c, "감경했어요", 7)
+    m = _say(api, c, "표창 공적이 있어 군기교육 10일로 했어요", 7)
+    assert cfv(api, c, "final_disposition") == "군기교육" and cfv(api, c, "reduction") == "reduced"
+    assert q(m) is None or q(m)["slot"] != "approval"  # 감경 뒤 강등이 아니므로 승인 질문 없음
+
+
+def test_s7_review_request_guides_and_asks_result(api):
+    c, m = _s7(api, "근신", "10일")
+    m = _say(api, c, "심사청구를 했어요", 7)
+    assert cfv(api, c, "authority_action") == "심사청구"
+    assert any(x["type"] == "notice" and "제59조제7항" in x["payload"]["text"] for x in m)
+    assert q(m)["slot"] == "final" and "심사(재심사)" in q(m)["text"]
+
+
+def test_resolution_form_authority_action(api):
+    from app.documents import catalog_c as CC
+    case = {"subject": {}, "acts": [], "materials": [], "awards": [], "parties": [], "members": [], "votes": [],
+            "case_fields": {"authority_action": {"value": "감경", "knowledge_state": "known"}}}
+    _, fields, _ = CC.resolution(case)
+    assert fields["authority_action"].endswith("조    치  감경")
+
+
+# ---- 29·32. 건명 칸은 고른 징계건명만 / 31. 단계별 주어 ----
+def _doc_case():
+    k = lambda v: {"value": v, "knowledge_state": "known"}  # noqa: E731
+    act = {"act_id": "a1", "position": 1, "title": "아침에 늦잠을 자서 늦게 출근", "content": "아침에 늦잠을 자서 늦게 출근",
+           "charge_category": "복종의무위반(근무지이탈금지의무 위반)", "date_mode": "exact", "date_exact": "2026-12-02",
+           "specific": "08:30까지 출근하여야 함에도 09:00경 출근함", "location": "행정반"}
+    return {"subject": {"name": k("김가상"), "rank": k("상병"), "unit": k("본부근무대"), "position": k("운전병")},
+            "acts": [{"id": "a1", "position": 1, "fields": {x: k(act[x]) for x in ("title", "content", "charge_category")}}],
+            "allegation_snapshot": {"is_current": True, "content": [act]}, "materials": [], "awards": [], "parties": [],
+            "members": [], "votes": [], "settings": {},
+            "case_fields": {"final_disposition": k("근신"), "final_period": k("10일"), "decision_disposition": k("근신"),
+                            "decision_period": k("10일")}}
+
+
+def test_charge_cells_use_chosen_charge():
+    from app.documents import catalog_c as CC
+    case = _doc_case()
+    for fn in (CC.disposition, CC.receipt, CC.resolution, CC.case_record):
+        _, fields, _ = fn(case)
+        assert fields["charge"] in ("복종의무위반(근무지이탈금지의무 위반)", ["복종의무위반(근무지이탈금지의무 위반)"]), fn.__name__
+        assert "늦잠" not in str(fields["charge"])
+    _, fields, _ = CC.receipt(case)
+    assert "늦잠" not in str(fields)  # 수령증에는 사실 서술이 없다
+
+
+def test_subject_term_by_stage():
+    from app.documents import catalog_c as CC
+    case = _doc_case()
+    att = " ".join(CC.disposition_attachment(case)[0]["facts_block"])
+    assert "징계대상자는" in att and "징계혐의자" not in att
+    _, res, _ = CC.resolution(case)
+    assert "징계심의대상자는" in " ".join(res["facts"]) and "징계혐의자" not in " ".join(res["facts"])
+    _, rq, _ = CC.request_notice(case)
+    assert "징계심의대상자는" in " ".join(rq["facts"] if isinstance(rq["facts"], list) else [rq["facts"]])
+    from app.documents import catalog_forms as CF
+    assert "징계혐의자는" in " ".join(CF.fact_attachment(case)[0]["facts_block"])
+    assert case["allegation_snapshot"]["content"][0]["specific"].startswith("08:30")  # 저장한 스냅샷은 그대로
+
+
+def test_result_report_hint():
+    from app.dialogue import copy as C
+    assert C.ASK["recipient_report"].endswith("(직근 상급부대 법무실로 보내야 해요)")
+    assert C.EXAMPLE["recipient_report"].startswith("직근 상급부대 법무실")
+
+
+def test_result_report_recipient_multiword(api):
+    from tests.test_b2 import _patch
+    from app.dialogue import engine as E
+    from tests.test_dialogue_engine import _db
+    c = new_case(api)
+    _patch(api, c, [{"path": "/case/result_summary", "value": "근신 10일"}, {"path": "/case/remaining_procedures", "value": "없음"}])
+    E.start_step(_db(api), _case(api, c), 10, None)
+    _say(api, c, "직근 상급부대 법무실로 보내요", 10)
+    assert cfv(api, c, "recipient_report") == "직근 상급부대 법무실"
+
+
+# ---- 35. 모든 서식의 건명 칸(징계건명·비행건명)은 2단계에서 고른 건명 ----
+import json as _json  # noqa: E402
+from pathlib import Path as _Path  # noqa: E402
+
+import pytest  # noqa: E402
+
+_FS = _json.loads((_Path(__file__).resolve().parents[2] / "packages/content/form-sets/mnd-hunryeong-3084/formset.json").read_text(encoding="utf-8"))
+_CHARGE_KEYS = ("charge", "record_charge")
+_CHARGE_FORMS = [(f["doc"], f["role"], k) for f in _FS["forms"] for k in _CHARGE_KEYS if k in (f.get("anchors") or {})]
+
+
+@pytest.mark.parametrize("doc,role,key", _CHARGE_FORMS)
+def test_every_charge_cell_is_chosen_charge(doc, role, key):
+    from app.documents.service import ROLES
+    case = _doc_case()
+    case["case_fields"].update({k: {"value": v, "knowledge_state": "known"} for k, v in
+                                (("referral_decision", "not_required"), ("warning_planned", "yes"), ("proceed_decision", "not_proceed"),
+                                 ("notice_kind", "수사기관"))})
+    _, fields, _ = ROLES[role](case)
+    val = fields[key]
+    assert val in ("복종의무위반(근무지이탈금지의무 위반)", ["복종의무위반(근무지이탈금지의무 위반)"]), (doc, val)
+    case["allegation_snapshot"] = None
+    case["acts"][0]["fields"].pop("charge_category")  # 건명을 고르기 전에는 행위 내용으로 채우지 않고 빈칸
+    _, fields, _ = ROLES[role](case)
+    assert "늦잠" not in str(fields.get(key) or ""), (doc, fields.get(key))

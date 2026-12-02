@@ -7,6 +7,8 @@ export type Run = { text: string; font: string; size: number; bold: boolean; ita
 export type Para = {
   type: 'p'; align: string; margin: { left: number; right: number; indent: number; prev: number; next: number };
   line_spacing: { type: string; value: number }; runs: Run[]; lines: { start: number; vertsize: number; spacing: number }[] | null;
+  /** 한글 줄 나눔 단위: true = 어절(KEEP_WORD, 한글 기본), false = 글자(BREAK_WORD) */
+  keep_word?: boolean;
 };
 export type Border = { type: string; width_mm: number; color: string };
 export type Cell = {
@@ -74,4 +76,90 @@ export function sliceRuns(runs: Run[], start: number, end: number): Run[] {
     pos += r.text.length;
   }
   return out;
+}
+
+/** pt → px(96dpi). */
+export const ptPx = (pt: number) => (pt * 96) / 72;
+
+/**
+ * 글자 너비 갈래: 'sp' 빈칸, 'half' 반각(라틴·숫자·기호), 'full' 전각(한글·한자·전각 기호).
+ * 한글의 자간(%)은 글자 폭에 비례해 줄거나 늘어나므로(전각 1em, 반각·빈칸 0.5em 기준) 갈래마다 자간을 달리 준다.
+ */
+export type Seg = { kind: 'sp' | 'half' | 'full'; text: string };
+export function segments(text: string): Seg[] {
+  const out: Seg[] = [];
+  for (const ch of text) {
+    const cp = ch.codePointAt(0) ?? 0;
+    const kind: Seg['kind'] = ch === ' ' || ch === ' ' ? 'sp' : cp >= 0x1100 && !(cp >= 0xff61 && cp <= 0xffdc) ? 'full' : 'half';
+    const last = out[out.length - 1];
+    if (last && last.kind === kind) last.text += ch;
+    else out.push({ kind, text: ch });
+  }
+  return out;
+}
+
+const spaceCache = new Map<string, number | null>();
+/** 이 글꼴에서 빈칸 한 개의 실제 너비(px). 잴 수 없으면 null(시험 환경 등). */
+export function spaceWidth(stack: string, sizePx: number, bold: boolean): number | null {
+  const key = `${bold ? 1 : 0}|${sizePx}|${stack}`;
+  if (spaceCache.has(key)) return spaceCache.get(key)!;
+  let w: number | null = null;
+  try {
+    const c = document.createElement('canvas').getContext('2d');
+    if (c) {
+      c.font = `${bold ? '700 ' : ''}${sizePx}px ${stack}`;
+      w = c.measureText('  ').width - c.measureText(' ').width;
+      if (!(w > 0)) w = null;
+    }
+  } catch {
+    w = null;
+  }
+  spaceCache.set(key, w);
+  return w;
+}
+
+/**
+ * 한 글자 갈래의 글자 간격 CSS. 한글은 빈칸을 글자 크기의 절반(0.5em)으로 잡는다(대체 글꼴의 좁은 빈칸 때문에 '소    속 :'이 '소 속:'처럼 붙지 않게).
+ * spacing은 한글 자간(%) → 전각은 spacing% × 1em, 반각·빈칸은 spacing% × 0.5em.
+ */
+export function segStyle(kind: Seg['kind'], spacing: number, sizePx: number, spaceW: number | null): { letterSpacing?: string; wordSpacing?: string } {
+  const s = spacing / 100;
+  if (kind === 'full') return s ? { letterSpacing: `${s}em` } : {};
+  const ls = s ? { letterSpacing: `${s / 2}em` } : {};
+  if (kind === 'half' || spaceW == null) return ls;
+  const ws = sizePx * 0.5 - spaceW;
+  return Math.abs(ws) > 0.01 ? { ...ls, wordSpacing: `${ws.toFixed(3)}px` } : ls;
+}
+
+/** 값을 쓴 문단(저장된 줄 나눔 없음)의 줄 높이(px): 한글 줄 간격 종류별. */
+export function lineHeightPx(ls: { type: string; value: number }, maxSizePt: number): number {
+  const size = ptPx(maxSizePt);
+  if (ls.type === 'FIXED') return px(ls.value);
+  if (ls.type === 'BETWEEN_LINES') return size + px(ls.value);
+  if (ls.type === 'AT_LEAST') return Math.max(size * 1.0, px(ls.value));
+  return (size * (ls.value || 160)) / 100;
+}
+
+/**
+ * 저장된 줄 나눔대로 그린 줄이 대체 글꼴 때문에 칸·쪽 너비를 넘으면 그 줄만 가로로 줄여 맞춘다(서식 칸이 밀리거나 잘리지 않게).
+ * 장평(ratio)도 여기서 함께 적용한다. 좌표계와 무관하게 비율·백분율만 쓴다(CSS zoom 안에서도 같게 동작).
+ */
+export function fitLines(root: HTMLElement | null) {
+  if (!root) return;
+  root.querySelectorAll<HTMLElement>('.hwpx-lc').forEach((lc) => {
+    const line = lc.parentElement;
+    if (!line) return;
+    const ratio = Number(lc.dataset.ratio || '1') || 1;
+    lc.style.transform = '';
+    lc.style.marginRight = '';
+    const natural = lc.offsetWidth;
+    const box = line.clientWidth;
+    if (!natural || !box) return;
+    const indent = parseFloat(getComputedStyle(line).textIndent) || 0;
+    const avail = Math.max(1, box - indent);
+    const k = ratio * Math.min(1, avail / (natural * ratio));
+    if (Math.abs(k - 1) < 0.001) return;
+    lc.style.transform = `scaleX(${k})`;
+    lc.style.marginRight = `${((natural * (k - 1)) / box) * 100}%`;
+  });
 }

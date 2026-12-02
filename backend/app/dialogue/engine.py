@@ -54,7 +54,7 @@ _ALIAS = re.compile(r"(피해자|목격자|참고인|관련자)\s?([A-Z]|갑|을
 _RANK = re.compile(r"(이병|일병|상병|병장|하사|중사|상사|원사|소위|중위|대위|소령|중령|대령)")
 _ORD = {"첫": 1, "두": 2, "세": 3, "네": 4, "다섯": 5, "1": 1, "2": 2, "3": 3, "4": 4, "5": 5, "①": 1, "②": 2, "③": 3}
 _WHICH = re.compile(r"(첫|두|세|네|다섯)\s*번째|행위\s*(\d)|(\d)\s*번(?:째)?\s*(?:일|행위)")
-_LEGACY = {"legality": "s07_legality", "final": "s07_final", "approval": "s07_approval", "delivery": "s08_delivery",
+_LEGACY = {"legality": "s07_legality", "final": "s07_final", "action": "s07_final", "approval": "s07_approval", "delivery": "s08_delivery",
            "victim_result": "s08_victim", "order": "s09_order", "edu": "s09_edu", "result_summary": "s10_result", "members": "s06_members", "gender": "s06_gender", "vote": "s06_vote", "decision_result": "s06_vote", "record": "s06_record", "hearing": "s05_hearing", "notice_special": "s05_delivery", "committee": "s05_hearing", "notice_delivery": "s05_delivery", "attend_delivery": "s05_delivery",
            "subject": "s01_subject", "when": "s01_acts", "notice": "s01_notice", "points": "s02_narrative",
            "parties": "s02_parties", "victim_prefs": "s03_prefs", "awards": "s03_awards", "opinion": "s04_opinion",
@@ -887,6 +887,33 @@ def _finish(db, case, step, rid) -> list[dict]:
     return out
 
 
+def _show_disp(d: str, p: str | None) -> str:
+    return d + (f" {p}" if p else "")
+
+
+def _tally_proposal(db, case, step, st, rid) -> list[dict]:
+    """표결(의견별 표 수)에서 제14조제3항 방식으로 합의된 의견을 계산해 제안한다(사용자 결정 2026-12-02).
+    법무 검토 전 규칙이므로 값을 쓰지 않고 '맞나요?'로 확인받는다(확인하거나 사용자가 말한 값만 의결 결과에 들어감).
+    계산할 수 없으면(표 수 빠짐·과반수에 이르지 못함) 제안 없이 의결 결과를 묻는다."""
+    from ..retrieval import knowledge  # noqa: PLC0415
+    from ..services import committee  # noqa: PLC0415
+    st.pop("proposal", None)
+    try:
+        calc = committee.calculate(db, case["id"])
+    except ApiError:
+        return []
+    r = calc.get("result")
+    if not r:
+        return [_msg(db, case, step, "assistant", "notice", {"text": C.TALLY_NONE, "warnings": calc.get("warnings", [])}, rid)]
+    order = " → ".join(f"{_show_disp(x['disposition'], x['period'])} {x['count']}표(누적 {x['cumulative']}표)" for x in calc["table"])
+    base = C.TALLY_BASE_PRESENT.format(n=calc["base"]) if not any("출석위원을 입력하지 않아" in w for w in calc["warnings"]) \
+        else C.TALLY_BASE_VOTES.format(n=calc["base"])
+    st["proposal"] = {"disposition": r["disposition"], "period": r.get("period")}
+    return [_msg(db, case, step, "assistant", "notice", {
+        "text": C.TALLY_PROPOSE.format(order=order, base=base, majority=calc["majority"], result=_show_disp(r["disposition"], r.get("period"))),
+        "warnings": calc.get("warnings", []), "sources": knowledge.get_articles(db, committee.SOURCE_IDS)}, rid)]
+
+
 def _tally_diff(db, case, step, rid) -> list[dict]:
     from ..services import committee  # noqa: PLC0415
     dec, per = plan.val(case["case_fields"], "decision_disposition"), plan.val(case["case_fields"], "decision_period")
@@ -1124,15 +1151,12 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
         out.append(_msg(db, case, step, "assistant", "applied", payload, rid))
         if was_current and case.get("allegation_snapshot") and not case["allegation_snapshot"]["is_current"]:
             out.append(_msg(db, case, step, "assistant", "notice", {"level": "warning", "text": C.SNAPSHOT_STALE}, rid))
-        if after == "tally":  # 6단계 표결 반영 뒤 참고 집계(군인 징계령 제14조③ 방식, 법무 검토 전)
-            from ..services import committee  # noqa: PLC0415
-            try:
-                calc = committee.calculate(db, case["id"])
-                r = calc.get("result")
-                txt = C.TALLY.format(result=f"{r['disposition']}{(' ' + r['period']) if r.get('period') else ''}") if r else C.TALLY_NONE
-                out.append(_msg(db, case, step, "assistant", "notice", {"text": txt, "warnings": calc.get("warnings", [])}, rid))
-            except ApiError:
-                pass
+        if after == "tally":  # 6단계 표결 반영 뒤: 군인 징계령 제14조제3항 방식으로 계산해 의결 결과를 '제안'하고 확인받는다
+            out += _tally_proposal(db, case, step, st, rid)
+        if after == "review_guide":  # 7단계 심사청구: 근거 조문 원문과 할 일 안내(청구서는 앱이 만들지 않음)
+            from ..retrieval import knowledge  # noqa: PLC0415
+            out.append(_msg(db, case, step, "assistant", "notice", {"text": C.REVIEW_GUIDE,
+                                                                     "sources": knowledge.get_articles(db, ["LAW_MPA:제59조", "ADM_3084:제53조"])}, rid))
         if after == "tally_cmp":  # 의결 결과는 사용자가 말한 값 그대로. 참고 집계와 다르면 다르다고만 알린다(대본 5~10 §3)
             out += _tally_diff(db, case, step, rid)
         if slot and slot != "done":
