@@ -8,9 +8,9 @@ on:
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
-# 같은 브랜치에 새로 올리면 앞 실행은 취소한다(빌드 서버를 나눠 쓰지 않도록)
+# 같은 브랜치·같은 방식(push끼리, 수동 실행끼리)의 앞 실행만 취소한다. push가 수동 설치본 빌드를 취소하지 않도록 방식별로 나눈다.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 jobs:
   linux:
