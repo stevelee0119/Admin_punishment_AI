@@ -640,6 +640,56 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
                 return cur, None
             return idem(request, ov, "messages.explain", b, run)
 
+    @app.post("/v1/cases/{case_id}/messages/{message_id}/feedback")
+    async def message_feedback(request: Request, case_id: str, message_id: str):
+        """AI 설명 사용자 검증(2026-12-02 사용자 요청): 맞음/틀림과 바른 해석을 기록한다.
+        save_note이면 바른 해석을 '검토된 해석' 메모로 저장해, 같은 조문이 찾아질 때 근거로 함께 보이고 AI 설명에도 쓰인다."""
+        from ..retrieval import notes  # noqa: PLC0415
+        ov = session(request)
+        b = await body_of(request)
+        verdict = b.get("verdict")
+        if verdict not in ("right", "wrong"):
+            raise ApiError(400, "BAD_VERDICT", "판정은 맞음 또는 틀림이어야 해요.")
+        note = (b.get("note") or "").strip()
+        if b.get("save_note") and len(note) < 10:
+            raise ApiError(400, "NOTE_TOO_SHORT", "해석 메모로 저장하려면 바른 해석을 10자 이상 적어 주세요.")
+
+        def run():
+            r, p = _cited_target(ov, case_id, message_id)
+            hl = _highlight_of(ov, case_id, message_id, r["step"])
+            ex = (hl or {}).get("payload", {}).get("explanation") or {}
+            arts = [s["id"] for s in p.get("sources") or [] if s.get("doc_id") != notes.DOC_ID]
+            fb = notes.add_feedback(ov.db, case_id, message_id, p.get("question", ""), ex.get("text") or "", verdict, note, arts)
+            saved = None
+            if b.get("save_note") and note:
+                title = (b.get("note_title") or p.get("question") or "사용자 확인 해석").strip()
+                saved = notes.add(ov.db, arts, title, note, f"사용자 확인 {now_utc()[:10]}(대화 중 AI 설명 검증)")
+            if hl is not None:
+                pl = {**hl["payload"], "explanation": {**ex, "feedback": {**fb, "note_id": saved["id"] if saved else None}}}
+                ov.db.x("UPDATE chat_messages SET payload_json = ? WHERE id = ?", (dumps(pl), hl["id"]))
+            return {"feedback": fb, "note": saved}, None
+        return idem(request, ov, "messages.feedback", b, run)
+
+    @app.get("/v1/ai-review")
+    async def ai_review(request: Request):
+        """AI 설명 검증 기록과 해석 메모(설정 화면). 평가 세트·학습 자료로 쓸 수 있게 모은다."""
+        from ..retrieval import notes  # noqa: PLC0415
+        ov = session(request)
+        return _ok({"feedback": notes.list_feedback(ov.db), "notes": notes.all_notes(ov.db, include_inactive=True)}, request.state.rid)
+
+    @app.post("/v1/ai-review/notes/{note_id}/active")
+    async def ai_note_active(request: Request, note_id: str):
+        from ..retrieval import notes  # noqa: PLC0415
+        ov = session(request)
+        b = await body_of(request)
+
+        def run():
+            if not ov.db.q1("SELECT id FROM interpretation_notes WHERE id = ?", (note_id,)):
+                raise not_found("해석 메모")
+            notes.set_active(ov.db, note_id, bool(b.get("active")))
+            return {"id": note_id, "active": bool(b.get("active"))}, None
+        return idem(request, ov, "aiReview.noteActive", b, run)
+
     @app.post("/v1/cases/{case_id}/candidates/{cs_id}/confirm")
     async def cand_confirm(request: Request, case_id: str, cs_id: str):
         ov = session(request)

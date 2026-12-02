@@ -284,6 +284,20 @@
     "full"
    ]
   },
+  "messages.feedback": {
+   "method": "POST",
+   "path": "/v1/cases/{caseId}/messages/{messageId}/feedback",
+   "idem": true
+  },
+  "aiReview.list": {
+   "method": "GET",
+   "path": "/v1/ai-review"
+  },
+  "aiReview.noteActive": {
+   "method": "POST",
+   "path": "/v1/ai-review/notes/{noteId}/active",
+   "idem": true
+  },
   "knowledge.formLayout": {
    "method": "GET",
    "path": "/v1/knowledge/forms/{formId}/layout"

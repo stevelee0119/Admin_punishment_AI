@@ -13,7 +13,7 @@ def test_check_ok_keeps_valid_cites_and_drops_unknown():
 
 def test_check_withholds_numbers_not_in_sources():
     r = X.check("개최일 5일 전에 도달해야 합니다. [1]", SRC)
-    assert r["state"] == "withheld" and r["text"] == "" and r["outside_numbers"] == ["5일"]
+    assert r["state"] == "withheld" and r["text"] and r["outside_numbers"] == ["5일"]
 
 
 def test_check_not_found_and_empty():

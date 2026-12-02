@@ -1186,6 +1186,9 @@ def _answer_msg(db, case, step, qtext, rid, can_summarize: bool = False) -> dict
     joined = answer.follow_up(prev, qtext)  # 이어 묻기: 짧은 후속 질문은 앞 질문과 합쳐 찾는다
     on_date = _act_date(case)  # 행위일에 시행 중인 조문(없으면 오늘). 화면에 기준일을 함께 보인다.
     sources = answer.find_sources(db, joined or qtext, on_date=on_date, semantic=semantic.get())  # 의미 검색 모델이 있으면 혼합 검색
+    if sources:  # 사용자가 확인한 해석 메모(조문 원문 아님)를 근거 끝에 붙인다(2026-12-02 사용자 요청)
+        from ..retrieval import notes  # noqa: PLC0415
+        sources = sources + notes.for_sources(db, sources)
     extra = {"search_question": joined, "follow_up_of": prev} if joined else {}
     if on_date:
         extra["on_date"] = {"date": on_date, "basis": "행위일"}

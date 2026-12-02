@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { AiReviewCard } from '../components/settings/AiReviewCard';
 import { PEOPLE_FIELDS, PeopleFields, peopleChanges, type People } from '../components/settings/PeopleFields';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { invoke } from '../lib/api';
@@ -15,7 +16,7 @@ type SettingsDto = {
   backups: { id: string; created_at: string; kind: string; app_version: string; verified_state: string; file_name: string }[];
 };
 
-const SECTIONS = ['자료·백업', '부대 정보', '수신처', 'AI·PC 사양', '자료 업데이트', '한글 열기', '비밀번호'] as const;
+const SECTIONS = ['자료·백업', '부대 정보', '수신처', 'AI·PC 사양', 'AI 설명 검토', '자료 업데이트', '한글 열기', '비밀번호'] as const;
 
 /** /settings 설정 (시안 I, PRD §12). */
 export function SettingsPage() {
@@ -77,6 +78,7 @@ export function SettingsPage() {
             </div>
           )}
           {sec === 'AI·PC 사양' && <SystemCard />}
+          {sec === 'AI 설명 검토' && <AiReviewCard />}
           {sec === 'AI·PC 사양' && (
             <div className="card">
               <table className="tbl"><tbody>

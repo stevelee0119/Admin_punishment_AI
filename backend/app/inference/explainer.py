@@ -116,11 +116,13 @@ def check(text: str, sources: list[dict]) -> dict:
         t = t[:MAX_CHARS].rsplit(" ", 1)[0] + "…"
     if not t:
         return {"state": "failed", "text": "", "outside_numbers": []}
+    # 보류한 설명도 글은 남겨 둔다: 화면은 기본으로 숨기고, 사용자가 '검증이 필요한 설명 보기'를 누르면 걸린 부분을 표시해 보여 주고
+    # 맞음/틀림 의견을 받는다(사용자 검증, 2026-12-02 사용자 요청).
     if outside:
-        return {"state": "withheld", "text": "", "outside_numbers": outside}
+        return {"state": "withheld", "text": t, "outside_numbers": outside, "unsupported": []}
     claims = unsupported_claims(t, sources)
     if claims:
-        return {"state": "withheld", "text": "", "outside_numbers": [], "unsupported": claims}
+        return {"state": "withheld", "text": t, "outside_numbers": [], "unsupported": claims}
     if ABSTAIN.search(t) and not re.search(r"\[\d+\]", t):
         return {"state": "not_found", "text": t, "outside_numbers": []}
     return {"state": "ok", "text": t, "outside_numbers": []}

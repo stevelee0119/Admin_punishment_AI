@@ -5,6 +5,7 @@ import { AnswerCard } from '../case/Chat';
 import { AdviceSay, BotSay, BotTyping, UserSay } from './Bubbles';
 import { ClipboardGavel, LegalOfficer, SparkIcon, TaskIcons } from '../illustrations';
 import { canUndo, highlightFor, kindOf, sentenceList } from './messages';
+import { ExplainReview, markFlags } from './ExplainReview';
 
 /** AI 설명의 [n] 근거 번호를 작은 표시로 바꾼다(글자는 그대로). */
 function withCites(t: string) {
@@ -13,7 +14,7 @@ function withCites(t: string) {
 
 /** 1~4단계 대화 말풍선(대본 §1): 시작 안내 → 질문 → 답 → 반영했어요[되돌리기] → 유의사항 → … → 단계 마무리[다음 단계로]. */
 /** 근거 인용 답변(계획 5): 찾은 조문 원문을 보여 주고, AI가 고른 '답하는 문장'을 원문 그대로 강조한다(바꿔 쓰지 않음). */
-function CitedAnswer({ m, messages, failed, exFailed }: { m: Message; messages: Message[]; failed: boolean; exFailed?: boolean }) {
+function CitedAnswer({ c, m, messages, failed, exFailed }: { c: Case; m: Message; messages: Message[]; failed: boolean; exFailed?: boolean }) {
   const p = m.payload;
   const hl = highlightFor(messages, m.id)?.payload;
   const picked = new Set<string>(hl?.state === 'ok' ? (hl.picks ?? []).map((x: any) => x.label) : []);
@@ -33,9 +34,22 @@ function CitedAnswer({ m, messages, failed, exFailed }: { m: Message; messages: 
           <div className="ax-head"><SparkIcon /><b>AI 설명</b><Chip tone="w">원문 확인 필요</Chip></div>
           <p className="ax-text">{withCites(ex.text)}</p>
           <p className="ax-foot">AI가 아래 원문을 바탕으로 정리한 글이에요. 틀릴 수 있으니 반드시 아래 원문과 강조된 문장을 확인하세요.</p>
+          <ExplainReview c={c} answer={m} feedback={ex.feedback} />
         </div>
       )}
-      {ex?.state === 'withheld' && <p className="nt" style={{ margin: '4px 0 0' }}>AI 설명에 원문으로 확인되지 않는 내용(숫자·조문 번호·금지 단정·법적 판단)이 있어 보여 드리지 않았어요. 아래 원문을 확인해 주세요.</p>}
+      {ex?.state === 'withheld' && (
+        <div className="ai-explain held">
+          <p className="nt" style={{ margin: 0 }}>AI 설명에 원문으로 확인되지 않는 내용(숫자·조문 번호·금지 단정·법적 판단)이 있어 기본으로 숨겼어요. 아래 원문을 확인해 주세요.</p>
+          {ex.text && (
+            <details className="ax-held">
+              <summary>검증이 필요한 AI 설명 보기(걸린 부분 표시)</summary>
+              <p className="ax-text">{markFlags(ex.text, [...(ex.unsupported ?? []), ...(ex.outside_numbers ?? [])])}</p>
+              <p className="ax-foot">노란 부분이 원문으로 확인되지 않은 내용이에요. 원문과 대조해 맞는지 판단해 주세요.</p>
+              <ExplainReview c={c} answer={m} feedback={ex.feedback} />
+            </details>
+          )}
+        </div>
+      )}
       {ex?.state === 'not_found' && <p className="nt" style={{ margin: '4px 0 0' }}>AI가 찾은 원문에서 질문에 대한 답을 찾지 못했어요. 아래 원문을 확인해 주세요.</p>}
       {hl?.state === 'ok' && <p className="nt" style={{ margin: '4px 0 0' }}>답이 되는 문장을 표시했어요. <Chip tone="w">{hl.notice}</Chip></p>}
       {hl?.state === 'not_found' && <p className="nt" style={{ margin: '4px 0 0' }}>찾은 규정에서 질문에 딱 맞는 문장을 고르지 못했어요. 원문을 확인해 주세요.</p>}
@@ -45,7 +59,7 @@ function CitedAnswer({ m, messages, failed, exFailed }: { m: Message; messages: 
         const open = picked.size ? mine.some((x) => picked.has(x.label)) : i === 0;
         return (
           <details key={s.id} open={open} style={{ marginTop: 6 }} data-source={`${s.doc_id}:${s.article_locator}`}>
-            <summary className="nt" style={{ cursor: 'pointer' }}><span className="src-no">{i + 1}</span><b>{s.document_name} {s.article_locator}{s.title ? `(${s.title})` : ''}</b> <Chip tone="w">법무 검토 전 원문</Chip></summary>
+            <summary className="nt" style={{ cursor: 'pointer' }}><span className="src-no">{i + 1}</span><b>{s.document_name} {s.article_locator}{s.title ? `(${s.title})` : ''}</b> {s.note ? <Chip tone="ok">사용자 확인 해석 · 조문 원문 아님</Chip> : <Chip tone="w">법무 검토 전 원문</Chip>}</summary>
             <div className="quote" style={{ fontSize: 13 }}>
               {mine.map((x) => (
                 <span key={x.label}>{picked.has(x.label) ? <mark data-picked={x.label}>{x.text}</mark> : x.text} </span>
@@ -163,7 +177,7 @@ export function DialogueView({ c, messages, onUndo, undoError, undoing, onAdvanc
                     <p style={{ margin: 0 }}>{p.text}</p>
                     <ul style={{ margin: '4px 0 0', paddingLeft: 18, fontSize: 14 }}>{(p.tasks ?? []).map((t: any) => <li key={t.id}>{t.text}</li>)}</ul>
                   </>
-                ) : p.status === 'cited' ? <CitedAnswer m={m} messages={messages} failed={!!hlFailed?.has(m.id)} exFailed={!!hlFailed?.has(`ex:${m.id}`)} /> : <AnswerCard m={m} />}
+                ) : p.status === 'cited' ? <CitedAnswer c={c} m={m} messages={messages} failed={!!hlFailed?.has(m.id)} exFailed={!!hlFailed?.has(`ex:${m.id}`)} /> : <AnswerCard m={m} />}
                 {(p.term_hints ?? []).map((h: any) => (
                   <p key={h.term} className="nt" style={{ margin: '4px 0 0' }}>‘{h.term}’은 지금은 쓰지 않는 용어예요. 현행 용어는 ‘{h.current}’이에요. {h.note}
                     {h.review_state !== 'reviewed' && <> <Chip tone="w">법무 검토 전</Chip></>}</p>

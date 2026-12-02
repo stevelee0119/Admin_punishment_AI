@@ -148,3 +148,13 @@ body { background: var(--bg); }
 .kn-src { margin-top: 12px; word-break: break-all; }
 .kn-form { flex: 1; min-height: 0; overflow: auto; }
 @media (max-width: 1199px) { .kn-list { flex-basis: 280px; } }
+
+/* AI 설명 사용자 검증·검토된 해석(2026-12-02) */
+.ax-fb { margin-top: 8px; border-top: 1px dashed #DCE5FF; padding-top: 8px; }
+.ax-fb-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ax-fb-form { display: flex; flex-direction: column; gap: 6px; }
+.ax-fb-chk { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--muted-2); }
+.ax-fb-done { margin: 8px 0 0; }
+.ai-explain.held { background: #FFFBF1; border-color: #F6E2B0; }
+.ax-held summary { cursor: pointer; font-size: 13px; color: var(--signal-ink); margin-top: 6px; }
+mark.ax-flag { background: #FFE58A; border-radius: 3px; padding: 0 2px; }
