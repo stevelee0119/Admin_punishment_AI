@@ -2,7 +2,7 @@
   "name": "@da/desktop",
   "private": true,
   "version": "0.1.0",
-  "description": "징계업무 보조 AI 데스크톱 셸",
+  "description": "징계업무보조 AI",
   "main": "main.mjs",
   "type": "module",
   "scripts": {
@@ -73,10 +73,15 @@
       "allowToChangeInstallationDirectory": true,
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico",
-      "installerHeaderIcon": "build/icon.ico"
+      "installerHeaderIcon": "build/icon.ico",
+      "shortcutName": "징계업무보조 AI",
+      "uninstallDisplayName": "징계업무보조 AI"
     },
     "directories": {
       "buildResources": "build"
+    },
+    "extraMetadata": {
+      "description": "징계업무보조 AI"
     }
   }
 }
