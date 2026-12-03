@@ -8,6 +8,11 @@ on:
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      model_bundle:
+        description: 'AI 모델 묶음(models/ax4, 약 4.4GB)도 다시 올릴지. 모델이 바뀌지 않았으면 끈 채로 두고 기존 묶음을 계속 쓴다.'
+        type: boolean
+        default: false
 # 같은 브랜치·같은 방식(push끼리, 수동 실행끼리)의 앞 실행만 취소한다. push가 수동 설치본 빌드를 취소하지 않도록 방식별로 나눈다.
 concurrency:
   group: ci-${{ github.ref }}-${{ github.event_name }}
@@ -95,7 +100,9 @@ jobs:
           cp apps/web/licenses/models/ax4/NOTICE.txt models/ax4/NOTICE  # 고지는 저장소의 최신본으로(예전 캐시 갱신)
           for f in NOTICE SOURCE_LICENSE SOURCE_README.md model-manifest.json; do test -s models/ax4/$f || { echo "missing models/ax4/$f"; exit 1; }; done
       # 설치 파일(NSIS 2GB 한도)에 넣지 못하므로 별도 모델 묶음으로 올린다. 설치 안내: docs/설치_안내.md
+      # 모델이 그대로면(캐시 키 동일) 설치된 기존 묶음을 계속 쓰므로 수동 실행에서는 요청할 때만 올린다(2026-12-03 사용자 결정).
       - name: model bundle artifact
+        if: github.event_name != 'workflow_dispatch' || inputs.model_bundle
         uses: actions/upload-artifact@v4
         with:
           name: DisciplineAssistant-model-ax4
