@@ -1,0 +1,24 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(cd backend && .venv/bin/python -m pytest:*)",
+      "Bash(backend/.venv/bin/python:*)",
+      "Bash(.venv/bin/python:*)",
+      "Bash(python3 -I scripts/:*)",
+      "Bash(node --test:*)",
+      "Bash(node tests/e2e/:*)",
+      "Bash(npx tsc:*)",
+      "Bash(npx vite:*)",
+      "Bash(npx vitest:*)",
+      "Bash(npx electron:*)",
+      "Bash(xvfb-run:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(git push -u origin:*)",
+      "Bash(git checkout -- apps/web/tsconfig.tsbuildinfo)"
+    ]
+  }
+}

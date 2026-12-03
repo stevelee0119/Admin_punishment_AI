@@ -1,0 +1,65 @@
+"""실행 프로필과 데이터 디렉터리 설정.
+
+development 프로필에서만 개발용 Mock AI·개발용 예시 서식을 허용한다(PRD §14).
+"""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+
+@dataclass(frozen=True)
+class Settings:
+    profile: str
+    data_dir: Path
+    auto_lock_minutes: int = 15
+    model_manifest: Path | None = None
+
+    @property
+    def is_development(self) -> bool:
+        return self.profile == "development"
+
+    @property
+    def vault_dir(self) -> Path:
+        return self.data_dir / "vault"
+
+    @property
+    def blobs_dir(self) -> Path:
+        return self.vault_dir / "blobs"
+
+    @property
+    def backups_dir(self) -> Path:
+        return self.data_dir / "backups"
+
+    @property
+    def exports_dir(self) -> Path:
+        # development 프로필 전용 내보내기 위치. 운영에서는 main이 발급한 capability 경로만 사용한다.
+        return self.data_dir / "dev-exports"
+
+    @property
+    def open_copies_dir(self) -> Path:
+        # '한글로 열기'용 사본(암호화 밖). 열 때마다 새 이름으로 쓰고 덮어쓰지 않는다.
+        return self.data_dir / "hangul-open"
+
+
+def load_settings() -> Settings:
+    profile = os.environ.get("DA_PROFILE", "production")
+    if profile not in ("development", "production"):
+        raise ValueError("DA_PROFILE must be development or production")
+    default_dir = Path(os.environ.get("LOCALAPPDATA", Path.home() / ".local/share")) / "DisciplineAssistant"
+    data_dir = Path(os.environ.get("DA_DATA_DIR", default_dir))
+    manifest = os.environ.get("DA_MODEL_MANIFEST")
+    # 개발 Mock(DA_USE_MOCK=1)에서는 모델을 찾지 않는다(찾으면 A.X 4.4GB를 메모리에 올림, 2026-12-02 점검). 직접 지정한 경우만 연다.
+    if not manifest and os.environ.get("DA_USE_MOCK") != "1":
+        # (2026-12-01 사용자 결정) AI 모델은 A.X 4.0 Light 하나. 설치 파일(NSIS 2GB 한도)에 넣지 못해 별도 모델 묶음으로 배포하며
+        # 설치 폴더의 models/ax4 또는 C:/ProgramData/DisciplineAssistant/models/ax4에서 찾는다.
+        import sys  # noqa: PLC0415
+        roots = [Path(getattr(sys, "_MEIPASS", "")), Path(sys.executable).resolve().parent, Path(__file__).resolve().parents[2],
+                 Path(os.environ.get("ProgramData", "C:/ProgramData")) / "DisciplineAssistant"]
+        for r in roots:
+            cand = r / "models" / "ax4" / "model-manifest.json"
+            if str(r) and cand.exists():
+                manifest = str(cand)
+                break
+    return Settings(profile=profile, data_dir=data_dir, model_manifest=Path(manifest) if manifest else None)

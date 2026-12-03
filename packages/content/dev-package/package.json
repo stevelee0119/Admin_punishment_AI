@@ -1,0 +1,100 @@
+{
+  "package_id": "dev-public-law-2026-11-29",
+  "version": "0.1.0-dev",
+  "profile": "development",
+  "review_state": "under_review",
+  "notice": "공개 법령 원문을 수집한 개발용 패키지다. 조문 분리·시행일 표시는 자동 처리 결과이며 법무 검토 전이다. 육군 규정 등 비공개 내부 규정은 포함하지 않는다.",
+  "documents": [
+    {
+      "doc_id": "LAW_MPA",
+      "name": "군인사법",
+      "kind": "법률",
+      "issuer": "국방부",
+      "url": "https://www.law.go.kr/법령/군인사법",
+      "in_force_as_of": "2026-10-02",
+      "promulgation": "법률 제21857호, 2026. 8. 4., 타법개정",
+      "raw_sha256": "a00b471c6b42076dbdbee856cd4e4b463e84b6d25c4cbbc224bc17830f80df60",
+      "retrieved_at": "2026-11-29",
+      "article_count": 114,
+      "attachment_count": 0
+    },
+    {
+      "doc_id": "LAW_MSB",
+      "name": "군인의 지위 및 복무에 관한 기본법",
+      "kind": "법률",
+      "issuer": "국방부",
+      "url": "https://www.law.go.kr/법령/군인의지위및복무에관한기본법",
+      "in_force_as_of": "2026-01-08",
+      "promulgation": "법률 제20641호, 2025. 1. 7., 일부개정",
+      "raw_sha256": "d76f6e4b3149dd338f9aa93f44cd3ae4c7d23531f77456f52759c8f00215f0be",
+      "retrieved_at": "2026-12-01",
+      "article_count": 20,
+      "attachment_count": 0
+    },
+    {
+      "doc_id": "LAW_RTA",
+      "name": "도로교통법",
+      "kind": "법률",
+      "issuer": "경찰청",
+      "url": "https://www.law.go.kr/법령/도로교통법",
+      "in_force_as_of": "2026-10-13",
+      "promulgation": "법률 제22067호, 2026. 10. 13., 일부개정",
+      "raw_sha256": "6a63d6c1b817b16bc1c132140849a4efd515a5cb8fd39079491c2cd3ed2c32da",
+      "retrieved_at": "2026-12-01",
+      "article_count": 2,
+      "attachment_count": 0
+    },
+    {
+      "doc_id": "DEC_MDD",
+      "name": "군인 징계령",
+      "kind": "대통령령",
+      "issuer": "국방부",
+      "url": "https://www.law.go.kr/법령/군인징계령",
+      "in_force_as_of": "2024-07-02",
+      "promulgation": "대통령령 제34625호, 2024. 7. 2., 일부개정",
+      "raw_sha256": "2db7c135c3bf40f135b6cb0961c5b9c5896cf497b11b9e728443204e5134d548",
+      "retrieved_at": "2026-11-29",
+      "article_count": 42,
+      "attachment_count": 0
+    },
+    {
+      "doc_id": "RUL_MDD",
+      "name": "군인 징계령 시행규칙",
+      "kind": "국방부령",
+      "issuer": "국방부",
+      "url": "https://www.law.go.kr/법령/군인징계령시행규칙",
+      "in_force_as_of": "2026-01-28",
+      "promulgation": "국방부령 제1203호, 2026. 1. 28., 일부개정",
+      "raw_sha256": "95a55609fd952f2b624a56074fa8f66421cd4e6e66f8e0bad65c6b79340d610d",
+      "retrieved_at": "2026-11-29",
+      "article_count": 15,
+      "attachment_count": 18
+    },
+    {
+      "doc_id": "ADM_3084",
+      "name": "국방부 군인·군무원 징계업무처리 훈령",
+      "kind": "국방부훈령(행정규칙)",
+      "issuer": "국방부",
+      "url": "https://www.law.go.kr/행정규칙/국방부군인·군무원징계업무처리훈령/(3084,20250919)",
+      "in_force_as_of": "2025-09-19",
+      "promulgation": "국방부훈령 제3084호, 2025. 9. 19., 일부개정",
+      "raw_sha256": "83398ca5b5f1503720e4ba616e92cdb15a780e7b6aff1552122fadd62691861b",
+      "retrieved_at": "2026-11-29",
+      "article_count": 112,
+      "attachment_count": 47
+    },
+    {
+      "doc_id": "ADM_2795",
+      "name": "(국방부) 적극행정공무원의 징계절차에서의 소명 또는 소송 등에 관한 지원 지침",
+      "kind": "국방부훈령(행정규칙)",
+      "issuer": "국방부",
+      "url": "https://www.law.go.kr/행정규칙/(국방부)적극행정공무원의징계절차에서의소명또는소송등에관한지원지침/(2795,20230414)",
+      "in_force_as_of": "2023-04-14",
+      "promulgation": "국방부훈령 제2795호, 2023. 4. 14., 일부개정",
+      "raw_sha256": "8faaffbc28d4eb8613505b09f1b57798da99456e2d3ce70938b246a312640d83",
+      "retrieved_at": "2026-11-29",
+      "article_count": 16,
+      "attachment_count": 4
+    }
+  ]
+}

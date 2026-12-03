@@ -1,0 +1,368 @@
+"""질문 계획: 사건 정보를 보고 '다음에 물을 것' 하나를 정한다(대본 3차안 §4~§7 순서, 빈 칸만, 한 번에 하나).
+
+- 값이 이미 기록된 칸(known·explicitly_none·unknown)은 다시 묻지 않는다. 대화 상태(state)의 skipped·flags도 본다.
+- 행위마다 기재례 수준의 사실 요소를 빠짐없이 묻는다. 상대방·경위·횟수는 상대가 있는 행위(말·폭행·괴롭힘 등)에서만 묻는다.
+"""
+from __future__ import annotations
+
+import re
+
+from dataclasses import dataclass, field
+
+from . import concrete
+from . import copy as C
+
+TARGET_KINDS = ("speech", "violence", "threat", "abuse", "sexual")
+
+
+@dataclass
+class Question:
+    slot: str
+    text: str
+    why: str | None = None
+    act_id: str | None = None
+    expects: list[str] = field(default_factory=list)
+
+
+def _cell(d: dict, k: str) -> dict:
+    return d.get(k) or {}
+
+
+def rec(d: dict, k: str) -> bool:
+    return bool(_cell(d, k))
+
+
+def val(d: dict, k: str):
+    c = _cell(d, k)
+    return c.get("value") if c.get("knowledge_state") == "known" else None
+
+
+def act_kind(act: dict) -> str | None:
+    f = act["fields"]
+    return concrete.category(val(f, "content") or val(f, "title") or "")
+
+
+def needs_target(act: dict) -> bool:
+    f = act["fields"]
+    k = act_kind(act) or concrete.kind(val(f, "content") or val(f, "specific") or val(f, "title") or "")
+    return k in TARGET_KINDS or bool(val(act["fields"], "target"))
+
+
+def _why(slot: str) -> str | None:
+    from ..services.procedure import WHY  # noqa: PLC0415
+    legacy = {"subject": "s01_subject", "acts": "s01_acts", "when": "s01_acts", "notice": "s01_notice", "points": "s02_narrative",
+              "parties": "s02_parties", "victim_prefs": "s03_prefs", "awards": "s03_awards", "materials": "s03_materials",
+              "change": "s04_change", "opinion": "s04_opinion", "decision": "s04_decision", "duty": "s04_allegation",
+              "committee": "s05_hearing", "hearing": "s05_hearing", "notice_delivery": "s05_delivery", "attend_delivery": "s05_delivery",
+              "members": "s06_members", "gender": "s06_gender", "vote": "s06_vote", "record": "s06_record", "notice_special": "s05_special",
+              "legality": "s07_legality", "final": "s07_final", "action": "s07_final", "approval": "s07_approval", "delivery": "s08_delivery",
+              "victim_result": "s08_victim", "order": "s09_order", "edu": "s09_edu", "result_summary": "s10_result"}
+    extra = {"specific": "혐의사실에는 ‘폭언’ 같은 평가 대신 실제로 한 말·행동이 들어가야 해요.",
+             "at_act": "확인서의 ‘혐의 당시’ 칸과 혐의사실 첫 문장에 들어가요.",
+             "service_number": "확인서·조사결과 보고의 계급(군번)란에 들어가요.",
+             "conduct": "확인서의 ‘혐의자의 평소 행실’ 칸에 들어가요.",
+             "mitigation": "확인서의 ‘그 밖의 정상 참작 사유’와 조사결과 보고의 정상자료에 들어가요.",
+             "violation": "확인서의 비위유형·형사처벌 칸에 들어가요.",
+             "charge": "조사결과 보고의 징계건명과 혐의사실 결론 문장에 들어가요.",
+             "decision": "조사결과 보고의 ‘건의’란에 들어가요. ‘징계권자의 조치’란은 징계권자가 출력본에 직접 적도록 비워 둬요."}
+    return extra.get(slot) or WHY.get(legacy.get(slot, ""))
+
+
+def _q(slot: str, text: str | None = None, act: dict | None = None, prefix: str = "") -> Question:
+    return Question(slot, prefix + (text or C.ASK[slot]), _why(slot), act["id"] if act else None)
+
+
+def _ga(word: str) -> str:
+    """피해자 A가 / 피해자 갑이"""
+    ch = word[-1:] if word else ""
+    return "이" if ch and "가" <= ch <= "힣" and (ord(ch) - 0xAC00) % 28 else "가"
+
+
+def _ra(word: str) -> str:
+    """‘폭언’이라고 / ‘욕설’이라고 / ‘갑질’이라고 / ‘구타’라고"""
+    ch = word[-1:] if word else ""
+    return "이라고" if ch and "가" <= ch <= "힣" and (ord(ch) - 0xAC00) % 28 else "라고"
+
+
+def _act_prefix(case: dict, act: dict) -> str:
+    if len(case["acts"]) < 2:
+        return ""
+    f = act["fields"]
+    title = val(f, "title") or val(f, "content") or ""
+    return C.ACT_PREFIX.format(nth=C.NTH.get(act["position"], f"{act['position']}번째"), title=title[:20])
+
+
+def _act_question(case: dict, act: dict, asked_acts: set) -> Question | None:
+    f = act["fields"]
+    pre = _act_prefix(case, act) if act["id"] not in asked_acts else ""
+    kind = act_kind(act)
+    if not rec(f, "specific"):
+        if kind:
+            word = next((w for w in concrete.WORDS[kind] if w in (val(f, "content") or "")), "")
+            lead = C.CONCRETE_LEAD.format(word=word, ra=_ra(word)) if word else ""
+            return _q("specific", lead + concrete.prompt(kind), act, pre)
+        return _q("specific", None, act, pre)
+    if needs_target(act) and not rec(f, "target"):
+        return _q("target", None, act, pre)
+    if not rec(f, "date_mode"):
+        return _q("when", None, act, pre)
+    if not rec(f, "location"):
+        if concrete.kind(" ".join(x for x in (val(f, "content"), val(f, "specific")) if x)) == "absence":
+            return _q("location", C.ASK["duty_place"], act, pre)  # 근무지 이탈: 근무해야 하는 장소
+        return _q("location", None, act, pre)
+    if needs_target(act) and not rec(f, "circumstance"):
+        return _q("circumstance", None, act, pre)
+    if needs_target(act) and not rec(f, "count_text"):
+        return _q("count", None, act, pre)
+    return _frame_question(act, pre)
+
+
+# 비위 유형별 기재례 빈칸(사용자 결정 2026-11-30, docs/혐의사실_문장_작성_한계와_대안.md 대안 A).
+# 이미 말한 내용(문장 속 낱말)이 있으면 묻지 않는다. 모르면 '모름'으로 두고 문장에는 쓰지 않는다(지어내지 않음).
+_HAS_BODY = re.compile(r"뺨|얼굴|머리|등을|배를|가슴|어깨|정강이|목을|팔을|다리|엉덩이|허벅지|옆구리|턱|코를|이마")
+_HAS_TIME = re.compile(r"\d+\s*(?:분|시간)|반나절|하루")
+_HAS_BAC = re.compile(r"\d+(?:\.\d+)?\s*%")
+_HAS_VEHICLE = re.compile(r"승용|차량|트럭|오토바이|이륜|버스|화물|SUV|군\s*차량|전술\s*차량")
+_HAS_DEVICE = re.compile(r"휴대\s*폰|핸드폰|스마트폰|카메라|USB|노트북|문서|비밀|자료|파일")
+
+
+_HAS_FORCE = re.compile(r"주먹|손바닥|손으로|발로|발길질|무릎|팔꿈치|머리로|박치기|던졌|던져|몽둥이|막대|도구|밀쳤|걷어|꼬집|할퀴|멱살")
+_HAS_CLASSIFIED = re.compile(r"비밀|군사\s*자료|작전|문서|자료|도면|지도|좌표")
+_HAS_GAME = re.compile(r"카드|토토|화투|사다리|포커|홀짝|바카라|경마|스포츠|게임|바둑|윷")
+_HAS_AMOUNT = re.compile(r"\d[\d,]*\s*(?:만\s*)?원")
+_HAS_DOCUMENT = re.compile(r"증|일지|문서|대장|보고서|명부|서류|기록|장부|확인서|신청서|일보|결재")
+_CONTACT = re.compile(r"만졌|만지|접촉|껴안|안았|주물|쓰다듬|입맞|뽀뽀|비볐|엉덩이|가슴")
+
+
+def _frame_question(act: dict, pre: str) -> Question | None:
+    """비위 유형별 기재례 빈칸(사용자 결정 2026-12-01).
+    폭행: 신체 부위·유형력의 행사·동기 / 근무지 이탈: 근무 장소·이탈 시작·종료 시간·동기 / 음주운전: 혈중알코올농도·이동 거리 /
+    보안위규: 군사자료·군사비밀·기기 / 성희롱(신체 접촉): 부위 / 도박: 종류·금액·횟수 / 공문서 위·변조: 문서명·사용(행사)."""
+    f = act["fields"]
+    text = " ".join(x for x in (val(f, "content"), val(f, "specific")) if x)
+    k = concrete.kind(text)
+    if k == "violence":
+        if not rec(f, "body_part") and not _HAS_BODY.search(text):
+            return _q("body_part", None, act, pre)
+        if not rec(f, "means") and not _HAS_FORCE.search(text):
+            return _q("force", None, act, pre)
+    if k == "absence":
+        if not rec(f, "leave_from"):
+            return _q("leave_time", None, act, pre)
+        if not rec(f, "circumstance"):
+            return _q("circumstance", C.ASK["absence_why"], act, pre)
+    if k == "drunk_driving":
+        if not rec(f, "bac") and not _HAS_BAC.search(text):
+            return _q("bac", None, act, pre)
+        if not rec(f, "distance"):
+            return _q("distance", None, act, pre)
+    if k == "security":
+        if not rec(f, "classified") and not _HAS_CLASSIFIED.search(text):
+            return _q("classified", None, act, pre)
+        if not rec(f, "means") and not _HAS_DEVICE.search(text):
+            return _q("device", None, act, pre)
+    if _CONTACT.search(text) and not rec(f, "body_part") and not _HAS_BODY.search(text.replace("몸을", "")):
+        return _q("body_part", C.ASK["contact_part"], act, pre)
+    if k == "gambling":
+        if not rec(f, "means") and not _HAS_GAME.search(text):
+            return _q("gamble_kind", None, act, pre)
+        if not rec(f, "amount") and not _HAS_AMOUNT.search(text):
+            return _q("amount", None, act, pre)
+        if not rec(f, "count_text"):
+            return _q("count", None, act, pre)
+    if k == "forgery":  # 위조: 작성권자·허락 부재·문서명·제출/사용처 / 변조: 문서·변조 전·후 내용·제출/사용처
+        if not rec(f, "document") and not _HAS_DOCUMENT.search(text):
+            return _q("document", None, act, pre)
+        if concrete.forgery_type(text) == "forgery":
+            if not rec(f, "doc_author"):
+                return _q("doc_author", None, act, pre)
+            if not rec(f, "doc_permission"):
+                return _q("doc_permission", None, act, pre)
+        else:
+            if not rec(f, "before_text"):
+                return _q("before_text", None, act, pre)
+            if not rec(f, "after_text"):
+                return _q("after_text", None, act, pre)
+        if not rec(f, "used_for"):
+            return _q("used_for", None, act, pre)
+    return None
+
+
+def final_kind(case: dict) -> str | None:
+    """7단계 조건의 기준 처분: 최종 조치(감경 뒤)가 있으면 그것, 없으면 위원회 의결 결과."""
+    cf = case["case_fields"]
+    return val(cf, "final_disposition") or val(cf, "decision_disposition")
+
+
+def next_question(case: dict, step: int, state: dict) -> Question | None:
+    s, cf, acts = case["subject"], case["case_fields"], case["acts"]
+    flags, asked = set(state.get("flags", [])), set(state.get("asked_acts", []))
+    if step == 1:
+        miss = [lab for k, lab in (("unit", "소속"), ("rank", "계급"), ("name", "성명")) if not rec(s, k)]
+        if len(miss) == 3:
+            return _q("subject")
+        if miss:  # 일부만 들었으면 남은 것만 묻는다(같은 질문 반복 방지)
+            return _q("subject", C.SUBJECT_MORE.format(items="·".join(miss)))
+        if not rec(s, "position"):
+            return _q("position")
+        if not rec(s, "service_number"):
+            return _q("service_number")
+        if not rec(s, "unit_at_act"):
+            return _q("at_act")
+        if not acts:
+            return _q("acts")
+        for a in acts:
+            q = _act_question(case, a, asked)
+            if q:
+                return q
+        if not (rec(cf, "notice_kind") or rec(cf, "investigation_notice")):
+            return _q("notice")
+        if val(cf, "notice_kind") == "수사기관" and not rec(cf, "proceed_decision"):
+            return _q("proceed")
+        if val(cf, "proceed_decision") == "not_proceed" and not rec(cf, "stop_reason"):
+            return _q("stop_reason")
+        return None
+    if step == 2:
+        for a in acts:
+            if not rec(a["fields"], "charge_category"):
+                return _q("charge", None, a, _act_prefix(case, a))
+        for a in acts:
+            if not rec(a["fields"], "narrative"):
+                return _q("points", None, a, _act_prefix(case, a))
+        if "parties" not in flags:
+            return _q("parties")
+        if not rec(cf, "surcharge_applicable"):
+            return _q("surcharge")
+        return None
+    if step == 3:
+        victims = [p for p in case["parties"] if val(p["fields"], "relation") == "피해자"]
+        if victims and not rec(victims[0]["fields"], "result_notice") and "victim_prefs" not in flags:
+            return _q("victim_prefs")
+        if not rec(cf, "award_status"):
+            return _q("awards")
+        if not rec(cf, "conduct"):
+            return _q("conduct")
+        # 정상 참작 사유는 묻지 않는다(사용자 결정 2026-12-02): 조사결과 보고의 정상자료는 '상벌발췌확인서'로 고정.
+        if "materials" not in flags and not case["materials"]:
+            return _q("materials")
+        return None
+    if step == 4:
+        if not rec(cf, "allegation_change"):
+            return _q("change")
+        if "more_times" in flags and "more_times_done" not in flags:
+            return _q("more_times")
+        if not rec(cf, "investigation_opinion"):
+            return _q("opinion")
+        for a in acts:
+            if not rec(a["fields"], "duty_basis"):
+                return _q("duty", None, a, _act_prefix(case, a) if len(acts) > 1 and "duty_all" not in flags else "")
+        if not rec(cf, "referral_decision"):
+            return _q("decision")
+        if val(cf, "referral_decision") == "request":
+            if not (rec(cf, "violation_types") and rec(cf, "criminal_status")):
+                return _q("violation")
+            snap = case.get("allegation_snapshot")
+            if not (snap and snap["is_current"]) and "confirm_snapshot" not in flags:
+                return _q("confirm_snapshot")
+        if val(cf, "referral_decision") == "not_required":
+            if not rec(cf, "not_required_reason"):
+                return _q("not_required_reason")
+            if not rec(cf, "warning_planned"):
+                return _q("warning")
+            if val(cf, "warning_planned") == "yes":
+                if not rec(cf, "subject_duty"):
+                    return _q("subject_duty")
+                if not rec(cf, "future_attitude"):
+                    return _q("future_attitude")
+        return None
+    if step == 5:
+        if not (rec(cf, "committee_name") or rec(cf, "authority_title")):
+            return _q("committee")
+        if not rec(cf, "authority_title"):  # 들은 것은 다시 묻지 않고 남은 것만(사용자 의견 2026-12-02)
+            return _q("committee", C.ASK["authority_only"])
+        if not rec(cf, "committee_name"):
+            return _q("committee", C.ASK["committee_only"])
+        if not rec(cf, "referral_date"):
+            return _q("referral_date")
+        if not (rec(cf, "hearing_datetime") and rec(cf, "hearing_place")):
+            return _q("hearing")
+        if not rec(cf, "hearing_directions"):
+            return _q("directions")
+        if not rec(cf, "surcharge_applicable"):  # 4단계에서 정했으면 다시 묻지 않는다
+            return _q("surcharge")
+        if not rec(cf, "notice_doc_status"):
+            return _q("notice_delivery")
+        if not rec(cf, "attend_doc_status"):
+            return _q("attend_delivery")
+        if not rec(cf, "notice_special"):
+            return _q("notice_special")
+        return None
+    if step == 6:
+        if not case.get("members") and "members_skip" not in flags:
+            return _q("members")
+        if "gender" not in flags and any(not rec(m["fields"], "gender") for m in case["members"]):
+            return _q("gender")  # 선택 질문(대본 5~10단계 §3): 의결서에는 적지 않고 구성 확인에만
+        if "recusal" not in flags and any(not rec(m["fields"], "recusal") for m in case["members"]):
+            return _q("recusal")
+        if not rec(cf, "hearing_held_at"):
+            return _q("held_at")
+        if not rec(cf, "participation"):
+            return _q("participation")
+        if not rec(cf, "fact_admission"):
+            return _q("admission")
+        if "record" not in flags and not any(rec(cf, k) for k in ("main_qa", "final_statement", "deliberation")):
+            return _q("record")
+        if not case.get("votes") and "vote_skip" not in flags:
+            return _q("vote")
+        if not rec(cf, "decision_disposition"):
+            prop = state.get("proposal")
+            if prop and case.get("votes"):  # 제14조제3항 방식으로 계산한 제안을 확인받는다(쓰지 않고 묻기만)
+                r = prop["disposition"] + (f" {prop['period']}" if prop.get("period") else "")
+                ch = r[-1]
+                jong = (ord(ch) - 0xAC00) % 28 if "가" <= ch <= "힣" else 0
+                return _q("decision_result", C.ASK["decision_confirm"].format(result=r, ro="으로" if jong not in (0, 8) else "로"))
+            return _q("decision_result")
+        return None
+    if step == 7:
+        # 사용자 결정(2026-12-02): 적법성심사는 군기교육일 때만(훈령 제42조①, 군인사법 제59조의2③),
+        # 승인은 강등일 때만(군인사법 제58조③). 기준은 최종 조치(감경 뒤 처분), 정하기 전이면 의결 결과.
+        # 징계권자 조치는 의결서 '2. 징계권자 조치'에 쓰는 확인·감경·심사청구 중 하나로 받는다.
+        disp = final_kind(case)
+        if disp == "군기교육" and not rec(cf, "legality_review"):
+            return _q("legality")
+        if disp == "군기교육" and val(cf, "legality_review") == "applicable" and not rec(cf, "legality_reply"):
+            return _q("legality_reply")
+        if not rec(cf, "authority_action") and not rec(cf, "final_disposition"):
+            return _q("action")
+        if not rec(cf, "final_disposition"):
+            return _q("final", C.ASK["final_review"] if val(cf, "authority_action") == "심사청구" else C.ASK["final_reduced"])
+        if final_kind(case) == "강등" and not rec(cf, "approval_needed"):
+            return _q("approval")
+        return None
+    if step == 8:
+        if not rec(cf, "disposition_date"):
+            return _q("disposition_date")
+        if not rec(cf, "delivery_status"):
+            return _q("delivery")
+        victims = [p for p in case["parties"] if val(p["fields"], "relation") == "피해자"]
+        if victims and "victim_result" not in flags:
+            if all(val(p["fields"], "result_notice") == "yes" for p in victims):  # 3단계에서 원했으면 확인만(대본 §5)
+                who = "·".join(val(p["fields"], "alias") or "피해자" for p in victims)
+                return _q("victim_result", C.ASK["victim_result_confirm"].format(who=who, ga=_ga(who)))
+            return _q("victim_result")  # 원하지 않았거나 모르면 다시 묻고 기록
+        return None
+    if step == 9:
+        if not rec(cf, "recipient_order"):
+            return _q("order")
+        if val(cf, "final_disposition") == "군기교육" and not rec(cf, "recipient_edu"):
+            return _q("edu_recipient" if "edu" in flags or rec(cf, "edu_planned_date") else "edu")
+        return None
+    if step == 10:
+        if not rec(cf, "result_summary"):
+            return _q("result_summary")
+        if not rec(cf, "remaining_procedures"):
+            return _q("remaining")
+        if not rec(cf, "recipient_report"):
+            return _q("recipient_report")
+        return None
+    return None

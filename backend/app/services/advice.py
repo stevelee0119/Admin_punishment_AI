@@ -1,0 +1,169 @@
+"""단계별 유의사항(조언) 카탈로그 (사용자 지침: 챗봇이 절차별 유의사항을 조언).
+
+- 문구는 법령·훈령 조문을 쉽게 옮긴 것이며 반드시 근거 조문 ID를 붙인다. 근거 없는 조언을 만들지 않는다.
+- 근거 자료는 '법무 검토 전 원문'이다. 조언은 판단이 아니라 확인할 점을 알려 주는 것이다.
+- when(case): 사건 정보에 따라 보여 줄지 결정(예: 수사 개시 통보를 입력했을 때). guide_item: 관련 질문.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Callable
+
+
+def _cf(c, k):
+    cell = c["case_fields"].get(k) or {}
+    return cell.get("value") if cell.get("knowledge_state") == "known" else None
+
+
+def _final_kind(c) -> str | None:
+    """7단계 조건의 기준 처분: 최종 조치(감경 뒤)가 있으면 그것, 없으면 의결 결과."""
+    return _cf(c, "final_disposition") or _cf(c, "decision_disposition")
+
+
+def _refused(c) -> bool:
+    """5단계 답에서 수령 거부를 말했을 때(교부 상태 답이나 '특별한 사정' 답)."""
+    return "거부" in (_cf(c, "notice_special") or "")
+
+
+_SEXUAL = ("성희롱", "성폭력", "성추행", "성폭행", "강제추행", "성범죄", "불법촬영")
+
+
+def _sexual_case(c) -> bool:
+    if "sexual_violence" in (_cf(c, "violation_types") or []):  # 'harassment' 칸은 성매매도 포함해 쓰지 않는다
+        return True
+    for a in c.get("acts", []):
+        f = a["fields"]
+        txt = " ".join(str((f.get(k) or {}).get("value") or "") for k in ("charge_category", "content", "title"))
+        if any(w in txt for w in _SEXUAL):
+            return True
+    return False
+
+
+@dataclass(frozen=True)
+class Advice:
+    id: str
+    step: int
+    title: str
+    text: str
+    source_ids: tuple[str, ...]
+    guide_item: str | None = None
+    level: str = "info"  # info | caution
+    when: Callable[[dict], bool] = lambda c: True
+
+
+ADVICE: list[Advice] = [
+    # S01
+    Advice("a01_jurisdiction", 1, "관할 확인",
+           "징계사건은 징계혐의자의 소속부대에서 처리하는 것이 원칙이며, 상급부대의 장이 명한 경우 등에는 상급부대에서 처리합니다.",
+           ("ADM_3084:제16조",), "s01_subject"),
+    Advice("a01_limitation", 1, "징계시효",
+           "징계의결등의 요구는 징계 사유가 발생한 날부터 정해진 기간(사유에 따라 10년·5년·3년)이 지나면 할 수 없습니다. 행위별 일자를 정확히 입력해 주세요. 프로그램은 적용 기준 검토 전이라 만료일을 계산하지 않습니다.",
+           ("ADM_3084:제22조", "LAW_MPA:제60조의3"), "s01_acts", "caution"),
+    Advice("a01_audit", 1, "감사원 조사 중인 사건",
+           "감사원에서 조사 중인 사건은 조사 개시 통보를 받은 날부터 징계의결등의 요구나 그 밖의 징계 절차를 진행하지 못합니다.",
+           ("LAW_MPA:제59조의3", "ADM_3084:제23조"), "s01_notice", "caution", lambda c: _cf(c, "notice_kind") == "감사원"),
+    Advice("a01_investigation", 1, "수사 개시 통보를 받은 경우",
+           "수사 개시 통보를 받은 징계권자는 징계 절차를 진행할지 지체 없이 결정해야 합니다. 진행하지 않기로 결정하면 징계등 혐의자에게 별지 제5호의2서식으로 서면 통보해야 하고, 절차를 중지한 경우 별지 제5호서식 징계절차 중지결정서를 기록에 첨부합니다.",
+           ("DEC_MDD:제8조", "ADM_3084:제23조"), "s01_notice", "caution", lambda c: _cf(c, "notice_kind") == "수사기관"),
+    # S02
+    Advice("a02_double", 2, "이중징계 금지",
+           "같은 비행 사실에 대해 두 번 징계하거나 두 종류 이상의 징계처분을 함께 할 수 없습니다. 같은 행위로 이미 처분받은 사실이 있는지 확인해 주세요.",
+           ("DEC_MDD:제3조",), "s02_narrative"),
+    Advice("a02_surcharge", 2, "징계부가금 대상 행위",
+           "금품·향응 수수, 공금 횡령 등 법에 정한 행위가 징계 사유이면 징계와 별도로 징계부가금 부과 의결을 요구해야 합니다. 해당 여부는 법무 검토 전이라 프로그램이 판단하지 않습니다.",
+           ("LAW_MPA:제56조의2",), "s02_narrative"),
+    Advice("a02_privacy", 2, "관련자 개인정보",
+           "피해자 이름·연락처는 입력하지 않고 ‘피해자 A’처럼 표기합니다. 자동으로 걸러 주지 않으므로 직접 확인해 주세요.",
+           (), "s02_parties"),
+    # S03
+    Advice("a03_investigate", 3, "조사와 소환",
+           "징계권자는 비행사실이 징계사유에 해당하는지 조사해야 하며, 징계업무담당자에게 조사를 명할 수 있습니다. 징계업무담당자는 조사를 위해 징계혐의자와 참고인을 소환할 수 있습니다.",
+           ("ADM_3084:제20조",), "s03_questions"),
+    Advice("a03_time", 3, "조사 시간과 휴식",
+           "실제 조사시간은 8시간, 대기·휴식·식사 등을 합한 조사시간은 12시간을 넘지 않아야 하고, 특별한 사정이 없으면 2시간마다 10분 이상 휴식을 주어야 합니다. 피해자·참고인 조사에도 준용합니다.",
+           ("ADM_3084:제20조의2",), "s03_questions", "caution"),
+    Advice("a03_victim", 3, "피해자 진술권",
+           "주요사건에서 피해자가 신청하면 징계위원회는 개최일 3일 전에 피해자에게 개최일시를 안내해야 합니다(부득이한 경우 단축 가능). 피해자 의사를 미리 확인해 두면 5단계에서 다시 묻지 않습니다.",
+           ("ADM_3084:제27조",), "s03_prefs", "info", lambda c: any((p["fields"].get("relation") or {}).get("value") == "피해자" for p in c["parties"])),
+    # S04
+    Advice("a04_report", 4, "징계혐의 사실조사결과 보고",
+           "조사가 끝나면 징계업무담당자는 별지 제1호서식 ‘징계혐의 사실조사결과 보고’를 작성해 징계권자에게 징계위원회 의결 요구 여부를 건의합니다. 의결 불요구를 건의할 때에는 그 보고에 이유를 적어야 합니다.",
+           ("ADM_3084:제20조",), "s04_opinion", "caution"),
+    Advice("a04_not_required", 4, "의결 불요구와 경고",
+           "징계권자는 건의를 받고 징계 필요성이 없다고 인정하면 의결을 요구하지 않을 수 있습니다. 이 경우 별지 제4호서식 경고장을 수여할 수 있으며, 수여하려면 행정절차법에 따라 사전 통지와 의견제출 기회를 주어야 합니다.",
+           ("ADM_3084:제21조",), "s04_decision", "caution", lambda c: _cf(c, "referral_decision") == "not_required"),
+    Advice("a04_request", 4, "의결 요구 시 준비 서류",
+           "징계위원회에 징계의결등을 요구할 때에는 별지 제2호서식 확인서를 관할 징계위원회에 내고, 별지 제6호서식 징계의결등 요구 고지서 사본을 심의대상자에게 보냅니다(5단계에서 준비).",
+           ("ADM_3084:제20조",), "s04_decision", "info", lambda c: _cf(c, "referral_decision") == "request"),
+    # S05 — 조문 문구를 옮긴 것이며 기간 계산은 하지 않는다(법무 검토 전).
+    Advice("a05_attend", 5, "출석통지서 도달 시점",
+           "징계위원회가 심의 일시 등을 고지할 때에는 출석통지서를 교부하되, 개최일 3일 전에 심의대상자에게 도달되도록 해야 합니다. 부득이한 경우에는 그 기간을 단축할 수 있습니다. 실제 받은 일시를 기록해 두세요.",
+           ("DEC_MDD:제9조",), "s05_delivery", "caution"),
+    Advice("a05_waiver", 5, "출석 진술 포기·서면심사",
+           "심의대상자가 출석 진술을 원하지 않으면 출석 진술 포기서를 받아 기록에 첨부하고 서면심사로 의결할 수 있습니다. 포기서 없이 정당한 이유 없이 출석하지 않으면 그 사실을 기록에 남기고 서면심사로 의결할 수 있습니다.",
+           ("DEC_MDD:제9조",), "s05_delivery"),
+    Advice("a05_refuse", 5, "출석통지서 수령 거부",
+           "심의대상자가 출석통지서 수령을 거부하면 징계위원회에서의 진술권을 포기한 것으로 봅니다. 다만 수령을 거부한 경우에도 위원회에 출석해 진술할 수 있습니다. "
+           "소속 부대(기관)의 장을 거쳐 교부했는데 거부했다면, 교부상황을 위원회에 통보할 때 수령 거부 사실을 증명하는 서류를 첨부해야 합니다.",
+           ("DEC_MDD:제9조",), "s05_delivery", "caution", lambda c: _refused(c)),
+    Advice("a05_victim", 5, "피해자 개최일시 안내",
+           "3단계에서 피해자가 위원회 일정 안내를 원한다고 확인했습니다. 개최일시를 피해자에게 안내해 주세요(안내 양식은 원본 서식을 받으면 제공합니다). 피해자 이름·연락처는 문서에 넣지 않습니다.",
+           ("ADM_3084:제27조",), "s05_hearing", "info",
+           lambda c: any((p["fields"].get("schedule_notice") or {}).get("value") == "yes" for p in c["parties"])),
+    # S06
+    Advice("a06_compose", 6, "징계위원회 구성",
+           "징계위원회는 위원장 1명을 포함해 3명 이상 7명 이하의 위원으로 구성합니다. 위원은 장교(심의대상자가 부사관이나 병이면 장교 및 그보다 선임인 부사관) 중에서 징계권자가 임명하고, "
+           "위원장은 위원 중 최상위 서열자입니다. 인원·자격 충족 여부는 프로그램이 판단하지 않습니다.",
+           ("DEC_MDD:제5조",), "s06_members", "caution"),
+    Advice("a06_gender", 6, "성범죄·성희롱 사건의 위원 성별",
+           "성폭력범죄나 성희롱 사건을 심의하는 징계위원회는 피해자와 같은 성별의 위원이 3분의 1 이상 포함되어야 합니다. 부득이하게 그렇게 구성할 수 없으면 정해진 승인권자의 사전 승인을 받아야 합니다.",
+           ("DEC_MDD:제5조",), "s06_gender", "caution", lambda c: _sexual_case(c)),
+    Advice("a06_quorum", 6, "의결 정족수와 부사관 위원",
+           "징계위원회는 위원장을 포함한 위원 과반수의 출석과 출석위원 과반수의 찬성으로 의결하며, 4명 이하로 구성된 경우 3명 이상이 출석해야 합니다. 심의대상자가 병이면 부사관인 위원 1명 이상이 출석해 심의·의결에 참여해야 합니다.",
+           ("DEC_MDD:제14조",), "s06_vote", "caution"),
+    Advice("a06_vote", 6, "의견이 나뉠 때의 의결 방법",
+           "어떤 하나의 의견이 출석위원 과반수에 이르지 못하면, 과반수에 이를 때까지 심의대상자에게 가장 불리한 의견에 차례로 유리한 의견을 더해 그중 가장 유리한 의견을 합의된 의견으로 봅니다. 의결은 무기명 투표로 합니다.",
+           ("DEC_MDD:제14조",), "s06_vote", "caution"),
+    Advice("a06_send", 6, "의결서 송부",
+           "의결을 했으면 지체 없이 의결서에 징계등의 원인이 된 사실, 증거의 판단, 관계 법령 등을 구체적으로 밝혀 징계권자에게 송부해야 합니다.",
+           ("DEC_MDD:제17조",), "s06_record"),
+    # S07
+    Advice("a07_deadline", 7, "징계권자의 처분 기한",
+           "징계권자는 의결서를 송부받은 날부터 15일 이내에 징계처분등을 해야 합니다. 의결서를 받은 날을 기록해 두세요.",
+           ("DEC_MDD:제19조",), "s07_final", "caution"),
+    Advice("a07_legality", 7, "적법성심사",
+           "적법성심사 요청은 군인권지키미에서 합니다. 앱은 요청서를 만들거나 외부 시스템에 접속하지 않고, 요청일과 회신 내용만 기록합니다. 의견과 달리 처분하려면 의결서에 그 사유를 밝혀 사본을 송부해야 합니다.",
+           ("DEC_MDD:제18조", "LAW_MPA:제59조의2", "ADM_3084:제42조"), "s07_legality", "info", lambda c: _final_kind(c) == "군기교육"),
+    Advice("a07_approval", 7, "강등 승인",
+           "징계권자가 강등처분을 하려면 승인을 받아야 합니다. 병의 강등은 연대장, 함정장 및 전대장의 승인을 받습니다. 다만, 징계권자가 임용권자보다 상급자인 경우에는 그러하지 아니합니다.",
+           ("LAW_MPA:제58조",), "s07_approval", "caution", lambda c: _final_kind(c) == "강등"),
+    Advice("a07_reduce", 7, "징계 감경",
+           "징계권자는 공적 등 정해진 사유가 있으면 의결된 징계의 종류에서 한 단계 감경할 수 있습니다. 감경 사유는 직접 입력하며 앱이 자동으로 채우지 않습니다.",
+           ("DEC_MDD:제20조",), "s07_final"),
+    # S08
+    Advice("a08_deliver", 8, "처분서 교부",
+           "징계권자가 징계처분을 결정하면 지체 없이 본인에게 징계처분서를 교부해야 합니다. 교부불능이면 사유를 기록하되, 기록만으로 도달된 것으로 보지 않습니다.",
+           ("DEC_MDD:제22조",), "s08_delivery", "caution"),
+    Advice("a08_appeal", 8, "항고 안내",
+           "징계처분을 받은 사람은 처분을 통지받은 날부터 30일 이내에 항고할 수 있습니다. 처분서 서식의 안내 문구를 그대로 둡니다.",
+           ("LAW_MPA:제60조",), "s08_delivery"),
+    Advice("a08_victim", 8, "피해자 결과 통보",
+           "징계처분 사유가 정해진 사유에 해당하면 피해자에게 결과 통보를 요청할 수 있다는 사실을 안내해야 하며, 요청이 있으면 결과 통보서로 알립니다. 통보받은 내용을 공개하면 처벌받을 수 있다는 유의사항이 서식에 있습니다.",
+           ("DEC_MDD:제22조의3",), "s08_victim", "info", lambda c: any((p["fields"].get("relation") or {}).get("value") == "피해자" for p in c["parties"])),
+    # S09
+    Advice("a09_postpone", 9, "집행 연기·중지",
+           "징계처분을 받은 사람의 질병, 구속 등으로 집행할 수 없으면 징계권자가 집행을 연기하거나 중지할 수 있습니다. 앱은 실제 입소·종료 등 집행 결과를 추적하지 않습니다.",
+           ("DEC_MDD:제23조",), "s09_order"),
+    Advice("a09_edu", 9, "군기교육",
+           "군기교육은 국방부령으로 정하는 기관에서 교육·훈련하는 것이며 기간은 15일 이내입니다. 여기에 적는 입소 일정은 의뢰할 때 쓰는 ‘예정’ 값입니다(의뢰 공문은 프로그램이 만들지 않습니다).",
+           ("LAW_MPA:제57조",), "s09_edu", "info", lambda c: _cf(c, "final_disposition") == "군기교육"),
+    # S10
+    Advice("a10_scope", 10, "결과보고 범위",
+           "결과보고에는 필요한 항목만 넣고 피해자 연락처·위원별 표결은 넣지 않습니다. 앱은 실제 집행·불복 절차가 끝났다고 보증하지 않으며, 종결은 자료를 보관하는 것이고 삭제는 별도 기능입니다.",
+           ("LAW_MPA:제60조",), "s10_result"),
+]
+
+
+def for_step(case: dict, step: int) -> list[dict]:
+    return [{"id": a.id, "title": a.title, "text": a.text, "source_ids": list(a.source_ids), "guide_item": a.guide_item, "level": a.level}
+            for a in ADVICE if a.step == step and a.when(case)]

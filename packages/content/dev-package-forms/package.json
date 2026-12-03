@@ -1,0 +1,28 @@
+{
+  "package_id": "dev-public-forms-2026-11-29",
+  "version": "0.1.0-dev",
+  "profile": "development",
+  "review_state": "under_review",
+  "notice": "공개 법령·훈령의 별표·별지 서식 PDF에서 추출한 텍스트다. 표 배치는 보존되지 않으며 원본 HWP는 별도 보관한다. 공식 서식 사용 여부는 법무 검토로 확정한다.",
+  "documents": [
+    {
+      "doc_id": "FORM_TEXT",
+      "name": "공개 별표·별지 서식 원문",
+      "kind": "서식 원문(PDF 텍스트 추출)",
+      "issuer": "국방부",
+      "url": "https://www.law.go.kr",
+      "in_force_as_of": "각 서식 소관 법령 기준",
+      "promulgation": "",
+      "raw_sha256": "6442493d24569a9b27557df4c0f0cf6dfc2b64f50d46dd8e5b77faadc288c95b",
+      "retrieved_at": "2026-11-29",
+      "article_count": 65,
+      "attachment_count": 0,
+      "missing_text": [
+        "ADM_2795:별지1",
+        "ADM_2795:별지2",
+        "ADM_2795:별지3",
+        "ADM_2795:별지4"
+      ]
+    }
+  ]
+}

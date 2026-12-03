@@ -1,0 +1,19 @@
+/* 법령·서식 보기(2026-12-02): 국가법령정보센터 본문 모양 + 서식·별표 PDF 원본 */
+.kn-law { font-size: 14.5px; line-height: 1.8; color: var(--text); }
+.kn-law .kn-l { margin: 0; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; }
+.kn-law .kn-l.hang { margin-top: 4px; }
+.kn-law .kn-l.hang:first-child { margin-top: 0; }
+.kn-law .kn-l.ho { padding-left: 1.4em; text-indent: -1.4em; margin-left: 1.4em; }
+.kn-law .kn-l.mok { padding-left: 1.4em; text-indent: -1.4em; margin-left: 2.8em; }
+.kn-law .kn-l.sub { padding-left: 1.4em; text-indent: -1.4em; margin-left: 4.2em; }
+.kn-law .kn-l.note, .kn-amend { color: var(--muted); font-size: 12.5px; }
+.kn-amend { margin-left: 2px; }
+.kn-art h4.kn-ah { font-size: 15px; font-weight: 700; margin: 0 0 6px; color: var(--text); }
+.kn-art h4.kn-ah .kn-at { font-weight: 700; }
+.kn-art .kn-tbl { white-space: pre-wrap; font-size: 13.5px; line-height: 1.7; margin: 0; }
+.kn-ch-law { text-align: center; font-size: 15px; font-weight: 700; margin: 22px 0 10px; color: var(--text); border: 0; }
+.kn-art + .kn-art { border-top: 1px dashed var(--line-soft); }
+.kn-sub-h { font-size: 12.5px; color: var(--muted); margin: 8px 0 2px; font-weight: 600; }
+.kn-pdf { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 8px 0; }
+.kn-pdf-page { box-shadow: 0 1px 4px rgba(20, 26, 38, .18); background: #fff; max-width: 100%; }
+.kn-mode { display: inline-flex; gap: 4px; }

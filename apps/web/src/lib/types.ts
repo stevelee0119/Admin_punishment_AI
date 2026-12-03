@@ -1,0 +1,153 @@
+// 백엔드 DTO 형태(app/services, app/api). OpenAPI 생성 도구 연결 전까지 수기 정의이며 계약 시험으로 맞춘다.
+export type KnowledgeState = 'known' | 'explicitly_none' | 'not_applicable' | 'unknown';
+export type Cell = { value: any; knowledge_state: KnowledgeState; revision: number };
+export type Entity = { id: string; position: number; fields: Record<string, Cell> };
+export type Act = Entity;
+export type StepState = { step: number; state: string; needs_review: boolean };
+
+export type Case = {
+  id: string;
+  internal_number: string;
+  title: string;
+  official_number: string | null;
+  current_step: number;
+  lifecycle: string;
+  revision: number;
+  updated_at: string;
+  subject: Record<string, Cell>;
+  case_fields: Record<string, Cell>;
+  acts: Act[];
+  parties: Entity[];
+  materials: Entity[];
+  awards: Entity[];
+  members: Entity[];
+  votes: Entity[];
+  lifecycle_reason: string | null;
+  lifecycle_since: string | null;
+  steps: StepState[];
+  closed_at: string | null;
+  close_reason: string | null;
+  allegation_snapshot: { id: string; version: number; act_ids: string[]; confirmed_at: string; is_current: boolean } | null;
+};
+
+export type CaseRow = Pick<Case, 'id' | 'internal_number' | 'title' | 'official_number' | 'current_step' | 'lifecycle' | 'updated_at' | 'revision'> & {
+  possible_duplicate: boolean;
+};
+
+export type Article = {
+  id: string;
+  doc_id: string;
+  document_name: string;
+  document_kind: string;
+  article_locator: string;
+  title: string;
+  chapter: string | null;
+  effective_from: string | null;
+  effective_to: string | null;
+  source_url: string;
+  retrieved_at: string;
+  review_state: string;
+  text?: string;
+  snippet?: string;
+};
+
+export type RuleResult = {
+  id: string;
+  rule_id: string;
+  category: 'legal' | 'product' | 'development';
+  review_state: string;
+  status: 'pass' | 'fail' | 'needs_confirmation' | 'not_applicable';
+  severity: string;
+  title: string;
+  message: string;
+  remediation: { action: string; target: string }[];
+  exception_allowed: boolean;
+  sources: Article[];
+};
+
+export type Evaluation = {
+  evaluation_id: string;
+  case_revision: number;
+  step: number;
+  results: RuleResult[];
+  blockers: string[];
+  unexceptionable_blockers: string[];
+  can_proceed: boolean;
+  needs_confirmation: number;
+};
+
+export type DocVersion = {
+  id: string;
+  version_no: number;
+  status: 'draft' | 'completed';
+  case_revision: number;
+  missing: { path: string; label: string }[];
+  review_required: boolean;
+  created_at: string;
+};
+
+export type DocEntry = {
+  type_id: string;
+  title: string;
+  form_kind: 'official' | 'assistant';
+  review_state: string;
+  origin: string;
+  missing_now: { path: string; label: string }[];
+  latest_version: DocVersion | null;
+  available: boolean;
+  unavailable_reason: string | null;
+  optional: boolean;
+  public_form: string | null;
+  /** 서식 묶음 선언에서 온 이름표(예: '국방부 군인·군무원 징계업무처리훈령 별지 제1호서식', 붙임은 붙임 설명) */
+  form_label?: string;
+  role?: string;
+};
+
+export type GuideItem = {
+  id: string;
+  no: number;
+  text: string;
+  hint: string | null;
+  widget: string;
+  optional: boolean;
+  chat?: boolean;
+  status: 'done' | 'skipped' | 'current' | 'pending' | 'not_applicable';
+  summary: string | null;
+  multi?: boolean;
+  ready?: boolean;
+  fields?: FieldMeta[];
+  collection?: string | null;
+};
+
+export type FieldMeta = { path: string; key: string; label: string; type: 'text' | 'date' | 'datetime' | 'int' | 'enum'; choices: string[]; choice_labels: Record<string, string>; max_length: number };
+
+export type AdviceItem = { id: string; title: string; text: string; source_ids: string[]; guide_item: string | null; level: 'info' | 'caution'; sources: Article[] };
+
+export type StepInfo = {
+  advice: AdviceItem[];
+  guide: { code: string; intro: string; items: GuideItem[]; complete: boolean } | null;
+  step: number;
+  code: string;
+  title: string;
+  questions: string[];
+  implemented: boolean;
+  milestone: string | null;
+  documents: DocEntry[];
+  briefing?: { purpose: string; tasks: { id: string; text: string; status: 'done' | 'todo' | 'info'; docs: string[]; sources: Article[] }[] };
+  drafts: Record<string, { content: any; saved_at: string }>;
+  can_enter: boolean;
+};
+
+export type Message = {
+  id: string;
+  step: number;
+  role: 'user' | 'assistant' | 'system';
+  type: string;
+  payload: any;
+  created_at: string;
+};
+
+export const STEP_TITLES = [
+  '사건 등록·기초검토', '조사할 사실 정리', '조사와 자료 수집', '조사결과보고·의결요구 검토', '의결요구·통지',
+  '위원회 심의', '징계권자 조치', '처분서 교부', '집행 안내', '결과 정리',
+];

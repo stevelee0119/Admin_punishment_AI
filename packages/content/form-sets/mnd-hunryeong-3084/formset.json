@@ -1,0 +1,1024 @@
+{
+ "set_id": "mnd-hunryeong-3084",
+ "name": "국방부 군인·군무원 징계업무처리훈령",
+ "source": {
+  "law_id": "ADM_3084",
+  "law_name": "국방부 군인·군무원 징계업무처리 훈령",
+  "promulgation": "국방부훈령 제3084호",
+  "amended": "2025-09-19",
+  "origin": "law.go.kr 공개 별지(HWPX 변환본, raw/forms/ADM_3084)"
+ },
+ "review_state": "under_review",
+ "notice": "공개 훈령 별지 원본에 값을 채운다. 법무 검토 전이므로 작성 완료는 막는다. 'file'은 packages/content 기준 상대 경로다. 앵커 종류: cell(머리글 옆·아래 빈칸), after(표지 문구 뒤 빈칸), token(자리 표시 문구 바꾸기), lines_after(머리말 다음 빈 문단), box([ ] 선택란).",
+ "not_wired": [
+  {
+   "label": "별지 제3호서식",
+   "title": "징계의결요구 철회사유서",
+   "why": "현재 대화에서 의결요구 철회를 다루지 않음"
+  },
+  {
+   "label": "별지 제14호서식",
+   "title": "징계유예 통지서",
+   "why": "현재 대화의 최종 조치 선택지에 징계유예가 없음"
+  },
+  {
+   "label": "별지 제15호서식",
+   "title": "징계유예 취소 결정서",
+   "why": "현재 대화의 최종 조치 선택지에 징계유예가 없음"
+  }
+ ],
+ "forms": [
+  {
+   "doc": "D34",
+   "role": "stop_notice",
+   "kind": "official_public",
+   "label": "별지 제5호의2서식",
+   "title": "징계등 절차 진행 중지 통보서",
+   "file": "raw/forms/ADM_3084/별지5의2.hwpx",
+   "sha256": "3fb2ee2128f77c16b7ba39851706ad0fa604c11cc5c6a7f18ba416332e8c4133",
+   "steps": [
+    1
+   ],
+   "also_steps": [],
+   "condition": "not_proceed",
+   "preview": [
+    [
+     "인적 사항",
+     "subject"
+    ],
+    [
+     "대상 사건",
+     "notice"
+    ]
+   ],
+   "anchors": {
+    "unit_name": {
+     "token": "(부 대 /기 관 명)"
+    },
+    "unit": {
+     "cell": "소속",
+     "dir": "below"
+    },
+    "rank": {
+     "cell": "계급",
+     "dir": "below"
+    },
+    "name": {
+     "cell": "성명",
+     "dir": "below"
+    },
+    "agency": {
+     "cell": "통보기관",
+     "dir": "right"
+    },
+    "notice_date": {
+     "cell": "통보일자",
+     "dir": "right"
+    },
+    "case_no": {
+     "cell": "사건번호",
+     "dir": "right"
+    }
+   }
+  },
+  {
+   "doc": "D36",
+   "role": "stop_decision",
+   "kind": "official_public",
+   "label": "별지 제5호서식",
+   "title": "징계절차 중지결정서",
+   "file": "raw/forms/ADM_3084/별지5.hwpx",
+   "sha256": "0fc8582628c19b5663e51a6895a177c11335541a75e9728b087873f70262babb",
+   "steps": [
+    1
+   ],
+   "also_steps": [],
+   "condition": "not_proceed",
+   "preview": [
+    [
+     "징계혐의자",
+     "subject"
+    ],
+    [
+     "중지사유",
+     "reason"
+    ]
+   ],
+   "anchors": {
+    "official_number": {
+     "token": "20    -",
+     "para": "징계번호"
+    },
+    "authority": {
+     "cell": "징계권자",
+     "dir": "below"
+    },
+    "unit": {
+     "cell": "소  속",
+     "dir": "right"
+    },
+    "rank": {
+     "cell": "계  급",
+     "dir": "right"
+    },
+    "service_number": {
+     "cell": "군  번",
+     "dir": "right"
+    },
+    "name": {
+     "cell": "성 명",
+     "dir": "right"
+    },
+    "charge": {
+     "cell": "징계건명",
+     "dir": "right"
+    },
+    "facts": {
+     "cell": "징계혐의사실(징계심의대상사실)",
+     "dir": "right"
+    },
+    "reason": {
+     "cell": "중지사유",
+     "dir": "right"
+    },
+    "unit_name": {
+     "token": "부 대 명"
+    }
+   }
+  },
+  {
+   "doc": "D09",
+   "role": "fact_report",
+   "kind": "official_public",
+   "label": "별지 제1호서식",
+   "title": "징계혐의 사실조사결과 보고",
+   "file": "raw/forms/ADM_3084/별지1.hwpx",
+   "sha256": "cc71a21a1ed4b0629d9e5b624595d0485e56ed32d0f98fcd8147e54e1df4ebf6",
+   "steps": [
+    4
+   ],
+   "also_steps": [],
+   "condition": "always",
+   "preview": [
+    [
+     "징계혐의자",
+     "subject"
+    ],
+    [
+     "징계건명",
+     "charge"
+    ],
+    [
+     "개요",
+     "summary"
+    ],
+    [
+     "증거요지",
+     "evidence"
+    ],
+    [
+     "정상자료",
+     "mitigation"
+    ],
+    [
+     "건의",
+     "suggestion"
+    ],
+    [
+     "붙임",
+     "attachment"
+    ]
+   ],
+   "anchors": {
+    "official_number": {
+     "cell": "징계번호",
+     "dir": "below"
+    },
+    "unit": {
+     "cell": "소 속",
+     "dir": "below"
+    },
+    "position": {
+     "cell": "직 책",
+     "dir": "below"
+    },
+    "rank_sn": {
+     "cell": "계 급(군번)",
+     "dir": "below"
+    },
+    "name": {
+     "cell": "성 명",
+     "dir": "below"
+    },
+    "charge": {
+     "cell": "징 계 건 명",
+     "dir": "below"
+    },
+    "duty": {
+     "token": "000",
+     "para": "결과보고임"
+    },
+    "subject_ref": {
+     "token": " 00 000",
+     "para": "결과보고임"
+    },
+    "evidence": {
+     "lines_after": " 증거요지"
+    },
+    "mitigation": {
+     "lines_after": " 정상자료"
+    },
+    "suggestion": {
+     "token": "요구",
+     "para": "건    의 :",
+     "blank_if_empty": true
+    }
+   }
+  },
+  {
+   "doc": "D09A",
+   "role": "fact_attachment",
+   "kind": "attachment",
+   "label": "붙임 「징계혐의사실」",
+   "note": "별지 제1호서식이 ‘붙임’으로 지정한 문서 · 공식 양식 없음(기재례 형식 본문)",
+   "title": "붙임 「징계혐의사실」",
+   "file": null,
+   "sha256": null,
+   "steps": [
+    4
+   ],
+   "also_steps": [
+    1,
+    2,
+    3
+   ],
+   "condition": "always",
+   "preview": [
+    [
+     "",
+     "facts_block"
+    ]
+   ],
+   "anchors": {}
+  },
+  {
+   "doc": "D35",
+   "role": "confirmation",
+   "kind": "official_public",
+   "label": "별지 제2호서식",
+   "title": "확인서",
+   "file": "raw/forms/ADM_3084/별지2.hwpx",
+   "sha256": "7a5ee92cac5410e76f94d019c8eeae8dda8399a776fd43f769e9f56623a2969c",
+   "steps": [
+    4
+   ],
+   "also_steps": [],
+   "condition": "request",
+   "preview": [
+    [
+     "인적사항",
+     "subject"
+    ],
+    [
+     "작성자",
+     "writer"
+    ]
+   ],
+   "anchors": {
+    "unit": {
+     "cell": "소속",
+     "dir": "below",
+     "guide_lines": [
+      "(현재)",
+      "(혐의 당시)"
+     ]
+    },
+    "rank": {
+     "cell": "계급(군번)",
+     "dir": "below",
+     "guide_lines": [
+      "(현재)",
+      "(혐의 당시)"
+     ]
+    },
+    "name": {
+     "cell": "성명",
+     "dir": "below"
+    },
+    "vt_1": {
+     "box": "「군인사법」 제56조의2(「군무원인사법」 제37조의2)제1항제1호"
+    },
+    "vt_2": {
+     "box": "「군인사법」 제56조의2(「군무원인사법」 제37조의2)제1항제2호"
+    },
+    "vt_3": {
+     "box": "성폭력 범죄"
+    },
+    "vt_4": {
+     "box": "성희롱 또는 성매매"
+    },
+    "vt_5": {
+     "box": "음주운전 또는 음주측정 불응"
+    },
+    "vt_6": {
+     "box": "재산등록 및 주식의 매각"
+    },
+    "vt_7": {
+     "box": "부작위 또는 직무태만"
+    },
+    "vt_8": {
+     "box": "「공무원 행동강령」 제13조의3에 따른 부당한 행위("
+    },
+    "vt_9": {
+     "box": "성 관련 비행사실"
+    },
+    "vt_10": {
+     "box": "채용관련 비리행위"
+    },
+    "vt_11": {
+     "box": "부정청탁금지법에 따른"
+    },
+    "vt_12": {
+     "box": "직무상 비밀이나 미공개정보"
+    },
+    "surcharge": {
+     "box": "대상 여부("
+    },
+    "criminal": {
+     "cell": "형사처벌 및 변상책임 이행 상황 등",
+     "dir": "right"
+    },
+    "award_dates": {
+     "cell": "포상일",
+     "dir": "below"
+    },
+    "award_kinds": {
+     "cell": "포상 종류",
+     "dir": "below"
+    },
+    "pun_dates": {
+     "cell": "날짜",
+     "dir": "below"
+    },
+    "pun_kinds": {
+     "cell": "종류",
+     "dir": "below"
+    },
+    "conduct": {
+     "cell": "혐의자의 평소 행실",
+     "dir": "right",
+     "guide": "근무실적, 직무수행 능력, 직무수행 태도, 주의ㆍ경고 횟수 등을 구체적으로 기재"
+    },
+    "mitigation": {
+     "after": "그 밖의 정상 참작 사유 기재",
+     "newline": true
+    },
+    "writer_unit": {
+     "after": "소속",
+     "para": "서명 또는 인"
+    },
+    "writer_position": {
+     "after": "직책",
+     "para": "서명 또는 인"
+    },
+    "writer_rank": {
+     "after": "계급",
+     "para": "서명 또는 인"
+    },
+    "writer_name": {
+     "after": "성명",
+     "para": "서명 또는 인"
+    }
+   }
+  },
+  {
+   "doc": "D33",
+   "role": "warning",
+   "kind": "official_public",
+   "label": "별지 제4호서식",
+   "title": "경고장",
+   "file": "raw/forms/ADM_3084/별지4.hwpx",
+   "sha256": "953b8f47451a845a5b847026e71e09eb5d0a1b22cb6fcf3d443cb8ed4e37b6ee",
+   "steps": [
+    4
+   ],
+   "also_steps": [],
+   "condition": "warning",
+   "preview": [
+    [
+     "대상자",
+     "subject"
+    ],
+    [
+     "징계건명",
+     "charge"
+    ]
+   ],
+   "anchors": {
+    "unit": {
+     "after": "② 소     속 :",
+     "within": "경       고       장"
+    },
+    "rank": {
+     "after": "계     급 :",
+     "within": "경       고       장"
+    },
+    "name": {
+     "token": "○   ○   ○",
+     "within": "경       고       장"
+    },
+    "service_number": {
+     "after": "군     번 :",
+     "within": "경       고       장"
+    },
+    "position": {
+     "after": "직     책 :",
+     "within": "경       고       장"
+    },
+    "charge": {
+     "after": "징계건명:",
+     "within": "경       고       장"
+    },
+    "duty": {
+     "after": "③",
+     "within": "경       고       장"
+    },
+    "facts": {
+     "after": "④",
+     "within": "경       고       장"
+    },
+    "reason": {
+     "after": "⑥",
+     "within": "경       고       장"
+    },
+    "future": {
+     "after": "⑦",
+     "within": "경       고       장"
+    },
+    "authority_title": {
+     "after": "직     위",
+     "within": "경       고       장"
+    },
+    "authority_rank": {
+     "after": "계    급",
+     "within": "경       고       장"
+    },
+    "authority_name": {
+     "after": "성    명",
+     "within": "경       고       장"
+    }
+   }
+  },
+  {
+   "doc": "D12",
+   "role": "request_notice",
+   "kind": "official_public",
+   "label": "별지 제6호서식",
+   "title": "징계의결등 요구 고지서",
+   "file": "raw/forms/ADM_3084/별지6.hwpx",
+   "sha256": "3e6dd09682cfc959e4e83eaf16f3c3a47225f78e39dc2ed895629e7b0c2fcbd8",
+   "steps": [
+    5
+   ],
+   "also_steps": [],
+   "condition": "always",
+   "preview": [
+    [
+     "심의대상자",
+     "subject"
+    ],
+    [
+     "징계사유(징계심의대상사실)",
+     "reason"
+    ],
+    [
+     "위원회 예정일시",
+     "hearing"
+    ],
+    [
+     "징계부가금 부과 대상",
+     "surcharge"
+    ],
+    [
+     "안내",
+     "notice"
+    ]
+   ],
+   "anchors": {
+    "unit": {
+     "cell": "소 속",
+     "dir": "right"
+    },
+    "rank": {
+     "cell": "계급(직급)",
+     "dir": "right"
+    },
+    "service_number": {
+     "cell": "군번(순번)",
+     "dir": "right"
+    },
+    "name": {
+     "cell": "성 명",
+     "dir": "right"
+    },
+    "facts": {
+     "cell": "징계사유",
+     "dir": "right"
+    },
+    "surcharge": {
+     "box": "해당됨(대상금액"
+    },
+    "hearing": {
+     "cell": "징계위원회 예정일시",
+     "dir": "right"
+    },
+    "authority": {
+     "token": "(징계권자)"
+    }
+   }
+  },
+  {
+   "doc": "D13",
+   "role": "attendance_notice",
+   "kind": "official_public",
+   "label": "별지 제6호의2서식",
+   "title": "출석통지서",
+   "file": "raw/forms/ADM_3084/별지6의2.hwpx",
+   "sha256": "a2adf38a9d6a133c4eea13816c36624701270fe9b787c4af15db6f7c0e02fb45",
+   "steps": [
+    5
+   ],
+   "also_steps": [],
+   "condition": "always",
+   "preview": [
+    [
+     "심의대상자",
+     "subject"
+    ],
+    [
+     "출석 이유",
+     "reason"
+    ],
+    [
+     "출석 일시",
+     "when"
+    ],
+    [
+     "출석 장소",
+     "place"
+    ]
+   ],
+   "anchors": {
+    "unit": {
+     "cell": "소 속",
+     "dir": "right"
+    },
+    "rank": {
+     "cell": "계급(직급)",
+     "dir": "right"
+    },
+    "service_number": {
+     "cell": "군번(순번)",
+     "dir": "right"
+    },
+    "name": {
+     "cell": "성명",
+     "dir": "right"
+    },
+    "reason": {
+     "cell": "출석 이유",
+     "dir": "right"
+    },
+    "when": {
+     "cell": "출석 일시",
+     "dir": "right"
+    },
+    "place": {
+     "cell": "출석 장소",
+     "dir": "right"
+    },
+    "committee_unit": {
+     "token": "(부대/기관명)",
+     "para": "징 계 위 원 회"
+    }
+   }
+  },
+  {
+   "doc": "D17",
+   "role": "resolution",
+   "kind": "official_public",
+   "label": "별지 제9호서식",
+   "title": "징계등 의결서",
+   "file": "raw/forms/ADM_3084/별지9.hwpx",
+   "sha256": "143a7f822f22739de55975ecda5ec2a1e3757cd69cf44d7f75fe69e0c3567cf5",
+   "steps": [
+    6
+   ],
+   "also_steps": [],
+   "condition": "always",
+   "preview": [
+    [
+     "심의대상자",
+     "subject"
+    ],
+    [
+     "의결주문",
+     "decision"
+    ],
+    [
+     "비행건명",
+     "charge"
+    ],
+    [
+     "징계등 혐의사실",
+     "facts"
+    ],
+    [
+     "심사개요(사용자 입력 기록)",
+     "record"
+    ],
+    [
+     "안내",
+     "notice"
+    ]
+   ],
+   "anchors": {
+    "unit": {
+     "cell": "소속",
+     "dir": "below"
+    },
+    "rank": {
+     "cell": "계급/직급",
+     "dir": "below"
+    },
+    "service_number": {
+     "cell": "군번/순번",
+     "dir": "below"
+    },
+    "name": {
+     "cell": "성명",
+     "dir": "below"
+    },
+    "decision": {
+     "cell": "의결주문",
+     "dir": "right",
+     "guide": "별표 9 징계등 의결서 주문란 기재방법에 따라 기재"
+    },
+    "charge": {
+     "lines_after": "1. 비행건명"
+    },
+    "facts": {
+     "lines_after": "2. 징계등 혐의사실"
+    },
+    "participation": {
+     "lines_after": "가. 징계등 심의대상자 및 증인의 출석 여부"
+    },
+    "statement": {
+     "lines_after": "나. 징계등 심의대상자의 진술"
+    },
+    "evidence": {
+     "lines_after": "다. 증거의 요지"
+    },
+    "mitigation": {
+     "lines_after": "라. 정상참작의 경우 그 인정 요지"
+    },
+    "conclusion": {
+     "lines_after": "바. 의결내용 및 결론"
+    },
+    "committee_unit": {
+     "token": "(부대/기관명)",
+     "para": "징계위원회"
+    },
+    "record_charge": {
+     "after": "비   행   건   명 :"
+    },
+    "record_name": {
+     "after": "징계 등 심의대상자 성명 :"
+    },
+    "authority": {
+     "cell": "징 계 권 자",
+     "dir": "below"
+    },
+    "authority_action": {
+     "token": "  (1) 조    치  ",
+     "note": "이면2 '2. 징계권자 조치'의 (1) 조치(문서 순서상 첫 번째, 승인권자 조치보다 앞). 값은 표지 문구를 포함해 만든다."
+    }
+   }
+  },
+  {
+   "doc": "D21",
+   "role": "disposition",
+   "kind": "official_public",
+   "label": "별지 제16호서식",
+   "title": "징계처분서",
+   "file": "raw/forms/ADM_3084/별지16.hwpx",
+   "sha256": "01c93d73cc346def62dacb374ab96e8b489aaeaec12f1c41f342db0a987cfd15",
+   "steps": [
+    8
+   ],
+   "also_steps": [],
+   "condition": "always",
+   "preview": [
+    [
+     "대상자",
+     "subject"
+    ],
+    [
+     "처분",
+     "disposition"
+    ],
+    [
+     "비행건명",
+     "charge"
+    ],
+    [
+     "처분이유",
+     "reason"
+    ],
+    [
+     "별지",
+     "attachment"
+    ]
+   ],
+   "anchors": {
+    "unit_name": {
+     "token": "(부 대 /기 관 명)"
+    },
+    "unit": {
+     "after": "소    속 :"
+    },
+    "rank": {
+     "after": "계    급(직   급) :"
+    },
+    "service_number": {
+     "after": "군    번(순    번) :"
+    },
+    "name": {
+     "after": "성    명 :"
+    },
+    "disposition": {
+     "after": "상기자를",
+     "tail": ""
+    },
+    "charge": {
+     "after": "1. 비행건명 :"
+    },
+    "facts_ref": {
+     "after": "2. 비행사실 :"
+    },
+    "reason": {
+     "after": "3. 처분이유 :"
+    },
+    "authority_title": {
+     "after": "직    위",
+     "para": "(직    인)"
+    },
+    "authority_rank": {
+     "after": "계    급",
+     "para": "(직    인)"
+    },
+    "authority_name": {
+     "after": "성    명",
+     "para": "(직    인)"
+    }
+   }
+  },
+  {
+   "doc": "D21S",
+   "role": "disposition_attachment",
+   "kind": "attachment",
+   "label": "처분서 별지 ‘징계대상사실’",
+   "note": "별지 제16호서식 ‘2. 비행사실’란이 가리키는 붙임 문서 · 서식이 따로 정하지 않은 문서(양식 없음, 별지 번호 없음)",
+   "title": "징계대상사실(처분서 별지)",
+   "file": null,
+   "sha256": null,
+   "steps": [
+    8
+   ],
+   "also_steps": [],
+   "condition": "always",
+   "preview": [
+    [
+     "",
+     "facts_block"
+    ]
+   ],
+   "anchors": {}
+  },
+  {
+   "doc": "D22",
+   "role": "receipt",
+   "kind": "official_public",
+   "label": "별지 제16호의2서식",
+   "title": "수령증",
+   "file": "raw/forms/ADM_3084/별지16의2.hwpx",
+   "sha256": "8e9c5d3448735e3ecc4b441f8b640f5a598956b93ab706129d2943c1527192af",
+   "steps": [
+    8
+   ],
+   "also_steps": [],
+   "condition": "always",
+   "preview": [
+    [
+     "수령인",
+     "receiver"
+    ],
+    [
+     "수령 서류",
+     "documents"
+    ],
+    [
+     "수령 일시",
+     "received_at"
+    ]
+   ],
+   "anchors": {
+    "unit": {
+     "after": "소속"
+    },
+    "rank": {
+     "after": "(직급)"
+    },
+    "service_number": {
+     "after": "(순번)"
+    },
+    "name": {
+     "after": "성명"
+    },
+    "unit_ref": {
+     "token": "○○부대",
+     "para": "징제"
+    },
+    "official_number": {
+     "token": "징제   호"
+    },
+    "name_ref": {
+     "token": "○ ○ ○"
+    },
+    "charge": {
+     "token": "품위유지의무위반(음주운전)",
+     "blank_if_empty": true
+    },
+    "received_at": {
+     "token": "20  . 00. 00. 00:00"
+    },
+    "authority": {
+     "token": "○○부대 군인(군무원) 징계권자(항고심사권자)"
+    }
+   }
+  },
+  {
+   "doc": "D23",
+   "role": "result_notice",
+   "kind": "official_public",
+   "label": "별지 제17호서식",
+   "title": "징계처분등 결과 통보서(피해자)",
+   "file": "raw/forms/ADM_3084/별지17.hwpx",
+   "sha256": "801f7b12b9aeb75f15e97903884e34f5392fc628e2da667c309361b9f5a97daf",
+   "steps": [
+    8
+   ],
+   "also_steps": [],
+   "condition": "victim_result",
+   "preview": [
+    [
+     "대상자",
+     "subject"
+    ],
+    [
+     "의결 결과",
+     "decision"
+    ],
+    [
+     "처분 결과",
+     "disposition"
+    ],
+    [
+     "처분일",
+     "date"
+    ],
+    [
+     "안내",
+     "notice"
+    ]
+   ],
+   "anchors": {
+    "name": {
+     "after": "성명"
+    },
+    "unit": {
+     "after": "소속"
+    },
+    "service_number": {
+     "after": "군번"
+    },
+    "rank": {
+     "after": "계급/직급"
+    },
+    "committee": {
+     "cell": "관할 징계위원회",
+     "dir": "right"
+    },
+    "held_at": {
+     "cell": "위원회 개최 일시",
+     "dir": "right"
+    },
+    "decision": {
+     "cell": "징계등의결결과",
+     "dir": "right"
+    },
+    "authority": {
+     "cell": "징계권자",
+     "dir": "right"
+    },
+    "disposition_date": {
+     "cell": "징계등처분일시",
+     "dir": "right"
+    },
+    "disposition": {
+     "cell": "징계처분등결과",
+     "dir": "right"
+    }
+   }
+  },
+  {
+   "doc": "D38",
+   "role": "case_record",
+   "kind": "official_public",
+   "label": "별지 제24호서식",
+   "title": "징계(원심)사건기록",
+   "file": "raw/forms/ADM_3084/별지24.hwpx",
+   "sha256": "f155f7272e33ca3d03a293f2a14e89b893a74917eea3c9d59f20e6984ddc7ca3",
+   "steps": [
+    10
+   ],
+   "also_steps": [],
+   "condition": "always",
+   "preview": [
+    [
+     "대상자",
+     "subject"
+    ],
+    [
+     "징계건명",
+     "charge"
+    ],
+    [
+     "원심",
+     "original"
+    ]
+   ],
+   "anchors": {
+    "official_number": {
+     "cell": "징 계 번 호",
+     "dir": "right"
+    },
+    "unit": {
+     "cell": "소  속",
+     "dir": "right",
+     "guide": "○군 /○○부대"
+    },
+    "rank": {
+     "cell": "계급(직급)",
+     "dir": "right"
+    },
+    "service_number": {
+     "cell": "군 번",
+     "dir": "right"
+    },
+    "name": {
+     "cell": "성  명",
+     "dir": "right"
+    },
+    "charge": {
+     "cell": "징 계 건 명",
+     "dir": "right"
+    },
+    "referral_date": {
+     "cell": "요 구 일 자",
+     "dir": "right"
+    },
+    "decision_date": {
+     "cell": "의 결 일 자",
+     "dir": "right"
+    },
+    "decision": {
+     "cell": "결  과",
+     "dir": "right"
+    },
+    "action_date": {
+     "cell": "조 치 일 자",
+     "dir": "right"
+    },
+    "action": {
+     "cell": "결  과#2",
+     "dir": "right"
+    },
+    "received_date": {
+     "cell": "원       심#2",
+     "dir": "right"
+    }
+   }
+  }
+ ]
+}

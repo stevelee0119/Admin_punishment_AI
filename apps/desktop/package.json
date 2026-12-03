@@ -1,0 +1,87 @@
+{
+  "name": "@da/desktop",
+  "private": true,
+  "version": "0.1.0",
+  "description": "징계업무보조 AI",
+  "main": "main.mjs",
+  "type": "module",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win --x64"
+  },
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "kr.mil.discipline-assistant.dev",
+    "productName": "DisciplineAssistant",
+    "asar": true,
+    "files": [
+      "main.mjs",
+      "preload.cjs",
+      "package.json",
+      "build/icon.png"
+    ],
+    "extraResources": [
+      {
+        "from": "../web/dist",
+        "to": "web"
+      },
+      {
+        "from": "../../packages/bridge",
+        "to": "bridge"
+      },
+      {
+        "from": "../../packages/contracts",
+        "to": "contracts"
+      },
+      {
+        "from": "../../backend/dist/DisciplineAssistantBackend",
+        "to": "backend"
+      },
+      {
+        "from": "../../models/e5",
+        "to": "embed",
+        "filter": [
+          "*Q8_0.gguf",
+          "model-manifest.json",
+          "SOURCE_LICENSE",
+          "SOURCE_README.md",
+          "NOTICE"
+        ]
+      },
+      {
+        "from": "../web/licenses",
+        "to": "licenses"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
+      "shortcutName": "징계업무보조 AI",
+      "uninstallDisplayName": "징계업무보조 AI"
+    },
+    "directories": {
+      "buildResources": "build"
+    },
+    "extraMetadata": {
+      "description": "징계업무보조 AI"
+    }
+  }
+}

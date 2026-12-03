@@ -1,0 +1,85 @@
+"""구체화 판정(사용자 결정 2026-11-30): '폭언'처럼 평가가 담긴 말로 행위를 설명하면 실제 말·행동을 예시와 함께 다시 묻는다.
+혐의사실(의무위반행위)에는 평가 대신 실제 말·행동이 들어가야 하기 때문이다(기재례 방식)."""
+from __future__ import annotations
+
+import re
+
+WORDS: dict[str, tuple[str, ...]] = {
+    "speech": ("폭언", "욕설", "욕을", "욕했", "모욕", "언어폭력", "막말", "비하", "인격모독"),
+    "violence": ("폭행", "구타", "가혹행위", "때렸다고만", "얼차려"),
+    "threat": ("협박", "위협", "겁을 줬", "겁을 주"),
+    "abuse": ("괴롭힘", "괴롭혔", "따돌림", "따돌렸", "갑질", "직권남용", "부당한 지시", "강요"),
+    "sexual": ("성희롱", "추행", "성추행", "부적절한 행동", "부적절한 신체"),
+    "duty": ("근무지 이탈", "근무지를 이탈", "무단이탈", "무단 이탈", "근무태만", "근무 태만", "직무태만", "근무를 소홀"),
+}
+PROMPT = {
+    "speech": "실제로 한 말을 그대로 알려 주세요. 예를 들어 ‘바보 멍청이라고 욕을 했다.’와 같은 형식이면 됩니다.",
+    "violence": "어떤 행동을 했는지 구체적으로 알려 주세요. 예를 들어 ‘주먹으로 왼쪽 어깨를 2회 때렸다.’, ‘30분 동안 엎드려뻗쳐를 시켰다.’와 같은 형식이면 됩니다.",
+    "threat": "어떤 말이나 행동으로 겁을 주었는지 알려 주세요. 예를 들어 ‘휴가 못 가게 하겠다고 말했다.’와 같은 형식이면 됩니다.",
+    "abuse": "무엇을 시키거나 어떻게 대했는지 알려 주세요. 예를 들어 ‘개인 빨래를 대신 하게 했다.’와 같은 형식이면 됩니다.",
+    "sexual": "어떤 말이나 신체 접촉이 있었는지 사실만 알려 주세요. 예를 들어 ‘어깨를 손으로 주물렀다.’와 같은 형식이면 됩니다.",
+    "duty": "어떤 근무 중에 무엇을 하지 않았거나 어디로 갔는지 알려 주세요. 예를 들어 ‘위병 근무 중 허가 없이 PX에 가서 20분간 자리를 비웠다.’와 같은 형식이면 됩니다.",
+}
+# 이미 구체적인 설명: 따옴표 인용, 신체 동작·도구, '~라고 말'
+_SPECIFIC = re.compile(r"[“”\"'‘’]|라고\s*(?:말|소리|했|하며)|때렸|밀쳤|발로|주먹|손으로|손바닥|꼬집|걷어|던졌|"
+                       r"(?:PX|매점|자판기|숙소|생활관|흡연장|외부|영외)\S*\s*(?:에|로)\s*(?:가|갔|다녀)|자리를\s*비웠|졸았|잠을\s*잤")
+
+
+def category(text: str) -> str | None:
+    if not text or _SPECIFIC.search(text):
+        return None
+    for cat, words in WORDS.items():
+        if any(w in text for w in words):
+            return cat
+    return None
+
+
+def prompt(cat: str) -> str:
+    return PROMPT[cat]
+
+
+_PHYSICAL = re.compile(r"때렸|때리|밀쳤|걷어|발로\s*찼|꼬집|할퀴|멱살|뺨을|주먹으로|발길질|목을\s*졸|짓밟|"
+                       r"(?:에게|한테|을\s*향해|를\s*향해)\s*\S*\s*(?:집어\s*)?(?:던졌|던지|내던)")  # 사람에게 물건을 던진 것도 유형력 행사
+_SPEECH = re.compile(r"[“”\"'‘’].+[“”\"'‘’]\s*(?:이?라고|하고)|욕을\s*했|욕했")
+
+
+_GAMBLING = re.compile(r"도박|토토|베팅|배팅|판돈|화투|사다리\s*게임|돈을\s*걸")
+_FORGERY = re.compile(r"위조|변조|가짜|몰래\s*만들|(?:증|서|문서|일지|대장)\S*\s*(?:을|를)?\s*(?:임의로\s*|몰래\s*)?만들|(?:날짜|내용|숫자|서명)\S*\s*(?:을|를)?\s*고쳐|허위\S*\s*(?:로)?\s*(?:작성|기재|입력)|조작")
+_DRUNK = re.compile(r"음주\s*운전|술\S*\s*(?:을|를)?\s*(?:마시|먹)\S*\s.*운전|혈중\s*알코올")
+_SECURITY = re.compile(r"보안\s*(?:구역|위규|규정)|비밀\S*\s*(?:을|를)?\s*(?:파기|유출|반출|복사)|휴대\s*폰\S*\s*(?:으로)?\s*(?:사진|촬영)|무단\s*(?:촬영|반출)")
+_LATE = re.compile(r"까지\s*(?:출근|복귀)\S*\s*(?:해야|하여야|했어야)|늦게\s*(?:출근|복귀)|지각")
+_ABSENCE = re.compile(r"(?:허가|허락)\s*(?:없이|도\s*없이|받지\s*않고)|무단\s*(?:이탈|외출|퇴영)|자리를\s*비웠|근무지\S*\s*이탈")
+
+
+def kind(text: str) -> str | None:
+    """상대방이 있는 행위인지 보기 위한 종류. 구체적으로 말한 경우(‘주먹으로 때렸어’)도 종류를 돌려준다."""
+    if not text:
+        return None
+    for cat, words in WORDS.items():
+        if any(w in text for w in words):
+            if cat == "duty" and _LATE.search(text):
+                return "absence"  # 늦은 출근·복귀('…까지 출근해야 하는데 …에 출근')는 근무지 이탈 틀(근무 장소·이탈 시작·종료 시간·동기)
+            return cat
+    if _PHYSICAL.search(text):
+        return "violence"
+    if _DRUNK.search(text):
+        return "drunk_driving"
+    if _GAMBLING.search(text):
+        return "gambling"
+    if _FORGERY.search(text):
+        return "forgery"
+    if _SECURITY.search(text):
+        return "security"
+    if _ABSENCE.search(text):
+        return "absence"
+    if _SPEECH.search(text):
+        return "speech"
+    return None
+
+
+_ALTER = re.compile(r"변조|고쳐|고친|고쳤|바꿔|바꾼|바꿨|수정|지우고|지웠|덧붙|덧써")
+
+
+def forgery_type(text: str) -> str:
+    """공문서 위·변조 구분(사용자 결정 2026-12-01): 이미 있는 문서의 내용을 바꾸면 '변조', 새로 만들면 '위조'."""
+    return "alteration" if _ALTER.search(text or "") else "forgery"

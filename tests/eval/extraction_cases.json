@@ -1,0 +1,462 @@
+{
+ "_comment": "질문별 추출 고정 평가 세트(가상 사례). expect: 후보로 나와야 할 경로→값. 없어야 할 값은 forbid에 둔다. 실제 인물·사건이 아니다.",
+ "context": {
+  "target_act": "00000000-0000-4000-8000-00000000a001",
+  "target_victim": "00000000-0000-4000-8000-00000000b001"
+ },
+ "cases": [
+  {
+   "item": "s01_subject",
+   "text": "제3보병대대 병장 홍길동입니다.",
+   "expect": {
+    "/subject/unit": "제3보병대대",
+    "/subject/rank": "병장",
+    "/subject/name": "홍길동"
+   }
+  },
+  {
+   "item": "s01_subject",
+   "text": "대상자는 김가상 상병이고 소속은 제12보병대대 2중대입니다.",
+   "expect": {
+    "/subject/name": "김가상",
+    "/subject/rank": "상병",
+    "/subject/unit": "제12보병대대 2중대"
+   }
+  },
+  {
+   "item": "s01_subject",
+   "text": "일병 박가상, 제7포병대대 통신병입니다.",
+   "expect": {
+    "/subject/rank": "일병",
+    "/subject/name": "박가상",
+    "/subject/unit": "제7포병대대",
+    "/subject/position": "통신병"
+   }
+  },
+  {
+   "item": "s01_subject",
+   "text": "이름은 최가상이고 계급은 이병입니다.",
+   "expect": {
+    "/subject/name": "최가상",
+    "/subject/rank": "이병"
+   }
+  },
+  {
+   "item": "s01_subject",
+   "text": "소속은 제1전차대대입니다.",
+   "expect": {
+    "/subject/unit": "제1전차대대"
+   }
+  },
+  {
+   "item": "s01_subject",
+   "text": "아직 대상자가 정해지지 않았습니다.",
+   "expect": {}
+  },
+  {
+   "item": "s01_acts",
+   "text": "2025년 3월 10일 부대 내 PX에서 공용물품인 노트북을 무단 사용했습니다.",
+   "expect": {
+    "/acts/+1/date_exact": "2025-03-10",
+    "/acts/+1/location": "부대 내 PX",
+    "/acts/+1/content": "공용물품인 노트북을 무단 사용했습니다"
+   }
+  },
+  {
+   "item": "s01_acts",
+   "text": "2026년 11월 3일 생활관에서 후임에게 폭언을 했습니다.",
+   "expect": {
+    "/acts/+1/date_exact": "2026-11-03",
+    "/acts/+1/location": "생활관",
+    "/acts/+1/content": "후임에게 폭언을 했습니다"
+   }
+  },
+  {
+   "item": "s01_acts",
+   "text": "취침 시간에 휴대전화를 사용했습니다. 날짜는 정확히 모릅니다.",
+   "expect": {
+    "/acts/+1/content": "취침 시간에 휴대전화를 사용했습니다"
+   },
+   "forbid_paths": [
+    "/acts/+1/date_exact"
+   ]
+  },
+  {
+   "item": "s01_acts",
+   "text": "3월 초쯤 위병소 근무 중 무단으로 이탈했습니다.",
+   "expect": {
+    "/acts/+1/date_mode": "free_text",
+    "/acts/+1/date_text": "3월 초쯤",
+    "/acts/+1/location": "위병소",
+    "/acts/+1/content": "근무 중 무단으로 이탈했습니다"
+   },
+   "forbid_paths": [
+    "/acts/+1/date_exact"
+   ]
+  },
+  {
+   "item": "s01_acts",
+   "text": "2026-02-14 체력단련장에서 동기를 때렸습니다.",
+   "expect": {
+    "/acts/+1/date_exact": "2026-02-14",
+    "/acts/+1/location": "체력단련장",
+    "/acts/+1/content": "동기를 때렸습니다"
+   }
+  },
+  {
+   "item": "s01_acts",
+   "text": "만약 2025년 1월 1일에 그랬다면 시효는 어떻게 되나요?",
+   "expect": {},
+   "question": true
+  },
+  {
+   "item": "s01_notice",
+   "text": "없습니다.",
+   "expect": {}
+  },
+  {
+   "item": "s01_notice",
+   "text": "2026년 11월 20일에 제5군사경찰대에서 수사 개시 통보를 받았고 사건번호는 2026-가상-123입니다.",
+   "expect": {
+    "/case/notice_date": "2026-11-20",
+    "/case/notice_agency": "제5군사경찰대",
+    "/case/notice_case_no": "2026-가상-123",
+    "/case/notice_kind": "수사기관"
+   }
+  },
+  {
+   "item": "s01_notice",
+   "text": "감사원에서 2026년 10월 2일 조사 개시 통보가 왔습니다.",
+   "expect": {
+    "/case/notice_kind": "감사원",
+    "/case/notice_date": "2026-10-02",
+    "/case/notice_agency": "감사원"
+   }
+  },
+  {
+   "item": "s01_notice",
+   "text": "수사 종료 통보가 올 때까지 징계 절차를 진행하지 않기로 했습니다.",
+   "expect": {
+    "/case/proceed_decision": "not_proceed"
+   }
+  },
+  {
+   "item": "s02_parties",
+   "text": "당시 목격자 B가 있었고 피해자 A는 후임입니다.",
+   "expect": {
+    "/parties/+1/alias": "목격자 B",
+    "/parties/+1/relation": "목격자",
+    "/parties/+2/alias": "피해자 A",
+    "/parties/+2/relation": "피해자"
+   }
+  },
+  {
+   "item": "s02_parties",
+   "text": "피해자 A 한 명뿐이고 목격자는 없었습니다.",
+   "expect": {
+    "/parties/+1/alias": "피해자 A",
+    "/parties/+1/relation": "피해자"
+   }
+  },
+  {
+   "item": "s02_parties",
+   "text": "목격자 C가 폭언을 직접 들었다고 합니다.",
+   "expect": {
+    "/parties/+1/alias": "목격자 C",
+    "/parties/+1/relation": "목격자",
+    "/parties/+1/known_context": "폭언을 직접 들었다고 합니다"
+   }
+  },
+  {
+   "item": "s02_parties",
+   "text": "현장에 있던 사람은 없었습니다.",
+   "expect": {}
+  },
+  {
+   "item": "s03_prefs",
+   "text": "위원회 일정 안내를 원합니다.",
+   "expect": {
+    "/parties/00000000-0000-4000-8000-00000000b001/schedule_notice": "yes"
+   }
+  },
+  {
+   "item": "s03_prefs",
+   "text": "결과 통보는 원하지 않습니다.",
+   "expect": {
+    "/parties/00000000-0000-4000-8000-00000000b001/result_notice": "no"
+   }
+  },
+  {
+   "item": "s03_prefs",
+   "text": "진술 의사는 아직 확인하지 못했습니다.",
+   "expect": {
+    "/parties/00000000-0000-4000-8000-00000000b001/statement_intent": "unknown"
+   }
+  },
+  {
+   "item": "s03_materials",
+   "text": "생활관 근무일지 사본과 CCTV 영상 목록이 있습니다.",
+   "expect": {
+    "/materials/+1/name": "생활관 근무일지 사본",
+    "/materials/+2/name": "CCTV 영상 목록"
+   }
+  },
+  {
+   "item": "s03_awards",
+   "text": "없습니다.",
+   "expect": {
+    "/case/award_status": "none"
+   }
+  },
+  {
+   "item": "s03_awards",
+   "text": "사단장 표창을 받은 적이 있습니다.",
+   "expect": {
+    "/case/award_status": "exists"
+   }
+  },
+  {
+   "item": "s04_change",
+   "text": "변경 없습니다.",
+   "expect": {
+    "/case/allegation_change": "none"
+   }
+  },
+  {
+   "item": "s04_change",
+   "text": "행위 2를 제외해야 합니다.",
+   "expect": {
+    "/case/allegation_change": "changed"
+   }
+  },
+  {
+   "item": "s04_decision",
+   "text": "징계의결 불필요로 검토하겠습니다. 피해가 경미하고 깊이 반성하고 있습니다.",
+   "expect": {
+    "/case/referral_decision": "not_required",
+    "/case/not_required_reason": "피해가 경미하고 깊이 반성하고 있습니다"
+   }
+  },
+  {
+   "item": "s04_decision",
+   "text": "의결요구 절차로 진행하겠습니다.",
+   "expect": {
+    "/case/referral_decision": "request"
+   }
+  },
+  {
+   "item": "s04_schedule",
+   "text": "다음 주 훈련이 있고 남은 휴가는 10일입니다.",
+   "expect": {
+    "/case/schedule_note": "다음 주 훈련이 있고",
+    "/case/leave_note": "남은 휴가는 10일입니다"
+   }
+  },
+  {
+   "item": "s05_hearing",
+   "text": "2026년 12월 1일에 의결을 요구했고, 위원회는 2026년 12월 10일 14시에 대대 본부 회의실에서 열립니다.",
+   "expect": {
+    "/case/referral_date": "2026-12-01",
+    "/case/hearing_datetime": "2026-12-10 14:00",
+    "/case/hearing_place": "대대 본부 회의실"
+   }
+  },
+  {
+   "item": "s05_hearing",
+   "text": "개최는 2026년 12월 15일 오전 10시 30분, 장소는 제3대대 작전과 회의실입니다.",
+   "expect": {
+    "/case/hearing_datetime": "2026-12-15 10:30",
+    "/case/hearing_place": "제3대대 작전과 회의실"
+   }
+  },
+  {
+   "item": "s05_hearing",
+   "text": "관할 위원회는 제7보병대대 징계위원회이고 징계권자는 대대장입니다.",
+   "expect": {
+    "/case/committee_name": "제7보병대대 징계위원회",
+    "/case/authority_title": "대대장"
+   }
+  },
+  {
+   "item": "s05_surcharge",
+   "text": "부가금 부과 대상은 아닙니다.",
+   "expect": {
+    "/case/surcharge_applicable": "no"
+   }
+  },
+  {
+   "item": "s05_surcharge",
+   "text": "아직 확인하지 못했어요.",
+   "expect": {
+    "/case/surcharge_applicable": "unknown"
+   }
+  },
+  {
+   "item": "s05_delivery",
+   "text": "고지서는 2026년 12월 3일 10시에 직접 줬고 출석통지서는 2026년 12월 4일 9시에 받았습니다.",
+   "expect": {
+    "/case/notice_doc_status": "delivered",
+    "/case/notice_received_at": "2026-12-03 10:00",
+    "/case/attend_doc_status": "delivered",
+    "/case/attend_received_at": "2026-12-04 09:00"
+   }
+  },
+  {
+   "item": "s05_delivery",
+   "text": "고지서는 휴가 중이라 교부하지 못했습니다.",
+   "expect": {
+    "/case/notice_doc_status": "undeliverable"
+   }
+  },
+  {
+   "item": "s05_ballot",
+   "text": "위원은 5명이고 여분은 2장 준비할게요.",
+   "expect": {
+    "/case/ballot_members": "5",
+    "/case/ballot_spare": "2"
+   }
+  },
+  {
+   "item": "s06_record",
+   "text": "2026년 12월 10일 14시에 개최했고 심의대상자는 출석해 진술했으며 사실을 모두 인정했습니다.",
+   "expect": {
+    "/case/hearing_held_at": "2026-12-10 14:00",
+    "/case/participation": "심의대상자는 출석해 진술했으며",
+    "/case/fact_admission": "사실을 모두 인정했습니다"
+   }
+  },
+  {
+   "item": "s06_vote",
+   "text": "군기교육 10일 2표, 근신 7일 1표입니다.",
+   "expect": {
+    "/votes/+1/disposition": "군기교육",
+    "/votes/+1/period": "10일",
+    "/votes/+1/count": "2",
+    "/votes/+2/disposition": "근신",
+    "/votes/+2/period": "7일",
+    "/votes/+2/count": "1"
+   }
+  },
+  {
+   "item": "s06_vote",
+   "text": "견책 의견이 3표였습니다.",
+   "expect": {
+    "/votes/+1/disposition": "견책",
+    "/votes/+1/count": "3"
+   }
+  },
+  {
+   "item": "s06_members",
+   "text": "위원장은 중령 대대장이고 위원은 상사 1명입니다.",
+   "expect": {
+    "/members/+1/role": "위원장",
+    "/members/+1/rank": "중령",
+    "/members/+1/position": "대대장",
+    "/members/+2/role": "위원",
+    "/members/+2/rank": "상사"
+   }
+  },
+  {
+   "item": "s07_legality",
+   "text": "적법성심사 대상은 아닙니다.",
+   "expect": {
+    "/case/legality_review": "not_applicable"
+   }
+  },
+  {
+   "item": "s07_legality",
+   "text": "2026년 12월 12일에 군인권지키미로 요청했습니다.",
+   "expect": {
+    "/case/legality_requested_date": "2026-12-12"
+   }
+  },
+  {
+   "item": "s07_final",
+   "text": "징계권자는 군기교육 10일로 정했습니다.",
+   "expect": {
+    "/case/final_disposition": "군기교육",
+    "/case/final_period": "10일"
+   }
+  },
+  {
+   "item": "s07_final",
+   "text": "표창 공적이 있어 근신 7일로 감경했습니다.",
+   "expect": {
+    "/case/final_disposition": "근신",
+    "/case/final_period": "7일",
+    "/case/reduction": "reduced",
+    "/case/reduction_reason": "표창 공적이 있어"
+   }
+  },
+  {
+   "item": "s07_approval",
+   "text": "승인은 필요 없습니다.",
+   "expect": {
+    "/case/approval_needed": "no"
+   }
+  },
+  {
+   "item": "s08_delivery",
+   "text": "2026년 12월 20일 처분했고 2026년 12월 21일 9시 30분에 교부했습니다.",
+   "expect": {
+    "/case/disposition_date": "2026-12-20",
+    "/case/delivery_status": "delivered",
+    "/case/delivered_at": "2026-12-21 09:30"
+   }
+  },
+  {
+   "item": "s08_delivery",
+   "text": "2026년 12월 20일 처분했지만 입원 중이라 처분서를 교부하지 못했습니다.",
+   "expect": {
+    "/case/disposition_date": "2026-12-20",
+    "/case/delivery_status": "undeliverable",
+    "/case/undeliverable_reason": "입원 중이라"
+   }
+  },
+  {
+   "item": "s09_edu",
+   "text": "입소 의뢰는 사단 군기교육대로 보내고 2027년 1월 5일 입소 예정입니다.",
+   "expect": {
+    "/case/recipient_edu": "사단 군기교육대",
+    "/case/edu_planned_date": "2027-01-05"
+   }
+  },
+  {
+   "item": "s10_result",
+   "text": "군기교육 10일 처분을 마쳤고 항고 기간이 남아 있습니다.",
+   "expect": {
+    "/case/result_summary": "군기교육 10일 처분을 마쳤고",
+    "/case/remaining_procedures": "항고 기간이 남아 있습니다"
+   }
+  },
+  {
+   "item": "s07_final",
+   "text": "만약 강등으로 정하면 승인이 필요한가요?",
+   "expect": {},
+   "question": true
+  },
+  {
+   "item": "s01_act_detail",
+   "text": "후임의 오른쪽 어깨를 주먹으로 세 번 때렸어요.",
+   "expect": {
+    "/acts/+1/body_part": "오른쪽 어깨",
+    "/acts/+1/means": "주먹"
+   }
+  },
+  {
+   "item": "s01_act_detail",
+   "text": "휴가 중에 술 마시고 오토바이를 운전했는데 혈중알코올농도가 0.06%였대요.",
+   "expect": {
+    "/acts/+1/means": "오토바이",
+    "/acts/+1/bac": "0.06"
+   }
+  },
+  {
+   "item": "s01_act_detail",
+   "text": "보안구역에서 개인 노트북으로 작전 문서를 촬영했어요.",
+   "expect": {
+    "/acts/+1/means": "개인 노트북"
+   }
+  }
+ ]
+}

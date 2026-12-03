@@ -1,0 +1,108 @@
+"""SQLCipher 4 암호화 DB 연결과 마이그레이션 (PRD §5.1, §6.1).
+
+SQLCipher를 열 수 없으면 평문 SQLite로 대체하지 않고 실패시킨다.
+SQL은 항상 매개변수 바인딩을 사용한다. 키 PRAGMA만 예외이며, 키는 앱이 만든 16진 문자열이다.
+"""
+from __future__ import annotations
+
+import re
+import threading
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Iterator
+
+import sqlcipher3
+
+MIGRATIONS_DIR = Path(__file__).resolve().parents[2] / "migrations"
+_HEX = re.compile(r"^[0-9a-f]{64}$")
+
+
+class Database:
+    def __init__(self, path: Path, key: bytes):
+        hexkey = key.hex()
+        if not _HEX.match(hexkey):
+            raise ValueError("db key must be 32 bytes")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.path = path
+        self._lock = threading.RLock()
+        self._conn = sqlcipher3.connect(str(path), check_same_thread=False, isolation_level=None)
+        self._conn.row_factory = sqlcipher3.Row
+        # raw key 형식. hexkey는 위에서 형식을 검증했으므로 문자열 결합이 안전하다.
+        self._conn.execute(f"PRAGMA key = \"x'{hexkey}'\"")
+        self._conn.execute("PRAGMA cipher_memory_security = ON")
+        self._conn.execute("PRAGMA temp_store = MEMORY")
+        self._conn.execute("PRAGMA foreign_keys = ON")
+        self._conn.execute("PRAGMA journal_mode = WAL")
+        # 잘못된 키면 여기서 실패한다.
+        self._conn.execute("SELECT count(*) FROM sqlite_master").fetchone()
+        self._migrate()
+
+    def cipher_version(self) -> str:
+        return self._conn.execute("PRAGMA cipher_version").fetchone()[0]
+
+    def _migrate(self) -> None:
+        cur = self._conn.execute("PRAGMA user_version").fetchone()[0]
+        files = sorted(MIGRATIONS_DIR.glob("[0-9][0-9][0-9][0-9]_*.sql"))
+        for f in files:
+            n = int(f.name[:4])
+            if n <= cur:
+                continue
+            with self.tx():
+                for stmt in _split_sql(f.read_text("utf-8")):
+                    self._conn.execute(stmt)
+                self._conn.execute(f"PRAGMA user_version = {int(n)}")
+
+    @property
+    def schema_version(self) -> int:
+        return self._conn.execute("PRAGMA user_version").fetchone()[0]
+
+    @contextmanager
+    def tx(self) -> Iterator[sqlcipher3.Connection]:
+        """BEGIN IMMEDIATE 트랜잭션. 중첩 호출은 바깥 트랜잭션에 합류한다."""
+        with self._lock:
+            if self._conn.in_transaction:
+                yield self._conn
+                return
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                yield self._conn
+                self._conn.execute("COMMIT")
+            except BaseException:
+                self._conn.execute("ROLLBACK")
+                raise
+
+    def q(self, sql: str, params: tuple | dict = ()) -> list[sqlcipher3.Row]:
+        with self._lock:
+            return self._conn.execute(sql, params).fetchall()
+
+    def q1(self, sql: str, params: tuple | dict = ()) -> sqlcipher3.Row | None:
+        with self._lock:
+            return self._conn.execute(sql, params).fetchone()
+
+    def x(self, sql: str, params: tuple | dict = ()) -> None:
+        with self._lock:
+            self._conn.execute(sql, params)
+
+    def backup_to(self, dest: Path, key: bytes) -> None:
+        """일관된 스냅샷을 같은 키의 SQLCipher 파일로 복제(WAL 변경분 포함)."""
+        with self._lock:
+            hexkey = key.hex()
+            if not _HEX.match(hexkey):
+                raise ValueError("bad key")
+            dest_s = str(dest)
+            self._conn.execute("ATTACH DATABASE ? AS bk KEY ?", (dest_s, f"x'{hexkey}'"))
+            try:
+                self._conn.execute("SELECT sqlcipher_export('bk')")
+                ver = self.schema_version
+                self._conn.execute(f"PRAGMA bk.user_version = {int(ver)}")
+            finally:
+                self._conn.execute("DETACH DATABASE bk")
+
+    def close(self) -> None:
+        with self._lock:
+            self._conn.close()
+
+
+def _split_sql(text: str) -> list[str]:
+    lines = [ln for ln in text.splitlines() if not ln.strip().startswith("--")]
+    return [s.strip() for s in "\n".join(lines).split(";") if s.strip()]

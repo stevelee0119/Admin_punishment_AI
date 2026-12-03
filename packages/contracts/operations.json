@@ -1,0 +1,349 @@
+{
+ "_comment": "renderer가 호출할 수 있는 작업 허용 목록(PRD §5.2). bridge가 작업명·경로 인자·쿼리 키를 검증한다. internal 경로는 여기에 없다.",
+ "operations": {
+  "auth.status": {
+   "method": "GET",
+   "path": "/v1/auth/status"
+  },
+  "auth.setup": {
+   "method": "POST",
+   "path": "/v1/auth/setup",
+   "session": "capture"
+  },
+  "auth.unlock": {
+   "method": "POST",
+   "path": "/v1/auth/unlock",
+   "session": "capture"
+  },
+  "auth.recover": {
+   "method": "POST",
+   "path": "/v1/auth/recover",
+   "session": "capture"
+  },
+  "auth.lock": {
+   "method": "POST",
+   "path": "/v1/auth/lock",
+   "session": "clear"
+  },
+  "auth.changePassword": {
+   "method": "POST",
+   "path": "/v1/auth/change-password"
+  },
+  "cases.list": {
+   "method": "GET",
+   "path": "/v1/cases",
+   "query": [
+    "q",
+    "lifecycle",
+    "step"
+   ]
+  },
+  "cases.create": {
+   "method": "POST",
+   "path": "/v1/cases",
+   "idem": true
+  },
+  "cases.get": {
+   "method": "GET",
+   "path": "/v1/cases/{caseId}"
+  },
+  "cases.patchFacts": {
+   "method": "PATCH",
+   "path": "/v1/cases/{caseId}/facts",
+   "idem": true
+  },
+  "drafts.get": {
+   "method": "GET",
+   "path": "/v1/cases/{caseId}/draft-inputs",
+   "query": [
+    "step"
+   ]
+  },
+  "drafts.put": {
+   "method": "PATCH",
+   "path": "/v1/cases/{caseId}/draft-inputs/{widget}"
+  },
+  "steps.get": {
+   "method": "GET",
+   "path": "/v1/cases/{caseId}/steps/{step}"
+  },
+  "cases.evaluate": {
+   "method": "POST",
+   "path": "/v1/cases/{caseId}/evaluate"
+  },
+  "cases.transition": {
+   "method": "POST",
+   "path": "/v1/cases/{caseId}/transitions",
+   "idem": true
+  },
+  "messages.list": {
+   "method": "GET",
+   "path": "/v1/cases/{caseId}/messages",
+   "query": [
+    "step"
+   ]
+  },
+  "messages.post": {
+   "method": "POST",
+   "path": "/v1/cases/{caseId}/messages",
+   "idem": true
+  },
+  "candidates.confirm": {
+   "method": "POST",
+   "path": "/v1/cases/{caseId}/candidates/{candidateSetId}/confirm",
+   "idem": true
+  },
+  "candidates.reject": {
+   "method": "POST",
+   "path": "/v1/cases/{caseId}/candidates/{candidateSetId}/reject",
+   "idem": true
+  },
+  "documents.create": {
+   "method": "POST",
+   "path": "/v1/cases/{caseId}/documents",
+   "idem": true
+  },
+  "documents.complete": {
+   "method": "POST",
+   "path": "/v1/document-versions/{versionId}/complete",
+   "idem": true
+  },
+  "documents.export": {
+   "method": "POST",
+   "path": "/v1/document-versions/{versionId}/export",
+   "idem": true,
+   "capability": "export_file",
+   "suggest_name": "/v1/internal/document-versions/{versionId}/export-name"
+  },
+  "documents.openInHangul": {
+   "method": "POST",
+   "path": "/v1/document-versions/{versionId}/open-copy",
+   "idem": true,
+   "bridge": "open_copy"
+  },
+  "knowledge.documents": {
+   "method": "GET",
+   "path": "/v1/knowledge/documents"
+  },
+  "knowledge.search": {
+   "method": "GET",
+   "path": "/v1/knowledge/search",
+   "query": [
+    "q",
+    "doc_id",
+    "effective_date",
+    "scope"
+   ]
+  },
+  "knowledge.terms": {
+   "method": "GET",
+   "path": "/v1/knowledge/terms",
+   "query": [
+    "q"
+   ]
+  },
+  "knowledge.article": {
+   "method": "GET",
+   "path": "/v1/knowledge/articles/{articleId}"
+  },
+  "knowledge.forms": {
+   "method": "GET",
+   "path": "/v1/knowledge/forms"
+  },
+  "settings.get": {
+   "method": "GET",
+   "path": "/v1/settings"
+  },
+  "settings.patch": {
+   "method": "PATCH",
+   "path": "/v1/settings"
+  },
+  "backups.create": {
+   "method": "POST",
+   "path": "/v1/backups",
+   "idem": true
+  },
+  "restores.inspect": {
+   "method": "POST",
+   "path": "/v1/restores/inspect",
+   "capability": "import_file",
+   "file_kind": "backup"
+  },
+  "entities.add": {
+   "method": "POST",
+   "path": "/v1/cases/{caseId}/entities",
+   "idem": true
+  },
+  "entities.archive": {
+   "method": "POST",
+   "path": "/v1/cases/{caseId}/entities/{entityId}/archive",
+   "idem": true
+  },
+  "cases.lifecycle": {
+   "method": "POST",
+   "path": "/v1/cases/{caseId}/lifecycle",
+   "idem": true
+  },
+  "allegations.snapshot": {
+   "method": "POST",
+   "path": "/v1/cases/{caseId}/allegation-snapshots",
+   "idem": true
+  },
+  "steps.acknowledge": {
+   "method": "POST",
+   "path": "/v1/cases/{caseId}/steps/{step}/acknowledge",
+   "idem": true
+  },
+  "investigation.suggest": {
+   "method": "POST",
+   "path": "/v1/cases/{caseId}/investigation-suggestions"
+  },
+  "publicForms.export": {
+   "method": "POST",
+   "path": "/v1/cases/{caseId}/public-forms/{formId}/export",
+   "capability": "export_dir"
+  },
+  "events.list": {
+   "method": "GET",
+   "path": "/v1/cases/{caseId}/events"
+  },
+  "events.add": {
+   "method": "POST",
+   "path": "/v1/cases/{caseId}/events",
+   "idem": true
+  },
+  "votes.calculate": {
+   "method": "POST",
+   "path": "/v1/cases/{caseId}/vote-calculations",
+   "idem": true
+  },
+  "votes.accept": {
+   "method": "POST",
+   "path": "/v1/cases/{caseId}/vote-calculations/{calcId}/accept",
+   "idem": true
+  },
+  "recipients.routes": {
+   "method": "GET",
+   "path": "/v1/recipient-routes",
+   "query": [
+    "purpose"
+   ]
+  },
+  "recipients.confirm": {
+   "method": "POST",
+   "path": "/v1/cases/{caseId}/recipients/confirm",
+   "idem": true
+  },
+  "backups.export": {
+   "method": "POST",
+   "path": "/v1/backups/{backupId}/export",
+   "idem": true,
+   "capability": "export_dir"
+  },
+  "restores.commit": {
+   "method": "POST",
+   "path": "/v1/restores/commit"
+  },
+  "updates.inspect": {
+   "method": "POST",
+   "path": "/v1/updates/inspect",
+   "capability": "import_file",
+   "file_kind": "update"
+  },
+  "updates.commit": {
+   "method": "POST",
+   "path": "/v1/updates/commit",
+   "idem": true
+  },
+  "cases.deletionPreview": {
+   "method": "POST",
+   "path": "/v1/cases/{caseId}/deletion-preview"
+  },
+  "cases.delete": {
+   "method": "POST",
+   "path": "/v1/cases/{caseId}/delete",
+   "idem": true
+  },
+  "system.check": {
+   "method": "GET",
+   "path": "/v1/system/check"
+  },
+  "allegations.categories": {
+   "method": "GET",
+   "path": "/v1/allegation-categories"
+  },
+  "allegations.draft": {
+   "method": "POST",
+   "path": "/v1/cases/{caseId}/acts/{actId}/allegation-draft"
+  },
+  "knowledge.toc": {
+   "method": "GET",
+   "path": "/v1/knowledge/documents/{docId}/articles",
+   "query": [
+    "full"
+   ]
+  },
+  "messages.feedback": {
+   "method": "POST",
+   "path": "/v1/cases/{caseId}/messages/{messageId}/feedback",
+   "idem": true
+  },
+  "aiReview.list": {
+   "method": "GET",
+   "path": "/v1/ai-review"
+  },
+  "aiReview.noteActive": {
+   "method": "POST",
+   "path": "/v1/ai-review/notes/{noteId}/active",
+   "idem": true
+  },
+  "knowledge.formLayout": {
+   "method": "GET",
+   "path": "/v1/knowledge/forms/{formId}/layout"
+  },
+  "knowledge.formPdf": {
+   "method": "GET",
+   "path": "/v1/knowledge/forms/{formId}/pdf"
+  },
+  "documents.livePreview": {
+   "method": "GET",
+   "path": "/v1/cases/{caseId}/documents/{typeId}/live-preview"
+  },
+  "documents.layout": {
+   "method": "GET",
+   "path": "/v1/cases/{caseId}/documents/{typeId}/layout"
+  },
+  "cases.history": {
+   "method": "GET",
+   "path": "/v1/cases/{caseId}/history",
+   "query": [
+    "path"
+   ]
+  },
+  "messages.undo": {
+   "method": "POST",
+   "path": "/v1/cases/{caseId}/messages/{messageId}/undo",
+   "idem": true
+  },
+  "messages.highlight": {
+   "method": "POST",
+   "path": "/v1/cases/{caseId}/messages/{messageId}/highlight",
+   "idem": true
+  },
+  "messages.explain": {
+   "method": "POST",
+   "path": "/v1/cases/{caseId}/messages/{messageId}/explain",
+   "idem": true
+  },
+  "dialogue.start": {
+   "method": "POST",
+   "path": "/v1/cases/{caseId}/dialogue/start",
+   "idem": true
+  },
+  "dialogue.message": {
+   "method": "POST",
+   "path": "/v1/cases/{caseId}/dialogue/messages",
+   "idem": true
+  }
+ }
+}

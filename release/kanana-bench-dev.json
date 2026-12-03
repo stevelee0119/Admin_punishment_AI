@@ -1,0 +1,72 @@
+{
+ "build": "kakaocorp/kanana-1.5-2.1b-instruct-2505@7df4bc35ccd610e451809d7106e1c3cf82bfd44c:Q4_K_M",
+ "cpu": "x86_64",
+ "python": "3.11.18",
+ "load_seconds": 2.09,
+ "runs": 6,
+ "failures": 0,
+ "median_seconds": 11.87,
+ "p95_seconds": 19.91,
+ "max_rss_mib": 2612.4,
+ "cases": [
+  {
+   "text": "병장 홍길동입니다. 2025년 3월 10일 부대 내 PX에서 공용물품인 노트북을 무단 사용했습니다.",
+   "intent": "facts",
+   "seconds": 19.91,
+   "candidates": 4,
+   "span_valid": 1,
+   "paths": [
+    "/subject/name=홍길동"
+   ]
+  },
+  {
+   "text": "상병 김가상, 제5보병대대 소속입니다.",
+   "intent": "facts",
+   "seconds": 12.89,
+   "candidates": 2,
+   "span_valid": 2,
+   "paths": [
+    "/subject/name=김가상",
+    "/subject/unit=제5보병대대"
+   ]
+  },
+  {
+   "text": "2026년 1월 5일 생활관에서 후임에게 폭언을 했습니다.",
+   "intent": "facts",
+   "seconds": 22.26,
+   "candidates": 3,
+   "span_valid": 2,
+   "paths": [
+    "/acts/+/date_exact=2026-01-05",
+    "/acts/+/location=생활관"
+   ]
+  },
+  {
+   "text": "행위일은 10일이 아니라 12일이고, 시효는 어떻게 되나요?",
+   "intent": "question",
+   "seconds": 8.81,
+   "candidates": 1,
+   "span_valid": 0,
+   "paths": []
+  },
+  {
+   "text": "만약 다른 병사가 2025년 1월 1일에 그랬다면 어떻게 되나요?",
+   "intent": "question",
+   "seconds": 10.85,
+   "candidates": 1,
+   "span_valid": 1,
+   "paths": [
+    "/acts/+/date_exact=2025-01-01"
+   ]
+  },
+  {
+   "text": "출석통지서는 언제까지 도달해야 하나요?",
+   "intent": "question",
+   "seconds": 6.93,
+   "candidates": 1,
+   "span_valid": 0,
+   "paths": []
+  }
+ ],
+ "note": "개발 컨테이너(Linux, 공유 CPU) 실측. 운영 Windows PC 성능 기준으로 사용하지 않는다."
+}
