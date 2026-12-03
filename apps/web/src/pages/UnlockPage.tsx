@@ -43,7 +43,6 @@ export function UnlockPage() {
     } finally { setBusy(false); }
   }
 
-  const today = new Date().toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' });
   // 로그인 화면(2026-12-03 사용자 선택 시안 C): 왼쪽 청람 카드(날짜·인사·법무관), 오른쪽 로그인·복구키 재설정
   return (
     <div className="app login-bg">
@@ -51,9 +50,9 @@ export function UnlockPage() {
         <div className="login-card">
           <section className="login-hero" aria-hidden="true">
             <div className="login-brand"><LogoMark size={30} />징계업무보조 AI</div>
-            <p className="login-date">{today}</p>
-            <h2 className="login-title">한 건 한 건,<br />정확하고 따뜻하게</h2>
-            <p className="login-sub">대화로 말씀하시면 별지 서식 초안을<br />함께 채워 드려요.</p>
+            <p className="login-date">군기강 확립과 장병 인권보호를 위해</p>
+            <h2 className="login-title">따뜻하게, 정확하게</h2>
+            <p className="login-sub">대화하듯 말씀하시면<br />절차별 문서 초안을 만들어드려요</p>
             <div className="login-officer"><LegalOfficer size={190} /></div>
           </section>
           <section className="login-form">
