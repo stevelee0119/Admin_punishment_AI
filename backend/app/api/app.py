@@ -742,11 +742,22 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         b = await body_of(request)
 
         def run():
-            v = ov.db.q1("SELECT d.case_id FROM document_versions dv JOIN documents d ON d.id = dv.document_id WHERE dv.id = ?", (version_id,))
+            v = ov.db.q1("SELECT d.case_id, d.type_id FROM document_versions dv JOIN documents d ON d.id = dv.document_id WHERE dv.id = ?", (version_id,))
             if v is None:
                 raise not_found("문서 버전")
             c = case_svc.get_case(ov.db, v["case_id"])
-            return doc_svc.complete(ov.db, version_id, c, b), c["revision"]
+            # 2026-12-03 사용자 점검: 4단계 조사결과보고(별지 제1호)·붙임 「징계혐의사실」을 작성 완료하면 그 내용으로 혐의사실을 확정한다
+            # (대화에서 확정하지 않았어도 '의결요구 절차로' 다음 단계로 진행할 수 있게). 의결요구를 고른 경우에만.
+            snap = c.get("allegation_snapshot")
+            confirm = bool(v["type_id"] in ("D09", "D09A") and (c["case_fields"].get("referral_decision") or {}).get("value") == "request"
+                           and not (snap and snap["is_current"]) and c["acts"])
+            out = doc_svc.complete(ov.db, version_id, c, b, confirms_allegation=confirm)
+            rev = c["revision"]
+            if confirm:
+                s = case_svc.create_allegation_snapshot(ov.db, c["id"], rev)
+                rev = s["case_revision"]
+                out = {**out, "allegation_snapshot_version": s["version"]}
+            return out, rev
         return idem(request, ov, "documents.complete", b, run)
 
     @app.post("/v1/document-versions/{version_id}/export")
@@ -800,7 +811,9 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         if v is None:
             raise not_found("문서 버전")
         c = case_svc.get_case(ov.db, v["case_id"])
-        return _ok({"file_name": doc_svc.export_base_name(c, v["type_id"]) + ".hwpx"}, request.state.rid)
+        # case_folder: 기본 저장 폴더 C:\ProgramData\DisciplineAssistant\[사건명]의 사건명(2026-12-03 사용자 요청, 파일 이름에 못 쓰는 글자 제외)
+        return _ok({"file_name": doc_svc.export_base_name(c, v["type_id"]) + ".hwpx",
+                    "case_folder": doc_svc.case_folder_name(c)}, request.state.rid)
 
     # ---------- main 전용(renderer 허용 목록에 없음) ----------
     @app.post("/v1/internal/capabilities")

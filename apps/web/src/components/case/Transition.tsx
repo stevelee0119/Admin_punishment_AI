@@ -22,8 +22,8 @@ const NEXT_HINT: Record<number, string> = {
 };
 
 /** 예외 진행 대화상자 (시안 A, PRD §3.7). 공백 사유 거절, 최대 2,000자, 현재 차단 항목 전체에 연결. */
-function ExceptionDialog({ blockers, onCancel, onSubmit, pending, error }: {
-  blockers: RuleResult[]; onCancel: () => void; onSubmit: (reason: string) => void; pending: boolean; error: unknown;
+function ExceptionDialog({ blockers, onCancel, onClose, onSubmit, pending, error }: {
+  blockers: RuleResult[]; onCancel: () => void; onClose: () => void; onSubmit: (reason: string) => void; pending: boolean; error: unknown;
 }) {
   const [reason, setReason] = useState('');
   const [touched, setTouched] = useState(false);
@@ -33,9 +33,13 @@ function ExceptionDialog({ blockers, onCancel, onSubmit, pending, error }: {
   const ref = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { ref.current?.focus(); }, []);
   return (
-    <div className="ov" role="presentation" onKeyDown={(e) => { if (e.key === 'Escape') onCancel(); }}>
+    <div className="ov" role="presentation" onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
       <div className="dlg" role="dialog" aria-modal="true" aria-labelledby="ex-title">
-        <h3 className="tt" id="ex-title">다음 단계로 가기 전에 확인할 항목 {blockers.length}건</h3>
+        {/* 2026-12-03 사용자 점검: 닫기 버튼이 없고 '보완하기'·'보완하러 가기'가 겹침 → 오른쪽 위 닫기(×)만 두고 아래 중복 버튼은 뺀다 */}
+        <div className="row" style={{ minHeight: 0, alignItems: 'flex-start' }}>
+          <h3 className="tt" id="ex-title" style={{ flex: 1 }}>다음 단계로 가기 전에 확인할 항목 {blockers.length}건</h3>
+          <button className="btn plain sm" aria-label="닫기" title="닫기" onClick={onClose} style={{ fontSize: 20, lineHeight: 1, padding: '0 6px' }}>×</button>
+        </div>
         <table className="tbl"><tbody>
           {blockers.map((b) => (
             <tr key={b.id}>
@@ -47,8 +51,7 @@ function ExceptionDialog({ blockers, onCancel, onSubmit, pending, error }: {
         </tbody></table>
         {hard.length > 0 ? (
           <>
-            <div className="banner w"><Warn /><span>위 항목은 예외 사유로 넘어갈 수 없습니다. 보완한 뒤 다시 진행해 주세요.</span></div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end' }}><button className="btn pri" onClick={onCancel}>보완하러 가기</button></div>
+            <div className="banner w"><Warn /><span>위 항목은 예외 사유로 넘어갈 수 없습니다. 항목 옆 ‘보완하기’로 보완한 뒤 다시 진행해 주세요.</span></div>
           </>
         ) : (<>
         <div className="f">
@@ -63,7 +66,6 @@ function ExceptionDialog({ blockers, onCancel, onSubmit, pending, error }: {
         <p className="nt">사유를 저장해도 요건이 충족된 것으로 바뀌지는 않으며, 문서 필수값 누락도 그대로 남습니다.</p>
         {error ? <ErrorBanner error={error} /> : null}
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-          <button className="btn" onClick={onCancel}>보완하러 가기</button>
           <button className="btn pri" disabled={pending} onClick={() => { setTouched(true); if (!blank) onSubmit(reason); }}>사유를 저장하고 다음 단계</button>
         </div>
         </>)}
@@ -163,6 +165,7 @@ export function TransitionFooter({ c, viewing, ev, onShowChecks, registerAdvance
       {dialog && (
         <ExceptionDialog blockers={dialog.blockers} pending={busy} error={err}
           onCancel={() => { setDialog(null); setErr(null); onShowChecks(); }}
+          onClose={() => { setDialog(null); setErr(null); }}
           onSubmit={(reason) => go({ reason, ev: dialog.ev })} />
       )}
     </div>

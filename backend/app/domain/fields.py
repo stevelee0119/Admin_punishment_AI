@@ -114,6 +114,7 @@ FIELDS: dict[str, FieldSpec] = {
         _f("material", "name", "자료 명칭", "text", 3, 100),
         _f("material", "kind", "자료 종류", "text", 3, 50),
         _f("material", "description", "간단한 설명", "text", 3, 500),
+        _f("material", "made_date", "작성일", "date", 3),
         _f("case", "award_status", "상벌유무", "enum", 3, choices=("unknown", "none", "exists")),
         _f("award", "award_type", "구분", "enum", 3, choices=("상", "벌")),
         _f("award", "award_date", "일자", "date", 3),
@@ -124,6 +125,8 @@ FIELDS: dict[str, FieldSpec] = {
         _f("case", "investigation_opinion", "조사 의견", "text", 4, 4000),
         _f("case", "schedule_note", "일정 현황(선택)", "text", 4, 1000),
         _f("case", "leave_note", "휴가 현황(선택)", "text", 4, 1000),
+        # 2026-12-03 사용자 점검: '집행 여건(휴가 관련)'을 확인해 이상 유무를 표시할 항목(ok: 지장 없음, issue: 확인할 사정 있음)
+        _f("case", "execution_check", "집행 여건 확인", "enum", 4, choices=("ok", "issue")),
         _f("case", "referral_decision", "건의", "enum", 4, choices=("request", "not_required")),
         _f("case", "not_required_reason", "의결불요구 사유", "text", 4, 2000),
         # 재설계(2026-11-30): 공식 서식 칸을 채우기 위한 항목 — 별지 제2호 확인서·제4호 경고장·제5호 중지결정서
@@ -139,6 +142,8 @@ FIELDS: dict[str, FieldSpec] = {
         _f("case", "subject_duty", "징계혐의자의 임무", "text", 4, 1000),
         _f("case", "future_attitude", "앞으로의 근무자세", "text", 4, 1000),
         _f("case", "writer_override", "작성자(소속|직책|계급|성명)", "text", 4, 200),
+        # 우측 문서 초안에서 사용자가 직접 고친 칸 값(2026-12-03 사용자 요청): {"문서 번호": {"칸 키": "값"}} JSON 문자열
+        _f("case", "doc_overrides", "문서 초안에서 직접 고친 내용", "text", 1, 20000),
         # S04 — 징계혐의사실 문안(기재례 구조: 직책·의무·의무위반행위·결론). 의무 근거는 사용자 입력만 쓴다.
         _f("subject", "position_at_act", "비위 당시 직책", "text", 4, 50),
         _f("case", "allegation_position", "혐의사실 직책 문장", "text", 4, 1000),

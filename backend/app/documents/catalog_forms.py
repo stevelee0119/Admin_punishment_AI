@@ -6,6 +6,8 @@
 """
 from __future__ import annotations
 
+import re
+
 from ..domain.fields import VIOLATION_TYPES
 from .catalog_b2 import Missing, _fmt_date, authority, v
 from .catalog_c import _snapshot_rows
@@ -49,12 +51,16 @@ def confirmation(case):
     fields["surcharge"] = {"yes": 0, "no": 1}.get(sur or "")
     fields["criminal"] = _cf(case, "criminal_status")
     if _cf(case, "award_status") == "exists":
-        awards = [a for a in case.get("awards", []) if v(a["fields"].get("award_type")) == "상"]
-        puns = [a for a in case.get("awards", []) if v(a["fields"].get("award_type")) == "벌"]
-        fields["award_dates"] = [_fmt_date(v(a["fields"].get("award_date"))) or "" for a in awards]
-        fields["award_kinds"] = [v(a["fields"].get("content")) or "" for a in awards]
-        fields["pun_dates"] = [_fmt_date(v(a["fields"].get("award_date"))) or "" for a in puns]
-        fields["pun_kinds"] = [v(a["fields"].get("content")) or "" for a in puns]
+        awards, puns = _awards(case)
+        if awards_overflow(case):
+            # 2026-12-03 사용자 요청: 칸(값 행 한 줄)에 다 들어가지 않으면 본문에는 '별지 참조'만 쓰고 별지 「상벌 현황」에 적는다
+            fields["award_dates"], fields["award_kinds"] = (["별지 참조"], [""]) if awards else ([], [])
+            fields["pun_dates"], fields["pun_kinds"] = (["별지 참조"], [""]) if puns else ([], [])
+        else:
+            fields["award_dates"] = [d for d, _ in awards]
+            fields["award_kinds"] = [k for _, k in awards]
+            fields["pun_dates"] = [d for d, _ in puns]
+            fields["pun_kinds"] = [k for _, k in puns]
     fields["conduct"] = m.need("/case/conduct", "혐의자의 평소 행실", _cf(case, "conduct"))
     fields["mitigation"] = _cf(case, "mitigation")
     w = writer(case)
@@ -113,7 +119,24 @@ def stop_decision(case):
 def fact_attachment(case):
     """붙임 「징계혐의사실」(사실조사결과 보고 서식이 ‘붙임’으로 지정). 공식 양식이 없어 기재례 형식의 본문만 둔다."""
     m = Missing()
-    return {"facts_block": _snapshot_rows(case, m) if case.get("allegation_snapshot") else _draft_rows(case)}, {}, m.items
+    rows = _snapshot_rows(case, m) if case.get("allegation_snapshot") else _draft_rows(case)
+    return {"facts_block": attachment_lines(rows)}, {}, m.items
+
+
+def attachment_lines(rows: list[str]) -> list[str]:
+    """붙임 「징계혐의사실」 줄 배치(2026-12-03 사용자 요청): 제목 아래 두 줄, 직책 설명과 사실 사이 한 줄,
+    '1. 품위유지의무위반(기타)' 같은 건명 줄은 굵게, 항목마다 끝에 두 줄을 띄운다."""
+    from .devtemplate import BOLD_MARK  # noqa: PLC0415
+    out = ["", ""]
+    for i, row in enumerate(r for r in rows if r):
+        lines = str(row).split("\n")
+        if i == 0 and not re.match(r"^\d+\.", lines[0]):
+            out += lines + [""]
+            continue
+        if re.match(r"^\d+\.\s*\S", lines[0]):
+            lines[0] = BOLD_MARK + lines[0]
+        out += lines + ["", ""]
+    return out
 
 
 def _draft_rows(case) -> list[str]:
@@ -125,6 +148,48 @@ def _draft_rows(case) -> list[str]:
         head = f"{a['position']}. {v(f.get('charge_category'))}" if v(f.get("charge_category")) else f"{a['position']}."
         rows.append(head + "\n" + (v(f.get("allegation_text")) or allegation.compose_act(case, a)))
     return rows
+
+
+AWARD_ROWS_MAX = 2  # 확인서 공적·징계 칸에 바로 적는 최대 건수(넘으면 별지 「상벌 현황」)
+
+
+def _awards(case) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
+    """(날짜, 종류) 목록: 공적(상)과 징계(벌, 경고 포함)."""
+    def rows(kind):
+        return [(_fmt_date(v(a["fields"].get("award_date"))) or "", v(a["fields"].get("content")) or "")
+                for a in case.get("awards", []) if v(a["fields"].get("award_type")) == kind]
+    return rows("상"), rows("벌")
+
+
+def awards_overflow(case) -> bool:
+    if _cf(case, "award_status") != "exists":
+        return False
+    awards, puns = _awards(case)
+    return len(awards) > AWARD_ROWS_MAX or len(puns) > AWARD_ROWS_MAX
+
+
+def award_attachment(case):
+    """확인서 별지 「상벌 현황」(2026-12-03 사용자 요청). 서식이 정하지 않은 붙임 문서로, 확인서의 '감경 대상 공적 유무 및
+    처벌전력'에 다 적을 수 없을 때 만든다. 확인서 칸과 같은 항목(공적 사항: 포상일·포상 종류 / 징계 사항[경고 포함]: 날짜·종류)."""
+    m = Missing()
+    s = case["subject"]
+    who = " ".join(x for x in (v(s.get("unit")), v(s.get("rank")), v(s.get("name"))) if x)
+    awards, puns = _awards(case)
+    lines = ["", "", f"징계혐의자: {who}" if who else "징계혐의자:", ""]
+    from .devtemplate import BOLD_MARK  # noqa: PLC0415
+    for head, rows in (("1. 공적 사항", awards), ("2. 징계 사항[경고 포함]", puns)):
+        lines.append(BOLD_MARK + head)
+        if rows:
+            lines += [f"  {n}) {d}  {k}".rstrip() for n, (d, k) in enumerate(rows, 1)]
+        else:
+            lines.append("  없음")
+        lines.append("")
+    return {"awards_block": lines}, {}, m.items
+
+
+def only_awards_overflow(case):
+    ok = _cf(case, "referral_decision") == "request" and awards_overflow(case)
+    return ok, None if ok else f"확인서의 공적·징계 사항이 {AWARD_ROWS_MAX}건을 넘으면 만듭니다(확인서에는 ‘별지 참조’로 적음)."
 
 
 def only_request(case):

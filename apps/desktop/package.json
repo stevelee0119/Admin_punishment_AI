@@ -19,6 +19,7 @@
     "asar": true,
     "files": [
       "main.mjs",
+      "hangul.mjs",
       "preload.cjs",
       "package.json",
       "build/icon.png"

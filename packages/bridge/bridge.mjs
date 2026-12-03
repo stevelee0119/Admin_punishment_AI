@@ -63,12 +63,14 @@ export function createBridge({ operations, getBackend, chooseExportDir, chooseEx
     // HWPX 저장: 백엔드가 정한 기본 이름('YYMMDD 문서명(계급 성명).hwpx')으로 OS 저장 대화상자를 열고, 고른 파일 경로에만 capability를 발급한다.
     if (spec.capability === 'export_file' && chooseExportFile) {
       let suggested;
+      let caseFolder;
       if (spec.suggest_name) {
         const n = await call('GET', buildPath(spec.suggest_name, params));
         if (n.status !== 200) return n;
         suggested = n.body.data.file_name;
+        caseFolder = n.body.data.case_folder;
       }
-      const file = await chooseExportFile(suggested);
+      const file = await chooseExportFile(suggested, caseFolder);
       if (!file) return { status: 499, body: { error: { code: 'CANCELLED', message: '저장을 취소했습니다.' } } };
       const cap = await call('POST', '/v1/internal/capabilities', { body: { kind: 'export_file', path: file } });
       if (cap.status !== 200) return cap;

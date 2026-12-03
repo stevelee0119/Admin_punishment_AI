@@ -96,6 +96,8 @@ export function DeleteCaseCard() {
   const cases = useQuery({ queryKey: ['cases', 'all-for-delete'], queryFn: async () => (await invoke<CaseRow[]>('cases.list', { query: {} })).data });
   const [id, setId] = useState('');
   const [text, setText] = useState('');
+  // 삭제 완료 안내는 미리보기와 따로 둔다. 삭제 결과(del.data)를 남겨 두면 다음 사건의 삭제 버튼이 계속 꺼져 있었다(2026-12-03 사용자 보고).
+  const [done, setDone] = useState('');
   const preview = useMutation({ mutationFn: async () => (await invoke<any>('cases.deletionPreview', { params: { caseId: id }, body: {} })).data });
   const del = useIdem<any>('cases.delete');
   const row = cases.data?.find((c) => c.id === id);
@@ -105,12 +107,13 @@ export function DeleteCaseCard() {
       <p className="nt">종결한 사건은 삭제되지 않고 보관돼요. 삭제는 이 화면에서만 할 수 있어요. 이미 만든 백업과 내보낸 HWPX는 지워지지 않으며, 백업을 복원하면 삭제한 사건이 다시 나타날 수 있어요.</p>
       <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
         <div className="f" style={{ flex: 1, minWidth: 220 }}><label htmlFor="del-case">삭제할 사건</label>
-          <select id="del-case" className="inp" value={id} onChange={(e) => { setId(e.target.value); preview.reset(); setText(''); }}>
+          <select id="del-case" className="inp" value={id} onChange={(e) => { setId(e.target.value); preview.reset(); del.reset(); setText(''); setDone(''); }}>
             <option value="">선택</option>{(cases.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.internal_number} · {c.title}</option>)}
           </select></div>
         <button className="btn" disabled={!id || preview.isPending} onClick={() => preview.mutate()}>삭제 범위 확인</button>
       </div>
       {preview.error ? <ErrorBanner error={preview.error} /> : null}
+      {done && !preview.data && <p className="nt ok-t">{done}</p>}
       {preview.data && (
         <div className="check-box" style={{ marginTop: 6 }}>
           <p style={{ margin: 0 }}><Warn /> <b>{preview.data.title}</b> — 대화 {preview.data.counts.messages}건, 문서 {preview.data.counts.documents}종({preview.data.counts.document_versions}개 버전), 예외 기록 {preview.data.counts.exceptions}건, 상태 기록 {preview.data.counts.events}건</p>
@@ -118,10 +121,9 @@ export function DeleteCaseCard() {
           <div className="f" style={{ marginTop: 6 }}><label htmlFor="del-text">확인 문구 ‘{preview.data.confirm_text}’를 입력하세요</label>
             <input id="del-text" className="inp" value={text} onChange={(e) => setText(e.target.value)} /></div>
           {del.error ? <ErrorBanner error={del.error} /> : null}
-          {del.data && <p className="nt ok-t">{del.data.notice}</p>}
-          <button className="btn dg sm" disabled={text !== preview.data.confirm_text || del.isPending || !!del.data}
+          <button className="btn dg sm" disabled={text !== preview.data.confirm_text || del.isPending}
             onClick={() => del.mutate({ params: { caseId: id }, body: { preview_token: preview.data.preview_token, expected_revision: row?.revision, confirm_text: text } },
-              { onSuccess: () => { qc.invalidateQueries({ queryKey: ['cases'] }); setId(''); } })}>사건 삭제</button>
+              { onSuccess: (r: any) => { qc.invalidateQueries({ queryKey: ['cases'] }); setDone(r?.notice ?? '사건을 삭제했어요.'); setId(''); setText(''); preview.reset(); del.reset(); } })}>사건 삭제</button>
         </div>
       )}
     </div>

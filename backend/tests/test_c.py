@@ -95,9 +95,9 @@ def test_step5_official_forms_render(api):
     assert "노트북 무단 사용" in " ".join(reason)  # 확정 스냅샷 사실 그대로
     sur = next(i["value"] for i in pv["items"] if i["label"].startswith("징계부가금"))
     assert "확인 전" in sur  # 미확인 부가금은 자동 기재하지 않음
-    # 공식 서식 완료는 법무 검토 전이라 막힘
+    # 2026-12-03 사용자 결정: 서식의 법무 검토 상태는 작성 완료를 막지 않는다(빈 내용·최신 여부만 확인)
     r = api.post(f"/v1/document-versions/{pv['id']}/complete", {"expected_revision": c["revision"], "acknowledged": True})
-    assert r.status_code == 422 and r.json()["error"]["code"] == "COMPLETION_BLOCKED"
+    assert "검토되지 않은 서식" not in r.text
 
 
 def _to_step6(api):

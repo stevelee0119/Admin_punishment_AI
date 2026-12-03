@@ -8,6 +8,7 @@ import { useIdemMutation } from './hooks';
 import { CaseStatusPanel } from './LaterForms';
 import { FormPreview } from '../forms/FormPreview';
 import { ChecklistIcon, DocIcon, GuideIcon } from '../illustrations';
+import { Check } from '../icons';
 
 export function focusPath(path: string) {
   // 누락 항목을 누르면 해당 입력 칸으로 이동(PRD §3.7).
@@ -44,7 +45,8 @@ function DocumentCard({ c, d, plain = false }: { c: Case; d: DocEntry; plain?: b
   const create = useIdemMutation<void, any>('documents.create', () => ({ params: { caseId: c.id }, body: { type_id: d.type_id, expected_revision: c.revision } }), done);
   const exp = useIdemMutation<void, any>('documents.export', () => ({ params: { versionId: v!.id }, body: {} }),
     (r) => setNote(`저장했습니다: ${r.file_name}. ${r.notice}`));
-  const complete = useIdemMutation<void, any>('documents.complete', () => ({ params: { versionId: v!.id }, body: { expected_revision: c.revision, acknowledged: true } }), done);
+  const complete = useIdemMutation<void, any>('documents.complete', () => ({ params: { versionId: v!.id }, body: { expected_revision: c.revision, acknowledged: true } }),
+    (r) => { if (r?.allegation_snapshot_version) setNote(`작성 완료했습니다. 이 내용으로 혐의사실 v${r.allegation_snapshot_version}을 확정했어요.`); return done(); });
   // 한글로 열기: 저장 위치를 묻지 않고 현재 초안을 열기용 사본(새 이름)으로 만들어 설치된 한컴 한글로 연다(main이 OS 기본 연결 프로그램 사용).
   const openHangul = useIdemMutation<void, any>('documents.openInHangul', () => ({ params: { versionId: v!.id }, body: {} }),
     (r) => setNote(`한글로 열었습니다: ${r.file_name}. ${r.notice ?? ''}`));
@@ -80,23 +82,23 @@ function DocumentCard({ c, d, plain = false }: { c: Case; d: DocEntry; plain?: b
       {(create.error || exp.error || complete.error || openErr) ? <ErrorBanner error={create.error || exp.error || complete.error || openErr} /> : null}
       {note && <p className="nt">{note}</p>}
       {openHangul.error instanceof ApiError && openHangul.error.code === 'OPEN_UNAVAILABLE' ? <p className="nt">{openHangul.error.message}</p> : null}
-      {d.public_form && (
-        <div className="row" style={{ minHeight: 0, gap: 6 }}>
-          <span className="nt" style={{ flex: 1 }}>빈 원본 서식: {d.form_label ?? d.title}</span>
-          <button className="btn sm" disabled={publicForm.isPending} onClick={() => publicForm.mutate()}>빈 원본 서식 저장</button>
-        </div>
-      )}
       {publicForm.error ? <ErrorBanner error={publicForm.error} /> : null}
       {!v ? (
-        <div><button className="btn pri sm" disabled={create.isPending} onClick={() => create.mutate()}>초안 만들기</button></div>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}><button className="btn pri sm" disabled={create.isPending} onClick={() => create.mutate()}>초안 만들기</button>
+          {/* 2026-12-03 사용자 요청: 빈 원본 서식 저장은 설명 없이 다른 버튼과 같은 줄에 */}
+          {d.public_form && <button className="btn sm" disabled={publicForm.isPending} title={`빈 원본 서식: ${d.form_label ?? d.title}`} onClick={() => publicForm.mutate()}>빈 원본 서식 저장</button>}</div>
       ) : (
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           <button className="btn sm" disabled={exp.isPending} onClick={() => { setNote(null); exp.mutate(); }}>HWPX 저장</button>
           <button className="btn sm" disabled={openHangul.isPending} onClick={() => { setNote(null); openHangul.mutate(); }}>한글로 열기</button>
           <button className="btn sm" disabled={create.isPending} onClick={() => create.mutate()}>새 버전</button>
-          {v.status !== 'completed' && (
-            <button className="btn sm" disabled={complete.isPending} onClick={() => complete.mutate()} title="필수값·서식 검토 상태·최신성을 서버에서 확인합니다">작성 완료</button>
+          {/* 2026-12-03 사용자 요청: 작성 완료 여부를 버튼 모양으로 구분(완료 전: 강조 버튼, 완료: 초록 확인 표시) */}
+          {v.status === 'completed' && !v.review_required ? (
+            <span className="btn sm done-b" role="status" aria-label="작성 완료됨"><Check /> 작성 완료됨</span>
+          ) : (
+            <button className="btn pri sm" disabled={complete.isPending} onClick={() => complete.mutate()} title="빈 내용·최신 여부를 확인한 뒤 작성 완료로 표시합니다">작성 완료</button>
           )}
+          {d.public_form && <button className="btn sm" disabled={publicForm.isPending} title={`빈 원본 서식: ${d.form_label ?? d.title}`} onClick={() => publicForm.mutate()}>빈 원본 서식 저장</button>}
         </div>
       )}
       {missing > 0 && (

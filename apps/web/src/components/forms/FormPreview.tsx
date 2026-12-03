@@ -7,9 +7,10 @@ import { ErrorBanner, Skeleton } from '../ui';
 import { HwpxPage } from './HwpxPage';
 import type { Block, Layout } from './hwpxStyle';
 import { WriterDialog, type Writer } from '../dialogue/WriterDialog';
+import { DocEditDialog, type EditField } from './DocEditDialog';
 
 type LayoutRes = { type_id: string; title: string; available: boolean; reason: string | null; form_label: string; layout: Layout; missing: { path: string; label: string }[];
-  editable?: string[]; writer?: Writer };
+  editable?: string[]; writer?: Writer; edit_fields?: EditField[] };
 
 function texts(blocks: Block[], out: Set<string> = new Set()): Set<string> {
   for (const b of blocks) {
@@ -42,6 +43,8 @@ export function FormPreview({ c, docs }: { c: Case; docs: DocEntry[] }) {
   const [hl, setHl] = useState<string[]>([]);
   const [editWriter, setEditWriter] = useState(false);
   const [showMissing, setShowMissing] = useState(false);
+  const [editDoc, setEditDoc] = useState(false);
+  const editBtn = useRef<HTMLButtonElement>(null);
   const writerBtn = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!q.data) return;
@@ -77,6 +80,11 @@ export function FormPreview({ c, docs }: { c: Case; docs: DocEntry[] }) {
             {q.data.editable?.includes('writer') && c.lifecycle === 'active' && (
               <button ref={writerBtn} className="btn sm" onClick={() => setEditWriter(true)}>작성자 고치기</button>
             )}
+            {!!q.data.edit_fields?.length && c.lifecycle === 'active' && (
+              <button ref={editBtn} className="btn sm" onClick={() => setEditDoc(true)}
+                title="서식 칸의 글을 이 사건의 이 문서에서만 직접 고칩니다">
+                내용 고치기{q.data.edit_fields.some((f) => f.edited) ? ` (${q.data.edit_fields.filter((f) => f.edited).length})` : ''}</button>
+            )}
           </div>
           {showMissing && q.data.missing.length > 0 && (
             <ul className="form-missing" aria-label="빈 내용">
@@ -85,6 +93,10 @@ export function FormPreview({ c, docs }: { c: Case; docs: DocEntry[] }) {
           )}
           {editWriter && q.data.writer && (
             <WriterDialog c={c} current={q.data.writer} onClose={() => { setEditWriter(false); writerBtn.current?.focus(); }} />
+          )}
+          {editDoc && q.data.edit_fields && (
+            <DocEditDialog c={c} typeId={q.data.type_id} title={q.data.title} fields={q.data.edit_fields}
+              onClose={() => { setEditDoc(false); editBtn.current?.focus(); }} />
           )}
           <HwpxPage layout={q.data.layout} width={w} highlight={hl} />
         </>

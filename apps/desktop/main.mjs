@@ -3,6 +3,8 @@ import { app, BrowserWindow, dialog, ipcMain, powerMonitor, protocol, session, s
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { spawn } from 'node:child_process';
+import { findHangul } from './hangul.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const packaged = app.isPackaged;
@@ -81,9 +83,15 @@ function launchBackend() {
       return r.canceled ? null : r.filePaths[0];
     },
     // HWPX 저장: OS 저장 대화상자에 기본 이름('YYMMDD 문서명(계급 성명).hwpx')을 넣어 연다. 같은 이름이 있으면 OS가 덮어쓸지 묻는다.
-    chooseExportFile: async (suggested) => {
+    // 기본 위치(2026-12-03 사용자 요청): C:\ProgramData\DisciplineAssistant\[사건명] — 사건별로 모아 둔다. 폴더를 만들 수 없으면 문서 폴더.
+    chooseExportFile: async (suggested, caseFolder) => {
       let base = app.getPath('documents');
       try { if (lastExportDir && fs.statSync(lastExportDir).isDirectory()) base = lastExportDir; } catch { /* 지워진 폴더 */ }
+      const safe = String(caseFolder || '').replace(/[\\/:*?"<>|\x00-\x1f]/g, '').trim().replace(/\.+$/, '');
+      if (process.platform === 'win32' && safe) {
+        const dir = path.join(process.env.ProgramData || 'C:\\ProgramData', 'DisciplineAssistant', safe);
+        try { fs.mkdirSync(dir, { recursive: true }); base = dir; } catch { /* 권한 없음: 문서 폴더(또는 마지막 위치) */ }
+      }
       const r = await dialog.showSaveDialog(win, {
         title: 'HWPX 저장', defaultPath: path.join(base, suggested || '문서.hwpx'),
         filters: [{ name: '한글 문서(HWPX)', extensions: ['hwpx'] }], properties: ['createDirectory', 'showOverwriteConfirmation'],
@@ -103,6 +111,18 @@ function launchBackend() {
     openPath: async (p) => {
       const file = path.normalize(String(p || ''));
       if (!path.isAbsolute(file) || !file.toLowerCase().endsWith('.hwpx') || !fs.existsSync(file)) return '열 파일을 찾지 못했습니다';
+      // 설치된 한글 중 가장 새 판으로 직접 연다(연결 프로그램이 오래된 판이면 HWPX를 열다 멈춤, hangul.mjs). 못 찾으면 연결 프로그램.
+      const hwp = process.platform === 'win32' ? findHangul()[0] : null;
+      if (hwp) {
+        const ok = await new Promise((resolve) => {
+          try {
+            const child = spawn(hwp.path, [file], { detached: true, stdio: 'ignore', windowsHide: false });
+            child.once('error', () => resolve(false));
+            child.once('spawn', () => { child.unref(); resolve(true); });
+          } catch { resolve(false); }
+        });
+        if (ok) return '';
+      }
       return shell.openPath(file);
     },
   });

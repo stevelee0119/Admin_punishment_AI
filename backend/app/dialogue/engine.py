@@ -34,6 +34,7 @@ _HYPO = re.compile(r"^\s*(만약|가령|예를 들어|예컨대|만일)")
 _UNKNOWN = re.compile(r"모르|몰라|모름|나중에|기억(?:이|은|도)?\s*안|확인\s*못|아직\s*몰|미정|보고\s*(?:후|하고|한\s*뒤|드리고)\s*정|정해지지\s*않|안\s*정해")
 _UNKNOWN_MAX = 30  # '모르'가 긴 사실 문장 속에 섞인 경우는 모름으로 보지 않는다
 _NO = re.compile(r"없어|없습니다|없음|없고|없었|아니요|아뇨|해당\s*(?:하는\s*거|사항)?\s*없|안\s*했")
+_SNAP_NO = re.compile(r"확정\s*(?:하지|안|은\s*아직|말|못|보류|미루)|안\s*확정|아직\s*(?:확정|아니|안)|보류|나중에|아니(?:요|오)|아뇨")
 _NEG = re.compile(r"없|아니|아닙|아뇨|않|안\s*(?:했|받|줬|주|줄|할|하|됐|되|원|해)|못\s*받|싫|거부|말아|마세요|하지\s*마")
 _YES = re.compile(r"^\s*(?:네|예|응|맞아|그래|좋아|확정)|있어요|있습니다|할\s*예정|주기로|줄\s*거")
 # 항목 이름 뒤에 조사나 쌍점이 있어야 고쳐 말하기로 본다('이름 대신 …'은 아님).
@@ -58,7 +59,7 @@ _LEGACY = {"legality": "s07_legality", "final": "s07_final", "action": "s07_fina
            "victim_result": "s08_victim", "order": "s09_order", "edu": "s09_edu", "result_summary": "s10_result", "members": "s06_members", "gender": "s06_gender", "vote": "s06_vote", "decision_result": "s06_vote", "record": "s06_record", "hearing": "s05_hearing", "notice_special": "s05_delivery", "committee": "s05_hearing", "notice_delivery": "s05_delivery", "attend_delivery": "s05_delivery",
            "subject": "s01_subject", "when": "s01_acts", "notice": "s01_notice", "points": "s02_narrative",
            "parties": "s02_parties", "victim_prefs": "s03_prefs", "awards": "s03_awards", "opinion": "s04_opinion",
-           "decision": "s04_decision", "charge": "s02_narrative"}
+           "decision": "s04_decision", "charge": "s02_narrative", "execution": "s04_schedule"}
 _CLOSE_REQ = re.compile(r"종결|보관\s*처리|사건\s*(?:을\s*)?(?:닫|끝내|마무리)")
 _CLOSE_ASK = re.compile(r"(?:해|하여)\s*(?:주세요|줘|줄래|주실래)|할게요|할까요|하고\s*싶|하려면|해도\s*(?:돼|될)")
 _ACCEPT = re.compile(r"^\s*(?:네|예|응|좋아요?|그대로|그렇게|그걸로|제안대로|맞아요?)(?:[\s,.!]|$)")
@@ -549,9 +550,18 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
     elif slot == "materials":
         flags.append("materials")
         if not _short_no(text):
-            names = [clean(x) for x in re.split(r",|·|\s그리고\s|\s및\s", text) if clean(x)]
-            for i, n in enumerate(names, start=1):
+            for i, (n, d) in enumerate(material_entries(text), start=1):
                 items.append(_it(f"/materials/+{i}/name", n))
+                if d:
+                    items.append(_it(f"/materials/+{i}/made_date", d))
+    elif slot == "material_dates":
+        if _is_unknown(text) or _short_no(text):
+            flags.append("material_dates")
+        else:
+            got, yearless = _material_date_items(plan.undated_statements(case), text)
+            items += got
+            if yearless and not got:
+                flags.append("material_year")
     elif slot == "change":
         if not when.parse(text).dates and re.search(r"변경\s*없|달라진\s*(?:게|점|건)?\s*없|^\s*없|그대로|같아|같습니다|^\s*(?:아니요|아뇨)", text):
             items.append(_it("/case/allegation_change", "none"))
@@ -606,9 +616,18 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
             items.append(_it("/case/criminal_status", "없음" if re.search(r"(?:형사|변상|처벌)\S*\s*(?:도|은|는)?\s*없", text) else formal(text)))
         elif _NO.search(text):
             items.append(_it("/case/criminal_status", "없음"))
+    elif slot == "execution":
+        if _short_no(text) or (_is_no(text) and not re.search(r"\d|휴가|전역|파견|교육|입원|출장|훈련", text)):
+            items.append(_it("/case/execution_check", "ok"))
+        else:
+            items.append(_it("/case/execution_check", "issue"))
+            items.append(_it("/case/leave_note" if "휴가" in text and not re.search(r"전역|파견|교육|입원|출장|훈련", text) else "/case/schedule_note", formal(text)))
     elif slot == "confirm_snapshot":
         flags.append("confirm_snapshot")
-        if _YES.search(text) and not _is_no(text):  # '확정하지 말아 주세요'는 확정 아님
+        # '확정하지 말아 주세요'는 확정 아님. '확정'이라고 말했으면 다른 부정어('다른 내용은 없어요')가 섞여도 확정한다(2026-12-03 사용자 점검)
+        if _SNAP_NO.search(text) or (_is_no(text) and "확정" not in text and not _YES.search(text)):
+            pass
+        elif "확정" in text or _YES.search(text):
             st["do_snapshot"] = True
     elif slot == "not_required_reason":
         items.append(_it("/case/not_required_reason", formal(text)))
@@ -619,6 +638,64 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
     elif slot == "future_attitude":
         items.append(_it("/case/future_attitude", None, "explicitly_none") if _short_no(text) else _it("/case/future_attitude", formal(text)))
     return items, cands, follow, flags
+
+
+_DOC = r"(?:진술서|자술서|확인서|경위서|진술조서)"
+_PERSON_ONLY = re.compile(r"^(?:[가-힣]{2,4}\s?(?:" + "|".join(plan._TITLES) + r")|(?:" + "|".join(plan._TITLES)
+                          + r")\s?[가-힣]{2,4}|(?:피해자|목격자|참고인|관련자)\s?[A-Z갑을병정])$")
+
+
+def material_entries(text: str) -> list[tuple[str, str | None]]:
+    """확보 자료 답 → [(자료 명칭, 작성일 ISO|None)].
+    '강한솔 소령, 한정훈 주무관의 진술서' → 사람마다 '… 진술서'로 나눈다(2026-12-03 사용자 점검).
+    작성일은 연도까지 있는 날짜만 받는다(연도를 추정하지 않음)."""
+    body = re.sub(r"\s*(?:이|가)?\s*(?:있어요|있습니다|있음|있고요|있어|이요|요)\s*[.!]?\s*$", "", text.strip())
+    body = re.sub(r"(?<=[" + "".join(sorted({t[-1] for t in plan._TITLES})) + r"])\s*(?:과|와|하고)\s+", ", ", body)
+    segs = [x for x in re.split(r",|·|\s그리고\s|\s및\s", body) if x.strip()]
+    out: list[tuple[str, str | None]] = []
+    for seg in segs:
+        date = None
+        for h in X.find_dates(seg, known_only=False):
+            if h.value:
+                date = h.value
+            seg = seg[:h.start] + " " * (h.end - h.start) + seg[h.end:]
+        seg = re.sub(r"\(\s*\)|작성(?:일)?|에\s*(?:쓴|작성한|받은)", " ", seg)
+        name = clean(re.sub(r"\s+", " ", seg))
+        name = re.sub(r"\s*의\s*(" + _DOC + r")$", r" \1", name)
+        if name:
+            out.append((name, date))
+    # 마지막 자료의 서류 이름을 앞의 '사람만 적은' 자료에 나눠 붙인다.
+    if out:
+        m = re.search(r"\s(" + _DOC + r")$", out[-1][0])
+        if m:
+            out = [((n + " " + m.group(1)) if _PERSON_ONLY.match(n) else n, d) for n, d in out]
+    return out
+
+
+def _material_date_items(undated: list[dict], text: str) -> tuple[list[dict], bool]:
+    """'강한솔 소령은 2026년 11월 5일, 한정훈 주무관은 2026년 11월 6일' → 이름이 앞에 나온 자료에, 없으면 순서대로."""
+    hits = X.find_dates(text, known_only=False)
+    yearless = any(h.value is None for h in hits)
+    items, used, prev = [], set(), 0
+    for h in hits:
+        if not h.value:
+            prev = h.end
+            continue
+        before = text[prev:h.start]
+        prev = h.end
+        target = None
+        for m in undated:
+            who = re.sub(r"\s*" + _DOC + r"$", "", plan.val(m["fields"], "name") or "")
+            if m["id"] not in used and who and (who in before or who.split()[0] in before):
+                target = m
+                break
+        if target is None:
+            target = next((m for m in undated if m["id"] not in used), None)
+        if target is None:
+            break
+        used.add(target["id"])
+        items.append(_it(f"/materials/{target['id']}/made_date", h.value))
+    return items, yearless
 
 
 def _count(t: str) -> str:
@@ -691,7 +768,7 @@ def _unknown_items(q: plan.Question, case: dict) -> tuple[list[dict], list[str]]
               "surcharge": "/case/surcharge_applicable", "conduct": "/case/conduct", "mitigation": "/case/mitigation",
               "change": "/case/allegation_change", "opinion": "/case/investigation_opinion", "decision": "/case/referral_decision",
               "not_required_reason": "/case/not_required_reason", "warning": "/case/warning_planned",
-              "subject_duty": "/case/subject_duty", "future_attitude": "/case/future_attitude",
+              "subject_duty": "/case/subject_duty", "execution": "/case/execution_check", "future_attitude": "/case/future_attitude",
               "referral_date": "/case/referral_date", "directions": "/case/hearing_directions", "notice_special": "/case/notice_special",
               "committee": "/case/committee_name"}
     act_keys = {"specific": "specific", "target": "target", "location": "location", "circumstance": "circumstance",
@@ -728,15 +805,41 @@ def _duty_suggestion(db, case, act_id) -> dict | None:
     return DU.suggest(db, plan.val(f, "charge_category"), plan.val(f, "date_exact") or plan.val(f, "date_start"))
 
 
+def _duty_options(db, case, act_id) -> list[dict]:
+    from . import duty as DU  # noqa: PLC0415
+    a = _act(case, act_id)
+    if not a:
+        return []
+    f = a["fields"]
+    return DU.recommend(db, plan.val(f, "charge_category"), plan.val(f, "date_exact") or plan.val(f, "date_start"))
+
+
+_PICK = re.compile(r"^\s*(?:추천\s*)?([①②③④]|\d)\s*(?:번|안)?(?:[\s,.]|으로|로|이요|요|$)")
+
+
+def _duty_pick(db, case, act_id, text: str) -> str | None:
+    """'네/그대로' → 추천 1번, '2번으로 할게요' → 2번. 문장을 직접 말하면 None(그 문장을 그대로 씀)."""
+    recs = _duty_options(db, case, act_id) if act_id else []
+    if not recs:
+        return None
+    m = _PICK.match(text)
+    if m:
+        idx = _ORD.get(m.group(1), 0)
+        return recs[idx - 1]["text"] if 1 <= idx <= len(recs) else None
+    return recs[0]["text"] if _ACCEPT.match(text) else None
+
+
 def _question_msg(db, case, step, q: plan.Question, rid, lead: str = "") -> dict:
     payload = {"slot": q.slot, "text": lead + q.text, "why": q.why, "act_id": q.act_id, "example": C.EXAMPLE.get(q.slot, "")}
-    if q.slot == "duty" and q.act_id:  # 군인복무기본법 의무 조문 원문으로 만든 제안(받아들이면 그대로 들어감)
-        sug = _duty_suggestion(db, case, q.act_id)
-        if sug:
-            payload["text"] = lead + C.DUTY_SUGGEST.format(text=sug["text"])
-            payload["suggestion"] = sug["text"]
+    if q.slot == "duty" and q.act_id:  # 군인복무기본법 의무 조문 원문으로 만든 후보(번호로 고름, 2026-12-03 사용자 요청)
+        recs = _duty_options(db, case, q.act_id)
+        if recs:
+            listing = " / ".join(f"{i}. {r['label']} — {r['reason']}" for i, r in enumerate(recs, start=1))
+            payload["text"] = lead + C.DUTY_RECOMMEND.format(options=listing, text=recs[0]["text"])
+            payload["suggestion"] = recs[0]["text"]
+            payload["duty_options"] = recs
             from ..retrieval import knowledge  # noqa: PLC0415
-            payload["sources"] = knowledge.get_articles(db, sug["articles"])
+            payload["sources"] = knowledge.get_articles(db, list(dict.fromkeys(i for r in recs for i in r["articles"])))
     if q.slot == "charge" and q.act_id:
         recs = CH.recommend(_act(case, q.act_id))
         payload["recommendations"] = recs
@@ -748,7 +851,7 @@ def _question_msg(db, case, step, q: plan.Question, rid, lead: str = "") -> dict
 
 _WORD = {"unknown": "모름", "exact": "하루", "range": "기간", "free_text": "원문 그대로", "yes": "예", "no": "아니요", "none": "없음",
          "changed": "바뀜", "request": "징계의결요구", "not_required": "징계의결불요구", "not_proceed": "진행하지 않음", "proceed": "진행",
-         "exists": "있음", "delivered": "교부함", "not_yet": "아직 교부 안 함", "undeliverable": "교부하지 못함"}
+         "exists": "있음", "ok": "이상 없음", "issue": "확인할 사정 있음", "delivered": "교부함", "not_yet": "아직 교부 안 함", "undeliverable": "교부하지 못함"}
 
 
 _HIDE = ("/title", "/linked_act_ids", "/date_mode", "/late_arrival")
@@ -1120,8 +1223,8 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
             st.pop("pending", None)
             if not unk and not items and not fl:
                 out.append(_msg(db, case, step, "assistant", "notice", {"text": C.SKIPPED}, rid))
-        elif cur.slot == "duty" and _ACCEPT.match(ftext) and _duty_suggestion(db, case, cur.act_id):
-            items.append(_it(_ap(cur.act_id, "duty_basis"), _duty_suggestion(db, case, cur.act_id)["text"]))
+        elif cur.slot == "duty" and _duty_pick(db, case, cur.act_id, ftext):
+            items.append(_it(_ap(cur.act_id, "duty_basis"), _duty_pick(db, case, cur.act_id, ftext)))
         else:
             items, cands, follow, fl = _answer(cur.slot, cur, case, ftext, st, extractor)
             st["flags"] = sorted(set(st.get("flags", [])) | set(fl))
@@ -1290,7 +1393,7 @@ def reask(db: Database, case: dict, step: int, rid) -> list[dict]:
     return out
 
 
-_FACTS_SKIP = {"act/title", "related_party/linked_act_ids", "case/writer_override"}
+_FACTS_SKIP = {"act/title", "related_party/linked_act_ids", "case/writer_override", "case/doc_overrides"}
 
 
 def facts_sections(case: dict) -> list[dict]:

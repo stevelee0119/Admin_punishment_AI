@@ -121,7 +121,9 @@ def run_steps_1_to_4(api):
     r = _say(api, c, 4, "징계의결요구로 건의할게요.")
     assert r["q"]["slot"] == "violation" and "의결 요구 시 준비 서류" in r["advice"]
     r = _say(api, c, 4, "해당하는 거 없어요. 형사처벌이나 변상도 없어요.")
-    assert r["q"]["slot"] == "confirm_snapshot"
+    assert r["q"]["slot"] == "execution"
+    r = _say(api, c, 4, "없어요.")
+    assert r["q"]["slot"] == "confirm_snapshot" and _case(api, c)["case_fields"]["execution_check"]["value"] == "ok"
     r = _say(api, c, 4, "네, 확정해 주세요.")
     assert r["done"] and _case(api, c)["allegation_snapshot"]["is_current"]
 
@@ -141,7 +143,8 @@ def run_steps_1_to_4(api):
     # 사용자 의견(2026-12-02): 징계건명은 2단계에서 고른 건명, 정상자료는 '상벌발췌확인서', '징계권자의 조치'란은 비움
     assert "품위유지의무위반(언어폭력), 복종의무위반(근무지이탈금지의무 위반)" in d09 and "후임한테 폭언" not in d09
     assert "상벌발췌확인서" in d09 and "휴가제한" not in d09
-    assert "징계권자의 조치 : 요구0  0  0  0  0" in d09  # 서식 문구 '요구' 그대로, 옆에 아무것도 쓰지 않음(다음은 서명란 0 0 0)
+    # 2026-12-03 사용자 결정: 서식 문구 '요구'도 지워 공란. 하단 '0 0 0 0 0'은 징계권자 부대 이름(직위가 없으면 빈칸)
+    assert d09.rstrip().endswith("징계권자의 조치 :") and "0  0  0  0  0" not in d09
     d35 = _text(S.layout_for(db, _case(api, c), "D35", True)["layout"])
     assert "구두 주의" in d35 and "[√] 해당 없음" in d35
     return c

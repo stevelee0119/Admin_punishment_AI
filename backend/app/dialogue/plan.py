@@ -72,6 +72,64 @@ def _q(slot: str, text: str | None = None, act: dict | None = None, prefix: str 
     return Question(slot, prefix + (text or C.ASK[slot]), _why(slot), act["id"] if act else None)
 
 
+_TITLES = ("이병", "일병", "상병", "병장", "하사", "중사", "상사", "원사", "준위", "소위", "중위", "대위", "소령", "중령", "대령",
+           "준장", "소장", "중장", "대장", "주무관", "사무관", "서기관", "군무원")
+_TITLE_ALT = "|".join(_TITLES)
+_SURNAMES = set("김이박최정강조윤장임한오서신권황안송전홍유고문양손배백허남심노하곽성차주우구민류나진지엄채원천방공현함변염여추도소석선설마길연위표명기반왕금옥육인맹제모탁국어은편용예경봉")
+_NAME_TITLE = re.compile(r"(?<![가-힣])([가-힣]{2,4})\s?(" + _TITLE_ALT + r")(?![가-힣]{2})")
+_TITLE_NAME = re.compile(r"(?<![가-힣])(" + _TITLE_ALT + r")\s?([가-힣]{2,4}?)(?:이|가|께서|은|는|의|에게)?(?![가-힣])")
+_SEEN = re.compile(r"목격|봤는지|보았는지|봤을|본\s*(?:사람|적)|현장에\s*있었는지")
+
+
+def _witness_to_check(acts: list[dict]) -> str:
+    """2단계 '조사로 확인할 점'에서 특정인이 목격했는지 확인하겠다고 했으면 그 사람(예: '한정훈 주무관').
+    확인하겠다는 말은 사실이 아니므로 목격자로 등록하지 않고 다음 목격자 질문만 '그 사람 외에'로 바꾼다(2026-12-03 사용자 점검)."""
+    for a in acts:
+        text = val(a["fields"], "narrative") or ""
+        for sent in re.split(r"[.!?\n]|(?<=고)\s|,", text):
+            if not _SEEN.search(sent):
+                continue
+            m = _NAME_TITLE.search(sent)
+            if m and m.group(1)[0] in _SURNAMES:
+                return f"{m.group(1)} {m.group(2)}"
+            m = _TITLE_NAME.search(sent)
+            if m and m.group(2)[0] in _SURNAMES and len(m.group(2)) >= 2:
+                return f"{m.group(1)} {m.group(2)}"
+            m = re.search(r"(?:목격자|참고인|관련자)\s?[A-Z갑을병정](?![A-Za-z])", sent)
+            if m:
+                return m.group(0)
+    return ""
+
+
+_STATEMENT = re.compile(r"(?:진술서|자술서|확인서|경위서|진술조서)$")
+
+
+def undated_statements(case: dict) -> list[dict]:
+    """작성일이 없는 진술서류(이름 끝이 진술서·확인서 등). 증거요지에 작성일을 적기 위해 묻는다."""
+    return [m for m in case["materials"] if _STATEMENT.search(val(m["fields"], "name") or "") and not rec(m["fields"], "made_date")]
+
+
+def material_dates_text(undated: list[dict], need_year: bool) -> str:
+    names = [val(m["fields"], "name") for m in undated]
+    who = [re.sub(r"\s*" + _STATEMENT.pattern, "", n) or n for n in names]
+    example = ", ".join(f"{w} 2026년 11월 {5 + i}일" for i, w in enumerate(who[:2]))
+    joined = "와 ".join(names) if len(names) == 2 else ", ".join(names)
+    if len(names) == 1:
+        joined = names[0] + A_josa(names[0])
+        example = "2026년 11월 5일"
+    elif len(names) == 2:
+        joined = joined + A_josa(names[-1])
+    else:
+        joined = joined + A_josa(names[-1])
+    return (C.ASK_MATERIAL_YEAR if need_year else C.ASK_MATERIAL_DATES).format(names=joined, example=example)
+
+
+def A_josa(word: str) -> str:
+    """'진술서는'의 은/는."""
+    ch = word[-1:] if word else ""
+    return "은" if ch and "가" <= ch <= "힣" and (ord(ch) - 0xAC00) % 28 else "는"
+
+
 def _ga(word: str) -> str:
     """피해자 A가 / 피해자 갑이"""
     ch = word[-1:] if word else ""
@@ -230,7 +288,8 @@ def next_question(case: dict, step: int, state: dict) -> Question | None:
             if not rec(a["fields"], "narrative"):
                 return _q("points", None, a, _act_prefix(case, a))
         if "parties" not in flags:
-            return _q("parties")
+            named = _witness_to_check(acts)
+            return _q("parties", C.ASK_PARTIES_OTHER.format(who=named) if named else None)
         if not rec(cf, "surcharge_applicable"):
             return _q("surcharge")
         return None
@@ -245,6 +304,9 @@ def next_question(case: dict, step: int, state: dict) -> Question | None:
         # 정상 참작 사유는 묻지 않는다(사용자 결정 2026-12-02): 조사결과 보고의 정상자료는 '상벌발췌확인서'로 고정.
         if "materials" not in flags and not case["materials"]:
             return _q("materials")
+        undated = undated_statements(case)
+        if undated and "material_dates" not in flags:
+            return Question("material_dates", material_dates_text(undated, "material_year" in flags))
         return None
     if step == 4:
         if not rec(cf, "allegation_change"):
@@ -261,6 +323,8 @@ def next_question(case: dict, step: int, state: dict) -> Question | None:
         if val(cf, "referral_decision") == "request":
             if not (rec(cf, "violation_types") and rec(cf, "criminal_status")):
                 return _q("violation")
+            if not rec(cf, "execution_check"):  # 집행 여건 확인(2026-12-03 사용자 점검)
+                return _q("execution")
             snap = case.get("allegation_snapshot")
             if not (snap and snap["is_current"]) and "confirm_snapshot" not in flags:
                 return _q("confirm_snapshot")

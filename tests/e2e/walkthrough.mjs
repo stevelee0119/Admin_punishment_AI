@@ -174,6 +174,7 @@ try {
   if (!(await page.locator('[data-slot]').last().innerText()).includes('징계의결불요구(서면경고)')) throw new Error('건의 세 가지를 안내하지 않음');
   await say('징계의결요구로 건의할게요.');
   await say('해당하는 거 없어요. 형사처벌이나 변상도 없어요.');
+  await say('없어요.');
   await say('네, 확정해 주세요.');
   await page.getByText('4단계 정리가 끝났어요.').waitFor();
   // 확인서(별지 제2호): 최초 설정의 작성자 → 초안에서 고치기

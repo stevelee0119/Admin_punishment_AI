@@ -168,7 +168,7 @@ def test_d09_suggestion_and_authority_cell_blank():
     assert fields["mitigation"] == ["상벌발췌확인서"]
     _, fields, _ = B.fact_report(case(referral_decision="not_required", warning_planned="yes", not_required_reason="초범"))
     assert fields["suggestion"] == "징계의결불요구(서면경고) (이유: 초범)"
-    assert not any("authority" in k or "조치" in k for k in fields)  # '징계권자의 조치'란에는 쓰지 않음
+    assert fields["authority_action"] is None  # '징계권자의 조치'란은 비움(2026-12-03: 서식 문구 '요구'도 지움)
 
 
 def test_subject_answer_with_act_applies_both(api):

@@ -510,3 +510,6 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 .task-ic svg { width: 15px; height: 15px; }
 .intro-note { margin-top: 6px; font-size: 12.5px; }
 .ch .bot-row:has(.bot-bubble.intro) { width: 100%; max-width: 760px; }
+
+/* 작성 완료된 문서 표시(2026-12-03) */
+.btn.done-b { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); cursor: default; display: inline-flex; gap: 4px; align-items: center; }

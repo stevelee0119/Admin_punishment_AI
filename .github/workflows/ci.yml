@@ -34,7 +34,7 @@ jobs:
           .venv/bin/pip install -r requirements.lock.txt
           .venv/bin/python -m pytest -q
       - name: bridge tests
-        run: node --test tests/unit/bridge.test.mjs
+        run: node --test tests/unit/bridge.test.mjs tests/unit/hangul.test.mjs
       - name: web typecheck + build
         working-directory: apps/web
         run: npm ci && npx tsc -b --noEmit && npx vite build
@@ -57,7 +57,7 @@ jobs:
           .venv\Scripts\pip install -r requirements.lock.txt
           .venv\Scripts\python -m pytest -q
       - name: bridge tests (Windows)
-        run: node --test tests/unit/bridge.test.mjs
+        run: node --test tests/unit/bridge.test.mjs tests/unit/hangul.test.mjs
       - name: web build (Windows)
         working-directory: apps/web
         run: npm ci && npx tsc -b --noEmit && npx vite build

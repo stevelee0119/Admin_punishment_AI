@@ -71,7 +71,19 @@ def _r02_surcharge(case: dict, ctx: dict) -> Outcome:
 
 
 def _r04_leave(case: dict, ctx: dict) -> Outcome:
-    return Outcome("needs_confirmation", "휴가 관련 처분 한도·누적은 법무 검토 전이라 계산하지 않습니다. 일정·휴가 현황은 선택 입력입니다.")
+    """집행 여건 확인(2026-12-03 사용자 점검: 확인 필요 표시만 있고 이상 유무를 적을 곳이 없었음).
+    사용자가 4단계 대화에서 답한 '집행에 지장이 될 사정' 유무를 보여 준다. 휴가 관련 처분 한도·누적 계산은 법무 검토 전이라 하지 않는다."""
+    tail = " (휴가 관련 처분 한도·누적 계산은 법무 검토 전이라 하지 않아요.)"
+    chk = _v(case, "execution_check")
+    note = " / ".join(x for x in (_v(case, "schedule_note"), _v(case, "leave_note")) if x)
+    if chk == "ok":
+        return Outcome("pass", "집행에 지장이 될 사정(전역 예정·휴가·파견·교육·입원 등)이 없다고 확인했어요." + tail)
+    if chk == "issue":
+        return Outcome("needs_confirmation", f"집행할 때 고려할 사정이 있어요: {note or '내용 미기재'}. 처분 집행 일정을 정할 때 확인해 주세요." + tail,
+                       [{"action": "focus_field", "target": "/case/schedule_note"}])
+    return Outcome("needs_confirmation", "집행 여건을 아직 확인하지 않았어요. 대화창에 전역 예정일·예정된 휴가·파견·교육·입원 등 "
+                   "처분 집행에 지장이 될 사정이 있는지 알려 주세요(없으면 ‘집행 여건은 이상 없어요’)." + tail,
+                   [{"action": "focus_field", "target": "/case/execution_check"}])
 
 
 def _v(case: dict, key: str):
@@ -228,7 +240,7 @@ REGISTRY: list[RuleDef] = [
             "block_transition", True, _r01_jurisdiction, source_ids=("LAW_MPA:제58조", "ADM_3084:제16조")),
     RuleDef("R02_SURCHARGE", "0.1.0", "legal", "under_review", (2,), "징계부가금 적용",
             "block_transition", True, _r02_surcharge, source_ids=("LAW_MPA:제56조의2", "DEC_MDD:제13조의2")),
-    RuleDef("R04_LEAVE", "0.1.0", "legal", "under_review", (4,), "집행 여건(휴가 관련)",
+    RuleDef("R04_LEAVE", "0.2.0", "product", "reviewed", (4,), "집행 여건(휴가 관련)",
             "warning", True, _r04_leave, source_ids=("LAW_MPA:제57조",)),
     # 업무 흐름 선택(데이터 조건)이므로 예외 사유로 넘어갈 수 없다(§2.2).
     RuleDef("P04_DECISION", "1.0.0", "product", "reviewed", (4,), "징계의결요구 검토",

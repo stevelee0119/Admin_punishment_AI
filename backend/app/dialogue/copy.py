@@ -21,6 +21,12 @@ INTRO = {
 TASKS_HEAD = "이 단계에서 할 일"
 DOC_NOTE = "말씀해 주시는 대로 오른쪽 서식 초안에 채워 둘게요."
 
+# 2단계 목격자 질문: 앞에서 특정인의 목격 여부를 확인하겠다고 했을 때(2026-12-03 사용자 점검)
+# 3단계 진술서 작성일(2026-12-03 사용자 점검): 증거요지에 '강한솔 소령 진술서(2026. 11. 5.)'처럼 적는다.
+ASK_MATERIAL_DATES = "{names} 각각 언제 작성됐나요? 증거요지에 작성일을 함께 적어요. 연도·월·일까지 알려 주세요. 예: {example}. 모르면 “모름”이라고 해 주세요."
+ASK_MATERIAL_YEAR = "{names} 작성일을 연도까지 알려 주세요. 예: {example}"
+ASK_PARTIES_OTHER = "{who} 외에 다른 목격자도 있나요? 있으면 이름 대신 ‘목격자 B’처럼, 계급과 어느 일과 관련 있는지 알려 주세요. 없으면 “없어요”라고 해 주세요."
+
 ASK = {
     "subject": "먼저, 어떤 분의 일인지 알려 주시겠어요? 소속·계급·성명·직책이면 돼요.",
     "position": "직책도 알려 주시겠어요?",
@@ -73,6 +79,7 @@ ASK = {
     "confirm_snapshot": "이제 혐의사실을 확정할까요? 확정하면 고지서·의결서·처분서에 그대로 쓰여요. 나중에 바뀌면 다시 확정하면 돼요.",
     "not_required_reason": "징계의결불요구를 건의하는 이유를 알려 주세요. 조사결과 보고의 건의란에 들어가요.",
     "warning": "징계의결불요구에 서면경고(경고장)도 함께 건의할까요?",
+    "execution": "처분 집행 여건도 확인해 둘게요. 전역 예정일이 가깝거나, 예정된 휴가·파견·교육·입원 등 징계 처분 집행에 지장이 될 사정이 있나요? 없으면 “없어요”, 있으면 내용과 날짜를 알려 주세요.",
     "subject_duty": "경고장에 쓸, 대상자가 맡은 임무는 무엇인가요?",
     "future_attitude": "앞으로의 근무 자세에 대해 적을 말이 있나요? 없으면 “없어요”라고 해 주세요.",
     "correction": "어떤 내용을 어떻게 고칠까요?",
@@ -132,6 +139,7 @@ APPLIED = "반영했어요: {items}"
 ACKS = ["{items} 적었어요.", "네, {items} 정리했어요.", "알겠어요. {items} 넣어 둘게요.", "좋아요, {items} 적어 둘게요."]
 ACK_UNKNOWN = "{label}{eun} 모르는 것으로 두고, 알게 되면 말씀해 주세요."
 ACK_FIX = "말씀하신 대로 고쳤어요. {items}"
+DUTY_RECOMMEND = "혐의사실 문안에 쓸 의무 조항을 추천해 볼게요(군인의 지위 및 복무에 관한 기본법 원문 그대로). {options} 번호로 골라 주세요. 1번이면 “{text}”로 들어가요. 다르게 쓰려면 문장을 알려 주세요."
 DUTY_SUGGEST = "비위 유형에 맞는 의무 조문을 찾았어요(군인의 지위 및 복무에 관한 기본법 원문 그대로). “{text}” 이대로 쓸까요? 다르게 쓰려면 문장을 알려 주세요."
 ACK_VOTES = "표결은 {items}로 정리했어요."
 ACK_MEMBERS = "위원 {n}명을 {items} 순서로 적었어요."
@@ -230,6 +238,7 @@ EXAMPLE = {
     "duty": "‘같은 법 제25조에 따르면 군인은 허가 없이 근무지를 이탈하여서는 아니 된다.’로 해 주세요",
     "decision": "징계의결요구로 건의할게요",
     "violation": "해당하는 거 없어요. 형사처벌이나 변상도 없어요",
+    "execution": "없어요",
     "confirm_snapshot": "네, 확정해 주세요",
     "not_required_reason": "1회성이고 피해자와 화해했으며 깊이 반성하고 있어서요",
     "warning": "네, 줄 예정이에요",
@@ -275,7 +284,7 @@ EXAMPLE = {
     "more_times": "둘 다 저녁 9시쯤이요",
 }
 
-ALL: list[str] = [*INTRO.values(), *ACKS, ACK_UNKNOWN, ACK_FIX, ACK_VOTES, ACK_MEMBERS, DUTY_SUGGEST, ACK_ACT, PREVIEW, YEAR_OF, FROM_SETTINGS, TALLY_PROPOSE, REVIEW_GUIDE, TALLY_BASE_PRESENT, TALLY_BASE_VOTES, CLEARED, DROPPED, EDIT_WHICH, EDIT_EMPTY, EDIT_DATE, BACK_TO, SUBJECT_MORE, TASKS_HEAD, DOC_NOTE, *ASK.values(), APPLIED, FIXED, SNAPSHOT_STALE, NOTHING, SKIPPED,
+ALL: list[str] = [*INTRO.values(), *ACKS, ACK_UNKNOWN, ACK_FIX, ACK_VOTES, ACK_MEMBERS, DUTY_SUGGEST, DUTY_RECOMMEND, ACK_ACT, PREVIEW, YEAR_OF, FROM_SETTINGS, TALLY_PROPOSE, REVIEW_GUIDE, TALLY_BASE_PRESENT, TALLY_BASE_VOTES, CLEARED, DROPPED, EDIT_WHICH, EDIT_EMPTY, EDIT_DATE, BACK_TO, SUBJECT_MORE, TASKS_HEAD, DOC_NOTE, *ASK.values(), APPLIED, FIXED, SNAPSHOT_STALE, NOTHING, SKIPPED,
                   WITHHELD, GUIDED, STEP_DONE, TODO_HEAD, MISSING_HEAD, SNAPSHOT_DONE, ACT_PREFIX, CONCRETE_LEAD,
                   WHICH_DROPPED, AFTER_DONE, UNDONE, NOTHING_TO_UNDO, TALLY, TALLY_NONE, TALLY_DIFF, VICTIM_KEPT, ACK_MEMBER_ATTR, CLOSE_BY_BUTTON, CITED, FACTS_HEAD, *EXAMPLE.values()]
 

@@ -42,6 +42,8 @@ class Ops:
     substr: list[tuple] = field(default_factory=list)
     # (표지 문구, 고를 칸 번호 0부터): 표지 문구가 있는 칸·문단의 '[ ]' 중 하나에 √를 넣는다.
     boxes: list[tuple[str, int]] = field(default_factory=list)
+    # (표지 칸 문구, 직책 목록 또는 None): 결재칸(별지 제1호 상단)을 결재자 수만큼 다시 나눈다(2026-12-03 사용자 요청).
+    approvals: list[tuple[str, list[str] | None]] = field(default_factory=list)
     blank_cells: list[tuple[int, int, int]] = field(default_factory=list)  # 결과: 비워 둔 값 칸(표 순번, 열, 행) — 화면 강조용
 
 
@@ -133,6 +135,7 @@ def _fill_cells(root, tables, ops: Ops) -> None:
         header, where, value = entry[0], entry[1], entry[2]
         guide = entry[3] if len(entry) > 3 else None
         guide_lines = entry[4] if len(entry) > 4 else None
+        same_char = bool(entry[5]) if len(entry) > 5 else False
         if where not in ("below", "right"):
             raise FormMappingError(f"알 수 없는 칸 위치: {where}")
         name, nth = _split_nth(header)
@@ -170,6 +173,11 @@ def _fill_cells(root, tables, ops: Ops) -> None:
                     ops.blank_cells.append(where_blank)
                 else:
                     _set_text(target, value)
+                    if same_char:  # 값 글자 크기를 머리글 칸과 같게(2026-12-03 사용자 요청, 별지 제1호 징계혐의자 표)
+                        head_run = next(tc.iter(HP + "run"), None)
+                        if head_run is not None:
+                            for run in target.iter(HP + "run"):
+                                run.set("charPrIDRef", head_run.get("charPrIDRef"))
                 done = True
                 break
             if done:
@@ -350,6 +358,98 @@ def _fill_boxes(root, tables, ops: Ops) -> None:
         _drop_linesegs(t)
 
 
+def _cell_width(tc) -> int:
+    return int(tc.find(HP + "cellSz").get("width"))
+
+
+def _set_cell_geom(tc, col: int, width: int) -> None:
+    tc.find(HP + "cellAddr").set("colAddr", str(col))
+    tc.find(HP + "cellSz").set("width", str(width))
+    for p in tc.iter(HP + "p"):
+        for lsa in [c for c in p if c.tag == HP + "linesegarray"]:
+            p.remove(lsa)  # 칸 너비가 바뀌어 저장된 줄 나눔은 맞지 않는다(한글이 열 때 다시 계산)
+
+
+def _fill_approvals(root, tables, ops: Ops) -> None:
+    """결재칸: 표지 칸(예: '★징계간사')부터 오른쪽 끝까지의 열을 결재자 수만큼 같은 너비로 다시 나눈다.
+    머리 칸 위에는 직책, 서명 칸은 비운다. 첫 칸의 표지 기호(★)는 서식 그대로 둔다. 표 전체 너비는 바꾸지 않는다."""
+    for anchor, titles in ops.approvals:
+        head = None
+        for tbl in tables:
+            for tc in _cells(tbl).values():
+                if _norm(_text(tc)) == _norm(anchor):
+                    head = tc
+                    break
+            if head is not None:
+                break
+        if head is None:
+            raise FormMappingError(f"서식에서 결재칸 '{anchor}'을 찾지 못했습니다.")
+        titles = [t.strip() for t in (titles or []) if t and t.strip()]
+        if not titles:
+            continue
+        tbl = _owner_table(head)
+        cells = _cells(tbl)
+        a = head.find(HP + "cellAddr")
+        c0, r0 = int(a.get("colAddr")), int(a.get("rowAddr"))
+        rows = [tr for tr in tbl if tr.tag == HP + "tr"]
+        heads = sorted((c, tc) for (c, r), tc in cells.items() if r == r0 and c >= c0)
+        total = sum(_cell_width(tc) for _, tc in heads)
+        n = len(titles)
+        widths = [total // n] * n
+        widths[-1] += total - sum(widths)
+        r_sign = r0 + int(head.find(HP + "cellSpan").get("rowSpan"))
+        signs = sorted((c, tc) for (c, r), tc in cells.items() if r == r_sign and c >= c0)
+        blank_sign = next((tc for _, tc in signs if not _norm(_text(tc))), signs[-1][1] if signs else None)
+        mark = next((t for t in head.iter(HP + "t") if "".join(t.itertext()).strip() and _norm("".join(t.itertext())) != _norm(anchor).lstrip("★")), None)
+
+        def replace_row(old: list, new: list) -> None:
+            tr = next(tr for tr in rows if old[0] in list(tr))
+            at = list(tr).index(old[0])
+            for o in old:
+                tr.remove(o)
+            for i, x in enumerate(new):
+                tr.insert(at + i, x)
+
+        new_heads = []
+        for i, title in enumerate(titles):
+            tc = copy.deepcopy(head)
+            ts = [t for t in tc.iter(HP + "t") if "".join(t.itertext()).strip()]
+            label = ts[-1]
+            for t in ts[:-1]:
+                if i > 0 or mark is None or "".join(t.itertext()).strip() != "".join(mark.itertext()).strip():
+                    t.text = ""
+            label.text = title.lstrip("★") if i == 0 and mark is not None else title
+            _set_cell_geom(tc, c0 + i, widths[i])
+            new_heads.append(tc)
+        replace_row([tc for _, tc in heads], new_heads)
+        if blank_sign is not None:
+            new_signs = []
+            for i in range(n):
+                tc = copy.deepcopy(blank_sign)
+                _set_cell_geom(tc, c0 + i, widths[i])
+                new_signs.append(tc)
+            replace_row([tc for _, tc in signs], new_signs)
+        # 그 밖의 줄(예: '협 조'): 첫 칸은 첫 결재 칸 너비, 나머지는 한 칸으로 합친다.
+        for tr in rows:
+            mine = sorted(((int(tc.find(HP + "cellAddr").get("colAddr")), tc) for tc in tr if tc.tag == HP + "tc"
+                           and int(tc.find(HP + "cellAddr").get("rowAddr")) not in (r0, r_sign)
+                           and int(tc.find(HP + "cellAddr").get("colAddr")) >= c0), key=lambda x: x[0])
+            if not mine:
+                continue
+            if len(mine) == 1 or n == 1:
+                _set_cell_geom(mine[0][1], c0, total)
+                mine[0][1].find(HP + "cellSpan").set("colSpan", str(n))
+                continue
+            first, rest = mine[0][1], mine[-1][1]
+            for _, extra in mine[1:-1]:
+                tr.remove(extra)
+            _set_cell_geom(first, c0, widths[0])
+            first.find(HP + "cellSpan").set("colSpan", "1")
+            _set_cell_geom(rest, c0 + 1, total - widths[0])
+            rest.find(HP + "cellSpan").set("colSpan", str(n - 1))
+        tbl.set("colCnt", str(c0 + n))
+
+
 def fill_section(xml: bytes, ops: Ops) -> bytes:
     hwpx._register_namespaces(xml)  # noqa: SLF001
     root = DET.fromstring(xml)
@@ -357,6 +457,9 @@ def fill_section(xml: bytes, ops: Ops) -> bytes:
     _parents.update({c: p for p in root.iter() for c in p})
     tables = list(root.iter(HP + "tbl"))
     ops.blank_cells.clear()
+    _fill_approvals(root, tables, ops)
+    _parents.clear()
+    _parents.update({c: p for p in root.iter() for c in p})
     _fill_boxes(root, tables, ops)  # 칸 비교 전에 선택란부터(머리글 문구는 바뀌지 않는다)
     _fill_cells(root, tables, ops)
     for step in (_fill_after, _fill_substr, _fill_paras):
@@ -389,7 +492,7 @@ def ops_from(anchors: dict, fields: dict) -> Ops:
         val = fields.get(name)
         if "cell" in a:
             v = (val or None) if a.get("guide_lines") else _str(val)
-            ops.cells.append((a["cell"], a.get("dir", "below"), v, a.get("guide"), a.get("guide_lines")))
+            ops.cells.append((a["cell"], a.get("dir", "below"), v, a.get("guide"), a.get("guide_lines"), a.get("same_char_as_header")))
         elif "after" in a:
             ops.after.append((a["after"], _str(val), a.get("tail", "  "), a.get("para", ""), a.get("within", ""), bool(a.get("newline"))))
         elif "token" in a:
@@ -400,6 +503,8 @@ def ops_from(anchors: dict, fields: dict) -> Ops:
             ops.paras.append((a["lines_after"], [str(x) for x in (val or []) if x not in (None, "")]))
         elif "box" in a:
             ops.boxes.append((a["box"], val if isinstance(val, int) else None))
+        elif "approval" in a:
+            ops.approvals.append((a["approval"], [str(x) for x in val] if isinstance(val, list) else ([val] if val else None)))
         else:
             raise FormMappingError(f"알 수 없는 앵커 종류: {name}")
     return ops
