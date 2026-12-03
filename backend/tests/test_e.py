@@ -219,11 +219,16 @@ def test_system_minimum_and_recommended_grading(tmp_path):
     """최소 사양(AVX·4스레드·16GB, 2026-12-01 A.X 4.0 Light 도입)과 권장 사양(AVX2·4코어·16GB) 판정. 최소 미달이어도 AI는 끄지 않고 안내만 한다."""
     from unittest import mock
 
+    import shutil
+
     import app.services.system as S
+
+    disk = shutil.disk_usage(tmp_path)._replace(free=100 * 1024**3)
 
     def run(avx2, avx, threads, ram):
         with mock.patch.object(S, "_avx2", return_value=avx2), mock.patch.object(S, "_avx", return_value=avx), \
-                mock.patch.object(S, "_ram_gb", return_value=ram), mock.patch.object(S.os, "cpu_count", return_value=threads):
+                mock.patch.object(S, "_ram_gb", return_value=ram), mock.patch.object(S.os, "cpu_count", return_value=threads), \
+                mock.patch.object(S.shutil, "disk_usage", return_value=disk):  # 시험 PC(CI 러너)의 실제 여유 공간에 좌우되지 않게 고정
             return S.check(tmp_path, {"available": True})
     d = run(True, True, 8, 16.0)
     assert d["meets_minimum"] and d["meets_recommended"]

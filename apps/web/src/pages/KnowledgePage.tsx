@@ -7,7 +7,7 @@ import { HwpxPage } from '../components/forms/HwpxPage';
 import type { Layout } from '../components/forms/hwpxStyle';
 import { LawText } from '../components/knowledge/LawText';
 import { PdfView } from '../components/knowledge/PdfView';
-import { attachmentName, attachmentOrder, kindLabel } from '../components/knowledge/lawText';
+import { attachmentName, attachmentOrder, kindLabel } from '../components/knowledge/lawTextParse';
 import '../styles/forms.css';
 import '../components/knowledge/knowledge.css';
 

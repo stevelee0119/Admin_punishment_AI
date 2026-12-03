@@ -1,4 +1,4 @@
-import { parseLawLines } from './lawText';
+import { parseLawLines } from './lawTextParse';
 
 /** 조문 본문(국가법령정보센터 모양): 항은 새 줄, 호·목은 들여쓰기, 개정 표시는 작은 회색 글씨. */
 export function LawText({ text }: { text: string }) {

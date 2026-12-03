@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { attachmentName, attachmentOrder, kindLabel, parseLawLines } from './lawText';
+import { attachmentName, attachmentOrder, kindLabel, parseLawLines } from './lawTextParse';
 
 describe('parseLawLines', () => {
   it('항·호·목을 나누고 개정 표시를 떼어 낸다', () => {
