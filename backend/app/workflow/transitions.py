@@ -41,10 +41,8 @@ def transition(db: Database, case_id: str, body: dict, *, development: bool, ctx
         blockers = [r["id"] for r in db.q(
             "SELECT id FROM rule_results WHERE evaluation_id = ? AND status = 'fail' AND severity = 'block_transition'",
             (evaluation_id,))]
-        unexc = [r for r in fresh["results"] if r["status"] == "fail" and r["severity"] == "block_transition" and not r["exception_allowed"]]
-        if unexc:
-            raise ApiError(422, "NOT_EXCEPTIONABLE", "예외 사유로 넘어갈 수 없는 항목이 있습니다.",
-                           details={"result_ids": [r["id"] for r in unexc]})
+        # 확인할 항목이 남아도 담당자 판단으로 다음 단계로 갈 수 있다(2026-12-03 사용자 결정). 남은 항목은 예외 기록으로 남기고
+        # 상단 단계 번호에 표시한다(cases.get_case open_items). 요건이 충족된 것으로 바뀌지는 않는다.
         exception_id = None
         if blockers:
             if not exc:

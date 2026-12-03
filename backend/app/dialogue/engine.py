@@ -20,6 +20,7 @@ from . import apply as A
 from . import charges as CH
 from . import concrete, late, plan, when
 from . import edit as ED
+from . import intent as I
 from . import copy as C
 from ..services import allegation as A_
 
@@ -1099,7 +1100,48 @@ def _current(case: dict, step: int, st: dict) -> plan.Question | None:
     return plan.next_question(case, step, st)
 
 
-def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor, rid, can_summarize: bool = False) -> list[dict]:
+_X_SPECS = X.SPECS
+_X_WHOLE = X.WHOLE_TEXT
+_FREE_SLOTS = {"acts"}
+_FREE_MAX = 40
+# 말을 그대로 값으로 받는 칸: 질문·다른 항목·딴말의 흔적이 있을 때만 AI로 확인(매번 부르면 답마다 몇 초씩 늘어남)
+_VERBATIM_SLOTS = {"at_act", "specific", "target", "location", "circumstance", "vehicle", "device", "gamble_kind", "force",
+                   "classified", "amount", "document", "doc_author", "doc_permission", "used_for", "stop_reason", "conduct",
+                   "mitigation", "opinion", "before_text", "after_text"}
+_SUSPECT = re.compile(r"어떻게|언제|며칠|무엇|무슨|뭐|뭘|왜|어디|누가|누구|어느|얼마|절차|규정|조문|법령|방법|얘기|잠깐|그거|아까|"
+                      r"(?:소속|계급|성명|이름|직책|군번)(?:은|는|이|가|을|를|도)\s|해야|되나|하나요|궁금|알려|가능|필요")
+_INDIRECT_SLOTS = {"points"}
+ROUTE_FIELDS = ["소속", "계급", "성명", "직책", "군번", "장소", "상대방"]  # AI가 '다른 항목 고치기'로 고를 수 있는 항목
+_SAY_Q = re.compile(r"^(?:질문|물어|궁금|물은|묻는)")
+_SAY_A = re.compile(r"^(?:답|대답|사실|그건\s*답|입력)")
+
+
+def _label_items(case, cur, ftext, lab_field, lab_value, st) -> tuple[list[dict], str | None, str | None]:
+    """'소속은 …'처럼 항목을 밝힌 값(또는 AI가 고른 항목·원문 구절)을 반영할 항목으로 만든다."""
+    field = _LABEL_PATH[lab_field]
+    unknown = _is_unknown(lab_value)
+    value = None if unknown else clean(lab_value)
+    state = "unknown" if unknown else "known"
+    if field.startswith("/"):
+        return [_it(field, value, state)], None, None
+    acts = case["acts"]
+    target = None
+    if len(acts) == 1:
+        target = acts[0]
+    elif cur.act_id and cur.slot == field:
+        target = _act(case, cur.act_id)
+    elif _nth(ftext):
+        target = next((a for a in acts if a["position"] == _nth(ftext)), None)
+    if target:
+        return [_it(_ap(target["id"], field), value, state)], None, None
+    if acts:
+        st["pending"] = {"need": "which_act", "field": field, "value": value, "state": state}
+        return [], C.ASK["which_act"], "which_act"
+    return [], None, None
+
+
+def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor, rid, can_summarize: bool = False,
+           router: "I.Router | None" = None) -> list[dict]:
     if not isinstance(text, str) or not text.strip():
         raise ApiError(422, "EMPTY_MESSAGE", "내용을 입력해 주세요.")
     if len(text) > MAX_TEXT:
@@ -1130,8 +1172,47 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
         if nq:
             out.append(_question_msg(db, case, step, nq, rid))
         return out
-    qtext, ftext = _split_question(text)
+    force_answer = force_q = False
+    pend0 = st.get("pending") or {}
+    if pend0.get("need") == "q_or_a":  # '질문인가요, 답인가요?' 되물음에 대한 대답
+        st.pop("pending", None)
+        b0 = _bare(text).strip()
+        if _SAY_Q.match(b0):
+            text, force_q = pend0["text"], True
+        elif _SAY_A.match(b0):
+            text, force_answer = pend0["text"], True
+    qtext, ftext = (text, "") if force_q else (None, text) if force_answer else _split_question(text)
     cur = _current(case, step, st) or plan.Question("done", C.AFTER_DONE)  # 단계가 끝난 뒤에도 고쳐 말하기는 받는다
+    # 규칙이 확신하지 못한 말은 AI에게 의도를 묻는다(질문/답/다른 항목 고치기/애매). AI가 없거나 애매하면 되묻는다.
+    routed: tuple[str, str] | None = None
+    used_router = False
+    search_q = ""  # AI가 고른 핵심어(질문으로 판정된 말의 법령·규정 검색어)
+    if ftext and not force_answer and not _LABEL.match(ftext) and not _FIX.match(_bare(ftext)):
+        # '확인할 점'(points) 답은 원래 '…는지' 꼴이다('교대자가 있었는지, 근무일지에 어떻게 적혀 있는지요').
+        # AI가 있으면 끝맺음이 모호한 말을 모두 AI에게, 없으면 묻는 꼴이 뚜렷한 말만 되묻는다.
+        uncertain = ((I.is_ambiguous if router else I.likely_question)(ftext)
+                     and not _is_unknown(ftext) and cur.slot not in _INDIRECT_SLOTS)
+        # 행위(acts) 질문은 어떤 말이든 행위로 받으므로, 짧은 말은 AI에 한 번 확인한다(인적사항·질문이 행위로 저장되는 것 방지).
+        free = router is not None and ((cur.slot in _FREE_SLOTS and len(_bare(ftext).strip()) <= _FREE_MAX)
+                                       or (cur.slot in _VERBATIM_SLOTS and _SUSPECT.search(ftext)))
+        if uncertain or (cur.slot == "done" and router) or free:
+            r = router(ftext, "" if cur.slot == "done" else cur.text, step, ROUTE_FIELDS) if router else None
+            used_router = router is not None
+            # 판정은 코드가 한다: 사건 정보 없음·이미 입력된 정보 → 질문(핵심어 검색), 새 정보 → 입력(I.decide)
+            d = I.decide(r, I.known_values(case), ftext, ROUTE_FIELDS)
+            if d.kind == "question":
+                if not qtext:
+                    search_q = d.query
+                qtext, ftext = " ".join(x for x in (qtext, ftext) if x), ""
+            elif d.kind == "edit":
+                routed = (d.field, d.quote)
+            elif uncertain and d.kind == "ask":
+                st["pending"] = {"need": "q_or_a", "text": ftext}
+                if qtext:
+                    out.append(_answer_msg(db, case, step, qtext, rid, can_summarize))
+                out.append(_msg(db, case, step, "assistant", "question", {"slot": "q_or_a", "text": C.Q_OR_A.format(text=ftext)}, rid))
+                _save(db, case["id"], step, st)
+                return out
     items: list[dict] = []
     cands: list[Candidate] = []
     follow = None
@@ -1152,6 +1233,8 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
                 fix_items.append(_it(path, clean(fx.group(3))))
         elif lab and not A.is_correction_request(lab.group(2)):
             lab_field, lab_value = lab.group(1), lab.group(2)
+        elif routed:
+            lab_field, lab_value = routed
         handled = False
         if cur.slot == "which_act":
             act = next((a for a in case["acts"] if a["position"] == _nth(ftext)), None)
@@ -1173,28 +1256,11 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
             items += fix_items
             st.pop("correcting", None)
         elif lab_field:
-            field = _LABEL_PATH[lab_field]
-            unknown = _is_unknown(lab_value)
-            value = None if unknown else clean(lab_value)
-            state = "unknown" if unknown else "known"
             st.pop("correcting", None)
-            if field.startswith("/"):
-                items.append(_it(field, value, state))
-            else:
-                acts = case["acts"]
-                target = None
-                if len(acts) == 1:
-                    target = acts[0]
-                elif cur.act_id and cur.slot == field:
-                    target = _act(case, cur.act_id)
-                elif _nth(ftext):
-                    target = next((a for a in acts if a["position"] == _nth(ftext)), None)
-                if target:
-                    items.append(_it(_ap(target["id"], field), value, state))
-                elif acts:
-                    st["pending"] = {"need": "which_act", "field": field, "value": value, "state": state}
-                    follow = C.ASK["which_act"]
-                    slot = "which_act"
+            more, follow2, slot2 = _label_items(case, cur, ftext, lab_field, lab_value, st)
+            items += more
+            if follow2:
+                follow, slot = follow2, slot2
         elif cur.slot == "correction":
             # 고칠 내용은 '소속은 …'처럼 항목을 밝혀 말한 답만 받는다. 아니면 고치기를 끝내고 원래 질문으로 돌아간다.
             st.pop("correcting", None)
@@ -1230,6 +1296,22 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
             st["flags"] = sorted(set(st.get("flags", [])) | set(fl))
             st.pop("correcting", None)
     flagged = set(st.get("flags", [])) - flags_before  # 답으로 단계 상태가 바뀌었으면 못 알아들은 것이 아님
+    if (router and not used_router and ftext and not items and not cands and not follow and not qtext and not flagged
+            and not any(m["type"] == "notice" for m in out) and cur.slot not in ("confirm_snapshot", "done", "which_act")):
+        # '못 알아들었어요' 전에 AI로 한 번 더: 질문이면 답하고(저장 안 함), 다른 항목이면 그 항목에, 답이면 AI 추출로 다시 읽는다.
+        r = router(ftext, cur.text, step, ROUTE_FIELDS)
+        d = I.decide(r, I.known_values(case), ftext, ROUTE_FIELDS)
+        if d.kind == "question":
+            qtext, search_q = ftext, d.query
+        elif d.kind == "edit":
+            more, follow2, slot2 = _label_items(case, cur, ftext, d.field, d.quote, st)
+            items += more
+            if follow2:
+                follow, slot = follow2, slot2
+        elif d.kind == "answer":
+            spec = _LEGACY.get(cur.slot)
+            if spec and spec in _X_SPECS and spec not in _X_WHOLE:
+                cands = extractor(ftext, case, spec)
     # 반영
     if cands:
         from ..services.conversation import _valid_candidate  # noqa: PLC0415
@@ -1274,7 +1356,7 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
         out.append(_msg(db, case, step, "assistant", "applied", {"text": C.SNAPSHOT_DONE.format(v=snap.get("version", 1)), "changes": []}, rid))
     # 질문 답변(법적 판단은 보류)
     if qtext:
-        out.append(_answer_msg(db, case, step, qtext, rid, can_summarize))
+        out.append(_answer_msg(db, case, step, qtext, rid, can_summarize, search_q))
     # 다음 질문 또는 단계 마무리
     if follow:
         out.append(_msg(db, case, step, "assistant", "question", {"slot": slot or "", "text": follow, "act_id": cur.act_id}, rid))
@@ -1442,7 +1524,7 @@ def _act_date(case) -> str | None:
     return min(days) if days else None
 
 
-def _answer_msg(db, case, step, qtext, rid, can_summarize: bool = False) -> dict:
+def _answer_msg(db, case, step, qtext, rid, can_summarize: bool = False, search_query: str = "") -> dict:
     from ..services import procedure  # noqa: PLC0415
     from ..services.conversation import _procedure_q, _related_articles  # noqa: PLC0415
     if _procedure_q(qtext):
@@ -1453,11 +1535,15 @@ def _answer_msg(db, case, step, qtext, rid, can_summarize: bool = False) -> dict
     prev = _prev_question(db, case["id"])
     joined = answer.follow_up(prev, qtext)  # 이어 묻기: 짧은 후속 질문은 앞 질문과 합쳐 찾는다
     on_date = _act_date(case)  # 행위일에 시행 중인 조문(없으면 오늘). 화면에 기준일을 함께 보인다.
-    sources = answer.find_sources(db, joined or qtext, on_date=on_date, semantic=semantic.get())  # 의미 검색 모델이 있으면 혼합 검색
+    # AI가 고른 핵심어(원문 구절)는 문장 앞에 붙여 무게를 더한다. 핵심어만으로 찾으면 문장의 다른 뜻('승인은 누가')을 잃는다(실측).
+    query = joined or (f"{search_query} {qtext}" if search_query else qtext)
+    sources = answer.find_sources(db, query, on_date=on_date, semantic=semantic.get())  # 의미 검색 모델이 있으면 혼합 검색
+    if search_query and not joined:
+        joined = search_query
     if sources:  # 사용자가 확인한 해석 메모(조문 원문 아님)를 근거 끝에 붙인다(2026-12-02 사용자 요청)
         from ..retrieval import notes  # noqa: PLC0415
         sources = sources + notes.for_sources(db, sources)
-    extra = {"search_question": joined, "follow_up_of": prev} if joined else {}
+    extra = ({"search_question": joined, "follow_up_of": prev} if joined != search_query else {"search_question": joined, "search_keywords": True}) if joined else {}
     if on_date:
         extra["on_date"] = {"date": on_date, "basis": "행위일"}
     if sources:  # 근거 인용 답변(RAG 검색 단계). 답하는 문장 강조는 별도 요청(/messages/{id}/highlight)으로 만든다.

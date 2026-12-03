@@ -272,6 +272,23 @@ REGISTRY: list[RuleDef] = [
 ]
 
 
+def open_items(case: dict, step: int, ctx: dict | None = None) -> list[str]:
+    """그 단계에 남은 '다음 단계 전에 확인할 항목'(차단 규칙 미충족) 제목. 저장하지 않는다(상단 단계 표시용, 2026-12-03 사용자 요청)."""
+    out = []
+    for r in REGISTRY:
+        if step not in r.steps or r.development_only or r.failure_severity != "block_transition":
+            continue
+        try:
+            st = r.evaluate(case, ctx or {}).status
+        except Exception:  # noqa: BLE001
+            continue
+        if r.category == "legal" and r.review_state != "reviewed":
+            continue  # 검토 전 법적 규칙은 미충족(fail)으로 표시하지 않는다
+        if st == "fail":
+            out.append(r.title)
+    return out
+
+
 def evaluate(db: Database, case: dict, step: int, purpose: str, *, development: bool, ctx: dict | None = None,
              registry: list[RuleDef] | None = None) -> dict:
     ctx = ctx or {}

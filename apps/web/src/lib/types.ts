@@ -3,7 +3,7 @@ export type KnowledgeState = 'known' | 'explicitly_none' | 'not_applicable' | 'u
 export type Cell = { value: any; knowledge_state: KnowledgeState; revision: number };
 export type Entity = { id: string; position: number; fields: Record<string, Cell> };
 export type Act = Entity;
-export type StepState = { step: number; state: string; needs_review: boolean };
+export type StepState = { step: number; state: string; needs_review: boolean; open_items?: string[] };
 
 export type Case = {
   id: string;

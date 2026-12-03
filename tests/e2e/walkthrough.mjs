@@ -42,8 +42,8 @@ const caseId = () => /cases\/([^/?#]+)/.exec(page.url())[1];
 async function nextStep(n) {
   await page.getByRole('button', { name: '다음 단계로' }).last().click();
   await settle();
-  const dlg = page.getByLabel('예외 진행 사유 (필수, 최대 2,000자)');
-  if (await dlg.count()) { await dlg.fill('대본 시험(가상)'); await page.getByRole('button', { name: '사유를 저장하고 다음 단계' }).click(); await settle(); }
+  const dlg = page.getByLabel('넘어가는 사유 메모 (선택, 최대 2,000자)');
+  if (await dlg.count()) { await dlg.fill('대본 시험(가상)'); await page.getByRole('button', { name: '확인할 항목을 남기고 다음 단계로' }).click(); await settle(); }
   await page.waitForURL(new RegExp(`/steps/${n}$`));
   await settle();
 }

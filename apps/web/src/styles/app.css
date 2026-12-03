@@ -268,6 +268,8 @@ body { letter-spacing: -.005em; }
   background: #fff; border: 2px solid var(--line); color: var(--muted); transition: box-shadow .15s; }
 .st li.dn .dot { background: var(--signal); border-color: var(--signal); color: #fff; }
 .st li.on .dot { background: #fff; border-color: var(--signal); color: var(--signal); box-shadow: 0 0 0 4px rgba(53, 89, 224, .14); }
+.st li.has-open .dot::before { content: "!"; position: absolute; top: -5px; right: -7px; width: 15px; height: 15px; border-radius: 50%; background: var(--err); color: #fff; font-size: 10px; font-weight: 800; line-height: 15px; text-align: center; box-shadow: 0 0 0 2px #fff; }
+.st li .rv.open { color: var(--err); font-weight: 700; }
 .st li.on .dot::after { content: ""; position: absolute; width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--signal);
   animation: pulse 2.4s ease-out infinite; }
 .st li.on button { color: var(--text); font-weight: 650; }

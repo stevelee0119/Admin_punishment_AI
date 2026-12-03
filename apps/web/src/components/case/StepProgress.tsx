@@ -20,18 +20,20 @@ export function StepProgress({ c, viewing }: { c: Case; viewing: number }) {
           const done = st && (st.state === 'advanced' || st.state === 'advanced_with_exception');
           const cls = n === viewing ? 'on' : done ? 'dn' : '';
           const future = n > c.current_step;
+          const open = st?.open_items ?? [];
           return (
-            <li key={t} className={cls} data-current={n === c.current_step}>
+            <li key={t} className={cls + (open.length ? ' has-open' : '')} data-current={n === c.current_step}>
               <button
                 type="button"
                 disabled={future}
                 aria-current={n === viewing ? 'step' : undefined}
-                title={future ? `${t} — 앞 단계를 진행한 뒤 열 수 있습니다` : st?.state === 'advanced_with_exception' ? `${t} — 예외 진행` : t}
+                title={future ? `${t} — 앞 단계를 진행한 뒤 열 수 있습니다` : open.length ? `${t} — 확인할 항목: ${open.join(', ')}` : t}
                 onClick={() => nav(`/cases/${c.id}/steps/${n}`)}
               >
                 <span className="dot">{n}</span>
                 <span className="t">{n === 1 ? <>사건 등록·<br />기초검토</> : t}</span>
-                {st?.state === 'advanced_with_exception' && <span className="rv">예외 진행</span>}
+                {open.length > 0 && <span className="rv open" aria-label={`확인할 항목 ${open.length}건: ${open.join(', ')}`}>확인 {open.length}</span>}
+                {open.length === 0 && st?.state === 'advanced_with_exception' && <span className="rv">예외 진행</span>}
                 {st?.needs_review && <span className="rv">재검토</span>}
               </button>
             </li>

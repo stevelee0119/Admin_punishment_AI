@@ -165,6 +165,7 @@ TODO_HEAD = "직접 해 주실 일"
 MISSING_HEAD = "아직 빈 내용"
 SNAPSHOT_DONE = "혐의사실 v{v}을 확정했어요."
 WHICH_DROPPED = "어느 일의 내용인지 알 수 없어 반영하지 않았어요. 필요하면 ‘두 번째 일 장소는 …’처럼 다시 말해 주세요."
+Q_OR_A = "‘{text}’ — 규정·절차를 물어보신 건가요, 아니면 지금 질문에 대한 답인가요? ‘질문’ 또는 ‘답’이라고 알려 주세요. 다른 말을 하시면 새로 하신 말로 받을게요."
 AFTER_DONE = "이 단계 질문은 다 했어요. 고칠 내용이 있으면 ‘장소는 …’처럼 항목을 밝혀 말해 주세요."
 
 CITED = "관련 규정에서 찾은 내용이에요. 이 사건에 대한 판단은 아니에요."
@@ -286,7 +287,7 @@ EXAMPLE = {
 
 ALL: list[str] = [*INTRO.values(), *ACKS, ACK_UNKNOWN, ACK_FIX, ACK_VOTES, ACK_MEMBERS, DUTY_SUGGEST, DUTY_RECOMMEND, ACK_ACT, PREVIEW, YEAR_OF, FROM_SETTINGS, TALLY_PROPOSE, REVIEW_GUIDE, TALLY_BASE_PRESENT, TALLY_BASE_VOTES, CLEARED, DROPPED, EDIT_WHICH, EDIT_EMPTY, EDIT_DATE, BACK_TO, SUBJECT_MORE, TASKS_HEAD, DOC_NOTE, *ASK.values(), APPLIED, FIXED, SNAPSHOT_STALE, NOTHING, SKIPPED,
                   WITHHELD, GUIDED, STEP_DONE, TODO_HEAD, MISSING_HEAD, SNAPSHOT_DONE, ACT_PREFIX, CONCRETE_LEAD,
-                  WHICH_DROPPED, AFTER_DONE, UNDONE, NOTHING_TO_UNDO, TALLY, TALLY_NONE, TALLY_DIFF, VICTIM_KEPT, ACK_MEMBER_ATTR, CLOSE_BY_BUTTON, CITED, FACTS_HEAD, *EXAMPLE.values()]
+                  WHICH_DROPPED, AFTER_DONE, Q_OR_A, UNDONE, NOTHING_TO_UNDO, TALLY, TALLY_NONE, TALLY_DIFF, VICTIM_KEPT, ACK_MEMBER_ATTR, CLOSE_BY_BUTTON, CITED, FACTS_HEAD, *EXAMPLE.values()]
 
 
 def lint(text: str) -> list[str]:

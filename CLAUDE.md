@@ -37,6 +37,9 @@
 - (2026-12-03, 사용자 요청) 문서 초안 직접 고치기: '내용 고치기'에서 서식 칸 글을 이 사건의 이 문서에만 바꾼다(`case/doc_overrides`, `documents/service.NOT_EDITABLE`). 혐의사실(사실은 스냅샷 그대로)·결재칸·징계권자의 조치란은 고칠 수 없다. 미리보기 화면 위에서 글자를 바로 고치는 방식(WYSIWYG)은 화면이 HWPX를 다시 그린 근사치라 고친 글을 원본 XML 위치·줄바꿈에 되돌려 놓을 수 없어 채택하지 않았다. 자유 편집은 '한글로 열기'로 한다.
 - (2026-12-03) HWPX 저장 기본 위치는 `%ProgramData%\DisciplineAssistant\<사건명>`. '한글로 열기'는 연결 프로그램 대신 설치된 한글 중 가장 새 판(Hwp.exe)을 직접 실행(`apps/desktop/hangul.mjs`; 한글 2014(HOffice9)가 연결되어 R6025로 멈춘 사례). Windows·한글 실측은 미실시.
 - (2026-12-03) 징계시효 기산점 질문은 군인사법 제60조의3①(징계 사유가 발생한 날부터, 징계의결등의 요구 시점 기준)을 찾도록 동의어 규칙과 검토된 해석 NOTE-0006을 둔다(징계령 제24조 '처분의 기간'과 구별).
+- (2026-12-03, 사용자 결정) **확인할 항목이 남아도 다음 단계로 갈 수 있다**(담당자 판단, 모든 차단 항목을 예외 진행으로 기록; 메모는 선택이며 비우면 기본 문구). 지난 단계에 남은 항목은 상단 단계 번호에 빨간 '!'와 '확인 N'으로 표시(`rules.engine.open_items`, `cases.get_case` steps[].open_items, 저장하지 않는 계산), 보완하면 사라진다. 요건 충족으로 바뀌지 않는다.
+- (2026-12-03, 사용자 요청) LLM 활용 개선: 규칙이 확신하지 못하는 말만 AI가 의도를 고른다(`dialogue/intent.py`: question/answer/edit/unclear, edit는 항목·원문 구절만, 구절이 원문에 없으면 버림). 대상: 물음표 없는 질문 꼴(`maybe_question`), 단계 질문이 끝난 뒤의 말, 행위 질문의 짧은 답(40자 이하), 말을 그대로 받는 칸에서 질문·딴말 흔적이 있는 답(`_SUSPECT`), 규칙이 아무것도 못 찾은 답('못 알아들었어요' 전 1회, 답이면 그 칸의 AI 추출). AI가 없거나 애매하면 사건 정보를 바꾸지 않고 '질문인가요, 답인가요?'로 되묻는다. 실제 모델 평가 `scripts/eval_intent.py`(가상 19건) 15/19, 평균 4.3초.
+- (2026-12-03, 사용자 결정) **모호한 말의 일반 규칙**: 문장 목록이 아니라 끝맺음으로 가른다(`intent.is_ambiguous`: 과거형·'이에요'·'있어요/없어요'·'할게요'·명사+요는 답, 현재형·물음꼴('~줘야 하나', '~해', '~는지')은 모호). 모호하면 AI에게 넘기고 AI는 재료만 고른다(지금 질문에 대한 직접 답인지·사건 정보(항목·원문 구절, 문장 전체는 버림)·검색 핵심어(원문 구절)). 판정은 코드(`intent.decide`): 직접 답 → 답(단 '…는지'·'확인 부탁' 꼴이고 새 사건 정보가 없으면 질문), 사건 정보 없음 → 질문, 모두 이미 입력된 값(`known_values`) → 질문, 입력되지 않은 정보 → 그 항목에 입력. 질문이면 '핵심어 + 원문 문장'으로 검색(핵심어만 쓰면 문장의 다른 뜻을 잃음, 실측), 화면에 '핵심어 ‘…’(으)로 찾았어요'. AI가 없으면 묻는 꼴이 뚜렷한 말(`likely_question`)만 되묻는다. 동의어: '의견진술/진술 기회' → '진술할 기회'·'진술의 기회'. 평가(가상 25건, 실제 모델): 개선 전 12/25 → 23~24/25(질문 13/13), AI 호출 15건 평균 6.2초.
 
 ## 문서 우선순위
 사용자 최신 결정 > `docs/PRD_상세설계_v5.0.md` > `docs/의견반영표.md` > `docs/개발계획_v1.0.md` > `docs/PRD_v4.0_참고용.md`.
@@ -73,6 +76,7 @@ v4.0의 고정 수치(시효 3년, 통지 3일, 위원 수 등)와 판례 번호
 - AI 모델 실측: `backend/.venv/bin/python -I scripts/bench_kanana.py` (이름은 옛것, A.X 4.0 Light를 연다)
 - 질문별 추출 평가: `backend/.venv/bin/python -I scripts/eval_extraction.py [--no-llm]` (평가 세트 `tests/eval/extraction_cases.json`, 가상 문장만)
 - 근거 검색 평가: `backend/.venv/bin/python -I scripts/eval_search.py` (평가 세트 `tests/eval/search_cases.json`, 재현율 1.0 기준)
+- 말 의도 판별 평가: `backend/.venv/bin/python -I scripts/eval_intent.py [--no-llm]` (평가 세트 `tests/eval/intent_cases.json`, 가상 문장)
 - 근거 질의응답 평가: `backend/.venv/bin/python -I scripts/eval_qa.py [--llm]` (평가 세트 `tests/eval/qa_cases.json`, 상위 3개 적중 14/15 이상). 바꿔 말한 질문: `--cases tests/eval/qa_paraphrase_cases.json --quiet` (2026-12-01 별표 포함 70/72). 별표는 장 이름 '별표'로 검색(처분 수준 질문이 아니면 점수 낮춤). 동의어 사전 `retrieval/synonyms.py`(더하는 낱말은 조문에 있는 표현만), 이어 묻기 `answer.follow_up`. 의미 검색(2026-12-01): multilingual-e5-base Q8_0(MIT, `scripts/build_e5_gguf.sh` → `models/e5`, 색인 `scripts/build_semantic_index.py` → `packages/content/semantic-index`), 낱말 상위 2 + 의미 1, 유사도 0.80/0.83 문턱, `DA_EMBED_MANIFEST`가 있을 때만 켜짐. 처음 보는 질문 세트 `tests/eval/qa_unseen_cases.json`(이 세트에 맞춰 사전·규칙을 고치지 않는다): 낱말 17/24 → 혼합 21/24(`--semantic`).
 - 5~10단계 화면 흐름(대화): `node tests/e2e/later.mjs <출력폴더>` (walkthrough 뒤)
 - 설치본 백엔드 점검(실제 모델): `DA_MODEL_MANIFEST=… DA_EMBED_MANIFEST=… DA_EXPLAIN_MANIFEST=… SMOKE_TIMEOUT=600 python tests/smoke/packaged_backend.py <백엔드 실행 파일> <데이터 폴더>` (Windows CI에서 세 모델로 실행)

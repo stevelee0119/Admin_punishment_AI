@@ -21,21 +21,18 @@ const NEXT_HINT: Record<number, string> = {
   10: '결과보고와 기록 정리를 하고 사건을 종결(보관)합니다.',
 };
 
-/** 예외 진행 대화상자 (시안 A, PRD §3.7). 공백 사유 거절, 최대 2,000자, 현재 차단 항목 전체에 연결. */
+/** 다음 단계로 가기 전 확인할 항목 대화상자. 2026-12-03 사용자 결정: 남은 항목이 있어도 담당자 판단으로 넘어갈 수 있다
+ *  (남은 항목은 예외 진행 기록으로 남고 상단 단계 번호에 표시). 메모는 선택이며 비우면 기본 문구로 기록한다. */
+const DEFAULT_REASON = '확인할 항목을 남긴 채 담당자 판단으로 다음 단계 진행';
 function ExceptionDialog({ blockers, onCancel, onClose, onSubmit, pending, error }: {
   blockers: RuleResult[]; onCancel: () => void; onClose: () => void; onSubmit: (reason: string) => void; pending: boolean; error: unknown;
 }) {
   const [reason, setReason] = useState('');
-  const [touched, setTouched] = useState(false);
-  const blank = !reason.trim();
-  // 업무 흐름 선택·데이터 조건처럼 예외 사유로 넘어갈 수 없는 항목이 있으면 사유 입력란을 보이지 않는다(§2.2).
-  const hard = blockers.filter((b) => !b.exception_allowed);
-  const ref = useRef<HTMLTextAreaElement>(null);
+  const ref = useRef<HTMLButtonElement>(null);
   useEffect(() => { ref.current?.focus(); }, []);
   return (
     <div className="ov" role="presentation" onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
       <div className="dlg" role="dialog" aria-modal="true" aria-labelledby="ex-title">
-        {/* 2026-12-03 사용자 점검: 닫기 버튼이 없고 '보완하기'·'보완하러 가기'가 겹침 → 오른쪽 위 닫기(×)만 두고 아래 중복 버튼은 뺀다 */}
         <div className="row" style={{ minHeight: 0, alignItems: 'flex-start' }}>
           <h3 className="tt" id="ex-title" style={{ flex: 1 }}>다음 단계로 가기 전에 확인할 항목 {blockers.length}건</h3>
           <button className="btn plain sm" aria-label="닫기" title="닫기" onClick={onClose} style={{ fontSize: 20, lineHeight: 1, padding: '0 6px' }}>×</button>
@@ -49,26 +46,16 @@ function ExceptionDialog({ blockers, onCancel, onClose, onSubmit, pending, error
             </tr>
           ))}
         </tbody></table>
-        {hard.length > 0 ? (
-          <>
-            <div className="banner w"><Warn /><span>위 항목은 예외 사유로 넘어갈 수 없습니다. 항목 옆 ‘보완하기’로 보완한 뒤 다시 진행해 주세요.</span></div>
-          </>
-        ) : (<>
+        <p className="nt" style={{ margin: 0 }}>그대로 넘어가도 돼요. 남은 항목은 상단 단계 번호에 <b>확인 {blockers.length}</b>로 표시되고, 나중에 보완하면 표시가 사라져요. 요건이 충족된 것으로 바뀌지는 않아요.</p>
         <div className="f">
-          <label htmlFor="ex-reason">예외 진행 사유 (필수, 최대 2,000자)</label>
-          <textarea id="ex-reason" ref={ref} className={'ti' + (touched && blank ? ' er' : '')} maxLength={2000} value={reason}
-            aria-invalid={touched && blank} aria-describedby="ex-help" onChange={(e) => setReason(e.target.value)} onBlur={() => setTouched(true)} />
-          <span id="ex-help" className={'nt' + (touched && blank ? ' e-t' : '')} style={{ display: 'flex' }}>
-            <span style={{ flex: 1 }}>{touched && blank ? '사유를 입력해 주세요. 공백만으로는 저장할 수 없습니다.' : '현재 확인된 사정과 진행이 필요한 이유를 적어 주세요.'}</span>
-            <span>{reason.length.toLocaleString()} / 2000</span>
-          </span>
+          <label htmlFor="ex-reason">넘어가는 사유 메모 (선택, 최대 2,000자)</label>
+          <textarea id="ex-reason" className="ti" maxLength={2000} value={reason} placeholder={DEFAULT_REASON}
+            onChange={(e) => setReason(e.target.value)} rows={2} />
         </div>
-        <p className="nt">사유를 저장해도 요건이 충족된 것으로 바뀌지는 않으며, 문서 필수값 누락도 그대로 남습니다.</p>
         {error ? <ErrorBanner error={error} /> : null}
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-          <button className="btn pri" disabled={pending} onClick={() => { setTouched(true); if (!blank) onSubmit(reason); }}>사유를 저장하고 다음 단계</button>
+          <button ref={ref} className="btn pri" disabled={pending} onClick={() => onSubmit(reason.trim() || DEFAULT_REASON)}>확인할 항목을 남기고 다음 단계로</button>
         </div>
-        </>)}
       </div>
     </div>
   );

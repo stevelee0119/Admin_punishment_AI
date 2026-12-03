@@ -87,16 +87,14 @@ def test_victim_preferences_and_awards(api):
 
 
 def test_s04_request_requires_decision_and_current_snapshot(api):
-    """AT-15·AT-16: 결정 선택과 혐의사실 확정 없이는 5단계 이동 불가(예외 불가). 일정·휴가 공란은 차단하지 않음."""
+    """AT-15·AT-16: 결정 선택과 혐의사실 확정 없이는 그냥 넘어가지 않음(2026-12-03부터 예외 진행은 가능, 별도 시험). 일정·휴가 공란은 차단하지 않음."""
     act, c = _case_with_act(api)
     for _ in range(3):
         r, c = _advance(api, c)
         assert r.status_code == 200, r.text
     assert c["current_step"] == 4
     r, c = _advance(api, c)
-    assert r.status_code == 422 and r.json()["error"]["code"] == "NOT_EXCEPTIONABLE"
-    r, c = _advance(api, c, reason="사유가 있어도 넘어갈 수 없어야 함")
-    assert r.status_code == 422
+    assert r.status_code == 422 and r.json()["error"]["code"] == "TRANSITION_BLOCKED"  # 사유 없이 바로 넘어가지는 않음
     c = _patch(api, c, [{"path": "/case/referral_decision", "value": "request"}])
     r, c = _advance(api, c)
     assert r.status_code == 422  # 스냅샷 없음
@@ -170,3 +168,20 @@ def test_d09_and_public_form_export(api, tmp_path):
     p = tmp_path / "dev-exports" / r.json()["data"]["file_name"]
     assert p.exists() and p.read_bytes()[:2] == b"PK"
     assert api.post(f"/v1/cases/{c['id']}/public-forms/ADM_3084:별지19/export", {}, mutate=False).status_code == 404
+
+
+def test_step_skip_open_items(api):
+    """2026-12-03 사용자 결정: 확인할 항목이 남아도 담당자 판단(예외 진행)으로 다음 단계로 가고, 상단에 남은 항목을 표시한다."""
+    act, c = _case_with_act(api)
+    for _ in range(3):
+        r, c = _advance(api, c)
+        assert r.status_code == 200, r.text
+    r, c = _advance(api, c, reason="확인할 항목을 남긴 채 담당자 판단으로 진행")
+    assert r.status_code == 200, r.text
+    assert c["current_step"] == 5
+    s4 = next(s for s in c["steps"] if s["step"] == 4)
+    assert s4["state"] == "advanced_with_exception" and s4["open_items"] == ["징계의결요구 검토"]
+    assert next(s for s in c["steps"] if s["step"] == 5)["open_items"] == []  # 현재 단계는 표시하지 않음
+    c = _patch(api, c, [{"path": "/case/referral_decision", "value": "request"}])
+    s4 = next(s for s in c["steps"] if s["step"] == 4)
+    assert s4["open_items"] == ["혐의사실 확정"]  # 보완한 항목은 사라지고, 새로 필요한 항목(의결요구 → 혐의사실 확정)이 보임

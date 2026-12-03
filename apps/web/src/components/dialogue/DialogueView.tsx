@@ -197,6 +197,7 @@ export function DialogueView({ c, messages, onUndo, undoError, undoing, onAdvanc
             return (
               <BotSay key={m.id} wide cont={cont}>
                 {p.follow_up_of && <p className="nt follow-of" style={{ margin: '0 0 4px' }}>앞 질문 ‘{p.follow_up_of}’에 이어서 찾았어요.</p>}
+                {p.search_keywords && p.search_question && <p className="nt follow-of" style={{ margin: '0 0 4px' }}>핵심어 ‘{p.search_question}’(으)로 찾았어요.</p>}
                 {p.status === 'guided' ? (
                   <>
                     <p style={{ margin: 0 }}>{p.text}</p>

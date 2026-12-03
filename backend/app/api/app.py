@@ -486,6 +486,15 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         ex, *_ = conv._run_extraction(text, case, slot, adapter, st)  # noqa: SLF001 — 규칙 + Kanana 구절 선택
         return ex.candidates
 
+    def _router():
+        """말 의도 판별(dialogue/intent). 실제 AI 모델을 쓸 수 있을 때만(개발 Mock은 규칙 + 되묻기)."""
+        st = adapter.status()
+        if not (st.available and st.kind == "kanana" and hasattr(adapter, "complete_json")):
+            return None
+        from ..dialogue import intent  # noqa: PLC0415
+
+        return lambda text, question, step, fields: intent.route_with(adapter.complete_json, text, question, fields)
+
     def _dialogue_step(b: dict, c: dict) -> int:
         s = b.get("step", c["current_step"])
         if isinstance(s, bool) or not isinstance(s, int) or not 1 <= s <= 10:
@@ -517,7 +526,8 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             case_svc.assert_revision(ov.db, case_id, b.get("expected_revision"))  # 바로 반영하므로 낡은 화면에서 보낸 답은 거절
             msgs = dlg.handle(ov.db, c, step, b.get("text", ""),
                               lambda text, case, slot: _extractor(case, text, slot), request.state.rid,
-                              can_summarize=adapter.status().available and hasattr(adapter, "complete_json"))
+                              can_summarize=adapter.status().available and hasattr(adapter, "complete_json"),
+                              router=_router())
             return msgs, case_svc.get_case(ov.db, case_id)["revision"]
         # 추출에 Kanana를 쓰면 다른 요청(문장 강조)이 모델을 쓰는 동안 기다릴 수 있다. 이벤트 루프를 막지 않게 작업 스레드에서 처리한다.
         from starlette.concurrency import run_in_threadpool  # noqa: PLC0415

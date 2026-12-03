@@ -176,19 +176,18 @@ def _full_to(api, target):
     return v, c
 
 
-def test_step6_decision_document_and_step7_unexceptionable(api):
+def test_step6_decision_document_and_step7_blocked(api):
     v, c = _full_to(api, 6)
     vv = _gen(api, c, "D17")
     pv = api.get(f"/v1/document-versions/{vv['id']}/preview").json()["data"]
     assert next(i["value"] for i in pv["items"] if i["label"] == "의결주문") == "군기교육 10일"
     r, c = _advance(api, c)
     assert c["current_step"] == 7
-    # 최종 조치 없이 예외 진행 불가(승인받았다는 허위 상태를 만들지 않음)
+    # 최종 조치 없이 사유 없이는 넘어가지 않음(2026-12-03부터 예외 진행은 담당자 판단으로 가능 — test_step_skip_open_items)
     ev = api.post(f"/v1/cases/{c['id']}/evaluate", {"purpose": "transition"}, mutate=False).json()["data"]
-    body = {"target_step": 8, "expected_revision": c["revision"], "evaluation_id": ev["evaluation_id"],
-            "exception": {"result_ids": ev["blockers"], "reason": "가상"}}
+    body = {"target_step": 8, "expected_revision": c["revision"], "evaluation_id": ev["evaluation_id"]}
     r = api.post(f"/v1/cases/{c['id']}/transitions", body)
-    assert r.status_code == 422 and r.json()["error"]["code"] == "NOT_EXCEPTIONABLE"
+    assert r.status_code == 422 and r.json()["error"]["code"] == "TRANSITION_BLOCKED"
     # 승인 필요 → D19 사용 가능, 회신 없으면 차단(예외 가능)
     c = _patch(api, c, [{"path": "/case/final_disposition", "value": "강등"}, {"path": "/case/approval_needed", "value": "yes"}])
     routes = api.get("/v1/recipient-routes", purpose="approval").json()["data"]
