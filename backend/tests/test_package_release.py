@@ -96,3 +96,11 @@ def test_windows_scripts_have_bom_and_crlf():
     for f in ("install_model.cmd", "install_all.cmd"):
         b = (ROOT / "scripts" / "windows" / f).read_bytes()
         assert b.count(b"\n") == b.count(b"\r\n"), f
+
+
+def test_model_manifest_with_bom(tmp_path):
+    # Windows PowerShell 5.1의 Set-Content -Encoding UTF8은 BOM을 붙인다
+    _fake_model(tmp_path / "ax4", 100)
+    m = tmp_path / "ax4" / "model-manifest.json"
+    m.write_bytes("﻿".encode() + m.read_bytes())
+    assert PR.build_model(tmp_path / "ax4", tmp_path / "out", part_size=4_000)

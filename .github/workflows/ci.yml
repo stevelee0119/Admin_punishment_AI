@@ -276,7 +276,9 @@ jobs:
           Copy-Item $exe.FullName "dist-pkg\$name.exe"
           # 서명 전 반입 목록(docs/배포_반입_정책.md). 서명은 발행 담당 PC에서 한다.
           backend\.venv\Scripts\python -I scripts\release_manifest.py --files "dist-pkg\$name.exe" --out "dist-pkg\release-unsigned.json"
+          if ($LASTEXITCODE -ne 0) { throw "release_manifest failed" }
           backend\.venv\Scripts\python -I scripts\package_release.py installer --exe "dist-pkg\$name.exe" --name $name --out dist-pkg\out --licenses apps\web\licenses --extra dist-pkg\release-unsigned.json
+          if ($LASTEXITCODE -ne 0) { throw "package_release installer failed" }
           "PKG_TAG=$tag" >> $env:GITHUB_ENV; "PKG_NAME=$name" >> $env:GITHUB_ENV
           Get-ChildItem dist-pkg\out | Format-Table Name, Length
       - uses: actions/upload-artifact@v4

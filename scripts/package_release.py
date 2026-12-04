@@ -45,7 +45,7 @@ def model_zip_name(label: str, i: int, n: int) -> str:
 
 
 def build_model(src: Path, out: Path, label: str = "ax4", part_size: int = PART_SIZE) -> list[Path]:
-    manifest = json.loads((src / "model-manifest.json").read_text(encoding="utf-8"))
+    manifest = json.loads((src / "model-manifest.json").read_text(encoding="utf-8-sig"))
     name = manifest["file"]
     model = src / name
     for f in MODEL_FILES:
@@ -134,4 +134,8 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    # Windows 콘솔(cp1252 등)에서 한글 출력 오류가 나지 않게(-I는 PYTHONIOENCODING을 무시한다)
+    for _s in (sys.stdout, sys.stderr):
+        if hasattr(_s, "reconfigure"):
+            _s.reconfigure(encoding="utf-8", errors="replace")
     sys.exit(main())
