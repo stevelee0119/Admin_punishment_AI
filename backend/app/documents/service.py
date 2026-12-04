@@ -58,7 +58,7 @@ ROLES: dict[str, Callable] = {
     "stop_notice": B2.stop_notice, "stop_decision": F.stop_decision, "fact_report": B2.fact_report,
     "fact_attachment": F.fact_attachment, "confirmation": F.confirmation, "warning": F.warning,
     "award_attachment": F.award_attachment,
-    "request_notice": C.request_notice, "attendance_notice": C.attendance_notice, "resolution": C.resolution,
+    "request_notice": C.request_notice, "request_notice_attachment": C.request_notice_attachment, "attendance_notice": C.attendance_notice, "resolution": C.resolution,
     "disposition": C.disposition, "disposition_attachment": C.disposition_attachment, "receipt": C.receipt,
     "result_notice": C.result_notice, "case_record": C.case_record,
 }

@@ -149,7 +149,7 @@ try {
   await page.getByText('이 PC 점검 · 최소/권장 사양').waitFor();
   await shot('c-09-settings-pc');
   await click(page.getByRole('button', { name: '자료·백업' }));
-  await page.getByLabel('삭제할 사건').selectOption({ index: 1 });
+  await page.locator('.card.danger tbody input[type=checkbox]').first().check();  // 여러 사건 일괄 선택(2026-12-04)
   await click(page.getByRole('button', { name: '삭제 범위 확인' }));
   await page.getByText('확인 문구').first().waitFor();
   await shot('c-10-settings-delete');

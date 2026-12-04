@@ -37,7 +37,13 @@ def file_name_for(created_at: str, backup_id: str) -> str:
     return f"backup-{created_at[:10]}-{backup_id[:8]}.dabk"
 
 
+# 저장 기록(backup_history.kind)의 허용 값은 daily·manual·pre_update·pre_restore다(스키마 CHECK). 스키마를 바꾸면 옛 앱에서
+# 새 백업을 복원할 수 없으므로 표를 고치지 않고 30분 자동 백업은 daily, 종료 시 백업은 manual로 기록한다.
+_DB_KIND = {"auto": "daily", "exit": "manual"}
+
+
 def create_backup(db: Database, header: VaultHeader, keys: dict[str, bytes], blobs_dir: Path, out_dir: Path, kind: str) -> dict:
+    kind = _DB_KIND.get(kind, kind)
     out_dir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out_dir) as td:
         snap = Path(td) / "cases.db"
@@ -93,28 +99,81 @@ def _parse(data: bytes) -> tuple[dict, bytes, int]:
     return hdr, hdr_bytes, hlen
 
 
-DAILY_KEEP = 7
+# 백업 보관(2026-12-04 사용자 결정): 여러 개를 두지 않는다. 새 백업이 끝나면 직전 백업을 지운다.
+# 일상 백업(자동·수동·종료 시)은 가장 새 것 하나만, 안전 백업(업데이트 전·복원 전)은 종류별 가장 새 것 하나만 남긴다
+# (복원 전 안전 백업을 30분 자동 백업이 지우면 복원을 되돌릴 수 없으므로 따로 둔다).
+ROUTINE_KINDS = ("auto", "manual", "exit", "daily")
+AUTO_INTERVAL_SECONDS = 30 * 60
+FINGERPRINT_KEY = "backup.fingerprint"
 
 
-def daily_backup_if_needed(db: Database, header: VaultHeader, keys: dict[str, bytes], blobs_dir: Path, out_dir: Path) -> dict | None:
-    """사용하는 날 첫 잠금 해제 후 자동 백업(§12.3). 성공한 뒤에만 오래된 일상 백업을 지운다.
-    실패해도 예외를 올리지 않는다(사건 입력은 계속). 수동·안전 백업은 순환 대상이 아니다."""
-    today = now_utc()[:10]
-    if db.q1("SELECT 1 FROM backup_history WHERE kind = 'daily' AND substr(created_at, 1, 10) = ?", (today,)):
-        return None
+def prune_previous(db: Database, out_dir: Path, keep_id: str, kind: str) -> int:
+    """새 백업(keep_id)이 끝난 뒤 같은 묶음의 이전 백업을 지운다. 파일을 못 지우면 기록도 남긴다."""
+    group = ROUTINE_KINDS if kind in ROUTINE_KINDS else (kind,)
+    marks = ",".join("?" * len(group))
+    n = 0
+    for r in db.q(f"SELECT id, created_at FROM backup_history WHERE kind IN ({marks}) AND id != ?", (*group, keep_id)):
+        try:
+            (out_dir / file_name_for(r["created_at"], r["id"])).unlink(missing_ok=True)
+        except OSError:
+            continue
+        db.x("DELETE FROM backup_history WHERE id = ?", (r["id"],))
+        n += 1
+    return n
+
+
+def fingerprint(db: Database) -> str:
+    """마지막 백업 뒤 바뀐 내용이 있는지 가늠하는 값(사건·대화·사실·문서·설정·검토 메모·자료 패키지)."""
+    parts = []
+    for sql in ("SELECT count(*), coalesce(sum(revision), 0) FROM cases",
+                "SELECT count(*), coalesce(max(rowid), 0) FROM chat_messages",
+                "SELECT count(*), coalesce(max(rowid), 0) FROM fact_history",
+                "SELECT count(*), coalesce(max(rowid), 0) FROM document_versions",
+                "SELECT count(*), coalesce(max(rowid), 0) FROM case_events",
+                "SELECT count(*), coalesce(max(rowid), 0) FROM exception_records",
+                "SELECT count(*), coalesce(max(rowid), 0) FROM interpretation_notes",
+                "SELECT count(*), coalesce(max(rowid), 0) FROM ai_feedback",
+                "SELECT count(*), coalesce(max(rowid), 0) FROM content_packages"):
+        try:
+            parts.append(tuple(db.q1(sql)))
+        except Exception:  # noqa: BLE001 — 없는 표(옛 스키마)는 건너뛴다
+            parts.append(None)
+    sett = [(r["key"], r["value_json"]) for r in db.q("SELECT key, value_json FROM settings WHERE key NOT LIKE 'backup.%' ORDER BY key")]
+    return hashlib.sha256(json.dumps([parts, sett], ensure_ascii=False, default=str).encode()).hexdigest()
+
+
+def has_changes(db: Database) -> bool:
+    r = db.q1("SELECT value_json FROM settings WHERE key = ?", (FINGERPRINT_KEY,))
+    return r is None or json.loads(r["value_json"]) != fingerprint(db)
+
+
+def _mark_backed_up(db: Database) -> None:
+    db.x("INSERT INTO settings(key, value_json) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json",
+         (FINGERPRINT_KEY, json.dumps(fingerprint(db))))
+
+
+def backup_and_prune(db: Database, header: VaultHeader, keys: dict[str, bytes], blobs_dir: Path, out_dir: Path, kind: str) -> dict:
+    """백업을 만들고(성공한 뒤에만) 직전 백업을 지운다. 일상 백업이면 '바뀐 내용 없음' 표시를 남긴다."""
+    res = create_backup(db, header, keys, blobs_dir, out_dir, kind)
+    res["removed_previous"] = prune_previous(db, out_dir, res["backup_id"], kind)
+    if kind in ROUTINE_KINDS:
+        _mark_backed_up(db)
+    return res
+
+
+def auto_backup_if_due(db: Database, header: VaultHeader, keys: dict[str, bytes], blobs_dir: Path, out_dir: Path,
+                       since: float, now: float) -> dict:
+    """잠금되지 않고 30분 넘게 계속 쓰면 한 번씩 백업(2026-12-04 사용자 결정). since는 잠금 해제 또는 마지막 자동 백업 시각.
+    바뀐 내용이 없으면 만들지 않는다. 실패해도 예외를 올리지 않는다(사건 입력은 계속)."""
+    if now - since < AUTO_INTERVAL_SECONDS:
+        return {"ok": True, "skipped": "not_due", "due_in": int(AUTO_INTERVAL_SECONDS - (now - since))}
+    if not has_changes(db):
+        return {"ok": True, "skipped": "no_changes"}
     try:
-        res = create_backup(db, header, keys, blobs_dir, out_dir, "daily")
+        res = backup_and_prune(db, header, keys, blobs_dir, out_dir, "auto")
     except Exception:  # noqa: BLE001 — 자동 백업 실패로 사용을 막지 않는다
         return {"ok": False}
-    old = db.q("SELECT id, created_at FROM backup_history WHERE kind = 'daily' ORDER BY created_at DESC")[DAILY_KEEP:]
-    for r in old:
-        f = out_dir / file_name_for(r["created_at"], r["id"])
-        try:
-            f.unlink(missing_ok=True)
-            db.x("DELETE FROM backup_history WHERE id = ?", (r["id"],))
-        except OSError:
-            pass
-    return {"ok": True, **res}
+    return {"ok": True, **{k: res[k] for k in ("backup_id", "file_name", "removed_previous")}}
 
 
 def export_backup(db: Database, backups_dir: Path, backup_id: str, dest_dir: Path) -> dict:

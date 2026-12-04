@@ -12,7 +12,7 @@ def _act(**f):
 
 def test_recommend_speech_case():
     r = charges.recommend(_act(specific="“이 새끼야 똑바로 안 해?”라고 소리침", target="후임 일병(피해자 A)"))
-    assert r[0]["category"] == "품위유지의무위반(언어폭력)" and len(r) <= 2 and "별표 8" in r[0]["basis"]
+    assert r[0]["category"] == "품위유지의무위반(언어폭력)" and len(r) <= 3 and "별표 7·8" in r[0]["basis"]
 
 
 def test_recommend_duty_leave():

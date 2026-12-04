@@ -392,11 +392,12 @@ def _doc_case():
 def test_charge_cells_use_chosen_charge():
     from app.documents import catalog_c as CC
     case = _doc_case()
-    for fn in (CC.disposition, CC.receipt, CC.resolution, CC.case_record):
+    for fn in (CC.disposition, CC.resolution, CC.case_record):
         _, fields, _ = fn(case)
         assert fields["charge"] in ("복종의무위반(근무지이탈금지의무 위반)", ["복종의무위반(근무지이탈금지의무 위반)"]), fn.__name__
         assert "늦잠" not in str(fields["charge"])
     _, fields, _ = CC.receipt(case)
+    assert "에 대한 복종의무위반(근무지이탈금지의무 위반) 사건의 징계처분서 1부를" in fields["body"]  # 수령증은 한 문장(2026-12-04)
     assert "늦잠" not in str(fields)  # 수령증에는 사실 서술이 없다
 
 
@@ -408,7 +409,8 @@ def test_subject_term_by_stage():
     _, res, _ = CC.resolution(case)
     assert "징계심의대상자는" in " ".join(res["facts"]) and "징계혐의자" not in " ".join(res["facts"])
     _, rq, _ = CC.request_notice(case)
-    assert "징계심의대상자는" in " ".join(rq["facts"] if isinstance(rq["facts"], list) else [rq["facts"]])
+    assert rq["facts"] == "별지 참조"  # 고지서는 '별지 참조', 사실은 고지서 별지에(2026-12-04)
+    assert "징계심의대상자는" in " ".join(CC.request_notice_attachment(case)[0]["facts_block"])
     from app.documents import catalog_forms as CF
     assert "징계혐의자는" in " ".join(CF.fact_attachment(case)[0]["facts_block"])
     assert case["allegation_snapshot"]["content"][0]["specific"].startswith("08:30")  # 저장한 스냅샷은 그대로

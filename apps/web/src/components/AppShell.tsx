@@ -43,8 +43,25 @@ function useIdleLock(minutes: number) {
   }, [minutes, nav, qc]);
 }
 
+/** 30분 자동 백업(2026-12-04 사용자 결정): 잠금 해제된 동안 몇 분마다 백엔드에 묻는다. 백엔드가 잠금 해제(또는 마지막 자동 백업) 뒤
+ * 30분이 지났고 바뀐 내용이 있을 때만 백업하고 직전 백업을 지운다. 이 확인은 자동 잠금 시간을 늘리지 않는다. 실패해도 사용을 막지 않는다. */
+function useAutoBackup() {
+  const qc = useQueryClient();
+  useEffect(() => {
+    const tick = async () => {
+      try {
+        const r = (await invoke<{ backup_id?: string }>('backups.auto', { body: {} })).data;
+        if (r?.backup_id) qc.invalidateQueries({ queryKey: ['settings'] });
+      } catch { /* 잠김·서비스 재시작 중: 다음 확인 때 다시 */ }
+    };
+    const t = window.setInterval(tick, 5 * 60_000);
+    return () => window.clearInterval(t);
+  }, [qc]);
+}
+
 export function AppShell({ auth }: { auth: AuthStatus }) {
   useIdleLock(auth.auto_lock_minutes);
+  useAutoBackup();
   const create = useCreateCase();
   const nav = useNavigate();
   const qc = useQueryClient();

@@ -92,7 +92,14 @@ def test_filled_form_keeps_para_and_char_shapes(f):
     # 문단 모양: 원본 문단 모양은 모두 남고(줄을 더 쓰면 같은 모양 문단이 늘 수 있음), 새 모양 번호는 생기지 않는다.
     pa = Counter(p.get("paraPrIDRef") for p in ra.iter(HP + "p"))
     pb = Counter(p.get("paraPrIDRef") for p in rb.iter(HP + "p"))
-    assert set(pb) == set(pa) and all(pb[k] >= v for k, v in pa.items()), f["label"]
+    if any(a.get("align") for a in f["anchors"].values()):
+        # 정렬을 바꾸는 값 칸(앵커 align, 예: 별지 제6호 '징계사유' 왼쪽 정렬)은 원래 모양을 복제한 새 번호를 쓴다.
+        assert set(pa) <= set(pb) and sum(pb.values()) >= sum(pa.values()), f["label"]
+    elif any("merge" in a for a in f["anchors"].values()):
+        # 문단을 합치는 서식(수령증 본문, 2026-12-04)은 사이 문단(번호 목록·빈 줄)이 빠진다. 새 모양 번호는 생기지 않는다.
+        assert set(pb) <= set(pa), f["label"]
+    else:
+        assert set(pb) == set(pa) and all(pb[k] >= v for k, v in pa.items()), f["label"]
     ca = {r.get("charPrIDRef") for r in ra.iter(HP + "run")}
     cb = {r.get("charPrIDRef") for r in rb.iter(HP + "run")}
     # 값 칸 글자를 머리글 칸과 같게 맞추는 서식(same_char_as_header)은 값 칸의 원래 글자 모양이 쓰이지 않을 수 있다.

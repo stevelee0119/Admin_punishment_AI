@@ -99,7 +99,8 @@ def test_fallback_on_when_slot(api):
     rev = _case(api, c)["revision"]
     router = _r("question")
     msgs = _say(api, c, "음 절차 쪽 얘기 좀", router)
-    assert router.calls and router.calls[0][1].startswith("누구에게") and _case(api, c)["revision"] == rev
+    # 이름까지 말한 상대방은 다시 묻지 않으므로(2026-12-04) 지금 질문은 일시다.
+    assert router.calls and router.calls[0][1].startswith("언제") and _case(api, c)["revision"] == rev
     assert not any("잘 알아듣지 못했어요" in (m["payload"].get("text") or "") for m in msgs)
 
 

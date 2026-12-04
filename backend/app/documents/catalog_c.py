@@ -82,6 +82,9 @@ def _charges(case) -> str | None:
     names = [n for n in (a.get("charge_category") or a.get("charge_name") for a in acts) if n]
     if not names:
         names = [n for n in (v(a["fields"].get("charge_category")) or v(a["fields"].get("charge_name")) for a in case["acts"]) if n]
+    # 예전 판에서 말 전체('…으로 해줘')가 건명으로 저장된 값도 건명만 쓴다(2026-12-04 사용자 점검).
+    from ..dialogue.charges import said_category  # noqa: PLC0415
+    names = [said_category(n) or n for n in names]
     return ", ".join(dict.fromkeys(names)) or None
 
 
@@ -113,11 +116,20 @@ def request_notice(case):
     if sur not in ("yes", "no"):
         m.items.append({"path": "/case/surcharge_applicable", "label": "징계부가금 부과 대상 여부"})
     auth = _cf(case, "authority_title")
-    fields = {"unit": s["unit"], "rank": s["rank"], "service_number": s["sn"], "name": s["name"], "facts": facts,
+    # 징계사유가 길면 고지서가 한 장을 넘으므로 '별지 참조'로 적고 사유는 붙임(고지서 별지)으로 보낸다(2026-12-04 사용자 요청).
+    ref = "별지 참조" if facts else None
+    fields = {"unit": s["unit"], "rank": s["rank"], "service_number": s["sn"], "name": s["name"], "facts": ref,
               "surcharge": {"yes": 0, "no": 1}.get(sur or ""), "hearing": when, "authority": auth}
-    return {"subject": _join(s["unit"], s["rank"], s["name"]), "reason": facts, "hearing": when,
+    return {"subject": _join(s["unit"], s["rank"], s["name"]), "reason": ref or "", "hearing": when,
             "surcharge": {"yes": "해당됨", "no": "해당 없음"}.get(sur or "", "확인 전(서식 선택란 비워 둠)"),
-            "notice": "징계사유는 4단계에서 확정한 ‘징계심의대상사실’을 그대로 넣었습니다."}, fields, m.items
+            "notice": "징계사유는 4단계에서 확정한 ‘징계심의대상사실’을 고지서 별지 ‘징계사유’(붙임 문서)로 함께 보냅니다."}, fields, m.items
+
+
+def request_notice_attachment(case):
+    """고지서 별지 ‘징계사유’: 확정한 징계심의대상사실 그대로(처분서 별지와 같은 방식)."""
+    from .catalog_forms import attachment_lines  # noqa: PLC0415
+    m = Missing()
+    return {"facts_block": attachment_lines(_snapshot_rows(case, m, TERM_HEARING))}, {}, m.items
 
 
 def attendance_notice(case):
@@ -134,6 +146,19 @@ def attendance_notice(case):
 
 
 # ================= 6단계 =================
+def order_text(case) -> str | None:
+    """의결주문(훈령 별표 9 주문란 기재방법): 징계처분은 '근신 10일 처분으로 의결한다.', 불문은 '불문으로 의결한다.'
+    별표 9에 기재례가 없는 값('징계하지 않음')은 고치지 않고 그대로 둔다. 징계부가금 금액은 의결 기록에 없어 붙이지 않는다."""
+    d = _cf(case, "decision_disposition")
+    if not d:
+        return None
+    if d == "불문":
+        return "불문으로 의결한다."
+    if d == "징계하지 않음":
+        return d
+    return f"{_disp(case, 'decision_disposition', 'decision_period')} 처분으로 의결한다."
+
+
 def resolution(case):
     """징계등 의결서(징계령 제14조·제17조). 위원회 기록은 사용자 입력이다."""
     m = Missing()
@@ -146,7 +171,7 @@ def resolution(case):
     statement = [x for x in (admit, _cf(case, "main_qa"), _cf(case, "final_statement")) if x]
     evidence = [v(x["fields"].get("name")) for x in case["materials"] if v(x["fields"].get("name"))]
     mitig = _cf(case, "mitigation")
-    fields = {"unit": s["unit"], "rank": s["rank"], "service_number": s["sn"], "name": s["name"], "decision": dec,
+    fields = {"unit": s["unit"], "rank": s["rank"], "service_number": s["sn"], "name": s["name"], "decision": order_text(case),
               "charge": [charge] if charge else [], "facts": facts, "participation": [part] if part else [],
               "statement": statement, "evidence": [", ".join(evidence)] if evidence else [], "mitigation": [mitig] if mitig else [],
               "conclusion": [dec] if dec else [], "committee_unit": _committee_unit(_cf(case, "committee_name")),
@@ -183,8 +208,10 @@ def disposition(case):
 
 
 def disposition_attachment(case):
+    """처분서 별지 ‘징계대상사실’: 제목 아래 세 줄, 직책 문장 뒤 한 줄(2026-12-04 사용자 요청), 건명 굵게(붙임 징계혐의사실과 같은 방식)."""
+    from .catalog_forms import attachment_lines  # noqa: PLC0415
     m = Missing()
-    return {"facts_block": _snapshot_rows(case, m, TERM_DISPOSITION)}, {}, m.items
+    return {"facts_block": attachment_lines(_snapshot_rows(case, m, TERM_DISPOSITION), lead=3)}, {}, m.items
 
 
 def receipt(case):
@@ -194,11 +221,14 @@ def receipt(case):
     charge = m.need("acts", "비행건명", _charges(case))
     no = _cf(case, "official_number")
     got = _dt(_cf(case, "delivered_at"))
-    fields = {"unit": s["unit"], "rank": s["rank"], "service_number": s["sn"], "name": s["name"], "unit_ref": s["unit"] or None,
-              "official_number": f"징제 {no} 호" if no else None, "name_ref": s["name"] or None, "charge": charge,
-              "received_at": got, "authority": _cf(case, "authority_title")}
+    # 본문은 한 문장으로(2026-12-04 사용자 요청): 보내는 서류는 징계처분서뿐이라 번호 목록을 두지 않고,
+    # 수령 일시는 수령인이 직접 쓰도록 빈칸으로 둔다('20  . 00. 00. 00:00'처럼 숫자를 넣지 않음).
+    body = (f"     {s['unit'] or '○○부대'}   징제 {no or '  '} 호(징계번호) 징계심의대상자(항고인) {s['name'] or '○ ○ ○'}에 대한 "
+            f"{(charge + ' ') if charge else ''}사건의 징계처분서 1부를  20  .   .   .      :   에 정히 수령하였음.")
+    fields = {"unit": s["unit"], "rank": s["rank"], "service_number": s["sn"], "name": s["name"], "body": body,
+              "authority": _cf(case, "authority_title")}
     return {"receiver": _join(s["unit"], s["rank"], s["name"]), "documents": ["징계처분서 1부"],
-            "received_at": got or "(수령인이 직접 기재)"}, fields, m.items
+            "received_at": "(수령인이 직접 기재)", "recorded_delivery": got or ""}, fields, m.items
 
 
 def result_notice(case):

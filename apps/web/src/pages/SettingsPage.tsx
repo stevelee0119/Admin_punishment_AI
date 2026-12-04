@@ -5,9 +5,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { invoke } from '../lib/api';
 import { Chip, ErrorBanner, Skeleton } from '../components/ui';
 import { BackupCard, DeleteCaseCard, RestoreCard, RoutesCard, SystemCard, UpdateCard } from '../components/settings/DataSections';
+import { UpdateManual } from '../components/settings/UpdateManual';
 
 type SettingsDto = {
   profile: string;
+  operator?: boolean;
   auto_lock_minutes: number;
   values: Record<string, unknown>;
   ai: { available: boolean; kind: string; build_id: string; reason: string | null };
@@ -16,7 +18,9 @@ type SettingsDto = {
   backups: { id: string; created_at: string; kind: string; app_version: string; verified_state: string; file_name: string }[];
 };
 
-const SECTIONS = ['자료·백업', '부대 정보', '수신처', 'AI·PC 사양', 'AI 설명 검토', '자료 업데이트', '한글 열기', '비밀번호'] as const;
+// 'AI 설명 검토'는 개발자·운영자에게만 보인다(2026-12-04 사용자 결정). '한글 열기' 설명 항목은 없앴다(문서마다 버튼이 있음).
+const SECTIONS = ['자료·백업', '부대 정보', '수신처', 'AI·PC 사양', 'AI 설명 검토', '자료 업데이트', '비밀번호'] as const;
+const OPERATOR_ONLY: readonly string[] = ['AI 설명 검토'];
 
 /** /settings 설정 (시안 I, PRD §12). */
 export function SettingsPage() {
@@ -45,7 +49,7 @@ export function SettingsPage() {
       <header className="hd"><h1>설정</h1><span className="sp" /></header>
       <div className="bd">
         <nav className="card" style={{ width: 200, flex: 'none' }} aria-label="설정 항목">
-          {SECTIONS.map((x) => (
+          {SECTIONS.filter((x) => d.operator || !OPERATOR_ONLY.includes(x)).map((x) => (
             <button key={x} className={'nb' + (sec === x ? ' cur' : '')} style={sec === x ? { width: '100%' } : { width: '100%', color: 'var(--text)' }}
               aria-current={sec === x ? 'page' : undefined} onClick={() => setSec(x)}>{x}</button>
           ))}
@@ -54,7 +58,7 @@ export function SettingsPage() {
           {sec === '자료·백업' && (
             <>
               <BackupCard backups={d.backups} />
-              {d.backups.length > 0 && <RestoreCard backups={d.backups} />}
+              <RestoreCard backups={d.backups} />
               <p className="nt">저장소: SQLCipher {d.cipher_version} · 스키마 v{d.schema_version}</p>
               <DeleteCaseCard />
             </>
@@ -64,6 +68,7 @@ export function SettingsPage() {
               onSave={(v) => saveSetting.mutate({ 'recipient.routes': v })} pending={saveSetting.isPending} error={saveSetting.error} />
           )}
           {sec === '자료 업데이트' && <UpdateCard />}
+          {sec === '자료 업데이트' && <UpdateManual />}
           {sec === '부대 정보' && (
             <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div className="f"><label htmlFor="unit">부대명</label>
@@ -78,7 +83,7 @@ export function SettingsPage() {
             </div>
           )}
           {sec === 'AI·PC 사양' && <SystemCard />}
-          {sec === 'AI 설명 검토' && <AiReviewCard />}
+          {sec === 'AI 설명 검토' && d.operator && <AiReviewCard />}
           {sec === 'AI·PC 사양' && (
             <div className="card">
               <table className="tbl"><tbody>
@@ -89,12 +94,6 @@ export function SettingsPage() {
                 {d.ai.reason && <tr><td>참고</td><td>{d.ai.reason}</td></tr>}
               </tbody></table>
               <p className="nt" style={{ marginTop: 6 }}>AI는 입력 문장에서 후보 값을 찾는 일만 합니다. 후보는 확인한 뒤에만 사건 정보에 반영되며, 단계 진행·문서 완료·법적 판단을 하지 않습니다. 클라우드 AI로 자동 전환하지 않습니다.</p>
-            </div>
-          )}
-          {sec === '한글 열기' && (
-            <div className="card">
-              <p className="nt" style={{ fontSize: 14 }}>‘한글로 열기’는 현재 초안을 이 PC의 프로그램 데이터 폴더(hangul-open)에 새 이름의 사본으로 만들어, HWPX에 연결된 프로그램(설치된 한컴 한글)으로 엽니다. 연결된 프로그램이 없으면 안내가 나옵니다. ‘HWPX 저장’은 저장 위치와 파일 이름(기본: ‘YYMMDD 문서명(계급 성명).hwpx’)을 고르게 합니다. 한글에서 편집한 내용은 앱에 자동 반영되지 않으며, 내보낸 파일과 열기용 사본은 앱 암호화·자동 백업 범위 밖입니다.</p>
-              <p className="nt">한컴 한글 연결은 실제 Windows PC에서 시험해야 합니다(미실시).</p>
             </div>
           )}
           {sec === '비밀번호' && (

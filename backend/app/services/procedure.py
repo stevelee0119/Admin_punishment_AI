@@ -91,8 +91,8 @@ PROCEDURE: dict[int, dict] = {
         "tasks": [
             Task("t05_request", "징계의결요구서를 작성해 관할 징계위원회에 의결을 요구합니다.", (), (),
                  lambda c: bool(_cf(c, "referral_date") and _cf(c, "hearing_datetime"))),
-            Task("t05_notice", "대상자에게 징계의결등 요구 고지서와 출석통지서를 교부하고, 실제로 받은 일시를 기록합니다.",
-                 ("D12", "D13"), ("DEC_MDD:제9조",),
+            Task("t05_notice", "대상자에게 징계의결등 요구 고지서(별지 ‘징계사유’ 포함)와 출석통지서를 교부하고, 실제로 받은 일시를 기록합니다.",
+                 ("D12", "D12S", "D13"), ("DEC_MDD:제9조",),
                  lambda c: _cf(c, "notice_doc_status") == "delivered" and _cf(c, "attend_doc_status") == "delivered"),
             Task("t05_victim", "피해자가 일정 안내를 원했다면 개최 안내문을 보냅니다.", (), ("ADM_3084:제27조",),
                  when=lambda c: any(_known(p["fields"].get("schedule_notice")) == "yes" for p in c["parties"])),

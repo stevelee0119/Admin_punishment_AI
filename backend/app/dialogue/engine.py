@@ -22,6 +22,7 @@ from . import concrete, late, plan, when
 from . import edit as ED
 from . import intent as I
 from . import copy as C
+from . import style as ST
 from ..services import allegation as A_
 
 Extractor = Callable[[str, dict, str | None], list[Candidate]]
@@ -246,6 +247,8 @@ def _facts_from_sentence(act_id: str, text: str, include_specific: bool) -> list
             who = re.sub(r"\s+", " ", al.group(1)).strip()
             items.append(_it(_ap(act_id, "target"), f"{who}({al.group(2)})" if who else al.group(2)))
             rest = rest.replace(al.group(0), "피해자" if al.group(2).startswith("피해자") else al.group(2))
+        elif ST.person_in(rest):  # '후임병 이서현을 …' — 가명이 아니어도 관계·계급이 있는 사람이면 상대방으로(2026-12-04)
+            items.append(_it(_ap(act_id, "target"), ST.person_in(rest)))
         rest = _strip_when(rest)  # 날짜·시각은 혐의사실 앞머리에 따로 쓴다('0.08%' 같은 수치는 지우지 않음)
         if rest and not concrete.category(rest):
             items.append(_it(_ap(act_id, "specific"), formal(rest)))
@@ -259,6 +262,15 @@ _LATE = re.compile(rf"(?P<t1>{_HM})\s*까지\s*(?:부대에\s*|근무지에\s*|�
 _MOTIVE = re.compile(r"(?:[가-힣]+(?:을|를)\s+)?[가-힣]+(?:아서|어서|해서|여서|자서|서|느라고?)(?=[\s,]|$)")
 _ALIAS_CTX = re.compile(r"((?:(?:후임|선임|동기|상관|부하|같은\s*\S+)\s*)?(?:(?:이병|일병|상병|병장|하사|중사|상사|원사|소위|중위|대위|소령|중령|대령)\s*)?)"
                         r"((?:피해자|목격자|참고인|관련자)\s?(?:[A-Z]|갑|을|병|정)(?![A-Za-z]))")
+
+
+_PERSON_WORD = re.compile(r"후임|선임|동기|상관|부하|간부|병사|민간인|피해자|목격자|중대장|소대장|분대장|대대장|행정보급관|당직")
+_REASON_MARK = re.compile(r"아서|어서|해서|여서|워서|라서|느라|때문|이유|그랬|그래서|다고")
+
+
+def _reason_not_person(text: str) -> bool:
+    """상대방 질문에 사람 대신 이유를 답했는지('말을 안들어서 그랬대'). 사람 낱말·계급·가명이 있으면 상대방 답으로 본다."""
+    return bool(_REASON_MARK.search(text)) and not (_ALIAS.search(text) or _RANK.search(text) or _PERSON_WORD.search(text))
 
 
 def _act_part(text: str) -> str | None:
@@ -314,6 +326,8 @@ def _act_items(clause: str) -> tuple[list[dict], str | None]:
         who = re.sub(r"\s+", " ", al.group(1)).strip()
         items.append(_it(_ap("@", "target"), f"{who}({al.group(2)})" if who else al.group(2)))
         body = body.replace(al.group(0), "피해자" if al.group(2).startswith("피해자") else al.group(2))
+    elif ST.person_in(clause):  # '후임병 이서현을 한대 때렸어' → 상대방 '후임병 이서현'(이미 말했으면 다시 묻지 않음, 2026-12-04)
+        items.append(_it(_ap("@", "target"), ST.person_in(clause)))
     loc = next((i["value"] for i in items if i["path"].endswith("/location")), None)
     if loc:
         m = re.search(r"(\S+(?:\s\S+)?)에서\s", body)
@@ -385,6 +399,9 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
             items += _facts_from_sentence(aid, text, include_specific=True)
             if not any(i["path"].endswith("/specific") for i in items):
                 items.append(_it(_ap(aid, "specific"), formal(text)))
+    elif slot == "target" and _reason_not_person(text):
+        # 상대방을 물었는데 이유를 답한 경우('말을 안들어서 그랬대') — 상대방이 아니라 경위로 적는다(2026-12-04 사용자 지적)
+        items.append(_it(_ap(aid, "circumstance"), clean(text)))
     elif slot == "target":
         al = _ALIAS.search(text)
         first = clean(re.split(r"(?<=[.])\s+", text.strip())[0])
@@ -642,8 +659,19 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
 
 
 _DOC = r"(?:진술서|자술서|확인서|경위서|진술조서)"
+_SUR = "[" + "".join(sorted(plan._SURNAMES)) + "]"
+_BARE_NAME = _SUR + r"[가-힣]{2}"  # 직함 없이 이름만('이서현'). 흔한 3글자 이름만 사람으로 본다.
 _PERSON_ONLY = re.compile(r"^(?:[가-힣]{2,4}\s?(?:" + "|".join(plan._TITLES) + r")|(?:" + "|".join(plan._TITLES)
-                          + r")\s?[가-힣]{2,4}|(?:피해자|목격자|참고인|관련자)\s?[A-Z갑을병정])$")
+                          + r")\s?[가-힣]{2,4}|(?:피해자|목격자|참고인|관련자)\s?[A-Z갑을병정]|" + _BARE_NAME + r")$")
+_PERSON_TOKEN = (r"(?:(?:" + "|".join(plan._TITLES) + r")\s?)?" + _SUR + r"[가-힣]{1,3}?(?:\s?(?:" + "|".join(plan._TITLES) + r"))?")
+
+
+def _josa_ok(syl: str, j: str) -> bool:
+    """'과'는 받침 뒤, '와'는 받침 없는 말 뒤에 오는 이음말이다('인사과 이지현'의 '과'는 이음말이 아님)."""
+    if j == "하고":
+        return True
+    has = (ord(syl) - 0xAC00) % 28 != 0
+    return (j == "과") == has
 
 
 def material_entries(text: str) -> list[tuple[str, str | None]]:
@@ -652,6 +680,11 @@ def material_entries(text: str) -> list[tuple[str, str | None]]:
     작성일은 연도까지 있는 날짜만 받는다(연도를 추정하지 않음)."""
     body = re.sub(r"\s*(?:이|가)?\s*(?:있어요|있습니다|있음|있고요|있어|이요|요)\s*[.!]?\s*$", "", text.strip())
     body = re.sub(r"(?<=[" + "".join(sorted({t[-1] for t in plan._TITLES})) + r"])\s*(?:과|와|하고)\s+", ", ", body)
+    # '이서현과 이지현의 진술서' — 직함 없는 이름끼리 이은 말도 사람마다 나눈다(2026-12-04 사용자 점검).
+    body = re.sub(r"(?<![가-힣])(" + _PERSON_TOKEN + r")(과|와|하고)\s+(?=" + _PERSON_TOKEN + r"(?:\s|의|,|$))",
+                  lambda m: m.group(1) + (", " if _josa_ok(m.group(1)[-1], m.group(2)) else m.group(2) + " "), body)
+    body = re.sub(r"([가-힣])(과|와|하고)\s+(?=" + _PERSON_TOKEN + r"\s?의?\s?" + _DOC + r")",
+                  lambda m: m.group(1) + (", " if _josa_ok(m.group(1), m.group(2)) else m.group(2) + " "), body)
     segs = [x for x in re.split(r",|·|\s그리고\s|\s및\s", body) if x.strip()]
     out: list[tuple[str, str | None]] = []
     for seg in segs:
@@ -662,14 +695,17 @@ def material_entries(text: str) -> list[tuple[str, str | None]]:
             seg = seg[:h.start] + " " * (h.end - h.start) + seg[h.end:]
         seg = re.sub(r"\(\s*\)|작성(?:일)?|에\s*(?:쓴|작성한|받은)", " ", seg)
         name = clean(re.sub(r"\s+", " ", seg))
+        # '한정훈 주무관의 진술서' → '한정훈 주무관 진술서'. 직함 없는 이름은 '이서현의 진술서'로(2026-12-04 사용자 예시).
         name = re.sub(r"\s*의\s*(" + _DOC + r")$", r" \1", name)
+        name = re.sub(r"^(" + _BARE_NAME + r") (" + _DOC + r")$", r"\1의 \2", name)
         if name:
             out.append((name, date))
     # 마지막 자료의 서류 이름을 앞의 '사람만 적은' 자료에 나눠 붙인다.
     if out:
         m = re.search(r"\s(" + _DOC + r")$", out[-1][0])
         if m:
-            out = [((n + " " + m.group(1)) if _PERSON_ONLY.match(n) else n, d) for n, d in out]
+            doc = m.group(1)
+            out = [((n + ("의 " if re.fullmatch(_BARE_NAME, n) else " ") + doc) if _PERSON_ONLY.match(n) else n, d) for n, d in out]
     return out
 
 
@@ -686,7 +722,7 @@ def _material_date_items(undated: list[dict], text: str) -> tuple[list[dict], bo
         prev = h.end
         target = None
         for m in undated:
-            who = re.sub(r"\s*" + _DOC + r"$", "", plan.val(m["fields"], "name") or "")
+            who = re.sub(r"(?:의)?\s*" + _DOC + r"$", "", plan.val(m["fields"], "name") or "")
             if m["id"] not in used and who and (who in before or who.split()[0] in before):
                 target = m
                 break
@@ -732,10 +768,10 @@ def _charge_items(case: dict, act: dict, text: str) -> list[dict]:
         if 1 <= idx <= len(recs):
             out.append(_it(_ap(a["id"], "charge_category"), recs[idx - 1]["category"]))
     if not out:
-        cats = [r[0] for r in CH.RULES] + [CH.FALLBACK[0]]
-        hit = next((c for c in cats if c.replace(" ", "") in text.replace(" ", "")), None)
-        if hit or re.search(r"의무\s*위반", text):
-            out.append(_it(_ap(act["id"], "charge_category"), hit or clean(text)))
+        hit = next((c for c in CH.ALL_CATEGORIES if c.replace(" ", "") in text.replace(" ", "")), None)
+        said = hit or CH.said_category(text)  # 말 속의 '○○의무위반(세부)'만(문장 전체를 건명으로 넣지 않음, 2026-12-04)
+        if said:
+            out.append(_it(_ap(act["id"], "charge_category"), said))
     return out
 
 

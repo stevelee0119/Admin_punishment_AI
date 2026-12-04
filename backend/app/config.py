@@ -15,10 +15,17 @@ class Settings:
     data_dir: Path
     auto_lock_minutes: int = 15
     model_manifest: Path | None = None
+    operator_flag: bool = False
 
     @property
     def is_development(self) -> bool:
         return self.profile == "development"
+
+    @property
+    def is_operator(self) -> bool:
+        """개발자·운영자 화면(AI 설명 검토 등, 2026-12-04 사용자 결정: 일반 사용자에게 보이지 않음).
+        개발 프로필이거나, 운영자가 실행 파일을 --operator 옵션(바로 가기 대상 끝)으로 열었을 때(main이 DA_OPERATOR=1 전달)."""
+        return self.is_development or self.operator_flag
 
     @property
     def vault_dir(self) -> Path:
@@ -62,4 +69,5 @@ def load_settings() -> Settings:
             if str(r) and cand.exists():
                 manifest = str(cand)
                 break
-    return Settings(profile=profile, data_dir=data_dir, model_manifest=Path(manifest) if manifest else None)
+    return Settings(profile=profile, data_dir=data_dir, model_manifest=Path(manifest) if manifest else None,
+                    operator_flag=os.environ.get("DA_OPERATOR") == "1")

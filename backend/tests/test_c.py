@@ -92,7 +92,10 @@ def test_step5_official_forms_render(api):
         assert v["version_no"] == 1
     pv = api.get(f"/v1/document-versions/{_gen(api, c, 'D12')['id']}/preview").json()["data"]
     reason = next(i["value"] for i in pv["items"] if i["label"].startswith("징계사유"))
-    assert "노트북 무단 사용" in " ".join(reason)  # 확정 스냅샷 사실 그대로
+    assert reason == "별지 참조"  # 고지서는 '별지 참조', 사실은 고지서 별지(D12S)에(2026-12-04)
+    assert docs["D12S"]["origin"] == "attachment"
+    pv2 = api.get(f"/v1/document-versions/{_gen(api, c, 'D12S')['id']}/preview").json()["data"]
+    assert "노트북 무단 사용" in str(pv2["items"])  # 확정 스냅샷 사실 그대로
     sur = next(i["value"] for i in pv["items"] if i["label"].startswith("징계부가금"))
     assert "확인 전" in sur  # 미확인 부가금은 자동 기재하지 않음
     # 2026-12-03 사용자 결정: 서식의 법무 검토 상태는 작성 완료를 막지 않는다(빈 내용·최신 여부만 확인)
@@ -234,8 +237,8 @@ def test_official_forms_render_valid_hwpx_with_values(api):
     c = _patch(api, c, [{"path": "/case/disposition_date", "value": "2026-12-20"}, {"path": "/case/delivery_status", "value": "delivered"},
                         {"path": "/case/delivered_at", "value": "2026-12-21 09:30"}, {"path": "/subject/service_number", "value": "00-00000000"}])
     full = api.get(f"/v1/cases/{c['id']}").json()["data"]
-    for tid, must in (("D12", "노트북 무단 사용"), ("D13", "회의실"), ("D17", "군기교육 10일"),
-                      ("D21", "군기교육 10일에 처함"), ("D22", "2026. 12. 21. 09:30"), ("D23", "2026. 12. 20.")):
+    for tid, must in (("D12", "별지 참조"), ("D13", "회의실"), ("D17", "군기교육 10일"),
+                      ("D21", "군기교육 10일에 처함"), ("D22", "징계처분서 1부를  20  .   .   .      :   에 정히 수령하였음."), ("D23", "2026. 12. 20.")):
         vals, _ = CATALOG[tid].build_values(full)
         out = official.render(_template_bytes(CATALOG[tid]), vals["__ops__"])
         xml = hwpx.read_package(out)["Contents/section0.xml"].decode("utf-8")

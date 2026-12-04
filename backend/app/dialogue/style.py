@@ -266,3 +266,55 @@ def duration(count: str, sentence: str) -> str | None:
     if not m or m.group(1).replace(" ", "") in sentence.replace(" ", ""):
         return None
     return f"약 {m.group(1)}간"
+
+
+# ---------- 상대방·동기(2026-12-04 사용자 지적) ----------
+_RANKS = r"이병|일병|상병|병장|하사|중사|상사|원사|준위|소위|중위|대위|소령|중령|대령"
+# '후임병 이서현을', '후임 일병 이서현에게', '일병 이서현의' — 관계나 계급에 이름까지 있어야 상대방으로 본다(장소·물건과 구별).
+# '후임을'처럼 이름이 없으면 누구인지 특정되지 않으므로 상대방 질문으로 묻는다.
+PERSON_OBJ = re.compile(
+    rf"(?<![가-힣])((?:후임|선임|동기|상관|부하|간부)(?:병사|병)?(?:\s*(?:{_RANKS}))?\s+(?!(?:{_RANKS})(?![가-힣]))[가-힣]{{2,4}}?"
+    rf"|(?:{_RANKS})\s*(?!(?:{_RANKS})(?![가-힣]))[가-힣]{{2,4}}?)\s*(을|를|에게|한테|의)(?=\s|$)")
+
+
+def person_in(text: str) -> str | None:
+    """행위 문장 속 상대방 구절('후임병 이서현을 한대 때렸어' → '후임병 이서현'). 없으면 None."""
+    for m in PERSON_OBJ.finditer(text or ""):
+        who = re.sub(r"\s+", " ", m.group(1)).strip()
+        if not re.fullmatch(_RANKS, who.split(" ")[-1]):  # '후임 일병을'은 이름이 없다
+            return who
+    return None
+
+
+_REPORT_TAIL = re.compile(r"\s*(?:그랬|그런|때렸|때린|했|한|라고\s*했|라고\s*함|그러)[가-힣\s]*[.!~]*$")
+_QUOTED_REASON = re.compile(r"^(.+?)(?:다고|라고)\s*(?:그랬|했|하더|그러|함|합니다)?[가-힣]*\s*$")
+
+
+def _add_ss(syl: str) -> str | None:
+    """받침 없는 글자에 'ㅆ' 받침(들어 → 들었, 해 → 했, 때려 → 때렸). 받침이 있으면 None."""
+    code = ord(syl) - 0xAC00
+    if not (0 <= code < 11172) or code % 28:
+        return None
+    return chr(ord(syl) + 20)
+
+
+def motive(text: str | None) -> str | None:
+    """동기·경위를 기재례 문체로(2026-12-04 사용자 지적: '말을 안들어서 그랬대' → '말을 안들었다는 이유로').
+    사용자가 쓴 낱말만 쓴다(새 내용을 보태지 않음). 모양을 알 수 없으면 원문 그대로."""
+    t = re.sub(r"\s+", " ", (text or "").strip()).rstrip(".!~ ")
+    if not t:
+        return text
+    t = re.sub(r"이유로\s*요$", "이유로", t)
+    m = re.search(r"^(.*[가-힣])서(?=\s|$)(.*)$", t)  # 마지막 '…어서/아서/해서/여서' + (그랬대 등 전하는 말)
+    if m and (not m.group(2).strip() or _REPORT_TAIL.fullmatch(m.group(2))):
+        head = m.group(1)
+        if re.search(r"(?:이)?라$", head):  # '병사라서' → '병사라는 이유로'
+            return head + "는 이유로"
+        ss = _add_ss(head[-1])
+        if ss and head[-1] not in "에의로부":  # '생활관에서'처럼 장소를 나타내는 '에서'는 동기가 아님
+            return head[:-1] + ss + "다는 이유로"
+    q = _QUOTED_REASON.match(t)
+    if q and not t.endswith("이유로"):  # '말을 안 듣는다고 그랬대' → '말을 안 듣는다는 이유로'
+        return q.group(1) + ("다는 이유로" if t[len(q.group(1)):].startswith("다고") else "라는 이유로")
+    t = _REPORT_TAIL.sub("", t) if re.search(r"(?:때문에|이유로)\s", t + " ") else t
+    return t

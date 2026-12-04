@@ -78,6 +78,80 @@ def delete(db: Database, data_dir: Path, blobs_dir: Path, case_id: str, body: di
             "notice": "현재 저장소에서 삭제했습니다. 과거 백업과 내보낸 파일은 그대로 있습니다."}
 
 
+MAX_BATCH = 200
+
+
+def _ids(raw) -> list[str]:
+    ids = [str(x) for x in (raw or []) if isinstance(x, str) and x]
+    if not ids:
+        raise ApiError(422, "NO_CASES", "삭제할 사건을 하나 이상 선택해 주세요.")
+    if len(ids) > MAX_BATCH:
+        raise ApiError(422, "TOO_MANY_CASES", f"한 번에 {MAX_BATCH}건까지 삭제할 수 있습니다.")
+    return list(dict.fromkeys(ids))
+
+
+def batch_confirm_text(n: int) -> str:
+    return f"사건 {n}건 삭제"
+
+
+def preview_many(db: Database, case_ids) -> dict:
+    """여러 사건 일괄 삭제 미리보기(2026-12-04 사용자 요청): 고른 사건 목록·합계와 한 번의 확인 문구('사건 N건 삭제')."""
+    ids = _ids(case_ids)
+    items, total = [], {}
+    for cid in ids:
+        p = preview(db, cid)
+        _TOKENS.pop(p["preview_token"], None)  # 사건별 토큰은 쓰지 않는다
+        items.append({k: p[k] for k in ("case_id", "title", "internal_number", "lifecycle", "counts")})
+        for k, v in p["counts"].items():
+            total[k] = total.get(k, 0) + v
+    revs = {r["id"]: r["revision"] for cid in ids for r in db.q("SELECT id, revision FROM cases WHERE id = ?", (cid,))}
+    token = secrets.token_urlsafe(24)
+    _TOKENS[token] = {"case_ids": ids, "revisions": revs, "expires": time.time() + 600}
+    return {"cases": items, "counts": total, "preview_token": token, "confirm_text": batch_confirm_text(len(ids)), "expires_in": 600,
+            "notices": ["고른 사건의 대화·확인 후보·문서 생성본·예외 기록·이벤트를 현재 앱 저장소에서 지웁니다. 공통 규칙·서식·고르지 않은 사건은 그대로입니다.",
+                        "이미 만든 백업과 내보낸 HWPX 파일은 지우지 않습니다. 백업을 복원하면 삭제한 사건이 다시 나타날 수 있습니다.",
+                        "모든 저장장치에서 복구할 수 없게 지우는 기능이 아닙니다."]}
+
+
+def delete_many(db: Database, data_dir: Path, blobs_dir: Path, body: dict) -> dict:
+    """일괄 삭제: 토큰·확인 문구가 맞고, 미리보기 뒤 바뀐 사건이 없을 때 한 트랜잭션으로 모두 지운다(하나라도 안 되면 하나도 지우지 않음)."""
+    key = str(body.get("preview_token", ""))
+    tok = _TOKENS.get(key)
+    if not tok or "case_ids" not in tok or tok["expires"] < time.time():
+        raise ApiError(409, "DELETION_PREVIEW_EXPIRED", "삭제 범위를 다시 확인해 주세요.")
+    ids = tok["case_ids"]
+    if sorted(_ids(body.get("case_ids"))) != sorted(ids):
+        raise ApiError(409, "DELETION_PREVIEW_EXPIRED", "고른 사건이 바뀌었습니다. 삭제 범위를 다시 확인해 주세요.")
+    want = batch_confirm_text(len(ids))
+    if not hmac.compare_digest(str(body.get("confirm_text", "")).strip().encode(), want.encode()):
+        raise ApiError(422, "CONFIRM_TEXT_MISMATCH", f"확인 문구 ‘{want}’를 정확히 입력해 주세요.", field_errors=[{"path": "confirm_text"}])
+    expected = body.get("expected_revisions") or {}
+    with db.tx():
+        rels: list[str] = []
+        blobs_all: list[str] = []
+        for cid in ids:
+            row = db.q1("SELECT * FROM cases WHERE id = ?", (cid,))
+            if row is None:
+                raise ApiError(404, "NOT_FOUND", "고른 사건 중 이미 없는 사건이 있습니다. 삭제 범위를 다시 확인해 주세요.")
+            if row["revision"] != tok["revisions"].get(cid) or row["revision"] != expected.get(cid):
+                raise revision_conflict()
+            blobs = _blob_ids(db, cid)
+            blobs_all += blobs
+            rels += [r["relative_path"] for b in blobs for r in db.q("SELECT relative_path FROM managed_blobs WHERE id = ?", (b,))]
+        _write_journal(data_dir, rels)
+        for cid in ids:
+            db.x("DELETE FROM document_exports WHERE version_id IN (SELECT dv.id FROM document_versions dv JOIN documents d ON d.id = dv.document_id WHERE d.case_id = ?)", (cid,))
+            db.x("DELETE FROM exception_records WHERE case_id = ?", (cid,))
+            db.x("DELETE FROM workflow_transitions WHERE case_id = ?", (cid,))
+            db.x("DELETE FROM cases WHERE id = ?", (cid,))
+        for b in blobs_all:
+            db.x("DELETE FROM managed_blobs WHERE id = ?", (b,))
+    _TOKENS.pop(key, None)
+    removed = cleanup_blobs(db, data_dir, blobs_dir)
+    return {"deleted": len(ids), "case_ids": ids, "blob_files_removed": removed,
+            "notice": f"사건 {len(ids)}건을 현재 저장소에서 삭제했습니다. 과거 백업과 내보낸 파일은 그대로 있습니다."}
+
+
 def _write_journal(data_dir: Path, rels: list[str]) -> None:
     jp = data_dir / JOURNAL
     pending = json.loads(jp.read_text("utf-8")) if jp.exists() else []

@@ -157,8 +157,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             if d.exists():
                 knowledge.install_package(ov.db, d)
         deletion.cleanup_blobs(ov.db, settings.data_dir, settings.blobs_dir)  # 중단된 삭제 정리
-        # 사용하는 날 첫 잠금 해제 후 자동 백업(§12.3). 실패해도 사용을 막지 않는다.
-        backup_svc.daily_backup_if_needed(ov.db, state.header, ov.keys, settings.blobs_dir, settings.backups_dir)
+        # 자동 백업은 잠금 해제 때 하지 않고, 잠금되지 않은 채 30분 넘게 쓰면 한 번씩 한다(/v1/backups/auto, 2026-12-04 사용자 결정).
 
     # ---------- 상태·인증 ----------
     @app.get("/health")
@@ -680,17 +679,23 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             return {"feedback": fb, "note": saved}, None
         return idem(request, ov, "messages.feedback", b, run)
 
+    def _require_operator() -> None:
+        if not settings.is_operator:
+            raise ApiError(403, "OPERATOR_ONLY", "개발자·운영자만 쓸 수 있는 기능입니다.")
+
     @app.get("/v1/ai-review")
     async def ai_review(request: Request):
         """AI 설명 검증 기록과 해석 메모(설정 화면). 평가 세트·학습 자료로 쓸 수 있게 모은다."""
         from ..retrieval import notes  # noqa: PLC0415
         ov = session(request)
+        _require_operator()
         return _ok({"feedback": notes.list_feedback(ov.db), "notes": notes.all_notes(ov.db, include_inactive=True)}, request.state.rid)
 
     @app.post("/v1/ai-review/notes/{note_id}/active")
     async def ai_note_active(request: Request, note_id: str):
         from ..retrieval import notes  # noqa: PLC0415
         ov = session(request)
+        _require_operator()
         b = await body_of(request)
 
         def run():
@@ -905,7 +910,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         backups = [{**dict(r), "file_name": backup_svc.file_name_for(r["created_at"], r["id"])}
                    for r in ov.db.q("SELECT id, created_at, kind, app_version, schema_version, verified_state FROM backup_history "
                                     "ORDER BY created_at DESC LIMIT 20")]
-        return _ok({"profile": settings.profile, "auto_lock_minutes": settings.auto_lock_minutes, "values": rows,
+        return _ok({"profile": settings.profile, "operator": settings.is_operator, "auto_lock_minutes": settings.auto_lock_minutes, "values": rows,
                     "ai": {"available": st.available, "kind": st.kind, "build_id": st.build_id, "reason": st.reason},
                     "cipher_version": ov.db.cipher_version(), "schema_version": ov.db.schema_version, "backups": backups},
                    request.state.rid)
@@ -931,9 +936,30 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         ov = session(request)
         b = await body_of(request)
 
+        kind = "exit" if b.get("kind") == "exit" else "manual"  # exit: 프로그램 종료 때 '백업 후 종료'
+
         def run():
-            return backup_svc.create_backup(ov.db, state.header, ov.keys, settings.blobs_dir, settings.backups_dir, "manual"), None
+            res = backup_svc.backup_and_prune(ov.db, state.header, ov.keys, settings.blobs_dir, settings.backups_dir, kind)
+            ov.backup_since = time.monotonic()
+            return res, None
         return idem(request, ov, "backups.create", b, run, status=201)
+
+    @app.post("/v1/backups/auto")
+    async def backup_auto(request: Request):
+        """화면이 몇 분마다 부른다. 잠금 해제(또는 마지막 자동 백업) 뒤 30분이 지났고 바뀐 내용이 있으면 백업하고 직전 백업을 지운다.
+        사용자가 한 일이 아니므로 자동 잠금 시간을 늘리지 않는다(touch=False)."""
+        ov = state.require(request.headers.get("X-DA-Session"), touch=False)
+        now = time.monotonic()
+        res = backup_svc.auto_backup_if_due(ov.db, state.header, ov.keys, settings.blobs_dir, settings.backups_dir, ov.backup_since, now)
+        if res.get("skipped") != "not_due":
+            ov.backup_since = now  # 바뀐 내용이 없어도 다음 확인은 30분 뒤
+        return _ok(res, request.state.rid)
+
+    @app.get("/v1/backups/status")
+    async def backup_status(request: Request):
+        """종료 확인용: 마지막 백업 뒤 바뀐 내용이 있는지."""
+        ov = state.require(request.headers.get("X-DA-Session"), touch=False)
+        return _ok({"has_changes": backup_svc.has_changes(ov.db)}, request.state.rid)
 
     def _cap_path(cap_id, kind):
         cap = capabilities.get(cap_id or "")
@@ -973,9 +999,17 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
 
     @app.post("/v1/restores/inspect")
     async def restore_inspect(request: Request):
-        session(request)
+        ov_ = session(request)
         b = await body_of(request)
-        p = _import_path(b, ".dabk", settings.backups_dir)
+        if b.get("backup_id"):  # 이 PC 백업 목록에서 고른 백업(파일 선택 창 없이)
+            row = ov_.db.q1("SELECT id, created_at FROM backup_history WHERE id = ?", (str(b["backup_id"]),))
+            if row is None:
+                raise not_found("백업")
+            p = settings.backups_dir / backup_svc.file_name_for(row["created_at"], row["id"])
+            if not p.exists():
+                raise ApiError(404, "BACKUP_FILE_MISSING", "백업 파일이 없습니다.")
+        else:  # 내보낸 백업 등 다른 곳의 .dabk 파일(데스크톱: 파일 선택 창)
+            p = _import_path(b, ".dabk", settings.backups_dir)
         staging = settings.data_dir / "restore-staging"
         res = backup_svc.stage_restore(p, staging, password=b.get("password"), recovery_key=b.get("recovery_key"))
         restore_tokens[res["inspect_token"]] = res
@@ -1000,7 +1034,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         tok = restore_tokens.pop(str(b.get("inspect_token", "")), None)
         if not tok or tok["expires"] < time.time():
             raise ApiError(409, "RESTORE_TOKEN_EXPIRED", "백업 검사를 다시 해 주세요.")
-        safety = backup_svc.create_backup(ov.db, state.header, ov.keys, settings.blobs_dir, settings.backups_dir, "pre_restore")
+        safety = backup_svc.backup_and_prune(ov.db, state.header, ov.keys, settings.blobs_dir, settings.backups_dir, "pre_restore")
         state.lock()  # 복원 중 일반 변경 금지: DB를 닫고 세션을 끝낸다
         res = backup_svc.commit_restore(settings.data_dir, tok)
         return _ok({**res, "safety_backup": safety["file_name"], "locked": True}, request.state.rid)
@@ -1020,7 +1054,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
 
         def run():
             return update_svc.commit(ov.db, str(b.get("inspect_token", "")),
-                                     lambda: backup_svc.create_backup(ov.db, state.header, ov.keys, settings.blobs_dir, settings.backups_dir, "pre_update")), None
+                                     lambda: backup_svc.backup_and_prune(ov.db, state.header, ov.keys, settings.blobs_dir, settings.backups_dir, "pre_update")), None
         return idem(request, ov, "updates.commit", b, run)
 
     # ---------- 사건 삭제(종결과 분리, §12.6) ----------
@@ -1037,6 +1071,21 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         def run():
             return deletion.delete(ov.db, settings.data_dir, settings.blobs_dir, case_id, b), None
         return idem(request, ov, "cases.delete", b, run)
+
+    @app.post("/v1/case-deletions/preview")
+    async def deletion_preview_many(request: Request):
+        ov = session(request)
+        b = await body_of(request)
+        return _ok(deletion.preview_many(ov.db, b.get("case_ids")), request.state.rid)
+
+    @app.post("/v1/case-deletions")
+    async def case_delete_many(request: Request):
+        ov = session(request)
+        b = await body_of(request)
+
+        def run():
+            return deletion.delete_many(ov.db, settings.data_dir, settings.blobs_dir, b), None
+        return idem(request, ov, "cases.deleteMany", b, run)
 
     # ---------- PC 점검(권장 사양 안내) ----------
     @app.get("/v1/system/check")

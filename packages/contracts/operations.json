@@ -163,6 +163,14 @@
    "path": "/v1/backups",
    "idem": true
   },
+  "backups.auto": {
+   "method": "POST",
+   "path": "/v1/backups/auto"
+  },
+  "backups.status": {
+   "method": "GET",
+   "path": "/v1/backups/status"
+  },
   "restores.inspect": {
    "method": "POST",
    "path": "/v1/restores/inspect",
@@ -262,6 +270,15 @@
   "cases.delete": {
    "method": "POST",
    "path": "/v1/cases/{caseId}/delete",
+   "idem": true
+  },
+  "cases.deletionPreviewMany": {
+   "method": "POST",
+   "path": "/v1/case-deletions/preview"
+  },
+  "cases.deleteMany": {
+   "method": "POST",
+   "path": "/v1/case-deletions",
    "idem": true
   },
   "system.check": {

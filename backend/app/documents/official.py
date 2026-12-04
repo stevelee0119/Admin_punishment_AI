@@ -45,6 +45,10 @@ class Ops:
     # (표지 칸 문구, 직책 목록 또는 None): 결재칸(별지 제1호 상단)을 결재자 수만큼 다시 나눈다(2026-12-03 사용자 요청).
     approvals: list[tuple[str, list[str] | None]] = field(default_factory=list)
     blank_cells: list[tuple[int, int, int]] = field(default_factory=list)  # 결과: 비워 둔 값 칸(표 순번, 열, 행) — 화면 강조용
+    # 값 칸 문단 정렬 바꾸기(앵커 "align"): 문단에 임시 표지를 달고 render()가 header의 문단 모양을 복제해 정렬만 바꾼다.
+    realign: dict[str, str] = field(default_factory=dict)
+    # (시작 표지, 끝 표지, 값): 시작 표지 문단부터 끝 표지 문단까지를 한 문단으로 합쳐 값을 쓴다(첫 문단 모양·글자 모양 하나).
+    merges: list[tuple[str, str, str]] = field(default_factory=list)
 
 
 def _norm(s: str) -> str:
@@ -136,6 +140,8 @@ def _fill_cells(root, tables, ops: Ops) -> None:
         guide = entry[3] if len(entry) > 3 else None
         guide_lines = entry[4] if len(entry) > 4 else None
         same_char = bool(entry[5]) if len(entry) > 5 else False
+        align = entry[6] if len(entry) > 6 else None
+        char_like = entry[7] if len(entry) > 7 else None
         if where not in ("below", "right"):
             raise FormMappingError(f"알 수 없는 칸 위치: {where}")
         name, nth = _split_nth(header)
@@ -173,6 +179,17 @@ def _fill_cells(root, tables, ops: Ops) -> None:
                     ops.blank_cells.append(where_blank)
                 else:
                     _set_text(target, value)
+                    if align:  # 예: 별지 제6호 '징계사유'는 가운데가 아니라 왼쪽 정렬(2026-12-04 사용자 요청)
+                        for p in target.iter(HP + "p"):
+                            orig_id = p.get("paraPrIDRef", "0")
+                            tag = f"__ALIGN_{align.upper()}_{orig_id}"
+                            ops.realign[tag] = align.upper()
+                            p.set("paraPrIDRef", tag)
+                    if char_like:  # 다른 값 칸(예: '소 속' 옆 칸)과 같은 글자 모양(2026-12-04 사용자 요청: 고지서 징계사유)
+                        ref = _value_cell_char(tables, char_like)
+                        if ref is not None:
+                            for run in target.iter(HP + "run"):
+                                run.set("charPrIDRef", ref)
                     if same_char:  # 값 글자 크기를 머리글 칸과 같게(2026-12-03 사용자 요청, 별지 제1호 징계혐의자 표)
                         head_run = next(tc.iter(HP + "run"), None)
                         if head_run is not None:
@@ -184,6 +201,19 @@ def _fill_cells(root, tables, ops: Ops) -> None:
                 break
         if not done:
             raise FormMappingError(f"서식에서 '{header}' 칸을 찾지 못했습니다.")
+
+
+def _value_cell_char(tables, header: str) -> str | None:
+    """머리글 칸 오른쪽 값 칸의 첫 글자 모양 번호."""
+    for tbl in tables:
+        cells = _cells(tbl)
+        for (col, row), tc in cells.items():
+            if _norm(_text(tc)) == _norm(header):
+                cand = sorted(((c, r), t) for (c, r), t in cells.items() if r == row and c > col)
+                if cand:
+                    run = next(cand[0][1].iter(HP + "run"), None)
+                    return run.get("charPrIDRef") if run is not None else None
+    return None
 
 
 def _fill_cell_lines(target, header: str, guide_lines: list[str], value) -> None:
@@ -370,6 +400,22 @@ def _set_cell_geom(tc, col: int, width: int) -> None:
             p.remove(lsa)  # 칸 너비가 바뀌어 저장된 줄 나눔은 맞지 않는다(한글이 열 때 다시 계산)
 
 
+def _single_line(tc, label) -> None:
+    """결재 머리 칸을 한 줄로: 직책 글이 든 문단만 남기고(표지만 있던 줄 삭제), 칸 안에서 위아래 가운데로 둔다.
+    표지 줄을 비워 두면 다른 결재자 칸의 직책이 한 줄 아래로 처져 보인다(2026-12-04 사용자 점검)."""
+    sub = tc.find(HP + "subList")
+    if sub is None:
+        return
+    keep = next((p for p in sub if p.tag == HP + "p" and label in list(p.iter(HP + "t"))), None)
+    if keep is None:
+        return
+    for p in [p for p in sub if p.tag == HP + "p" and p is not keep]:
+        sub.remove(p)
+    for lsa in [c for c in keep if c.tag == HP + "linesegarray"]:
+        keep.remove(lsa)
+    sub.set("vertAlign", "CENTER")
+
+
 def _fill_approvals(root, tables, ops: Ops) -> None:
     """결재칸: 표지 칸(예: '★징계간사')부터 오른쪽 끝까지의 열을 결재자 수만큼 같은 너비로 다시 나눈다.
     머리 칸 위에는 직책, 서명 칸은 비운다. 첫 칸의 표지 기호(★)는 서식 그대로 둔다. 표 전체 너비는 바꾸지 않는다."""
@@ -416,9 +462,10 @@ def _fill_approvals(root, tables, ops: Ops) -> None:
             ts = [t for t in tc.iter(HP + "t") if "".join(t.itertext()).strip()]
             label = ts[-1]
             for t in ts[:-1]:
-                if i > 0 or mark is None or "".join(t.itertext()).strip() != "".join(mark.itertext()).strip():
-                    t.text = ""
-            label.text = title.lstrip("★") if i == 0 and mark is not None else title
+                t.text = ""
+            sym = "".join(mark.itertext()).strip() if (i == 0 and mark is not None) else ""
+            label.text = sym + title.lstrip("★")  # 표지(★)는 첫 칸에만, 직책과 한 줄로(2026-12-04 사용자 요청)
+            _single_line(tc, label)
             _set_cell_geom(tc, c0 + i, widths[i])
             new_heads.append(tc)
         replace_row([tc for _, tc in heads], new_heads)
@@ -450,6 +497,34 @@ def _fill_approvals(root, tables, ops: Ops) -> None:
         tbl.set("colCnt", str(c0 + n))
 
 
+def _fill_merges(root, ops: Ops) -> None:
+    """여러 문단에 나뉜 서식 문장을 한 문단으로(예: 별지 제16호의2 수령증 본문, 2026-12-04 사용자 요청).
+    시작·끝 문단은 같은 부모 아래 있어야 하고, 사이 문단(번호 목록·빈 줄)은 지운다. 글자 모양은 첫 글자 묶음 하나로 통일."""
+    for start, end, value in ops.merges:
+        # 표를 품은 바깥 문단도 글자를 포함하므로, 안에 다른 문단이 없는 가장 안쪽 문단만 고른다.
+        paras = [p for p in root.iter(HP + "p") if _norm(start) in _norm(_text(p))
+                 and not any(c is not p and c.tag == HP + "p" for c in p.iter())]
+        if not paras:
+            raise FormMappingError(f"서식에서 '{start}' 문단을 찾지 못했습니다.")
+        first = paras[0]
+        parent = _parents.get(first)
+        sibs = [c for c in parent if c.tag == HP + "p"]
+        i = sibs.index(first)
+        j = next((k for k in range(i, len(sibs)) if _norm(end) in _norm(_text(sibs[k]))), None)
+        if any(c is not x and c.tag == HP + "p" for x in sibs[i:(j or i) + 1] for c in x.iter()):
+            raise FormMappingError(f"'{start}'~'{end}' 사이에 표가 있어 합칠 수 없습니다.")
+        if j is None:
+            raise FormMappingError(f"서식에서 '{end}' 문단을 찾지 못했습니다.")
+        for extra in sibs[i + 1:j + 1]:
+            parent.remove(extra)
+        runs = [r for r in first if r.tag == HP + "run"]
+        keep = next((r for r in runs if "".join("".join(t.itertext()) for t in r.iter(HP + "t")).strip()), runs[0] if runs else None)
+        for r in runs:
+            if r is not keep:
+                first.remove(r)
+        _set_text(first, value)
+
+
 def fill_section(xml: bytes, ops: Ops) -> bytes:
     hwpx._register_namespaces(xml)  # noqa: SLF001
     root = DET.fromstring(xml)
@@ -462,16 +537,44 @@ def fill_section(xml: bytes, ops: Ops) -> bytes:
     _parents.update({c: p for p in root.iter() for c in p})
     _fill_boxes(root, tables, ops)  # 칸 비교 전에 선택란부터(머리글 문구는 바뀌지 않는다)
     _fill_cells(root, tables, ops)
-    for step in (_fill_after, _fill_substr, _fill_paras):
+    for step in (_fill_after, _fill_substr, _fill_paras, _fill_merges):
         _parents.clear()  # 앞 단계가 만든 글자 노드까지 부모를 다시 잡는다
         _parents.update({c: p for p in root.iter() for c in p})
         step(root, ops)
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
 
+def _apply_realign(header: bytes, section: bytes, realign: dict[str, str]) -> tuple[bytes, bytes]:
+    """임시 표지 문단 모양(__ALIGN_LEFT_<원래 id>)을 원래 문단 모양 복제본(정렬만 다름)으로 바꾼다. 다른 속성은 그대로."""
+    h, sec = header.decode("utf-8"), section.decode("utf-8")
+    m = re.search(r'<hh:paraProperties itemCnt="(\d+)">', h)
+    ids = [int(x) for x in re.findall(r'<hh:paraPr id="(\d+)"', h)]
+    nxt = max(ids) + 1 if ids else 0
+    added = 0
+    for tag, align in realign.items():
+        orig = tag.rsplit("_", 1)[1]
+        pm = re.search(r'<hh:paraPr id="' + re.escape(orig) + r'"[^>]*>.*?</hh:paraPr>', h, re.S)
+        if pm is None:
+            sec = sec.replace(f'paraPrIDRef="{tag}"', f'paraPrIDRef="{orig}"')
+            continue
+        clone = re.sub(r'^<hh:paraPr id="\d+"', f'<hh:paraPr id="{nxt}"', pm.group(0))
+        clone = re.sub(r'(<hh:align horizontal=")[A-Z_]+(")', r"\g<1>" + align + r"\2", clone)
+        end = h.index("</hh:paraProperties>")
+        h = h[:end] + clone + h[end:]
+        sec = sec.replace(f'paraPrIDRef="{tag}"', f'paraPrIDRef="{nxt}"')
+        nxt += 1
+        added += 1
+    if m and added:
+        h = h.replace(m.group(0), f'<hh:paraProperties itemCnt="{int(m.group(1)) + added}">', 1)
+    return h.encode("utf-8"), sec.encode("utf-8")
+
+
 def render(template: bytes, ops: Ops) -> bytes:
     entries = hwpx.read_package(template)
     entries["Contents/section0.xml"] = fill_section(entries["Contents/section0.xml"], ops)
+    if ops.realign:
+        entries["Contents/header.xml"], entries["Contents/section0.xml"] = _apply_realign(
+            entries["Contents/header.xml"], entries["Contents/section0.xml"], ops.realign)
     out = hwpx.write_package(entries)
     hwpx.read_package(out)
     return out
@@ -492,13 +595,17 @@ def ops_from(anchors: dict, fields: dict) -> Ops:
         val = fields.get(name)
         if "cell" in a:
             v = (val or None) if a.get("guide_lines") else _str(val)
-            ops.cells.append((a["cell"], a.get("dir", "below"), v, a.get("guide"), a.get("guide_lines"), a.get("same_char_as_header")))
+            ops.cells.append((a["cell"], a.get("dir", "below"), v, a.get("guide"), a.get("guide_lines"), a.get("same_char_as_header"), a.get("align"), a.get("char_like")))
         elif "after" in a:
             ops.after.append((a["after"], _str(val), a.get("tail", "  "), a.get("para", ""), a.get("within", ""), bool(a.get("newline"))))
         elif "token" in a:
             empty = val in (None, "")
             ops.substr.append((a["token"], ("" if a.get("blank_if_empty") else None) if empty else _str(val),
                                a.get("para", ""), a.get("within", "")))
+        elif "merge" in a:
+            ops.merges.append((a["merge"], a["until"], _str(val) or ""))
+        elif "merge" in a:
+            ops.merges.append((a["merge"], a["until"], _str(val) or ""))
         elif "lines_after" in a:
             ops.paras.append((a["lines_after"], [str(x) for x in (val or []) if x not in (None, "")]))
         elif "box" in a:

@@ -568,7 +568,9 @@
     },
     "facts": {
      "cell": "징계사유",
-     "dir": "right"
+     "dir": "right",
+     "align": "left",
+     "char_like": "소 속"
     },
     "surcharge": {
      "box": "해당됨(대상금액"
@@ -581,6 +583,27 @@
      "token": "(징계권자)"
     }
    }
+  },
+  {
+   "doc": "D12S",
+   "role": "request_notice_attachment",
+   "kind": "attachment",
+   "label": "고지서 별지 ‘징계사유’",
+   "note": "별지 제6호서식(징계의결등 요구 고지서) ‘징계사유’란에 ‘별지 참조’로 적고 붙이는 문서 · 서식이 따로 정하지 않은 문서(양식 없음, 별지 번호 없음)",
+   "title": "징계사유(고지서 별지)",
+   "file": null,
+   "sha256": null,
+   "steps": [
+    5
+   ],
+   "also_steps": [],
+   "condition": "always",
+   "preview": [
+    [
+     "",
+     "facts_block"
+    ]
+   ]
   },
   {
    "doc": "D13",
@@ -890,22 +913,9 @@
     "name": {
      "after": "성명"
     },
-    "unit_ref": {
-     "token": "○○부대",
-     "para": "징제"
-    },
-    "official_number": {
-     "token": "징제   호"
-    },
-    "name_ref": {
-     "token": "○ ○ ○"
-    },
-    "charge": {
-     "token": "품위유지의무위반(음주운전)",
-     "blank_if_empty": true
-    },
-    "received_at": {
-     "token": "20  . 00. 00. 00:00"
+    "body": {
+     "merge": "징계심의대상자(항고인)",
+     "until": "정히 수령하였음"
     },
     "authority": {
      "token": "○○부대 군인(군무원) 징계권자(항고심사권자)"

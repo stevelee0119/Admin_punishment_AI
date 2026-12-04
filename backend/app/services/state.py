@@ -21,6 +21,8 @@ class OpenVault:
     keys: dict[str, bytes]
     session_id: str
     last_activity: float = field(default_factory=time.monotonic)
+    # 30분 자동 백업의 기준 시각(잠금 해제 또는 마지막 자동 백업, 2026-12-04 사용자 결정)
+    backup_since: float = field(default_factory=time.monotonic)
 
 
 class AppState:
@@ -101,13 +103,15 @@ class AppState:
             if self._open and time.monotonic() - self._open.last_activity > self.settings.auto_lock_minutes * 60:
                 self.lock()
 
-    def require(self, session_id: str | None) -> OpenVault:
+    def require(self, session_id: str | None, touch: bool = True) -> OpenVault:
+        """touch=False: 자동 백업 확인처럼 사용자가 하지 않은 요청은 자동 잠금 시간을 늘리지 않는다."""
         self._expire_if_idle()
         with self._lock:
             ov = self._open
             if ov is None or not session_id or not secrets.compare_digest(session_id, ov.session_id):
                 raise locked()
-            ov.last_activity = time.monotonic()
+            if touch:
+                ov.last_activity = time.monotonic()
             return ov
 
 

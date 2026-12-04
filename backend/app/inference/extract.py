@@ -191,10 +191,11 @@ SPECS: dict[str, QuestionSpec] = {s.id: s for s in [
         examples=(("2025년 3월 10일 부대 내 PX에서 노트북을 무단 사용했습니다.", '{"items":[{"field":"date","entity":"1","quote":"2025년 3월 10일"},{"field":"location","entity":"1","quote":"부대 내 PX"},{"field":"content","entity":"1","quote":"노트북을 무단 사용했습니다"}]}'),)),
     # 혐의사실 기재례 빈칸(대안 B): 처음 말한 행위 문장에서 부위·도구·농도를 원문 구절 그대로 고른다(문장은 규칙이 만든다).
     QuestionSpec("s01_act_detail", (
+        FieldDef("target", "행위를 당한 사람(예: 후임병 이서현, 피해자 A)", "/acts/+1/target"),  # 규칙이 못 찾은 상대방만 반영(2026-12-04)
         FieldDef("body_part", "때리거나 맞은 신체 부위(예: 왼쪽 뺨)", "/acts/+1/body_part"),
         FieldDef("means", "사용한 도구·차량·기기(예: 주먹, 승용차, 개인 휴대폰)", "/acts/+1/means"),
         FieldDef("bac", "혈중알코올농도 숫자(예: 0.08)", "/acts/+1/bac"),
-    ), examples=(("후임의 왼쪽 뺨을 손바닥으로 두 번 때렸어요.", '{"items":[{"field":"body_part","entity":"","quote":"왼쪽 뺨"},{"field":"means","entity":"","quote":"손바닥"}]}'),
+    ), examples=(("후임의 왼쪽 뺨을 손바닥으로 두 번 때렸어요.", '{"items":[{"field":"target","entity":"","quote":"후임"},{"field":"body_part","entity":"","quote":"왼쪽 뺨"},{"field":"means","entity":"","quote":"손바닥"}]}'),
                  ("술 마시고 승용차를 운전했는데 혈중알코올농도가 0.08%였어요.", '{"items":[{"field":"means","entity":"","quote":"승용차"},{"field":"bac","entity":"","quote":"0.08"}]}'))),
     QuestionSpec("s01_notice", (
         FieldDef("kind", "통보 구분", "/case/notice_kind", "enum", {"감사원": ("감사원",), "수사기관": ("수사", "군사경찰", "헌병", "검찰", "경찰"), "기타": ("기타",)}),

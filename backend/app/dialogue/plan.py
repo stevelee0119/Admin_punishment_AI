@@ -111,7 +111,7 @@ def undated_statements(case: dict) -> list[dict]:
 
 def material_dates_text(undated: list[dict], need_year: bool) -> str:
     names = [val(m["fields"], "name") for m in undated]
-    who = [re.sub(r"\s*" + _STATEMENT.pattern, "", n) or n for n in names]
+    who = [re.sub(r"(?:의)?\s*" + _STATEMENT.pattern, "", n) or n for n in names]
     example = ", ".join(f"{w} 2026년 11월 {5 + i}일" for i, w in enumerate(who[:2]))
     joined = "와 ".join(names) if len(names) == 2 else ", ".join(names)
     if len(names) == 1:
@@ -348,8 +348,12 @@ def next_question(case: dict, step: int, state: dict) -> Question | None:
             return _q("committee", C.ASK["committee_only"])
         if not rec(cf, "referral_date"):
             return _q("referral_date")
-        if not (rec(cf, "hearing_datetime") and rec(cf, "hearing_place")):
+        if not (rec(cf, "hearing_datetime") or rec(cf, "hearing_place")):
             return _q("hearing")
+        if not rec(cf, "hearing_place"):  # 일시는 들었으면 장소만 묻는다(2026-12-04 사용자 점검)
+            return _q("hearing", C.ASK["hearing_place_only"])
+        if not rec(cf, "hearing_datetime"):
+            return _q("hearing", C.ASK["hearing_time_only"])
         if not rec(cf, "hearing_directions"):
             return _q("directions")
         if not rec(cf, "surcharge_applicable"):  # 4단계에서 정했으면 다시 묻지 않는다

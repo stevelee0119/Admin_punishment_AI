@@ -4,6 +4,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { findHangul } from './hangul.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -63,6 +64,8 @@ function launchBackend() {
   const cmd = backendCommand();
   const env = { DA_PROFILE: process.env.DA_PROFILE || (packaged ? 'production' : 'development') };
   if (process.env.DA_DATA_DIR) env.DA_DATA_DIR = process.env.DA_DATA_DIR;
+  // 개발자·운영자 화면(AI 설명 검토 등, 2026-12-04 사용자 결정): 실행 파일을 --operator로 열거나 DA_OPERATOR=1일 때만.
+  if (process.argv.includes('--operator') || process.env.DA_OPERATOR === '1') env.DA_OPERATOR = '1';
   // AI 모델(2026-12-01 사용자 결정: A.X 4.0 Light 하나로 통합 — 추출·문장 고르기·AI 설명). 약 4.4GB라 설치 파일(NSIS 2GB 한도)에
   // 넣지 못하고 별도 모델 묶음으로 배포한다. 찾는 순서: 설치 폴더의 models\ax4 → C:\ProgramData\DisciplineAssistant\models\ax4.
   const modelCandidates = packaged
@@ -140,6 +143,33 @@ async function lockNow(reason) {
   console.log('locked:', reason);
 }
 
+let closeConfirmed = false;
+
+async function confirmClose() {
+  let st;
+  try { st = await bridge.invoke('backups.status', {}); } catch { return true; }
+  if (st?.status !== 200 || !st.body?.data?.has_changes) return true; // 잠김·바뀐 내용 없음
+  const r = await dialog.showMessageBox(win, {
+    type: 'question', title: '징계업무보조 AI 종료',
+    message: '마지막 백업 뒤에 바뀐 내용이 있습니다. 백업하고 종료할까요?',
+    detail: '입력한 내용은 이미 이 PC에 암호화되어 저장되어 있습니다. 백업하면 저장소를 한 번 더 복사해 두고 직전 백업은 지웁니다.',
+    buttons: ['백업하고 종료', '백업하지 않고 종료', '취소'], defaultId: 0, cancelId: 2, noLink: true,
+  });
+  if (r.response === 2) return false;
+  if (r.response === 0) {
+    const b = await bridge.invoke('backups.create', { body: { kind: 'exit' }, idempotencyKey: randomUUID() }).catch(() => null);
+    if (!b || b.status >= 300) {
+      const again = await dialog.showMessageBox(win, {
+        type: 'warning', title: '백업 실패', message: '백업하지 못했습니다. 그래도 종료할까요?',
+        detail: b?.body?.error?.message || '로컬 서비스가 응답하지 않았습니다. 입력한 내용은 저장소에 남아 있습니다.',
+        buttons: ['종료', '취소'], defaultId: 1, cancelId: 1, noLink: true,
+      });
+      return again.response === 0;
+    }
+  }
+  return true;
+}
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1280, height: 800, minWidth: 1024, minHeight: 680, show: false, title: '징계업무 보조 AI',
@@ -148,6 +178,13 @@ function createWindow() {
   });
   win.removeMenu();
   win.once('ready-to-show', () => win.show());
+  // 종료 확인(2026-12-04 사용자 요청): 사건 내용은 입력 즉시 암호화 저장되므로, 끌 때는 '마지막 백업 뒤 바뀐 내용을 백업할지' 묻는다.
+  // 잠겨 있거나 바뀐 내용이 없으면 묻지 않는다. 백업은 직전 백업을 지우고 하나만 남긴다(백엔드).
+  win.on('close', (e) => {
+    if (closeConfirmed || SMOKE || !bridge) return;
+    e.preventDefault();
+    confirmClose().then((ok) => { if (ok) { closeConfirmed = true; win?.close(); } }).catch(() => { closeConfirmed = true; win?.close(); });
+  });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('app://')) e.preventDefault(); });
   win.webContents.on('will-attach-webview', (e) => e.preventDefault());
