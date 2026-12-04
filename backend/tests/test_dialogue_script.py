@@ -81,7 +81,7 @@ def run_steps_1_to_4(api):
     E.start_step(db, _case(api, c), 2, None)
     r = _say(api, c, 2, "첫 번째는 ①번, 두 번째도 ①번이요.")
     cats = [a["fields"]["charge_category"]["value"] for a in _case(api, c)["acts"]]
-    assert cats == ["품위유지의무위반(언어폭력)", "복종의무위반(근무지이탈금지의무 위반)"] and r["q"]["slot"] == "points"
+    assert cats == ["품위유지의무위반(그 밖의 비행사실)", "근무지이탈금지의무위반"] and r["q"]["slot"] == "points"
     _say(api, c, 2, "다른 사람도 들었는지, 전에도 그런 적이 있는지요.")
     r = _say(api, c, 2, "교대자가 있었는지, 근무일지에 어떻게 적혀 있는지요.")
     assert r["q"]["slot"] == "parties"
@@ -131,7 +131,7 @@ def run_steps_1_to_4(api):
     att = _text(S.layout_for(db, _case(api, c), "D09A", True)["layout"])
     assert "군인의 지위 및 복무에 관한 기본법 제26조" in att
     assert "그럼에도 불구하고 징계혐의자는 2026. 11. 3. 21:30경" in att and "2026. 11. 10. 21:00경까지 사이에 총 3회에 걸쳐" in att
-    assert "이로써 징계혐의자는 품위유지의무를 위반(언어폭력)하였다." in att
+    assert "이로써 징계혐의자는 품위유지의무를 위반(그 밖의 비행사실)하였다." in att
     assert "징계혐의자는 제3보병대대 1중대 운전병으로 근무하는 자이다." in att  # 기재례 ① 직책 문장
     assert "어요" not in att and "위병소에서 위병소" not in att  # 구어 끝맺음·장소 중복 없음
     assert "위병소에서 근무하던 중 허락 없이 PX 앞 자판기에 갔다가 돌아왔다." in att
@@ -141,7 +141,7 @@ def run_steps_1_to_4(api):
     assert "김가상" in d09 and "의결요구가 필요" not in d09 and "건    의 : 징계의결요구" in d09
     assert "※ 붙임 : 「징계혐의사실」 참조" in d09 and "위병소에서 근무하던 중" not in d09
     # 사용자 의견(2026-12-02): 징계건명은 2단계에서 고른 건명, 정상자료는 '상벌발췌확인서', '징계권자의 조치'란은 비움
-    assert "품위유지의무위반(언어폭력), 복종의무위반(근무지이탈금지의무 위반)" in d09 and "후임한테 폭언" not in d09
+    assert "품위유지의무위반(그 밖의 비행사실), 근무지이탈금지의무위반" in d09 and "후임한테 폭언" not in d09
     assert "상벌발췌확인서" in d09 and "휴가제한" not in d09
     # 2026-12-03 사용자 결정: 서식 문구 '요구'도 지워 공란. 하단 '0 0 0 0 0'은 징계권자 부대 이름(직위가 없으면 빈칸)
     assert d09.rstrip().endswith("징계권자의 조치 :") and "0  0  0  0  0" not in d09

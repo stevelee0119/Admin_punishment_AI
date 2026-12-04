@@ -121,10 +121,13 @@ def _build(db, refs: list[Ref], act_date: str | None) -> dict | None:
     return {"text": f"{LAW_NAME} {', '.join(locs)}에 따르면 {_join(sents)}", "articles": ids, "label": "·".join(labels)}
 
 
-def recommend(db, category: str | None, act_date: str | None) -> list[dict]:
-    """의무 조항 후보(번호 순). [{'label','reason','text','articles'}]. 맞는 조문이 없으면 []."""
+def recommend(db, category: str | None, act_date: str | None, hint: str | None = None) -> list[dict]:
+    """의무 조항 후보(번호 순). [{'label','reason','text','articles'}]. 맞는 조문이 없으면 [].
+    건명이 '그 밖의 비행사실'·'기타'처럼 내용을 말하지 않으면 행위 내용(hint)의 낱말로 고른다(2026-12-04 공식 건명 전환)."""
     if not category:
         return []
+    if hint and re.search(r"\((?:그 밖의 비행사실|기타)\)$", category):
+        category = f"{category} {hint}"
     for pat, art, text in FIXED:
         if re.search(pat, category):
             return [{"label": "도로교통법 제44조 제1항", "reason": "음주운전에 쓰기로 정한 금지 규정이에요.", "text": text, "articles": [art]}]
@@ -140,7 +143,7 @@ def recommend(db, category: str | None, act_date: str | None) -> list[dict]:
     return []
 
 
-def suggest(db, category: str | None, act_date: str | None) -> dict | None:
+def suggest(db, category: str | None, act_date: str | None, hint: str | None = None) -> dict | None:
     """기본 제안 {'text', 'articles'} 또는 None(추천 1번)."""
-    recs = recommend(db, category, act_date)
+    recs = recommend(db, category, act_date, hint)
     return {"text": recs[0]["text"], "articles": recs[0]["articles"]} if recs else None

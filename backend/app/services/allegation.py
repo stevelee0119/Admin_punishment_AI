@@ -133,16 +133,22 @@ def position_text(case: dict) -> tuple[str, list[str]]:
     return f"징계혐의자는 {josa(now, '으로/로')} 근무하는 자이다.", warn
 
 
-_CAT_IN = re.compile(r"([가-힣]{1,12}의무)\s*위반\s*(?:\(\s*([^()]{1,40}?)\s*\))?")
+_CAT_IN = re.compile(r"([가-힣]{1,12}(?:의무|금지))\s*위반\s*(?:\(\s*((?:[^()]|\([^()]*\)){1,80}?)\s*\))?")
 
 
 def conclusion_text(cat: str | None) -> tuple[str, list[str]]:
     # 건명 칸에 말 전체가 들어간 옛 자료('…으로 해줘')도 '○○의무위반(세부)' 부분만 읽는다(2026-12-04).
-    m = _CAT.match(cat or "") or _CAT_IN.search(cat or "")
+    # 공식 건명(별표 7·8)은 세부에 괄호가 겹칠 수 있다('공정의무위반(공문서(공전자기록) 위·변조, …)'), 세부 없는 '정치운동금지위반'도 있다.
+    m = _CAT_IN.search(cat or "")
     if not m:
         return "이로써 징계혐의자는 [확인 필요: 위반한 의무]를 위반하였다.", ["비위 유형을 '○○의무위반(세부)' 형식으로 적으면 결론 문장을 채워 드려요."]
-    main, sub = m.group(1).replace(" ", ""), m.group(2)
-    return f"이로써 징계혐의자는 {josa(main, '을/를')} 위반{f'({sub})' if sub else ''}하였다.", []
+    main, sub = re.sub(r"\s+", "", m.group(1)), m.group(2)
+    if main.endswith("겸직금지의무"):  # '영리업무 및 겸직금지의무위반'은 별표 원문대로 띄어 쓴다
+        main = "영리업무 및 겸직금지의무"
+    from ..dialogue import charges as CH  # noqa: PLC0415
+    said = f"{main}위반" + (f"({sub})" if sub else "")
+    notes = [] if CH.match_official(said) else [f"‘{said}’은(는) 훈령 별표 7·8에 없는 건명이에요. 1단계에서 공식 건명으로 고쳐 주세요."]
+    return f"이로써 징계혐의자는 {josa(main, '을/를')} 위반{f'({sub})' if sub else ''}하였다.", notes
 
 
 def act_facts(act: dict) -> dict:

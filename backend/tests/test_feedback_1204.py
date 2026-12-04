@@ -1,8 +1,9 @@
 """2026-12-04 사용자 점검 반영(1단계 행위·징계건명). 가상 문장만.
 - 동기: '말을 안들어서 그랬대' → '말을 안들었다는 이유로'(전하는 말 꼬리 제거, 기재례 문체).
 - 이미 말한 상대방('후임병 이서현을 때렸어')은 다시 묻지 않는다.
-- 폭행 사건의 징계건명 추천은 별표 7·8의 폭행 유형(영내폭행·가혹행위/폭행)을 2~3개 후보로.
+- 폭행 사건의 징계건명 추천은 별표 7·8의 폭행 유형(영내 폭행·가혹행위 등)을 2~3개 후보로.
 - 사용자가 말로 정한 건명은 '…으로 해줘' 같은 말꼬리 없이 건명만 남기고, 혐의사실 끝 문장에도 반영한다.
+- 건명은 별표 7·8에 명시된 것만(사용자 결정 2026-12-04): 별표에 없는 조합('복종의무위반(영내폭행)')은 넣지 않고 가까운 공식 건명을 묻는다.
 """
 from __future__ import annotations
 
@@ -25,9 +26,10 @@ def test_person_in_finds_named_target():
 def test_violence_recommends_assault_types_not_other():
     act = {"fields": {"specific": {"value": "후임병 이서현의 뺨을 손바닥으로 때려 폭행하였다.", "knowledge_state": "known"},
                       "location": {"value": "생활관", "knowledge_state": "known"}}}
-    recs = CH.recommend(act)
-    flat = " ".join(str(r) for r in recs)
-    assert "영내폭행" in flat and "기타" not in flat
+    recs = CH.recommend(act, "enlisted")
+    assert [r["category"] for r in recs][:2] == ["품위유지의무위반(영내 폭행·가혹행위)", "품위유지의무위반(그 밖의 비행사실)"]
+    recs = CH.recommend(act, "officer")
+    assert [r["category"] for r in recs][:2] == ["품위유지의무위반(영내 폭행·가혹행위)", "품위유지의무위반(폭행·협박·상해·명예훼손·모욕)"]
     assert 2 <= len(recs) <= CH.MAX_RECS
 
 
@@ -39,8 +41,12 @@ def test_said_category_extracts_only_title():
 
 def test_conclusion_uses_user_title_even_from_old_sentence_value():
     # 예전 판에서 말 전체가 저장된 값도 건명만 읽어 끝 문장에 쓴다.
-    sent, notes = AL.conclusion_text("복종의무위반(영내폭행)으로 해줘")
-    assert sent == "이로써 징계혐의자는 복종의무를 위반(영내폭행)하였다." and not notes
+    sent, notes = AL.conclusion_text("품위유지의무위반(영내 폭행·가혹행위)으로 해줘")
+    assert sent == "이로써 징계혐의자는 품위유지의무를 위반(영내 폭행·가혹행위)하였다." and not notes
+    sent, notes = AL.conclusion_text("복종의무위반(영내폭행)")  # 예전에 저장된 비공식 건명은 고치라고 알린다
+    assert "별표 7·8에 없는 건명" in notes[0]
+    assert AL.conclusion_text("공정의무위반(공문서(공전자기록) 위·변조, 허위공문서 작성 및 행사)")[0] == (
+        "이로써 징계혐의자는 공정의무를 위반(공문서(공전자기록) 위·변조, 허위공문서 작성 및 행사)하였다.")
     assert "확인 필요" in AL.conclusion_text("그걸로 해줘")[0]
 
 
@@ -178,13 +184,13 @@ def test_receipt_single_sentence_blank_datetime():
     root = Path(__file__).resolve().parents[2] / "packages/content"
     fs = json.loads((root / "form-sets/mnd-hunryeong-3084/formset.json").read_text(encoding="utf-8"))
     form = next(f for f in fs["forms"] if f["doc"] == "D22")
-    body = ("     본부근무대   징제    호(징계번호) 징계심의대상자(항고인) 이상준에 대한 복종의무위반(영내폭행) 사건의 "
+    body = ("     본부근무대   징제    호(징계번호) 징계심의대상자(항고인) 이상준에 대한 품위유지의무위반(영내 폭행·가혹행위) 사건의 "
             "징계처분서 1부를  20  .   .   .      :   에 정히 수령하였음.")
     out = official.render((root / form["file"]).read_bytes(), official.ops_from(form["anchors"], {"body": body}))
     e = hwpx.read_package(out)
     sec, head = e["Contents/section0.xml"].decode(), e["Contents/header.xml"].decode()
     text = "".join(re.findall(r"<hp:t>([^<]*)</hp:t>", sec))
-    assert "이상준에 대한 복종의무위반(영내폭행) 사건의 징계처분서 1부를" in text
+    assert "이상준에 대한 품위유지의무위반(영내 폭행·가혹행위) 사건의 징계처분서 1부를" in text
     assert "1. 징계처분서" not in text and "00:00" not in text and "위 서류를" not in text
     p = next(x for x in re.findall(r"<hp:p [^>]*>.*?</hp:p>", sec, re.S) if "정히 수령하였음" in x)
     assert len(set(re.findall(r'charPrIDRef="(\d+)"', p))) == 1  # 글자 크기 하나로
@@ -192,5 +198,26 @@ def test_receipt_single_sentence_blank_datetime():
 
 def test_charges_reads_title_from_old_sentence_value():
     from app.documents import catalog_c as CC
-    case = {"allegation_snapshot": {"content": [{"charge_category": "복종의무위반(영내폭행)으로 해줘"}]}, "acts": []}
-    assert CC._charges(case) == "복종의무위반(영내폭행)"
+    case = {"allegation_snapshot": {"content": [{"charge_category": "품위유지의무위반(영내 폭행·가혹행위)으로 해줘"}]}, "acts": []}
+    assert CC._charges(case) == "품위유지의무위반(영내 폭행·가혹행위)"
+
+
+def test_unofficial_title_is_refused_with_official_candidates(api):
+    """'복종의무위반(영내폭행)으로 해줘' → 넣지 않고 별표의 가까운 건명을 번호로 묻는다. 번호로 고르면 그 공식 건명."""
+    from app.dialogue import engine as E
+    from app.dialogue import plan
+    from tests.test_dialogue_engine import _case
+    from tests.test_dialogue_review import _one_act
+    c = _one_act(api, "2026년 12월 4일 17시경 영내에서 후임병 이서현을 한대 때렸어")
+    case = _case(api, c)
+    case["subject"]["rank"] = {"value": "병장", "knowledge_state": "known"}
+    act = case["acts"][0]
+    qq = plan.Question("charge", "징계건명?", "", act["id"])
+    st: dict = {}
+    items, _, follow, _ = E._answer("charge", qq, case, "복종의무위반(영내폭행)으로 해줘", st, lambda *a: [])
+    assert items == []
+    assert "‘복종의무위반(영내폭행)’은(는) 훈령 별표 8에 없는 건명" in follow and "1. 품위유지의무위반(영내 폭행·가혹행위)" in follow
+    items, _, follow, _ = E._answer("charge", qq, case, "1번이요", st, lambda *a: [])
+    assert [i["value"] for i in items] == ["품위유지의무위반(영내 폭행·가혹행위)"] and follow is None
+    items, _, follow, _ = E._answer("charge", qq, case, "품위 유지 의무 위반(영내 폭행ㆍ가혹행위)으로 해 주세요", {}, lambda *a: [])
+    assert [i["value"] for i in items] == ["품위유지의무위반(영내 폭행·가혹행위)"]

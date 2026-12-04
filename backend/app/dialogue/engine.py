@@ -516,7 +516,13 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
     elif slot == "stop_reason":
         items.append(_it("/case/stop_reason", clean(text)))
     elif slot == "charge":
-        items += _charge_items(case, act, text)
+        got, follow_c = _charge_items(case, act, text, st)
+        items += got
+        if follow_c:
+            follow = follow_c
+            st["charge_near"] = {"act": aid, "names": CH.check_said(text, CH.subject_class(case))[1]}
+        elif got:
+            st.pop("charge_near", None)
     elif slot == "points":
         items.append(_it(_ap(aid, "narrative"), clean(text)))
     elif slot == "parties":
@@ -754,8 +760,15 @@ def _violation_types(text: str) -> list[str]:
     return [k for k, p in _VT.items() if re.search(p, text) and not re.search(p + r"\S*\s*(?:은|는)?\s*(?:아니|없)", text)]
 
 
-def _charge_items(case: dict, act: dict, text: str) -> list[dict]:
+def _charge_items(case: dict, act: dict, text: str, st: dict | None = None) -> tuple[list[dict], str | None]:
+    """번호로 고르거나 공식 건명을 말하면 넣는다. 별표 7·8에 없는 건명은 넣지 않고 가까운 공식 건명을 묻는다(2026-12-04)."""
     out = []
+    cls = CH.subject_class(case)
+    near = (st or {}).get("charge_near") or {}
+    m = re.search(r"^\s*([①②③]|\d)\s*번", text)
+    if m and act and near.get("act") == act["id"] and 1 <= _ORD[m.group(1)] <= len(near.get("names") or []):
+        (st or {}).pop("charge_near", None)  # 방금 안내한 공식 건명 후보에서 고름
+        return [_it(_ap(act["id"], "charge_category"), near["names"][_ORD[m.group(1)] - 1])], None
     pairs = re.findall(r"(첫|두|세|네|다섯)\s*번째\S*\s*(?:는|도|은)?\s*([①②③]|\d)\s*번?", text)
     targets = [(next(a for a in case["acts"] if a["position"] == _ORD[o]), _ORD[c]) for o, c in pairs
                if any(a["position"] == _ORD[o] for a in case["acts"])]
@@ -764,15 +777,20 @@ def _charge_items(case: dict, act: dict, text: str) -> list[dict]:
         if m:
             targets = [(act, _ORD[m.group(1)])]
     for a, idx in targets:
-        recs = CH.recommend(a)
+        recs = CH.recommend(a, cls)
         if 1 <= idx <= len(recs):
             out.append(_it(_ap(a["id"], "charge_category"), recs[idx - 1]["category"]))
-    if not out:
-        hit = next((c for c in CH.ALL_CATEGORIES if c.replace(" ", "") in text.replace(" ", "")), None)
-        said = hit or CH.said_category(text)  # 말 속의 '○○의무위반(세부)'만(문장 전체를 건명으로 넣지 않음, 2026-12-04)
-        if said:
-            out.append(_it(_ap(act["id"], "charge_category"), said))
-    return out
+    if out:
+        return out, None
+    hit, near = CH.check_said(text, cls)
+    if hit:
+        return [_it(_ap(act["id"], "charge_category"), hit)], None
+    said = CH.said_category(text)
+    if said:
+        table = {"officer": "별표 7", "enlisted": "별표 8"}.get(cls or "", "별표 7·8")
+        lead = C.CHARGE_NOT_OFFICIAL.format(said=said, table=table)
+        return [], lead + (C.CHARGE_NEAREST.format(options=" / ".join(f"{i}. {n}" for i, n in enumerate(near, start=1))) if near else C.CHARGE_PICK)
+    return [], None
 
 
 def _party_items(case: dict, text: str) -> list[dict]:
@@ -839,7 +857,8 @@ def _duty_suggestion(db, case, act_id) -> dict | None:
     if not a:
         return None
     f = a["fields"]
-    return DU.suggest(db, plan.val(f, "charge_category"), plan.val(f, "date_exact") or plan.val(f, "date_start"))
+    return DU.suggest(db, plan.val(f, "charge_category"), plan.val(f, "date_exact") or plan.val(f, "date_start"),
+                       plan.val(f, "specific") or plan.val(f, "content"))
 
 
 def _duty_options(db, case, act_id) -> list[dict]:
@@ -848,7 +867,8 @@ def _duty_options(db, case, act_id) -> list[dict]:
     if not a:
         return []
     f = a["fields"]
-    return DU.recommend(db, plan.val(f, "charge_category"), plan.val(f, "date_exact") or plan.val(f, "date_start"))
+    return DU.recommend(db, plan.val(f, "charge_category"), plan.val(f, "date_exact") or plan.val(f, "date_start"),
+                       plan.val(f, "specific") or plan.val(f, "content"))
 
 
 _PICK = re.compile(r"^\s*(?:추천\s*)?([①②③④]|\d)\s*(?:번|안)?(?:[\s,.]|으로|로|이요|요|$)")
@@ -878,7 +898,7 @@ def _question_msg(db, case, step, q: plan.Question, rid, lead: str = "") -> dict
             from ..retrieval import knowledge  # noqa: PLC0415
             payload["sources"] = knowledge.get_articles(db, list(dict.fromkeys(i for r in recs for i in r["articles"])))
     if q.slot == "charge" and q.act_id:
-        recs = CH.recommend(_act(case, q.act_id))
+        recs = CH.recommend(_act(case, q.act_id), CH.subject_class(case))
         payload["recommendations"] = recs
         payload["text"] += " " + " / ".join(f"{i}. {r['category']} — {r['reason']}" for i, r in enumerate(recs, start=1))
         if recs and recs[0].get("warning"):
