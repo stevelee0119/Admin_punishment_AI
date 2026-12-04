@@ -2,6 +2,7 @@ import type { Case, Message } from '../../lib/types';
 import { Check, Warn } from '../icons';
 import { Chip, ErrorBanner } from '../ui';
 import { AnswerCard } from '../case/Chat';
+import { PrecedentList } from '../case/Precedents';
 import { AdviceSay, BotSay, BotTyping, UserSay } from './Bubbles';
 import { ClipboardGavel, LegalOfficer, SparkIcon, TaskIcons } from '../illustrations';
 import { canUndo, highlightFor, kindOf, sentenceList } from './messages';
@@ -204,6 +205,8 @@ export function DialogueView({ c, messages, onUndo, undoError, undoing, onAdvanc
                     <ul style={{ margin: '4px 0 0', paddingLeft: 18, fontSize: 14 }}>{(p.tasks ?? []).map((t: any) => <li key={t.id}>{t.text}</li>)}</ul>
                   </>
                 ) : p.status === 'cited' ? <CitedAnswer c={c} m={m} messages={messages} failed={!!hlFailed?.has(m.id)} exFailed={!!hlFailed?.has(`ex:${m.id}`)} /> : <AnswerCard m={m} />}
+                {p.status === 'cited' && p.precedents && <PrecedentList label={p.precedents.label}
+                  notice="질문과 쟁점이 겹치는 판례예요. 요지는 사용자 정리이며 판결 원문 전체가 아니고, AI 설명에는 쓰지 않아요." items={p.precedents.items} />}
                 {(p.term_hints ?? []).map((h: any) => (
                   <p key={h.term} className="nt" style={{ margin: '4px 0 0' }}>‘{h.term}’은 지금은 쓰지 않는 용어예요. 현행 용어는 ‘{h.current}’이에요. {h.note}
                     {h.review_state !== 'reviewed' && <> <Chip tone="w">법무 검토 전</Chip></>}</p>

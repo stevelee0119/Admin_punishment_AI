@@ -47,7 +47,7 @@ function DialogueWorkspace({ cs, viewing, info, ev, stepLoading }: { cs: Case; v
         <DialogueComposer disabled={cs.lifecycle !== 'active'} placeholder={placeholderFor(q)} onSend={d.send}
           sending={d.sending} error={d.sendError} focusKey={q?.slot} />
       </section>
-      <SidePanel c={cs} briefing={info?.briefing} advice={shown} docs={info?.documents} docsLoading={stepLoading} ev={ev} tab={tab} setTab={setTab}
+      <SidePanel c={cs} briefing={info?.briefing} precedents={info?.precedents} advice={shown} docs={info?.documents} docsLoading={stepLoading} ev={ev} tab={tab} setTab={setTab}
         footer={<TransitionFooter c={cs} viewing={viewing} ev={ev} onShowChecks={() => setTab('check')} registerAdvance={registerAdvance} />} />
     </div>
   );

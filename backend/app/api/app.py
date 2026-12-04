@@ -26,7 +26,7 @@ from ..domain.util import dumps, is_uuid, loads, new_id, now_utc
 from ..inference.base import InferenceAdapter, UnavailableAdapter
 from ..inference.kanana import KananaAdapter
 from ..inference.mock import MockInferenceAdapter
-from ..retrieval import knowledge
+from ..retrieval import knowledge, precedents
 from ..rules import engine
 from ..services import cases as case_svc
 from ..services import conversation as conv
@@ -434,6 +434,8 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             "can_enter": step <= c["current_step"],  # 미래 단계는 미리보기만
             # 절차별 유의사항(근거 조문 발췌 포함, 법무 검토 전 원문)
             "advice": [{**a, "sources": knowledge.get_articles(ov.db, a["source_ids"])} for a in advice.for_step(c, step)],
+            # 참고 판례(사용자 제공 정리, 판결 원문 아님·이 사건 판단에 쓰지 않음)
+            "precedents": {"label": precedents.LABEL, "notice": precedents.notice(), "items": precedents.for_step(step)},
         }, request.state.rid, c["revision"])
 
     @app.post("/v1/cases/{case_id}/evaluate")

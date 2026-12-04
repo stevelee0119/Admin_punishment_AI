@@ -1603,6 +1603,11 @@ def _answer_msg(db, case, step, qtext, rid, can_summarize: bool = False, search_
     if on_date:
         extra["on_date"] = {"date": on_date, "basis": "행위일"}
     if sources:  # 근거 인용 답변(RAG 검색 단계). 답하는 문장 강조는 별도 요청(/messages/{id}/highlight)으로 만든다.
+        from ..retrieval import precedents  # noqa: PLC0415
+        # 참고 판례(사용자 제공 정리): 근거(sources)와 따로 두어 AI 강조·설명이 판례 요지를 원문처럼 쓰지 않게 한다.
+        precs = precedents.for_question(f"{query} {qtext}", sources)
+        if precs:
+            extra["precedents"] = {"label": precedents.LABEL, "items": precs}
         return _msg(db, case, step, "assistant", "answer", {"status": "cited", "question": qtext, **extra, "text": C.CITED, "sources": sources,
                                                             "term_hints": terms.hints(qtext),
                                                             "highlight": "pending" if can_summarize else "unavailable"}, rid)

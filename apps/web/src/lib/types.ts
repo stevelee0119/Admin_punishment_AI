@@ -123,8 +123,15 @@ export type FieldMeta = { path: string; key: string; label: string; type: 'text'
 
 export type AdviceItem = { id: string; title: string; text: string; source_ids: string[]; guide_item: string | null; level: 'info' | 'caution'; sources: Article[] };
 
+/** 참고 판례(사용자 제공 정리, 판결 원문 아님). 이 사건 판단·자동 점검에 쓰지 않는다. */
+export type Precedent = {
+  id: string; stage: string; steps: number[]; court: string; kind: '대법원' | '하급심' | '참고'; date: string; case_no: string; related: string;
+  facts: string; holding: string; quotes: string[]; meaning: string; law_note: string; article_ids: string[]; verification: string; review_state: string; checked_against: string; finality: string; url?: string;
+};
+
 export type StepInfo = {
   advice: AdviceItem[];
+  precedents?: { label: string; notice: string; items: Precedent[] };
   guide: { code: string; intro: string; items: GuideItem[]; complete: boolean } | null;
   step: number;
   code: string;

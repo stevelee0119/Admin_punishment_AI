@@ -1,3 +1,4 @@
+import { PrecedentList } from './Precedents';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, invoke } from '../../lib/api';
@@ -149,9 +150,9 @@ function HistoryList({ c }: { c: Case }) {
 }
 
 /** 1~4단계 대화 화면의 우측(대본 §1): 문서 초안 | 할 일 | 근거. 입력 칸이 없으므로 빈 내용은 이동 버튼 없이 글로만 보여 준다. */
-function DialoguePanelBody({ c, docs, docsLoading, ev, tab, advice, briefing }: {
+function DialoguePanelBody({ c, docs, docsLoading, ev, tab, advice, briefing, precedents }: {
   c: Case; docs: DocEntry[] | undefined; docsLoading: boolean; ev: Evaluation | undefined; tab: 'docs' | 'check' | 'src';
-  advice: AdviceItem[]; briefing?: StepInfo['briefing'];
+  advice: AdviceItem[]; briefing?: StepInfo['briefing']; precedents?: StepInfo['precedents'];
 }) {
   const mark = { done: '☑', todo: '☐', info: 'ℹ' } as const;
   const sources = (ev?.results ?? []).flatMap((r) => r.sources.map((s) => ({ ...s, rule: r.title })));
@@ -182,7 +183,7 @@ function DialoguePanelBody({ c, docs, docsLoading, ev, tab, advice, briefing }: 
       )}
       {tab === 'src' && (
         <>
-          {advice.length === 0 && sources.length === 0 && <p className="nt">아직 보여 드릴 근거가 없어요. 대화가 진행되면 유의사항과 함께 조문 원문이 여기에 모여요.</p>}
+          {advice.length === 0 && sources.length === 0 && !precedents?.items.length && <p className="nt">아직 보여 드릴 근거가 없어요. 대화가 진행되면 유의사항과 함께 조문 원문이 여기에 모여요.</p>}
           {advice.map((a) => (
             <details key={a.id} className="dc" open={a.level === 'caution'}>
               <summary style={{ cursor: 'pointer' }}><span className={a.level === 'caution' ? 'w-t' : ''} style={{ fontWeight: 700, fontSize: 14 }}>{a.title}</span></summary>
@@ -202,6 +203,7 @@ function DialoguePanelBody({ c, docs, docsLoading, ev, tab, advice, briefing }: 
               <div className="quote" style={{ maxHeight: 160 }}>{s.snippet}</div>
             </div>
           ))}
+          {precedents && <PrecedentList label={precedents.label} notice={precedents.notice} items={precedents.items} />}
           <CaseStatusPanel c={c} />
         </>
       )}
@@ -209,10 +211,11 @@ function DialoguePanelBody({ c, docs, docsLoading, ev, tab, advice, briefing }: 
   );
 }
 
-export function SidePanel({ c, docs, docsLoading, ev, tab, setTab, footer, advice = [], briefing }: {
+
+export function SidePanel({ c, docs, docsLoading, ev, tab, setTab, footer, advice = [], briefing, precedents }: {
   c: Case; docs: DocEntry[] | undefined; docsLoading: boolean; ev: Evaluation | undefined; advice?: AdviceItem[];
   tab: 'docs' | 'check' | 'src'; setTab: (t: 'docs' | 'check' | 'src') => void; footer: React.ReactNode;
-  briefing?: StepInfo['briefing'];
+  briefing?: StepInfo['briefing']; precedents?: StepInfo['precedents'];
 }) {
   const open = useUi((s) => s.drawerOpen);
   const setDrawer = useUi((s) => s.setDrawer);
@@ -240,7 +243,7 @@ export function SidePanel({ c, docs, docsLoading, ev, tab, setTab, footer, advic
         <button className="btn sm rp-close" aria-label="패널 닫기" onClick={() => setDrawer(false)}>닫기</button>
       </div>
       <div className="scroll">
-        <DialoguePanelBody c={c} docs={docs} docsLoading={docsLoading} ev={ev} tab={tab} advice={advice} briefing={briefing} />
+        <DialoguePanelBody c={c} docs={docs} docsLoading={docsLoading} ev={ev} tab={tab} advice={advice} briefing={briefing} precedents={precedents} />
       </div>
       {footer}
     </aside>
