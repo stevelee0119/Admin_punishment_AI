@@ -33,9 +33,11 @@ def test_verification_records_material_and_appeal():
     c = next(x for x in P.all_precedents() if x["case_no"] == "2025구합30359")
     assert "2026누107" in c["related"] and "강등처분 취소" in c["finality"]
     assert "심리불속행" in next(x for x in P.all_precedents() if x["case_no"] == "2020누67188")["related"]
-    assert not next(x for x in P.all_precedents() if x["case_no"] == "2023구합62046")["checked_against"]
+    assert all(x["checked_against"] for x in P.all_precedents())  # 19건 모두 대조 자료 기록
     assert "판단에 쓰지 않는다" in P.notice()
-    assert "미확인" in next(x for x in P.all_precedents() if x["case_no"] == "2023구합62046")["verification"]
+    # 상고심 2025두31595는 전문 대조, 항소심 2024누45049는 미열람
+    r = next(x for x in P.all_precedents() if x["case_no"] == "2023구합14591")["related"]
+    assert "2025두31595" in r and "2024누45049" in r and "미열람" in r
 
 
 def test_step_api_returns_precedents(api):
