@@ -18,6 +18,9 @@ on:
         type: boolean
         default: false
 # 같은 브랜치·같은 방식(push끼리, 수동 실행끼리)의 앞 실행만 취소한다. push가 수동 설치본 빌드를 취소하지 않도록 방식별로 나눈다.
+# AI 모델 묶음 릴리스 태그: 모델 캐시 키와 같이 바꾼다(모델이 바뀌면 새 태그로 새 릴리스).
+env:
+  MODEL_RELEASE_TAG: model-ax4-ba21c20e-q4km-v1
 concurrency:
   group: ci-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
@@ -71,6 +74,8 @@ jobs:
     # AI 모델 skt/A.X-4.0-Light(Apache-2.0, 2026-12-01 하나로 통합: 추출·문장 고르기·AI 설명) 공식 리비전 → GGUF Q4_K_M(scripts/build_ax4_gguf.sh). 결과(약 4.4GB)는 캐시에만 둔다.
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - id: cache
@@ -103,6 +108,22 @@ jobs:
         run: |
           cp apps/web/licenses/models/ax4/NOTICE.txt models/ax4/NOTICE  # 고지는 저장소의 최신본으로(예전 캐시 갱신)
           for f in NOTICE SOURCE_LICENSE SOURCE_README.md model-manifest.json; do test -s models/ax4/$f || { echo "missing models/ax4/$f"; exit 1; }; done
+      # 처음 쓰는 사람도 받을 수 있게 AI 모델 묶음을 고정 릴리스로 올린다(2026-12-04 사용자 요청). 릴리스 파일은 2GB 한도라
+      # 1900MiB 조각으로 나누고, 합치기·확인값 검사·설치를 하는 install_model.cmd를 함께 둔다. 이미 있으면 다시 올리지 않는다.
+      - name: model bundle release (once per model)
+        if: startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[release]') || (github.event_name == 'workflow_dispatch' && (inputs.release || inputs.model_bundle))
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$MODEL_RELEASE_TAG" >/dev/null 2>&1; then echo "모델 릴리스 $MODEL_RELEASE_TAG 이미 있음"; exit 0; fi
+          mkdir -p dist-model
+          split -b 1900M -d -a 1 --numeric-suffixes=1 models/ax4/A.X-4.0-Light-Q4_K_M.gguf dist-model/A.X-4.0-Light-Q4_K_M.gguf.part
+          cp models/ax4/model-manifest.json models/ax4/NOTICE models/ax4/SOURCE_LICENSE models/ax4/SOURCE_README.md dist-model/
+          cp scripts/windows/install_model.ps1 scripts/windows/install_model.cmd dist-model/
+          ls -la dist-model
+          gh release create "$MODEL_RELEASE_TAG" dist-model/* --target "${{ github.sha }}" --latest=false \
+            --title "징계업무보조 AI — AI 모델 묶음 (A.X 4.0 Light)" --notes-file docs/모델_설치_안내.md
+          rm -rf dist-model
       # 설치 파일(NSIS 2GB 한도)에 넣지 못하므로 별도 모델 묶음으로 올린다. 설치 안내: docs/설치_안내.md
       # 모델이 그대로면(캐시 키 동일) 설치된 기존 묶음을 계속 쓰므로 수동 실행에서는 요청할 때만 올린다(2026-12-03 사용자 결정).
       - name: model bundle artifact
@@ -251,6 +272,27 @@ jobs:
           name: DisciplineAssistant-win-x64
           path: apps/desktop/dist/*.exe
           retention-days: 14
+      - name: model install script test (Windows PowerShell 5.1, small fake model)
+        shell: powershell
+        run: |
+          $d = Join-Path $env:RUNNER_TEMP 'mi'; New-Item -ItemType Directory -Force -Path $d | Out-Null
+          $bytes = New-Object byte[] 3000000; (New-Object Random 7).NextBytes($bytes)
+          $name = 'A.X-4.0-Light-Q4_K_M.gguf'
+          [IO.File]::WriteAllBytes("$d\$name.part1", $bytes[0..1999999]); [IO.File]::WriteAllBytes("$d\$name.part2", $bytes[2000000..2999999])
+          [IO.File]::WriteAllBytes("$d\whole.bin", $bytes)
+          $sha = (Get-FileHash "$d\whole.bin" -Algorithm SHA256).Hash.ToLower(); Remove-Item "$d\whole.bin"
+          @{ file = $name; sha256 = $sha; size = 3000000 } | ConvertTo-Json | Set-Content "$d\model-manifest.json" -Encoding UTF8
+          'n' | Set-Content "$d\NOTICE"; 'l' | Set-Content "$d\SOURCE_LICENSE"; 'r' | Set-Content "$d\SOURCE_README.md"
+          Copy-Item scripts\windows\install_model.ps1 $d
+          $dest = Join-Path $env:RUNNER_TEMP 'mi-dest'
+          & powershell -NoProfile -ExecutionPolicy Bypass -File "$d\install_model.ps1" -Dest $dest
+          if ($LASTEXITCODE -ne 0) { throw "install_model.ps1 failed" }
+          if ((Get-FileHash "$dest\$name" -Algorithm SHA256).Hash.ToLower() -ne $sha) { throw "joined model hash mismatch" }
+          foreach ($f in 'model-manifest.json','NOTICE','SOURCE_LICENSE','SOURCE_README.md') { if (-not (Test-Path "$dest\$f")) { throw "missing $f" } }
+          [IO.File]::WriteAllBytes("$d\$name.part2", $bytes[0..9])  # 손상된 조각 → 실패해야 함
+          & powershell -NoProfile -ExecutionPolicy Bypass -File "$d\install_model.ps1" -Dest "$dest-bad"
+          if ($LASTEXITCODE -eq 0) { throw "corrupted part was accepted" }
+          Write-Host "install_model.ps1 OK"
       - name: publish GitHub Release (version tag, [release] in commit message, or manual run with release=true)
         if: startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[release]') || (github.event_name == 'workflow_dispatch' && inputs.release)
         shell: pwsh
@@ -264,6 +306,9 @@ jobs:
           $hash = (Get-FileHash "apps\desktop\dist\$name" -Algorithm SHA256).Hash
           # 서명 전 반입 목록(docs/배포_반입_정책.md). 서명은 발행 담당 PC에서 한다.
           backend\.venv\Scripts\python -I scripts\release_manifest.py --files "apps\desktop\dist\$name" --out "apps\desktop\dist\release-unsigned.json"
+          $modelUrl = "https://github.com/${{ github.repository }}/releases/tag/$env:MODEL_RELEASE_TAG"
+          $notes = "## AI 모델 묶음 받기(처음 설치할 때 필수)`n$modelUrl`n조각 파일 3개와 install_model.cmd 등 모든 파일을 한 폴더에 받은 뒤 install_model.cmd를 실행합니다.`n`n" + (Get-Content docs\설치_안내.md -Raw -Encoding UTF8)
+          Set-Content docs\설치_안내.md $notes -Encoding UTF8
           Add-Content docs\설치_안내.md "`n`n## 설치 파일 확인값`n$name SHA-256: $hash"
           # 저장소에는 최신 시범 설치본 하나만 남긴다(2026-12-02 사용자 결정): 앞선 v0.1.0-pilot.* 릴리스·태그 삭제
           gh release list --limit 100 --json tagName --jq '.[].tagName' | Where-Object { $_ -like 'v0.1.0-pilot.*' -and $_ -ne $tag } | ForEach-Object { gh release delete $_ --yes --cleanup-tag }
