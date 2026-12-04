@@ -293,6 +293,7 @@ jobs:
           & powershell -NoProfile -ExecutionPolicy Bypass -File "$d\install_model.ps1" -Dest "$dest-bad"
           if ($LASTEXITCODE -eq 0) { throw "corrupted part was accepted" }
           Write-Host "install_model.ps1 OK"
+          exit 0  # 위 손상 조각 시험의 종료 코드(1)가 단계 결과로 남지 않게
       - name: publish GitHub Release (version tag, [release] in commit message, or manual run with release=true)
         if: startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[release]') || (github.event_name == 'workflow_dispatch' && inputs.release)
         shell: pwsh
