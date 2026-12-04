@@ -13,6 +13,10 @@ on:
         description: 'AI 모델 묶음(models/ax4, 약 4.4GB)도 다시 올릴지. 모델이 바뀌지 않았으면 끈 채로 두고 기존 묶음을 계속 쓴다.'
         type: boolean
         default: false
+      release:
+        description: '빌드한 설치본을 GitHub 릴리스(시범 설치본)로 올릴지. 앞서 올린 시범 릴리스는 지워 최신 하나만 남긴다.'
+        type: boolean
+        default: false
 # 같은 브랜치·같은 방식(push끼리, 수동 실행끼리)의 앞 실행만 취소한다. push가 수동 설치본 빌드를 취소하지 않도록 방식별로 나눈다.
 concurrency:
   group: ci-${{ github.ref }}-${{ github.event_name }}
@@ -247,8 +251,8 @@ jobs:
           name: DisciplineAssistant-win-x64
           path: apps/desktop/dist/*.exe
           retention-days: 14
-      - name: publish GitHub Release (version tag, or commit message containing [release])
-        if: startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[release]')
+      - name: publish GitHub Release (version tag, [release] in commit message, or manual run with release=true)
+        if: startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[release]') || (github.event_name == 'workflow_dispatch' && inputs.release)
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -261,4 +265,6 @@ jobs:
           # 서명 전 반입 목록(docs/배포_반입_정책.md). 서명은 발행 담당 PC에서 한다.
           backend\.venv\Scripts\python -I scripts\release_manifest.py --files "apps\desktop\dist\$name" --out "apps\desktop\dist\release-unsigned.json"
           Add-Content docs\설치_안내.md "`n`n## 설치 파일 확인값`n$name SHA-256: $hash"
+          # 저장소에는 최신 시범 설치본 하나만 남긴다(2026-12-02 사용자 결정): 앞선 v0.1.0-pilot.* 릴리스·태그 삭제
+          gh release list --limit 100 --json tagName --jq '.[].tagName' | Where-Object { $_ -like 'v0.1.0-pilot.*' -and $_ -ne $tag } | ForEach-Object { gh release delete $_ --yes --cleanup-tag }
           gh release create "$tag" "apps\desktop\dist\$name" "apps\desktop\dist\release-unsigned.json" --target "${{ github.sha }}" --prerelease --title "징계업무 보조 AI $tag (시범 설치본)" --notes-file docs\설치_안내.md
