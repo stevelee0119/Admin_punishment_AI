@@ -105,3 +105,44 @@ def test_attachment_visible_from_step1(api):
     from app.documents.layout import walk
     text = "".join(r["text"] for b in walk(lay) if b["type"] == "p" for r in b["runs"])
     assert "징계혐의자는 2026. 11. 10." in text and "노트북을 무단 사용" in text
+
+
+# --- 2023 지방공무원 징계업무편람 제4장을 참고해 넓힌 추천 규칙(가상 문장) ---
+
+def _cats(text, cls):
+    return [x["category"] for x in charges.recommend(_act(specific=text), cls)]
+
+
+def test_handbook_rules_bribery_and_embezzlement():
+    assert _cats("납품업체 대표에게서 현금 50만원을 받았음", "officer")[0] == "청렴의무위반(법 제56조의2제1항제1호에 해당하는 비위)"
+    assert _cats("납품업체 대표에게서 현금 50만원을 받았음", "enlisted")[0] == "청렴의무위반"
+    c = _cats("부대 운영비 30만원을 횡령하였음", "officer")
+    assert c[0] == "성실의무위반(법 제56조의2제1항제2호에 해당하는 비위)" and "청렴의무위반(기타)" in c
+
+
+def test_handbook_rules_order_absence_side_jobs():
+    c = _cats("중대장의 출동 명령을 거부하였음", "officer")
+    assert c[0] == "복종의무위반(항명)" and "복종의무위반(기타 지시불이행)" in c
+    assert _cats("휴가 후 부대에 복귀하지 않았음", "officer")[0] == "근무지이탈금지의무위반(무단 이탈)"
+    assert _cats("주말마다 배달 대행 아르바이트를 하였음", "officer")[0] == "영리업무 및 겸직금지의무위반"
+    assert _cats("주말마다 배달 대행 아르바이트를 하였음", "enlisted")[0] == "법령준수의무위반"  # 별표 8에 겸직 항목 없음
+    assert _cats("소속 부대원들이 집단으로 연판장을 돌렸음", "enlisted")[0] == "집단행위금지의무위반"
+
+
+def test_handbook_rules_use_official_names_only():
+    officer, enlisted = set(charges.official_names("officer")), set(charges.official_names("enlisted"))
+    for _pat, o, e, _why, _ex in charges.RULES:
+        assert o in officer, o
+        assert e in enlisted, e
+
+
+def test_handbook_ref_pages_match_reference_file():
+    import json
+    from pathlib import Path
+    ref = Path(__file__).resolve().parents[2] / "docs/reference/지방공무원_징계업무편람_2023_제4장_징계사유.jsonl"
+    rows = [json.loads(line) for line in ref.read_text(encoding="utf-8").splitlines() if line.strip()]
+    for cat, (title, page) in charges.HANDBOOK_REF.items():
+        pages = [r["page_printed"] for r in rows if title.replace(" ", "") in (r.get("section_title") or "").replace(" ", "")]
+        assert pages and min(pages) == page, (cat, title, pages)
+    r = charges.recommend(_act(specific="납품업체 대표에게서 현금 50만원을 받았음"), "officer")[0]
+    assert "지방공무원 기준" in r["ref"] and "24쪽" in r["ref"]

@@ -159,7 +159,7 @@ export function DialogueView({ c, messages, onUndo, undoError, undoing, onAdvanc
                 <p style={{ margin: 0, whiteSpace: 'pre-wrap' }} data-slot={p.slot}>{p.recommendations ? p.text.split(' 1. ')[0] : p.text}</p>
                 {p.recommendations?.length > 0 && (
                   <ol style={{ margin: '4px 0 0', paddingLeft: 20, fontSize: 14 }}>
-                    {p.recommendations.map((r: any) => <li key={r.category}><b>{r.category}</b> — {r.reason} <span className="nt">({r.basis})</span></li>)}
+                    {p.recommendations.map((r: any) => <li key={r.category}><b>{r.category}</b> — {r.reason} <span className="nt">({r.basis})</span>{r.ref && <span className="nt"> {r.ref}</span>}</li>)}
                   </ol>
                 )}
                 {p.warning && <p className="w-t" style={{ margin: '4px 0 0', fontSize: 13 }}><Warn /> {p.warning}</p>}
