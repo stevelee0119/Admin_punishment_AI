@@ -42,45 +42,86 @@ def _cf(case: dict, k: str):
     return c.get("value") if c.get("knowledge_state") == "known" else None
 
 
-def _resolve_dt(slot: str, text: str, st: dict, need_time: bool) -> tuple[str | None, str | None, str]:
-    """반환: (값 또는 None, 되물을 질문 또는 None, 날짜를 읽은 원문). 연도·시간이 빠지면 pending에 남기고 묻는다."""
-    pend = st.get("pending") or {}
-    src = text
-    if pend.get("slot") == slot and pend.get("need") == "dt_year":
-        y = _YEAR.search(text)
-        if not y:
-            return None, C.ASK["year"], pend["text"]
-        year = int(y.group(1)) if y.group(1) else 2000 + int(y.group(2))
-        src = pend["text"]
-        w = when.parse(src, prev_year=year)
-        st.pop("pending", None)
-    elif pend.get("slot") == slot and pend.get("need") == "dt_time":
-        w2 = when.parse("2000년 1월 1일 " + text)
-        m = _HHMM.search(w2.time_text or "")
-        if not m:  # 다시 묻는다(되물음 상태는 그대로 둔다)
-            return None, C.ASK["time"], pend["text"]
-        st.pop("pending", None)
-        return f"{pend['date']} {m.group(1)}:{m.group(2)}", None, pend["text"]
+_YEAR_ONLY = re.compile(r"(?<!\d)(20\d{2})(?!\d)(?!\s*(?:호|층|번|동|명|원|차|회|기|대|중|연))|(?<!\d)(\d{2})\s*년")
+
+
+def dt_parts(text: str) -> dict:
+    """말에서 연도·월일·시각을 따로 읽는다(빠진 것은 None). 연도는 짐작하지 않는다.
+    예: '12. 3. 14:00' → {y: None, md: '12-03', hm: '14:00'}, '2026' → {y: 2026, md: None, hm: None}."""
+    w = when.parse(text)
+    y = md = None
+    if w.dates:
+        y, md = int(w.dates[0][:4]), w.dates[0][5:]
     else:
-        w = when.parse(text)
-        if "year" in w.missing:
-            st["pending"] = {"need": "dt_year", "slot": slot, "text": text, "extra": st.get("_extra")}
-            return None, C.ASK["year"], text
-    if not w.dates:
-        return None, None, src
-    d = w.dates[0]
+        ym = _YEAR_ONLY.search(text)
+        if ym:
+            y = int(ym.group(1)) if ym.group(1) else 2000 + int(ym.group(2))
+        w0 = when.parse(text, prev_year=2000)
+        if w0.dates:
+            md = w0.dates[0][5:]
+    tt = (when.parse(text, prev_year=2000).time_text if md else when.parse("2000년 1월 1일 " + text).time_text) or ""
+    m = _HHMM.search(tt)
+    return {"y": y, "md": md, "hm": f"{m.group(1)}:{m.group(2)}" if m else None}
+
+
+def _canon(p: dict) -> str:
+    """합친 부분을 다시 읽을 수 있는 글로(되묻기 상태에 남김)."""
+    out = []
+    if p.get("y"):
+        out.append(f"{p['y']}년")
+    if p.get("md"):
+        mm, dd = p["md"].split("-")
+        out.append(f"{int(mm)}월 {int(dd)}일")
+    if p.get("hm"):
+        out.append(p["hm"])
+    return " ".join(out)
+
+
+def _finish_dt(slot: str, p: dict, st: dict, need_time: bool, extra, src: str) -> tuple[str | None, str | None, str]:
+    """읽은 부분으로 값을 만들고, 빠진 부분만 되묻는다(되묻기 상태에 지금까지 들은 부분을 남긴다)."""
+    canon = _canon(p)
+    if not p.get("md") or not p.get("y"):
+        ask = "date" if p.get("y") and not p.get("md") else "year"
+        st["pending"] = {"need": "dt_year", "ask": ask, "slot": slot, "text": canon, "extra": extra}
+        return None, C.ASK[ask], src
+    d = f"{p['y']:04d}-{p['md']}"
     if not need_time:
         return d, None, src
-    m = _HHMM.search(w.time_text or "")
-    if not m:
-        st["pending"] = {"need": "dt_time", "slot": slot, "text": src, "date": d, "extra": st.get("_extra") or pend.get("extra")}
+    if not p.get("hm"):
+        st["pending"] = {"need": "dt_time", "slot": slot, "text": canon, "date": d, "extra": extra}
         return None, C.ASK["time"], src
-    return f"{d} {m.group(1)}:{m.group(2)}", None, src
+    return f"{d} {p['hm']}", None, src
+
+
+def _resolve_dt(slot: str, text: str, st: dict, need_time: bool) -> tuple[str | None, str | None, str]:
+    """반환: (값 또는 None, 되물을 질문 또는 None, 날짜를 읽은 원문). 연도·시간이 빠지면 pending에 남기고 묻는다.
+    되묻는 중이면 앞서 들은 부분에 새 답을 합친다: 빠진 부분은 채우고, 겹치는 부분은 새로 말한 값으로 바꾼다
+    (사용자 요청 2026-12-05: '12. 3. 14:00' → '2026'이면 2026-12-03 14:00)."""
+    pend = st.get("pending") or {}
+    extra = st.get("_extra") or pend.get("extra")
+    if pend.get("slot") == slot and pend.get("need") in ("dt_year", "dt_time"):
+        old = dt_parts(pend.get("text") or "")
+        if pend.get("date"):
+            old["y"], old["md"] = old["y"] or int(pend["date"][:4]), old["md"] or pend["date"][5:]
+        new = dt_parts(text)
+        if not any(new.values()):  # 다시 묻는다(되물음 상태는 그대로 둔다)
+            ask = "time" if pend["need"] == "dt_time" else pend.get("ask") or "year"
+            return None, C.ASK[ask], pend.get("text") or text
+        merged = {k: new[k] or old[k] for k in old}
+        st.pop("pending", None)
+        return _finish_dt(slot, merged, st, need_time, extra, pend.get("text") or text)
+    w = when.parse(text)
+    if "year" in w.missing or (not w.dates and any(dt_parts(text).values())):
+        return _finish_dt(slot, dt_parts(text), st, need_time, extra, text)
+    if not w.dates:
+        return None, None, text
+    return _finish_dt(slot, dt_parts(text), st, need_time, extra, text)
 
 
 def _without_dt(text: str) -> str:
     E = _e()
-    t = E._DT_PHRASE.sub(" ", text)
+    t = re.sub(r"(?<!\d)\d{1,2}\s*:\s*\d{2}(?:\s*경)?", " ", text)  # '12. 3. 14:00'의 시각을 먼저 뗀다
+    t = E._DT_PHRASE.sub(" ", t)
     t = re.sub(r"(?<!\d)\d{4}\s*년\s*", " ", t)
     return E.clean(re.sub(r"\s+", " ", t).strip(" ,.")).strip(" ,")
 
@@ -298,7 +339,7 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
     elif slot == "hearing":
         pend = st.get("pending") or {}
         continuing = pend.get("slot") == slot
-        if not continuing and not when.parse(text).dates and not re.search(r"\d+\s*월|\d+\s*일|\d+\s*시", text):
+        if not continuing and not any(dt_parts(text).values()):
             place = _place(text)  # 장소만 말한 경우
             if place:
                 items.append(it("/case/hearing_place", place))
@@ -379,6 +420,25 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
             flags.append("gender")
     elif slot == "recusal":
         flags.append("recusal")
+        pend = st.get("pending") or {}
+        prior = ""
+        if pend.get("need") == "recusal_check":  # 제30조 원문을 보여 주고 되물은 뒤의 답
+            st.pop("pending", None)
+            prior = pend.get("text") or ""
+            hos = [int(n) for n in re.findall(r"([1-4])\s*호", text)]
+            if hos and not E._is_no(text):
+                spans = _member_spans(case, text) or _member_spans(case, prior)
+                mids = list(dict.fromkeys(mid for _a, _b, mid in spans))
+                if mids:  # 위원을 특정하지 못하면 짐작하지 않는다
+                    by_ho = {ho: d for (_p, ho, d) in RECUSAL_GROUNDS}
+                    hits0 = {mid: [(f"제{n}호", f"제{n}호", by_ho[f"제{n}호"]) for n in hos] for mid in mids}
+                    for mb in case["members"]:
+                        items.append(it(f"/members/{mb['id']}/recusal", "제척" if mb["id"] in hits0 else "해당 없음"))
+                    st["after"] = "recusal_advice"
+                    st["recusal_note"] = recusal_note(case, hits0)
+                    return items, [], follow, flags
+            if not E._is_no(text):
+                text = (prior + ", " + text) if prior else text
         kinds = list(re.finditer(r"제척|기피|회피", text))
         hit: dict[str, str] = {}
         for mb in case["members"]:
@@ -394,6 +454,10 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
             st["after"] = "recusal_advice"
             st["recusal_note"] = recusal_note(case, reason_hits)
             return items, [], follow, flags
+        if not E._is_no(text) and (not kinds or not hit) and not prior:
+            # '없다'가 아닌데 제척 사유·위원을 맞추지 못했으면 훈령 제30조 원문을 보여 주고 어느 호에 해당하는지 되묻는다(2026-12-05)
+            st["pending"] = {"need": "recusal_check", "text": text}
+            st["after"] = "recusal_check"
         for mb in case["members"]:
             if kinds and not hit:
                 v = "확인 필요"  # 누구인지 맞추지 못했으면 '해당 없음'으로 두지 않는다
@@ -409,11 +473,11 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
     elif slot == "participation":
         items.append(it("/case/participation", E.formal(text)))
     elif slot == "admission":
-        items.append(it("/case/fact_admission", E.formal(text)))
+        items.append(it("/case/fact_admission", E.record_sentence(text, "징계심의대상자", _subject_names(case))))
     elif slot == "record":
         flags.append("record")
         if not E._short_no(text):
-            items.append(it("/case/main_qa", E.formal(text)))
+            items.append(it("/case/main_qa", E.record_sentence(text)))
     elif slot == "vote":
         t = re.sub(r"[()（）\[\]]", " ", text)
         pairs = [(m.group("d"), m.group("p"), m.group("n")) for m in _VOTE.finditer(t)] or \
@@ -491,6 +555,10 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
             items += [it("/case/authority_action", "확인"), it("/case/final_disposition", dec), it("/case/reduction", "none")]
             if per:
                 items.append(it("/case/final_period", per))
+    elif slot == "final" and re.search(r"심사\s*(?:\(재심사\)\s*)?청구|재심사", text) and not _DISP.search(text):
+        # 심사(재심사) 청구: 조치 자체는 의결기록에 자필로 적으므로 저장하지 않고, 근거·할 일만 안내한 뒤 결과를 기다린다
+        items.append(it("/case/final_disposition", None, "unknown"))
+        st["after"] = "review_guide"
     elif slot == "final":
         dec, per = _cf(case, "decision_disposition"), _cf(case, "decision_period")
         mm = re.search(_DISP_NAMED + r"\s*(?:에서|보다)\s*" + _DISP_NAMED.replace("?P<d>", "?P<d2>").replace("?P<p>", "?P<p2>"), text)
@@ -499,8 +567,8 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
             disp, period = mm.group("d2"), mm.group("p2")
         elif all_m:
             disp, period = _disp(all_m[-1]), all_m[-1].group(2)
-        elif re.search(r"의결대로|의결한\s*대로|그대로|같아요|같습니다", text) and dec:
-            disp, period = dec, per
+        elif re.search(r"의결대로|의결한\s*대로|그대로|같아요|같습니다|^\s*확인", text) and dec:
+            disp, period = dec, per  # '확인'(의결대로 처분)도 같은 뜻
         else:
             disp = period = None
         if disp and disp.startswith("징계하지"):
@@ -512,7 +580,9 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
             items.append(it("/case/final_disposition", disp))
             if period:
                 items.append(it("/case/final_period", period))
-            if _cf(case, "authority_action") == "감경":
+            if _cf(case, "authority_action") == "감경" or _cf(case, "reduction") == "reduced" or (re.search(r"감경|낮췄|줄였|가볍게", text) and disp != dec):
+                if not _cf(case, "reduction"):
+                    items.append(it("/case/reduction", "reduced"))
                 rest = _DISP.sub(" ", text)
                 if len(re.sub(r"[\s.,요이에로으]+", "", rest)) > 3 and not _cf(case, "reduction_reason"):
                     items.append(it("/case/reduction_reason", E.formal(text)))  # '표창 공적이 있어 근신 10일로 감경했어요'
@@ -520,6 +590,8 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
                 items.append(it("/case/reduction", "none"))
             elif re.search(r"감경|낮췄|줄였|가볍게", text):
                 items += [it("/case/reduction", "reduced"), it("/case/reduction_reason", E.formal(text))]
+        elif re.search(r"감경|낮췄|줄였|가볍게", text) and not re.search(r"감경\S*\s*(?:안|않|없)", text):
+            items.append(it("/case/reduction", "reduced"))  # '감경했어요'만: 감경한 처분·기간을 다시 묻는다
     elif slot == "reduction":
         if re.search(r"감경|낮췄|줄였|가볍게", text) and not re.search(r"감경\S*\s*(?:안|않|없)", text):
             items += [it("/case/reduction", "reduced"), it("/case/reduction_reason", E.formal(text))]
@@ -605,7 +677,10 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
 # 훈령 제30조제1항(군인사법 제58조의3제1항) 각 호. 낱말은 사용자가 위원과의 관계를 말할 때 쓰는 표현.
 RECUSAL_GROUNDS = (
     (re.compile(r"피해자|가해자|이해\s*관계|당사자"), "제2호", "위원과 직접적인 이해관계가 있는 안건인 경우"),
-    (re.compile(r"친족|가족|배우자|아내|남편|부인|아버지|어머니|형제|형이|동생|누나|언니|오빠|사촌|삼촌|이모|고모|외삼촌|처남|매형|매제|장인|장모|사위"),
+    # 일상어(친척·인척·조카·처가 등)도 '친족'으로 본다(사용자 요청 2026-12-05). '사돈'은 민법상 친족이 아니어서 넣지 않는다.
+    (re.compile(r"친족|친척|친인척|인척|혈족|일가|집안\s*(?:사람|어른|식구)|가족|식구|배우자|아내|남편|부인|아버지|어머니|아빠|엄마|부모|"
+                r"형제|자매|남매|형이|동생|누나|언니|오빠|형부|제부|처제|처형|동서|사촌|육촌|팔촌|[2-8이삼사오육칠팔]\s*촌|삼촌|숙부|숙모|당숙|"
+                r"이모|고모|외삼촌|조카|할아버지|할머니|외할|손자|손녀|처남|처가|매형|매제|장인|장모|사위|며느리|시아버지|시어머니|시댁|시누"),
      "제1호", "위원 또는 그 배우자나 배우자이었던 사람이 심의대상자 또는 그 대리인과 친족 관계에 있거나 있었던 경우"),
     (re.compile(r"증언|증인|진술서|진술했|진술을\s*했|감정"), "제3호", "위원이 징계대상 사건에 대하여 감정을 하거나 증언 등을 한 경우"),
     (re.compile(r"대리인|변호"), "제4호", "위원이 징계대상 사건에 대하여 대리인으로 관여하고 있거나 관여하였던 경우"),
@@ -652,7 +727,79 @@ def recusal_note(case, hits: dict) -> str:
         who = " ".join(x for x in ((f.get("position") or {}).get("value"), (f.get("name") or {}).get("value")) if x) or "해당 위원"
         why = "; ".join(f"‘{w}’ → 제30조제1항{ho}({desc})" for w, ho, desc in hits[mb["id"]])
         rows.append(f"{who}: {why}")
+    kin = any(ho == "제1호" for v in hits.values() for _w, ho, _d in v)
     return ("말씀하신 내용을 위원 제척 조문에 맞춰 보면 다음 위원은 제척 사유에 해당해요. "
             + " / ".join(rows)
+            + (". ‘친족’은 민법 제777조의 친족(8촌 이내의 혈족, 4촌 이내의 인척, 배우자)을 말해요. 위원 본인뿐 아니라 위원의 배우자(배우자였던 사람 포함)와"
+               " 심의대상자(또는 대리인) 사이의 관계도 해당하고, 지금은 관계가 끝났어도 해당해요. 촌수가 이 범위를 넘으면 제척 사유가 아니니 그때는 고쳐 주세요"
+               if kin else "")
             + ". 훈령 제30조제1항(군인사법 제58조의3제1항)에 따라 이 위원은 해당 안건의 심의·의결에서 빠져야 하니, 위원 구성에서 제외하고"
               " 필요하면 다른 위원으로 바꿔 주세요(위원 수가 모자라지 않은지도 확인). 제척으로 적었어요. 해당하지 않으면 ‘제척 아니야’라고 고쳐 주세요.")
+
+
+# ---- 출석통지서 도달 기한(군인 징계령 제9조①·훈령 제25조①: 개최일 3일 전 도달, 부득이하면 단축 가능) ----
+# 사용자 결정 2026-12-05: 개최 일시를 받으면 '개최 일시 − 3일'을 도달 기한으로 안내하고, 지금 시각이나 실제 받은 일시가
+# 기한을 넘으면 위반 소지를 알린다. 안내·경고만 하고 요건 충족 여부를 자동 판정하지 않는다(단서의 '부득이한 경우'는 담당자 판단).
+NOTICE_SOURCES = ["DEC_MDD:제9조", "ADM_3084:제25조"]
+_WATCH = ("/case/hearing_datetime", "/case/attend_received_at", "/case/notice_received_at")
+
+
+def _now():
+    from datetime import datetime  # noqa: PLC0415
+    return datetime.now()
+
+
+def _dt(v: str):
+    from datetime import datetime  # noqa: PLC0415
+    try:
+        return datetime.strptime(v[:16], "%Y-%m-%d %H:%M")
+    except (TypeError, ValueError):
+        return None
+
+
+def _show(d) -> str:
+    return f"{d.year}. {d.month}. {d.day}. {d:%H:%M}"
+
+
+def _subject_names(case: dict) -> tuple[str, ...]:
+    """진술의 주어로 쓰였을 수 있는 징계심의대상자 이름·계급(사건 정보에 있는 값만)."""
+    sub = case.get("subject") or {}
+    val = [x.get("value") if isinstance(x, dict) else x for x in (sub.get("rank"), sub.get("name"))]
+    return tuple(x for x in val if isinstance(x, str) and x)
+
+
+def notice_period_note(case: dict, changed_paths: set[str]) -> dict | None:
+    """개최 일시·전달 일시가 새로 들어왔을 때 도달 기한 안내(또는 경고). 반환: {'level', 'text'} 또는 None."""
+    from datetime import timedelta  # noqa: PLC0415
+    if not changed_paths & set(_WATCH):
+        return None
+    hearing = _dt(_cf(case, "hearing_datetime") or "")
+    if not hearing:
+        return None
+    due = hearing - timedelta(days=3)
+    base = (f"개최 일시 {_show(hearing)} 기준으로 출석통지서는 {_show(due)} 이전까지 심의대상자(또는 대리인)에게 도달되도록 해야 해요"
+            f"(군인 징계령 제9조제1항, 훈령 제25조제1항). 요구 고지서도 함께 전달한다면 같은 때까지 전달해 두세요.")
+    tail = " 부득이한 사정으로 기간을 줄였다면 그 사정을 ‘통지 관련 특별한 사정’에 적어 두세요(제9조제1항 단서)."
+    late_docs, got_at = [], None
+    for key, label in (("attend_received_at", "출석통지서"), ("notice_received_at", "요구 고지서")):
+        got = _dt(_cf(case, key) or "")
+        if got and got > due:
+            late_docs.append((label, got))
+    if late_docs:
+        same = len({g for _l, g in late_docs}) == 1
+        labels = "·".join(lab for lab, _g in late_docs)
+        got_at = late_docs[0][1] if same else None
+        when_txt = f"({_show(got_at)})" if got_at else ""
+        att = any(lab == "출석통지서" for lab, _g in late_docs)
+        law = ("군인 징계령 제9조제1항(개최일 3일 전 도달) 위반 소지가 있어요." if att
+               else "요구 고지서는 3일 기준 조문이 따로 없지만, 출석통지서와 함께 늦어지지 않았는지 확인해 주세요.")
+        return {"level": "warning",
+                "text": f"{labels}를 받은 일시{when_txt}가 개최 일시 {_show(hearing)} 기준 도달 기한({_show(due)})보다 늦어요. {law}{tail}"}
+    now = _now()
+    if "/case/hearing_datetime" in changed_paths and now > due and not any(_cf(case, k) for k in ("attend_received_at",)):
+        return {"level": "warning",
+                "text": f"지금({_show(now)}) 기준으로 개최 일시 {_show(hearing)}까지 3일이 남지 않았어요. 출석통지서를 {_show(due)} 이전까지 "
+                        f"도달시킬 수 없어 군인 징계령 제9조제1항 위반 소지가 있어요. 개최 일시를 늦추는 것을 검토해 주세요." + tail}
+    if "/case/hearing_datetime" in changed_paths:
+        return {"level": "info", "text": base}
+    return None

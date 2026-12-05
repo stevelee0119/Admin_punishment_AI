@@ -1,4 +1,4 @@
-import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { Fragment, createContext, useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import '../../styles/forms.css';
 import { alignCss, borderCss, fitLines, fontStack, lineHeightPx, missingFonts, paraRatio, ptPx, px, segments, segStyle, sliceRuns, spaceWidth, type Block, type Cell, type Layout, type Para, type Run, type Table } from './hwpxStyle';
 
@@ -17,6 +17,49 @@ const MarkCtx = createContext<string[]>([]);
 // 칸의 글자(안쪽 표는 빼고)에서 띄어쓰기를 없앤 것. 칸 전체가 표시 글자와 같을 때만 칸을 칠한다(큰 칸 전체가 칠해지지 않게).
 const cellText = (bs: Block[]): string => bs.map((b) => (b.type === 'p' ? b.runs.map((r) => r.text).join('') : '')).join('').replace(/\s+/g, '');
 
+/** 쪽 나눔(2026-12-05 사용자 요청): 한 쪽 본문 높이를 넘으면 줄·표 행 경계에서 잘라 쪽마다 따로 보여 준다. */
+type PageCut = { start: number; end: number; splits: { left: number; width: number }[] };
+
+/** 100% 크기로 그린 본문(측정용)에서 쪽을 나눌 위치를 고른다. 줄·문단·표 행의 아래 경계 중 쪽 높이 안에서 가장 아래. */
+export function pageCuts(root: HTMLElement | null, contentH: number): PageCut[] {
+  if (!root || contentH <= 0) return [{ start: 0, end: Infinity, splits: [] }];
+  const base = root.getBoundingClientRect();
+  const total = root.scrollHeight;
+  if (total <= contentH + 1 && !root.querySelector('[data-pb]')) return [{ start: 0, end: Infinity, splits: [] }];
+  const cand = new Set<number>();
+  root.querySelectorAll<HTMLElement>('.hwpx-line, .hwpx-p, tr').forEach((el) => {
+    const r = el.getBoundingClientRect();
+    cand.add(Math.round((r.bottom - base.top) * 100) / 100);
+    if (el.classList.contains('hwpx-p') && !el.querySelector('.hwpx-line')) {  // 줄 정보가 없는 문단: 줄 높이마다 자를 수 있음
+      const lh = parseFloat(getComputedStyle(el).lineHeight);
+      if (lh > 0) for (let y = r.top + lh; y < r.bottom - 1; y += lh) cand.add(Math.round((y - base.top) * 100) / 100);
+    }
+  });
+  const sorted = [...cand].filter((y) => y > 0).sort((a, b) => a - b);
+  const tables = [...root.querySelectorAll<HTMLElement>('.hwpx-table')].map((t) => {
+    const r = t.getBoundingClientRect();
+    return { top: r.top - base.top, bottom: r.bottom - base.top, left: r.left - base.left, width: r.width };
+  });
+  // 서식이 쪽을 나눈 자리(한글 '쪽 나누기')는 반드시 새 쪽으로
+  const forced = [...root.querySelectorAll<HTMLElement>('[data-pb]')].map((el) => el.getBoundingClientRect().top - base.top).filter((y) => y > 1);
+  const out: PageCut[] = [];
+  let start = 0;
+  for (let guard = 0; guard < 80 && (total - start > contentH + 1 || forced.some((f) => f > start + 1)); guard++) {
+    const limit = start + contentH;
+    const f = forced.find((y) => y > start + 1);
+    let cut = 0;
+    if (f !== undefined && f <= limit) cut = f;
+    else {
+      for (const y of sorted) { if (y > start + 1 && y <= limit) cut = y; }
+      if (cut - start < contentH * 0.3) cut = limit;  // 알맞은 경계가 없으면 쪽 높이에서 자른다
+    }
+    out.push({ start, end: cut, splits: tables.filter((t) => t.top < cut - 1 && t.bottom > cut + 1).map((t) => ({ left: t.left, width: t.width })) });
+    start = cut;
+  }
+  out.push({ start, end: Infinity, splits: [] });
+  return out;
+}
+
 export function HwpxPage({ layout, width, highlight = [], mark = [] }: { layout: Layout; width: number; highlight?: string[]; mark?: string[] }) {
   const pageW = px(layout.page.width);
   const fit = Math.max(0.2, Math.min(1.5, (width - CANVAS_PAD * 2) / pageW));
@@ -24,16 +67,40 @@ export function HwpxPage({ layout, width, highlight = [], mark = [] }: { layout:
   const zoom = manual ?? fit;
   const missing = useMemo(() => missingFonts(layout.fonts), [layout.fonts]);
   const m = layout.page.margin;
+  const contentH = px(layout.page.height - m.top - m.bottom);
   const pageRef = useRef<HTMLDivElement>(null);
+  const measureRef = useRef<HTMLDivElement>(null);
+  const [cuts, setCuts] = useState<PageCut[]>([{ start: 0, end: Infinity, splits: [] }]);
+  useLayoutEffect(() => {
+    const measure = () => {
+      fitLines(measureRef.current);
+      const next = pageCuts(measureRef.current, contentH);
+      setCuts((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+    };
+    measure();
+    let live = true;
+    document.fonts?.ready.then(() => live && measure()).catch(() => undefined);
+    return () => { live = false; };
+  }, [layout, contentH]);
   useLayoutEffect(() => {
     fitLines(pageRef.current);
     let live = true;
     // 글꼴을 늦게 불러오면 줄 너비가 바뀌므로 한 번 더 맞춘다.
     document.fonts?.ready.then(() => live && fitLines(pageRef.current)).catch(() => undefined);
     return () => { live = false; };
-  }, [layout, zoom]);
+  }, [layout, zoom, cuts]);
   const bigger = STEPS.find((z) => z > zoom + 0.001);
   const smaller = [...STEPS].reverse().find((z) => z < zoom - 0.001);
+  // 한 기기 픽셀의 CSS 길이(배율·Windows 화면 배율 반영): 가는 테두리가 이보다 얇아지지 않게
+  const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+  const pageStyle = {
+    width: px(layout.page.width - m.left - m.right), zoom, ['--hx-hair' as string]: `${(1 / (zoom * dpr)).toFixed(4)}px`,
+    padding: `${px(m.top)}px ${px(m.right)}px ${px(m.bottom)}px ${px(m.left)}px`,
+  } as CSSProperties;
+  const multi = cuts.length > 1;
+  const body = <MarkCtx.Provider value={mark}><Blocks blocks={layout.blocks} hl={highlight} /></MarkCtx.Provider>;
+  // 측정용 사본에는 강조를 넣지 않는다(보이지 않는 사본의 강조가 화면 강조로 잡히지 않게, 모양은 같음)
+  const measureBody = <MarkCtx.Provider value={mark}><Blocks blocks={layout.blocks} hl={[]} /></MarkCtx.Provider>;
   return (
     <div className="hwpx-view">
       <div className="hwpx-bar" role="toolbar" aria-label="서식 보기 배율">
@@ -42,6 +109,7 @@ export function HwpxPage({ layout, width, highlight = [], mark = [] }: { layout:
         <button type="button" className="hwpx-zb" aria-label="키우기" disabled={!bigger} onClick={() => bigger && setManual(bigger)}>+</button>
         <button type="button" className={'hwpx-fit' + (manual === null ? ' on' : '')} aria-pressed={manual === null} onClick={() => setManual(null)}>폭 맞춤</button>
         <span className="hwpx-sp" />
+        {multi && <span className="hwpx-pages" data-testid="hwpx-pages">{cuts.length}쪽</span>}
         {missing.length > 0 && (
           <span className="hwpx-font" role="note"
             title={`이 PC에 없는 글꼴(${missing.join(', ')})은 비슷한 글꼴로 보여 줘요. 한글로 열면 원래 글꼴로 나옵니다. 입력한 값의 줄바꿈 위치도 한글과 조금 다를 수 있어요.`}>
@@ -50,12 +118,29 @@ export function HwpxPage({ layout, width, highlight = [], mark = [] }: { layout:
           </span>
         )}
       </div>
-      <div className="hwpx-canvas" style={{ padding: CANVAS_PAD }}>
-        <div ref={pageRef} className="hwpx-page" data-testid="hwpx-page" style={{
-          width: px(layout.page.width - m.left - m.right), minHeight: px(layout.page.height - m.top - m.bottom), zoom,
-          padding: `${px(m.top)}px ${px(m.right)}px ${px(m.bottom)}px ${px(m.left)}px`,
-        } as CSSProperties}>
-          <MarkCtx.Provider value={mark}><Blocks blocks={layout.blocks} hl={highlight} /></MarkCtx.Provider>
+      <div className="hwpx-canvas" style={{ padding: CANVAS_PAD, position: 'relative' }}>
+        {/* 측정용(보이지 않음, 100%): 쪽을 어디서 나눌지 정한다 */}
+        <div className="hwpx-measure" aria-hidden="true">
+          <div className="hwpx-page" style={{ width: px(layout.page.width - m.left - m.right), ['--hx-hair' as string]: '1px' } as CSSProperties}>
+            <div ref={measureRef}>{measureBody}</div>
+          </div>
+        </div>
+        <div ref={pageRef}>
+          {cuts.map((c, k) => (
+            <div key={k} className="hwpx-page" data-testid={k === 0 ? 'hwpx-page' : 'hwpx-page-more'}
+              aria-hidden={k > 0 ? true : undefined}
+              style={{ ...pageStyle, ...(multi ? { height: contentH } : { minHeight: contentH }), marginBottom: multi && k < cuts.length - 1 ? 16 / zoom : undefined }}>
+              {multi ? (
+                <div className="hwpx-slice" style={{ height: Number.isFinite(c.end) ? c.end - c.start : undefined }}>
+                  <div style={{ marginTop: -c.start }}>{body}</div>
+                  {/* 표가 쪽에서 나뉘면 나뉜 자리에 경계선을 그린다(한글 '자동으로 나눈 표의 경계선 설정'과 같게) */}
+                  {c.splits.map((sp, i) => <div key={`b${i}`} className="hwpx-split" style={{ left: sp.left, width: sp.width, bottom: 0 }} />)}
+                  {k > 0 && cuts[k - 1].splits.map((sp, i) => <div key={`t${i}`} className="hwpx-split" style={{ left: sp.left, width: sp.width, top: 0 }} />)}
+                </div>
+              ) : body}
+              {multi && <div className="hwpx-pno">{k + 1} / {cuts.length}</div>}
+            </div>
+          ))}
         </div>
       </div>
     </div>
@@ -63,7 +148,12 @@ export function HwpxPage({ layout, width, highlight = [], mark = [] }: { layout:
 }
 
 function Blocks({ blocks, hl }: { blocks: Block[]; hl: string[] }) {
-  return <>{blocks.map((b, i) => (b.type === 'table' ? <TableView key={i} t={b} hl={hl} /> : <ParaView key={i} p={b} hl={hl} />))}</>;
+  return <>{blocks.map((b, i) => (
+    <Fragment key={i}>
+      {(b as { page_break?: boolean }).page_break && <div className="hwpx-pb" data-pb="1" />}
+      {b.type === 'table' ? <TableView t={b} hl={hl} /> : <ParaView p={b} hl={hl} />}
+    </Fragment>
+  ))}</>;
 }
 
 function RunView({ r, hl }: { r: Run; hl: string[] }) {
@@ -112,10 +202,13 @@ function ParaView({ p, hl }: { p: Para; hl: string[] }) {
     );
   }
   const lh = lineHeightPx(p.line_spacing, maxSize / 100);
+  // 한글은 줄 간격의 남는 높이를 글자 아래에 둔다(글자 상자 = 글자 크기, 그 아래 간격). CSS는 위아래로 나누므로
+  // 남는 높이의 절반만큼 글자를 위로 올려 한글과 같은 자리에 놓는다(문단 높이는 그대로).
+  const lift = Math.max(0, (lh - ptPx(maxSize / 100)) / 2);
   const squeeze: CSSProperties = ratio !== 1 ? { transform: `scaleX(${ratio})`, transformOrigin: '0 0', width: `${100 / ratio}%` } : {};
   return (
     <div className="hwpx-p" style={{
-      ...base, lineHeight: `${lh}px`, minHeight: lh, whiteSpace: 'pre-wrap',
+      ...base, lineHeight: `${lh}px`, minHeight: lh, whiteSpace: 'pre-wrap', ...(lift > 0.5 ? { position: 'relative', top: -lift } : {}),
       wordBreak: p.keep_word === false ? 'normal' : 'keep-all', overflowWrap: 'anywhere', ...squeeze,
     }}>
       {p.runs.map((r, k) => <RunView key={k} r={r} hl={hl} />)}{'\u200b'}

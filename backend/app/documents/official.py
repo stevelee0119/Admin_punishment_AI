@@ -49,6 +49,12 @@ class Ops:
     realign: dict[str, str] = field(default_factory=dict)
     # (시작 표지, 끝 표지, 값): 시작 표지 문단부터 끝 표지 문단까지를 한 문단으로 합쳐 값을 쓴다(첫 문단 모양·글자 모양 하나).
     merges: list[tuple[str, str, str]] = field(default_factory=list)
+    # (머리 칸 문구, 행 수, 값): 머리 칸부터 표 오른쪽 끝까지, 아래로 행 수만큼을 한 칸으로 합쳐 값을 쓴다(2026-12-05 사용자 요청:
+    # 확인서 '감경 대상 공적 유무 및 처벌전력'의 공적·징계 표를 합쳐 '붙임 「상벌발췌확인서」 참조'). 합친 행은 표에서 지운다.
+    blocks: list[tuple[str, int, str]] = field(default_factory=list)
+    # (머리말 문구, 빈 줄 수): 머리말 바로 앞의 빈 문단을 이 수만큼 둔다(앵커 "gap_before"; 2026-12-05 사용자 요청:
+    # 의결서 '2. 징계등 혐의사실'·'3. 심사개요' 앞에 두 줄씩 띄워 항을 구분).
+    gaps: list[tuple[str, int]] = field(default_factory=list)
 
 
 def _norm(s: str) -> str:
@@ -525,6 +531,78 @@ def _fill_merges(root, ops: Ops) -> None:
         _set_text(first, value)
 
 
+def _fill_blocks(root, tables, ops: Ops) -> None:
+    for header, nrows, value in ops.blocks:
+        name, nth = _split_nth(header)
+        found = [(tbl, tc) for tbl in tables for tc in _cells(tbl).values() if _norm(_text(tc)) == _norm(name)]
+        if len(found) < nth:
+            raise FormMappingError(f"합칠 칸의 머리 문구를 찾지 못했습니다: {header}")
+        tbl, head = found[nth - 1]
+        a = head.find(HP + "cellAddr")
+        r0, c0 = int(a.get("rowAddr")), int(a.get("colAddr"))
+        rows = [tr for tr in tbl if tr.tag == HP + "tr"]
+        gone = set(range(r0 + 1, r0 + nrows))
+        height = 0
+        for r in range(r0, r0 + nrows):
+            hs = [int(tc.find(HP + "cellSz").get("height")) for tc in rows[r].findall(HP + "tc")
+                  if int(tc.find(HP + "cellSpan").get("rowSpan")) == 1]
+            height += max(hs) if hs else 0
+        width = sum(_cell_width(tc) for tc in rows[r0].findall(HP + "tc") if int(tc.find(HP + "cellAddr").get("colAddr")) >= c0)
+        cols = int(tbl.get("colCnt")) - c0
+        for tc in [tc for tc in rows[r0].findall(HP + "tc") if tc is not head and int(tc.find(HP + "cellAddr").get("colAddr")) > c0]:
+            rows[r0].remove(tc)
+        for r in sorted(gone):
+            if any(int(tc.find(HP + "cellAddr").get("colAddr")) < c0 for tc in rows[r].findall(HP + "tc")):
+                raise FormMappingError(f"합칠 행에 왼쪽 칸이 따로 있어 합칠 수 없습니다: {header}")
+        for r in sorted(gone, reverse=True):
+            tbl.remove(rows[r])
+        head.find(HP + "cellSpan").set("colSpan", str(cols))
+        head.find(HP + "cellSz").set("width", str(width))
+        head.find(HP + "cellSz").set("height", str(height))
+        for tr in tbl.findall(HP + "tr"):  # 지운 행만큼 아래 행 번호를 당기고, 지운 행을 지나던 칸의 행 병합을 줄인다
+            for tc in tr.findall(HP + "tc"):
+                ad, sp = tc.find(HP + "cellAddr"), tc.find(HP + "cellSpan")
+                r, span = int(ad.get("rowAddr")), int(sp.get("rowSpan"))
+                covered = len([g for g in gone if r <= g < r + span]) if r < r0 + 1 else 0
+                if covered:
+                    sp.set("rowSpan", str(span - covered))
+                if r > r0:
+                    ad.set("rowAddr", str(r - len(gone)))
+        tbl.set("rowCnt", str(int(tbl.get("rowCnt")) - len(gone)))
+        sub = head.find(HP + "subList")
+        paras = [p for p in sub if p.tag == HP + "p"]
+        for p in paras[1:]:
+            sub.remove(p)
+        sub.set("vertAlign", "CENTER")
+        _set_text(paras[0], value)
+
+
+def _fill_gaps(root, ops: Ops) -> None:
+    paras = [p for p in root.iter(HP + "p") if not any(True for _ in p.iter(HP + "tbl"))]
+    seed = [1_950_000_000]
+    for heading, n in ops.gaps:
+        hits = [p for p in paras if _norm(_text(p)).startswith(_norm(heading))]
+        if not hits:
+            raise FormMappingError(f"서식에서 '{heading}' 머리말을 찾지 못했습니다.")
+        head = hits[0]
+        container = _parents[head]
+        sibs = list(container)
+        i = sibs.index(head)
+        blanks = []
+        for p in reversed(sibs[:i]):
+            if p.tag != HP + "p" or _norm(_text(p)) or any(True for _ in p.iter(HP + "tbl")):
+                break
+            blanks.append(p)
+        for _ in range(n - len(blanks)):  # 모자라면 머리말 문단을 복제해 글자를 지운 빈 문단을 넣는다(같은 문단·글자 모양)
+            blank = copy.deepcopy(head)
+            seed[0] += 1
+            blank.set("id", str(seed[0]))
+            _set_text(blank, "")
+            container.insert(list(container).index(head), blank)
+        for p in blanks[n:]:  # 많으면 줄인다
+            container.remove(p)
+
+
 def fill_section(xml: bytes, ops: Ops) -> bytes:
     hwpx._register_namespaces(xml)  # noqa: SLF001
     root = DET.fromstring(xml)
@@ -535,9 +613,12 @@ def fill_section(xml: bytes, ops: Ops) -> bytes:
     _fill_approvals(root, tables, ops)
     _parents.clear()
     _parents.update({c: p for p in root.iter() for c in p})
+    _fill_blocks(root, tables, ops)
+    _parents.clear()
+    _parents.update({c: p for p in root.iter() for c in p})
     _fill_boxes(root, tables, ops)  # 칸 비교 전에 선택란부터(머리글 문구는 바뀌지 않는다)
     _fill_cells(root, tables, ops)
-    for step in (_fill_after, _fill_substr, _fill_paras, _fill_merges):
+    for step in (_fill_after, _fill_substr, _fill_paras, _fill_merges, _fill_gaps):
         _parents.clear()  # 앞 단계가 만든 글자 노드까지 부모를 다시 잡는다
         _parents.update({c: p for p in root.iter() for c in p})
         step(root, ops)
@@ -604,8 +685,10 @@ def ops_from(anchors: dict, fields: dict) -> Ops:
                                a.get("para", ""), a.get("within", "")))
         elif "merge" in a:
             ops.merges.append((a["merge"], a["until"], _str(val) or ""))
-        elif "merge" in a:
-            ops.merges.append((a["merge"], a["until"], _str(val) or ""))
+        elif "cell_block" in a:
+            ops.blocks.append((a["cell_block"], int(a.get("rows", 1)), _str(val) or a.get("text", "")))
+        elif "gap_before" in a:
+            ops.gaps.append((a["gap_before"], int(a.get("lines", 2))))
         elif "lines_after" in a:
             ops.paras.append((a["lines_after"], [str(x) for x in (val or []) if x not in (None, "")]))
         elif "box" in a:

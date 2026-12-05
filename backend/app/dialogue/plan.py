@@ -9,6 +9,7 @@ import re
 
 from dataclasses import dataclass, field
 
+from . import charges as CH
 from . import concrete
 from . import copy as C
 
@@ -83,7 +84,7 @@ _SEEN = re.compile(r"목격|봤는지|보았는지|봤을|본\s*(?:사람|적)|�
 
 
 # 징계부가금(군인사법 제56조의2) 관련 낱말: 금전·물품·향응 등 재산상 이익의 취득·제공, 공금 횡령·유용
-_SURCHARGE_WORDS = re.compile(r"금품|향응|공금|횡령|유용|뇌물|재산상\s*이익")
+_SURCHARGE_WORDS = re.compile(r"금품|향응|공금|횡령|유용|뇌물|재산상\s*이익|제56조의2|" + CH.MONEY_RECEIPT)
 
 
 def surcharge_guess(case: dict) -> tuple[str, str]:
@@ -126,6 +127,14 @@ def undated_statements(case: dict) -> list[dict]:
     return [m for m in case["materials"] if _STATEMENT.search(val(m["fields"], "name") or "") and not rec(m["fields"], "made_date")]
 
 
+_SEXUAL_CHARGE = re.compile(r"성폭력|성희롱")
+
+
+def sexual_charge(case: dict) -> bool:
+    """징계건명(행위별 charge_category)에 '성폭력'·'성희롱'이 들어 있는가. 예: 품위유지의무위반(성폭력등)."""
+    return any(_SEXUAL_CHARGE.search(str(val(a["fields"], "charge_category") or "")) for a in case.get("acts", []))
+
+
 def material_dates_text(undated: list[dict], need_year: bool) -> str:
     names = [val(m["fields"], "name") for m in undated]
     who = [re.sub(r"(?:의)?\s*" + _STATEMENT.pattern, "", n) or n for n in names]
@@ -163,8 +172,36 @@ def _act_prefix(case: dict, act: dict) -> str:
     if len(case["acts"]) < 2:
         return ""
     f = act["fields"]
-    title = val(f, "title") or val(f, "content") or ""
-    return C.ACT_PREFIX.format(nth=C.NTH.get(act["position"], f"{act['position']}번째"), title=short_title(title))
+    title = when_where(f) or short_title(val(f, "title") or val(f, "content") or "")
+    return C.ACT_PREFIX.format(nth=C.NTH.get(act["position"], f"{act['position']}번째"), title=title)
+
+
+def _spoken_time(t: str) -> str | None:
+    m = re.fullmatch(r"(\d{2}):(\d{2})", t or "")
+    if not m:
+        return None
+    h, mi = int(m.group(1)), int(m.group(2))
+    half = "오전" if h < 12 else "오후"
+    h12 = h if h <= 12 else h - 12
+    return f"{half} {h12 or 12}시" + (f" {mi}분" if mi else "")
+
+
+def when_where(f: dict) -> str | None:
+    """여러 일을 가리킬 때 쓰는 이름: '12. 1. 오후 3시경 행정반에서 발생'(2026-12-05 사용자 점검: 어떤 일을 묻는지 알기 쉽게).
+    날짜·시각·장소 중 아는 것만 쓰고, 날짜도 장소도 모르면 None(행위 내용 앞부분으로 대신)."""
+    d = val(f, "date_exact") or val(f, "date_start")
+    md = None
+    if d and re.fullmatch(r"\d{4}-\d{2}-\d{2}", d):
+        md = f"{int(d[5:7])}. {int(d[8:10])}."
+    elif val(f, "date_text"):
+        md = re.sub(r"\s+", " ", val(f, "date_text")).strip()
+    tt = (val(f, "time_text") or "").split("~")[0].split(" ·")[0]
+    spoken = _spoken_time(tt)
+    loc = val(f, "location")
+    if not md and not loc:
+        return None
+    parts = [x for x in (md, spoken + "경" if spoken else None, f"{loc}에서" if loc else None) if x]
+    return " ".join(parts) + " 발생"
 
 
 def short_title(t: str, n: int = 20) -> str:
@@ -405,8 +442,9 @@ def next_question(case: dict, step: int, state: dict) -> Question | None:
     if step == 6:
         if not case.get("members") and "members_skip" not in flags:
             return _q("members")
-        if "gender" not in flags and any(not rec(m["fields"], "gender") for m in case["members"]):
-            return _q("gender")  # 선택 질문(대본 5~10단계 §3): 의결서에는 적지 않고 구성 확인에만
+        if "gender" not in flags and sexual_charge(case) and any(not rec(m["fields"], "gender") for m in case["members"]):
+            # 징계건명에 성폭력·성희롱이 있을 때만 묻는다(군인 징계령 제5조③ 같은 성별 위원 3분의 1, 사용자 결정 2026-12-05)
+            return _q("gender")
         if "recusal" not in flags and any(not rec(m["fields"], "recusal") for m in case["members"]):
             return _q("recusal")
         if not rec(cf, "hearing_held_at"):
@@ -431,16 +469,14 @@ def next_question(case: dict, step: int, state: dict) -> Question | None:
     if step == 7:
         # 사용자 결정(2026-12-02): 적법성심사는 군기교육일 때만(훈령 제42조①, 군인사법 제59조의2③),
         # 승인은 강등일 때만(군인사법 제58조③). 기준은 최종 조치(감경 뒤 처분), 정하기 전이면 의결 결과.
-        # 징계권자 조치는 의결서 '2. 징계권자 조치'에 쓰는 확인·감경·심사청구 중 하나로 받는다.
         disp = final_kind(case)
         if disp == "군기교육" and not rec(cf, "legality_review"):
             return _q("legality")
         if disp == "군기교육" and val(cf, "legality_review") == "applicable" and not rec(cf, "legality_reply"):
             return _q("legality_reply")
-        if not rec(cf, "authority_action") and not rec(cf, "final_disposition"):
-            return _q("action")
+        # 징계권자 조치(확인·감경·심사청구)는 의결기록에 징계권자가 자필로 적으므로 묻지 않는다(2026-12-05 사용자 결정).
         if not rec(cf, "final_disposition"):
-            return _q("final", C.ASK["final_review"] if val(cf, "authority_action") == "심사청구" else C.ASK["final_reduced"])
+            return _q("final", C.ASK["final_reduced"] if val(cf, "reduction") == "reduced" else None)
         if final_kind(case) == "강등" and not rec(cf, "approval_needed"):
             return _q("approval")
         return None

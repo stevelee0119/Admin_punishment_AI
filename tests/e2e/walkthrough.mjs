@@ -182,7 +182,7 @@ try {
   await say('네, 확정해 주세요.');
   await page.getByText('4단계 정리가 끝났어요.').waitFor();
   // 확인서(별지 제2호): 최초 설정의 작성자 → 초안에서 고치기
-  await page.getByRole('tab', { name: '확인서' }).click(); await settle();
+  await page.getByRole('tab', { name: '확인서', exact: true }).click(); await settle();
   if (!(await panel().innerText()).includes('홍가상')) throw new Error('확인서에 작성자 없음');
   await shot('08-d35-writer');
   await page.getByRole('button', { name: '작성자 고치기' }).click();

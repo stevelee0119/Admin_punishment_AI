@@ -50,17 +50,8 @@ def confirmation(case):
     sur = _cf(case, "surcharge_applicable")
     fields["surcharge"] = {"yes": 0, "no": 1}.get(sur or "")
     fields["criminal"] = _cf(case, "criminal_status")
-    if _cf(case, "award_status") == "exists":
-        awards, puns = _awards(case)
-        if awards_overflow(case):
-            # 2026-12-03 사용자 요청: 칸(값 행 한 줄)에 다 들어가지 않으면 본문에는 '별지 참조'만 쓰고 별지 「상벌 현황」에 적는다
-            fields["award_dates"], fields["award_kinds"] = (["별지 참조"], [""]) if awards else ([], [])
-            fields["pun_dates"], fields["pun_kinds"] = (["별지 참조"], [""]) if puns else ([], [])
-        else:
-            fields["award_dates"] = [d for d, _ in awards]
-            fields["award_kinds"] = [k for _, k in awards]
-            fields["pun_dates"] = [d for d, _ in puns]
-            fields["pun_kinds"] = [k for _, k in puns]
+    # 2026-12-05 사용자 요청: 공적·징계 표는 한 칸으로 합쳐 '붙임 「상벌발췌확인서」 참조'만 쓰고, 상벌은 상벌발췌확인서에 적는다
+    fields["awards_ref"] = AWARDS_REF
     fields["conduct"] = _cf(case, "conduct")  # 대화에서 묻지 않는다(2026-12-05): 확인서에서 직접 적는다(빈칸이면 화면에서만 알림)
     fields["mitigation"] = _cf(case, "mitigation")
     w = writer(case)
@@ -150,7 +141,6 @@ def _draft_rows(case) -> list[str]:
     return rows
 
 
-AWARD_ROWS_MAX = 2  # 확인서 공적·징계 칸에 바로 적는 최대 건수(넘으면 별지 「상벌 현황」)
 
 
 def _awards(case) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
@@ -161,16 +151,12 @@ def _awards(case) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
     return rows("상"), rows("벌")
 
 
-def awards_overflow(case) -> bool:
-    if _cf(case, "award_status") != "exists":
-        return False
-    awards, puns = _awards(case)
-    return len(awards) > AWARD_ROWS_MAX or len(puns) > AWARD_ROWS_MAX
+AWARDS_REF = "붙임 「상벌발췌확인서」 참조"
 
 
-def award_attachment(case):
-    """확인서 별지 「상벌 현황」(2026-12-03 사용자 요청). 서식이 정하지 않은 붙임 문서로, 확인서의 '감경 대상 공적 유무 및
-    처벌전력'에 다 적을 수 없을 때 만든다. 확인서 칸과 같은 항목(공적 사항: 포상일·포상 종류 / 징계 사항[경고 포함]: 날짜·종류)."""
+def award_extract(case):
+    """상벌발췌확인서(2026-12-05 사용자 요청). 육군규정 서식이라 서식 파일을 받기 전까지는 배치만 보여 준다(공식 서식 아님).
+    대화에서 들은 공적·징계 사항이 있으면 같은 항목(공적 사항 / 징계 사항[경고 포함])으로 적어 둔다."""
     m = Missing()
     s = case["subject"]
     who = " ".join(x for x in (v(s.get("unit")), v(s.get("rank")), v(s.get("name"))) if x)
@@ -187,11 +173,6 @@ def award_attachment(case):
     return {"awards_block": lines}, {}, m.items
 
 
-def only_awards_overflow(case):
-    ok = _cf(case, "referral_decision") == "request" and awards_overflow(case)
-    return ok, None if ok else f"확인서의 공적·징계 사항이 {AWARD_ROWS_MAX}건을 넘으면 만듭니다(확인서에는 ‘별지 참조’로 적음)."
-
-
 def only_request(case):
     ok = _cf(case, "referral_decision") == "request"
     return ok, None if ok else "‘의결요구 절차로 진행’을 정한 경우에 만듭니다(징계위원회 제출용)."
@@ -200,3 +181,28 @@ def only_request(case):
 def only_warning(case):
     ok = _cf(case, "referral_decision") == "not_required" and _cf(case, "warning_planned") == "yes"
     return ok, None if ok else "의결을 요구하지 않고 경고장을 주기로 한 경우에 만듭니다(훈령 제21조)."
+
+
+STATEMENT_RULE = "ADM_3084:제20조의2"
+
+
+def _article_text(article_id: str) -> tuple[str, str]:
+    """자료 패키지의 조문 원문(제목, 본문). 원문을 바꿔 쓰지 않는다."""
+    import json  # noqa: PLC0415
+    from ..resources import content_root  # noqa: PLC0415
+    for a in json.loads((content_root() / "dev-package" / "articles.json").read_text("utf-8")):
+        if a["id"] == article_id:
+            return a["title"], a["text"]
+    return "", ""
+
+
+def statement_form(case):
+    """진술서·진술조서(2026-12-05 사용자 요청). 육군규정 서식이라 서식 파일을 받기 전까지는 배치만 보여 주고,
+    징계조사 때 지킬 사항(징계업무처리 훈령 제20조의2) 원문을 참고로 함께 둔다(공식 서식 아님)."""
+    from .devtemplate import BOLD_MARK  # noqa: PLC0415
+    title, text = _article_text(STATEMENT_RULE)
+    lines = ["", "※ 육군규정 서식 확인 시 반영 예정입니다. 지금은 문서 자리만 만들어 두었습니다.", ""]
+    if text:
+        lines += [BOLD_MARK + f"징계조사 시 준수사항 — 국방부 군인·군무원 징계업무처리 훈령 제20조의2({title})", ""]
+        lines += [x for x in text.split("\n") if x.strip()]
+    return {"body": lines}, {}, []

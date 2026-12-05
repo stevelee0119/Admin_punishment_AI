@@ -1,3 +1,4 @@
+import { ArticleRefs } from '../knowledge/ArticleRefs';
 import type { Case, Message } from '../../lib/types';
 import { Check, Warn } from '../icons';
 import { Chip, ErrorBanner } from '../ui';
@@ -163,6 +164,7 @@ export function DialogueView({ c, messages, onUndo, undoError, undoing, onAdvanc
                   </ol>
                 )}
                 {p.warning && <p className="w-t" style={{ margin: '4px 0 0', fontSize: 13 }}><Warn /> {p.warning}</p>}
+                {p.refs?.length > 0 && <ArticleRefs refs={p.refs} />}
                 {p.why && <details style={{ marginTop: 4 }}><summary className="nt">왜 묻나요?</summary><p className="nt" style={{ margin: '2px 0 0' }}>{p.why}</p></details>}
                 {qr.length > 0 && (
                   <div className="quick" role="group" aria-label="빠른 답">
@@ -182,18 +184,14 @@ export function DialogueView({ c, messages, onUndo, undoError, undoing, onAdvanc
                   <div className="pills">{pills.map((x) => <span key={x.path} className="pill"><span className="pl">{x.label}</span>{pillValue(x.new)}</span>)}</div>
                 )}
                 <p className="ok-text">{p.text}</p>
-                {p.preview && (
-                  <figure className="draft-preview" aria-label={p.preview_head}>
-                    <figcaption>{p.preview_head}</figcaption>
-                    <blockquote>{p.preview}</blockquote>
-                  </figure>
-                )}
+                {p.refs?.length > 0 && <ArticleRefs refs={p.refs} />}
+                {p.preview && <p className="nt draft-note">{p.preview_head}</p>}
                 {undoError[p.undo_message_id] ? <ErrorBanner error={undoError[p.undo_message_id]} /> : null}
               </BotSay>
             );
           }
           case 'advice':
-            return <AdviceSay key={m.id} cont={cont} a={{ id: m.id, title: p.title, text: p.text, level: p.level, sources: p.sources ?? [], source_ids: [], guide_item: null }} />;
+            return <AdviceSay key={m.id} cont={cont} a={{ id: m.id, title: p.title, text: p.text, level: p.level, sources: [...(p.sources ?? []), ...(p.refs ?? [])], source_ids: [], guide_item: null }} />;
           case 'answer':
             return (
               <BotSay key={m.id} wide cont={cont}>
@@ -230,7 +228,12 @@ export function DialogueView({ c, messages, onUndo, undoError, undoing, onAdvanc
               </BotSay>
             );
           case 'notice':
-            return <p key={m.id} className={'nt ' + (p.level === 'warning' ? 'w-t' : '')} style={{ display: 'flex', gap: 4, alignItems: 'center', fontSize: 13 }}><Warn />{p.text}</p>;
+            return (
+              <div key={m.id}>
+                <p className={'nt ' + (p.level === 'warning' ? 'w-t' : '')} style={{ display: 'flex', gap: 4, alignItems: 'center', fontSize: 13, margin: 0 }}><Warn />{p.text}</p>
+                {(p.sources?.length > 0 || p.refs?.length > 0) && <div style={{ marginLeft: 20 }}><ArticleRefs refs={[...(p.sources ?? []), ...(p.refs ?? [])]} /></div>}
+              </div>
+            );
           case 'done':
             return (
               <BotSay key={m.id} wide>

@@ -81,7 +81,7 @@ def test_ai_quote_must_be_in_text_and_have_year(api):
     m = say(api, c, "2026년 12월 1일에 요구했어요", 5, fake_placer([("의결요구일", "2026년 12월 2일")]))  # 원문에 없는 구절
     assert not cf(api, c, "referral_date")
     m = say(api, c, "12월 1일 회의실에서 열려요", 5, fake_placer([("위원회 개최 일시", "12월 1일")]))
-    assert not cf(api, c, "hearing_datetime") and "연도·날짜·시간" in q(m)["text"]
+    assert not cf(api, c, "hearing_datetime") and "몇 년도였나요?" in q(m)["text"]
 
 
 def test_ai_place_delivery_sets_status(api):

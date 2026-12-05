@@ -90,8 +90,18 @@ _STORE_AS = {"applied": "system_notice", "notice": "system_notice", "advice": "r
              "facts": "answer", "answer_highlight": "answer"}
 
 
+_CITE_TYPES = {"question", "notice", "applied", "advice"}
+
+
 def _msg(db: Database, case: dict, step: int, role: str, mtype: str, payload: dict, rid) -> dict:
     from ..services.conversation import _add_message  # noqa: PLC0415
+    if role == "assistant" and mtype in _CITE_TYPES and "refs" not in payload:
+        # 문장 속 조문 표기를 눌러 볼 수 있게 조문 ID를 붙인다(이미 sources로 보여 주는 조문은 빼고, 2026-12-05 사용자 요청)
+        from ..retrieval import cite  # noqa: PLC0415
+        shown = {s.get("id") for s in payload.get("sources") or [] if isinstance(s, dict)}
+        found = [r for r in cite.refs(db, str(payload.get("text") or ""), str(payload.get("why") or "")) if r["id"] not in shown]
+        if found:
+            payload = {**payload, "refs": found}
     if mtype in _STORE_AS:
         m = _add_message(db, case["id"], step, role, _STORE_AS[mtype], {**payload, "kind": mtype}, rid)
         return {**m, "type": mtype}
@@ -115,11 +125,47 @@ def clean(text: str) -> str:
 
 # 여러 일을 나눌 때 앞 일 끝에 남는 연결 어미('…갚아주지 않고,', '…하며')를 맺는다(2026-12-05 사용자 점검).
 _CONNECTIVE_END = ((re.compile(r"지\s*않(?:고|으며)$"), "지 않았음"), (re.compile(r"(했|였|었|았)(?:고|으며|며)$"), r"\1음"),
-                   (re.compile(r"하(?:고|며)$"), "함"), (re.compile(r"되(?:고|며)$"), "됨"))
+                   (re.compile(r"하(?:고|며)$"), "함"), (re.compile(r"되(?:고|며)$"), "됨"),
+                   (re.compile(r"(?<=[가-힣])주(?:고|며)$"), "주었음"))
+
+
+_THEN_END = re.compile(r"(\S+)\s+(?:다음|후|뒤)(?:에)?$")
+
+
+def _adnominal_past(word: str) -> str | None:
+    """관형형 낱말을 과거 '…음' 꼴로: '받은' → '받았음', '발급해준' → '발급해주었음', '한' → '하였음'(모르면 None)."""
+    if not word or not ("가" <= word[-1] <= "힣"):
+        return None
+    last = word[-1]
+    code = ord(last) - 0xAC00
+    if last == "은" and len(word) >= 2 and "가" <= word[-2] <= "힣":
+        stem = word[:-1]
+        vowel = ((ord(stem[-1]) - 0xAC00) // 28) % 21
+        return stem + ("았음" if vowel in (0, 8) else "었음")
+    if code % 28 != 4:  # ㄴ 받침이 아니면 관형형으로 보지 않는다
+        return None
+    base = chr(code - 4 + 0xAC00)
+    head = word[:-1] + base
+    if base == "하":
+        return head[:-1] + "하였음"
+    vowel = (code // 28) % 21
+    lead = code // 588
+    if vowel in (0, 4, 1, 5, 6):  # ㅏ·ㅓ·ㅐ·ㅔ·ㅕ: 받침 ㅆ만 붙인다(간 → 갔음, 보낸 → 보냈음)
+        return word[:-1] + chr(code - 4 + 20 + 0xAC00) + "음"
+    if vowel == 20:  # ㅣ → ㅕ + ㅆ(훔친 → 훔쳤음, 마친 → 마쳤음)
+        return word[:-1] + chr(lead * 588 + 6 * 28 + 20 + 0xAC00) + "음"
+    return head + ("았음" if vowel == 8 else "었음")
 
 
 def close_connective(t: str) -> str:
+    """끝이 이어지는 말로 끝난 조각을 끝맺는다. 날짜로 나눈 앞 조각('…현금 30만원을 받은 다음')도
+    한 항으로 매듭짓는다('…받았음', 2026-12-05 사용자 점검)."""
     t = t.strip().rstrip(",. ")
+    m = _THEN_END.search(t)
+    if m:
+        done = _adnominal_past(m.group(1))
+        if done:
+            return t[: m.start()] + done
     for rx, rep in _CONNECTIVE_END:
         if rx.search(t):
             return rx.sub(rep, t)
@@ -135,6 +181,49 @@ def formal(text: str) -> str:
         if t.endswith(a):
             return t[: -len(a)] + b
     return clean(t)
+
+
+# 기록 문체 끝맺음(의결서 '나. 징계등 심의대상자의 진술' 등, 2026-12-05 사용자 점검): 마지막 말의 끝만 바꾼다.
+_RECORD_END = (
+    (re.compile(r"(?:했|하였)(?:어요|어|습니다|다|음|고요|지요|죠|네요)?$"), "함"),
+    (re.compile(r"(?:됐|되었)(?:어요|어|습니다|다|음|고요)?$"), "됨"),
+    (re.compile(r"(했|였|었|았)대요?$"), r"\1다고 함"),
+    (re.compile(r"(?<![했됐])(였|었|았|웠|갔|왔|봤|줬|렸|켰|쳤|났|겼|셨)(?:어요|어|습니다|다|고요)$"), r"\1음"),
+    (re.compile(r"(있|없)(?:어요|어|습니다|다|네요)$"), r"\1음"),
+    (re.compile(r"아니(?:에요|예요|야|다|ㅂ니다)$|아닙니다$"), "아님"),
+    (re.compile(r"(?:해요|해|합니다|한다)$"), "함"),
+    (re.compile(r"(?:이에요|예요|이야|입니다|이다)$"), "임"),
+)
+# 진술의 주어(징계심의대상자를 가리키는 말)
+_SUBJECT_HEAD = re.compile(r"^(?:징계\s*(?:등\s*)?심의\s*대상자|심의\s*대상자|징계\s*혐의자|혐의자|피징계자|대상자|본인|당사자)\s*(?:은|는|이|가|도)\s*")
+
+
+def record_sentence(text: str, subject: str | None = None, names: tuple[str, ...] = ()) -> str:
+    """말한 진술을 기록 문체 한 문장으로 정리한다. 내용 낱말은 바꾸지 않고 끝맺음·주어·마침표만 정리한다.
+    - 끝맺음: '인정했어' → '인정함', '부인했대요' → '부인했다고 함', '없었어요' → '없었음'
+    - subject를 주면 주어를 그 말로 맞춘다('대상자가 …', '본인은 …', '(계급) 이름은 …' → '징계심의대상자는 …'; 주어가 없으면 앞에 붙임)
+    여러 문장이면 문장마다 끝을 정리한다. 이미 정리된 문장은 그대로 둔다(여러 번 불러도 같음)."""
+    t = re.sub(r"\s+", " ", (text or "").strip())
+    if not t:
+        return ""
+    sents = [x.strip() for x in re.split(r"(?<=[.!])\s+", t) if x.strip()]
+    out = []
+    for s in sents:
+        s = close_connective(s.rstrip(".!~ "))
+        for rx, rep in _RECORD_END:
+            if rx.search(s):
+                s = rx.sub(rep, s, count=1)
+                break
+        out.append(s + ".")
+    if subject:
+        first = out[0]
+        heads = [re.escape(n) for n in names if n]
+        if heads:
+            name_head = re.compile(r"^(?:(?:" + "|".join(heads) + r")\s*)+(?:은|는|이|가|도)\s*")
+            first = name_head.sub("", first, count=1) if name_head.match(first) else first
+        first = _SUBJECT_HEAD.sub("", first, count=1)
+        out[0] = f"{subject}는 {first}"
+    return " ".join(out)
 
 
 def _content_of(clause: str) -> str:
@@ -234,6 +323,42 @@ def _replace_in_acts(case: dict, text: str, n: int | None) -> list[dict]:
                 if isinstance(c, dict) and c.get("knowledge_state") == "known" and isinstance(c.get("value"), str) and old in c["value"]]
         if hits and len({a["id"] for a, _, _ in hits}) == 1:
             out += [_it(_ap(a["id"], k), v.replace(old, new)) for a, k, v in hits]
+    return out
+
+
+_MONEY = re.compile(r"\d[\d,]*\s*(?:만|천|백)?\s*원")
+_AMOUNT_TOPIC = re.compile(r"도박|베팅|토토|금품|현금|돈|빌(?=[려린리])|받(?=[은았])|횡령|유용|사기|절도|훔")
+
+
+def _amount_change(case: dict, text: str, n: int | None) -> list[dict]:
+    """'도박을 한 액수가 50만원이었어' — 옛 값을 말하지 않고 새 금액만 말한 경우(2026-12-05 사용자 점검).
+    말 속의 낱말(도박·현금 등)이 들어 있는 행위 하나를 찾아, 그 문장에 금액이 하나 있으면 바꾸고 없으면 그 낱말 앞에
+    '50만원 상당의 '를 넣는다. 맞는 행위가 하나가 아니면 바꾸지 않는다(짐작하지 않음)."""
+    m = _MONEY.search(text)
+    if not m or len(_MONEY.findall(text)) != 1:
+        return []
+    new = re.sub(r"\s+", "", m.group(0))
+    topics = {t.group(0) for t in _AMOUNT_TOPIC.finditer(text[: m.start()] + " " + text[m.end():])}
+    if not topics:
+        return []
+    acts = [a for a in case["acts"] if n is None or a["position"] == n]
+
+    def texts(a):
+        return [(k, c["value"]) for k, c in a["fields"].items() if k in ("specific", "content")
+                and isinstance(c, dict) and c.get("knowledge_state") == "known" and isinstance(c.get("value"), str)]
+    hit = [a for a in acts if any(any(t in v for t in topics) for _, v in texts(a))]
+    if len(hit) != 1:
+        return []
+    a, out = hit[0], []
+    for k, v in texts(a):
+        olds = _MONEY.findall(v)
+        if len(olds) == 1:
+            if re.sub(r"\s+", "", olds[0]) != new:
+                out.append(_it(_ap(a["id"], k), v.replace(olds[0], new)))
+        elif not olds:
+            w = re.search(r"\S*(?:" + "|".join(map(re.escape, topics)) + r")\S*", v)
+            if w:
+                out.append(_it(_ap(a["id"], k), v[: w.start()] + f"{new} 상당의 " + v[w.start():]))
     return out
 
 
@@ -378,6 +503,9 @@ def _act_part(text: str) -> str | None:
     return None
 
 
+_DONE_ADN = re.compile(r"(?:끝난|마친|끝마친|지난|종료된|마치고 난|끝나고 난)\s*$")
+
+
 def _strip_when(text: str, times: bool = True) -> str:
     """행위 문장에서 날짜(·시각) 구절을 뺀다(혐의사실 앞머리에 일시를 따로 쓰므로 두 번 쓰지 않음)."""
     spans = [(h.start, h.end) for h in X.find_dates(text, known_only=False)]
@@ -386,7 +514,10 @@ def _strip_when(text: str, times: bool = True) -> str:
     out = text
     for a, b in sorted(spans, reverse=True):
         tail = re.match(r"\s*(?:경|쯤|께)?\s*(?:에는|에도|에|엔|은|는)?(?![가-힣])\s*,?", out[b:])
-        out = out[:a] + " " + out[b + (tail.end() if tail else 0):]
+        after = out[b + (tail.end() if tail else 0):]
+        # '점호가 끝난 밤 10시쯤 사이버도박을' — 시각을 빼면 '끝난 사이버도박'이 되므로 '후'를 넣는다(2026-12-05 사용자 점검)
+        glue = " 후 " if _DONE_ADN.search(out[:a]) and not re.match(r"\s*(?:후|뒤|다음|이후)(?![가-힣])", after) else " "
+        out = out[:a] + glue + after
     return re.sub(r"\s+", " ", out).strip(" ,")
 
 
@@ -732,7 +863,8 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
             items.append(_it("/case/allegation_change", "none"))
         else:
             items.append(_it("/case/allegation_change", "changed"))
-            items += _replace_in_acts(case, text, _nth(text))
+            repl = _replace_in_acts(case, text, _nth(text))
+            items += repl or _amount_change(case, text, _nth(text))
             n = _nth(text) or 1
             target = next((a for a in case["acts"] if a["position"] == n), None)
             if target:
@@ -857,6 +989,9 @@ def material_entries(text: str) -> list[tuple[str, str | None]]:
     return out
 
 
+_ALL_SAME = re.compile(r"모두|둘\s*다|셋\s*다|전부|다\s*같|같은\s*날|동일|각각|(?<![가-힣])다(?=\s|$)")
+
+
 def _material_date_items(undated: list[dict], text: str) -> tuple[list[dict], bool]:
     """'강한솔 소령은 2026년 11월 5일, 한정훈 주무관은 2026년 11월 6일' → 이름이 앞에 나온 자료에, 없으면 순서대로."""
     hits = X.find_dates(text, known_only=False)
@@ -868,18 +1003,24 @@ def _material_date_items(undated: list[dict], text: str) -> tuple[list[dict], bo
             continue
         before = text[prev:h.start]
         prev = h.end
-        target = None
+        named = []
         for m in undated:
             who = re.sub(r"(?:의)?\s*" + _DOC + r"$", "", plan.val(m["fields"], "name") or "")
             if m["id"] not in used and who and (who in before or who.split()[0] in before):
-                target = m
-                break
-        if target is None:
-            target = next((m for m in undated if m["id"] not in used), None)
-        if target is None:
+                named.append(m)
+        if len(hits) == 1 and _ALL_SAME.search(text):
+            # '손희진, 정민영 모두 2026. 12. 2.'·'둘 다 같은 날' — 날짜 하나를 말한 모든 자료에(없으면 남은 진술서 모두에)(2026-12-05 사용자 점검)
+            named = named if len(named) >= 2 else [m for m in undated if m["id"] not in used]
+        elif not named:
+            first = next((m for m in undated if m["id"] not in used), None)
+            named = [first] if first else []
+        elif len(hits) > 1:
+            named = named[:1]  # 날짜가 여럿이면 날짜마다 앞에 나온 이름 하나씩
+        if not named:
             break
-        used.add(target["id"])
-        items.append(_it(f"/materials/{target['id']}/made_date", h.value))
+        for target in named:
+            used.add(target["id"])
+            items.append(_it(f"/materials/{target['id']}/made_date", h.value))
     return items, yearless
 
 
@@ -902,12 +1043,15 @@ def _violation_types(text: str) -> list[str]:
     return [k for k, p in _VT.items() if re.search(p, text) and not re.search(p + r"\S*\s*(?:은|는)?\s*(?:아니|없)", text)]
 
 
+_BARE_NUM = re.compile(r"\s*(?:추천\s*)?([①②③]|\d)\s*(?:번)?\s*(?:이요|요|으로|로)?\s*(?:해\s*줘|할게요|해\s*주세요)?[\s.!~]*")
+
+
 def _charge_items(case: dict, act: dict, text: str, st: dict | None = None) -> tuple[list[dict], str | None]:
     """번호로 고르거나 공식 건명을 말하면 넣는다. 별표 7·8에 없는 건명은 넣지 않고 가까운 공식 건명을 묻는다(2026-12-04)."""
     out = []
     cls = CH.subject_class(case)
     near = (st or {}).get("charge_near") or {}
-    m = re.search(r"^\s*([①②③]|\d)\s*번", text)
+    m = re.search(r"^\s*([①②③]|\d)\s*번", text) or _BARE_NUM.fullmatch(text)
     if m and act and near.get("act") == act["id"] and 1 <= _ORD[m.group(1)] <= len(near.get("names") or []):
         (st or {}).pop("charge_near", None)  # 방금 안내한 공식 건명 후보에서 고름
         return [_it(_ap(act["id"], "charge_category"), near["names"][_ORD[m.group(1)] - 1])], None
@@ -915,7 +1059,7 @@ def _charge_items(case: dict, act: dict, text: str, st: dict | None = None) -> t
     targets = [(next(a for a in case["acts"] if a["position"] == _ORD[o]), _ORD[c]) for o, c in pairs
                if any(a["position"] == _ORD[o] for a in case["acts"])]
     if not targets:
-        m = re.search(r"([①②③]|\d)\s*번", text)
+        m = re.search(r"([①②③]|\d)\s*번", text) or _BARE_NUM.fullmatch(text)  # 숫자만 말해도('1') 고른다(2026-12-05 사용자 점검)
         if m:
             targets = [(act, _ORD[m.group(1)])]
     for a, idx in targets:
@@ -1034,7 +1178,9 @@ def _question_msg(db, case, step, q: plan.Question, rid, lead: str = "") -> dict
         recs = _duty_options(db, case, q.act_id)
         if recs:
             listing = " / ".join(f"{i}. {r['label']} — {r['reason']}" for i, r in enumerate(recs, start=1))
-            payload["text"] = lead + C.DUTY_RECOMMEND.format(options=listing, text=recs[0]["text"])
+            # 여러 일이면 어떤 일의 의무 조항인지 앞머리('첫 번째 일(12. 1. 오후 3시경 행정반에서 발생)에 대해 여쭤볼게요.')를 남긴다
+            head = q.text.split("여쭤볼게요. ")[0] + "여쭤볼게요. " if "여쭤볼게요. " in q.text else ""
+            payload["text"] = lead + head + C.DUTY_RECOMMEND.format(options=listing, text=recs[0]["text"])
             payload["suggestion"] = recs[0]["text"]
             payload["duty_options"] = recs
             from ..retrieval import knowledge  # noqa: PLC0415
@@ -1314,7 +1460,9 @@ def _current(case: dict, step: int, st: dict) -> plan.Question | None:
     if pend.get("need") in ("year", "time"):
         return plan.Question("when", C.ASK[pend["need"]], None, pend.get("act_id"))
     if pend.get("need") in ("dt_year", "dt_time"):  # 5~10단계 날짜·시간 되묻기
-        return plan.Question(pend["slot"], C.ASK["year" if pend["need"] == "dt_year" else "time"])
+        return plan.Question(pend["slot"], C.ASK["time" if pend["need"] == "dt_time" else pend.get("ask") or "year"])
+    if pend.get("need") == "recusal_check":  # 6단계: 훈령 제30조 원문을 보여 주고 해당 호를 되묻는 중
+        return plan.Question("recusal", C.ASK["recusal_check"])
     if pend.get("need") == "which_act":
         return plan.Question("which_act", C.ASK["which_act"])
     if st.get("correcting"):
@@ -1365,11 +1513,35 @@ def _label_items(case, cur, ftext, lab_field, lab_value, st) -> tuple[list[dict]
     return [], None, None
 
 
+def _place_dt(st: dict, pend: dict, ftext: str):
+    """AI가 고른 다른 칸의 일시에 연도·시각이 빠져 되물은 뒤의 답: 들은 부분에 새 답을 합친다(겹치면 새 값).
+    날짜·시각이 없는 말이면 되묻기를 끝내고 None(원래 질문의 답으로 읽는다)."""
+    new = late.dt_parts(ftext)
+    if not any(new.values()) or _is_unknown(ftext):
+        st.pop("pending", None)
+        return None
+    old = late.dt_parts(pend.get("text") or "")
+    p = {k: new[k] or old[k] for k in old}
+    k = pend["field"]
+    lab, kind = P.FIELDS[k][0], P.FIELDS[k][1]
+    canon = late._canon(p)
+    miss = "year" if not p["y"] else "date" if not p["md"] else "time" if kind != "date" and not p["hm"] else None
+    if miss:
+        pend["text"] = canon
+        return [], f"{lab}: ‘{canon}’까지 들었어요. {C.ASK[miss]}", None
+    st.pop("pending", None)
+    val = f"{p['y']:04d}-{p['md']}" + (f" {p['hm']}" if kind != "date" else "")
+    items = [_it(f"/case/{k}", val)]
+    if k in P._STATUS:
+        items.insert(0, _it(f"/case/{P._STATUS[k]}", "delivered"))
+    return items, None, P.note(P.Placement(placed=[(lab, canon)]))
+
+
 _DATE_ONLY_SLOTS = {"referral_date": "referral_date", "disposition_date": "disposition_date"}
 _HOUR = re.compile(r"\d{1,2}\s*시(?!간)|\d{1,2}:\d{2}")
 
 
-def _place_step(case, step, cur, ftext, items, misfit, follow, qtext, placer, nothing: bool):
+def _place_step(case, step, cur, ftext, items, misfit, follow, qtext, placer, nothing: bool, st: dict | None = None):
     """5~10단계 자리 고르기(place). 반환: (알림 문장, follow, qtext, items).
     - 모양 검사에 걸린 말: 질문 꼴이면 질문으로 답하고, 딴말이면 기다린다고 하고, 아니면 AI가 이 단계 빈 칸 중 자리를 고른다.
     - 규칙이 아무것도 읽지 못한 말, 날짜만 받는 칸에 시각까지 말한 답(다른 칸의 일시일 수 있음)도 AI가 자리를 고른다.
@@ -1392,6 +1564,10 @@ def _place_step(case, step, cur, ftext, items, misfit, follow, qtext, placer, no
         items = items + [_it(f"/case/{k}", v) for k, v in pl.items if f"/case/{k}" not in have]
         return P.note(pl), None, qtext, items
     if pl.need_year:
+        lab, q = pl.need_year[0]
+        k = next((kk for kk, f in P.FIELDS.items() if f[0] == lab), None)
+        if k and st is not None:  # 들은 부분을 남기고 빠진 것만 다음 답으로 채운다(사용자 요청 2026-12-05)
+            st["pending"] = {"need": "place_dt", "field": k, "text": late._canon(late.dt_parts(q))}
         return None, P.need_year_note(pl), qtext, items
     if misfit:
         return None, P.misfit_note(misfit) + " " + cur.text, qtext, items
@@ -1478,6 +1654,7 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
     slot = cur.slot
     flags_before = set(st.get("flags", []))
     misfit: list[tuple[str, str, str]] = []  # 모양 검사(place.fits)에 걸려 넣지 않은 값
+    pre_note = None  # 앞서 연도·시각이 빠졌던 다른 칸 일시를 이번 답으로 채웠다는 알림
     if ftext:
         bare = _bare(ftext)
         pend = st.get("pending") or {}
@@ -1499,7 +1676,16 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
         if sm and not fix_items and "?" not in bare:  # 자동으로 정한 징계부가금 대상 여부를 말로 고친다(2026-12-05)
             fix_items.append(_it("/case/surcharge_applicable", "no" if sm.group(1) else "yes"))
         handled = False
-        if cur.slot == "which_act":
+        if pend.get("need") == "place_dt" and not (lab_field or fix_items):
+            got = _place_dt(st, pend, ftext)
+            if got is not None:
+                more, follow0, pre_note = got
+                items += more
+                follow = follow0 or follow
+                handled = True
+        if handled:
+            pass
+        elif cur.slot == "which_act":
             act = next((a for a in case["acts"] if a["position"] == _nth(ftext)), None)
             st.pop("pending", None)
             if act:
@@ -1565,7 +1751,8 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
     if step >= 5 and ftext and not qtext and cur.slot in late.SLOTS:
         place_note, follow, qtext, items = _place_step(case, step, cur, ftext, items, misfit, follow, qtext, placer,
                                                         nothing=not items and not cands and not follow and not flagged
-                                                        and not any(m["type"] == "notice" for m in out))
+                                                        and not any(m["type"] == "notice" for m in out), st=st)
+        place_note = place_note or pre_note
         if misfit or place_note:
             used_router = True  # 자리 고르기로 처리했으면 '못 알아들었어요' 전 AI 재확인은 하지 않는다
     if (router and not used_router and ftext and not items and not cands and not follow and not qtext and not flagged
@@ -1608,6 +1795,10 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
         out.append(_msg(db, case, step, "assistant", "applied", payload, rid))
         if place_note:  # AI가 고른 다른 빈 칸에 넣었음을 알린다(되돌리기: '취소해 주세요')
             out.append(_msg(db, case, step, "assistant", "notice", {"text": place_note}, rid))
+        npn = late.notice_period_note(case, {c["path"] for c in res.changes}) if step >= 5 else None
+        if npn:  # 출석통지서 도달 기한 안내·경고(군인 징계령 제9조①, 사용자 결정 2026-12-05)
+            from ..retrieval import knowledge  # noqa: PLC0415
+            out.append(_msg(db, case, step, "assistant", "notice", {**npn, "sources": knowledge.get_articles(db, late.NOTICE_SOURCES)}, rid))
         if was_current and case.get("allegation_snapshot") and not case["allegation_snapshot"]["is_current"]:
             out.append(_msg(db, case, step, "assistant", "notice", {"level": "warning", "text": C.SNAPSHOT_STALE}, rid))
         if after == "tally":  # 6단계 표결 반영 뒤: 군인 징계령 제14조제3항 방식으로 계산해 의결 결과를 '제안'하고 확인받는다
@@ -1619,6 +1810,10 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
         if after == "recusal_advice":  # 6단계 제척 사유(훈령 제30조①)에 해당하는 위원 → 조문 원문과 함께 제외 안내(2026-12-05)
             from ..retrieval import knowledge  # noqa: PLC0415
             out.append(_msg(db, case, step, "assistant", "notice", {"level": "warning", "text": st.pop("recusal_note", ""),
+                                                                     "sources": knowledge.get_articles(db, ["ADM_3084:제30조", "LAW_MPA:제58조의3"])}, rid))
+        if after == "recusal_check":  # 제척 사유를 정하지 못한 답 → 조문 원문(훈령 제30조·군인사법 제58조의3)을 보여 주고 되묻는다
+            from ..retrieval import knowledge  # noqa: PLC0415
+            out.append(_msg(db, case, step, "assistant", "notice", {"text": C.RECUSAL_CHECK_NOTE,
                                                                      "sources": knowledge.get_articles(db, ["ADM_3084:제30조", "LAW_MPA:제58조의3"])}, rid))
         if after == "tally_cmp":  # 의결 결과는 사용자가 말한 값 그대로. 참고 집계와 다르면 다르다고만 알린다(대본 5~10 §3)
             out += _tally_diff(db, case, step, rid)

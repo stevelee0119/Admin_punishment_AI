@@ -107,9 +107,10 @@ try {
   // 6단계
   await nextStep(6);
   await talk('위원장은 부대대장 중령, 위원은 작전과장 소령, 인사과장 대위, 군수과장 대위, 주임원사요. 군수과장은 불참했어요.');
-  if (!(await page.locator('[data-slot]').last().innerText()).includes('성별')) fail('6단계: 위원 성별(선택)을 묻지 않음');
+  // 성별 질문은 징계건명에 성폭력·성희롱이 있을 때만(2026-12-05) — 이 사건(폭행)은 바로 제척 질문
+  if ((await page.locator('[data-slot]').last().innerText()).includes('성별')) fail('6단계: 성 관련 사건이 아닌데 위원 성별을 물음');
   if (!(await page.getByText('3명 이상 7명 이하').count())) fail('6단계: 위원회 구성(제5조) 안내 없음');
-  for (const t of ['모두 남성이에요', '해당 없어요', '2026년 12월 10일 14시에 열렸어요', '본인이 출석했고 변호인은 없었어요', '모두 인정했어요', '없어요', '근신 10일 3표, 견책 1표요']) await talk(t);
+  for (const t of ['해당 없어요', '2026년 12월 10일 14시에 열렸어요', '본인이 출석했고 변호인은 없었어요', '모두 인정했어요', '없어요', '근신 10일 3표, 견책 1표요']) await talk(t);
   await page.getByText('군인 징계령 제14조제3항').first().waitFor();  // 표결로 계산한 제안(확인 전에는 쓰지 않음)
   if (!(await page.locator('[data-slot]').last().innerText()).includes('근신 10일’로 의결된 것이 맞나요')) fail('6단계: 계산한 의결 결과를 확인받지 않음');
   await shot('c-02-s06-tally');
@@ -119,14 +120,15 @@ try {
   await shot('c-03-s06');
   // 7단계
   await nextStep(7);
-  // 근신: 적법성심사(군기교육)·승인(강등) 질문 없이 징계권자 조치(확인·감경·심사청구)만
-  if (!(await page.locator('[data-slot]').last().innerText()).includes('확인')) fail('7단계: 징계권자 조치(확인·감경·심사청구)를 묻지 않음');
-  await talk('확인이요');
+  // 근신: 적법성심사(군기교육)·승인(강등) 질문 없이 최종 처분만. 조치(확인 등)는 자필이라 묻지 않음(2026-12-05)
+  if ((await page.locator('[data-slot]').last().innerText()).includes('‘확인’, ‘감경’, ‘심사청구’')) fail('7단계: 징계권자 조치를 여전히 물음');
+  await talk('의결대로요');
   await done(7);
   // 7단계: 별지 제9호 중 의결기록 쪽만, 조치 기재 위치 음영 + 감경·유예 조문(2026-12-05)
   if (!(await panelText()).includes('징계등 의결기록')) fail('7단계: 의결기록 쪽이 보이지 않음');
   if (!(await page.locator('aside .hwpx-mark, aside .hwpx-mark-cell').count())) fail('7단계: 조치 기재 위치 음영 없음');
-  if (!(await panelText()).includes('감경·유예 사유')) fail('7단계: 감경·유예 조문 없음');
+  if ((await panelText()).includes('감경·유예 사유(조문 원문)')) fail('7단계: 초안 아래 조문 목록이 남아 있음');
+  if (await page.locator('aside').getByRole('button', { name: '파일 저장' }).count()) fail('7단계: 안내용 서식에 파일 저장 버튼이 있음');
   await shot('c-035-s07');
   // 8단계
   await nextStep(8);

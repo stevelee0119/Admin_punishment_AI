@@ -47,8 +47,11 @@ def _value(name: str, a: dict):
 
 def _filled(f):
     tpl = (ROOT / f["file"]).read_bytes()
-    vals = {n: _value(n, a) for n, a in f["anchors"].items()}
-    out = official.render(tpl, official.ops_from(f["anchors"], vals))
+    # 칸 합치기(cell_block: 확인서 공적·징계 표 → 한 칸, 2026-12-05)는 표 구조를 일부러 바꾸므로 여기서 빼고
+    # test_feedback_1205_install.test_confirmation_award_cells_merged_in_hwpx에서 따로 확인한다.
+    anchors = {n: a for n, a in f["anchors"].items() if "cell_block" not in a}
+    vals = {n: _value(n, a) for n, a in anchors.items()}
+    out = official.render(tpl, official.ops_from(anchors, vals))
     return tpl, out
 
 

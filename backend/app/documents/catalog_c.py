@@ -185,7 +185,11 @@ def resolution(case):
     dec = m.need("/case/decision_disposition", "의결 결과", _disp(case, "decision_disposition", "decision_period"))
     part = m.need("/case/participation", "당사자 및 본인 참여여부", _cf(case, "participation"))
     admit = m.need("/case/fact_admission", "심의대상사실 인정여부", _cf(case, "fact_admission"))
-    statement = [x for x in (admit, _cf(case, "main_qa"), _cf(case, "final_statement")) if x]
+    # 진술란: 인정 여부(주어 '징계심의대상자는 …함.') → 주요 문답 → 최후 진술 순, 줄마다 기록 문체로(2026-12-05 사용자 점검)
+    from ..dialogue.engine import record_sentence  # noqa: PLC0415
+    names = tuple(x for x in (v(case["subject"].get("rank")), v(case["subject"].get("name"))) if x)
+    statement = [x for x in (record_sentence(admit, TERM_HEARING, names) if admit else None,
+                             record_sentence(_cf(case, "main_qa") or ""), record_sentence(_cf(case, "final_statement") or "")) if x]
     evidence = [v(x["fields"].get("name")) for x in case["materials"] if v(x["fields"].get("name"))]
     mitig = _cf(case, "mitigation")
     fields = {"unit": s["unit"], "rank": s["rank"], "service_number": s["sn"], "name": s["name"], "decision": order_text(case),
@@ -196,7 +200,8 @@ def resolution(case):
               # 표지 결재란은 징계권자 자필 서명 칸이라 비우고, (부대/기관명)은 설정 › 부대 정보의 부대명(2026-12-05 사용자 점검)
               "authority": None, "record_unit": _record_unit(case), "record_committee_unit": _record_unit(case),
               # 이면 '2. 징계권자 조치 (1) 조치': 확인·감경·심사청구 중 하나(7단계에서 정한 값, 없으면 빈칸)
-              "authority_action": f"  (1) 조    치  {_cf(case, 'authority_action')}" if _cf(case, "authority_action") else None}
+              # '(1) 조치'는 징계권자가 의결기록에 자필로 적는다(2026-12-05 사용자 결정): 앱은 채우지 않는다
+              "authority_action": None}
     return {"subject": _join(s["unit"], s["rank"], s["name"]), "decision": dec, "charge": charge, "facts": facts,
             "record": statement, "notice": "의결서 내용은 사용자가 입력한 위원회 기록이며 프로그램이 증거에서 도출하지 않았습니다."}, fields, m.items
 
@@ -280,8 +285,11 @@ def case_record(case):
               "decision": _disp(case, "decision_disposition", "decision_period"),
               # '조치 결과'에는 처분이 아니라 징계권자 조치 '확인·감경·심사청구' 중 하나를 적는다(2026-12-02 사용자 확인)
               "action_date": _fmt_date(_cf(case, "disposition_date")), "action": _cf(case, "authority_action"),
-              "received_date": _fmt_date(got.split(" ")[0]) if got else None}
-    for k, label in (("referral_date", "의결요구일"), ("decision", "의결 결과"), ("action", "징계권자 조치"), ("action_date", "처분일")):
+              "received_date": _fmt_date(got.split(" ")[0]) if got else None,
+              # '간사' 칸: 설정 › 부대 정보의 징계간사 계급·성명(2026-12-05 사용자 요청). 없으면 빈칸.
+              "secretary": " ".join(x for x in (_set(case, "secretary.rank"), _set(case, "secretary.name")) if x) or None}
+    # '조치 결과'(확인·감경·심사청구)는 의결기록에 자필로 적은 것을 옮겨 적으므로 빈 내용으로 알리지 않는다(2026-12-05)
+    for k, label in (("referral_date", "의결요구일"), ("decision", "의결 결과"), ("action_date", "처분일")):
         if not fields[k]:
             m.items.append({"path": "/case/" + {"referral_date": "referral_date", "decision": "decision_disposition",
                                                 "action": "authority_action", "action_date": "disposition_date"}[k], "label": label})
@@ -292,6 +300,39 @@ def case_record(case):
 # ---- 사용 가능 조건 ----
 def _victims(case):
     return [p for p in case["parties"] if v(p["fields"].get("relation")) == "피해자"]
+
+
+def _schedule_victims(case):
+    return [p for p in _victims(case) if v(p["fields"].get("schedule_notice")) == "yes"]
+
+
+def victim_schedule(case):
+    ok = bool(_schedule_victims(case))
+    return ok, None if ok else "피해자가 개최일시 안내를 신청한 경우에 만듭니다(훈령 제27조제1항, 3단계에서 기록)."
+
+
+def victim_schedule_notice(case):
+    """피해자 징계 일정 안내서(2026-12-05 사용자 확인: 육군규정 서식). 서식 파일을 받기 전까지는 배치만 보여 주고(공식 서식 아님),
+    대화에서 들은 개최 일시·장소(찾아오는 방법 포함)와 안내 기한(개최일 3일 전, 훈령 제27조①)만 참고로 적는다.
+    피해자는 별칭으로만 적고 이름·연락처는 넣지 않는다."""
+    from .devtemplate import BOLD_MARK  # noqa: PLC0415
+    from .catalog_b2 import _fmt_date  # noqa: PLC0415
+    lines = ["", "※ 육군규정 서식 확인 시 반영 예정입니다. 지금은 문서 자리만 만들어 두었습니다.", ""]
+    when = _dt(_cf(case, "hearing_datetime"))
+    place = hearing_place_text(case)
+    lines += [BOLD_MARK + "안내할 내용(대화에서 확인한 값)",
+              f"  개최 일시: {when or ''}", f"  개최 장소: {place or ''}",
+              "  안내 기한: 개최일 3일 전까지(부득이한 경우 단축 가능, 훈령 제27조제1항)", ""]
+    rows = []
+    for p in _schedule_victims(case):
+        f = p["fields"]
+        alias = v(f.get("alias")) or "피해자"
+        d = _fmt_date(v(f.get("schedule_request_date"))) or ""
+        how = v(f.get("schedule_request_method")) or ""
+        rows.append(f"  {alias}: 신청일 {d}  신청 방법 {how}".rstrip())
+    if rows:
+        lines += [BOLD_MARK + "안내 신청(3단계 기록)"] + rows
+    return {"body": lines}, {}, []
 
 
 def victim_result(case):

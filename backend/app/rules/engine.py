@@ -126,9 +126,18 @@ def _r05_notice_period(case: dict, ctx: dict) -> Outcome:
     got = [x for x in (_known(case, "notice_received_at"), _known(case, "attend_received_at")) if x]
     if not when:
         return Outcome("needs_confirmation", "위원회 개최 예정 일시를 입력하면 통지 시점 확인 항목을 만듭니다.", _focus("/case/hearing_datetime"))
-    msg = "통지 기간 기준은 법무 검토 전이라 계산하지 않습니다. 개최 예정 일시와 실제 받은 일시를 근거 조문과 대조해 확인해 주세요."
-    if got and min(got) >= when:
-        msg = "실제 받은 일시가 개최 예정 일시보다 늦거나 같습니다. 근거 조문을 확인하고 ‘통지 관련 특별한 사정’을 기록해 주세요."
+    # 사용자 결정 2026-12-05: '개최 일시 − 3일'을 도달 기한으로 안내한다. 충족 여부는 자동 판정하지 않는다(단서: 부득이한 경우 단축).
+    from datetime import datetime, timedelta  # noqa: PLC0415
+    try:
+        due = datetime.strptime(when[:16], "%Y-%m-%d %H:%M") - timedelta(days=3)
+        due_txt = f"{due.year}. {due.month}. {due.day}. {due:%H:%M}"
+    except ValueError:
+        due = None
+    msg = (f"출석통지서는 {due_txt} 이전까지 도달되어야 합니다(개최 일시 기준 3일 전). 실제 받은 일시를 근거 조문과 대조해 확인해 주세요."
+           if due else "개최 예정 일시와 실제 받은 일시를 근거 조문과 대조해 확인해 주세요.")
+    if got and due and max(got)[:16] > due.strftime("%Y-%m-%d %H:%M"):
+        msg = (f"실제 받은 일시가 도달 기한({due_txt})보다 늦습니다. 군인 징계령 제9조제1항 위반 소지가 있으니 "
+               "부득이한 사정이 있었다면 ‘통지 관련 특별한 사정’을 기록해 주세요.")
     return Outcome("needs_confirmation", msg, [{"action": "open_sources", "target": "R05_NOTICE_PERIOD"}])
 
 

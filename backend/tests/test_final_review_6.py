@@ -36,7 +36,7 @@ def test_members_variants(api):
 
 
 def test_recusal_by_position_and_rank(api):
-    c = at(api, 6, [MEMBERS, GENDER, "작전과장 소령이 회피했어요"])
+    c = at(api, 6, [MEMBERS, "작전과장 소령이 회피했어요"])
     ms = {x["position"]: x for x in mem(api, c)}
     assert ms["작전과장"]["recusal"] == "회피" and ms["부대대장"]["recusal"] == "해당 없음"
 
@@ -91,9 +91,9 @@ def test_final_disposition_variants(api):
     c = new_case(api)
     _patch(api, c, [{"path": "/case/decision_disposition", "value": "근신"}, {"path": "/case/decision_period", "value": "10일"}])
     m = at(api, 7, [], c)
-    m = say(api, c, "의결대로 근신이에요", 7)  # 징계권자 조치 '확인'
+    m = say(api, c, "의결대로 근신이에요", 7)
     assert cf(api, c, "final_period")["value"] == "10일" and cf(api, c, "reduction")["value"] == "none"
-    assert cf(api, c, "authority_action")["value"] == "확인" and q(m) is None  # 강등이 아니면 승인 질문 없음
+    assert not cf(api, c, "authority_action") and q(m) is None  # 강등이 아니면 승인 질문 없음
 
 
 def test_victims_each_wish(api):
@@ -113,7 +113,7 @@ def test_position_names_not_refused(api):
 
 
 def test_vote_variants(api):
-    base = [MEMBERS, GENDER, "해당 없어요", "2026년 12월 10일 14시에 열렸어요", "본인이 출석했고 변호인은 없었어요", "모두 인정했어요", "없어요"]
+    base = [MEMBERS, "해당 없어요", "2026년 12월 10일 14시에 열렸어요", "본인이 출석했고 변호인은 없었어요", "모두 인정했어요", "없어요"]
     for t, want in (("근신 10일에 3표, 견책에 1표요", {("근신", "3"), ("견책", "1")}),
                     ("근신 10일(3표), 견책(1표)", {("근신", "3"), ("견책", "1")}),
                     ("3표는 근신 10일, 1표는 견책이에요", {("근신", "3"), ("견책", "1")}),

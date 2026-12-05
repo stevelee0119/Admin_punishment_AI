@@ -43,14 +43,23 @@ function DocumentCard({ c, d, plain = false }: { c: Case; d: DocEntry; plain?: b
   const v = d.latest_version;
   const [note, setNote] = useState<string | null>(null);
   const done = () => Promise.all([qc.invalidateQueries({ queryKey: ['step', c.id] }), qc.invalidateQueries({ queryKey: ['case', c.id] })]);
+  // 2026-12-05 사용자 결정: '초안 만들기' 버튼을 없앤다(우측 미리보기가 이미 초안). 파일 저장·한글에서 수정·작성 완료는
+  // 고정된 판(버전)이 필요하므로, 아직 판이 없으면 누를 때 먼저 현재 사건 정보로 판을 만든 뒤 이어서 실행한다.
   const create = useIdemMutation<void, any>('documents.create', () => ({ params: { caseId: c.id }, body: { type_id: d.type_id, expected_revision: c.revision } }), done);
-  const exp = useIdemMutation<void, any>('documents.export', () => ({ params: { versionId: v!.id }, body: {} }),
+  const exp = useIdemMutation<string, any>('documents.export', (id) => ({ params: { versionId: id }, body: {} }),
     (r) => setNote(`저장했습니다: ${r.file_name}. ${r.notice}`));
-  const complete = useIdemMutation<void, any>('documents.complete', () => ({ params: { versionId: v!.id }, body: { expected_revision: c.revision, acknowledged: true } }),
+  const complete = useIdemMutation<string, any>('documents.complete', (id) => ({ params: { versionId: id }, body: { expected_revision: c.revision, acknowledged: true } }),
     (r) => { if (r?.allegation_snapshot_version) setNote(`작성 완료했습니다. 이 내용으로 혐의사실 v${r.allegation_snapshot_version}을 확정했어요.`); return done(); });
   // 한글에서 수정(옛 이름 '한글로 열기'): 저장 위치를 묻지 않고 현재 초안을 열기용 사본(새 이름)으로 만들어 설치된 한컴 한글로 연다(main이 OS 기본 연결 프로그램 사용).
-  const openHangul = useIdemMutation<void, any>('documents.openInHangul', () => ({ params: { versionId: v!.id }, body: {} }),
+  const openHangul = useIdemMutation<string, any>('documents.openInHangul', (id) => ({ params: { versionId: id }, body: {} }),
     (r) => setNote(`한글에서 열었습니다: ${r.file_name}. ${r.notice ?? ''}`));
+  const withVersion = async (run: (id: string) => unknown) => {
+    setNote(null);
+    try {
+      const id = v?.id ?? (await create.mutateAsync()).id;
+      run(id);
+    } catch { /* 오류는 create.error로 보인다 */ }
+  };
   const openErr = openHangul.error instanceof ApiError && openHangul.error.code === 'OPEN_UNAVAILABLE' ? null : openHangul.error;
   const publicForm = useIdemMutation<void, any>('publicForms.export', () => ({ params: { caseId: c.id, formId: d.public_form! }, body: {} }),
     (r) => setNote(`${r.file_name} 저장. ${r.notice}`));
@@ -64,12 +73,13 @@ function DocumentCard({ c, d, plain = false }: { c: Case; d: DocEntry; plain?: b
     );
   }
   const missing = v ? v.missing.length : d.missing_now.length;
-  const statusChip = !v ? <Chip>초안 전</Chip>
+  const statusChip = !v ? <Chip>초안</Chip>
     : v.status === 'completed' ? <Chip tone="ok">작성 완료 v{v.version_no}</Chip>
     : <Chip tone="w">초안 v{v.version_no}</Chip>;
   // 이름표는 서식 묶음 선언에서 온다(서버 form_label). 붙임 문서는 별지 번호 없이 '붙임'으로만 표시한다.
   const formLabel = d.origin === 'development_sample' ? '개발용 예시 양식'
     : d.origin === 'attachment' ? (d.form_label ?? '붙임 · 공식 양식 없음(기재례 형식)')
+    : d.origin === 'pending_form' ? (d.form_label ?? '육군규정 서식 확인 시 반영 예정 · 공식 서식 아님')
     : d.form_label ?? (d.form_kind === 'official' ? '공식 서식' : '업무 보조 양식');
   return (
     <div className="dc">
@@ -84,21 +94,17 @@ function DocumentCard({ c, d, plain = false }: { c: Case; d: DocEntry; plain?: b
       {note && <p className="nt">{note}</p>}
       {openHangul.error instanceof ApiError && openHangul.error.code === 'OPEN_UNAVAILABLE' ? <p className="nt">{openHangul.error.message}</p> : null}
       {publicForm.error ? <ErrorBanner error={publicForm.error} /> : null}
-      {!v ? (
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}><button className="btn pri sm" disabled={create.isPending} onClick={() => create.mutate()}>초안 만들기</button>
-          {/* 2026-12-03 사용자 요청: 빈 원본 서식 저장은 설명 없이 다른 버튼과 같은 줄에 */}
-          {d.public_form && <button className="btn sm" disabled={publicForm.isPending} title={`빈 원본 서식: ${d.form_label ?? d.title}`} onClick={() => publicForm.mutate()}>빈 원본 서식 저장</button>}</div>
-      ) : (
+      {(
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {/* 2026-12-04 사용자 요청: 버튼 이름을 하는 일에 맞춤(HWPX 저장→파일 저장, 한글로 열기→한글에서 수정, 새 버전→수정 내용 반영) */}
-          <button className="btn sm" disabled={exp.isPending} title="저장 위치와 파일 이름을 골라 HWPX 파일로 저장합니다" onClick={() => { setNote(null); exp.mutate(); }}>파일 저장</button>
-          <button className="btn sm" disabled={openHangul.isPending} title="현재 초안을 한컴 한글로 엽니다. 한글에서 고친 내용은 앱에 다시 들어오지 않으니 한글에서 저장하세요" onClick={() => { setNote(null); openHangul.mutate(); }}>한글에서 수정</button>
-          <button className="btn sm" disabled={create.isPending} title="대화나 ‘내용 고치기’로 바꾼 사건 정보를 반영해 초안을 새 버전으로 다시 만듭니다" onClick={() => create.mutate()}>수정 내용 반영</button>
+          <button className="btn sm" disabled={exp.isPending || create.isPending} title="저장 위치와 파일 이름을 골라 HWPX 파일로 저장합니다" onClick={() => withVersion((id) => exp.mutate(id))}>파일 저장</button>
+          <button className="btn sm" disabled={openHangul.isPending || create.isPending} title="현재 초안을 한컴 한글로 엽니다. 한글에서 고친 내용은 앱에 다시 들어오지 않으니 한글에서 저장하세요" onClick={() => withVersion((id) => openHangul.mutate(id))}>한글에서 수정</button>
+          {<button className="btn sm" disabled={create.isPending} title="대화나 ‘내용 고치기’로 바꾼 사건 정보를 반영해 초안을 새 버전으로 다시 만듭니다" onClick={() => { setNote(null); create.mutate(); }}>수정 내용 반영</button>}
           {/* 2026-12-03 사용자 요청: 작성 완료 여부를 버튼 모양으로 구분(완료 전: 강조 버튼, 완료: 초록 확인 표시) */}
-          {v.status === 'completed' && !v.review_required ? (
+          {v && v.status === 'completed' && !v.review_required ? (
             <span className="btn sm done-b" role="status" aria-label="작성 완료됨"><Check /> 작성 완료됨</span>
           ) : (
-            <button className="btn pri sm" disabled={complete.isPending} onClick={() => complete.mutate()} title="빈 내용·최신 여부를 확인한 뒤 작성 완료로 표시합니다">작성 완료</button>
+            <button className="btn pri sm" disabled={complete.isPending || create.isPending} onClick={() => withVersion((id) => complete.mutate(id))} title="빈 내용·최신 여부를 확인한 뒤 작성 완료로 표시합니다">작성 완료</button>
           )}
           {d.public_form && <button className="btn sm" disabled={publicForm.isPending} title={`빈 원본 서식: ${d.form_label ?? d.title}`} onClick={() => publicForm.mutate()}>빈 원본 서식 저장</button>}
         </div>
@@ -161,9 +167,15 @@ function DialoguePanelBody({ c, docs, docsLoading, ev, tab, advice, briefing, pr
       {tab === 'docs' && (docsLoading ? <Skeleton /> : (
         <>
           <FormPreview c={c} docs={docs ?? []} />
-          {(docs ?? []).filter((d) => d.available).length > 0 && <b style={{ fontSize: 14, marginTop: 8 }}>파일 저장·한글에서 수정</b>}
-          {(docs ?? []).filter((d) => d.available).map((d) => <DocumentCard key={d.type_id} c={c} d={d} plain />)}
-          <p className="nt">‘작성 완료’는 앱 초안의 작성 상태이며 결재·교부 완료를 뜻하지 않습니다.</p>
+          {/* 기재 위치 안내 전용 보기(7단계 의결기록: view.guide_only)는 초안이 아니므로 저장·한글 수정·작성 완료가 없다(2026-12-05 사용자 결정) */}
+          {(() => {
+            const drafts = (docs ?? []).filter((d) => d.available && !d.view?.guide_only);
+            return drafts.length > 0 && <>
+              <b style={{ fontSize: 14, marginTop: 8 }}>파일 저장·한글에서 수정</b>
+              {drafts.map((d) => <DocumentCard key={d.type_id} c={c} d={d} plain />)}
+              <p className="nt">‘작성 완료’는 앱 초안의 작성 상태이며 결재·교부 완료를 뜻하지 않습니다.</p>
+            </>;
+          })()}
         </>
       ))}
       {tab === 'check' && (

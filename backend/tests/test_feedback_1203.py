@@ -226,26 +226,17 @@ def _with_awards(n_award, n_pun):
             "awards": [aw("상", i) for i in range(n_award)] + [aw("벌", i) for i in range(n_pun)], "settings": {}}
 
 
-def test_confirmation_awards_inline_when_few():
-    from app.documents import catalog_forms as F
-    c = _with_awards(2, 1)
-    _, fields, _ = F.confirmation(c)
-    assert fields["award_dates"] == ["2026. 1. 15.", "2026. 2. 15."] and fields["pun_kinds"] == ["가상 벌 0"]
-    assert F.only_awards_overflow(c)[0] is False
-
-
-def test_confirmation_awards_overflow_to_attachment():
+def test_confirmation_awards_refer_to_extract():
+    """2026-12-05 사용자 요청: 공적·징계 표는 한 칸으로 합쳐 '붙임 「상벌발췌확인서」 참조'(예전 '별지 참조'·「상벌 현황」 대체)."""
     from app.documents import catalog_forms as F, service as S
-    c = _with_awards(4, 1)
-    _, fields, _ = F.confirmation(c)
-    assert fields["award_dates"] == ["별지 참조"] and fields["award_kinds"] == [""]
-    assert fields["pun_dates"] == ["별지 참조"]
-    assert F.only_awards_overflow(c)[0] is True
-    preview, _, _ = F.award_attachment(c)
+    for n in ((2, 1), (4, 1), (0, 0)):
+        _, fields, _ = F.confirmation(_with_awards(*n))
+        assert fields["awards_ref"] == "붙임 「상벌발췌확인서」 참조" and "award_dates" not in fields
+    preview, _, _ = F.award_extract(_with_awards(4, 1))
     text = "\n".join(preview["awards_block"])
-    assert "1. 공적 사항" in text and "4) 2026. 4. 15.  가상 상 3" in text and "2. 징계 사항[경고 포함]" in text
-    t = S.CATALOG["D35A"]
-    assert t.origin == "attachment" and t.step == 4
+    assert "1. 공적 사항" in text and "4) 2026. 4. 15.  가상 상 3" in text
+    t = S.CATALOG["D35B"]
+    assert t.origin == "pending_form" and t.step == 4 and "육군규정" in S.form_label(t)
 
 
 def test_case_folder_name_for_export():

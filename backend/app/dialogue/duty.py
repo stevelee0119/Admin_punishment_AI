@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import re
 
+from .charges import MONEY_RECEIPT
+
 LAW = "LAW_MSB"
 LAW_NAME = "군인의 지위 및 복무에 관한 기본법"
 
@@ -43,7 +45,7 @@ RECS: list[tuple[str, list[tuple[list[Ref], str]]]] = [
     (r"직무태만|성실", [
         ([("제21조", None, None)], "맡은 직무를 성실하게 해야 하는 의무예요."),
         ([("제25조", None, None)], "상관의 근무 명령을 따르지 않은 점에 무게를 둘 때예요.")]),
-    (r"청렴|금품|향응", [([("제23조", 1, None)], "직무와 관련해 사례·증여·향응을 주고받지 않을 의무예요.")]),
+    (r"청렴|금품|향응|뇌물|" + MONEY_RECEIPT, [([("제23조", 1, None)], "직무와 관련해 사례·증여·향응을 주고받지 않을 의무예요.")]),
     (r"명령\s*불복종|복종", [
         ([("제25조", None, None)], "상관의 직무상 명령에 복종할 의무예요."),
         ([("제26조", None, None)], "상관에게 폭언·폭행을 한 점에 무게를 둘 때예요.")]),

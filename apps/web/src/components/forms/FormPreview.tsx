@@ -37,6 +37,7 @@ export function FormPreview({ c, docs }: { c: Case; docs: DocEntry[] }) {
   const [sel, setSel] = useState<string | null>(null);
   const type = sel && usable.some((d) => d.type_id === sel) ? sel : usable[0]?.type_id;
   const view = usable.find((d) => d.type_id === type)?.view ?? null;
+  const guide = !!view?.guide_only;  // 기재 위치 안내 전용(고치기·빈 내용 표시 없음)
   const box = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(480);
   useLayoutEffect(() => {
@@ -85,14 +86,14 @@ export function FormPreview({ c, docs }: { c: Case; docs: DocEntry[] }) {
           <div className="doc-head">
             <span className="doc-ic"><DocIcon /></span>
             <div className="doc-t"><b>{q.data.title}</b><span>{q.data.form_label}</span></div>
-            {q.data.missing.length > 0 && (
+            {!guide && q.data.missing.length > 0 && (
               <button type="button" className="doc-fill todo" aria-expanded={showMissing} onClick={() => setShowMissing((x) => !x)}
                 title="서식 파일에는 빈칸으로 두고 화면에서만 알려 줘요. 누르면 목록을 봅니다.">빈 내용 {q.data.missing.length}</button>
             )}
-            {q.data.editable?.includes('writer') && c.lifecycle === 'active' && (
+            {!guide && q.data.editable?.includes('writer') && c.lifecycle === 'active' && (
               <button ref={writerBtn} className="btn sm" onClick={() => setEditWriter(true)}>작성자 고치기</button>
             )}
-            {!!q.data.edit_fields?.length && c.lifecycle === 'active' && (
+            {!guide && !!q.data.edit_fields?.length && c.lifecycle === 'active' && (
               <button ref={editBtn} className="btn sm" onClick={() => setEditDoc(true)}
                 title="서식 칸의 글을 이 사건의 이 문서에서만 직접 고칩니다">
                 내용 고치기{q.data.edit_fields.some((f) => f.edited) ? ` (${q.data.edit_fields.filter((f) => f.edited).length})` : ''}</button>
@@ -111,7 +112,7 @@ export function FormPreview({ c, docs }: { c: Case; docs: DocEntry[] }) {
               onClose={() => { setEditDoc(false); editBtn.current?.focus(); }} />
           )}
           {view?.caption && <p className="nt form-view-cap">{view.caption}</p>}
-          <HwpxPage layout={view ? sliceFrom(q.data.layout, view.from) : q.data.layout} width={w} highlight={hl} mark={view?.mark ?? []} />
+          <HwpxPage layout={view ? sliceFrom(q.data.layout, view.from) : q.data.layout} width={w} highlight={guide ? [] : hl} mark={view?.mark ?? []} />
           {view && view.articles.length > 0 && (
             <section className="form-view-arts" aria-label={view.articles_title || '관련 조문'}>
               <b>{view.articles_title || '관련 조문'}</b>

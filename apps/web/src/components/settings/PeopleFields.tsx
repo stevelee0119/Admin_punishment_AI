@@ -7,6 +7,9 @@ export const PEOPLE_FIELDS = [
   { group: '징계권자', key: 'authority.title', label: '직위' },
   { group: '징계권자', key: 'authority.rank', label: '계급' },
   { group: '징계권자', key: 'authority.name', label: '성명' },
+  // 별지 제24호 징계(원심)사건기록 '간사' 칸(2026-12-05 사용자 요청)
+  { group: '징계간사', key: 'secretary.rank', label: '계급' },
+  { group: '징계간사', key: 'secretary.name', label: '성명' },
   // 별지 제1호 상단 결재칸(2026-12-03 사용자 요청): 직책 수만큼 칸을 만들고 직책을 위에 적는다.
   { group: '징계업무 결재선', key: 'approval.line', label: '결재권자 직책(징계간사부터 징계권자까지 순서대로, 쉼표로 구분)', placeholder: '예: 징계간사, 인사과장, 대대장' },
 ] as const;

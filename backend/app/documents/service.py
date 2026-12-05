@@ -35,7 +35,7 @@ class TemplateDef:
     step: int
     form_kind: str  # official
     review_state: str  # draft | under_review | reviewed
-    origin: str  # official_public(공개 서식 원본) | attachment(서식이 가리키는 붙임 문서, 양식 없음)
+    origin: str  # official_public(공개 서식 원본) | attachment(서식이 가리키는 붙임 문서, 양식 없음) | pending_form(육군규정 서식 대기)
     version: str
     lines: tuple[tuple[str, str], ...]
     build_values: Callable[[dict], tuple[dict, list[dict]]]
@@ -53,21 +53,23 @@ class TemplateDef:
     anchors: dict | None = None
     # 단계별 보기(2026-12-05 사용자 요청: 7단계는 별지 제9호 중 의결기록 결재란 쪽만, 조치 기재 위치 음영 + 감경·유예 조문)
     views: dict | None = None
+    # 글자 크기 통일(서식 묶음 선언 text_size, 예: 표 안 14pt, documents/textsize.py)
+    text_size: dict | None = None
 
 
 # 역할(role) → 채움 함수. 채움 함수는 (미리보기 값, 서식에 쓸 값, 빠진 항목)을 돌려준다. 칸 위치는 서식 묶음 선언에 있다.
 ROLES: dict[str, Callable] = {
     "stop_notice": B2.stop_notice, "stop_decision": F.stop_decision, "fact_report": B2.fact_report,
     "fact_attachment": F.fact_attachment, "confirmation": F.confirmation, "warning": F.warning,
-    "award_attachment": F.award_attachment,
+    "award_extract": F.award_extract, "statement_form": F.statement_form,
     "request_notice": C.request_notice, "request_notice_attachment": C.request_notice_attachment, "attendance_notice": C.attendance_notice, "resolution": C.resolution,
     "disposition": C.disposition, "disposition_attachment": C.disposition_attachment, "receipt": C.receipt,
-    "result_notice": C.result_notice, "case_record": C.case_record,
+    "result_notice": C.result_notice, "victim_schedule_notice": C.victim_schedule_notice, "case_record": C.case_record,
 }
 # 선언의 condition 키 → 사용 가능 조건
 CONDITIONS: dict[str, Callable] = {"always": B2.always, "not_proceed": B2.only_not_proceed, "request": F.only_request,
                                    "warning": F.only_warning, "victim_result": C.victim_result,
-                                   "awards_overflow": F.only_awards_overflow}
+                                   "victim_schedule": C.victim_schedule}
 
 
 # ---- 문서 초안 직접 고치기(2026-12-03 사용자 요청) ----
@@ -149,7 +151,7 @@ def build_catalog(data: dict) -> dict[str, TemplateDef]:
             _builder(fill, f.get("anchors"), official_form, f["doc"]), cond, bool(f.get("optional")),
             f"{path.parent.name}:{path.stem}" if path else None, tuple(steps[1:]) + tuple(f.get("also_steps", [])),
             f["role"], f["label"], f.get("note", ""), path, data["set_id"], data.get("name", ""), f.get("anchors") or {},
-            f.get("step_views") or {})
+            f.get("step_views") or {}, f.get("text_size"))
     return out
 
 
@@ -174,14 +176,18 @@ def _template_bytes(t: TemplateDef) -> bytes:
         return t.file.read_bytes()
     if t.origin == "attachment":
         return devtemplate.build_template(t.title.split("(")[0].replace("붙임 ", "").strip("「」"), list(t.lines), banner=None)
+    if t.origin == "pending_form":  # 육군규정 서식을 받기 전(2026-12-05): 배치만, '공식 서식 아님' 표시
+        return devtemplate.build_template(t.title, list(t.lines), banner=PENDING_BANNER)
     return devtemplate.build_template(t.title, list(t.lines))
 
 
 def _render(t: TemplateDef, values: dict) -> bytes:
+    from . import tablebreak  # noqa: PLC0415 — 표가 1쪽을 넘으면 다음 쪽으로 잇는다(모든 문서 공통, 2026-12-05)
     if t.origin == "official_public":
         from . import official  # noqa: PLC0415
-        return official.render(_template_bytes(t), values["__ops__"])
-    return hwpx.render(_template_bytes(t), values)
+        from . import textsize  # noqa: PLC0415
+        return tablebreak.paginate(textsize.apply(official.render(_template_bytes(t), values["__ops__"]), t.text_size))
+    return tablebreak.paginate(hwpx.render(_template_bytes(t), values))
 
 
 # --- 암호화 blob ---
@@ -214,7 +220,8 @@ def load_blob(db: Database, blobs_dir: Path, blob_key: bytes, blob_id: str) -> b
 
 # --- 설정(최초 등록 때 받은 작성자·징계권자 정보) ---
 SETTINGS_KEYS = ("unit.name", "writer.unit", "writer.position", "writer.rank", "writer.name",
-                 "authority.title", "authority.rank", "authority.name", "approval.line")
+                 "authority.title", "authority.rank", "authority.name", "approval.line",
+                 "secretary.rank", "secretary.name")
 
 
 def settings_values(db: Database) -> dict:
@@ -225,9 +232,12 @@ def with_settings(case: dict, values: dict) -> dict:
     return {**case, "settings": {k: values.get(k) for k in SETTINGS_KEYS if values.get(k)}}
 
 
+PENDING_BANNER = "육군규정 서식 확인 시 반영 예정 / 공식 서식 아님"
+
+
 def form_label(t: TemplateDef) -> str:
     """화면 이름표: 공식 서식은 '<묶음 이름> <서식 이름표>', 붙임은 선언의 이름표와 설명."""
-    if t.origin == "attachment":
+    if t.origin in ("attachment", "pending_form"):
         return f"{t.label} — {t.note}" if t.note else t.label
     return f"{t.set_name} {t.label}".strip()
 
@@ -285,7 +295,8 @@ def _view(db: Database, t: TemplateDef, step: int) -> dict | None:
         if r:
             arts.append(knowledge._article_dto(r))
     return {"from": v.get("from"), "mark": list(v.get("mark", [])), "caption": v.get("caption", ""),
-            "articles_title": v.get("articles_title", ""), "articles": arts, "edit": bool(v.get("edit", False))}
+            "articles_title": v.get("articles_title", ""), "articles": arts, "edit": bool(v.get("edit", False)),
+            "guide_only": bool(v.get("guide_only", False))}
 
 
 # --- 목록·생성·미리보기·완료 ---
@@ -408,13 +419,13 @@ def complete(db: Database, version_id: str, case: dict, body: dict, confirms_all
     reasons = []
     stale = bool(v["review_required"] or v["case_revision"] != case["revision"])
     if stale:
-        reasons.append("초안을 만든 뒤 사건 정보가 바뀌었어요. ‘새 버전’을 눌러 최신 내용으로 다시 만든 뒤 ‘작성 완료’를 눌러 주세요.")
+        reasons.append("초안을 만든 뒤 사건 정보가 바뀌었어요. ‘수정 내용 반영’을 눌러 최신 내용으로 다시 만든 뒤 ‘작성 완료’를 눌러 주세요.")
     missing = [m.get("label") or m.get("path") for m in loads(v["missing_json"]) or []
                if not (confirms_allegation and m.get("path") == "allegation_snapshot")]
     if missing and not stale:
         shown = ", ".join(missing[:6]) + (f" 외 {len(missing) - 6}개" if len(missing) > 6 else "")
         reasons.append(f"빈 내용이 있어 작성 완료할 수 없어요: {shown}. 대화창에 그 내용을 알려 주거나(예: ‘성명은 홍길동이에요’) "
-                       "문서 카드의 빈 내용 항목을 눌러 입력한 뒤, ‘새 버전’으로 초안을 다시 만들고 ‘작성 완료’를 눌러 주세요."
+                       "문서 카드의 빈 내용 항목을 눌러 입력한 뒤, ‘수정 내용 반영’으로 초안을 다시 만들고 ‘작성 완료’를 눌러 주세요."
                        + (" 징계권자 직위는 설정 › 부대 정보에서 입력할 수 있어요." if any("징계권자" in str(x) for x in missing) else ""))
     if reasons:
         raise ApiError(422, "COMPLETION_BLOCKED", " ".join(reasons), details={"reasons": reasons, "missing": missing})

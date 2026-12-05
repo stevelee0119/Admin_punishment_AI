@@ -117,12 +117,17 @@ def parse(text: str, prev_year: int | None = None) -> When:
     else:
         ts = _times(text)
         if ts:
-            w.time_text = ts[0] if len(ts) == 1 else f"{ts[0]}~{ts[-1]}"
+            # 시각이 여러 개여도 '부터·까지·~·사이'로 말한 때만 범위로 적는다. '오후 3시쯤 … 발급해주고, 오후 6시쯤 … 받은'은
+            # 각 행동의 시각이므로 첫 시각만 쓴다(말하지 않은 '15:00~18:00' 범위를 만들지 않음, 2026-12-05 사용자 점검).
+            w.time_text = ts[0] if len(ts) == 1 or not _RANGE_WORD.search(text) else f"{ts[0]}~{ts[-1]}"
     if not w.dates:
         w.missing.append("year" if yearless else "date")
     elif not w.time_text:
         w.missing.append("time")
     return w
+
+
+_RANGE_WORD = re.compile(r"(?<!로)부터|까지|[~∼〜]|사이|(?:시|분|\d)\s*반?\s*(?:쯤|경)?\s*에서\s*(?:\d|[가-힣]{1,3}\s*시)|갔다(?:가|오)|돌아(?:왔|와|옴|온)")
 
 
 def ask(missing: list[str]) -> str:

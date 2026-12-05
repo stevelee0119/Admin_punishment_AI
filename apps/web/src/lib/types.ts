@@ -102,7 +102,7 @@ export type DocEntry = {
   form_label?: string;
   role?: string;
   /** 이 단계에서 서식 일부만 보여 줄 때(7단계 의결기록 쪽, 조치 기재 위치 음영, 관련 조문 원문) */
-  view?: { from: string | null; mark: string[]; caption: string; articles_title: string; articles: Article[]; edit: boolean } | null;
+  view?: { from: string | null; mark: string[]; caption: string; articles_title: string; articles: Article[]; edit: boolean; guide_only?: boolean } | null;
 };
 
 export type GuideItem = {

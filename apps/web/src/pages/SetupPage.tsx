@@ -8,6 +8,12 @@ import { Warn } from '../components/icons';
 import { Chip, ErrorBanner } from '../components/ui';
 import { QuestionsFields, emptyQA, questionsBody, questionsProblem, type QA } from '../components/settings/QuestionsFields';
 
+/** build_id('skt/A.X-4.0-Light@…:Q4_K_M …')에서 화면용 모델 이름만 뽑는다. */
+function aiModelName(id?: string) {
+  const repo = (id ?? '').split('@')[0].split('/').pop() ?? '';
+  return repo.replace(/-/g, ' ').replace(/^A\.X /, 'A.X ') || 'AI 모델';
+}
+
 const STEPS = ['비밀번호·본인 확인', '부대 기본정보', '환경 확인', '설정 완료'];
 
 /** /setup 최초 설정 (시안 F, PRD §12.1). 복구키 대신 본인 확인 질문 3개(2026-12-05 사용자 결정). */
@@ -49,6 +55,7 @@ export function SetupPage() {
   }
 
   const ai = auth.data?.ai;
+  const aiReady = !!ai?.available && ai.kind !== 'mock';
   return (
     <div className="app">
       <nav className="sb" aria-label="설정 단계">
@@ -92,15 +99,30 @@ export function SetupPage() {
           </div>
         )}
         {step === 3 && (
-          <div className="card" style={{ maxWidth: 640 }}>
-            <table className="tbl"><tbody>
-              <tr><td>한컴 한글</td><td><Chip tone="w">실제 Windows PC에서 확인 필요</Chip></td></tr>
-              <tr><td>AI 모델</td><td>{ai?.available
-                ? <Chip tone={ai.kind === 'mock' ? 'w' : 'ok'}>{ai.kind === 'mock' ? '개발용 Mock (실제 AI 아님)' : '사용 가능 · ' + ai.build_id}</Chip>
-                : <Chip tone="w">미확인 · 직접 입력은 사용 가능</Chip>}</td></tr>
-              <tr><td>외부 통신</td><td><Chip tone="ok">사용하지 않음</Chip></td></tr>
+          <div className="card" style={{ maxWidth: 640, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <table className="tbl" style={{ tableLayout: 'fixed', width: '100%' }}><tbody>
+              <tr><td style={{ width: 110 }}>AI 연결</td><td style={{ overflowWrap: 'anywhere' }}>
+                <Chip tone={aiReady ? 'ok' : 'w'}>{aiReady ? '연결됨' : ai?.kind === 'mock' ? '개발용 Mock(실제 AI 아님)' : '연결되지 않음'}</Chip>
+                {aiReady && <div className="nt" style={{ marginTop: 4 }}>모델: {aiModelName(ai?.build_id)}</div>}
+                {!aiReady && ai?.reason && <div className="nt" style={{ marginTop: 4 }}>사유: {ai.reason}</div>}
+              </td></tr>
             </tbody></table>
-            <div style={{ marginTop: 10 }}><button className="btn pri" onClick={() => setStep(4)}>다음</button></div>
+            {aiReady ? (
+              <p className="nt">AI 모델이 연결되어 대화 정리·규정 질문의 답 문장 강조·AI 설명을 모두 사용할 수 있어요.</p>
+            ) : (
+              <div>
+                <b>AI가 연결되지 않으면 이렇게 달라져요</b>
+                <ul className="nt" style={{ margin: '6px 0 0', paddingLeft: 18, lineHeight: 1.7 }}>
+                  <li>대화 답은 규칙으로만 정리해요. 규칙이 찾지 못한 내용은 다시 묻거나 직접 입력해 주셔야 해요.</li>
+                  <li>질문인지 답인지 애매한 말은 사건 정보를 바꾸지 않고 ‘질문인가요, 답인가요?’로 되물어요.</li>
+                  <li>규정 질문에는 관련 조문 원문만 보여 주고, 답이 되는 문장 강조와 ‘AI 설명’은 나오지 않아요.</li>
+                  <li>5~10단계에서 질문과 다른 칸의 내용을 말하면 알맞은 칸을 골라 넣지 못하고 다시 물어요.</li>
+                </ul>
+                <p className="nt" style={{ marginTop: 6 }}>혐의사실 문장 만들기, 서식 초안·HWPX 저장, 근거 검색, 암호화 저장·백업은 AI 없이도 그대로 쓸 수 있어요.
+                  AI를 쓰려면 AI 모델 묶음(models 아래 ax4 폴더)을 설치한 뒤 프로그램을 다시 켜 주세요.</p>
+              </div>
+            )}
+            <div><button className="btn pri" onClick={() => setStep(4)}>다음</button></div>
           </div>
         )}
         {step === 4 && (

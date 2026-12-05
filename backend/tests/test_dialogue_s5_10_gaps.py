@@ -16,7 +16,7 @@ from tests.test_dialogue_engine import _case, _db
 from tests.test_dialogue_s5_10 import GENDER, MEMBERS, cf, mem, q, say, start
 
 S5 = ["대대 징계위원회요, 징계권자는 대대장이에요.", "2026년 12월 1일이요", "2026년 12월 10일 14시, 대대 본부 회의실이요.", "없어요"]
-S6_BEFORE_VOTE = [MEMBERS, GENDER, "해당 없어요", "2026년 12월 10일 14시에 열렸어요", "본인이 출석했고 변호인은 없었어요", "모두 인정했어요", "없어요"]
+S6_BEFORE_VOTE = [MEMBERS, "해당 없어요", "2026년 12월 10일 14시에 열렸어요", "본인이 출석했고 변호인은 없었어요", "모두 인정했어요", "없어요"]
 
 
 def advice_titles(msgs):
@@ -57,9 +57,24 @@ def test_refusal_advice_cites_existing_article_only():
     assert comp.source_ids == ("DEC_MDD:제5조",) and "3명 이상 7명 이하" in comp.text and comp.guide_item == "s06_members"
 
 
-# ---- 6단계: 성별(선택)·구성 안내·의결 결과 비교 ----
-def test_gender_per_position_and_rest(api):
+# ---- 6단계: 성별(징계건명에 성폭력·성희롱이 있을 때만)·구성 안내·의결 결과 비교 ----
+def sexual_case(api, charge="품위유지의무위반(성희롱)"):
+    c = new_case(api)
+    r = api.post(f"/v1/cases/{c['id']}/entities", {"kind": "act", "expected_revision": _case(api, c)["revision"]})
+    act = r.json()["data"]["entity_id"]
+    _patch(api, _case(api, c), [{"path": f"/acts/{act}/charge_category", "value": charge}])
+    return start(api, 6, c)
+
+
+def test_gender_asked_only_for_sexual_charge(api):
     c = start(api, 6)
+    assert q(say(api, c, MEMBERS, 6))["slot"] == "recusal"  # 일반 사건: 성별 질문 없음
+    c2 = sexual_case(api, "품위유지의무위반(성폭력등)")
+    assert q(say(api, c2, MEMBERS, 6))["slot"] == "gender"
+
+
+def test_gender_per_position_and_rest(api):
+    c = sexual_case(api)
     say(api, c, MEMBERS, 6)
     m = say(api, c, "인사과장이 여성이고 나머지는 남성이에요", 6)
     g = {x["position"]: x.get("gender") for x in mem(api, c)}
@@ -70,7 +85,7 @@ def test_gender_per_position_and_rest(api):
 
 
 def test_gender_count_only_asks_who_and_skip(api):
-    c = start(api, 6)
+    c = sexual_case(api)
     say(api, c, MEMBERS, 6)
     m = say(api, c, "여성 1명이에요", 6)
     assert q(m)["slot"] == "gender" and "직위" in q(m)["text"] and not any(x.get("gender") for x in mem(api, c))
@@ -79,11 +94,7 @@ def test_gender_count_only_asks_who_and_skip(api):
 
 
 def test_gender_rule_advice_only_for_sexual_cases(api):
-    c = new_case(api)
-    r = api.post(f"/v1/cases/{c['id']}/entities", {"kind": "act", "expected_revision": _case(api, c)["revision"]})
-    act = r.json()["data"]["entity_id"]
-    _patch(api, _case(api, c), [{"path": f"/acts/{act}/content", "value": "후임의 엉덩이를 만져 성희롱함"}])
-    start(api, 6, c)
+    c = sexual_case(api)
     m = say(api, c, MEMBERS, 6)
     assert "성범죄·성희롱 사건의 위원 성별" in advice_titles(m)
     c2 = start(api, 6)
@@ -226,7 +237,7 @@ def test_api_full_run_to_close(api):
     assert case["subject"]["name"]["value"] == "김가상" and len(case["acts"]) == 2 and case["allegation_snapshot"]["is_current"]
     scene = {5: S5[:4] + ["둘 다 2026년 12월 3일 10시에 직접 줬어요", "없어요"],
              6: S6_BEFORE_VOTE + ["근신 10일 3표, 견책 1표요", "근신 10일로 의결했어요"],
-             7: ["확인이요"],
+             7: ["의결대로요"],
              8: ["2026년 12월 15일이요", "2026년 12월 15일 9시에 직접 줬어요", "네"],
              9: ["인사과로 통보해요"],
              10: ["근신 10일 처분을 했고 피해자에게 결과를 통보했어요", "항고 기간이 남아 있어요", "대대장에게 보고해요"]}

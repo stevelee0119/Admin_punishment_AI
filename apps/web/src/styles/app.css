@@ -522,3 +522,10 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 .form-view-arts { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
 .form-view-arts details { border: 1px solid var(--line, #ddd); border-radius: 6px; padding: 6px 10px; background: var(--card, #fff); }
 .form-view-arts summary { cursor: pointer; font-weight: 600; }
+.draft-note { margin: 6px 0 0; }
+/* 근거 조문 버튼(누르면 원문 펼침, 2026-12-05) */
+button.src-pill.art-ref { cursor: pointer; font: inherit; font-size: 12px; color: var(--accent, #2f4f8f); text-decoration: underline; text-underline-offset: 2px; }
+button.src-pill.art-ref:hover, button.src-pill.art-ref.on { background: #FFF6DE; border-color: #D9C38A; }
+button.src-pill.art-ref:focus-visible { outline: 2px solid var(--accent, #2f4f8f); outline-offset: 1px; }
+.art-open { margin-top: 8px; padding: 8px 10px; border: 1px solid #EBDDB8; border-radius: 8px; background: #fff; max-height: 320px; overflow: auto; font-size: 13px; }
+.art-open-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }

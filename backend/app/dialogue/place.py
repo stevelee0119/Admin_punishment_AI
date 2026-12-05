@@ -68,8 +68,22 @@ def _residual(v: str) -> str:
     return _ENDINGS.sub("", _DT.sub("", v or ""))
 
 
+# 전한 물음(간접 인용): '왜 …했냐는 질문에', '…했는지 묻자', '…냐고 물었고'. 진술·문답 기록 칸에서는 묻는 말이 아니라 기록 내용이다.
+_REPORTED_Q = re.compile(r"[^,.]*?(?:냐|느냐|니|는지|은지|인지|ㄴ지|을지|ㄹ지|던지|는가|은가|인가|까)\s*(?:는|고|를|라는|하는)?\s*"
+                         r"(?:질문|물음|물어|물었|묻|문의|추궁|신문)\S*")
+_QUOTED = re.compile(r"[\"“”'‘’][^\"“”'‘’]*[\"“”'‘’]")
+
+
+def strip_reported(v: str) -> str:
+    """전한 물음·따옴표 인용을 지운 나머지(질문 꼴 검사용)."""
+    return _QUOTED.sub(" ", _REPORTED_Q.sub(" ", v or ""))
+
+
 def _question(v: str) -> bool:
     from .intent import likely_question  # noqa: PLC0415
+    v = strip_reported(v).strip()
+    if not v:
+        return False
     return bool(_QWORD.search(v) or likely_question(v) or re.search(r"(?:여야|어야|아야)\s*(?:하나|돼|되나|해)?$", v)
                 # 조건 + 물음꼴 끝맺음('안 적으면 문제가 되나', '늦으면 무효인가')
                 or re.search(r"(?:으면|면)\s.*(?:되나|하나|인가|는가|나|니|냐|까|지)(?:요)?\s*$", v))
@@ -283,8 +297,13 @@ def note(p: Placement) -> str:
 
 
 def need_year_note(p: Placement) -> str:
+    from . import copy as C  # noqa: PLC0415
+    from .late import dt_parts  # noqa: PLC0415
     lab, q = p.need_year[0]
-    return f"‘{q}’{_eun(q)} {lab}인 것 같은데, 연도·날짜·시간까지 함께 다시 알려 주세요."
+    d = dt_parts(q)
+    kind = next((f[1] for f in FIELDS.values() if f[0] == lab), "datetime")
+    miss = "year" if not d["y"] else "date" if not d["md"] else "time" if kind != "date" and not d["hm"] else "year"
+    return f"‘{q}’{_eun(q)} {lab}인 것 같아요. 빠진 부분만 알려 주시면 이어서 넣을게요. {C.ASK[miss]}"
 
 
 def misfit_note(bad: list[tuple[str, str, str]]) -> str:

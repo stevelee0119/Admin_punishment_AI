@@ -9,6 +9,7 @@ export type Para = {
   line_spacing: { type: string; value: number }; runs: Run[]; lines: { start: number; vertsize: number; spacing: number }[] | null;
   /** 한글 줄 나눔 단위: true = 어절(KEEP_WORD, 한글 기본), false = 글자(BREAK_WORD) */
   keep_word?: boolean;
+  page_break?: boolean;
 };
 export type Border = { type: string; width_mm: number; color: string };
 export type Cell = {
@@ -44,11 +45,16 @@ export function missingFonts(fonts: string[]): string[] {
   }
 }
 
+/**
+ * 표 테두리. 굵기는 반올림하지 않고 mm 그대로 옮겨 굵은 선·가는 선의 차이를 지킨다(한글과 같은 위계).
+ * 축소해 볼 때 가는 선이 사라지거나 들쭉날쭉하지 않게 화면에서 최소 1 기기 픽셀(--hx-hair, 배율·화면 배율로 계산)을 보장한다.
+ */
 export function borderCss(b?: Border): string {
   if (!b || b.type === 'NONE') return 'none';
-  const w = Math.max(1, Math.round((b.width_mm * 96) / 25.4));
+  const w = (b.width_mm * 96) / 25.4;
   const style = b.type.startsWith('DOUBLE') ? 'double' : b.type.startsWith('DASH') || b.type === 'LONG_DASH' ? 'dashed' : b.type.startsWith('DOT') || b.type === 'CIRCLE' ? 'dotted' : 'solid';
-  return `${style === 'double' ? Math.max(3, w) : w}px ${style} ${b.color || '#000'}`;
+  const min = style === 'double' ? 'calc(var(--hx-hair, 1px) * 3)' : 'var(--hx-hair, 1px)';
+  return `max(${min}, ${w.toFixed(3)}px) ${style} ${b.color || '#000'}`;
 }
 
 export function alignCss(a: string): { textAlign: 'left' | 'right' | 'center' | 'justify'; textAlignLast?: 'justify' } {

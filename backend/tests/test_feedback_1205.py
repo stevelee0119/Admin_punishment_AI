@@ -222,7 +222,6 @@ def test_recusal_victim_member_is_excluded_with_article(api):
     c = new_case(api)
     E.start_step(_db(api), _case(api, c), 6, None)
     say(api, c, MEMBERS, 6)
-    say(api, c, GENDER, 6)
     m = say(api, c, "인사과장이 피해자야", 6)
     rec = {x["position"]: x["recusal"] for x in mem(api, c)}
     assert rec["인사과장"] == "제척" and rec["작전과장"] == "해당 없음"
@@ -243,7 +242,7 @@ def test_recusal_reason_needs_member_and_respects_negation(api):
 
 
 def test_step7_shows_resolution_record_page_with_marks(api):
-    """7단계: 별지 제9호 중 의결기록 쪽부터, 조치 기재 위치 음영, 감경·유예 조문 원문(2026-12-05 사용자 요청)."""
+    """7단계: 별지 제9호 중 의결기록 쪽부터, 조치 기재 위치 음영, 기재 위치 안내 전용(2026-12-05 사용자 요청)."""
     from app.documents import service as S
     from app.documents.layout import walk
     from tests.test_dialogue_review import _db
@@ -252,8 +251,8 @@ def test_step7_shows_resolution_record_page_with_marks(api):
     d17 = next(d for d in docs if d["type_id"] == "D17")
     v = d17["view"]
     assert v["from"] == "징계등 의결기록" and "(1) 조    치" in v["mark"] and "징 계 권 자" in v["mark"]
-    assert {a["id"] for a in v["articles"]} == {"DEC_MDD:제20조", "DEC_MDD:제21조", "ADM_3084:제45조", "ADM_3084:제46조"}
-    assert all(a.get("text") for a in v["articles"])
+    # 조문은 초안 아래가 아니라 좌측 유의사항 '징계 감경 및 유예'에서 보여 준다(2026-12-05 사용자 결정)
+    assert v["articles"] == [] and v["guide_only"] is True
     # 6단계 목록에는 보기 없이 전체 서식
     assert next(d for d in S.list_for_case(_db(api), _case(api, c), 6, False) if d["type_id"] == "D17")["view"] is None
     lay = S.layout_for(_db(api), _case(api, c), "D17", True)["layout"]

@@ -265,7 +265,7 @@ def _s6_votes(api, members, votes):
     from tests.test_dialogue_s5_10 import GENDER
     c = new_case(api)
     E.start_step(_db(api), _case(api, c), 6, None)
-    for t in (members, GENDER, "해당 없어요", "2026년 12월 10일 14시에 열렸어요", "본인이 출석했고 변호인은 없었어요", "모두 인정했어요", "없어요"):
+    for t in (members, "해당 없어요", "2026년 12월 10일 14시에 열렸어요", "본인이 출석했고 변호인은 없었어요", "모두 인정했어요", "없어요"):
         _say(api, c, t, 6)
     return c, _say(api, c, votes, 6)
 
@@ -328,7 +328,7 @@ def _slots_until_done(api, c, answers):
 def test_s7_gamgbong_no_legality_no_approval(api):
     for disp, per in (("감봉", "1월"), ("근신", "10일"), ("견책", None), ("휴가단축", "5일")):
         c, m = _s7(api, disp, per)
-        assert q(m)["slot"] == "action"
+        assert q(m)["slot"] == "final"  # 조치(확인 등)는 자필이라 묻지 않고 최종 처분만(2026-12-05)
         m = _say(api, c, "확인이요", 7)
         assert q(m) is None and any(x["type"] == "step_done" for x in m)
         assert not cfv(api, c, "legality_review") and not cfv(api, c, "approval_needed")
@@ -339,14 +339,14 @@ def test_s7_military_education_asks_legality_only(api):
     assert q(m)["slot"] == "legality"
     _say(api, c, "2026년 12월 11일에 요청했어요", 7)
     m = _say(api, c, "아직이에요", 7)
-    assert q(m)["slot"] == "action"
+    assert q(m)["slot"] == "final"
     m = _say(api, c, "확인", 7)
     assert cfv(api, c, "final_disposition") == "군기교육" and q(m) is None  # 승인 질문 없음
 
 
 def test_s7_demotion_asks_approval_only(api):
     c, m = _s7(api, "강등")
-    assert q(m)["slot"] == "action"  # 적법성심사 없음
+    assert q(m)["slot"] == "final"  # 적법성심사 없음
     m = _say(api, c, "의결대로 확인했어요", 7)
     assert q(m)["slot"] == "approval" and "연대장, 함정장 및 전대장" in q(m)["text"]
 
@@ -362,17 +362,18 @@ def test_s7_reduction_changes_conditions(api):
 def test_s7_review_request_guides_and_asks_result(api):
     c, m = _s7(api, "근신", "10일")
     m = _say(api, c, "심사청구를 했어요", 7)
-    assert cfv(api, c, "authority_action") == "심사청구"
+    assert not cfv(api, c, "authority_action")  # 조치는 자필(저장 안 함), 근거·할 일만 안내
     assert any(x["type"] == "notice" and "제59조제7항" in x["payload"]["text"] for x in m)
-    assert q(m)["slot"] == "final" and "심사(재심사)" in q(m)["text"]
+    assert q(m) is None or q(m)["slot"] != "final"
 
 
 def test_resolution_form_authority_action(api):
+    """'(1) 조치'는 징계권자 자필 칸: 예전에 저장된 값이 있어도 채우지 않는다(2026-12-05 사용자 결정)."""
     from app.documents import catalog_c as CC
     case = {"subject": {}, "acts": [], "materials": [], "awards": [], "parties": [], "members": [], "votes": [],
             "case_fields": {"authority_action": {"value": "감경", "knowledge_state": "known"}}}
     _, fields, _ = CC.resolution(case)
-    assert fields["authority_action"].endswith("조    치  감경")
+    assert fields["authority_action"] is None
 
 
 # ---- 29·32. 건명 칸은 고른 징계건명만 / 31. 단계별 주어 ----

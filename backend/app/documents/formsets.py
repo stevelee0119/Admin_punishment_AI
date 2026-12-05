@@ -14,7 +14,7 @@ from pathlib import Path
 from ..resources import content_root
 
 DEFAULT_SET = "mnd-hunryeong-3084"
-KINDS = ("official_public", "attachment")
+KINDS = ("official_public", "attachment", "pending_form")  # pending_form: 육군규정 서식 대기(배치만, 2026-12-05)
 
 
 class FormSetError(Exception):
