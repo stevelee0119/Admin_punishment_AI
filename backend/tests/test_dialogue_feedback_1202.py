@@ -330,6 +330,9 @@ def test_s7_gamgbong_no_legality_no_approval(api):
         c, m = _s7(api, disp, per)
         assert q(m)["slot"] == "final"  # 조치(확인 등)는 자필이라 묻지 않고 최종 처분만(2026-12-05)
         m = _say(api, c, "확인이요", 7)
+        assert q(m)["slot"] == "action_date"  # 기한·확인사항 표의 지휘관 조치일(2026-12-05)
+        m = _say(api, c, "2026년 12월 9일이요", 7)
+        assert cfv(api, c, "action_date") == "2026-12-09"
         assert q(m) is None and any(x["type"] == "step_done" for x in m)
         assert not cfv(api, c, "legality_review") and not cfv(api, c, "approval_needed")
 
@@ -341,7 +344,7 @@ def test_s7_military_education_asks_legality_only(api):
     m = _say(api, c, "아직이에요", 7)
     assert q(m)["slot"] == "final"
     m = _say(api, c, "확인", 7)
-    assert cfv(api, c, "final_disposition") == "군기교육" and q(m) is None  # 승인 질문 없음
+    assert cfv(api, c, "final_disposition") == "군기교육" and q(m)["slot"] == "action_date"  # 승인 질문 없음
 
 
 def test_s7_demotion_asks_approval_only(api):

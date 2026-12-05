@@ -225,6 +225,13 @@ def yearless_md(f: dict) -> str | None:
     return f"{int(m.group(1))}월 {int(m.group(2))}일" if m else None
 
 
+def needs_time(f: dict) -> bool:
+    """날짜를 아는 일인데 시각(또는 '시간불상')이 기록되지 않았는지."""
+    mode = val(f, "date_mode")
+    has_date = (mode == "exact" and val(f, "date_exact")) or (mode == "range" and val(f, "date_start")) or (mode == "free_text" and val(f, "date_text"))
+    return bool(has_date) and not rec(f, "time_text")
+
+
 def _act_question(case: dict, act: dict, asked_acts: set) -> Question | None:
     f = act["fields"]
     pre = _act_prefix(case, act) if act["id"] not in asked_acts else ""
@@ -242,6 +249,8 @@ def _act_question(case: dict, act: dict, asked_acts: set) -> Question | None:
     md = yearless_md(f)
     if md:  # 월·일만 들은 날짜는 그 일의 다른 것보다 연도를 먼저 묻는다(2026-12-05: 두 번째 일의 연도를 묻지 않던 문제)
         return _q("when", C.YEAR_OF.format(md=md, eun="은" if md.endswith("일") else "는"), act, pre)
+    if needs_time(f):  # 날짜는 있는데 시각이 없으면('오후'만 말한 경우 포함) 시각을 묻는다(2026-12-05 사용자 점검)
+        return _q("when", C.ASK["time"], act, pre)
     if not rec(f, "location"):
         if concrete.kind(" ".join(x for x in (val(f, "content"), val(f, "specific")) if x)) == "absence":
             return _q("location", C.ASK["duty_place"], act, pre)  # 근무지 이탈: 근무해야 하는 장소
@@ -436,6 +445,9 @@ def next_question(case: dict, step: int, state: dict) -> Question | None:
             return _q("notice_delivery")
         if not rec(cf, "attend_doc_status"):
             return _q("attend_delivery")
+        if not rec(cf, "victim_notice_at") and any(val(p["fields"], "relation") == "피해자" and val(p["fields"], "schedule_notice") == "yes"
+                                                   for p in case["parties"]):
+            return _q("victim_notice")  # 개최일시 안내를 신청한 피해자가 있을 때만(훈령 제27조제1항, 기한·확인사항 표)
         if not rec(cf, "notice_special"):
             return _q("notice_special")
         return None
@@ -479,6 +491,8 @@ def next_question(case: dict, step: int, state: dict) -> Question | None:
             return _q("final", C.ASK["final_reduced"] if val(cf, "reduction") == "reduced" else None)
         if final_kind(case) == "강등" and not rec(cf, "approval_needed"):
             return _q("approval")
+        if not rec(cf, "action_date"):
+            return _q("action_date")  # 기한·확인사항 표의 '지휘관 조치일'(2026-12-05 사용자 요청)
         return None
     if step == 8:
         if not rec(cf, "disposition_date"):
@@ -497,6 +511,8 @@ def next_question(case: dict, step: int, state: dict) -> Question | None:
             return _q("order")
         if val(cf, "final_disposition") == "군기교육" and not rec(cf, "recipient_edu"):
             return _q("edu_recipient" if "edu" in flags or rec(cf, "edu_planned_date") else "edu")
+        if not rec(cf, "order_date"):  # 입소 예정일 답이 발령일로 들어가지 않게 마지막에 묻는다
+            return _q("order_date")
         return None
     if step == 10:
         if not rec(cf, "result_summary"):
@@ -505,5 +521,7 @@ def next_question(case: dict, step: int, state: dict) -> Question | None:
             return _q("remaining")
         if not rec(cf, "recipient_report"):
             return _q("recipient_report")
+        if not rec(cf, "report_date"):
+            return _q("report_date")
         return None
     return None

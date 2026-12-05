@@ -28,16 +28,20 @@ FIELDS: dict[str, tuple[str, str, int]] = {
     "hearing_directions": ("찾아오는 방법", "text", 5),
     "notice_received_at": ("고지서 전달 일시", "delivery", 5),
     "attend_received_at": ("출석통지서 전달 일시", "delivery", 5),
+    "victim_notice_at": ("피해자 개최일시 안내 일시", "datetime", 5),
     "hearing_held_at": ("위원회를 연 일시", "datetime", 6),
     "participation": ("출석·진술 상황", "text", 6),
     "fact_admission": ("혐의사실 인정 여부", "text", 6),
     "main_qa": ("주요 문답", "text", 6),
+    "action_date": ("징계권자 조치일", "date", 7),
     "disposition_date": ("처분일", "date", 8),
     "delivered_at": ("처분서 전달 일시", "delivery", 8),
     "recipient_order": ("명령 통보처", "short", 9),
+    "order_date": ("명령 발령일", "date", 9),
     "result_summary": ("결과 요약", "text", 10),
     "remaining_procedures": ("남은 절차", "text", 10),
     "recipient_report": ("결과보고 받는 곳", "short", 10),
+    "report_date": ("최종 결과보고일", "date", 10),
 }
 _STATUS = {"notice_received_at": "notice_doc_status", "attend_received_at": "attend_doc_status", "delivered_at": "delivery_status"}
 _KIND_HINT = {"date": "날짜", "datetime": "날짜와 시간", "delivery": "날짜와 시간"}

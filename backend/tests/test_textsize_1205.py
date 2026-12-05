@@ -38,10 +38,11 @@ def test_receipt_table_text_is_14pt_title_16pt(api):
 
 
 def test_case_record_secretary_from_settings(api):
-    """별지 제24호 '간사' 칸에 설정 › 부대 정보의 징계간사 계급·성명(2026-12-05 사용자 요청)."""
+    """별지 제24호 '간사' 칸에 설정의 징계업무담당자 계급·성명(징계간사는 보통 징계업무담당자, 2026-12-05 사용자 결정)."""
+    assert "secretary.rank" not in S.SETTINGS_KEYS and "secretary.name" not in S.SETTINGS_KEYS
     c = new_case(api)
     case = _case(api, c)
-    case["settings"] = {**(case.get("settings") or {}), "secretary.rank": "중사", "secretary.name": "가상간사"}
+    case["settings"] = {**(case.get("settings") or {}), "writer.rank": "중사", "writer.name": "가상간사"}
     t = S.CATALOG["D38"]
     vals, _missing = t.build_values(case)
     e = hwpx.read_package(S._render(t, vals))

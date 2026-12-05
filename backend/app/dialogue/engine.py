@@ -252,10 +252,22 @@ def _split_by_dates(text: str) -> list[str]:
 
 
 def _split_acts(text: str) -> list[str]:
+    """여러 일을 나눈다. 날짜가 둘 이상이면 날짜로만 나누고, 한 날짜 안의 '…하고 …했다'는 이어진 한 가지 일로 둔다
+    (2026-12-05 사용자 점검: '11. 13. 오후에 후임병에게 업무를 하도록 하고 몰래 생활관에 가서 게임을 했고, 11. 15. …'은 두 가지 일).
+    날짜로 나뉘지 않으면 이음말(…했고, 그리고)로 나눈다."""
     segs = _split_by_dates(text)
     if len(segs) > 1:
-        return [c for seg in segs for c in (_split_conj(seg) or [seg])]
+        return [_comma_conj(seg) for seg in segs]
     return _split_conj(text)
+
+
+_CONJ_END = r"(?<=했고|였고|었고|았고|하고|웠고|졌고|렸고|쳤고|겼고|켰고|냈고|섰고|갔고|봤고|줬고|됐고|찼고)"
+
+
+def _comma_conj(seg: str) -> str:
+    """한 날짜 안에서 이어진 동작('…하도록 하고 몰래 …')은 한 문장으로 두되, 이음 '-고' 뒤에 쉼표를 넣어 읽기 쉽게 한다.
+    '…라고 말하고 …'처럼 말과 함께 한 동작은 쉼표를 넣지 않는다."""
+    return re.sub(_CONJ_END + r"(?<!라고 말하고)(?<!다고 말하고)\s+(?!,)", ", ", seg)
 
 
 def _split_conj(text: str) -> list[str]:
@@ -324,6 +336,45 @@ def _replace_in_acts(case: dict, text: str, n: int | None) -> list[dict]:
         if hits and len({a["id"] for a, _, _ in hits}) == 1:
             out += [_it(_ap(a["id"], k), v.replace(old, new)) for a, k, v in hits]
     return out
+
+
+_TIME_WORD = re.compile(r"\d{1,2}\s*:\s*\d{2}|(?:오전|오후|새벽|아침|낮|저녁|밤)?\s*(?:\d{1,2}|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|열한|열두)\s*시(?:\s*\d{1,2}\s*분|\s*반)?")
+_CTX_STOP = {"시간", "시각", "사용", "시간이", "시간은", "아니라", "아니고", "말고", "였어", "이었어"}
+
+
+def _time_of(phrase: str) -> str | None:
+    t = when.parse("2000년 1월 1일 " + phrase).time_text
+    return t if t and re.fullmatch(r"\d{2}:\d{2}", t) else None
+
+
+def _time_change(case: dict, text: str, n: int | None) -> list[dict]:
+    """'새벽 휴대전화 사용 시간이 15:00가 아니라 02:00야' — 행위 시각을 고친다(2026-12-05 사용자 점검).
+    옛 시각을 말했으면 그 시각이 기록된 행위, 아니면 말 속 낱말(휴대전화·새벽 등)이 행위 문장에 든 행위 하나를 찾는다.
+    새 시각은 마지막에 말한 시각(‘…가 아니라’ 뒤). 맞는 행위가 하나가 아니면 바꾸지 않는다(짐작하지 않음)."""
+    times = [(m, _time_of(m.group(0))) for m in _TIME_WORD.finditer(text)]
+    times = [(m, t) for m, t in times if t]
+    if not times:
+        return []
+    nb = _NOT_BUT.search(text)
+    new_m = next(((m, t) for m, t in times if nb and m.start() >= nb.end() - len(nb.group(2))), times[-1])
+    old_t = next((t for m, t in times if nb and m.end() <= nb.start() + len(nb.group(1)) + 1), None) if nb else None
+    new_t = new_m[1]
+    acts = [a for a in case["acts"] if n is None or a["position"] == n]
+    cand = [a for a in acts if old_t and (plan.val(a["fields"], "time_text") or "").startswith(old_t)] if old_t else []
+    if len(cand) != 1:
+        rest = (text[: times[0][0].start()] + " " + text[new_m[0].end():])
+        words = [w for w in re.findall(r"[가-힣A-Za-z]{2,}", rest) if w not in _CTX_STOP]
+        words = [re.sub(r"(?:이|가|은|는|을|를|에|의|도|로|으로|에서)$", "", w) for w in words]
+
+        def score(a):
+            body = " ".join(x for x in (plan.val(a["fields"], "content"), plan.val(a["fields"], "specific")) if x)
+            return sum(1 for w in words if len(w) >= 2 and w in body)
+        pool = cand or acts
+        best = max((score(a) for a in pool), default=0)
+        cand = [a for a in pool if best and score(a) == best]
+    if len(cand) != 1 or (plan.val(cand[0]["fields"], "time_text") or "") == new_t:
+        return []
+    return [_it(_ap(cand[0]["id"], "time_text"), new_t)]
 
 
 _MONEY = re.compile(r"\d[\d,]*\s*(?:만|천|백)?\s*원")
@@ -667,6 +718,8 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
         md = plan.yearless_md(act["fields"]) if act else None
         if md and pend.get("need") != "year":  # 처음 함께 말한 다른 일: 월·일은 기록돼 있고 연도만 묻는 중
             pend = st["pending"] = {"need": "year", "act_id": aid, "text": md, "time": plan.val(act["fields"], "time_text")}
+        elif not pend.get("need") and act and plan.needs_time(act["fields"]):  # 날짜는 있고 시각만 묻는 중
+            pend = st["pending"] = {"need": "time", "act_id": aid}
         if pend.get("need") == "year":
             y = re.search(r"(?<!\d)(\d{4})(?!\d)|(?<!\d)(\d{2})\s*년", text)  # '10월 아니고 11월, 2025년' → 2025
             if y:
@@ -863,8 +916,9 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
             items.append(_it("/case/allegation_change", "none"))
         else:
             items.append(_it("/case/allegation_change", "changed"))
-            repl = _replace_in_acts(case, text, _nth(text))
-            items += repl or _amount_change(case, text, _nth(text))
+            tch = _time_change(case, text, _nth(text)) if re.search(r"시간|시각|\d\s*:\s*\d{2}|\d\s*시\b|\d\s*시[에경쯤]", text) else []
+            repl = [] if tch else _replace_in_acts(case, text, _nth(text))
+            items += tch or repl or _amount_change(case, text, _nth(text))
             n = _nth(text) or 1
             target = next((a for a in case["acts"] if a["position"] == n), None)
             if target:
@@ -1160,6 +1214,23 @@ def _duty_options(db, case, act_id) -> list[dict]:
 _PICK = re.compile(r"^\s*(?:추천\s*)?([①②③④]|\d)\s*(?:번|안)?(?:[\s,.]|으로|로|이요|요|$)")
 
 
+def _duty_cited(db, case, act_id, text: str) -> str | None:
+    from . import duty as DU  # noqa: PLC0415
+    a = _act(case, act_id)
+    day = (plan.val(a["fields"], "date_exact") or plan.val(a["fields"], "date_start")) if a else None
+    return DU.from_citation(db, text, day)
+
+
+def _duty_choices(db, case, act_id, text: str) -> list[dict] | None:
+    from . import duty as DU  # noqa: PLC0415
+    a = _act(case, act_id)
+    day = (plan.val(a["fields"], "date_exact") or plan.val(a["fields"], "date_start")) if a else None
+    return DU.citation_choices(db, text, day)
+
+
+_ITEM_PICK = re.compile(r"^\s*(?:제\s*)?(\d+)\s*(?:호|번|항)?(?:[\s,.]|으로|로|이요|요|$)")
+
+
 def _duty_pick(db, case, act_id, text: str) -> str | None:
     """'네/그대로' → 추천 1번, '2번으로 할게요' → 2번. 문장을 직접 말하면 None(그 문장을 그대로 씀)."""
     recs = _duty_options(db, case, act_id) if act_id else []
@@ -1185,6 +1256,14 @@ def _question_msg(db, case, step, q: plan.Question, rid, lead: str = "") -> dict
             payload["duty_options"] = recs
             from ..retrieval import knowledge  # noqa: PLC0415
             payload["sources"] = knowledge.get_articles(db, list(dict.fromkeys(i for r in recs for i in r["articles"])))
+        else:  # 맞는 조문을 찾지 못하면 의무 규정 전체(제20조~전쟁법 준수의 의무)를 눌러 볼 수 있게 붙인다(2026-12-05 사용자 요청)
+            from . import duty as DU  # noqa: PLC0415
+            a = _act(case, q.act_id)
+            day = (plan.val(a["fields"], "date_exact") or plan.val(a["fields"], "date_start")) if a else None
+            arts = DU.reference_articles(db, day)
+            if arts:
+                payload["refs"] = arts
+                payload["text"] += " " + C.DUTY_REFERENCE.format(first=arts[0]["title"], last=arts[-1]["title"], last_loc=arts[-1]["article_locator"])
     if q.slot == "charge" and q.act_id:
         a = _act(case, q.act_id)
         recs = CH.recommend(a, CH.subject_class(case), plan.val(a["fields"], "duty_basis") if a else None)
@@ -1537,7 +1616,8 @@ def _place_dt(st: dict, pend: dict, ftext: str):
     return items, None, P.note(P.Placement(placed=[(lab, canon)]))
 
 
-_DATE_ONLY_SLOTS = {"referral_date": "referral_date", "disposition_date": "disposition_date"}
+_DATE_ONLY_SLOTS = {"referral_date": "referral_date", "disposition_date": "disposition_date", "action_date": "action_date",
+                    "order_date": "order_date", "report_date": "report_date"}
 _HOUR = re.compile(r"\d{1,2}\s*시(?!간)|\d{1,2}:\d{2}")
 
 
@@ -1723,8 +1803,11 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
             close_req = step == 10 and _CLOSE_REQ.search(bare)  # 종결은 말로 하지 않고 버튼으로(되돌리기 어려운 동작)
             out.append(_msg(db, case, step, "assistant", "notice", {"text": C.CLOSE_BY_BUTTON if close_req else C.AFTER_DONE}, rid))
         elif _is_unknown(ftext) and cur.slot != "acts" and (cur.slot != "subject" or any(plan.rec(case["subject"], k) for k in ("unit", "rank", "name"))):
-            if cur.slot == "when" and pend.get("need") == "time" and cur.act_id:  # '시간 모름' — 날짜는 그대로
-                items.append(_it(_ap(cur.act_id, "time_text"), "시간불상"))
+            ua = _act(case, cur.act_id) if cur.act_id else None
+            if cur.slot == "when" and cur.act_id and (pend.get("need") == "time" or (ua and plan.needs_time(ua["fields"]))):
+                # '시간 모름' — 날짜는 그대로. 행위 문장에 때(오후·새벽 등)를 말했으면 '오후 시간불상'(2026-12-05 사용자 점검)
+                dp = re.search(A_.DAYPART, " ".join(x for x in (plan.val(ua["fields"], "content"), plan.val(ua["fields"], "specific")) if x)) if ua else None
+                items.append(_it(_ap(cur.act_id, "time_text"), f"{dp.group(0)} 시간불상" if dp else "시간불상"))
                 unk, fl = [], []
             elif cur.slot == "when" and pend.get("need") == "year" and cur.act_id and plan.val(
                     (_act(case, cur.act_id) or {"fields": {}})["fields"], "date_mode") == "free_text":
@@ -1738,8 +1821,32 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
             st.pop("pending", None)
             if not unk and not items and not fl:
                 out.append(_msg(db, case, step, "assistant", "notice", {"text": C.SKIPPED}, rid))
+        elif cur.slot == "duty" and cur.act_id and (st.get("duty_item") or {}).get("act_id") == cur.act_id and _ITEM_PICK.match(ftext):
+            # 조 번호만 말해 항·호를 되물은 뒤의 번호 답(2026-12-05): 고른 항·호의 원문으로 의무 문장을 만든다
+            chs = st.pop("duty_item")["choices"]
+            idx = int(_ITEM_PICK.match(ftext).group(1))
+            sent = _duty_cited(db, case, cur.act_id, chs[idx - 1]["cite"]) if 1 <= idx <= len(chs) else None
+            if sent:
+                items.append(_it(_ap(cur.act_id, "duty_basis"), sent))
+        elif cur.slot == "duty" and cur.act_id and (chs := _duty_choices(db, case, cur.act_id, ftext)):
+            # '제27조'처럼 호를 골라야 문장이 되는 조문은 짐작하지 않고 항·호를 번호로 묻는다(2026-12-05 사용자 요청)
+            st["duty_item"] = {"act_id": cur.act_id, "choices": [{"cite": c["cite"]} for c in chs]}
+            _save(db, case["id"], step, st)
+            from . import duty as DU  # noqa: PLC0415
+            a0 = DU._article(db, chs[0]["loc"], plan.val(_act(case, cur.act_id)["fields"], "date_exact") or plan.val(_act(case, cur.act_id)["fields"], "date_start"))
+            listing = " / ".join(f"{i}. {c['cite']}({c['label']})" for i, c in enumerate(chs, start=1))
+            text = C.DUTY_ITEM.format(loc=chs[0]["loc"].split(":")[0], title=f"({a0['title']})" if a0 else "", options=listing)
+            payload = {"slot": "duty", "act_id": cur.act_id, "text": text}
+            if a0:
+                from ..retrieval import knowledge  # noqa: PLC0415
+                payload["sources"] = knowledge.get_articles(db, [a0["id"]])
+            out.append(_msg(db, case, step, "assistant", "question", payload, rid))
+            return out
         elif cur.slot == "duty" and _duty_pick(db, case, cur.act_id, ftext):
             items.append(_it(_ap(cur.act_id, "duty_basis"), _duty_pick(db, case, cur.act_id, ftext)))
+        elif cur.slot == "duty" and cur.act_id and _duty_cited(db, case, cur.act_id, ftext):
+            # '군인복무기본법 제21조'처럼 조문 번호만 말하면 그 조문 원문으로 의무 문장을 만든다(2026-12-05 사용자 요청)
+            items.append(_it(_ap(cur.act_id, "duty_basis"), _duty_cited(db, case, cur.act_id, ftext)))
         else:
             items, cands, follow, fl = _answer(cur.slot, cur, case, ftext, st, extractor)
             st["flags"] = sorted(set(st.get("flags", [])) | set(fl))
@@ -1809,7 +1916,9 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
                                                                      "sources": knowledge.get_articles(db, ["LAW_MPA:제59조", "ADM_3084:제53조"])}, rid))
         if after == "recusal_advice":  # 6단계 제척 사유(훈령 제30조①)에 해당하는 위원 → 조문 원문과 함께 제외 안내(2026-12-05)
             from ..retrieval import knowledge  # noqa: PLC0415
-            out.append(_msg(db, case, step, "assistant", "notice", {"level": "warning", "text": st.pop("recusal_note", ""),
+            note = st.pop("recusal_note", "")
+            out.append(_msg(db, case, step, "assistant", "notice", {"level": "warning", "procedural": True, "text": note,
+                                                                     "highlight": late.recusal_highlights(note),
                                                                      "sources": knowledge.get_articles(db, ["ADM_3084:제30조", "LAW_MPA:제58조의3"])}, rid))
         if after == "recusal_check":  # 제척 사유를 정하지 못한 답 → 조문 원문(훈령 제30조·군인사법 제58조의3)을 보여 주고 되묻는다
             from ..retrieval import knowledge  # noqa: PLC0415

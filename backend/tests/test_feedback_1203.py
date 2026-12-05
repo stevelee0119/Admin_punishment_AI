@@ -276,3 +276,53 @@ def test_doc_override_changes_draft_and_keeps_facts(api):
     ef = {f["key"]: f for f in lay["edit_fields"]}
     assert ef["authority_unit"]["edited"] and ef["authority_unit"]["value"] == "가상 직접부대"
     assert not any("부대 이름" in m["label"] for m in lay["missing"])
+
+
+def test_d09_bottom_unit_name_is_bold(api):
+    """2026-12-05 사용자 요청: 징계혐의 사실조사결과 보고(별지 제1호) 맨 아래 부대명은 굵게."""
+    import json as _j
+    from app.documents import service as S, layout
+    c, a, db, _ = _duty_ready(api)
+    E.A.apply_values(db, _case(api, c), [{"path": "/case/doc_overrides", "value": _j.dumps({"D09": {"authority_unit": "가상 직접부대"}}, ensure_ascii=False)}], "t")
+    lay = S.layout_for(db, _case(api, c), "D09", True)["layout"]
+    runs = []
+
+    def walk(x):
+        if isinstance(x, dict):
+            if "runs" in x:
+                runs.extend(x["runs"])
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+    walk(lay)
+    unit = [r for r in runs if "가상 직접부대" in r.get("text", "")]
+    assert unit and all(r["bold"] for r in unit)
+    assert not any(r["bold"] for r in runs if "결과보고" in r.get("text", ""))  # 다른 문단은 그대로
+
+
+def test_d09_table_charge_numbered_or_etc(api):
+    """2026-12-05 사용자 요청: 별지 제1호 표의 징계 건명 — 2건 이하는 '1. …'/'2. …' 항마다 한 줄, 3건 이상은 '첫 건명 등'."""
+    from app.documents import catalog_b2 as B, service as S, official, layout
+    assert B.table_charge(["성실의무위반(직무태만)"]) == "성실의무위반(직무태만)"
+    two = B.table_charge(["성실의무위반(직무태만)", "근무지이탈금지의무위반"])
+    assert two == "1. 성실의무위반(직무태만)\n2. 근무지이탈금지의무위반"
+    assert B.table_charge(["성실의무위반(직무태만)", "근무지이탈금지의무위반", "품위유지의무위반"]) == "성실의무위반(직무태만) 등"
+    t = S.CATALOG["D09"]
+    fields = {k: None for k in t.anchors}
+    fields["charge"] = two
+    lay = layout.extract(official.render(t.file.read_bytes(), official.ops_from(t.anchors, fields)))
+    paras = []
+
+    def walk(x):
+        if isinstance(x, dict):
+            if "runs" in x:
+                paras.append("".join(r.get("text", "") for r in x["runs"]))
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+    walk(lay)
+    assert two in paras  # 항마다 한 줄(칸 안 줄바꿈 <hp:lineBreak/>)

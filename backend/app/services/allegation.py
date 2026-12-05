@@ -367,6 +367,10 @@ def to_adnominal(s: str) -> str:
     return t + " 것"
 
 
+DAYPART = r"(?:오전|오후|새벽|아침|낮|저녁|밤|심야|야간)"
+DAYPART_HEAD = re.compile(rf"^{DAYPART}(?:에|중에|시간에)?\s+")
+
+
 def _times(text: str | None) -> list[str]:
     return re.findall(r"\d{2}:\d{2}", text or "")
 
@@ -376,7 +380,8 @@ def _when_phrase(f: dict) -> tuple[str, str | None]:
     mode = _v(f.get("date_mode"))
     tt = _v(f.get("time_text"))
     ts = _times(tt)
-    first = f" {ts[0]}경" if ts else (" 시간불상경" if tt == "시간불상" else "")
+    # 시각을 모르지만 때(오후·새벽 등)를 말했으면 '오후 시간불상경'(2026-12-05 사용자 점검)
+    first = f" {ts[0]}경" if ts else (f" {tt}경" if tt and tt.endswith("시간불상") else "")
     if mode == "exact" and _v(f.get("date_exact")):
         return fmt_date(_v(f.get("date_exact"))) + first, None
     if mode == "range" and _v(f.get("date_start")):
@@ -432,6 +437,8 @@ def compose_act(case: dict, act: dict) -> str:
     if absence:
         parts.append(f"근무지인 {josa(loc, '을/를')} 이탈하여")
     specific = ST.written(to_past(raw), ST.label_of(_v(f.get("content")))) if raw else "[확인 필요: 실제 말·행동]"  # 구어 → 기재례 문체
+    if re.search(r"\d{2}:\d{2}경|시간불상경", start):
+        specific = DAYPART_HEAD.sub("", specific, count=1)  # 일시에 시각·때를 썼으면 행위 문장 앞의 '오후에'는 다시 쓰지 않는다
     specific = ST.frame(specific, raw or "", {k: _v(f.get(k)) for k in ("bac", "means", "body_part", "distance", "classified",
                                                                      "amount", "document", "doc_author", "doc_permission",
                                                                      "before_text", "after_text")}, kind)

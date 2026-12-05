@@ -1,3 +1,4 @@
+import type React from 'react';
 import { ArticleRefs } from '../knowledge/ArticleRefs';
 import type { Case, Message } from '../../lib/types';
 import { Check, Warn } from '../icons';
@@ -230,7 +231,15 @@ export function DialogueView({ c, messages, onUndo, undoError, undoing, onAdvanc
           case 'notice':
             return (
               <div key={m.id}>
-                <p className={'nt ' + (p.level === 'warning' ? 'w-t' : '')} style={{ display: 'flex', gap: 4, alignItems: 'center', fontSize: 13, margin: 0 }}><Warn />{p.text}</p>
+                {p.level === 'warning' && p.procedural ? (
+                  // 절차상 문제가 있을 수 있다는 안내(2026-12-05 사용자 요청): 일반 안내와 구분되는 주황·빨강 경고 상자 + 핵심 형광 표시
+                  <div className="proc-warn" role="alert">
+                    <div className="proc-warn-h"><Warn /> 절차 확인 필요</div>
+                    <p>{markParts(String(p.text), p.highlight)}</p>
+                  </div>
+                ) : (
+                  <p className={'nt ' + (p.level === 'warning' ? 'w-t' : '')} style={{ display: 'flex', gap: 4, alignItems: 'center', fontSize: 13, margin: 0 }}><Warn />{p.text}</p>
+                )}
                 {(p.sources?.length > 0 || p.refs?.length > 0) && <div style={{ marginLeft: 20 }}><ArticleRefs refs={[...(p.sources ?? []), ...(p.refs ?? [])]} /></div>}
               </div>
             );
@@ -256,4 +265,26 @@ export function DialogueView({ c, messages, onUndo, undoError, undoing, onAdvanc
       {pendingText ? <><UserSay><span style={{ whiteSpace: 'pre-wrap' }}>{pendingText}</span></UserSay><BotTyping /></> : null}
     </>
   );
+}
+
+
+/** 글 안의 핵심 문장들을 형광 표시로 감싼다(찾지 못한 문장은 무시, 겹치면 앞의 것). */
+function markParts(text: string, marks: unknown): React.ReactNode[] {
+  const list = (Array.isArray(marks) ? marks : marks ? [marks] : []).filter((m): m is string => typeof m === 'string' && m.length > 0 && text.includes(m));
+  const out: React.ReactNode[] = [];
+  let rest = text;
+  let k = 0;
+  while (rest) {
+    let best = -1;
+    let hit = '';
+    for (const m of list) {
+      const i = rest.indexOf(m);
+      if (i >= 0 && (best < 0 || i < best)) { best = i; hit = m; }
+    }
+    if (best < 0) { out.push(rest); break; }
+    if (best > 0) out.push(rest.slice(0, best));
+    out.push(<mark key={k++} className="warn-mark">{hit}</mark>);
+    rest = rest.slice(best + hit.length);
+  }
+  return out;
 }

@@ -93,7 +93,7 @@ def test_final_disposition_variants(api):
     m = at(api, 7, [], c)
     m = say(api, c, "의결대로 근신이에요", 7)
     assert cf(api, c, "final_period")["value"] == "10일" and cf(api, c, "reduction")["value"] == "none"
-    assert not cf(api, c, "authority_action") and q(m) is None  # 강등이 아니면 승인 질문 없음
+    assert not cf(api, c, "authority_action") and q(m)["slot"] == "action_date"  # 강등이 아니면 승인 질문 없음
 
 
 def test_victims_each_wish(api):
@@ -131,12 +131,14 @@ def test_edu_without_recipient_does_not_loop(api):
     assert cf(api, c, "edu_place")["value"] == "사단 군기교육대" and cf(api, c, "edu_planned_date")["value"] == "2027-01-05"
     assert q(m)["slot"] == "edu_recipient"
     m = say(api, c, "사단 인사처로 보내요", 9)
-    assert cf(api, c, "recipient_edu")["value"] == "사단 인사처" and any(x["type"] == "step_done" for x in m)
+    assert cf(api, c, "recipient_edu")["value"] == "사단 인사처" and q(m)["slot"] == "order_date"
+    m = say(api, c, "2026년 12월 20일에 발령했어요", 9)
+    assert cf(api, c, "order_date")["value"] == "2026-12-20" and any(x["type"] == "step_done" for x in m)
 
 
 def test_start_on_complete_step_sends_step_done(api):
     c = new_case(api)
     _patch(api, c, [{"path": "/case/result_summary", "value": "가상 요약"}, {"path": "/case/remaining_procedures", "value": "가상"},
-                    {"path": "/case/recipient_report", "value": "대대장"}])
+                    {"path": "/case/recipient_report", "value": "대대장"}, {"path": "/case/report_date", "value": "2026-12-12"}])
     m = E.start_step(_db(api), _case(api, c), 10, None)
     assert any(x["type"] == "step_done" for x in m)

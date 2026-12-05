@@ -320,6 +320,7 @@ def _fill_after(root, ops: Ops) -> None:
     for entry in ops.after:
         label, value, tail = entry[0], entry[1], entry[2]
         para, within, newline = (entry[3], entry[4], entry[5]) if len(entry) > 5 else ("", "", False)
+        lead = " " * (1 + (entry[6] if len(entry) > 6 else 0))  # 머리글과 값 사이 빈칸(앵커 'lead': 더 띄울 칸 수)
         hits = [t for t in _t_nodes(root, para, within) if t.text and label in t.text]
         if len(hits) != 1:
             raise FormMappingError(f"서식에서 '{label}' 표지를 {'찾지 못했습니다' if not hits else '여러 곳에서 찾았습니다'}.")
@@ -338,9 +339,9 @@ def _fill_after(root, ops: Ops) -> None:
             if tail and (after or _text_follows(t)):
                 # 같은 줄에 다음 머리글·글자가 이어지는 칸(예: '계급 : ____ 군번 :', 다음 글자 묶음의 '○ ○ ○'):
                 # 값이 차지한 만큼만 빈칸을 줄여 뒤 글자가 원래 서식의 자리에 그대로 있게 한다. 값이 빈칸보다 길면 최소 간격(tail)만 둔다.
-                room = gap - 1 - _width(v)
+                room = gap - len(lead) - _width(v)
                 filler = " " * room if room > len(tail) else tail
-            t.text = t.text[:i] + " " + v + filler + after
+            t.text = t.text[:i] + lead + v + filler + after
         _drop_linesegs(t)
 
 
@@ -678,7 +679,7 @@ def ops_from(anchors: dict, fields: dict) -> Ops:
             v = (val or None) if a.get("guide_lines") else _str(val)
             ops.cells.append((a["cell"], a.get("dir", "below"), v, a.get("guide"), a.get("guide_lines"), a.get("same_char_as_header"), a.get("align"), a.get("char_like")))
         elif "after" in a:
-            ops.after.append((a["after"], _str(val), a.get("tail", "  "), a.get("para", ""), a.get("within", ""), bool(a.get("newline"))))
+            ops.after.append((a["after"], _str(val), a.get("tail", "  "), a.get("para", ""), a.get("within", ""), bool(a.get("newline")), int(a.get("lead", 0))))
         elif "token" in a:
             empty = val in (None, "")
             ops.substr.append((a["token"], ("" if a.get("blank_if_empty") else None) if empty else _str(val),

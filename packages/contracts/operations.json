@@ -382,6 +382,10 @@
    "method": "POST",
    "path": "/v1/cases/{caseId}/dialogue/messages",
    "idem": true
+  },
+  "reminders.overview": {
+   "method": "GET",
+   "path": "/v1/reminders"
   }
  }
 }

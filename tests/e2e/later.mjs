@@ -100,6 +100,7 @@ try {
     '둘 다 12월 3일 10시에 직접 줬어요']) await talk(t);
   if (!(await page.locator('[data-slot]').last().innerText()).includes('몇 년도')) fail('5단계: 연도를 묻지 않음');
   await talk('2026년이요');
+  await talk('2026년 12월 4일 10시에 전화로 안내했어요');  // 피해자 개최일시 안내(신청한 경우만, 2026-12-05)
   await talk('없어요');
   await done(5);
   if (!(await panelText('출석통지서')).includes('대대 본부 회의실')) fail('5단계: 출석통지서에 장소 없음');
@@ -123,6 +124,7 @@ try {
   // 근신: 적법성심사(군기교육)·승인(강등) 질문 없이 최종 처분만. 조치(확인 등)는 자필이라 묻지 않음(2026-12-05)
   if ((await page.locator('[data-slot]').last().innerText()).includes('‘확인’, ‘감경’, ‘심사청구’')) fail('7단계: 징계권자 조치를 여전히 물음');
   await talk('의결대로요');
+  await talk('2026년 12월 11일이요');  // 지휘관 조치일(기한·확인사항 표, 2026-12-05)
   await done(7);
   // 7단계: 별지 제9호 중 의결기록 쪽만, 조치 기재 위치 음영 + 감경·유예 조문(2026-12-05)
   if (!(await panelText()).includes('징계등 의결기록')) fail('7단계: 의결기록 쪽이 보이지 않음');
@@ -141,11 +143,13 @@ try {
   // 9·10단계
   await nextStep(9);
   await talk('인사과로 통보해요');
+  await talk('2026년 12월 16일에 발령했어요');  // 명령 발령일
   await done(9);
   await nextStep(10);
   for (const t of ['근신 10일 처분을 했고 피해자에게 결과를 통보했어요', '항고 기간이 남아 있어요']) await talk(t);
   if (!(await page.locator('[data-slot]').last().innerText()).includes('직근 상급부대 법무실')) fail('10단계: 결과보고 수신처 안내 없음');
   await talk('직근 상급부대 법무실로 보내요');
+  await talk('2026년 12월 17일에 보고했어요');  // 최종 결과보고일
   await done(10);
   await page.getByText('‘종결(보관)’ 버튼을 눌러 주세요').first().waitFor();
   await page.getByLabel('종결 사유').fill('화면 시험 종결(가상)');

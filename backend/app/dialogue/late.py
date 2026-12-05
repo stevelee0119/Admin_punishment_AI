@@ -14,7 +14,8 @@ from . import when
 SLOTS = {"committee", "referral_date", "hearing", "directions", "notice_delivery", "attend_delivery", "notice_special",
          "members", "gender", "recusal", "held_at", "participation", "admission", "record", "vote", "decision_result",
          "legality", "legality_reply", "action", "final", "reduction", "approval",
-         "disposition_date", "delivery", "victim_result", "order", "edu", "edu_recipient", "result_summary", "remaining", "recipient_report"}
+         "disposition_date", "delivery", "victim_result", "order", "edu", "edu_recipient", "result_summary", "remaining", "recipient_report",
+         "victim_notice", "action_date", "order_date", "report_date"}
 _DISP = re.compile(r"(강등|군기교육|감봉|휴가단축|근신|견책|불문|징계하지\s*않(?:음|기로|는))\s*(\d+\s*(?:일|개월|월|계급))?")
 _DISP_NAMED = r"(?P<d>강등|군기교육|감봉|휴가단축|근신|견책|불문|징계하지\s*않(?:음|기로|는))\s*(?P<p>\d+\s*(?:일|개월|월|계급))?"
 # 표결: '근신 10일 3표', '근신 10일에 3표', '근신 10일(3표)'(괄호는 미리 지움), '3표는 근신 10일'
@@ -251,6 +252,11 @@ def _genders(case: dict, text: str) -> tuple[list[dict], str | None, bool]:
     return [it(f"/members/{i}/gender", g) for i, g in got.items()], None, False
 
 
+# 기한·확인사항 표의 일자 질문: 질문 이름 → (사건 칸, 시각까지 받는지)
+_TRACK_DATES = {"victim_notice": ("victim_notice_at", True), "action_date": ("action_date", False),
+                "order_date": ("order_date", False), "report_date": ("report_date", False)}
+
+
 def unknown(slot: str, case: dict, st: dict) -> tuple[list[dict], list[str]]:
     """'모르겠어요': 그 칸을 '모름'으로 두거나 건너뛰기 표시를 해서 같은 질문을 반복하지 않는다."""
     E = _e()
@@ -261,7 +267,8 @@ def unknown(slot: str, case: dict, st: dict) -> tuple[list[dict], list[str]]:
            "admission": ["fact_admission"], "decision_result": ["decision_disposition"], "legality_reply": ["legality_reply"],
            "final": ["final_disposition"], "reduction": ["reduction"], "action": ["authority_action"], "disposition_date": ["disposition_date"],
            "order": ["recipient_order"], "edu": ["edu_planned_date"], "edu_recipient": ["recipient_edu"], "result_summary": ["result_summary"],
-           "remaining": ["remaining_procedures"], "recipient_report": ["recipient_report"]}
+           "remaining": ["remaining_procedures"], "recipient_report": ["recipient_report"],
+           "victim_notice": ["victim_notice_at"], "action_date": ["action_date"], "order_date": ["order_date"], "report_date": ["report_date"]}
     if slot in one:
         return [it(f"/case/{k}", None, "unknown") for k in one[slot] if not _cf(case, k)] or [it(f"/case/{one[slot][0]}", None, "unknown")], []
     if slot == "hearing":
@@ -614,6 +621,15 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
         v, follow, _src = _resolve_dt(slot, text, st, need_time=False)
         if v:
             items.append(it("/case/disposition_date", v))
+    elif slot in _TRACK_DATES:
+        # 기한·확인사항 표에 쓰는 일자(2026-12-05 사용자 요청). '아직'이면 모름으로 두어 같은 질문을 되풀이하지 않는다.
+        key, need_time = _TRACK_DATES[slot]
+        if (st.get("pending") or {}).get("slot") != slot and re.search(r"아직|안\s*했|하지\s*않았|없(?:어|습니다|음)", text) and not re.search(r"\d", text):
+            items.append(it(f"/case/{key}", None, "unknown"))
+        else:
+            v, follow, _src = _resolve_dt(slot, text, st, need_time=need_time)
+            if v:
+                items.append(it(f"/case/{key}", v))
     elif slot == "delivery":
         pend = st.get("pending") or {}
         if pend.get("slot") != slot and re.search(r"아직|예정", text):
@@ -718,6 +734,14 @@ def recusal_reasons(case, text: str) -> dict[str, list[tuple[str, str, str]]]:
     return out
 
 
+RECUSAL_KEY = "이 위원은 해당 안건의 심의·의결에서 빠져야 해요"
+
+
+def recusal_highlights(note: str) -> list[str]:
+    """제척 안내에서 화면에 형광 표시할 핵심(위원별 제척 사유 줄과 '심의·의결에서 빠져야' 문장, 2026-12-05 사용자 요청)."""
+    return [x for x in re.findall(r"[^/.:]+: ‘[^’]+’ → 제30조제1항제\d+호\([^)]*\)", note)] + ([RECUSAL_KEY] if RECUSAL_KEY in note else [])
+
+
 def recusal_note(case, hits: dict) -> str:
     rows = []
     for mb in case["members"]:
@@ -733,7 +757,7 @@ def recusal_note(case, hits: dict) -> str:
             + (". ‘친족’은 민법 제777조의 친족(8촌 이내의 혈족, 4촌 이내의 인척, 배우자)을 말해요. 위원 본인뿐 아니라 위원의 배우자(배우자였던 사람 포함)와"
                " 심의대상자(또는 대리인) 사이의 관계도 해당하고, 지금은 관계가 끝났어도 해당해요. 촌수가 이 범위를 넘으면 제척 사유가 아니니 그때는 고쳐 주세요"
                if kin else "")
-            + ". 훈령 제30조제1항(군인사법 제58조의3제1항)에 따라 이 위원은 해당 안건의 심의·의결에서 빠져야 하니, 위원 구성에서 제외하고"
+            + ". 훈령 제30조제1항(군인사법 제58조의3제1항)에 따라 " + RECUSAL_KEY + ". 위원 구성에서 제외하고"
               " 필요하면 다른 위원으로 바꿔 주세요(위원 수가 모자라지 않은지도 확인). 제척으로 적었어요. 해당하지 않으면 ‘제척 아니야’라고 고쳐 주세요.")
 
 
@@ -793,11 +817,12 @@ def notice_period_note(case: dict, changed_paths: set[str]) -> dict | None:
         att = any(lab == "출석통지서" for lab, _g in late_docs)
         law = ("군인 징계령 제9조제1항(개최일 3일 전 도달) 위반 소지가 있어요." if att
                else "요구 고지서는 3일 기준 조문이 따로 없지만, 출석통지서와 함께 늦어지지 않았는지 확인해 주세요.")
-        return {"level": "warning",
+        # highlight: 화면에서 형광 표시로 돋보이게 할 위반 소지 문장(2026-12-05 사용자 요청)
+        return {"level": "warning", "procedural": True, "highlight": [law] if att else [],
                 "text": f"{labels}를 받은 일시{when_txt}가 개최 일시 {_show(hearing)} 기준 도달 기한({_show(due)})보다 늦어요. {law}{tail}"}
     now = _now()
     if "/case/hearing_datetime" in changed_paths and now > due and not any(_cf(case, k) for k in ("attend_received_at",)):
-        return {"level": "warning",
+        return {"level": "warning", "procedural": True, "highlight": ["군인 징계령 제9조제1항 위반 소지가 있어요."],
                 "text": f"지금({_show(now)}) 기준으로 개최 일시 {_show(hearing)}까지 3일이 남지 않았어요. 출석통지서를 {_show(due)} 이전까지 "
                         f"도달시킬 수 없어 군인 징계령 제9조제1항 위반 소지가 있어요. 개최 일시를 늦추는 것을 검토해 주세요." + tail}
     if "/case/hearing_datetime" in changed_paths:

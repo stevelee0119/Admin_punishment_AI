@@ -127,11 +127,15 @@ ASK = {
     "reduction": "의결과 다르게 정하셨네요. 감경했나요? 이유도 함께 알려 주세요.",
     "approval": "강등은 승인을 받아야 해요(군인사법 제58조제3항제4호: 병의 강등은 연대장, 함정장 및 전대장(대령급 지휘관). 징계권자가 임용권자보다 상급자이면 예외). 언제, 어디로 승인을 건의했는지 알려 주세요. 예외에 해당하면 ‘필요 없어요’라고 해 주세요.",
     "disposition_date": "처분일은 언제인가요? 연도·날짜까지 알려 주세요.",
+    "victim_notice": "피해자에게 위원회 개최 일시를 안내한 일시는 언제인가요? 연도·날짜·시간까지 알려 주세요. 아직이면 ‘아직’이라고 해 주세요.",
+    "action_date": "징계권자가 조치(확인·감경·심사청구)한 날짜는 언제인가요? 연도·날짜까지 알려 주세요. 아직이면 ‘아직’이라고 해 주세요.",
+    "order_date": "징계 명령(인사명령)은 언제 발령했나요(또는 발령 예정인가요)? 연도·날짜까지 알려 주세요.",
+    "report_date": "최종 결과보고는 언제 했나요(또는 할 예정인가요)? 연도·날짜까지 알려 주세요.",
     "delivery": "처분서를 전했나요? 대상자가 실제로 받은 날짜·시간을 알려 주세요. 전하지 못했다면 이유를 알려 주세요.",
     "victim_result": "피해자가 징계 결과 통보를 원했나요?",
     "order": "인사명령은 어디로 통보하나요? 메모할 내용이 있으면 함께 알려 주세요.",
     "edu": "군기교육 입소 예정일과 기관, 의뢰할 곳을 알려 주세요. 공문에 쓰는 예정 값이에요.",
-    "result_summary": "결과보고에 넣을 요약을 알려 주세요. 피해자 연락처나 위원별 표결은 넣지 않아요.",
+    "result_summary": "징계(원심)사건기록 ‘비고’란에 넣을 결과 요약을 알려 주세요. 피해자 연락처나 위원별 표결은 넣지 않아요.",
     "remaining": "남은 절차가 있나요? 예: 항고 기간이 남아 있음. 없으면 ‘없어요’라고 해 주세요.",
     # 사용자 제공 실무 안내(2026-12-02, 법령 원문 아님): 결과보고는 직근 상급부대 법무실로 보낸다.
     "recipient_report": "결과보고는 어디로 보내나요? (직근 상급부대 법무실로 보내야 해요)",
@@ -153,6 +157,8 @@ ACKS = ["{items} 적었어요.", "네, {items} 정리했어요.", "알겠어요.
 ACK_UNKNOWN = "{label}{eun} 모르는 것으로 두고, 알게 되면 말씀해 주세요."
 ACK_FIX = "말씀하신 대로 고쳤어요. {items}"
 DUTY_RECOMMEND = "혐의사실 문안에 쓸 의무 조항을 추천해 볼게요(군인의 지위 및 복무에 관한 기본법 원문 그대로). {options} 번호로 골라 주세요. 1번이면 “{text}”로 들어가요. 다르게 쓰려면 문장을 알려 주세요."
+DUTY_REFERENCE = "맞는 조문을 바로 찾지 못했어요. 군인의 지위 및 복무에 관한 기본법 제20조({first})부터 {last_loc}({last})까지의 의무 규정을 아래에서 눌러 원문을 확인하고 골라 주세요."
+DUTY_ITEM = "{loc}{title}는 항·호마다 금지하는 행위가 달라 조 번호만으로는 문장을 만들 수 없어요. 해당하는 것을 번호로 골라 주세요. {options}"
 DUTY_SUGGEST = "비위 유형에 맞는 의무 조문을 찾았어요(군인의 지위 및 복무에 관한 기본법 원문 그대로). “{text}” 이대로 쓸까요? 다르게 쓰려면 문장을 알려 주세요."
 ACK_VOTES = "표결은 {items}로 정리했어요."
 ACK_MEMBERS = "위원 {n}명을 {items} 순서로 적었어요."
@@ -293,6 +299,10 @@ EXAMPLE = {
     "reduction": "표창 공적이 있어서 감경했어요",
     "approval": "필요 없어요",
     "disposition_date": "2026년 12월 15일이요",
+    "victim_notice": "2026년 12월 4일 10시에 전화로 안내했어요",
+    "action_date": "2026년 12월 9일이요",
+    "order_date": "2026년 12월 11일에 발령했어요",
+    "report_date": "2026년 12월 12일에 보고했어요",
     "delivery": "2026년 12월 15일 9시에 직접 줬어요",
     "victim_result": "네, 원했어요",
     "order": "인사과로 통보해요",
@@ -306,7 +316,7 @@ EXAMPLE = {
     "more_times": "둘 다 저녁 9시쯤이요",
 }
 
-ALL: list[str] = [*INTRO.values(), *ACKS, ACK_UNKNOWN, ACK_FIX, ACK_VOTES, ACK_MEMBERS, DUTY_SUGGEST, DUTY_RECOMMEND, ACK_ACT, PREVIEW, YEAR_OF, FROM_SETTINGS, TALLY_PROPOSE, REVIEW_GUIDE, TALLY_BASE_PRESENT, TALLY_BASE_VOTES, CLEARED, DROPPED, EDIT_WHICH, EDIT_EMPTY, EDIT_DATE, BACK_TO, SUBJECT_MORE, TASKS_HEAD, DOC_NOTE, *ASK.values(), APPLIED, FIXED, SNAPSHOT_STALE, NOTHING, SKIPPED,
+ALL: list[str] = [*INTRO.values(), *ACKS, ACK_UNKNOWN, ACK_FIX, ACK_VOTES, ACK_MEMBERS, DUTY_SUGGEST, DUTY_RECOMMEND, DUTY_REFERENCE, DUTY_ITEM, ACK_ACT, PREVIEW, YEAR_OF, FROM_SETTINGS, TALLY_PROPOSE, REVIEW_GUIDE, TALLY_BASE_PRESENT, TALLY_BASE_VOTES, CLEARED, DROPPED, EDIT_WHICH, EDIT_EMPTY, EDIT_DATE, BACK_TO, SUBJECT_MORE, TASKS_HEAD, DOC_NOTE, *ASK.values(), APPLIED, FIXED, SNAPSHOT_STALE, NOTHING, SKIPPED,
                   WITHHELD, GUIDED, STEP_DONE, TODO_HEAD, MISSING_HEAD, SNAPSHOT_DONE, ACT_PREFIX, CONCRETE_LEAD,
                   WHICH_DROPPED, AFTER_DONE, Q_OR_A, UNDONE, NOTHING_TO_UNDO, TALLY, TALLY_NONE, TALLY_DIFF, VICTIM_KEPT, ACK_MEMBER_ATTR, CLOSE_BY_BUTTON, CITED, FACTS_HEAD, *EXAMPLE.values()]
 

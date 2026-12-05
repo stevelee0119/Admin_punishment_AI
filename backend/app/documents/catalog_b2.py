@@ -78,7 +78,7 @@ def duty_word(case) -> str | None:
 # ---- 별지: 징계혐의 사실조사결과 보고 ----
 def fact_report(case):
     """사실조사결과 보고(훈령 제20조④). 사실은 본문 '※ 붙임 : 「징계혐의사실」 참조'(서식 고정 문구)대로 붙임에만 둔다(사용자 결정 2026-12-02)."""
-    from .catalog_c import _charges, _snapshot_rows  # noqa: PLC0415
+    from .catalog_c import _charge_names, _charges, _snapshot_rows  # noqa: PLC0415
 
     m = Missing()
     s = case["subject"]
@@ -115,7 +115,7 @@ def fact_report(case):
     # 정상자료는 '상벌발췌확인서'로 고정(사용자 결정 2026-12-02). 상벌 내역은 상벌발췌확인서에 있다.
     mitigation = ["상벌발췌확인서"]
     fields = {"official_number": _cf(case, "official_number"), "unit": unit, "position": position,
-              "rank_sn": f"{rank}({sn})" if rank and sn else rank, "name": name, "charge": charge,
+              "rank_sn": f"{rank}({sn})" if rank and sn else rank, "name": name, "charge": table_charge(_charge_names(case)) if charge else None,
               "duty": duty, "subject_ref": f" {rank} {name}" if rank and name else None,
               "evidence": materials, "mitigation": mitigation, "suggestion": suggestion,
               "authority_action": None, "approval": approval_line(case), "authority_unit": unit_name,
@@ -151,3 +151,13 @@ def always(case):
 def only_not_proceed(case):
     ok = _cf(case, "notice_kind") == "수사기관" and _cf(case, "proceed_decision") == "not_proceed"
     return ok, None if ok else "수사 개시 통보를 받고 ‘진행하지 않기로 결정’한 경우에 만듭니다(훈령 제23조④)."
+
+
+def table_charge(names: list[str]) -> str | None:
+    """별지 제1호 표의 '징계 건명' 칸(2026-12-05 사용자 요청): 2건이면 '1. …'·'2. …' 항마다 한 줄,
+    3건 이상이면 첫 건명 뒤에 ' 등'. 1건은 그대로."""
+    if len(names) <= 1:
+        return names[0] if names else None
+    if len(names) == 2:
+        return "\n".join(f"{i}. {n}" for i, n in enumerate(names, start=1))
+    return f"{names[0]} 등"

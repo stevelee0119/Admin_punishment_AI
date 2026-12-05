@@ -76,6 +76,10 @@ def _snapshot_rows_raw(case, m: Missing) -> list[str]:
 
 
 def _charges(case) -> str | None:
+    return ", ".join(_charge_names(case)) or None
+
+
+def _charge_names(case) -> list[str]:
     snap = case.get("allegation_snapshot")
     acts = snap.get("content", []) if snap else []
     # 징계건명은 2단계에서 고른 건명(charge_category)이다. 행위 내용(title)을 건명으로 쓰지 않는다(사용자 의견 2026-12-02).
@@ -85,7 +89,7 @@ def _charges(case) -> str | None:
     # 예전 판에서 말 전체('…으로 해줘')가 건명으로 저장된 값도 건명만 쓴다(2026-12-04 사용자 점검).
     from ..dialogue.charges import said_category  # noqa: PLC0415
     names = [said_category(n) or n for n in names]
-    return ", ".join(dict.fromkeys(names)) or None
+    return list(dict.fromkeys(names))
 
 
 def _disp(case, key_d="final_disposition", key_p="final_period") -> str | None:
@@ -176,6 +180,12 @@ def order_text(case) -> str | None:
     return f"{_disp(case, 'decision_disposition', 'decision_period')} 처분으로 의결한다."
 
 
+# 의결서 '3. 심사개요 마. 의결방법' 문구(2026-12-05 사용자 지정, 모든 사건 동일)
+VOTE_METHOD = ("위원장은 심의대상자의 최종 진술 후 징계등 심의대상자 및 대리인을 퇴장시키고 혐의사실의 증거관계 및 징계양정기준에 대하여 "
+               "간사에게 의견을 진술하도록 하였음. 그리고 위원장 및 위원간의 토의에 의하여 혐의사실의 인정여부 및 양정의 정도를 논의 후 "
+               "무기명 투표로 의결하였다.")
+
+
 def resolution(case):
     """징계등 의결서(징계령 제14조·제17조). 위원회 기록은 사용자 입력이다."""
     m = Missing()
@@ -195,6 +205,7 @@ def resolution(case):
     fields = {"unit": s["unit"], "rank": s["rank"], "service_number": s["sn"], "name": s["name"], "decision": order_text(case),
               "charge": [charge] if charge else [], "facts": facts, "participation": [part] if part else [],
               "statement": statement, "evidence": [", ".join(evidence)] if evidence else [], "mitigation": [mitig] if mitig else [],
+              "method": [VOTE_METHOD],  # 모든 사건에 같은 문구(2026-12-05 사용자 지정)
               "conclusion": [dec] if dec else [], "committee_unit": _record_unit(case),
               "record_charge": charge, "record_name": s["name"],
               # 표지 결재란은 징계권자 자필 서명 칸이라 비우고, (부대/기관명)은 설정 › 부대 정보의 부대명(2026-12-05 사용자 점검)
@@ -207,6 +218,9 @@ def resolution(case):
 
 
 # ================= 8단계 =================
+DISPOSITION_REASON = "군인사법 제56조(군무원인사법 제37조)에 따라 징계사유 인정됨. 끝"
+
+
 def disposition(case):
     """징계처분서(징계령 제22조). 비행사실은 '별지 ‘징계대상사실’과 같음'으로 적고 사실은 붙임 문서에 둔다(사용자 결정 2026-12-02)."""
     m = Missing()
@@ -214,20 +228,14 @@ def disposition(case):
     disp = m.need("/case/final_disposition", "최종 조치", _disp(case))
     charge = m.need("acts", "비행건명", _charges(case))
     _snapshot_rows(case, m)  # 확정 여부만 점검(사실은 별지로)
-    dec = _disp(case, "decision_disposition", "decision_period")
-    reason = None
-    if dec:
-        reason = f"징계위원회 의결({dec})에 따름"
-        if _cf(case, "reduction") == "reduced":
-            rr = m.need("/case/reduction_reason", "감경 사유", _cf(case, "reduction_reason"))
-            reason = f"징계위원회 의결({dec})에 따라 감경" + (f"(사유: {rr})" if rr else "")
-    else:
-        m.items.append({"path": "/case/decision_disposition", "label": "의결 결과(처분이유)"})
+    # 처분이유는 모든 사건 같은 문구, '끝'은 처분이유 끝에 둔다(2026-12-05 사용자 지정). 군무원 사건에도 쓰도록
+    # 군무원 징계 사유 조문을 괄호로 함께 적는다(부동문자). 서식 아래쪽의 따로 떨어진 '끝.' 줄은 지운다(end_mark).
+    reason = DISPOSITION_REASON
     a = authority(case)
     fields = {"unit_name": _set(case, "unit.name"), "unit": s["unit"], "rank": s["rank"], "service_number": s["sn"], "name": s["name"],
-              "disposition": disp, "charge": charge, "facts_ref": "별지 ‘징계대상사실’과 같음", "reason": reason,
+              "disposition": disp, "charge": charge, "facts_ref": "별지 ‘징계대상사실’과 같음", "reason": reason, "end_mark": "",
               "authority_title": a["title"], "authority_rank": a["rank"], "authority_name": a["name"]}
-    return {"subject": _join(s["unit"], s["rank"], s["name"]), "disposition": disp, "charge": charge, "reason": reason or "",
+    return {"subject": _join(s["unit"], s["rank"], s["name"]), "disposition": disp, "charge": charge, "reason": reason,
             "attachment": "비행사실은 별지 ‘징계대상사실’(붙임 문서)로 붙입니다."}, fields, m.items
 
 
@@ -286,8 +294,10 @@ def case_record(case):
               # '조치 결과'에는 처분이 아니라 징계권자 조치 '확인·감경·심사청구' 중 하나를 적는다(2026-12-02 사용자 확인)
               "action_date": _fmt_date(_cf(case, "disposition_date")), "action": _cf(case, "authority_action"),
               "received_date": _fmt_date(got.split(" ")[0]) if got else None,
-              # '간사' 칸: 설정 › 부대 정보의 징계간사 계급·성명(2026-12-05 사용자 요청). 없으면 빈칸.
-              "secretary": " ".join(x for x in (_set(case, "secretary.rank"), _set(case, "secretary.name")) if x) or None}
+              # '간사' 칸: 징계간사는 보통 징계업무담당자가 맡으므로 설정의 징계업무담당자 계급·성명(2026-12-05 사용자 결정). 없으면 빈칸.
+              "secretary": " ".join(x for x in (_set(case, "writer.rank"), _set(case, "writer.name")) if x) or None,
+              # 원심 쪽 '비고': 10단계에서 받은 결과 요약(2026-12-05 사용자 요청). 없으면 빈칸(빠진 값으로 알리지 않음).
+              "note": _cf(case, "result_summary")}
     # '조치 결과'(확인·감경·심사청구)는 의결기록에 자필로 적은 것을 옮겨 적으므로 빈 내용으로 알리지 않는다(2026-12-05)
     for k, label in (("referral_date", "의결요구일"), ("decision", "의결 결과"), ("action_date", "처분일")):
         if not fields[k]:

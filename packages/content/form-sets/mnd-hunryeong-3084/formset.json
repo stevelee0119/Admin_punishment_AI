@@ -294,7 +294,8 @@
     "authority_unit": {
      "token": "0  0  0  0  0",
      "para": "0  0  0  0  0",
-     "blank_if_empty": true
+     "blank_if_empty": true,
+     "bold": true
     },
     "overview_indent": {
      "token": "   ",
@@ -316,8 +317,7 @@
    ],
    "also_steps": [
     1,
-    2,
-    3
+    2
    ],
    "condition": "always",
    "preview": [
@@ -817,6 +817,10 @@
     "mitigation": {
      "lines_after": "라. 정상참작의 경우 그 인정 요지"
     },
+    "method": {
+     "lines_after": "마. 의결방법",
+     "note": "모든 사건 같은 문구(2026-12-05 사용자 지정)"
+    },
     "conclusion": {
      "lines_after": "바. 의결내용 및 결론"
     },
@@ -859,6 +863,11 @@
      "caption": "징계권자는 의결기록 표지의 ‘징계권자’ 결재란에 자필 서명하고, 이면 ‘2. 징계권자 조치’의 (1) 조치에 확인·감경·심사청구 중 하나를 적습니다(음영 표시 위치). 대화에서 말한 조치는 (1) 조치에 들어가고, 결재란은 비워 둡니다.",
      "guide_only": true
     }
+   },
+   "text_size": {
+    "page_break_before": [
+     "(이면2)"
+    ]
    }
   },
   {
@@ -925,17 +934,24 @@
     "reason": {
      "after": "3. 처분이유 :"
     },
+    "end_mark": {
+     "token": "끝.",
+     "blank_if_empty": true
+    },
     "authority_title": {
      "after": "직    위",
-     "para": "(직    인)"
+     "para": "(직    인)",
+     "lead": 3
     },
     "authority_rank": {
      "after": "계    급",
-     "para": "(직    인)"
+     "para": "(직    인)",
+     "lead": 3
     },
     "authority_name": {
      "after": "성    명",
-     "para": "(직    인)"
+     "para": "(직    인)",
+     "lead": 3
     }
    }
   },
@@ -1172,7 +1188,17 @@
      "cell": "간  사",
      "dir": "right",
      "note": "원심 쪽 첫 '간사' 칸: 설정 › 부대 정보의 징계간사 계급·성명"
+    },
+    "note": {
+     "cell": "비      고",
+     "dir": "right",
+     "note": "원심 쪽 '비고' 칸: 10단계 결과 요약(result_summary)"
     }
+   },
+   "text_size": {
+    "page_break_before": [
+     "징계(항고심)사건기록"
+    ]
    }
   }
  ]

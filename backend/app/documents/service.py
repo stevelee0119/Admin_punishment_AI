@@ -149,7 +149,8 @@ def build_catalog(data: dict) -> dict[str, TemplateDef]:
             f["doc"], f["title"], steps[0], "official", data.get("review_state", "under_review"), f["kind"],
             f"{data['set_id']}:{f['label']}", tuple((x[0], x[1]) for x in f.get("preview", [])),
             _builder(fill, f.get("anchors"), official_form, f["doc"]), cond, bool(f.get("optional")),
-            f"{path.parent.name}:{path.stem}" if path else None, tuple(steps[1:]) + tuple(f.get("also_steps", [])),
+            f"{path.parent.name}:{path.stem}" if path else (f"PENDING:{f['doc']}" if f["kind"] == "pending_form" else None),
+            tuple(steps[1:]) + tuple(f.get("also_steps", [])),
             f["role"], f["label"], f.get("note", ""), path, data["set_id"], data.get("name", ""), f.get("anchors") or {},
             f.get("step_views") or {}, f.get("text_size"))
     return out
@@ -182,12 +183,16 @@ def _template_bytes(t: TemplateDef) -> bytes:
 
 
 def _render(t: TemplateDef, values: dict) -> bytes:
-    from . import tablebreak  # noqa: PLC0415 — 표가 1쪽을 넘으면 다음 쪽으로 잇는다(모든 문서 공통, 2026-12-05)
+    from . import numbering, tablebreak  # noqa: PLC0415 — 항 간격·들여쓰기 통일, 표 쪽 나눔(모든 문서 공통, 2026-12-05)
     if t.origin == "official_public":
         from . import official  # noqa: PLC0415
         from . import textsize  # noqa: PLC0415
-        return tablebreak.paginate(textsize.apply(official.render(_template_bytes(t), values["__ops__"]), t.text_size))
-    return tablebreak.paginate(hwpx.render(_template_bytes(t), values))
+        tpl = textsize.bold_paras(_template_bytes(t), [a.get("para") or a.get("token") for a in t.anchors.values() if a.get("bold")])
+        out = textsize.apply(official.render(tpl, values["__ops__"]), t.text_size)
+        out = textsize.committee_lines(textsize.page_breaks(out, (t.text_size or {}).get("page_break_before", [])))
+        return tablebreak.paginate(numbering.apply(out, tpl))
+    tpl = _template_bytes(t)
+    return tablebreak.paginate(numbering.apply(hwpx.render(tpl, values), tpl, body_all=True))
 
 
 # --- 암호화 blob ---
@@ -220,8 +225,7 @@ def load_blob(db: Database, blobs_dir: Path, blob_key: bytes, blob_id: str) -> b
 
 # --- 설정(최초 등록 때 받은 작성자·징계권자 정보) ---
 SETTINGS_KEYS = ("unit.name", "writer.unit", "writer.position", "writer.rank", "writer.name",
-                 "authority.title", "authority.rank", "authority.name", "approval.line",
-                 "secretary.rank", "secretary.name")
+                 "authority.title", "authority.rank", "authority.name", "approval.line")
 
 
 def settings_values(db: Database) -> dict:
@@ -506,20 +510,31 @@ def export_public_form(db: Database, form_id: str, dest_dir: Path, internal_numb
     t = next((t for t in CATALOG.values() if t.public_form and t.public_form == form_id), None)
     if t is None:
         raise not_found("공개 서식")
+    if t.origin == "pending_form":
+        # 육군규정 서식을 받기 전(2026-12-05 사용자 요청): 화면의 빈 문서(제목·'공식 서식 아님'·참고 조문)를 그대로 저장한다.
+        values, _ = t.build_values({})
+        data, suffix, kind = _render(t, values), ".hwpx", "빈서식"
+        notice = "육군규정 서식을 받기 전의 빈 문서입니다(공식 서식 아님). 서식을 받으면 그 서식으로 바뀝니다."
+    else:
+        data, suffix, kind, notice = None, None, "원본서식", "공개된 원본 서식의 빈 양식입니다. 법무 검토 전이며 앱이 내용을 채우지 않았습니다."
+    if data is not None:
+        return _write_blank(dest_dir, f"{internal_number}_{kind}_{t.title.replace(' ', '')}", suffix, data, notice)
     src = t.file
     if src is None or not src.exists():
         raise ApiError(404, "FORM_FILE_MISSING", "원본 서식 파일이 자료 패키지에 없습니다.")
     data = src.read_bytes()
     if src.suffix == ".hwpx":
         hwpx.read_package(data)  # 안전 검사
+    return _write_blank(dest_dir, f"{internal_number}_{kind}_{t.label.replace(' ', '')}", src.suffix, data, notice)
+
+
+def _write_blank(dest_dir: Path, base: str, suffix: str, data: bytes, notice: str) -> dict:
     dest_dir.mkdir(parents=True, exist_ok=True)
-    base = f"{internal_number}_원본서식_{t.label.replace(' ', '')}"
-    name, i = base + src.suffix, 2
+    name, i = base + suffix, 2
     while (dest_dir / name).exists():
-        name = f"{base}({i}){src.suffix}"
+        name = f"{base}({i}){suffix}"
         i += 1
     tmp = dest_dir / (name + ".partial")
     tmp.write_bytes(data)
     os.replace(tmp, dest_dir / name)
-    return {"file_name": name, "path": str(dest_dir / name),
-            "notice": "공개된 원본 서식의 빈 양식입니다. 법무 검토 전이며 앱이 내용을 채우지 않았습니다."}
+    return {"file_name": name, "path": str(dest_dir / name), "notice": notice}

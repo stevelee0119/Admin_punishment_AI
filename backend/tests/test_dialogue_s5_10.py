@@ -143,7 +143,8 @@ def test_s7_flow(api):
     c = new_case(api)
     _patch(api, c, [{"path": "/case/decision_disposition", "value": "근신"}, {"path": "/case/decision_period", "value": "10일"}])
     start(api, 7, c)
-    m = say(api, c, "의결대로 했어요", 7)  # 근신: 적법성심사·승인 질문 없이 최종 처분만. 조치(확인 등)는 자필이라 묻지 않음(2026-12-05)
+    say(api, c, "의결대로 했어요", 7)
+    m = say(api, c, "2026년 12월 9일이요", 7)  # 근신: 적법성심사·승인 질문 없이 최종 처분만. 조치(확인 등)는 자필이라 묻지 않음(2026-12-05)
     assert not cf(api, c, "authority_action") and not cf(api, c, "legality_review")
     assert cf(api, c, "final_disposition")["value"] == "근신" and cf(api, c, "final_period")["value"] == "10일"
     assert cf(api, c, "reduction")["value"] == "none" and any(x["type"] == "step_done" for x in m) and not cf(api, c, "approval_needed")
@@ -172,13 +173,15 @@ def test_s9_s10_flow(api):
     c = new_case(api)
     _patch(api, c, [{"path": "/case/final_disposition", "value": "근신"}])
     start(api, 9, c)
-    m = say(api, c, "인사과로 통보해요", 9)
-    assert cf(api, c, "recipient_order")["value"] == "인사과" and any(x["type"] == "step_done" for x in m)  # 군기교육이 아니면 입소 질문 없음
+    say(api, c, "인사과로 통보해요", 9)
+    m = say(api, c, "2026년 12월 11일에 발령했어요", 9)
+    assert cf(api, c, "order_date")["value"] == "2026-12-11" and any(x["type"] == "step_done" for x in m)  # 군기교육이 아니면 입소 질문 없음
     start(api, 10, c)
     say(api, c, "근신 10일 처분을 했고 피해자에게 결과를 통보했어요", 10)
     say(api, c, "항고 기간이 남아 있어요", 10)
-    m = say(api, c, "대대장에게 보고해요", 10)
-    assert cf(api, c, "recipient_report")["value"] == "대대장" and any(x["type"] == "step_done" for x in m)
+    say(api, c, "대대장에게 보고해요", 10)
+    m = say(api, c, "2026년 12월 12일에 보고했어요", 10)
+    assert cf(api, c, "report_date")["value"] == "2026-12-12" and cf(api, c, "recipient_report")["value"] == "대대장" and any(x["type"] == "step_done" for x in m)
     assert _case(api, c)["lifecycle"] == "active"  # 종결은 말로 실행하지 않는다
 
 
@@ -192,13 +195,13 @@ def test_script_steps_5_to_10(api):
         return "".join(r["text"] for b in walk(lay) if b["type"] == "p" for r in b["runs"])
     c = run_steps_1_to_4(api)
     scene = {5: ["대대 징계위원회요, 징계권자는 대대장이에요.", "2026년 12월 1일에 요구했어요.", "2026년 12월 10일 14시, 대대 본부 회의실이요.",
-                 "없어요", "둘 다 2026년 12월 3일 10시에 직접 줬어요", "없어요"],
+                 "없어요", "둘 다 2026년 12월 3일 10시에 직접 줬어요", "2026년 12월 4일 10시에 전화로 안내했어요", "없어요"],
              6: [MEMBERS, "해당 없어요", "2026년 12월 10일 14시에 열렸어요", "본인이 출석했고 변호인은 없었어요", "모두 인정했어요", "없어요",
                  "근신 10일 3표, 견책 1표요", "근신 10일로 의결했어요"],
-             7: ["의결대로요"],
+             7: ["의결대로요", "2026년 12월 9일이요"],
              8: ["2026년 12월 15일이요", "2026년 12월 15일 9시에 직접 줬어요", "네"],
-             9: ["인사과로 통보해요"],
-             10: ["근신 10일 처분을 했고 피해자에게 결과를 통보했어요", "항고 기간이 남아 있어요", "대대장에게 보고해요"]}
+             9: ["인사과로 통보해요", "2026년 12월 11일에 발령했어요"],
+             10: ["근신 10일 처분을 했고 피해자에게 결과를 통보했어요", "항고 기간이 남아 있어요", "대대장에게 보고해요", "2026년 12월 12일에 보고했어요"]}
     for step, lines in scene.items():
         _advance(api, c)
         E.start_step(_db(api), _case(api, c), step, None)

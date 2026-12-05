@@ -241,6 +241,13 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         return _ok(case_svc.list_cases(ov.db, qp.get("q"), qp.get("lifecycle"), int(step) if step and step.isdigit() else None),
                    request.state.rid)
 
+    @app.get("/v1/reminders")
+    async def reminders_overview(request: Request):
+        """기한·확인사항 표: 사건별 업무 일자를 처리 순서대로(기록한 값만, 2026-12-05)."""
+        from ..services import reminders  # noqa: PLC0415
+        ov = session(request)
+        return _ok(reminders.overview(ov.db), request.state.rid)
+
     @app.post("/v1/cases")
     async def cases_create(request: Request):
         ov = session(request)

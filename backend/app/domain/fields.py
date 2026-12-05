@@ -166,6 +166,7 @@ FIELDS: dict[str, FieldSpec] = {
         _f("case", "notice_received_at", "고지서 실제 받은 일시", "datetime", 5),
         _f("case", "attend_doc_status", "출석통지서 교부 상태", "enum", 5, choices=DELIVERY),
         _f("case", "attend_received_at", "출석통지서 실제 받은 일시", "datetime", 5),
+        _f("case", "victim_notice_at", "피해자 개최일시 안내 일시", "datetime", 5),  # 기한·확인사항 표(2026-12-05 사용자 요청)
         _f("case", "notice_special", "통지 관련 특별한 사정", "text", 5, 2000),
         _f("case", "ballot_members", "투표용지 위원 수", "int", 5),
         _f("case", "ballot_spare", "투표용지 여분", "int", 5),
@@ -200,6 +201,7 @@ FIELDS: dict[str, FieldSpec] = {
         _f("case", "approval_needed", "승인 필요 여부", "enum", 7, choices=YES_NO),
         _f("case", "approval_request_date", "승인 건의일", "date", 7),
         _f("case", "approval_reply", "승인권자 회신 내용", "text", 7, 2000),
+        _f("case", "action_date", "징계권자 조치일", "date", 7),
         # S08 — 처분서 교부 (§4.9)
         _f("case", "disposition_date", "처분일", "date", 8),
         _f("case", "delivery_status", "처분서 교부 상태", "enum", 8, choices=DELIVERY),
@@ -207,11 +209,13 @@ FIELDS: dict[str, FieldSpec] = {
         _f("case", "undeliverable_reason", "교부불능 사유", "text", 8, 1000),
         # S09 — 집행 관련 문서 (§4.10). 공문용 '예정' 값이며 실제 집행 추적이 아니다.
         _f("case", "order_request_note", "인사명령 요청 메모", "text", 9, 1000),
+        _f("case", "order_date", "명령 발령일", "date", 9),
         _f("case", "edu_planned_date", "군기교육 입소 예정일(공문용)", "date", 9),
         _f("case", "edu_place", "입소 기관(공문용)", "text", 9, 100),
         # S10 — 결과 정리 (§4.11)
         _f("case", "result_summary", "결과 요약", "text", 10, 2000),
         _f("case", "remaining_procedures", "남은 절차", "text", 10, 1000),
+        _f("case", "report_date", "최종 결과보고일", "date", 10),
         # 수신처(§4.12): 사건별 사용자 확정값
         _f("case", "recipient_approval", "승인 건의 수신처", "text", 7, 200),
         _f("case", "recipient_order", "인사명령 통보 수신처", "text", 9, 200),
