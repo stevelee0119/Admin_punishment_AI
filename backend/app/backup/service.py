@@ -25,7 +25,7 @@ from ..domain.errors import ApiError
 from ..domain.util import new_id, now_utc
 from ..repositories.db import Database
 from ..security import crypto
-from ..security.vault import _AAD_PW, _AAD_RK, VaultHeader, derive_subkeys  # noqa: PLC2701
+from ..security.vault import _AAD_PW, _AAD_RK, VaultHeader, derive_subkeys, unwrap_questions  # noqa: PLC2701
 
 MAGIC = b"DABK"
 FORMAT_VERSION = 1
@@ -205,12 +205,13 @@ def export_backup(db: Database, backups_dir: Path, backup_id: str, dest_dir: Pat
             "notice": "내보낸 백업은 앱이 자동으로 지우지 않습니다. 같은 디스크 백업은 디스크 고장 대비 별도 보관을 대신하지 않습니다."}
 
 
-def stage_restore(path: Path, staging_root: Path, *, password: str | None = None, recovery_key: str | None = None) -> dict:
+def stage_restore(path: Path, staging_root: Path, *, password: str | None = None, recovery_key: str | None = None,
+                  answers: list | None = None) -> dict:
     """복원 미리보기와 staging 준비. 풀어 둔 DB·blob은 백업 당시 키로 암호화된 상태 그대로다(평문 없음)."""
-    info = inspect_backup(path, password=password, recovery_key=recovery_key)
+    info = inspect_backup(path, password=password, recovery_key=recovery_key, answers=answers)
     data = path.read_bytes()
     hdr, hdr_bytes, hlen = _parse(data)
-    dek = _unwrap_any(hdr, password, recovery_key)
+    dek = _unwrap_any(hdr, password, recovery_key, answers)
     keys = derive_subkeys(dek)
     bkey = crypto.open_sealed(keys["backup_wrap"], hdr["wrapped_backup_key"], b"da-backup-key|" + hdr["backup_id"].encode())
     plain = crypto.open_bytes(bkey, data[8 + hlen :], b"da-backup-v1|" + hashlib.sha256(hdr_bytes).digest())
@@ -238,10 +239,20 @@ def stage_restore(path: Path, staging_root: Path, *, password: str | None = None
             "expires": time.time() + 900}
 
 
-def _unwrap_any(hdr: dict, password, recovery_key) -> bytes:
+def backup_questions(path: Path) -> list[str]:
+    """백업 당시 본인 확인 질문(헤더 평문). 없으면 빈 목록."""
+    hdr, _, _ = _parse(path.read_bytes())
+    return list(hdr.get("envelopes", {}).get("questions") or [])
+
+
+def _unwrap_any(hdr: dict, password, recovery_key, answers=None) -> bytes:
+    """백업 당시 비밀번호·본인 확인 답·(예전 백업) 복구키 중 하나로 DEK를 연다. 틀리면 InvalidTag/ValueError/KeyError."""
+    env = hdr["envelopes"]
     if password is not None:
-        return VaultHeader._unwrap(password, hdr["envelopes"]["password_envelope"], _AAD_PW)  # noqa: SLF001
-    return VaultHeader._unwrap(crypto.normalize_recovery_key(recovery_key), hdr["envelopes"]["recovery_envelope"], _AAD_RK)  # noqa: SLF001
+        return VaultHeader._unwrap(password, env["password_envelope"], _AAD_PW)  # noqa: SLF001
+    if answers is not None:
+        return unwrap_questions(env["questions_envelope"], env["questions"], answers)
+    return VaultHeader._unwrap(crypto.normalize_recovery_key(recovery_key), env["recovery_envelope"], _AAD_RK)  # noqa: SLF001
 
 
 JOURNAL = "restore-journal.json"
@@ -307,19 +318,24 @@ def rollback_restore(data_dir: Path) -> bool:
     return True
 
 
-def inspect_backup(path: Path, *, password: str | None = None, recovery_key: str | None = None) -> dict:
+def inspect_backup(path: Path, *, password: str | None = None, recovery_key: str | None = None, answers: list | None = None) -> dict:
     data = path.read_bytes()
     hdr, hdr_bytes, hlen = _parse(data)
     if hdr.get("format_version") != FORMAT_VERSION:
         raise ApiError(422, "BACKUP_UNSUPPORTED", "지원하지 않는 백업 형식입니다.")
+    if password is None and recovery_key is None and answers is None:
+        raise ApiError(400, "SECRET_REQUIRED", "백업 당시 비밀번호 또는 본인 확인 답이 필요합니다.")
+    env = hdr.get("envelopes", {})
+    if answers is not None and not env.get("questions_envelope"):
+        raise ApiError(422, "BACKUP_NO_QUESTIONS", "이 백업에는 본인 확인 질문이 없습니다. 백업 당시 비밀번호(또는 당시 복구키)로 열어 주세요.")
+    if recovery_key is not None and not env.get("recovery_envelope"):
+        raise ApiError(422, "BACKUP_NO_RECOVERY_KEY", "이 백업에는 복구키가 없습니다. 백업 당시 비밀번호나 본인 확인 답으로 열어 주세요.")
     try:
-        if password is not None:
-            dek = VaultHeader._unwrap(password, hdr["envelopes"]["password_envelope"], _AAD_PW)  # noqa: SLF001
-        elif recovery_key is not None:
-            dek = VaultHeader._unwrap(crypto.normalize_recovery_key(recovery_key), hdr["envelopes"]["recovery_envelope"], _AAD_RK)  # noqa: SLF001
-        else:
-            raise ApiError(400, "SECRET_REQUIRED", "백업 당시 비밀번호 또는 복구키가 필요합니다.")
+        dek = _unwrap_any(hdr, password, recovery_key, answers)
     except (InvalidTag, ValueError) as exc:
+        if answers is not None:  # 백업 당시 질문이 지금과 다를 수 있어 질문을 함께 돌려준다(질문 글은 헤더 평문)
+            raise ApiError(401, "BACKUP_SECRET_WRONG", "백업 당시 본인 확인 답이 맞지 않습니다.",
+                           details={"questions": list(env.get("questions") or [])}) from exc
         raise ApiError(401, "BACKUP_SECRET_WRONG", "백업 당시 비밀번호 또는 복구키가 맞지 않습니다.") from exc
     keys = derive_subkeys(dek)
     try:

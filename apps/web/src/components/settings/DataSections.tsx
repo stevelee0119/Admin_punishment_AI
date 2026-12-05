@@ -55,34 +55,44 @@ export function RestoreCard({ backups }: { backups: BackupRow[] }) {
   const [src, setSrc] = useState<'list' | 'file'>(backups.length ? 'list' : 'file');
   const [bid, setBid] = useState(backups[0]?.id ?? '');
   const [devName, setDevName] = useState('');
-  const [mode, setMode] = useState<'password' | 'recovery'>('password');
+  const [mode, setMode] = useState<'password' | 'answers' | 'recovery'>('password');
   const [secret, setSecret] = useState('');
+  // 본인 확인 답: 처음엔 지금 질문을 보이고, 백업 당시 질문이 다르면 서버가 알려 준 당시 질문으로 바꾼다.
+  const cur = useQuery({ queryKey: ['auth', 'questions'], queryFn: async () => (await invoke<{ questions: string[] }>('auth.questions')).data });
+  const [bkQuestions, setBkQuestions] = useState<string[] | null>(null);
+  const questions = bkQuestions ?? cur.data?.questions ?? [];
+  const [answers, setAnswers] = useState<string[]>(['', '', '']);
   const [ack, setAck] = useState(false);
   const inspect = useMutation({
     mutationFn: async () => (await invoke<any>('restores.inspect', { body: {
       ...(src === 'list' ? { backup_id: bid } : IS_DESKTOP ? {} : { file_name: devName.trim() }),
-      [mode === 'password' ? 'password' : 'recovery_key']: secret } })).data,
-    onSettled: () => setSecret(''),
+      ...(mode === 'answers' ? { answers } : { [mode === 'password' ? 'password' : 'recovery_key']: secret }) } })).data,
+    onSettled: () => { setSecret(''); setAnswers(['', '', '']); },
+    onError: (e) => {
+      const qs = (e as any)?.details?.questions;
+      if (Array.isArray(qs) && qs.length) setBkQuestions(qs);
+    },
   });
   const commit = useMutation({
     mutationFn: async () => (await invoke<any>('restores.commit', { body: { inspect_token: inspect.data.inspect_token, replace_ack: true } })).data,
     onSuccess: () => { qc.clear(); nav('/unlock', { replace: true }); },
   });
-  const ready = !!secret && (src === 'list' ? !!bid : IS_DESKTOP || !!devName.trim());
+  const hasSecret = mode === 'answers' ? questions.length > 0 && answers.slice(0, questions.length).every((a) => a.trim()) : !!secret;
+  const ready = hasSecret && (src === 'list' ? !!bid : IS_DESKTOP || !!devName.trim());
   return (
     <div className="card">
       <b>백업에서 복원</b>
       <p className="nt">이 PC의 백업이나, ‘내보내기’로 다른 곳에 저장해 둔 백업 파일(.dabk)을 불러와 복원해요. 다른 PC에서 만든 백업도 돼요.
-        백업 당시 비밀번호 또는 당시 복구키가 필요해요. 복원 전에 현재 자료를 자동으로 안전 백업하고, 실패하면 현재 자료로 되돌려요.</p>
+        백업 당시 비밀번호나 당시 본인 확인 답(예전 백업은 당시 복구키)이 필요해요. 복원 전에 현재 자료를 자동으로 안전 백업하고, 실패하면 현재 자료로 되돌려요.</p>
       <div style={{ display: 'flex', gap: 6 }} role="radiogroup" aria-label="복원할 백업">
         <button type="button" role="radio" aria-checked={src === 'list'} disabled={!backups.length} className={'btn sm' + (src === 'list' ? ' pri' : '')}
-          onClick={() => { setSrc('list'); inspect.reset(); }}>이 PC의 백업</button>
+          onClick={() => { setSrc('list'); inspect.reset(); setBkQuestions(null); }}>이 PC의 백업</button>
         <button type="button" role="radio" aria-checked={src === 'file'} className={'btn sm' + (src === 'file' ? ' pri' : '')}
-          onClick={() => { setSrc('file'); inspect.reset(); }}>내보낸 백업 파일</button>
+          onClick={() => { setSrc('file'); inspect.reset(); setBkQuestions(null); }}>내보낸 백업 파일</button>
       </div>
       {src === 'list' ? (
         <div className="f" style={{ marginTop: 6 }}><label htmlFor="rs-file">이 PC의 백업</label>
-          <select id="rs-file" className="inp" value={bid} onChange={(e) => { setBid(e.target.value); inspect.reset(); }}>
+          <select id="rs-file" className="inp" value={bid} onChange={(e) => { setBid(e.target.value); inspect.reset(); setBkQuestions(null); }}>
             {backups.map((b) => <option key={b.id} value={b.id}>{new Date(b.created_at).toLocaleString('ko-KR', { hour12: false })} · {KIND[b.kind] ?? b.kind}</option>)}
           </select></div>
       ) : IS_DESKTOP ? (
@@ -93,11 +103,24 @@ export function RestoreCard({ backups }: { backups: BackupRow[] }) {
       )}
       <div style={{ display: 'flex', gap: 6, marginTop: 6 }} role="radiogroup" aria-label="해제 방법">
         <button type="button" role="radio" aria-checked={mode === 'password'} className={'btn sm' + (mode === 'password' ? ' pri' : '')} onClick={() => setMode('password')}>당시 비밀번호</button>
-        <button type="button" role="radio" aria-checked={mode === 'recovery'} className={'btn sm' + (mode === 'recovery' ? ' pri' : '')} onClick={() => setMode('recovery')}>당시 복구키</button>
+        <button type="button" role="radio" aria-checked={mode === 'answers'} className={'btn sm' + (mode === 'answers' ? ' pri' : '')} onClick={() => setMode('answers')}>당시 본인 확인 답</button>
+        <button type="button" role="radio" aria-checked={mode === 'recovery'} className={'btn sm' + (mode === 'recovery' ? ' pri' : '')} onClick={() => setMode('recovery')}>당시 복구키(예전 백업)</button>
       </div>
-      <form style={{ display: 'flex', gap: 8, alignItems: 'flex-end', marginTop: 6 }} onSubmit={(e) => { e.preventDefault(); inspect.mutate(); }}>
-        <div className="f" style={{ flex: 1 }}><label htmlFor="rs-secret">{mode === 'password' ? '백업 당시 비밀번호' : '백업 당시 복구키'}</label>
-          <input id="rs-secret" className="inp" type="password" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} /></div>
+      <form style={{ display: 'flex', gap: 8, alignItems: 'flex-end', marginTop: 6, flexWrap: 'wrap' }} onSubmit={(e) => { e.preventDefault(); inspect.mutate(); }}>
+        {mode === 'answers' ? (
+          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6, minWidth: 260 }}>
+            {bkQuestions && <p className="nt w-t" style={{ margin: 0 }}>이 백업은 당시 질문이 지금과 달라요. 아래 당시 질문에 답해 주세요.</p>}
+            {!questions.length && <p className="nt" style={{ margin: 0 }}>본인 확인 질문이 없어요. 백업 당시 비밀번호로 열어 주세요.</p>}
+            {questions.map((q, i) => (
+              <div className="f" key={q}><label htmlFor={`rs-a${i}`}>{q}</label>
+                <input id={`rs-a${i}`} className="inp" type="password" autoComplete="off" value={answers[i] ?? ''}
+                  onChange={(e) => setAnswers(answers.map((a, j) => (j === i ? e.target.value : a)))} /></div>
+            ))}
+          </div>
+        ) : (
+          <div className="f" style={{ flex: 1 }}><label htmlFor="rs-secret">{mode === 'password' ? '백업 당시 비밀번호' : '백업 당시 복구키'}</label>
+            <input id="rs-secret" className="inp" type="password" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} /></div>
+        )}
         <button className="btn" type="submit" disabled={!ready || inspect.isPending}>{src === 'file' && IS_DESKTOP ? '백업 파일 선택·검사' : '검사'}</button>
       </form>
       {inspect.error && (inspect.error as any)?.code !== 'CANCELLED' ? <ErrorBanner error={inspect.error} /> : null}

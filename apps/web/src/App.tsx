@@ -1,10 +1,11 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { invoke, setLockedHandler } from './lib/api';
 import { AppShell } from './components/AppShell';
 import { SetupPage } from './pages/SetupPage';
 import { UnlockPage } from './pages/UnlockPage';
+import { WelcomePage } from './pages/WelcomePage';
 import { HomePage } from './pages/HomePage';
 import { CasesPage } from './pages/CasesPage';
 import { CaseWorkspace } from './pages/CaseWorkspace';
@@ -19,6 +20,7 @@ export type AuthStatus = {
   unlocked: boolean;
   profile: string;
   auto_lock_minutes: number;
+  recovery_method?: 'questions' | 'recovery_key' | 'none';
   ai: { available: boolean; kind: string; build_id: string; reason: string | null };
 };
 
@@ -26,8 +28,12 @@ export function useAuthStatus() {
   return useQuery({ queryKey: ['auth'], queryFn: async () => (await invoke<AuthStatus>('auth.status')).data, staleTime: 0 });
 }
 
+// 환영 화면은 프로그램을 켤 때 한 번만 보인다(자동 잠금 뒤에는 바로 로그인 화면).
+let welcomedOnce = false;
+
 export function App() {
   const auth = useAuthStatus();
+  const [welcomed, setWelcomed] = useState(welcomedOnce);
   const nav = useNavigate();
   const loc = useLocation();
   const qc = useQueryClient();
@@ -52,6 +58,7 @@ export function App() {
       </div>
     );
   const s = auth.data!;
+  if (!s.unlocked && !welcomed) return <WelcomePage firstRun={!s.setup_done} onEnter={() => { welcomedOnce = true; setWelcomed(true); }} />;
   const publicPaths = ['/setup', '/unlock'];
   if (!s.setup_done && loc.pathname !== '/setup') return <Navigate to="/setup" replace />;
   if (s.setup_done && !s.unlocked && !publicPaths.includes(loc.pathname)) return <Navigate to="/unlock" replace />;

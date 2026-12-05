@@ -6,10 +6,11 @@ import { ApiError, invoke } from '../lib/api';
 import { useAuthStatus } from '../App';
 import { Warn } from '../components/icons';
 import { Chip, ErrorBanner } from '../components/ui';
+import { QuestionsFields, emptyQA, questionsBody, questionsProblem, type QA } from '../components/settings/QuestionsFields';
 
-const STEPS = ['비밀번호·복구키', '부대 기본정보', '환경 확인', '설정 완료'];
+const STEPS = ['비밀번호·본인 확인', '부대 기본정보', '환경 확인', '설정 완료'];
 
-/** /setup 최초 설정 (시안 F, PRD §12.1). 복구키는 한 번만 표시한다. */
+/** /setup 최초 설정 (시안 F, PRD §12.1). 복구키 대신 본인 확인 질문 3개(2026-12-05 사용자 결정). */
 export function SetupPage() {
   const nav = useNavigate();
   const qc = useQueryClient();
@@ -17,8 +18,7 @@ export function SetupPage() {
   const [step, setStep] = useState(auth.data?.setup_done ? 2 : 1);
   const [pw, setPw] = useState('');
   const [pw2, setPw2] = useState('');
-  const [rk, setRk] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const [qa, setQa] = useState<QA[]>(emptyQA);
   const [unit, setUnit] = useState('');
   const [people, setPeople] = useState<People>({});
   const [err, setErr] = useState<unknown>(null);
@@ -27,12 +27,15 @@ export function SetupPage() {
   async function doSetup() {
     setErr(null);
     if (pw !== pw2) return setErr(new ApiError(422, 'PASSWORD_MISMATCH', '두 비밀번호가 다릅니다.'));
+    const problem = questionsProblem(qa);
+    if (problem) return setErr(new ApiError(422, 'QUESTIONS_INVALID', problem));
     setBusy(true);
     try {
-      const r = await invoke<{ recovery_key: string }>('auth.setup', { body: { password: pw } });
-      setRk(r.data.recovery_key);
+      await invoke('auth.setup', { body: { password: pw, questions: questionsBody(qa) } });
       setPw('');
       setPw2('');
+      setQa(emptyQA());
+      setStep(2);
     } catch (e) { setErr(e); } finally { setBusy(false); }
   }
 
@@ -58,37 +61,26 @@ export function SetupPage() {
         ))}
       </nav>
       <main className="mn">
-        <header className="hd"><h1>{['공용 비밀번호와 복구키', '부대 기본정보', '환경 확인', '설정 완료'][step - 1]}</h1></header>
+        <header className="hd"><h1>{['공용 비밀번호와 본인 확인 질문', '부대 기본정보', '환경 확인', '설정 완료'][step - 1]}</h1></header>
         {err ? <ErrorBanner error={err} /> : null}
         {step === 1 && (
-          <div className="g2">
+          <form className="g2" onSubmit={(e) => { e.preventDefault(); doSetup(); }}>
             <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {!rk ? (
-                <form onSubmit={(e) => { e.preventDefault(); doSetup(); }} style={{ display: 'contents' }}>
-                  <div className="f"><label htmlFor="pw">공용 비밀번호</label>
-                    <input id="pw" className="inp" type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="12자 이상, 띄어쓰기 포함 문구 가능" /></div>
-                  <div className="f"><label htmlFor="pw2">비밀번호 확인</label>
-                    <input id="pw2" className="inp" type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} placeholder="한 번 더 입력" /></div>
-                  <p className="nt">담당자가 바뀌어도 같은 비밀번호와 자료를 이어서 사용합니다.</p>
-                  <button className="btn pri" type="submit" disabled={busy || pw.length < 12}>다음: 복구키 발급</button>
-                </form>
-              ) : (
-                <>
-                  <b>복구키</b>
-                  <code style={{ fontSize: 16, letterSpacing: 1, wordBreak: 'break-all', background: 'var(--bg)', padding: 12, borderRadius: 10 }}>{rk}</code>
-                  <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                    <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} /> 복구키를 오프라인으로 따로 적어 보관했습니다.
-                  </label>
-                  <button className="btn pri" disabled={!saved} onClick={() => { setRk(null); setStep(2); }}>다음: 부대 기본정보</button>
-                </>
-              )}
+              <div className="f"><label htmlFor="pw">공용 비밀번호</label>
+                <input id="pw" className="inp" type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="12자 이상, 띄어쓰기 포함 문구 가능" /></div>
+              <div className="f"><label htmlFor="pw2">비밀번호 확인</label>
+                <input id="pw2" className="inp" type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} placeholder="한 번 더 입력" /></div>
+              <p className="nt">담당자가 바뀌어도 같은 비밀번호와 자료를 이어서 사용합니다.</p>
+              <p className="nt w-t" style={{ display: 'flex', gap: 6 }}><Warn /> 비밀번호를 잊으면 오른쪽 질문에 답해 다시 정할 수 있어요. 허가된 담당자만 아는 내용으로 정하세요.</p>
+              <button className="btn pri" type="submit" disabled={busy || pw.length < 12}>다음: 부대 기본정보</button>
             </div>
             <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <b>복구키</b>
-              <p className="nt w-t" style={{ display: 'flex', gap: 6 }}><Warn /> 복구키는 화면에 한 번 표시됩니다. 오프라인으로 따로 보관하세요. 분실하면 비밀번호를 잊었을 때 자료를 열 수 없습니다.</p>
-              <p className="nt">비밀번호와 복구키 원문은 저장하지 않습니다. 둘 다 잃으면 암호화된 자료를 우회해 여는 기능은 없습니다.</p>
+              <b>본인 확인 질문</b>
+              <p className="nt">비밀번호를 잊었을 때 세 질문에 모두 맞게 답하면 비밀번호를 다시 정할 수 있어요.
+                답은 저장하지 않고 자료를 여는 열쇠를 만드는 데만 써요. 남이 짐작하기 어려운 답일수록 안전해요.</p>
+              <QuestionsFields value={qa} onChange={setQa} />
             </div>
-          </div>
+          </form>
         )}
         {step === 2 && (
           <div className="card" style={{ maxWidth: 560, display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -114,7 +106,7 @@ export function SetupPage() {
         {step === 4 && (
           <div className="card" style={{ maxWidth: 560 }}>
             <b>설정을 마쳤습니다.</b>
-            <p className="nt">설정 화면에서 비밀번호 변경·백업을 관리할 수 있습니다.</p>
+            <p className="nt">설정 화면에서 비밀번호·본인 확인 질문 변경과 백업을 관리할 수 있습니다.</p>
             <button className="btn pri" style={{ marginTop: 8 }} onClick={async () => { await qc.invalidateQueries({ queryKey: ['auth'] }); nav('/home'); }}>시작 안내로 이동</button>
           </div>
         )}

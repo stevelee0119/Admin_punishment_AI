@@ -28,6 +28,8 @@ const fail = (m) => { errors.push(m); console.log('[forms] FAIL', m); };
 try {
   await page.goto(BASE);
   await page.waitForTimeout(800);
+  const hello = page.getByRole('button', { name: /^인사를 받고/ });  // 첫 화면 환영 인사(잠겨 있을 때만)
+  if (await hello.isVisible().catch(() => false)) { await hello.click(); await page.waitForTimeout(500); }
   if (await page.getByRole('heading', { name: '로그인' }).isVisible().catch(() => false)) {
     await page.getByLabel('비밀번호').fill(PW);
     await page.getByRole('button', { name: '로그인', exact: true }).click();

@@ -20,6 +20,19 @@
    "path": "/v1/auth/recover",
    "session": "capture"
   },
+  "auth.recoverQuestions": {
+   "method": "GET",
+   "path": "/v1/auth/recover/questions"
+  },
+  "auth.recoverVerify": {
+   "method": "POST",
+   "path": "/v1/auth/recover/verify"
+  },
+  "auth.recoverReset": {
+   "method": "POST",
+   "path": "/v1/auth/recover/reset",
+   "session": "capture"
+  },
   "auth.lock": {
    "method": "POST",
    "path": "/v1/auth/lock",
@@ -28,6 +41,14 @@
   "auth.changePassword": {
    "method": "POST",
    "path": "/v1/auth/change-password"
+  },
+  "auth.questions": {
+   "method": "GET",
+   "path": "/v1/auth/questions"
+  },
+  "auth.setQuestions": {
+   "method": "POST",
+   "path": "/v1/auth/questions"
   },
   "cases.list": {
    "method": "GET",

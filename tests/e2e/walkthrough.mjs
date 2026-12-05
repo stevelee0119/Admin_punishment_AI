@@ -51,14 +51,19 @@ async function nextStep(n) {
 try {
   // ---- 최초 설정: 작성자 정보(대본 §1.1) ----
   await page.goto(BASE);
-  await page.getByRole('heading', { name: '공용 비밀번호와 복구키' }).waitFor({ timeout: 60000 });
+  // 첫 화면 환영 인사(2026-12-05): 인사하는 그림을 눌러야 최초 설정으로 간다
+  await page.getByRole('button', { name: '인사를 받고 최초 설정 시작하기' }).waitFor({ timeout: 60000 });
+  await shot('00-welcome');
+  await page.getByRole('button', { name: '인사를 받고 최초 설정 시작하기' }).click();
+  await page.getByRole('heading', { name: '공용 비밀번호와 본인 확인 질문' }).waitFor({ timeout: 60000 });
   // 화면 글꼴(강한육군체)이 실제로 불러와졌는지: 글꼴 검사기(OTS)가 거부하면 대체 글꼴로 조용히 바뀐다(2026-12-01 발견)
   const fontsOk = await page.evaluate(async () => { await document.fonts.ready; return [...document.fonts].filter((f) => f.family.replace(/"/g, '') === 'ROKA').map((f) => f.status); });
   if (!fontsOk.length || fontsOk.some((x) => x !== 'loaded')) throw new Error('화면 글꼴(ROKA)을 불러오지 못함: ' + JSON.stringify(fontsOk));
   await page.getByLabel('공용 비밀번호', { exact: true }).fill(PW);
   await page.getByLabel('비밀번호 확인').fill(PW);
-  await page.getByRole('button', { name: '다음: 복구키 발급' }).click();
-  await page.getByText('복구키를 오프라인으로 따로 적어 보관했습니다.').click();
+  // 본인 확인 질문 3개(기본 질문 그대로)와 답(가상) — 복구키는 만들지 않는다
+  for (const [i, a] of ['가상 제1대대', '가상동', '가상선생'].entries()) await page.getByLabel(`답 ${i + 1}`, { exact: true }).fill(a);
+  await shot('00-setup-questions');
   await page.getByRole('button', { name: '다음: 부대 기본정보' }).click();
   for (const [k, v] of [['writer.unit', '제3보병대대 1중대'], ['writer.position', '행정보급관'], ['writer.rank', '상사'], ['writer.name', '홍가상']]) {
     await page.locator(`#pf-${k.replace('.', '\\.')}`).fill(v);

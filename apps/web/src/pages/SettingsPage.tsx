@@ -6,6 +6,8 @@ import { invoke } from '../lib/api';
 import { Chip, ErrorBanner, Skeleton } from '../components/ui';
 import { BackupCard, DeleteCaseCard, RestoreCard, RoutesCard, SystemCard, UpdateCard } from '../components/settings/DataSections';
 import { UpdateManual } from '../components/settings/UpdateManual';
+import { QuestionsCard } from '../components/settings/QuestionsCard';
+import { useSearchParams } from 'react-router-dom';
 
 type SettingsDto = {
   profile: string;
@@ -19,13 +21,15 @@ type SettingsDto = {
 };
 
 // 'AI 설명 검토'는 개발자·운영자에게만 보인다(2026-12-04 사용자 결정). '한글 열기' 설명 항목은 없앴다(문서마다 버튼이 있음).
-const SECTIONS = ['자료·백업', '부대 정보', '수신처', 'AI·PC 사양', 'AI 설명 검토', '자료 업데이트', '비밀번호'] as const;
+const SECTIONS = ['자료·백업', '부대 정보', '수신처', 'AI·PC 사양', 'AI 설명 검토', '자료 업데이트', '비밀번호·본인 확인'] as const;
 const OPERATOR_ONLY: readonly string[] = ['AI 설명 검토'];
 
 /** /settings 설정 (시안 I, PRD §12). */
 export function SettingsPage() {
   const qc = useQueryClient();
-  const [sec, setSec] = useState<(typeof SECTIONS)[number]>('자료·백업');
+  const [params] = useSearchParams();
+  const initial = SECTIONS.find((x) => x === params.get('sec')) ?? '자료·백업';
+  const [sec, setSec] = useState<(typeof SECTIONS)[number]>(initial);
   const s = useQuery({ queryKey: ['settings'], queryFn: async () => (await invoke<SettingsDto>('settings.get')).data });
   const [unit, setUnit] = useState<string | null>(null);
   const [people, setPeople] = useState<People | null>(null);
@@ -96,13 +100,14 @@ export function SettingsPage() {
               <p className="nt" style={{ marginTop: 6 }}>AI는 입력 문장에서 후보 값을 찾는 일만 합니다. 후보는 확인한 뒤에만 사건 정보에 반영되며, 단계 진행·문서 완료·법적 판단을 하지 않습니다. 클라우드 AI로 자동 전환하지 않습니다.</p>
             </div>
           )}
-          {sec === '비밀번호' && (
+          {sec === '비밀번호·본인 확인' && <QuestionsCard />}
+          {sec === '비밀번호·본인 확인' && (
             <form className="card" style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 520 }} onSubmit={(e) => { e.preventDefault(); changePw.mutate(); }}>
               <div className="f"><label htmlFor="cpw">현재 비밀번호</label>
                 <input id="cpw" className="inp" type="password" autoComplete="current-password" value={pw.cur} onChange={(e) => setPw({ ...pw, cur: e.target.value })} /></div>
               <div className="f"><label htmlFor="npw">새 비밀번호 (12자 이상)</label>
                 <input id="npw" className="inp" type="password" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} /></div>
-              <p className="nt">비밀번호를 바꾼 뒤에도 이전 백업은 당시 비밀번호 또는 당시 복구키로 복원합니다.</p>
+              <p className="nt">비밀번호를 바꾼 뒤에도 이전 백업은 백업 당시 비밀번호나 당시 본인 확인 답으로 복원합니다.</p>
               {changePw.error ? <ErrorBanner error={changePw.error} /> : null}
               {changePw.isSuccess && <p className="nt ok-t">비밀번호를 바꾸었습니다.</p>}
               <div><button className="btn pri" type="submit" disabled={!pw.cur || pw.next.length < 12 || changePw.isPending}>비밀번호 변경</button></div>

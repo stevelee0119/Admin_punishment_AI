@@ -3,13 +3,15 @@ import { ErrorBanner } from '../components/ui';
 import { useCreateCase } from '../components/AppShell';
 import { MinimumSpecNotice } from '../components/settings/DataSections';
 import { LegalOfficer } from '../components/illustrations';
-import { BookIcon, ClockIcon, ListIcon, Plus } from '../components/icons';
+import { BookIcon, ClockIcon, ListIcon, Plus, Warn } from '../components/icons';
+import { useAuthStatus } from '../App';
 
 /** /home 시작 화면 (시안 C, 의견 1). 사건 명단을 자동으로 펼치지 않는다.
  *  2026-12-02 정돈: AI 업무 도구의 시작 화면처럼 '무엇을 할지'를 고르는 카드 4개 + 사용 전 확인을 한 줄 안내로. */
 export function HomePage() {
   const nav = useNavigate();
   const create = useCreateCase();
+  const method = useAuthStatus().data?.recovery_method;
   const acts = [
     { key: 'new', icon: <Plus />, title: '새 사건 시작', desc: '대화로 사건 정보를 말하면 1~10단계 서식 초안을 채워 드려요.', primary: true, go: () => create.mutate() },
     { key: 'cases', icon: <ListIcon />, title: '저장된 사건 열기', desc: '진행 중인 사건을 이어서 처리합니다.', go: () => nav('/cases') },
@@ -25,6 +27,12 @@ export function HomePage() {
           <p>병 징계 사건을 대화로 정리하고, 국방부 징계업무처리 훈령 별지 서식으로 초안을 만듭니다.</p>
         </div>
       </section>
+      {method && method !== 'questions' && (
+        <div className="card w-t" role="status" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <Warn /> 본인 확인 질문이 아직 없어요. 등록해 두면 비밀번호를 잊었을 때 질문에 답해 다시 정할 수 있어요.
+          <button className="btn sm" onClick={() => nav('/settings?sec=' + encodeURIComponent('비밀번호·본인 확인'))}>질문 등록하기</button>
+        </div>
+      )}
       <section className="home-acts" aria-label="시작하기">
         {acts.map((a) => (
           <button key={a.key} type="button" className={'home-act' + (a.primary ? ' pri' : '')} disabled={a.key === 'new' && create.isPending} onClick={a.go}>

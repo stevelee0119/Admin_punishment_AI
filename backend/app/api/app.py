@@ -173,10 +173,10 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
     @app.post("/v1/auth/setup")
     async def auth_setup(request: Request):
         b = await body_of(request)
-        sid, rk = state.setup(b.get("password", ""))
+        # 복구키는 만들지 않는다. 본인 확인 질문 3개와 답(답은 저장하지 않음, 2026-12-05 사용자 결정).
+        sid = state.setup(b.get("password", ""), b.get("questions"))
         after_unlock(sid)
-        # 복구키는 이 응답에서 한 번만 표시한다. 서버는 원문을 저장하지 않는다.
-        return _ok({"session": sid, "recovery_key": rk}, request.state.rid, status=201)
+        return _ok({"session": sid}, request.state.rid, status=201)
 
     @app.post("/v1/auth/unlock")
     async def auth_unlock(request: Request):
@@ -193,16 +193,44 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
     @app.post("/v1/auth/recover")
     async def auth_recover(request: Request):
         b = await body_of(request)
-        sid, rk = state.recover(b.get("recovery_key", ""), b.get("new_password", ""))
+        sid = state.recover(b.get("recovery_key", ""), b.get("new_password", ""))  # 예전 저장소(복구키)용
         after_unlock(sid)
-        return _ok({"session": sid, "recovery_key": rk}, request.state.rid)
+        return _ok({"session": sid, "need_questions": state.header.recovery_method() != "questions"}, request.state.rid)
+
+    @app.get("/v1/auth/recover/questions")
+    async def auth_recover_questions(request: Request):
+        return _ok({"questions": state.recovery_questions()}, request.state.rid)
+
+    @app.post("/v1/auth/recover/verify")
+    async def auth_recover_verify(request: Request):
+        b = await body_of(request)
+        return _ok({"reset_token": state.verify_answers(b.get("answers"))}, request.state.rid)
+
+    @app.post("/v1/auth/recover/reset")
+    async def auth_recover_reset(request: Request):
+        b = await body_of(request)
+        sid = state.reset_password(b.get("reset_token", ""), b.get("new_password", ""))
+        after_unlock(sid)
+        return _ok({"session": sid}, request.state.rid)
+
+    @app.get("/v1/auth/questions")
+    async def auth_questions(request: Request):
+        session(request)
+        return _ok({"questions": state.header.questions(), "recovery_method": state.header.recovery_method()}, request.state.rid)
+
+    @app.post("/v1/auth/questions")
+    async def auth_questions_set(request: Request):
+        session(request)
+        b = await body_of(request)
+        state.set_questions(b.get("current_password", ""), b.get("questions"))
+        return _ok({"changed": True, "notice": "이전 백업은 백업 당시 비밀번호나 당시 본인 확인 답으로 복원합니다."}, request.state.rid)
 
     @app.post("/v1/auth/change-password")
     async def auth_change(request: Request):
         session(request)
         b = await body_of(request)
         state.change_password(b.get("current_password", ""), b.get("new_password", ""))
-        return _ok({"changed": True, "notice": "이전 백업은 당시 비밀번호 또는 당시 복구키로 복원합니다."}, request.state.rid)
+        return _ok({"changed": True, "notice": "이전 백업은 백업 당시 비밀번호나 당시 본인 확인 답으로 복원합니다."}, request.state.rid)
 
     # ---------- 사건 ----------
     @app.get("/v1/cases")
@@ -1022,14 +1050,15 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         else:  # 내보낸 백업 등 다른 곳의 .dabk 파일(데스크톱: 파일 선택 창)
             p = _import_path(b, ".dabk", settings.backups_dir)
         staging = settings.data_dir / "restore-staging"
-        res = backup_svc.stage_restore(p, staging, password=b.get("password"), recovery_key=b.get("recovery_key"))
+        answers = b.get("answers") if isinstance(b.get("answers"), list) else None
+        res = backup_svc.stage_restore(p, staging, password=b.get("password"), recovery_key=b.get("recovery_key"), answers=answers)
         restore_tokens[res["inspect_token"]] = res
         out = {k: res[k] for k in ("backup_id", "created_at", "app_version", "schema_version", "case_count", "integrity_ok", "blob_count", "inspect_token")}
         if res["schema_version"] > state_schema():
             raise ApiError(422, "BACKUP_SCHEMA_NEWER", "이 앱보다 새 버전에서 만든 백업이라 복원할 수 없습니다.")
         return _ok({**out, "commit_available": True,
                     "notices": ["복원하면 현재 자료를 이 백업으로 바꿉니다. 바꾸기 전에 현재 자료를 자동으로 안전 백업합니다.",
-                                "복원 후에는 백업 당시 비밀번호(또는 복구키)로 잠금 해제해야 합니다.",
+                                "복원 후에는 백업 당시 비밀번호로 잠금 해제해야 합니다(잊었다면 백업 당시 본인 확인 질문으로 초기화).",
                                 "백업 이후 삭제한 사건이 다시 나타날 수 있습니다."]}, request.state.rid)
 
     def state_schema() -> int:
