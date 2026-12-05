@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { invoke } from '../lib/api';
-import { STEP_TITLES, type CaseRow } from '../lib/types';
+import { STEP_TITLES, caseName, type CaseRow } from '../lib/types';
 import { Chip, ErrorBanner, Skeleton } from '../components/ui';
 import { useCreateCase } from '../components/AppShell';
 
@@ -60,7 +60,7 @@ export function CasesPage() {
                 <tbody>
                   {list.data!.map((c) => (
                     <tr key={c.id}>
-                      <td><b>{c.title}</b>{c.possible_duplicate && <> <Chip tone="w">같은 이름 사건 있음</Chip></>}</td>
+                      <td><b>{caseName(c)}</b>{c.possible_duplicate && <> <Chip tone="w">같은 이름 사건 있음</Chip></>}</td>
                       <td className="nw">{c.internal_number}</td>
                       <td>{c.current_step} {STEP_TITLES[c.current_step - 1]}</td>
                       <td><Chip tone={LIFECYCLE[c.lifecycle]?.tone}>{LIFECYCLE[c.lifecycle]?.label ?? c.lifecycle}</Chip></td>

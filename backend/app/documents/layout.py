@@ -146,9 +146,14 @@ def _para(p, st: _Styles, fonts: set) -> list[dict]:
         if segs and all(0 <= s["start"] <= text_len for s in segs):
             lines = segs
     blocks = []
-    if any(r["text"] for r in runs) or not tables:
+    # 표를 담은 문단의 공백뿐인 글자(표 뒤 '  ')는 한글에서 표와 같은 줄에 있다. 따로 그리면 표 앞에 빈 줄이 생긴다
+    # (2026-12-03 사용자 점검: '징계혐의자 및 징계혐의사실'과 표 사이 빈칸).
+    if any((r["text"].strip() if tables else r["text"]) for r in runs) or not tables:
         blocks.append({"type": "p", **pp, "runs": runs, "lines": lines})
-    return blocks + tables
+    out = blocks + tables
+    if p.get("pageBreak") == "1" and out:  # 서식이 쪽을 나눈 자리(한글 '쪽 나누기'): 화면 초안도 여기서 새 쪽을 시작한다(2026-12-05)
+        out[0] = {**out[0], "page_break": True}
+    return out
 
 
 def _spread(n: int, items: list[tuple[int, int, int]], total: int) -> list[int]:

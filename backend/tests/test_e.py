@@ -44,32 +44,71 @@ def test_case_deletion_requires_preview_and_confirm_text(api, tmp_path):
     assert r.status_code == 409
 
 
-def test_daily_backup_on_first_unlock_and_rotation(api, tmp_path):
-    hist = api.get("/v1/settings").json()["data"]["backups"]
-    assert [b["kind"] for b in hist].count("daily") == 1  # 최초 설정 후 첫 잠금 해제
-    api.post("/v1/auth/lock", {}, mutate=False)
-    r = api.post("/v1/auth/unlock", {"password": PASSWORD}, mutate=False)
-    api.session = r.json()["data"]["session"]
-    assert [b["kind"] for b in api.get("/v1/settings").json()["data"]["backups"]].count("daily") == 1  # 같은 날 재백업 없음
-    # 순환: 오늘 백업이 성공한 뒤에만 오래된 일상 백업을 지우고 최근 7개를 남긴다.
+def test_no_backup_on_unlock_auto_after_30min_keeps_only_latest(api, tmp_path):
+    # 2026-12-04 사용자 결정: 잠금 해제 때는 백업하지 않고, 30분 넘게 계속 쓰면 바뀐 내용이 있을 때 백업, 직전 백업은 지운다.
+    assert api.get("/v1/settings").json()["data"]["backups"] == []
     st = api.c.app.state.da
     ov = st.require(api.session)
-    first = ov.db.q1("SELECT id, created_at FROM backup_history WHERE kind = 'daily'")
-    (tmp_path / "backups" / backup_svc.file_name_for(first["created_at"], first["id"])).rename(
-        tmp_path / "backups" / backup_svc.file_name_for("2026-01-01T00:00:00Z", first["id"]))
-    ov.db.x("UPDATE backup_history SET created_at = '2026-01-01T00:00:00Z' WHERE kind = 'daily'")
-    for i in range(8):
-        bid = f"00000000-0000-4000-8000-0000000000{i:02d}"
-        at = f"2026-01-{2 + i:02d}T00:00:00Z"
-        ov.db.x("INSERT INTO backup_history(id, created_at, kind, format_version, app_version, schema_version, digest, verified_state) "
-                "VALUES (?, ?, 'daily', 1, 'x', 1, 'x', 'unverified')", (bid, at))
-        (tmp_path / "backups" / backup_svc.file_name_for(at, bid)).write_bytes(b"old")
-    manual = api.post("/v1/backups", {}).json()["data"]
-    res = backup_svc.daily_backup_if_needed(ov.db, st.header, ov.keys, tmp_path / "vault/blobs", tmp_path / "backups")
-    assert res["ok"]
-    assert ov.db.q1("SELECT count(*) AS n FROM backup_history WHERE kind = 'daily'")["n"] == 7
-    assert (tmp_path / "backups" / manual["file_name"]).exists()  # 수동 백업은 순환 대상 아님
-    assert len(list((tmp_path / "backups").glob("*.dabk"))) == 8
+    r = api.post("/v1/backups/auto", {}, mutate=False).json()["data"]
+    assert r["skipped"] == "not_due"
+    ov.backup_since -= 31 * 60
+    new_case(api)
+    r = api.post("/v1/backups/auto", {}, mutate=False).json()["data"]
+    assert r["ok"] and r["backup_id"]
+    first = r["file_name"]
+    ov.backup_since -= 31 * 60
+    assert api.post("/v1/backups/auto", {}, mutate=False).json()["data"]["skipped"] == "no_changes"  # 바뀐 내용 없음
+    assert api.get("/v1/backups/status").json()["data"]["has_changes"] is False
+    new_case(api)
+    assert api.get("/v1/backups/status").json()["data"]["has_changes"] is True
+    ov.backup_since -= 31 * 60
+    r2 = api.post("/v1/backups/auto", {}, mutate=False).json()["data"]
+    assert r2["removed_previous"] == 1 and not (tmp_path / "backups" / first).exists()
+    # 종료 시 백업(kind=exit)도 직전 백업을 지운다. 안전 백업은 따로 남는다.
+    ex = api.post("/v1/backups", {"kind": "exit"}).json()["data"]
+    kinds = [b["kind"] for b in api.get("/v1/settings").json()["data"]["backups"]]
+    assert kinds == ["manual"] and ex["removed_previous"] == 1
+    assert len(list((tmp_path / "backups").glob("*.dabk"))) == 1
+    # 자동 백업 확인은 자동 잠금 시간을 늘리지 않는다
+    ov.last_activity -= 100
+    before = ov.last_activity
+    api.post("/v1/backups/auto", {}, mutate=False)
+    assert ov.last_activity == before
+
+
+def test_batch_case_deletion(api):
+    keep = new_case(api)
+    a, b = _doc_case(api), new_case(api)
+    pv = api.post("/v1/case-deletions/preview", {"case_ids": [a["id"], b["id"]]}, mutate=False).json()["data"]
+    assert pv["confirm_text"] == "사건 2건 삭제" and len(pv["cases"]) == 2 and pv["counts"]["documents"] == 1
+    revs = {a["id"]: a["revision"], b["id"]: b["revision"]}
+    bad = api.post("/v1/case-deletions", {"case_ids": [a["id"], b["id"]], "preview_token": pv["preview_token"], "confirm_text": "삭제",
+                                          "expected_revisions": revs})
+    assert bad.status_code == 422
+    wrong = api.post("/v1/case-deletions", {"case_ids": [a["id"]], "preview_token": pv["preview_token"], "confirm_text": pv["confirm_text"],
+                                            "expected_revisions": revs})
+    assert wrong.status_code == 409  # 미리보기와 다른 사건 목록
+    r = api.post("/v1/case-deletions", {"case_ids": [b["id"], a["id"]], "preview_token": pv["preview_token"], "confirm_text": pv["confirm_text"],
+                                        "expected_revisions": revs})
+    assert r.status_code == 200, r.text
+    assert r.json()["data"]["deleted"] == 2
+    assert api.get(f"/v1/cases/{a['id']}").status_code == 404 and api.get(f"/v1/cases/{b['id']}").status_code == 404
+    assert api.get(f"/v1/cases/{keep['id']}").status_code == 200
+    assert api.post("/v1/case-deletions/preview", {"case_ids": []}, mutate=False).status_code == 422
+
+
+def test_restore_inspect_by_backup_id(api):
+    bk = api.post("/v1/backups", {}).json()["data"]
+    ins = api.post("/v1/restores/inspect", {"backup_id": bk["backup_id"], "password": PASSWORD}, mutate=False)
+    assert ins.status_code == 200, ins.text
+    assert api.post("/v1/restores/inspect", {"backup_id": "nope", "password": PASSWORD}, mutate=False).status_code == 404
+
+
+def test_ai_review_is_operator_only(tmp_path):
+    a = make_api(tmp_path, profile="production")
+    a.session = a.post("/v1/auth/setup", {"password": PASSWORD}, mutate=False).json()["data"]["session"]
+    assert a.get("/v1/settings").json()["data"]["operator"] is False
+    assert a.get("/v1/ai-review").status_code == 403
 
 
 def test_backup_export_verifies_and_never_overwrites(api, tmp_path):
@@ -219,11 +258,16 @@ def test_system_minimum_and_recommended_grading(tmp_path):
     """최소 사양(AVX·4스레드·16GB, 2026-12-01 A.X 4.0 Light 도입)과 권장 사양(AVX2·4코어·16GB) 판정. 최소 미달이어도 AI는 끄지 않고 안내만 한다."""
     from unittest import mock
 
+    import shutil
+
     import app.services.system as S
+
+    disk = shutil.disk_usage(tmp_path)._replace(free=100 * 1024**3)
 
     def run(avx2, avx, threads, ram):
         with mock.patch.object(S, "_avx2", return_value=avx2), mock.patch.object(S, "_avx", return_value=avx), \
-                mock.patch.object(S, "_ram_gb", return_value=ram), mock.patch.object(S.os, "cpu_count", return_value=threads):
+                mock.patch.object(S, "_ram_gb", return_value=ram), mock.patch.object(S.os, "cpu_count", return_value=threads), \
+                mock.patch.object(S.shutil, "disk_usage", return_value=disk):  # 시험 PC(CI 러너)의 실제 여유 공간에 좌우되지 않게 고정
             return S.check(tmp_path, {"available": True})
     d = run(True, True, 8, 16.0)
     assert d["meets_minimum"] and d["meets_recommended"]

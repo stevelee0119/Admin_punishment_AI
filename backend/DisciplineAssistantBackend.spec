@@ -34,6 +34,7 @@ a = Analysis(
         ('../packages/content/form-candidates.json', 'content'),
         ('../packages/content/form-sets', 'content/form-sets'),
         ('../packages/content/interpretations', 'content/interpretations'),
+        ('../packages/content/precedents', 'content/precedents'),
         ('../packages/content/examples/allegation_examples.json', 'content/examples'),
         ('../packages/content/raw/forms', 'content/raw/forms'),
         ('../packages/content/semantic-index', 'content/semantic-index'),

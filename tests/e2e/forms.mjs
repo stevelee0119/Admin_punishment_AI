@@ -28,6 +28,8 @@ const fail = (m) => { errors.push(m); console.log('[forms] FAIL', m); };
 try {
   await page.goto(BASE);
   await page.waitForTimeout(800);
+  const hello = page.getByRole('button', { name: /^인사를 받고/ });  // 첫 화면 환영 인사(잠겨 있을 때만)
+  if (await hello.isVisible().catch(() => false)) { await hello.click(); await page.waitForTimeout(500); }
   if (await page.getByRole('heading', { name: '로그인' }).isVisible().catch(() => false)) {
     await page.getByLabel('비밀번호').fill(PW);
     await page.getByRole('button', { name: '로그인', exact: true }).click();
@@ -72,7 +74,7 @@ try {
     if (!(await pageEl.innerText()).includes('상벌발췌확인서')) fail(`${name}: 정상자료 '상벌발췌확인서' 없음`);
   }
   // 확인서(별지 제2호): 의결요구로 정해 사용할 수 있음
-  await page.getByRole('tab', { name: '확인서' }).click();
+  await page.getByRole('tab', { name: '확인서', exact: true }).click();
   await page.waitForTimeout(800);
   const t2 = await page.getByTestId('hwpx-page').first().innerText();
   if (!t2.includes('가상 평소 행실')) fail('확인서: 평소 행실 값 없음');

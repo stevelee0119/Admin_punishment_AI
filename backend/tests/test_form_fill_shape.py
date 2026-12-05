@@ -28,6 +28,8 @@ FACTS = ("혐의자는 2026. 10. 3. 22:10경 위병소에서 불침번 근무 �
 def _value(name: str, a: dict):
     if "box" in a:
         return 0
+    if "approval" in a:  # 결재칸은 설정한 결재권자 수만큼 칸을 새로 만든다(test_approval_line.py). 여기서는 원본 유지
+        return []
     if a.get("guide_lines"):
         return [LONG] * len(a["guide_lines"])
     if "lines_after" in a:
@@ -45,8 +47,11 @@ def _value(name: str, a: dict):
 
 def _filled(f):
     tpl = (ROOT / f["file"]).read_bytes()
-    vals = {n: _value(n, a) for n, a in f["anchors"].items()}
-    out = official.render(tpl, official.ops_from(f["anchors"], vals))
+    # 칸 합치기(cell_block: 확인서 공적·징계 표 → 한 칸, 2026-12-05)는 표 구조를 일부러 바꾸므로 여기서 빼고
+    # test_feedback_1205_install.test_confirmation_award_cells_merged_in_hwpx에서 따로 확인한다.
+    anchors = {n: a for n, a in f["anchors"].items() if "cell_block" not in a}
+    vals = {n: _value(n, a) for n, a in anchors.items()}
+    out = official.render(tpl, official.ops_from(anchors, vals))
     return tpl, out
 
 
@@ -90,10 +95,19 @@ def test_filled_form_keeps_para_and_char_shapes(f):
     # 문단 모양: 원본 문단 모양은 모두 남고(줄을 더 쓰면 같은 모양 문단이 늘 수 있음), 새 모양 번호는 생기지 않는다.
     pa = Counter(p.get("paraPrIDRef") for p in ra.iter(HP + "p"))
     pb = Counter(p.get("paraPrIDRef") for p in rb.iter(HP + "p"))
-    assert set(pb) == set(pa) and all(pb[k] >= v for k, v in pa.items()), f["label"]
+    if any(a.get("align") for a in f["anchors"].values()):
+        # 정렬을 바꾸는 값 칸(앵커 align, 예: 별지 제6호 '징계사유' 왼쪽 정렬)은 원래 모양을 복제한 새 번호를 쓴다.
+        assert set(pa) <= set(pb) and sum(pb.values()) >= sum(pa.values()), f["label"]
+    elif any("merge" in a for a in f["anchors"].values()):
+        # 문단을 합치는 서식(수령증 본문, 2026-12-04)은 사이 문단(번호 목록·빈 줄)이 빠진다. 새 모양 번호는 생기지 않는다.
+        assert set(pb) <= set(pa), f["label"]
+    else:
+        assert set(pb) == set(pa) and all(pb[k] >= v for k, v in pa.items()), f["label"]
     ca = {r.get("charPrIDRef") for r in ra.iter(HP + "run")}
     cb = {r.get("charPrIDRef") for r in rb.iter(HP + "run")}
-    assert cb <= ca | {"0"} and ca <= cb, f["label"]
+    # 값 칸 글자를 머리글 칸과 같게 맞추는 서식(same_char_as_header)은 값 칸의 원래 글자 모양이 쓰이지 않을 수 있다.
+    same = any(a.get("same_char_as_header") for a in f["anchors"].values())
+    assert cb <= ca | {"0"} and (same or ca <= cb), f["label"]
 
 
 @pytest.mark.parametrize("f", FORMS, ids=[f["doc"] for f in FORMS])

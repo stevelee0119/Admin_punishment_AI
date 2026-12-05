@@ -3,7 +3,7 @@ export type KnowledgeState = 'known' | 'explicitly_none' | 'not_applicable' | 'u
 export type Cell = { value: any; knowledge_state: KnowledgeState; revision: number };
 export type Entity = { id: string; position: number; fields: Record<string, Cell> };
 export type Act = Entity;
-export type StepState = { step: number; state: string; needs_review: boolean };
+export type StepState = { step: number; state: string; needs_review: boolean; open_items?: string[] };
 
 export type Case = {
   id: string;
@@ -101,6 +101,8 @@ export type DocEntry = {
   /** 서식 묶음 선언에서 온 이름표(예: '국방부 군인·군무원 징계업무처리훈령 별지 제1호서식', 붙임은 붙임 설명) */
   form_label?: string;
   role?: string;
+  /** 이 단계에서 서식 일부만 보여 줄 때(7단계 의결기록 쪽, 조치 기재 위치 음영, 관련 조문 원문) */
+  view?: { from: string | null; mark: string[]; caption: string; articles_title: string; articles: Article[]; edit: boolean; guide_only?: boolean } | null;
 };
 
 export type GuideItem = {
@@ -123,8 +125,15 @@ export type FieldMeta = { path: string; key: string; label: string; type: 'text'
 
 export type AdviceItem = { id: string; title: string; text: string; source_ids: string[]; guide_item: string | null; level: 'info' | 'caution'; sources: Article[] };
 
+/** 참고 판례(사용자 제공 정리, 판결 원문 아님). 이 사건 판단·자동 점검에 쓰지 않는다. */
+export type Precedent = {
+  id: string; stage: string; steps: number[]; court: string; kind: '대법원' | '하급심' | '참고'; date: string; case_no: string; related: string;
+  facts: string; holding: string; quotes: string[]; meaning: string; law_note: string; article_ids: string[]; verification: string; review_state: string; checked_against: string; finality: string; url?: string;
+};
+
 export type StepInfo = {
   advice: AdviceItem[];
+  precedents?: { label: string; notice: string; items: Precedent[] };
   guide: { code: string; intro: string; items: GuideItem[]; complete: boolean } | null;
   step: number;
   code: string;
@@ -151,3 +160,8 @@ export const STEP_TITLES = [
   '사건 등록·기초검토', '조사할 사실 정리', '조사와 자료 수집', '조사결과보고·의결요구 검토', '의결요구·통지',
   '위원회 심의', '징계권자 조치', '처분서 교부', '집행 안내', '결과 정리',
 ];
+
+/** 사건 이름: 공식 징계번호를 받았으면 앞에 붙인다(2026-12-05 사용자 요청: 사건 목록 명칭에 반영). */
+export function caseName(c: { title: string; official_number: string | null }): string {
+  return c.official_number ? `[징계번호 ${c.official_number}] ${c.title}` : c.title;
+}

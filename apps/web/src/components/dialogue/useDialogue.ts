@@ -23,7 +23,8 @@ export function useDialogue(c: Case, step: number) {
     if (!active || !msgs.isSuccess || msgs.data.length > 0 || started.current === key) return;
     started.current = key;
     invoke('dialogue.start', { params: { caseId: c.id }, body: { step }, idempotencyKey: newKey() })
-      .then(() => qc.invalidateQueries({ queryKey: ['messages', c.id, step] }))
+      // 시작 때 자동으로 값을 넣을 수 있어(5단계 징계부가금 자동 판단, 2026-12-05) 사건도 다시 읽는다 — 첫 답이 옛 버전으로 거절되지 않게
+      .then(() => Promise.all([qc.invalidateQueries({ queryKey: ['messages', c.id, step] }), refresh()]))
       .catch((e) => { started.current = null; setStartError(e); });
   }, [active, c.id, step, msgs.isSuccess, msgs.data?.length, qc]);
 

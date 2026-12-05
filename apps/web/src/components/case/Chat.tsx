@@ -1,12 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import type { Message } from '../../lib/types';
 import { Warn } from '../icons';
 import { Chip, reviewLabel } from '../ui';
+import { ArticleRefs } from '../knowledge/ArticleRefs';
 
 
 export function AnswerCard({ m }: { m: Message }) {
-  const nav = useNavigate();
   const p = m.payload;
   return (
     <div>
@@ -16,17 +15,17 @@ export function AnswerCard({ m }: { m: Message }) {
       </div>
       <p style={{ margin: '4px 0', fontSize: 14 }}>{p.text}</p>
       {p.related_articles?.length > 0 && (
-        <ul style={{ margin: '4px 0', paddingLeft: 18, fontSize: 14 }}>
-          {p.related_articles.map((a: any) => (
-            <li key={a.id}>
-              <button className="btn plain sm" style={{ padding: 0, minHeight: 0, textAlign: 'left' }} onClick={() => nav('/knowledge')}>
-                {a.document_name} {a.article_locator}{a.title ? ` (${a.title})` : ''}
-              </button>{' '}
-              <Chip tone="w">{/참고|통계/.test(a.document_kind) ? a.document_kind : reviewLabel(a.review_state)}</Chip>
-              <div className="nt">{a.snippet}</div>
-            </li>
-          ))}
-        </ul>
+        <div style={{ fontSize: 14 }}>
+          <ArticleRefs refs={p.related_articles} />
+          <ul style={{ margin: '4px 0', paddingLeft: 18 }}>
+            {p.related_articles.map((a: any) => (
+              <li key={a.id}><b>{a.document_name} {a.article_locator}</b>{' '}
+                <Chip tone="w">{/참고|통계/.test(a.document_kind) ? a.document_kind : reviewLabel(a.review_state)}</Chip>
+                <div className="nt">{a.snippet}</div>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       <p className="nt">{p.basis_note}</p>
     </div>

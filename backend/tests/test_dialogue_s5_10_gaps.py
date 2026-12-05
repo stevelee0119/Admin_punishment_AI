@@ -15,8 +15,8 @@ from tests.test_b2 import _patch
 from tests.test_dialogue_engine import _case, _db
 from tests.test_dialogue_s5_10 import GENDER, MEMBERS, cf, mem, q, say, start
 
-S5 = ["대대 징계위원회요, 징계권자는 대대장이에요.", "2026년 12월 1일이요", "2026년 12월 10일 14시, 대대 본부 회의실이요.", "없어요", "없어요"]
-S6_BEFORE_VOTE = [MEMBERS, GENDER, "해당 없어요", "2026년 12월 10일 14시에 열렸어요", "본인이 출석했고 변호인은 없었어요", "모두 인정했어요", "없어요"]
+S5 = ["대대 징계위원회요, 징계권자는 대대장이에요.", "2026년 12월 1일이요", "2026년 12월 10일 14시, 대대 본부 회의실이요.", "없어요"]
+S6_BEFORE_VOTE = [MEMBERS, "해당 없어요", "2026년 12월 10일 14시에 열렸어요", "본인이 출석했고 변호인은 없었어요", "모두 인정했어요", "없어요"]
 
 
 def advice_titles(msgs):
@@ -57,9 +57,24 @@ def test_refusal_advice_cites_existing_article_only():
     assert comp.source_ids == ("DEC_MDD:제5조",) and "3명 이상 7명 이하" in comp.text and comp.guide_item == "s06_members"
 
 
-# ---- 6단계: 성별(선택)·구성 안내·의결 결과 비교 ----
-def test_gender_per_position_and_rest(api):
+# ---- 6단계: 성별(징계건명에 성폭력·성희롱이 있을 때만)·구성 안내·의결 결과 비교 ----
+def sexual_case(api, charge="품위유지의무위반(성희롱)"):
+    c = new_case(api)
+    r = api.post(f"/v1/cases/{c['id']}/entities", {"kind": "act", "expected_revision": _case(api, c)["revision"]})
+    act = r.json()["data"]["entity_id"]
+    _patch(api, _case(api, c), [{"path": f"/acts/{act}/charge_category", "value": charge}])
+    return start(api, 6, c)
+
+
+def test_gender_asked_only_for_sexual_charge(api):
     c = start(api, 6)
+    assert q(say(api, c, MEMBERS, 6))["slot"] == "recusal"  # 일반 사건: 성별 질문 없음
+    c2 = sexual_case(api, "품위유지의무위반(성폭력등)")
+    assert q(say(api, c2, MEMBERS, 6))["slot"] == "gender"
+
+
+def test_gender_per_position_and_rest(api):
+    c = sexual_case(api)
     say(api, c, MEMBERS, 6)
     m = say(api, c, "인사과장이 여성이고 나머지는 남성이에요", 6)
     g = {x["position"]: x.get("gender") for x in mem(api, c)}
@@ -70,7 +85,7 @@ def test_gender_per_position_and_rest(api):
 
 
 def test_gender_count_only_asks_who_and_skip(api):
-    c = start(api, 6)
+    c = sexual_case(api)
     say(api, c, MEMBERS, 6)
     m = say(api, c, "여성 1명이에요", 6)
     assert q(m)["slot"] == "gender" and "직위" in q(m)["text"] and not any(x.get("gender") for x in mem(api, c))
@@ -79,11 +94,7 @@ def test_gender_count_only_asks_who_and_skip(api):
 
 
 def test_gender_rule_advice_only_for_sexual_cases(api):
-    c = new_case(api)
-    r = api.post(f"/v1/cases/{c['id']}/entities", {"kind": "act", "expected_revision": _case(api, c)["revision"]})
-    act = r.json()["data"]["entity_id"]
-    _patch(api, _case(api, c), [{"path": f"/acts/{act}/content", "value": "후임의 엉덩이를 만져 성희롱함"}])
-    start(api, 6, c)
+    c = sexual_case(api)
     m = say(api, c, MEMBERS, 6)
     assert "성범죄·성희롱 사건의 위원 성별" in advice_titles(m)
     c2 = start(api, 6)
@@ -190,16 +201,13 @@ S1_4 = {  # 대본 1~4단계 가상 사건(tests/test_dialogue_script.run_steps_
     1: ["제3보병대대 1중대 상병 김가상이고 운전병이에요.", "나중에 알려 드릴게요.", "네, 같아요.", "후임한테 폭언을 했고, 위병 근무 때 근무지를 이탈했어요.",
         "“이 새끼야 똑바로 안 해?”라고 소리를 질렀대요.", "후임 일병이요. 피해자 A로 할게요.", "11월 3일 저녁 9시 반쯤이요.", "2026년이요.", "2생활관이요.",
         "점호 준비가 늦었다는 이유로요. 그날 한 번이었어요.",
-        "2026년 11월 20일 새벽 2시에 위병소 근무 중에 허락 없이 PX 앞 자판기에 갔다가 2시 30분쯤 돌아왔어요.", "없어요."],
-    2: ["첫 번째는 ①번, 두 번째도 ①번이요.", "다른 사람도 들었는지, 전에도 그런 적이 있는지요.", "교대자가 있었는지, 근무일지에 어떻게 적혀 있는지요.",
-        "첫 번째는 같은 생활관 상병 목격자 B, 두 번째는 같이 근무한 일병 목격자 C요.", "없어요."],
-    3: ["진술은 하겠대요. 일정 안내랑 결과 통보 다 원한대요.", "상은 없고, 2026년 9월 15일에 휴가제한 5일 받았어요.",
-        "운전 업무는 성실한 편인데 생활관에서 후임들과 마찰이 잦았고 구두 주의를 2번 받았어요.",
-        "위병소 근무일지, 피해자·목격자 진술서 3부요."],
+        "2026년 11월 20일 새벽 2시에 위병소 근무 중에 허락 없이 PX 앞 자판기에 갔다가 2시 30분쯤 돌아왔어요.", "아직 없어요.", "없어요."],
+    # 2단계: 조사로 확인할 점·목격자·징계부가금은 묻지 않는다(2026-12-05 사용자 결정, 징계부가금은 낱말로 자동)
+    2: ["첫 번째는 ‘군인의 지위 및 복무에 관한 기본법 제26조에 따르면 군인은 사적 제재를 하여서는 아니 된다.’, 두 번째는 ‘같은 법 제25조, 제29조에 따르면 군인은 허가 없이 근무지를 이탈하여서는 아니 된다.’로 해 주세요.",
+        "첫 번째는 ①번, 두 번째도 ①번이요."],
+    3: ["진술은 하겠대요. 일정 안내랑 결과 통보 다 원한대요.", "2026년 12월 4일에 서면으로 신청했어요.", "위병소 근무일지, 피해자·목격자 진술서 3부요."],
     4: ["첫 번째 일이 한 번이 아니라 11월 3일, 7일, 10일 세 번이었고 말은 비슷했대요.", "둘 다 저녁 9시쯤이요.",
-        "피해자·목격자 진술이 일치하고 근무일지로 이탈 시간이 확인돼 의결요구가 필요하다고 봅니다.",
-        "첫 번째는 ‘군인의 지위 및 복무에 관한 기본법 제26조에 따르면 군인은 사적 제재를 하여서는 아니 된다.’, 두 번째는 ‘같은 법 제25조, 제29조에 따르면 군인은 허가 없이 근무지를 이탈하여서는 아니 된다.’로 해 주세요.",
-        "징계의결요구로 건의할게요.", "해당하는 거 없어요. 형사처벌이나 변상도 없어요.", "네, 확정해 주세요."],
+        "징계의결요구로 건의할게요.", "해당하는 거 없어요. 형사처벌이나 변상도 없어요.", "없어요.", "네, 확정해 주세요."],
 }
 
 
@@ -229,7 +237,7 @@ def test_api_full_run_to_close(api):
     assert case["subject"]["name"]["value"] == "김가상" and len(case["acts"]) == 2 and case["allegation_snapshot"]["is_current"]
     scene = {5: S5[:4] + ["둘 다 2026년 12월 3일 10시에 직접 줬어요", "없어요"],
              6: S6_BEFORE_VOTE + ["근신 10일 3표, 견책 1표요", "근신 10일로 의결했어요"],
-             7: ["확인이요"],
+             7: ["의결대로요"],
              8: ["2026년 12월 15일이요", "2026년 12월 15일 9시에 직접 줬어요", "네"],
              9: ["인사과로 통보해요"],
              10: ["근신 10일 처분을 했고 피해자에게 결과를 통보했어요", "항고 기간이 남아 있어요", "대대장에게 보고해요"]}

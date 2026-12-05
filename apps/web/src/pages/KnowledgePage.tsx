@@ -6,8 +6,9 @@ import { Chip, ErrorBanner, Skeleton } from '../components/ui';
 import { HwpxPage } from '../components/forms/HwpxPage';
 import type { Layout } from '../components/forms/hwpxStyle';
 import { LawText } from '../components/knowledge/LawText';
+import { FindBar } from '../components/knowledge/FindBar';
 import { PdfView } from '../components/knowledge/PdfView';
-import { attachmentName, attachmentOrder, kindLabel } from '../components/knowledge/lawText';
+import { attachmentName, attachmentOrder, kindLabel } from '../components/knowledge/lawTextParse';
 import '../styles/forms.css';
 import '../components/knowledge/knowledge.css';
 
@@ -228,6 +229,7 @@ function DocReader({ docId, focus, doc, onOpenForm }: { docId: string; focus?: s
         </select>
       </div>
       {doc?.reference && doc?.notice && <div className="banner w">{doc.notice}</div>}
+      <FindBar target={box} deps={list} />
       <div className="kn-arts" ref={box}>
         {list.length === 0 && <p className="nt">이 자료에 들어 있는 조문이 없습니다.</p>}
         {list.map((a) => {

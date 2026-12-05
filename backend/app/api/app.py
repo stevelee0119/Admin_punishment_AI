@@ -26,7 +26,7 @@ from ..domain.util import dumps, is_uuid, loads, new_id, now_utc
 from ..inference.base import InferenceAdapter, UnavailableAdapter
 from ..inference.kanana import KananaAdapter
 from ..inference.mock import MockInferenceAdapter
-from ..retrieval import knowledge
+from ..retrieval import knowledge, precedents
 from ..rules import engine
 from ..services import cases as case_svc
 from ..services import conversation as conv
@@ -157,8 +157,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             if d.exists():
                 knowledge.install_package(ov.db, d)
         deletion.cleanup_blobs(ov.db, settings.data_dir, settings.blobs_dir)  # 중단된 삭제 정리
-        # 사용하는 날 첫 잠금 해제 후 자동 백업(§12.3). 실패해도 사용을 막지 않는다.
-        backup_svc.daily_backup_if_needed(ov.db, state.header, ov.keys, settings.blobs_dir, settings.backups_dir)
+        # 자동 백업은 잠금 해제 때 하지 않고, 잠금되지 않은 채 30분 넘게 쓰면 한 번씩 한다(/v1/backups/auto, 2026-12-04 사용자 결정).
 
     # ---------- 상태·인증 ----------
     @app.get("/health")
@@ -174,10 +173,10 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
     @app.post("/v1/auth/setup")
     async def auth_setup(request: Request):
         b = await body_of(request)
-        sid, rk = state.setup(b.get("password", ""))
+        # 복구키는 만들지 않는다. 본인 확인 질문 3개와 답(답은 저장하지 않음, 2026-12-05 사용자 결정).
+        sid = state.setup(b.get("password", ""), b.get("questions"))
         after_unlock(sid)
-        # 복구키는 이 응답에서 한 번만 표시한다. 서버는 원문을 저장하지 않는다.
-        return _ok({"session": sid, "recovery_key": rk}, request.state.rid, status=201)
+        return _ok({"session": sid}, request.state.rid, status=201)
 
     @app.post("/v1/auth/unlock")
     async def auth_unlock(request: Request):
@@ -194,16 +193,44 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
     @app.post("/v1/auth/recover")
     async def auth_recover(request: Request):
         b = await body_of(request)
-        sid, rk = state.recover(b.get("recovery_key", ""), b.get("new_password", ""))
+        sid = state.recover(b.get("recovery_key", ""), b.get("new_password", ""))  # 예전 저장소(복구키)용
         after_unlock(sid)
-        return _ok({"session": sid, "recovery_key": rk}, request.state.rid)
+        return _ok({"session": sid, "need_questions": state.header.recovery_method() != "questions"}, request.state.rid)
+
+    @app.get("/v1/auth/recover/questions")
+    async def auth_recover_questions(request: Request):
+        return _ok({"questions": state.recovery_questions()}, request.state.rid)
+
+    @app.post("/v1/auth/recover/verify")
+    async def auth_recover_verify(request: Request):
+        b = await body_of(request)
+        return _ok({"reset_token": state.verify_answers(b.get("answers"))}, request.state.rid)
+
+    @app.post("/v1/auth/recover/reset")
+    async def auth_recover_reset(request: Request):
+        b = await body_of(request)
+        sid = state.reset_password(b.get("reset_token", ""), b.get("new_password", ""))
+        after_unlock(sid)
+        return _ok({"session": sid}, request.state.rid)
+
+    @app.get("/v1/auth/questions")
+    async def auth_questions(request: Request):
+        session(request)
+        return _ok({"questions": state.header.questions(), "recovery_method": state.header.recovery_method()}, request.state.rid)
+
+    @app.post("/v1/auth/questions")
+    async def auth_questions_set(request: Request):
+        session(request)
+        b = await body_of(request)
+        state.set_questions(b.get("current_password", ""), b.get("questions"))
+        return _ok({"changed": True, "notice": "이전 백업은 백업 당시 비밀번호나 당시 본인 확인 답으로 복원합니다."}, request.state.rid)
 
     @app.post("/v1/auth/change-password")
     async def auth_change(request: Request):
         session(request)
         b = await body_of(request)
         state.change_password(b.get("current_password", ""), b.get("new_password", ""))
-        return _ok({"changed": True, "notice": "이전 백업은 당시 비밀번호 또는 당시 복구키로 복원합니다."}, request.state.rid)
+        return _ok({"changed": True, "notice": "이전 백업은 백업 당시 비밀번호나 당시 본인 확인 답으로 복원합니다."}, request.state.rid)
 
     # ---------- 사건 ----------
     @app.get("/v1/cases")
@@ -435,6 +462,8 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             "can_enter": step <= c["current_step"],  # 미래 단계는 미리보기만
             # 절차별 유의사항(근거 조문 발췌 포함, 법무 검토 전 원문)
             "advice": [{**a, "sources": knowledge.get_articles(ov.db, a["source_ids"])} for a in advice.for_step(c, step)],
+            # 참고 판례(사용자 제공 정리, 판결 원문 아님·이 사건 판단에 쓰지 않음)
+            "precedents": {"label": precedents.LABEL, "notice": precedents.notice(), "items": precedents.for_step(step)},
         }, request.state.rid, c["revision"])
 
     @app.post("/v1/cases/{case_id}/evaluate")
@@ -486,6 +515,24 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         ex, *_ = conv._run_extraction(text, case, slot, adapter, st)  # noqa: SLF001 — 규칙 + Kanana 구절 선택
         return ex.candidates
 
+    def _router():
+        """말 의도 판별(dialogue/intent). 실제 AI 모델을 쓸 수 있을 때만(개발 Mock은 규칙 + 되묻기)."""
+        st = adapter.status()
+        if not (st.available and st.kind == "kanana" and hasattr(adapter, "complete_json")):
+            return None
+        from ..dialogue import intent  # noqa: PLC0415
+
+        return lambda text, question, step, fields: intent.route_with(adapter.complete_json, text, question, fields)
+
+    def _placer():
+        """5~10단계 자리 고르기(dialogue/place): 실제 AI 모델이 있을 때만. 검증은 place.verify(코드)."""
+        st = adapter.status()
+        if not (st.available and st.kind == "kanana" and hasattr(adapter, "complete_json")):
+            return None
+        from ..dialogue import place  # noqa: PLC0415
+
+        return lambda text, question, keys: place.ask_with(adapter.complete_json, text, question, keys)
+
     def _dialogue_step(b: dict, c: dict) -> int:
         s = b.get("step", c["current_step"])
         if isinstance(s, bool) or not isinstance(s, int) or not 1 <= s <= 10:
@@ -517,7 +564,8 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             case_svc.assert_revision(ov.db, case_id, b.get("expected_revision"))  # 바로 반영하므로 낡은 화면에서 보낸 답은 거절
             msgs = dlg.handle(ov.db, c, step, b.get("text", ""),
                               lambda text, case, slot: _extractor(case, text, slot), request.state.rid,
-                              can_summarize=adapter.status().available and hasattr(adapter, "complete_json"))
+                              can_summarize=adapter.status().available and hasattr(adapter, "complete_json"),
+                              router=_router(), placer=_placer())
             return msgs, case_svc.get_case(ov.db, case_id)["revision"]
         # 추출에 Kanana를 쓰면 다른 요청(문장 강조)이 모델을 쓰는 동안 기다릴 수 있다. 이벤트 루프를 막지 않게 작업 스레드에서 처리한다.
         from starlette.concurrency import run_in_threadpool  # noqa: PLC0415
@@ -670,17 +718,23 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             return {"feedback": fb, "note": saved}, None
         return idem(request, ov, "messages.feedback", b, run)
 
+    def _require_operator() -> None:
+        if not settings.is_operator:
+            raise ApiError(403, "OPERATOR_ONLY", "개발자·운영자만 쓸 수 있는 기능입니다.")
+
     @app.get("/v1/ai-review")
     async def ai_review(request: Request):
         """AI 설명 검증 기록과 해석 메모(설정 화면). 평가 세트·학습 자료로 쓸 수 있게 모은다."""
         from ..retrieval import notes  # noqa: PLC0415
         ov = session(request)
+        _require_operator()
         return _ok({"feedback": notes.list_feedback(ov.db), "notes": notes.all_notes(ov.db, include_inactive=True)}, request.state.rid)
 
     @app.post("/v1/ai-review/notes/{note_id}/active")
     async def ai_note_active(request: Request, note_id: str):
         from ..retrieval import notes  # noqa: PLC0415
         ov = session(request)
+        _require_operator()
         b = await body_of(request)
 
         def run():
@@ -742,11 +796,22 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         b = await body_of(request)
 
         def run():
-            v = ov.db.q1("SELECT d.case_id FROM document_versions dv JOIN documents d ON d.id = dv.document_id WHERE dv.id = ?", (version_id,))
+            v = ov.db.q1("SELECT d.case_id, d.type_id FROM document_versions dv JOIN documents d ON d.id = dv.document_id WHERE dv.id = ?", (version_id,))
             if v is None:
                 raise not_found("문서 버전")
             c = case_svc.get_case(ov.db, v["case_id"])
-            return doc_svc.complete(ov.db, version_id, c, b), c["revision"]
+            # 2026-12-03 사용자 점검: 4단계 조사결과보고(별지 제1호)·붙임 「징계혐의사실」을 작성 완료하면 그 내용으로 혐의사실을 확정한다
+            # (대화에서 확정하지 않았어도 '의결요구 절차로' 다음 단계로 진행할 수 있게). 의결요구를 고른 경우에만.
+            snap = c.get("allegation_snapshot")
+            confirm = bool(v["type_id"] in ("D09", "D09A") and (c["case_fields"].get("referral_decision") or {}).get("value") == "request"
+                           and not (snap and snap["is_current"]) and c["acts"])
+            out = doc_svc.complete(ov.db, version_id, c, b, confirms_allegation=confirm)
+            rev = c["revision"]
+            if confirm:
+                s = case_svc.create_allegation_snapshot(ov.db, c["id"], rev)
+                rev = s["case_revision"]
+                out = {**out, "allegation_snapshot_version": s["version"]}
+            return out, rev
         return idem(request, ov, "documents.complete", b, run)
 
     @app.post("/v1/document-versions/{version_id}/export")
@@ -800,7 +865,9 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         if v is None:
             raise not_found("문서 버전")
         c = case_svc.get_case(ov.db, v["case_id"])
-        return _ok({"file_name": doc_svc.export_base_name(c, v["type_id"]) + ".hwpx"}, request.state.rid)
+        # case_folder: 기본 저장 폴더 C:\ProgramData\DisciplineAssistant\[사건명]의 사건명(2026-12-03 사용자 요청, 파일 이름에 못 쓰는 글자 제외)
+        return _ok({"file_name": doc_svc.export_base_name(c, v["type_id"]) + ".hwpx",
+                    "case_folder": doc_svc.case_folder_name(c)}, request.state.rid)
 
     # ---------- main 전용(renderer 허용 목록에 없음) ----------
     @app.post("/v1/internal/capabilities")
@@ -882,7 +949,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         backups = [{**dict(r), "file_name": backup_svc.file_name_for(r["created_at"], r["id"])}
                    for r in ov.db.q("SELECT id, created_at, kind, app_version, schema_version, verified_state FROM backup_history "
                                     "ORDER BY created_at DESC LIMIT 20")]
-        return _ok({"profile": settings.profile, "auto_lock_minutes": settings.auto_lock_minutes, "values": rows,
+        return _ok({"profile": settings.profile, "operator": settings.is_operator, "auto_lock_minutes": settings.auto_lock_minutes, "values": rows,
                     "ai": {"available": st.available, "kind": st.kind, "build_id": st.build_id, "reason": st.reason},
                     "cipher_version": ov.db.cipher_version(), "schema_version": ov.db.schema_version, "backups": backups},
                    request.state.rid)
@@ -908,9 +975,30 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         ov = session(request)
         b = await body_of(request)
 
+        kind = "exit" if b.get("kind") == "exit" else "manual"  # exit: 프로그램 종료 때 '백업 후 종료'
+
         def run():
-            return backup_svc.create_backup(ov.db, state.header, ov.keys, settings.blobs_dir, settings.backups_dir, "manual"), None
+            res = backup_svc.backup_and_prune(ov.db, state.header, ov.keys, settings.blobs_dir, settings.backups_dir, kind)
+            ov.backup_since = time.monotonic()
+            return res, None
         return idem(request, ov, "backups.create", b, run, status=201)
+
+    @app.post("/v1/backups/auto")
+    async def backup_auto(request: Request):
+        """화면이 몇 분마다 부른다. 잠금 해제(또는 마지막 자동 백업) 뒤 30분이 지났고 바뀐 내용이 있으면 백업하고 직전 백업을 지운다.
+        사용자가 한 일이 아니므로 자동 잠금 시간을 늘리지 않는다(touch=False)."""
+        ov = state.require(request.headers.get("X-DA-Session"), touch=False)
+        now = time.monotonic()
+        res = backup_svc.auto_backup_if_due(ov.db, state.header, ov.keys, settings.blobs_dir, settings.backups_dir, ov.backup_since, now)
+        if res.get("skipped") != "not_due":
+            ov.backup_since = now  # 바뀐 내용이 없어도 다음 확인은 30분 뒤
+        return _ok(res, request.state.rid)
+
+    @app.get("/v1/backups/status")
+    async def backup_status(request: Request):
+        """종료 확인용: 마지막 백업 뒤 바뀐 내용이 있는지."""
+        ov = state.require(request.headers.get("X-DA-Session"), touch=False)
+        return _ok({"has_changes": backup_svc.has_changes(ov.db)}, request.state.rid)
 
     def _cap_path(cap_id, kind):
         cap = capabilities.get(cap_id or "")
@@ -950,18 +1038,27 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
 
     @app.post("/v1/restores/inspect")
     async def restore_inspect(request: Request):
-        session(request)
+        ov_ = session(request)
         b = await body_of(request)
-        p = _import_path(b, ".dabk", settings.backups_dir)
+        if b.get("backup_id"):  # 이 PC 백업 목록에서 고른 백업(파일 선택 창 없이)
+            row = ov_.db.q1("SELECT id, created_at FROM backup_history WHERE id = ?", (str(b["backup_id"]),))
+            if row is None:
+                raise not_found("백업")
+            p = settings.backups_dir / backup_svc.file_name_for(row["created_at"], row["id"])
+            if not p.exists():
+                raise ApiError(404, "BACKUP_FILE_MISSING", "백업 파일이 없습니다.")
+        else:  # 내보낸 백업 등 다른 곳의 .dabk 파일(데스크톱: 파일 선택 창)
+            p = _import_path(b, ".dabk", settings.backups_dir)
         staging = settings.data_dir / "restore-staging"
-        res = backup_svc.stage_restore(p, staging, password=b.get("password"), recovery_key=b.get("recovery_key"))
+        answers = b.get("answers") if isinstance(b.get("answers"), list) else None
+        res = backup_svc.stage_restore(p, staging, password=b.get("password"), recovery_key=b.get("recovery_key"), answers=answers)
         restore_tokens[res["inspect_token"]] = res
         out = {k: res[k] for k in ("backup_id", "created_at", "app_version", "schema_version", "case_count", "integrity_ok", "blob_count", "inspect_token")}
         if res["schema_version"] > state_schema():
             raise ApiError(422, "BACKUP_SCHEMA_NEWER", "이 앱보다 새 버전에서 만든 백업이라 복원할 수 없습니다.")
         return _ok({**out, "commit_available": True,
                     "notices": ["복원하면 현재 자료를 이 백업으로 바꿉니다. 바꾸기 전에 현재 자료를 자동으로 안전 백업합니다.",
-                                "복원 후에는 백업 당시 비밀번호(또는 복구키)로 잠금 해제해야 합니다.",
+                                "복원 후에는 백업 당시 비밀번호로 잠금 해제해야 합니다(잊었다면 백업 당시 본인 확인 질문으로 초기화).",
                                 "백업 이후 삭제한 사건이 다시 나타날 수 있습니다."]}, request.state.rid)
 
     def state_schema() -> int:
@@ -977,7 +1074,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         tok = restore_tokens.pop(str(b.get("inspect_token", "")), None)
         if not tok or tok["expires"] < time.time():
             raise ApiError(409, "RESTORE_TOKEN_EXPIRED", "백업 검사를 다시 해 주세요.")
-        safety = backup_svc.create_backup(ov.db, state.header, ov.keys, settings.blobs_dir, settings.backups_dir, "pre_restore")
+        safety = backup_svc.backup_and_prune(ov.db, state.header, ov.keys, settings.blobs_dir, settings.backups_dir, "pre_restore")
         state.lock()  # 복원 중 일반 변경 금지: DB를 닫고 세션을 끝낸다
         res = backup_svc.commit_restore(settings.data_dir, tok)
         return _ok({**res, "safety_backup": safety["file_name"], "locked": True}, request.state.rid)
@@ -997,7 +1094,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
 
         def run():
             return update_svc.commit(ov.db, str(b.get("inspect_token", "")),
-                                     lambda: backup_svc.create_backup(ov.db, state.header, ov.keys, settings.blobs_dir, settings.backups_dir, "pre_update")), None
+                                     lambda: backup_svc.backup_and_prune(ov.db, state.header, ov.keys, settings.blobs_dir, settings.backups_dir, "pre_update")), None
         return idem(request, ov, "updates.commit", b, run)
 
     # ---------- 사건 삭제(종결과 분리, §12.6) ----------
@@ -1014,6 +1111,21 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         def run():
             return deletion.delete(ov.db, settings.data_dir, settings.blobs_dir, case_id, b), None
         return idem(request, ov, "cases.delete", b, run)
+
+    @app.post("/v1/case-deletions/preview")
+    async def deletion_preview_many(request: Request):
+        ov = session(request)
+        b = await body_of(request)
+        return _ok(deletion.preview_many(ov.db, b.get("case_ids")), request.state.rid)
+
+    @app.post("/v1/case-deletions")
+    async def case_delete_many(request: Request):
+        ov = session(request)
+        b = await body_of(request)
+
+        def run():
+            return deletion.delete_many(ov.db, settings.data_dir, settings.blobs_dir, b), None
+        return idem(request, ov, "cases.deleteMany", b, run)
 
     # ---------- PC 점검(권장 사양 안내) ----------
     @app.get("/v1/system/check")

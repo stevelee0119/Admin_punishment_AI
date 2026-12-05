@@ -17,3 +17,10 @@
 .kn-pdf { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 8px 0; }
 .kn-pdf-page { box-shadow: 0 1px 4px rgba(20, 26, 38, .18); background: #fff; max-width: 100%; }
 .kn-mode { display: inline-flex; gap: 4px; }
+
+/* 본문 찾기(2026-12-05) */
+.kn-find { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0 0 8px; }
+.kn-find .inp { flex: 1 1 220px; min-width: 0; }
+.kn-find-n { min-width: 56px; text-align: center; }
+::highlight(kn-find) { background-color: #ffe58a; color: inherit; }
+::highlight(kn-find-cur) { background-color: #ff9d3b; color: #000; }

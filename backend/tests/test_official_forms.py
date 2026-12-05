@@ -55,9 +55,9 @@ def test_d09_investigation_report_fills_official_form(api, tmp_path):
     assert any("생활관 근무일지 사본" in p for p in paras)
     assert any("상벌발췌확인서" in p for p in paras)  # 정상자료 고정(2026-12-02)
     assert any("건    의 : 징계의결불요구 (이유: 가상 이유)" in p for p in paras)  # 훈령 제20조④: 불요구 이유 명시
-    # 서식에 없는 덧붙임(조사 의견)은 넣지 않고, 징계권자의 조치란은 서식 원래 문구 그대로(사용자 결정 2026-12-02)
+    # 서식에 없는 덧붙임(조사 의견)은 넣지 않고, 징계권자의 조치란은 공란(2026-12-03 사용자 결정: 서식 문구 '요구'도 지움)
     assert not any("조사 의견" in p or "입력한 사실 기준 의견" in p for p in paras)
-    assert any("".join(p.split()).endswith("징계권자의조치:요구") for p in paras)
+    assert any("".join(p.split()).endswith("징계권자의조치:") for p in paras)
     assert any("사실조사 결과보고임" in p for p in paras)
     # 개요에는 사실을 넣지 않는다. 본문의 '※ 붙임 : 「징계혐의사실」 참조'(서식 고정 문구)를 그대로 둔다.
     assert any("※ 붙임 : 「징계혐의사실」 참조" in p for p in paras)

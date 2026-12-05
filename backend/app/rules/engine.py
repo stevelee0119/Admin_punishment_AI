@@ -71,7 +71,19 @@ def _r02_surcharge(case: dict, ctx: dict) -> Outcome:
 
 
 def _r04_leave(case: dict, ctx: dict) -> Outcome:
-    return Outcome("needs_confirmation", "휴가 관련 처분 한도·누적은 법무 검토 전이라 계산하지 않습니다. 일정·휴가 현황은 선택 입력입니다.")
+    """집행 여건 확인(2026-12-03 사용자 점검: 확인 필요 표시만 있고 이상 유무를 적을 곳이 없었음).
+    사용자가 4단계 대화에서 답한 '집행에 지장이 될 사정' 유무를 보여 준다. 휴가 관련 처분 한도·누적 계산은 법무 검토 전이라 하지 않는다."""
+    tail = " (휴가 관련 처분 한도·누적 계산은 법무 검토 전이라 하지 않아요.)"
+    chk = _v(case, "execution_check")
+    note = " / ".join(x for x in (_v(case, "schedule_note"), _v(case, "leave_note")) if x)
+    if chk == "ok":
+        return Outcome("pass", "집행에 지장이 될 사정(전역 예정·휴가·파견·교육·입원 등)이 없다고 확인했어요." + tail)
+    if chk == "issue":
+        return Outcome("needs_confirmation", f"집행할 때 고려할 사정이 있어요: {note or '내용 미기재'}. 처분 집행 일정을 정할 때 확인해 주세요." + tail,
+                       [{"action": "focus_field", "target": "/case/schedule_note"}])
+    return Outcome("needs_confirmation", "집행 여건을 아직 확인하지 않았어요. 대화창에 전역 예정일·예정된 휴가·파견·교육·입원 등 "
+                   "처분 집행에 지장이 될 사정이 있는지 알려 주세요(없으면 ‘집행 여건은 이상 없어요’)." + tail,
+                   [{"action": "focus_field", "target": "/case/execution_check"}])
 
 
 def _v(case: dict, key: str):
@@ -114,9 +126,18 @@ def _r05_notice_period(case: dict, ctx: dict) -> Outcome:
     got = [x for x in (_known(case, "notice_received_at"), _known(case, "attend_received_at")) if x]
     if not when:
         return Outcome("needs_confirmation", "위원회 개최 예정 일시를 입력하면 통지 시점 확인 항목을 만듭니다.", _focus("/case/hearing_datetime"))
-    msg = "통지 기간 기준은 법무 검토 전이라 계산하지 않습니다. 개최 예정 일시와 실제 받은 일시를 근거 조문과 대조해 확인해 주세요."
-    if got and min(got) >= when:
-        msg = "실제 받은 일시가 개최 예정 일시보다 늦거나 같습니다. 근거 조문을 확인하고 ‘통지 관련 특별한 사정’을 기록해 주세요."
+    # 사용자 결정 2026-12-05: '개최 일시 − 3일'을 도달 기한으로 안내한다. 충족 여부는 자동 판정하지 않는다(단서: 부득이한 경우 단축).
+    from datetime import datetime, timedelta  # noqa: PLC0415
+    try:
+        due = datetime.strptime(when[:16], "%Y-%m-%d %H:%M") - timedelta(days=3)
+        due_txt = f"{due.year}. {due.month}. {due.day}. {due:%H:%M}"
+    except ValueError:
+        due = None
+    msg = (f"출석통지서는 {due_txt} 이전까지 도달되어야 합니다(개최 일시 기준 3일 전). 실제 받은 일시를 근거 조문과 대조해 확인해 주세요."
+           if due else "개최 예정 일시와 실제 받은 일시를 근거 조문과 대조해 확인해 주세요.")
+    if got and due and max(got)[:16] > due.strftime("%Y-%m-%d %H:%M"):
+        msg = (f"실제 받은 일시가 도달 기한({due_txt})보다 늦습니다. 군인 징계령 제9조제1항 위반 소지가 있으니 "
+               "부득이한 사정이 있었다면 ‘통지 관련 특별한 사정’을 기록해 주세요.")
     return Outcome("needs_confirmation", msg, [{"action": "open_sources", "target": "R05_NOTICE_PERIOD"}])
 
 
@@ -228,7 +249,7 @@ REGISTRY: list[RuleDef] = [
             "block_transition", True, _r01_jurisdiction, source_ids=("LAW_MPA:제58조", "ADM_3084:제16조")),
     RuleDef("R02_SURCHARGE", "0.1.0", "legal", "under_review", (2,), "징계부가금 적용",
             "block_transition", True, _r02_surcharge, source_ids=("LAW_MPA:제56조의2", "DEC_MDD:제13조의2")),
-    RuleDef("R04_LEAVE", "0.1.0", "legal", "under_review", (4,), "집행 여건(휴가 관련)",
+    RuleDef("R04_LEAVE", "0.2.0", "product", "reviewed", (4,), "집행 여건(휴가 관련)",
             "warning", True, _r04_leave, source_ids=("LAW_MPA:제57조",)),
     # 업무 흐름 선택(데이터 조건)이므로 예외 사유로 넘어갈 수 없다(§2.2).
     RuleDef("P04_DECISION", "1.0.0", "product", "reviewed", (4,), "징계의결요구 검토",
@@ -258,6 +279,23 @@ REGISTRY: list[RuleDef] = [
     RuleDef("DEV_X01_DEMO_BLOCK", "0.0.1", "development", "draft", tuple(range(1, 11)), "개발용 시연 차단",
             "block_transition", True, _dev_demo_block, development_only=True),
 ]
+
+
+def open_items(case: dict, step: int, ctx: dict | None = None) -> list[str]:
+    """그 단계에 남은 '다음 단계 전에 확인할 항목'(차단 규칙 미충족) 제목. 저장하지 않는다(상단 단계 표시용, 2026-12-03 사용자 요청)."""
+    out = []
+    for r in REGISTRY:
+        if step not in r.steps or r.development_only or r.failure_severity != "block_transition":
+            continue
+        try:
+            st = r.evaluate(case, ctx or {}).status
+        except Exception:  # noqa: BLE001
+            continue
+        if r.category == "legal" and r.review_state != "reviewed":
+            continue  # 검토 전 법적 규칙은 미충족(fail)으로 표시하지 않는다
+        if st == "fail":
+            out.append(r.title)
+    return out
 
 
 def evaluate(db: Database, case: dict, step: int, purpose: str, *, development: bool, ctx: dict | None = None,

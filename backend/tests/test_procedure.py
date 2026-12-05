@@ -25,7 +25,7 @@ def test_step4_briefing_tracks_report_task_from_case_data(api):
     tasks = {t["id"]: t for t in _step(api, c, 4)["briefing"]["tasks"]}
     report = tasks["t04_report"]
     assert "D09" in report["docs"] and report["status"] == "todo"
-    c = _patch(api, c, [{"path": "/case/investigation_opinion", "value": "가상 의견"}])
+    c = _patch(api, c, [{"path": "/case/referral_decision", "value": "request"}])  # 조사 의견은 묻지 않는다(2026-12-05)
     tasks = {t["id"]: t for t in _step(api, c, 4)["briefing"]["tasks"]}
     assert tasks["t04_report"]["status"] == "done"
 

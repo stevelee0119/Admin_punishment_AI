@@ -1,0 +1,278 @@
+"""2026-12-03 사용자 점검 반영. 가상 문장만.
+- 2단계 조사로 확인할 점·목격자 질문은 2026-12-05 사용자 결정으로 삭제.
+"""
+from __future__ import annotations
+
+from app.dialogue import engine as E
+from tests.test_dialogue_review import _one_act, say, q
+from tests.test_dialogue_script import _advance
+from tests.test_dialogue_engine import _case, _db
+
+
+def _to_step2(api):
+    c = _one_act(api)
+    for t in ("2026년 11월 3일 21시예요", "위병소요", "모름", "모름", "없어요"):
+        m = say(api, c, t)
+        if any(x["type"] == "step_done" for x in m):
+            break
+    _advance(api, c)
+    E.start_step(_db(api), _case(api, c), 2, None)
+    return c
+
+
+def test_step2_skips_points_parties_and_surcharge(api):
+    """2026-12-05 사용자 결정: 조사로 확인할 점·목격자 질문을 묻지 않고, 징계부가금은 혐의사실·건명의 낱말로 정한다."""
+    c = _to_step2(api)
+    m = say(api, c, "네, 그대로 해 주세요.", step=2)  # 의무 조항(징계건명보다 먼저)
+    m = say(api, c, "①번이요.", step=2)
+    assert any(x["type"] == "step_done" for x in m)
+    assert not any(x["type"] == "question" and x["payload"].get("slot") in ("points", "parties", "surcharge") for x in m)
+    assert _case(api, c)["case_fields"]["surcharge_applicable"]["value"] == "no"
+    assert any(x["type"] == "applied" and "징계부가금" in x["payload"]["text"] for x in m)
+
+
+def test_surcharge_guess_from_words():
+    from app.dialogue import plan as P
+    act = {"fields": {"content": {"knowledge_state": "known", "value": "업체로부터 금품을 받았다"}}}
+    assert P.surcharge_guess({"acts": [act]}) == ("yes", "금품")
+    act = {"fields": {"charge_category": {"knowledge_state": "known", "value": "성실의무위반(공금 횡령·유용)"}}}
+    assert P.surcharge_guess({"acts": [act]})[0] == "yes"
+    act = {"fields": {"content": {"knowledge_state": "known", "value": "후임병에게 담배 1갑을 빌려서 갚아주지 않았다"}}}
+    assert P.surcharge_guess({"acts": [act]}) == ("no", "")
+
+
+# ---- 3단계 확보 자료 → 4단계 증거요지 ----
+def _to_materials(api):
+    c = _to_step2(api)
+    say(api, c, "네, 그대로 해 주세요.", step=2)
+    say(api, c, "①번이요.", step=2)
+    _advance(api, c)
+    m = E.start_step(_db(api), _case(api, c), 3, None)
+    assert q(m)["slot"] == "materials"  # 포상·처벌·근무 태도는 묻지 않는다(2026-12-05)
+    return c
+
+
+def _materials(api, c):
+    return [(x["fields"]["name"]["value"], (x["fields"].get("made_date") or {}).get("value")) for x in _case(api, c)["materials"]]
+
+
+def test_statements_split_per_person_and_dates_asked(api):
+    from app.documents import catalog_b2 as B
+    c = _to_materials(api)
+    m = say(api, c, "강한솔 소령, 한정훈 주무관의 진술서가 있어요.", step=3)
+    assert sorted(_materials(api, c)) == [("강한솔 소령 진술서", None), ("한정훈 주무관 진술서", None)]
+    p = q(m)
+    assert p["slot"] == "material_dates" and "강한솔 소령 진술서" in p["text"] and "한정훈 주무관 진술서" in p["text"]
+    say(api, c, "강한솔 소령은 2026년 11월 5일, 한정훈 주무관은 2026년 11월 6일에 썼어요.", step=3)
+    assert sorted(_materials(api, c)) == [("강한솔 소령 진술서", "2026-11-05"), ("한정훈 주무관 진술서", "2026-11-06")]
+    preview, fields, _ = B.fact_report(_case(api, c))
+    assert preview["evidence"] == fields["evidence"] == ["강한솔 소령 진술서(2026. 11. 5.)", "한정훈 주무관 진술서(2026. 11. 6.)"]
+
+
+def test_statement_dates_given_inline(api):
+    c = _to_materials(api)
+    m = say(api, c, "강한솔 소령 진술서(2026. 11. 5.), 한정훈 주무관 진술서(2026. 11. 6.), 위병소 근무일지요.", step=3)
+    assert sorted(_materials(api, c)) == [("강한솔 소령 진술서", "2026-11-05"), ("위병소 근무일지", None), ("한정훈 주무관 진술서", "2026-11-06")]
+    assert q(m) is None or q(m)["slot"] != "material_dates"
+
+
+def test_statement_date_without_year_asks_again(api):
+    c = _to_materials(api)
+    say(api, c, "강한솔 소령 진술서요.", step=3)
+    m = say(api, c, "11월 5일이요.", step=3)
+    assert _materials(api, c) == [("강한솔 소령 진술서", None)]
+    assert q(m)["slot"] == "material_dates" and "연도" in q(m)["text"]
+    m = say(api, c, "2026년 11월 5일이요.", step=3)
+    assert _materials(api, c) == [("강한솔 소령 진술서", "2026-11-05")]
+
+
+# ---- 4단계 의무 조항 추천(비위 유형 추천처럼 번호로 고름) ----
+def test_duty_recommend_lists_numbered_options(api):
+    from app.dialogue import duty as D
+    recs = D.recommend(_db(api), "복종의무위반(근무지이탈금지의무 위반)", "2026-11-03")
+    assert len(recs) >= 2
+    assert recs[0]["label"] == "제25조(명령 복종의 의무)·제29조(직무이탈 금지)" and recs[0]["reason"]
+    assert recs[0]["text"] == D.suggest(_db(api), "복종의무위반(근무지이탈금지의무 위반)", "2026-11-03")["text"]
+    assert any(r["label"] == "제29조(직무이탈 금지)" for r in recs[1:])
+    for r in recs:  # 모든 문장은 조문 원문에서 만든다
+        assert r["text"].startswith("군인의 지위 및 복무에 관한 기본법 ") and r["articles"]
+
+
+def test_duty_recommend_none_for_unmatched(api):
+    from app.dialogue import duty as D
+    assert D.recommend(_db(api), "품위유지의무위반(기타)", "2026-11-03") == []
+
+
+def _duty_ready(api):
+    from app.dialogue import plan
+    from tests.test_dialogue_review import _new
+    c = _new(api)
+    say(api, c, "허가 없이 근무지를 이탈했어요")
+    a = _case(api, c)["acts"][0]
+    db = _db(api)
+    E.A.apply_values(db, _case(api, c), [{"path": f"/acts/{a['id']}/charge_category", "value": "복종의무위반(근무지이탈금지의무 위반)"},
+                                         {"path": f"/acts/{a['id']}/date_mode", "value": "exact"},
+                                         {"path": f"/acts/{a['id']}/date_exact", "value": "2026-11-03"},
+                                         {"path": "/case/allegation_change", "value": "none"}], "t")
+    st = E._state(db, c["id"], 2)  # 의무 조항은 2단계에서 묻는다(2026-12-05)
+    st["started"], st["flags"] = True, []
+    E._save(db, c["id"], 2, st)
+    return c, a, db, plan.Question("duty", "x", None, a["id"])
+
+
+def test_duty_question_shows_numbered_recommendations(api):
+    c, a, db, qq = _duty_ready(api)
+    p = E._question_msg(db, _case(api, c), 4, qq, None)["payload"]
+    assert "1. 제25조(명령 복종의 의무)·제29조(직무이탈 금지)" in p["text"] and "2. " in p["text"]
+    assert len(p["duty_options"]) >= 2
+
+
+def test_duty_pick_second_option(api):
+    from app.dialogue import duty as D
+    c, a, db, _ = _duty_ready(api)
+    recs = D.recommend(db, "복종의무위반(근무지이탈금지의무 위반)", "2026-11-03")
+    E.handle(db, _case(api, c), 2, "2번으로 할게요", lambda *x: [], None)
+    assert _case(api, c)["acts"][0]["fields"]["duty_basis"]["value"] == recs[1]["text"]
+
+
+# ---- 4단계 혐의사실 확정(대화 답에 부정어가 섞여도 '확정'이면 확정) ----
+def test_confirm_snapshot_with_other_negative_words(api):
+    from app.dialogue import plan
+    c, a, db, _ = _duty_ready(api)
+    E.A.apply_values(db, _case(api, c), [{"path": f"/acts/{a['id']}/duty_basis", "value": "가상 의무 문장"},
+                                         {"path": "/case/referral_decision", "value": "request"},
+                                         {"path": "/case/violation_types", "value": []},
+                                         {"path": "/case/criminal_status", "value": "none"},
+                                         {"path": "/case/execution_check", "value": "ok"}], "t")
+    assert plan.next_question(_case(api, c), 4, {"flags": []}).slot == "confirm_snapshot"
+    E.handle(db, _case(api, c), 4, "네, 확정해 주세요. 다른 내용은 없어요.", lambda *x: [], None)
+    snap = _case(api, c)["allegation_snapshot"]
+    assert snap and snap["is_current"]
+
+
+def test_confirm_snapshot_declined(api):
+    c, a, db, _ = _duty_ready(api)
+    E.A.apply_values(db, _case(api, c), [{"path": f"/acts/{a['id']}/duty_basis", "value": "가상 의무 문장"},
+                                         {"path": "/case/referral_decision", "value": "request"},
+                                         {"path": "/case/violation_types", "value": []},
+                                         {"path": "/case/criminal_status", "value": "none"},
+                                         {"path": "/case/execution_check", "value": "ok"}], "t")
+    E.handle(db, _case(api, c), 4, "아직 확정하지 말아 주세요.", lambda *x: [], None)
+    assert not _case(api, c).get("allegation_snapshot")
+
+
+def test_completing_fact_attachment_confirms_allegation(api):
+    """붙임 「징계혐의사실」·조사결과보고를 작성 완료하면 그 내용으로 혐의사실을 확정한다(의결요구일 때)."""
+    c, a, db, _ = _duty_ready(api)
+    E.A.apply_values(db, _case(api, c), [{"path": "/case/referral_decision", "value": "request"}], "t")
+    cur = _case(api, c)
+    assert not cur.get("allegation_snapshot")
+    v = api.post(f"/v1/cases/{c['id']}/documents", {"type_id": "D09A", "expected_revision": cur["revision"]}).json()["data"]
+    r = api.post(f"/v1/document-versions/{v['id']}/complete", {"expected_revision": cur["revision"], "acknowledged": True})
+    assert r.status_code == 200, r.text
+    assert r.json()["data"]["status"] == "completed" and r.json()["data"]["allegation_snapshot_version"] == 1
+    snap = _case(api, c)["allegation_snapshot"]
+    assert snap and snap["is_current"]
+    docs = api.get(f"/v1/cases/{c['id']}/steps/4").json()["data"]["documents"]
+    d = next(x for x in docs if x["type_id"] == "D09A")["latest_version"]
+    assert d["status"] == "completed" and not d["review_required"]  # 확정으로 버전이 올라도 '재검토 필요'로 바뀌지 않음
+
+
+# ---- 4단계 집행 여건 확인(이상 유무를 대화로 받아 점검 결과에 반영) ----
+def _execution_ready(api):
+    c, a, db, _ = _duty_ready(api)
+    E.A.apply_values(db, _case(api, c), [{"path": f"/acts/{a['id']}/duty_basis", "value": "가상 의무 문장"},
+                                         {"path": "/case/referral_decision", "value": "request"},
+                                         {"path": "/case/violation_types", "value": []},
+                                         {"path": "/case/criminal_status", "value": "없음"}], "t")
+    return c, db
+
+
+def _leave_rule(api, c):
+    from app.rules import engine as R
+    ev = R.evaluate(_db(api), _case(api, c), 4, "transition", development=True)
+    return next(r for r in ev["results"] if r["rule_id"] == "R04_LEAVE")
+
+
+def test_execution_question_and_rule_ok(api):
+    from app.dialogue import plan
+    c, db = _execution_ready(api)
+    assert plan.next_question(_case(api, c), 4, {"flags": []}).slot == "execution"
+    r = _leave_rule(api, c)
+    assert r["status"] == "needs_confirmation" and "대화창" in r["message"]
+    E.handle(db, _case(api, c), 4, "없어요.", lambda *x: [], None)
+    assert _case(api, c)["case_fields"]["execution_check"]["value"] == "ok"
+    r = _leave_rule(api, c)
+    assert r["status"] == "pass" and "법무 검토 전" in r["message"]
+
+
+def test_execution_issue_recorded(api):
+    c, db = _execution_ready(api)
+    E.handle(db, _case(api, c), 4, "2026년 12월 20일에 전역 예정이에요.", lambda *x: [], None)
+    cf = _case(api, c)["case_fields"]
+    assert cf["execution_check"]["value"] == "issue" and "전역" in cf["schedule_note"]["value"]
+    r = _leave_rule(api, c)
+    assert r["status"] == "needs_confirmation" and "전역" in r["message"]
+
+
+# ---- 확인서 공적·징계 사항이 많으면 본문 '별지 참조' + 별지 「상벌 현황」 ----
+def _with_awards(n_award, n_pun):
+    def aw(kind, i):
+        return {"id": f"{kind}{i}", "fields": {"award_type": {"value": kind, "knowledge_state": "known"},
+                                               "award_date": {"value": f"2026-0{i + 1}-15", "knowledge_state": "known"},
+                                               "content": {"value": f"가상 {kind} {i}", "knowledge_state": "known"}}}
+    return {"subject": {}, "acts": [], "case_fields": {"award_status": {"value": "exists", "knowledge_state": "known"},
+                                                       "referral_decision": {"value": "request", "knowledge_state": "known"}},
+            "awards": [aw("상", i) for i in range(n_award)] + [aw("벌", i) for i in range(n_pun)], "settings": {}}
+
+
+def test_confirmation_awards_refer_to_extract():
+    """2026-12-05 사용자 요청: 공적·징계 표는 한 칸으로 합쳐 '붙임 「상벌발췌확인서」 참조'(예전 '별지 참조'·「상벌 현황」 대체)."""
+    from app.documents import catalog_forms as F, service as S
+    for n in ((2, 1), (4, 1), (0, 0)):
+        _, fields, _ = F.confirmation(_with_awards(*n))
+        assert fields["awards_ref"] == "붙임 「상벌발췌확인서」 참조" and "award_dates" not in fields
+    preview, _, _ = F.award_extract(_with_awards(4, 1))
+    text = "\n".join(preview["awards_block"])
+    assert "1. 공적 사항" in text and "4) 2026. 4. 15.  가상 상 3" in text
+    t = S.CATALOG["D35B"]
+    assert t.origin == "pending_form" and t.step == 4 and "육군규정" in S.form_label(t)
+
+
+def test_case_folder_name_for_export():
+    from app.documents import service as S
+    assert S.case_folder_name({"title": "홍길동 병 징계사건"}) == "홍길동 병 징계사건"
+    assert S.case_folder_name({"title": 'a/b:c*?"<>|', "internal_number": "X"}) == "abc"
+    assert S.case_folder_name({"title": "", "internal_number": "2026-0001"}) == "2026-0001"
+
+
+def test_limitation_start_question_finds_mpa_60_3(api):
+    """'징계시효의 기산점'은 징계처분 기간(징계령 제24조)이 아니라 군인사법 제60조의3①(사유 발생일부터)을 찾는다."""
+    from app.retrieval import answer as A
+    db = _db(api)
+    for q in ("징계시효의 기산점을 어떻게 확인해", "징계시효는 언제부터 계산해?"):
+        got = [f"{s['doc_id']}:{s['article_locator']}" for s in A.find_sources(db, q)]
+        assert got[0] == "LAW_MPA:제60조의3" and "DEC_MDD:제24조" not in got, (q, got)
+    # 처분 기간 질문은 그대로 제24조
+    got = [f"{s['doc_id']}:{s['article_locator']}" for s in A.find_sources(db, "징계처분 기간은 언제부터 기산해?")]
+    assert got[0] == "DEC_MDD:제24조"
+
+
+# ---- 문서 초안 직접 고치기 ----
+def test_doc_override_changes_draft_and_keeps_facts(api):
+    import json as _j
+    from app.documents import service as S
+    c, a, db, _ = _duty_ready(api)
+    E.A.apply_values(db, _case(api, c), [{"path": "/case/referral_decision", "value": "request"}], "t")
+    lay = S.layout_for(db, _case(api, c), "D09", True)
+    keys = {f["key"] for f in lay["edit_fields"]}
+    assert "authority_unit" in keys and "evidence" in keys
+    assert not keys & {"facts", "approval", "authority_action", "overview_indent"}
+    ov = {"D09": {"authority_unit": "가상 직접부대", "evidence": "가상 증거 1\n가상 증거 2", "facts": "몰래 바꾼 사실"}}
+    E.A.apply_values(db, _case(api, c), [{"path": "/case/doc_overrides", "value": _j.dumps(ov, ensure_ascii=False)}], "t")
+    lay = S.layout_for(db, _case(api, c), "D09", True)
+    text = str(lay["layout"])
+    assert "가상 직접부대" in text and "가상 증거 2" in text and "몰래 바꾼 사실" not in text
+    ef = {f["key"]: f for f in lay["edit_fields"]}
+    assert ef["authority_unit"]["edited"] and ef["authority_unit"]["value"] == "가상 직접부대"
+    assert not any("부대 이름" in m["label"] for m in lay["missing"])

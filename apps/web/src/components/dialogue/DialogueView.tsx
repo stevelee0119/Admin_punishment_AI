@@ -1,7 +1,9 @@
+import { ArticleRefs } from '../knowledge/ArticleRefs';
 import type { Case, Message } from '../../lib/types';
 import { Check, Warn } from '../icons';
 import { Chip, ErrorBanner } from '../ui';
 import { AnswerCard } from '../case/Chat';
+import { PrecedentList } from '../case/Precedents';
 import { AdviceSay, BotSay, BotTyping, UserSay } from './Bubbles';
 import { ClipboardGavel, LegalOfficer, SparkIcon, TaskIcons } from '../illustrations';
 import { canUndo, highlightFor, kindOf, sentenceList } from './messages';
@@ -158,10 +160,11 @@ export function DialogueView({ c, messages, onUndo, undoError, undoing, onAdvanc
                 <p style={{ margin: 0, whiteSpace: 'pre-wrap' }} data-slot={p.slot}>{p.recommendations ? p.text.split(' 1. ')[0] : p.text}</p>
                 {p.recommendations?.length > 0 && (
                   <ol style={{ margin: '4px 0 0', paddingLeft: 20, fontSize: 14 }}>
-                    {p.recommendations.map((r: any) => <li key={r.category}><b>{r.category}</b> — {r.reason} <span className="nt">({r.basis})</span></li>)}
+                    {p.recommendations.map((r: any) => <li key={r.category}><b>{r.category}</b> — {r.reason} <span className="nt">({r.basis})</span>{r.ref && <span className="nt"> {r.ref}</span>}</li>)}
                   </ol>
                 )}
                 {p.warning && <p className="w-t" style={{ margin: '4px 0 0', fontSize: 13 }}><Warn /> {p.warning}</p>}
+                {p.refs?.length > 0 && <ArticleRefs refs={p.refs} />}
                 {p.why && <details style={{ marginTop: 4 }}><summary className="nt">왜 묻나요?</summary><p className="nt" style={{ margin: '2px 0 0' }}>{p.why}</p></details>}
                 {qr.length > 0 && (
                   <div className="quick" role="group" aria-label="빠른 답">
@@ -181,28 +184,27 @@ export function DialogueView({ c, messages, onUndo, undoError, undoing, onAdvanc
                   <div className="pills">{pills.map((x) => <span key={x.path} className="pill"><span className="pl">{x.label}</span>{pillValue(x.new)}</span>)}</div>
                 )}
                 <p className="ok-text">{p.text}</p>
-                {p.preview && (
-                  <figure className="draft-preview" aria-label={p.preview_head}>
-                    <figcaption>{p.preview_head}</figcaption>
-                    <blockquote>{p.preview}</blockquote>
-                  </figure>
-                )}
+                {p.refs?.length > 0 && <ArticleRefs refs={p.refs} />}
+                {p.preview && <p className="nt draft-note">{p.preview_head}</p>}
                 {undoError[p.undo_message_id] ? <ErrorBanner error={undoError[p.undo_message_id]} /> : null}
               </BotSay>
             );
           }
           case 'advice':
-            return <AdviceSay key={m.id} cont={cont} a={{ id: m.id, title: p.title, text: p.text, level: p.level, sources: p.sources ?? [], source_ids: [], guide_item: null }} />;
+            return <AdviceSay key={m.id} cont={cont} a={{ id: m.id, title: p.title, text: p.text, level: p.level, sources: [...(p.sources ?? []), ...(p.refs ?? [])], source_ids: [], guide_item: null }} />;
           case 'answer':
             return (
               <BotSay key={m.id} wide cont={cont}>
                 {p.follow_up_of && <p className="nt follow-of" style={{ margin: '0 0 4px' }}>앞 질문 ‘{p.follow_up_of}’에 이어서 찾았어요.</p>}
+                {p.search_keywords && p.search_question && <p className="nt follow-of" style={{ margin: '0 0 4px' }}>핵심어 ‘{p.search_question}’(으)로 찾았어요.</p>}
                 {p.status === 'guided' ? (
                   <>
                     <p style={{ margin: 0 }}>{p.text}</p>
                     <ul style={{ margin: '4px 0 0', paddingLeft: 18, fontSize: 14 }}>{(p.tasks ?? []).map((t: any) => <li key={t.id}>{t.text}</li>)}</ul>
                   </>
                 ) : p.status === 'cited' ? <CitedAnswer c={c} m={m} messages={messages} failed={!!hlFailed?.has(m.id)} exFailed={!!hlFailed?.has(`ex:${m.id}`)} /> : <AnswerCard m={m} />}
+                {p.status === 'cited' && p.precedents && <PrecedentList label={p.precedents.label}
+                  notice="질문과 쟁점이 겹치는 판례예요. 요지는 사용자 정리이며 판결 원문 전체가 아니고, AI 설명에는 쓰지 않아요." items={p.precedents.items} />}
                 {(p.term_hints ?? []).map((h: any) => (
                   <p key={h.term} className="nt" style={{ margin: '4px 0 0' }}>‘{h.term}’은 지금은 쓰지 않는 용어예요. 현행 용어는 ‘{h.current}’이에요. {h.note}
                     {h.review_state !== 'reviewed' && <> <Chip tone="w">법무 검토 전</Chip></>}</p>
@@ -226,7 +228,12 @@ export function DialogueView({ c, messages, onUndo, undoError, undoing, onAdvanc
               </BotSay>
             );
           case 'notice':
-            return <p key={m.id} className={'nt ' + (p.level === 'warning' ? 'w-t' : '')} style={{ display: 'flex', gap: 4, alignItems: 'center', fontSize: 13 }}><Warn />{p.text}</p>;
+            return (
+              <div key={m.id}>
+                <p className={'nt ' + (p.level === 'warning' ? 'w-t' : '')} style={{ display: 'flex', gap: 4, alignItems: 'center', fontSize: 13, margin: 0 }}><Warn />{p.text}</p>
+                {(p.sources?.length > 0 || p.refs?.length > 0) && <div style={{ marginLeft: 20 }}><ArticleRefs refs={[...(p.sources ?? []), ...(p.refs ?? [])]} /></div>}
+              </div>
+            );
           case 'done':
             return (
               <BotSay key={m.id} wide>

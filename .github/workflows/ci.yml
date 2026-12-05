@@ -8,7 +8,19 @@ on:
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      model_bundle:
+        description: 'AI 모델 묶음(models/ax4, 약 4.4GB)도 다시 올릴지. 모델이 바뀌지 않았으면 끈 채로 두고 기존 묶음을 계속 쓴다.'
+        type: boolean
+        default: false
+      release:
+        description: '빌드한 설치본을 GitHub 릴리스(시범 설치본)로 올릴지. 앞서 올린 시범 릴리스는 지워 최신 하나만 남긴다.'
+        type: boolean
+        default: false
 # 같은 브랜치·같은 방식(push끼리, 수동 실행끼리)의 앞 실행만 취소한다. push가 수동 설치본 빌드를 취소하지 않도록 방식별로 나눈다.
+# AI 모델 묶음 릴리스 태그: 모델 캐시 키와 같이 바꾼다(모델이 바뀌면 새 태그로 새 릴리스).
+env:
+  MODEL_RELEASE_TAG: model-ax4-ba21c20e-q4km-v2  # v2: zip 묶음(2026-12-04)
 concurrency:
   group: ci-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
@@ -29,7 +41,7 @@ jobs:
           .venv/bin/pip install -r requirements.lock.txt
           .venv/bin/python -m pytest -q
       - name: bridge tests
-        run: node --test tests/unit/bridge.test.mjs
+        run: node --test tests/unit/bridge.test.mjs tests/unit/hangul.test.mjs
       - name: web typecheck + build
         working-directory: apps/web
         run: npm ci && npx tsc -b --noEmit && npx vite build
@@ -52,7 +64,7 @@ jobs:
           .venv\Scripts\pip install -r requirements.lock.txt
           .venv\Scripts\python -m pytest -q
       - name: bridge tests (Windows)
-        run: node --test tests/unit/bridge.test.mjs
+        run: node --test tests/unit/bridge.test.mjs tests/unit/hangul.test.mjs
       - name: web build (Windows)
         working-directory: apps/web
         run: npm ci && npx tsc -b --noEmit && npx vite build
@@ -62,6 +74,8 @@ jobs:
     # AI 모델 skt/A.X-4.0-Light(Apache-2.0, 2026-12-01 하나로 통합: 추출·문장 고르기·AI 설명) 공식 리비전 → GGUF Q4_K_M(scripts/build_ax4_gguf.sh). 결과(약 4.4GB)는 캐시에만 둔다.
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - id: cache
@@ -94,8 +108,26 @@ jobs:
         run: |
           cp apps/web/licenses/models/ax4/NOTICE.txt models/ax4/NOTICE  # 고지는 저장소의 최신본으로(예전 캐시 갱신)
           for f in NOTICE SOURCE_LICENSE SOURCE_README.md model-manifest.json; do test -s models/ax4/$f || { echo "missing models/ax4/$f"; exit 1; }; done
+      # 처음 쓰는 사람도 받을 수 있게 AI 모델 묶음을 고정 릴리스로 올린다(2026-12-04 사용자 요청). 릴리스 파일은 2GB 한도라
+      # 1900MiB 조각 zip으로 나누고(scripts/package_release.py), 첫 zip에 설치 명령(install_model.cmd)·안내·라이선스를 넣는다.
+      # 이미 있으면 다시 올리지 않는다. 새로 올리면 이전 모델 릴리스(model-ax4-*)는 지운다(2026-12-04 사용자 결정).
+      - name: model bundle release (once per model)
+        if: startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[release]') || (github.event_name == 'workflow_dispatch' && (inputs.release || inputs.model_bundle))
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$MODEL_RELEASE_TAG" >/dev/null 2>&1; then echo "모델 릴리스 $MODEL_RELEASE_TAG 이미 있음"; exit 0; fi
+          python3 -I scripts/package_release.py model --src models/ax4 --out dist-model --label ax4
+          ls -la dist-model
+          gh release create "$MODEL_RELEASE_TAG" dist-model/*.zip --target "${{ github.sha }}" --latest=false \
+            --title "징계업무보조 AI — AI 모델 묶음 (A.X 4.0 Light)" --notes-file docs/모델_설치_안내.md
+          rm -rf dist-model
+          gh release list --limit 100 --json tagName --jq '.[].tagName' | grep '^model-ax4-' | grep -vx "$MODEL_RELEASE_TAG" \
+            | while read -r t; do echo "이전 모델 릴리스 삭제: $t"; gh release delete "$t" --yes --cleanup-tag; done
       # 설치 파일(NSIS 2GB 한도)에 넣지 못하므로 별도 모델 묶음으로 올린다. 설치 안내: docs/설치_안내.md
+      # 모델이 그대로면(캐시 키 동일) 설치된 기존 묶음을 계속 쓰므로 수동 실행에서는 요청할 때만 올린다(2026-12-03 사용자 결정).
       - name: model bundle artifact
+        if: github.event_name != 'workflow_dispatch' || inputs.model_bundle
         uses: actions/upload-artifact@v4
         with:
           name: DisciplineAssistant-model-ax4
@@ -233,25 +265,90 @@ jobs:
           Write-Host "exit=$($p.ExitCode) $out"
           Get-ChildItem $env:DA_DATA_DIR -Recurse -Filter *.log -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "== $($_.Name)"; Get-Content $_.FullName -Tail 20 }
           if ($out -notmatch 'DA_SMOKE_OK') { throw "Electron smoke failed" }
+      # 설치본 묶음(2026-12-04 사용자 요청): 설치 파일·안내(README.txt)·라이선스·설치 명령(install_all.cmd, install_model.cmd)을 zip 하나로.
+      - name: installer package (zip)
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.ref }}".StartsWith("refs/tags/")) { "${{ github.ref_name }}" } else { "v0.1.0-pilot.${{ github.run_number }}" }
+          $name = "DisciplineAssistant-Setup-$tag-x64"
+          $exe = Get-ChildItem apps\desktop\dist\*.exe | Select-Object -First 1
+          New-Item -ItemType Directory -Force -Path dist-pkg | Out-Null
+          Copy-Item $exe.FullName "dist-pkg\$name.exe"
+          # 서명 전 반입 목록(docs/배포_반입_정책.md). 서명은 발행 담당 PC에서 한다.
+          backend\.venv\Scripts\python -I scripts\release_manifest.py --files "dist-pkg\$name.exe" --out "dist-pkg\release-unsigned.json"
+          if ($LASTEXITCODE -ne 0) { throw "release_manifest failed" }
+          backend\.venv\Scripts\python -I scripts\package_release.py installer --exe "dist-pkg\$name.exe" --name $name --out dist-pkg\out --licenses apps\web\licenses --extra dist-pkg\release-unsigned.json
+          if ($LASTEXITCODE -ne 0) { throw "package_release installer failed" }
+          "PKG_TAG=$tag" >> $env:GITHUB_ENV; "PKG_NAME=$name" >> $env:GITHUB_ENV
+          Get-ChildItem dist-pkg\out | Format-Table Name, Length
       - uses: actions/upload-artifact@v4
-        # 설치본(AI 모델은 별도 묶음 DisciplineAssistant-model-ax4). 실패해도 빌드 결과 판정에는 영향 없음.
+        # 설치본 묶음(압축을 푼 폴더). AI 모델은 별도 묶음. 실패해도 빌드 결과 판정에는 영향 없음.
         continue-on-error: true
         with:
-          name: DisciplineAssistant-win-x64
-          path: apps/desktop/dist/*.exe
+          name: ${{ env.PKG_NAME }}
+          path: dist-pkg/out/${{ env.PKG_NAME }}
           retention-days: 14
-      - name: publish GitHub Release (version tag, or commit message containing [release])
-        if: startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[release]')
+      - name: model install script test (Windows PowerShell 5.1, small fake model in zips)
+        shell: powershell
+        run: |
+          $t = Join-Path $env:RUNNER_TEMP 'mi'; $src = "$t\src"; $dl = "$t\dl"
+          New-Item -ItemType Directory -Force -Path $src, $dl | Out-Null
+          $bytes = New-Object byte[] 3000000; (New-Object Random 7).NextBytes($bytes)
+          $name = 'A.X-4.0-Light-Q4_K_M.gguf'
+          [IO.File]::WriteAllBytes("$src\$name", $bytes)
+          $sha = (Get-FileHash "$src\$name" -Algorithm SHA256).Hash.ToLower()
+          @{ file = $name; sha256 = $sha; size = 3000000 } | ConvertTo-Json | Set-Content "$src\model-manifest.json" -Encoding UTF8
+          'n' | Set-Content "$src\NOTICE"; 'l' | Set-Content "$src\SOURCE_LICENSE"; 'r' | Set-Content "$src\SOURCE_README.md"
+          backend\.venv\Scripts\python -I scripts\package_release.py model --src $src --out $dl --part-size 1200000
+          if ($LASTEXITCODE -ne 0) { throw "package_release model failed" }
+          $z = @(Get-ChildItem $dl -Filter *.zip | Sort-Object Name); if ($z.Count -ne 3) { throw "expected 3 zips" }
+          function Check($dest) { if ((Get-FileHash "$dest\$name" -Algorithm SHA256).Hash.ToLower() -ne $sha) { throw "joined model hash mismatch" }
+            foreach ($f in 'model-manifest.json','NOTICE','SOURCE_LICENSE','SOURCE_README.md') { if (-not (Test-Path "$dest\$f")) { throw "missing $f" } } }
+          # ① 첫 zip만 하위 폴더로 풀고 나머지 zip은 상위 폴더에 둔 경우(탐색기 '모두 압축 풀기' 기본 동작)
+          Expand-Archive $z[0].FullName -DestinationPath "$dl\first"
+          & powershell -NoProfile -ExecutionPolicy Bypass -File "$dl\first\install_model.ps1" -Dest "$t\d1"
+          if ($LASTEXITCODE -ne 0) { throw "install from zips failed" }; Check "$t\d1"
+          # ② 같은 모델이 이미 있으면 다시 만들지 않고 성공
+          & powershell -NoProfile -ExecutionPolicy Bypass -File "$dl\first\install_model.ps1" -Dest "$t\d1"
+          if ($LASTEXITCODE -ne 0) { throw "reinstall check failed" }
+          # ③ 설치본 묶음의 install_model.ps1(옆에 모델 zip만 있음)
+          Copy-Item scripts\windows\install_model.ps1 $dl
+          & powershell -NoProfile -ExecutionPolicy Bypass -File "$dl\install_model.ps1" -Dest "$t\d2"
+          if ($LASTEXITCODE -ne 0) { throw "install from installer folder failed" }; Check "$t\d2"
+          # ④ 모델 묶음이 없을 때 -Optional은 건너뛰고 성공, 없으면 실패
+          $empty = "$t\empty"; New-Item -ItemType Directory -Force -Path "$empty\sub" | Out-Null; Copy-Item scripts\windows\install_model.ps1 "$empty\sub"
+          & powershell -NoProfile -ExecutionPolicy Bypass -File "$empty\sub\install_model.ps1" -Dest "$t\d3" -Optional
+          if ($LASTEXITCODE -ne 0) { throw "-Optional without model should succeed" }
+          & powershell -NoProfile -ExecutionPolicy Bypass -File "$empty\sub\install_model.ps1" -Dest "$t\d3"
+          if ($LASTEXITCODE -eq 0) { throw "missing model should fail" }
+          # ⑤ zip 하나가 빠지면 그 파일 이름을 알리고 실패
+          $aside = "$t\aside"; New-Item -ItemType Directory -Force -Path $aside | Out-Null
+          Move-Item $z[2].FullName $aside
+          & powershell -NoProfile -ExecutionPolicy Bypass -File "$dl\install_model.ps1" -Dest "$t\d4"
+          if ($LASTEXITCODE -eq 0) { throw "missing zip was accepted" }
+          Move-Item "$aside\$($z[2].Name)" $dl
+          # ⑥ 손상된 조각(압축을 푼 .part2가 zip보다 먼저 읽힘) → 확인값 불일치로 실패
+          [IO.File]::WriteAllBytes("$dl\$name.part2", $bytes[0..1199999])
+          & powershell -NoProfile -ExecutionPolicy Bypass -File "$dl\install_model.ps1" -Dest "$t\d5"
+          if ($LASTEXITCODE -eq 0) { throw "corrupted part was accepted" }
+          # ⑦ 설치본 묶음 zip 구성
+          Expand-Archive "dist-pkg\out\$env:PKG_NAME.zip" -DestinationPath "$t\pkg"
+          foreach ($f in "$env:PKG_NAME.exe",'README.txt','install_all.cmd','install_all.ps1','install_model.cmd','install_model.ps1','release-unsigned.json','licenses\README.txt') { if (-not (Test-Path "$t\pkg\$f")) { throw "installer zip missing $f" } }
+          Write-Host "install_model.ps1 / packages OK"
+          exit 0  # 위 실패 기대 시험의 종료 코드(1)가 단계 결과로 남지 않게
+      - name: publish GitHub Release (version tag, [release] in commit message, or manual run with release=true)
+        if: startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[release]') || (github.event_name == 'workflow_dispatch' && inputs.release)
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = if ("${{ github.ref }}".StartsWith("refs/tags/")) { "${{ github.ref_name }}" } else { "v0.1.0-pilot.${{ github.run_number }}" }
-          $exe = Get-ChildItem apps\desktop\dist\*.exe | Select-Object -First 1
-          $name = "DisciplineAssistant-Setup-$tag-x64.exe"
-          Copy-Item $exe.FullName "apps\desktop\dist\$name"
-          $hash = (Get-FileHash "apps\desktop\dist\$name" -Algorithm SHA256).Hash
-          # 서명 전 반입 목록(docs/배포_반입_정책.md). 서명은 발행 담당 PC에서 한다.
-          backend\.venv\Scripts\python -I scripts\release_manifest.py --files "apps\desktop\dist\$name" --out "apps\desktop\dist\release-unsigned.json"
-          Add-Content docs\설치_안내.md "`n`n## 설치 파일 확인값`n$name SHA-256: $hash"
-          gh release create "$tag" "apps\desktop\dist\$name" "apps\desktop\dist\release-unsigned.json" --target "${{ github.sha }}" --prerelease --title "징계업무 보조 AI $tag (시범 설치본)" --notes-file docs\설치_안내.md
+          $tag = $env:PKG_TAG; $name = $env:PKG_NAME
+          $zip = "dist-pkg\out\$name.zip"
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash
+          $modelUrl = "https://github.com/${{ github.repository }}/releases/tag/$env:MODEL_RELEASE_TAG"
+          $notes = "## 받을 파일`n- **설치본**: 아래 Assets의 ``$name.zip`` 하나(설치 파일·안내·라이선스·설치 명령 포함)`n- **AI 모델 묶음**(처음 설치할 때만, 약 4.4GB): $modelUrl 의 zip 파일 모두`n`n두 묶음을 한 폴더에 받아 설치본 zip의 압축을 풀고 ``install_all.cmd``를 실행하면 프로그램과 AI 모델을 이어서 설치합니다. 모델이 이미 설치된 PC는 설치본 zip만 받아 같은 방법으로 실행합니다.`n`n" + (Get-Content docs\설치_안내.md -Raw -Encoding UTF8)
+          Set-Content docs\설치_안내.md $notes -Encoding UTF8
+          Add-Content docs\설치_안내.md "`n`n## 설치본 확인값`n$name.zip SHA-256: $hash"
+          # 저장소에는 최신 시범 설치본 하나만 남긴다(2026-12-02·12-04 사용자 결정): 앞선 v0.1.0-pilot.* 릴리스·태그 삭제
+          gh release list --limit 100 --json tagName --jq '.[].tagName' | Where-Object { $_ -like 'v0.1.0-pilot.*' -and $_ -ne $tag } | ForEach-Object { gh release delete $_ --yes --cleanup-tag }
+          gh release create "$tag" $zip --target "${{ github.sha }}" --prerelease --title "징계업무 보조 AI $tag (시범 설치본)" --notes-file docs\설치_안내.md

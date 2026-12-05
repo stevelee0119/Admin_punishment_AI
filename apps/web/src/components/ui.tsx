@@ -33,7 +33,8 @@ export function ErrorBanner({ error, onRetry }: { error: unknown; onRetry?: () =
   return (
     <div className="banner e" role="alert">
       <Warn />
-      <span style={{ flex: 1 }}>{e.message}{e.code && e.code !== 'UNKNOWN' && <span className="nt" style={{ marginLeft: 6, fontSize: 12 }}>(오류 코드: {e.code})</span>}</span>
+      {/* 오류 코드는 개발자용이라 화면에 보이지 않는다(2026-12-03 사용자 요청). 점검용으로 data-code 속성에만 둔다. */}
+      <span style={{ flex: 1 }} data-code={e.code}>{e.message}</span>
       {onRetry && (e.retryable || e.status >= 500 || e.status === 409) && (
         <button type="button" className="btn sm" onClick={onRetry}>다시 시도</button>
       )}

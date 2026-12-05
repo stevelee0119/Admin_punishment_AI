@@ -15,7 +15,9 @@
 .hwpx-canvas .hwpx-page { box-sizing: content-box; background: #fff; color: #000; margin: 0 auto; box-shadow: 0 1px 2px rgba(20, 26, 38, .10), 0 6px 18px rgba(20, 26, 38, .10); }
 .hwpx-canvas .hwpx-page * { box-sizing: border-box; }
 /* 서식 모양 유지: 앱 본문의 자간·줄 높이·줄 나눔 설정이 서식 안으로 스며들지 않게 한다. */
-.hwpx-canvas .hwpx-page { letter-spacing: 0; word-spacing: 0; line-height: normal; word-break: normal; overflow-wrap: normal; font-kerning: none; }
+.hwpx-canvas .hwpx-page { letter-spacing: 0; word-spacing: 0; line-height: normal; word-break: normal; overflow-wrap: normal; font-kerning: none;
+  /* 축소 배율에서 글자 폭이 힌팅으로 들쭉날쭉해지지 않게(한글처럼 글자 모양 그대로 줄여 그림) */
+  text-rendering: geometricPrecision; -webkit-font-smoothing: antialiased; font-synthesis: weight; }
 .hwpx-canvas .hwpx-p { margin-block: 0; }
 .hwpx-canvas .hwpx-line { overflow: visible; }
 /* 저장된 줄 나눔 한 줄: 장평·넘침 맞춤(fitLines)을 이 상자에 가로 배율로 준다. */
@@ -27,3 +29,11 @@
 button.doc-fill { border: 0; cursor: pointer; font-family: inherit; }
 .form-missing { margin: 0; padding: 6px 12px 6px 26px; font-size: 12px; color: #7A4A00; background: #FFF8E6; border: 1px solid #F3DFB0; border-radius: 8px; columns: 2; column-gap: 18px; }
 .form-missing li { break-inside: avoid; }
+
+/* 쪽 나눔(2026-12-05): 측정용 사본은 보이지 않게, 쪽마다 본문 창을 잘라 보여 준다 */
+.hwpx-canvas .hwpx-measure { position: absolute; left: 0; top: 0; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
+.hwpx-canvas .hwpx-page { position: relative; }
+.hwpx-canvas .hwpx-slice { position: relative; overflow: hidden; }
+.hwpx-canvas .hwpx-split { position: absolute; height: 0; border-top: max(var(--hx-hair, 1px), 0.45px) solid #000; }
+.hwpx-canvas .hwpx-pno { position: absolute; right: 8px; bottom: 6px; font: 11px/1 system-ui, sans-serif; color: #8a93a3; }
+.hwpx-pages { font-size: 12px; color: var(--muted, #667); margin-right: 8px; }

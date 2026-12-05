@@ -89,6 +89,9 @@ def set_t(t, text: str) -> None:
         br.tail = ln
 
 
+BOLD_MARK = "\u0001"  # devtemplate.BOLD_MARK와 같은 값
+
+
 def fill_section(xml: bytes, values: dict, id_seed: list[int]) -> tuple[bytes, set[str]]:
     _register_namespaces(xml)
     root = DET.fromstring(xml)
@@ -119,9 +122,14 @@ def fill_section(xml: bytes, values: dict, id_seed: list[int]) -> tuple[bytes, s
             items = [ln for it in (val or [""]) for ln in str(it).split("\n")]  # 여러 줄 항목은 문단으로 나눈다
             for offset, item in enumerate(items):
                 clone = copy.deepcopy(para)
+                bold = str(item).startswith(BOLD_MARK)  # 줄 앞 표시: 그 줄을 굵게(앱이 만든 붙임 문서의 굵은 글자 모양 id)
                 for ct in clone.iter(t_tag):
                     if _PLACEHOLDER.match((ct.text or "").strip()):
-                        ct.text = str(item)
+                        ct.text = str(item)[1:] if bold else str(item)
+                if bold:
+                    from .devtemplate import bold_char_id  # noqa: PLC0415 - 붙임 문서 바탕 서식의 굵은 글자 모양
+                    for run in clone.iter(f"{{{HP}}}run"):
+                        run.set("charPrIDRef", str(bold_char_id()))
                 id_seed[0] += 1
                 clone.set("id", str(id_seed[0]))
                 container.insert(idx + offset, clone)

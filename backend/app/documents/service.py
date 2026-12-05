@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 from dataclasses import dataclass
@@ -34,7 +35,7 @@ class TemplateDef:
     step: int
     form_kind: str  # official
     review_state: str  # draft | under_review | reviewed
-    origin: str  # official_public(공개 서식 원본) | attachment(서식이 가리키는 붙임 문서, 양식 없음)
+    origin: str  # official_public(공개 서식 원본) | attachment(서식이 가리키는 붙임 문서, 양식 없음) | pending_form(육군규정 서식 대기)
     version: str
     lines: tuple[tuple[str, str], ...]
     build_values: Callable[[dict], tuple[dict, list[dict]]]
@@ -50,24 +51,82 @@ class TemplateDef:
     set_id: str = ""
     set_name: str = ""
     anchors: dict | None = None
+    # 단계별 보기(2026-12-05 사용자 요청: 7단계는 별지 제9호 중 의결기록 결재란 쪽만, 조치 기재 위치 음영 + 감경·유예 조문)
+    views: dict | None = None
+    # 글자 크기 통일(서식 묶음 선언 text_size, 예: 표 안 14pt, documents/textsize.py)
+    text_size: dict | None = None
 
 
 # 역할(role) → 채움 함수. 채움 함수는 (미리보기 값, 서식에 쓸 값, 빠진 항목)을 돌려준다. 칸 위치는 서식 묶음 선언에 있다.
 ROLES: dict[str, Callable] = {
     "stop_notice": B2.stop_notice, "stop_decision": F.stop_decision, "fact_report": B2.fact_report,
     "fact_attachment": F.fact_attachment, "confirmation": F.confirmation, "warning": F.warning,
-    "request_notice": C.request_notice, "attendance_notice": C.attendance_notice, "resolution": C.resolution,
+    "award_extract": F.award_extract, "statement_form": F.statement_form,
+    "request_notice": C.request_notice, "request_notice_attachment": C.request_notice_attachment, "attendance_notice": C.attendance_notice, "resolution": C.resolution,
     "disposition": C.disposition, "disposition_attachment": C.disposition_attachment, "receipt": C.receipt,
-    "result_notice": C.result_notice, "case_record": C.case_record,
+    "result_notice": C.result_notice, "victim_schedule_notice": C.victim_schedule_notice, "case_record": C.case_record,
 }
 # 선언의 condition 키 → 사용 가능 조건
 CONDITIONS: dict[str, Callable] = {"always": B2.always, "not_proceed": B2.only_not_proceed, "request": F.only_request,
-                                   "warning": F.only_warning, "victim_result": C.victim_result}
+                                   "warning": F.only_warning, "victim_result": C.victim_result,
+                                   "victim_schedule": C.victim_schedule}
 
 
-def _builder(fill: Callable, anchors: dict | None, official_form: bool) -> Callable:
+# ---- 문서 초안 직접 고치기(2026-12-03 사용자 요청) ----
+# 공식 서식에 채우는 칸 중 글자 칸만 사용자가 문서별로 고칠 수 있다. 다음은 고칠 수 없다:
+# - 혐의사실 본문(사실은 확정한 혐의사실을 그대로 씀: facts·reason·facts_ref), 선택란(box), 결재칸(approval·설정에서),
+#   '징계권자의 조치'(징계권자가 직접 적는 빈칸, authority_action), 서식 모양 조정용(overview_indent).
+NOT_EDITABLE = {"facts", "reason", "facts_ref", "approval", "authority_action", "overview_indent"}
+KEY_LABELS = {"official_number": "문서 번호", "subject_ref": "개요의 계급·성명", "duty": "개요의 위반 의무", "authority_unit": "하단 부대 이름",
+              "suggestion": "건의", "evidence": "증거요지", "mitigation": "정상자료·정상 참작 사유", "charge": "징계 건명",
+              "writer_unit": "작성자 소속", "writer_position": "작성자 직책", "writer_rank": "작성자 계급", "writer_name": "작성자 성명",
+              "unit_ref": "소속(본문)", "name_ref": "성명(본문)", "unit_name": "부대 이름", "authority": "징계권자"}
+# 직접 채운 칸과 같은 '빈 내용' 항목(경로) — 이름표가 서로 다른 경우
+KEY_MISSING_PATHS = {"authority_unit": {"settings.authority"}, "evidence": {"materials"}, "duty": {"acts#duty"},
+                     "suggestion": {"/case/referral_decision", "/case/not_required_reason"}, "charge": {"acts"}}
+
+
+def doc_overrides(case: dict) -> dict:
+    raw = (case.get("case_fields", {}).get("doc_overrides") or {}).get("value")
+    try:
+        d = json.loads(raw) if raw else {}
+    except (ValueError, TypeError):
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+def editable_keys(anchors: dict) -> list[tuple[str, str]]:
+    out = []
+    for k, a in (anchors or {}).items():
+        if k in NOT_EDITABLE or "box" in a or "approval" in a:
+            continue
+        label = KEY_LABELS.get(k) or a.get("cell") or a.get("after") or k
+        out.append((k, str(label).strip()))
+    return out
+
+
+def _apply_overrides(fields: dict, ov: dict, anchors: dict) -> dict:
+    allowed = {k for k, _ in editable_keys(anchors)}
+    out = dict(fields)
+    for k, val in (ov or {}).items():
+        if k not in allowed or not isinstance(val, str):
+            continue
+        out[k] = [x for x in val.split("\n")] if isinstance(fields.get(k), list) or (anchors.get(k) or {}).get("guide_lines") or "lines_after" in (anchors.get(k) or {}) else val
+    return out
+
+
+def _builder(fill: Callable, anchors: dict | None, official_form: bool, type_id: str = "") -> Callable:
     def build(case: dict) -> tuple[dict, list[dict]]:
         preview, fields, missing = fill(case)
+        if official_form and type_id:
+            ov = doc_overrides(case).get(type_id)
+            if ov:
+                fields = _apply_overrides(fields, ov, anchors or {})
+                fixed = {k for k, val in ov.items() if isinstance(val, str) and val.strip()}
+                # 사용자가 직접 채운 칸은 빈 내용 목록에서 뺀다(같은 칸 이름표로 맞춤)
+                labels = {lab for k, lab in editable_keys(anchors or {}) if k in fixed}
+                paths = set().union(*(KEY_MISSING_PATHS.get(k, set()) for k in fixed)) if fixed else set()
+                missing = [m for m in missing if m.get("label") not in labels and m.get("path") not in paths]
         if official_form:
             from . import official  # noqa: PLC0415
             preview = {**preview, "__ops__": official.ops_from(anchors or {}, fields)}
@@ -89,9 +148,10 @@ def build_catalog(data: dict) -> dict[str, TemplateDef]:
         out[f["doc"]] = TemplateDef(
             f["doc"], f["title"], steps[0], "official", data.get("review_state", "under_review"), f["kind"],
             f"{data['set_id']}:{f['label']}", tuple((x[0], x[1]) for x in f.get("preview", [])),
-            _builder(fill, f.get("anchors"), official_form), cond, bool(f.get("optional")),
+            _builder(fill, f.get("anchors"), official_form, f["doc"]), cond, bool(f.get("optional")),
             f"{path.parent.name}:{path.stem}" if path else None, tuple(steps[1:]) + tuple(f.get("also_steps", [])),
-            f["role"], f["label"], f.get("note", ""), path, data["set_id"], data.get("name", ""), f.get("anchors") or {})
+            f["role"], f["label"], f.get("note", ""), path, data["set_id"], data.get("name", ""), f.get("anchors") or {},
+            f.get("step_views") or {}, f.get("text_size"))
     return out
 
 
@@ -116,14 +176,18 @@ def _template_bytes(t: TemplateDef) -> bytes:
         return t.file.read_bytes()
     if t.origin == "attachment":
         return devtemplate.build_template(t.title.split("(")[0].replace("붙임 ", "").strip("「」"), list(t.lines), banner=None)
+    if t.origin == "pending_form":  # 육군규정 서식을 받기 전(2026-12-05): 배치만, '공식 서식 아님' 표시
+        return devtemplate.build_template(t.title, list(t.lines), banner=PENDING_BANNER)
     return devtemplate.build_template(t.title, list(t.lines))
 
 
 def _render(t: TemplateDef, values: dict) -> bytes:
+    from . import tablebreak  # noqa: PLC0415 — 표가 1쪽을 넘으면 다음 쪽으로 잇는다(모든 문서 공통, 2026-12-05)
     if t.origin == "official_public":
         from . import official  # noqa: PLC0415
-        return official.render(_template_bytes(t), values["__ops__"])
-    return hwpx.render(_template_bytes(t), values)
+        from . import textsize  # noqa: PLC0415
+        return tablebreak.paginate(textsize.apply(official.render(_template_bytes(t), values["__ops__"]), t.text_size))
+    return tablebreak.paginate(hwpx.render(_template_bytes(t), values))
 
 
 # --- 암호화 blob ---
@@ -156,7 +220,8 @@ def load_blob(db: Database, blobs_dir: Path, blob_key: bytes, blob_id: str) -> b
 
 # --- 설정(최초 등록 때 받은 작성자·징계권자 정보) ---
 SETTINGS_KEYS = ("unit.name", "writer.unit", "writer.position", "writer.rank", "writer.name",
-                 "authority.title", "authority.rank", "authority.name")
+                 "authority.title", "authority.rank", "authority.name", "approval.line",
+                 "secretary.rank", "secretary.name")
 
 
 def settings_values(db: Database) -> dict:
@@ -167,9 +232,12 @@ def with_settings(case: dict, values: dict) -> dict:
     return {**case, "settings": {k: values.get(k) for k in SETTINGS_KEYS if values.get(k)}}
 
 
+PENDING_BANNER = "육군규정 서식 확인 시 반영 예정 / 공식 서식 아님"
+
+
 def form_label(t: TemplateDef) -> str:
     """화면 이름표: 공식 서식은 '<묶음 이름> <서식 이름표>', 붙임은 선언의 이름표와 설명."""
-    if t.origin == "attachment":
+    if t.origin in ("attachment", "pending_form"):
         return f"{t.label} — {t.note}" if t.note else t.label
     return f"{t.set_name} {t.label}".strip()
 
@@ -194,7 +262,41 @@ def layout_for(db: Database, case: dict, type_id: str, development: bool) -> dic
     return {"type_id": type_id, "title": t.title, "available": available, "reason": why, "form_label": form_label(t),
             "layout": lay, "missing": missing, "case_revision": case["revision"],
             # 초안에서 바로 고칠 수 있는 칸(작성자란, 대본 §3.2)과 지금 쓰는 작성자 정보
-            "editable": ["writer"] if any(k == "writer" for _l, k in t.lines) else [], "writer": F.writer(case)}
+            "editable": ["writer"] if any(k == "writer" for _l, k in t.lines) else [], "writer": F.writer(case),
+            # 직접 고칠 수 있는 칸: 칸 키·이름표·지금 값(자동으로 채운 값 또는 사용자가 고친 값)·고쳤는지
+            "edit_fields": _edit_fields(t, case) if t.origin == "official_public" else []}
+
+
+def _edit_fields(t: TemplateDef, case: dict) -> list[dict]:
+    fill = ROLES.get(t.role)
+    if fill is None:
+        return []
+    _pv, auto, _m = fill(case)
+    ov = doc_overrides(case).get(t.type_id) or {}
+    out = []
+    for k, label in editable_keys(t.anchors or {}):
+        val = auto.get(k)
+        auto_text = "\n".join(str(x) for x in val) if isinstance(val, list) else ("" if val is None else str(val))
+        if not isinstance(val, (str, list, type(None))):
+            continue
+        out.append({"key": k, "label": label, "value": ov.get(k, auto_text), "auto": auto_text, "edited": k in ov})
+    return out
+
+
+def _view(db: Database, t: TemplateDef, step: int) -> dict | None:
+    """이 단계에서 서식 일부만 보여 줄 때의 보기: from(이 글자가 있는 쪽부터), mark(음영 표시할 글자), 관련 조문 원문."""
+    v = (t.views or {}).get(str(step))
+    if not v:
+        return None
+    from ..retrieval import knowledge  # noqa: PLC0415
+    arts = []
+    for i in v.get("articles", []):  # 조문 전문(원문 그대로, 줄이지 않음)
+        r = db.q1("SELECT * FROM source_articles WHERE id = ?", (i,))
+        if r:
+            arts.append(knowledge._article_dto(r))
+    return {"from": v.get("from"), "mark": list(v.get("mark", [])), "caption": v.get("caption", ""),
+            "articles_title": v.get("articles_title", ""), "articles": arts, "edit": bool(v.get("edit", False)),
+            "guide_only": bool(v.get("guide_only", False))}
 
 
 # --- 목록·생성·미리보기·완료 ---
@@ -213,7 +315,7 @@ def list_for_case(db: Database, case: dict, step: int, development: bool) -> lis
             "type_id": t.type_id, "title": t.title, "form_kind": t.form_kind, "review_state": t.review_state,
             "origin": t.origin, "template_version": t.version, "missing_now": missing_now, "latest_version": latest,
             "available": available, "unavailable_reason": why, "optional": t.optional, "public_form": t.public_form,
-            "form_label": form_label(t), "role": t.role,
+            "form_label": form_label(t), "role": t.role, "view": _view(db, t, step),
         })
     return out
 
@@ -301,7 +403,8 @@ def preview(db: Database, version_id: str) -> dict:
             "notice": "구조화된 항목 미리보기입니다. 한글의 페이지 배치 미리보기가 아닙니다."}
 
 
-def complete(db: Database, version_id: str, case: dict, body: dict) -> dict:
+def complete(db: Database, version_id: str, case: dict, body: dict, confirms_allegation: bool = False) -> dict:
+    """confirms_allegation: 이 완료로 혐의사실을 확정하는 경우(별지 제1호·붙임, app.doc_complete) '혐의사실 확정' 빈 항목은 막지 않는다."""
     v = _version_row(db, version_id)
     if case["id"] != v["case_id"]:
         raise not_found("문서 버전")
@@ -309,16 +412,23 @@ def complete(db: Database, version_id: str, case: dict, body: dict) -> dict:
         raise revision_conflict()
     if body.get("acknowledged") is not True:
         raise ApiError(422, "ACK_REQUIRED", "초안 내용을 확인했다는 표시가 필요합니다.")
-    t = _template_of(v["type_id"])
+    _template_of(v["type_id"])  # 폐지된 서식 버전은 RETIRED_FORM(404)
+    # 2026-12-03 사용자 요청: 작성 완료가 막히면 무엇이 빠졌는지·무엇을 해야 하는지 함께 알린다.
+    # 서식의 법무 검토 상태(review_state)는 더 이상 작성 완료를 막지 않는다(사용자가 내용을 확인하고 완료하면 다음 단계로 진행).
+    # 검토 상태는 문서 카드·미리보기에 그대로 표시한다.
     reasons = []
-    if loads(v["missing_json"]):
-        reasons.append("필수 입력값이 빠져 있습니다.")
-    if t.review_state != "reviewed":
-        reasons.append("검토되지 않은 서식은 업무 보조 초안으로만 저장할 수 있습니다.")
-    if v["review_required"] or v["case_revision"] != case["revision"]:
-        reasons.append("현재 사건정보와 달라 재검토가 필요합니다. 새 버전을 만들어 주세요.")
+    stale = bool(v["review_required"] or v["case_revision"] != case["revision"])
+    if stale:
+        reasons.append("초안을 만든 뒤 사건 정보가 바뀌었어요. ‘수정 내용 반영’을 눌러 최신 내용으로 다시 만든 뒤 ‘작성 완료’를 눌러 주세요.")
+    missing = [m.get("label") or m.get("path") for m in loads(v["missing_json"]) or []
+               if not (confirms_allegation and m.get("path") == "allegation_snapshot")]
+    if missing and not stale:
+        shown = ", ".join(missing[:6]) + (f" 외 {len(missing) - 6}개" if len(missing) > 6 else "")
+        reasons.append(f"빈 내용이 있어 작성 완료할 수 없어요: {shown}. 대화창에 그 내용을 알려 주거나(예: ‘성명은 홍길동이에요’) "
+                       "문서 카드의 빈 내용 항목을 눌러 입력한 뒤, ‘수정 내용 반영’으로 초안을 다시 만들고 ‘작성 완료’를 눌러 주세요."
+                       + (" 징계권자 직위는 설정 › 부대 정보에서 입력할 수 있어요." if any("징계권자" in str(x) for x in missing) else ""))
     if reasons:
-        raise ApiError(422, "COMPLETION_BLOCKED", " ".join(reasons), details={"reasons": reasons})
+        raise ApiError(422, "COMPLETION_BLOCKED", " ".join(reasons), details={"reasons": reasons, "missing": missing})
     db.x("UPDATE document_versions SET status = 'completed' WHERE id = ?", (version_id,))
     return _version_dto(db.q1("SELECT * FROM document_versions WHERE id = ?", (version_id,)))
 
@@ -329,6 +439,11 @@ _BAD_NAME = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 def _safe(s: str) -> str:
     """Windows 파일 이름에 쓸 수 없는 글자를 뺀다(한글·괄호·「」는 그대로)."""
     return _BAD_NAME.sub("", s).strip().rstrip(".")
+
+
+def case_folder_name(case: dict) -> str:
+    """사건별 저장 폴더 이름: 사건명(예: '홍길동 병 징계사건'). 이름이 없으면 내부 번호."""
+    return _safe(case.get("title") or "") or _safe(case.get("internal_number") or "") or "사건"
 
 
 def export_base_name(case: dict, type_id: str, today: date | None = None) -> str:

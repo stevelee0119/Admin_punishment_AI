@@ -42,8 +42,8 @@ const caseId = () => /cases\/([^/?#]+)/.exec(page.url())[1];
 async function nextStep(n) {
   await page.getByRole('button', { name: '다음 단계로' }).last().click();
   await settle();
-  const dlg = page.getByLabel('예외 진행 사유 (필수, 최대 2,000자)');
-  if (await dlg.count()) { await dlg.fill('대본 시험(가상)'); await page.getByRole('button', { name: '사유를 저장하고 다음 단계' }).click(); await settle(); }
+  const dlg = page.getByLabel('넘어가는 사유 메모 (선택, 최대 2,000자)');
+  if (await dlg.count()) { await dlg.fill('대본 시험(가상)'); await page.getByRole('button', { name: '확인할 항목을 남기고 다음 단계로' }).click(); await settle(); }
   await page.waitForURL(new RegExp(`/steps/${n}$`));
   await settle();
 }
@@ -51,14 +51,19 @@ async function nextStep(n) {
 try {
   // ---- 최초 설정: 작성자 정보(대본 §1.1) ----
   await page.goto(BASE);
-  await page.getByRole('heading', { name: '공용 비밀번호와 복구키' }).waitFor({ timeout: 60000 });
+  // 첫 화면 환영 인사(2026-12-05): 인사하는 그림을 눌러야 최초 설정으로 간다
+  await page.getByRole('button', { name: '인사를 받고 최초 설정 시작하기' }).waitFor({ timeout: 60000 });
+  await shot('00-welcome');
+  await page.getByRole('button', { name: '인사를 받고 최초 설정 시작하기' }).click();
+  await page.getByRole('heading', { name: '공용 비밀번호와 본인 확인 질문' }).waitFor({ timeout: 60000 });
   // 화면 글꼴(강한육군체)이 실제로 불러와졌는지: 글꼴 검사기(OTS)가 거부하면 대체 글꼴로 조용히 바뀐다(2026-12-01 발견)
   const fontsOk = await page.evaluate(async () => { await document.fonts.ready; return [...document.fonts].filter((f) => f.family.replace(/"/g, '') === 'ROKA').map((f) => f.status); });
   if (!fontsOk.length || fontsOk.some((x) => x !== 'loaded')) throw new Error('화면 글꼴(ROKA)을 불러오지 못함: ' + JSON.stringify(fontsOk));
   await page.getByLabel('공용 비밀번호', { exact: true }).fill(PW);
   await page.getByLabel('비밀번호 확인').fill(PW);
-  await page.getByRole('button', { name: '다음: 복구키 발급' }).click();
-  await page.getByText('복구키를 오프라인으로 따로 적어 보관했습니다.').click();
+  // 본인 확인 질문 3개(기본 질문 그대로)와 답(가상) — 복구키는 만들지 않는다
+  for (const [i, a] of ['가상 제1대대', '가상동', '가상선생'].entries()) await page.getByLabel(`답 ${i + 1}`, { exact: true }).fill(a);
+  await shot('00-setup-questions');
   await page.getByRole('button', { name: '다음: 부대 기본정보' }).click();
   for (const [k, v] of [['writer.unit', '제3보병대대 1중대'], ['writer.position', '행정보급관'], ['writer.rank', '상사'], ['writer.name', '홍가상']]) {
     await page.locator(`#pf-${k.replace('.', '\\.')}`).fill(v);
@@ -136,6 +141,8 @@ try {
   }
   await expectSlot('specific', '두 번째 일');
   await say('2026년 11월 20일 새벽 2시에 위병소 근무 중에 허락 없이 PX 앞 자판기에 갔다가 2시 30분쯤 돌아왔어요.');
+  await expectSlot('number', '징계번호');  // 2026-12-05: 징계번호(아직 없음 가능)
+  await say('아직 없어요.');
   await expectSlot('notice', '통보');
   await say('없어요.');
   await page.getByText('1단계 정리가 끝났어요.').waitFor();
@@ -146,20 +153,19 @@ try {
 
   // ---- 2단계 ----
   await nextStep(2);
+  // 2026-12-05: 의무 조항 → 징계건명 순(조사할 점·목격자·징계부가금은 묻지 않음)
+  await expectSlot('duty', '의무 조항');
+  await say('첫 번째는 ‘군인의 지위 및 복무에 관한 기본법 제26조에 따르면 군인은 사적 제재를 하여서는 아니 된다.’, 두 번째는 ‘같은 법 제25조, 제29조에 따르면 군인은 허가 없이 근무지를 이탈하여서는 아니 된다.’로 해 주세요.');
   await expectSlot('charge', '징계건명');
   await shot('07-step2-charge');
   await say('첫 번째는 ①번, 두 번째도 ①번이요.');
-  await say('다른 사람도 들었는지, 전에도 그런 적이 있는지요.');
-  await say('교대자가 있었는지, 근무일지에 어떻게 적혀 있는지요.');
-  await say('첫 번째는 같은 생활관 상병 목격자 B, 두 번째는 같이 근무한 일병 목격자 C요.');
-  await say('없어요.');
   await page.getByText('2단계 정리가 끝났어요.').waitFor();
 
   // ---- 3단계 ----
   await nextStep(3);
   await say('진술은 하겠대요. 일정 안내랑 결과 통보 다 원한대요.');
-  await say('상은 없고, 2026년 9월 15일에 휴가제한 5일 받았어요.');
-  await say('운전 업무는 성실한 편인데 생활관에서 후임들과 마찰이 잦았고 구두 주의를 2번 받았어요.');
+  await expectSlot('victim_request', '개최일시 안내 신청');  // 훈령 제27조①(2026-12-05)
+  await say('2026년 12월 4일에 서면으로 신청했어요.');
   // 정상 참작 사유는 묻지 않는다(2026-12-02: 조사결과 보고의 정상자료는 '상벌발췌확인서' 고정)
   await say('위병소 근무일지, 피해자·목격자 진술서 3부요.');
   await page.getByText('3단계 정리가 끝났어요.').waitFor();
@@ -168,16 +174,15 @@ try {
   await nextStep(4);
   await say('첫 번째 일이 한 번이 아니라 11월 3일, 7일, 10일 세 번이었고 말은 비슷했대요.');
   await say('둘 다 저녁 9시쯤이요.');
-  await say('피해자·목격자 진술이 일치하고 근무일지로 이탈 시간이 확인돼 의결요구가 필요하다고 봅니다.');
-  await say('첫 번째는 ‘군인의 지위 및 복무에 관한 기본법 제26조에 따르면 군인은 사적 제재를 하여서는 아니 된다.’, 두 번째는 ‘같은 법 제25조, 제29조에 따르면 군인은 허가 없이 근무지를 이탈하여서는 아니 된다.’로 해 주세요.');
   await expectSlot('decision', '건의');
   if (!(await page.locator('[data-slot]').last().innerText()).includes('징계의결불요구(서면경고)')) throw new Error('건의 세 가지를 안내하지 않음');
   await say('징계의결요구로 건의할게요.');
   await say('해당하는 거 없어요. 형사처벌이나 변상도 없어요.');
+  await say('없어요.');
   await say('네, 확정해 주세요.');
   await page.getByText('4단계 정리가 끝났어요.').waitFor();
   // 확인서(별지 제2호): 최초 설정의 작성자 → 초안에서 고치기
-  await page.getByRole('tab', { name: '확인서' }).click(); await settle();
+  await page.getByRole('tab', { name: '확인서', exact: true }).click(); await settle();
   if (!(await panel().innerText()).includes('홍가상')) throw new Error('확인서에 작성자 없음');
   await shot('08-d35-writer');
   await page.getByRole('button', { name: '작성자 고치기' }).click();

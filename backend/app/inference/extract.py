@@ -30,7 +30,10 @@ _UNIT_STRONG = re.compile(r"(?:대대|중대|소대|여단|사단|연대|군단|
 _UNIT_WEAK = re.compile(r"[가-힣○◯OXㅇ\d]{2,}(?:대|단|부)$")  # 세 글자 이상(근무대·지원단·국방부)
 _UNIT_STOP = {"상대", "반대", "기대", "세대", "무대", "침대", "시대", "군대", "부대", "판단", "수단", "결단", "진단", "계단", "일부", "전부", "간부",
               "가운데", "그대", "최대", "절대", "확대", "교대", "근무지원부"}
-_UNIT_TAIL = re.compile(r"(?:이에요|예요|이요|입니다|이고|이며|이다|소속(?:이고|이며|입니다|이에요)?|의|에서|에|은|는|이|가|요|,|\.)+$")
+# 참모부서 이름. '결과·효과·사과' 같은 일반 낱말과 섞이지 않게 업무 이름 + 과·처·실·참모부·계만 받는다.
+_STAFF = re.compile(r"(?:인사|군수|작전|정보|교육|훈련|교육훈련|통신|정훈|법무|감찰|재정|의무|헌병|군사경찰|공병|화학|민사|기획|보안|전산|"
+                    r"수송|시설|보급|정비|탄약|예산|행정|지원|정작|작전교육|인사행정|안전|감사|홍보|운영|관리)(?:과|처|실|참모부|계)")
+_UNIT_TAIL = re.compile(r"(?:이었(?:어요|어|습니다|고|으며|는데)?|였(?:어요|어|습니다|고|으며|는데)?|이에요|예요|이요|입니다|이고|이며|이다|소속(?:이고|이며|입니다|이에요)?|의|에서|에|은|는|이|가|요|,|\.)+$")
 
 
 def _unit_word(tok: str) -> str | None:
@@ -42,6 +45,8 @@ def _unit_word(tok: str) -> str | None:
     if _UNIT_STRONG.search(w) and len(w) >= 2:
         return w
     if len(w) >= 3 and _UNIT_WEAK.fullmatch(w):
+        return w
+    if _STAFF.fullmatch(w):  # 참모부서: '군수과', '인사과', '작전처'(2026-12-05 사용자 점검: '군수과 보급병 상병 손희진')
         return w
     return None
 
@@ -66,12 +71,15 @@ def find_unit(text: str, exclude: tuple[str, ...] = ()) -> str | None:
 
 # 직책: '운전병', '분대장', '소총수', '행정병', '통신병', '취사병', '조장'. 계급(상병·병장)은 아님.
 _POSITION = re.compile(r"(?<![가-힣])([가-힣]{0,8}?(?:병|분대장|부분대장|조장|사수|부사수|소총수|기관총수|저격수|요원|담당|관리병|계원))"
-                       r"(?=이에요|예요|이요|입니다|이고|이며|이다|인데|요|으로|로|[\s,.)]|$)")
+                       r"(?=이에요|예요|이요|입니다|이고|이며|이다|인데|이었|였|요|으로|로|[\s,.)]|$)")
 
 
-def find_position(text: str, start: int = 0) -> re.Match | None:
+def find_position(text: str, start: int = 0, skip: tuple[tuple[int, int], ...] = ()) -> re.Match | None:
+    """직책 원문 구절. skip(소속·성명 위치)과 겹치는 낱말은 건너뛴다."""
     for m in _POSITION.finditer(text, start):
         if m.group(1) in RANKS or m.group(1).endswith(("이병", "일병", "상병")):
+            continue
+        if any(m.start(1) < e and s < m.end(1) for s, e in skip):
             continue
         return m
     return None
@@ -191,10 +199,11 @@ SPECS: dict[str, QuestionSpec] = {s.id: s for s in [
         examples=(("2025년 3월 10일 부대 내 PX에서 노트북을 무단 사용했습니다.", '{"items":[{"field":"date","entity":"1","quote":"2025년 3월 10일"},{"field":"location","entity":"1","quote":"부대 내 PX"},{"field":"content","entity":"1","quote":"노트북을 무단 사용했습니다"}]}'),)),
     # 혐의사실 기재례 빈칸(대안 B): 처음 말한 행위 문장에서 부위·도구·농도를 원문 구절 그대로 고른다(문장은 규칙이 만든다).
     QuestionSpec("s01_act_detail", (
+        FieldDef("target", "행위를 당한 사람(예: 후임병 이서현, 피해자 A)", "/acts/+1/target"),  # 규칙이 못 찾은 상대방만 반영(2026-12-04)
         FieldDef("body_part", "때리거나 맞은 신체 부위(예: 왼쪽 뺨)", "/acts/+1/body_part"),
         FieldDef("means", "사용한 도구·차량·기기(예: 주먹, 승용차, 개인 휴대폰)", "/acts/+1/means"),
         FieldDef("bac", "혈중알코올농도 숫자(예: 0.08)", "/acts/+1/bac"),
-    ), examples=(("후임의 왼쪽 뺨을 손바닥으로 두 번 때렸어요.", '{"items":[{"field":"body_part","entity":"","quote":"왼쪽 뺨"},{"field":"means","entity":"","quote":"손바닥"}]}'),
+    ), examples=(("후임의 왼쪽 뺨을 손바닥으로 두 번 때렸어요.", '{"items":[{"field":"target","entity":"","quote":"후임"},{"field":"body_part","entity":"","quote":"왼쪽 뺨"},{"field":"means","entity":"","quote":"손바닥"}]}'),
                  ("술 마시고 승용차를 운전했는데 혈중알코올농도가 0.08%였어요.", '{"items":[{"field":"means","entity":"","quote":"승용차"},{"field":"bac","entity":"","quote":"0.08"}]}'))),
     QuestionSpec("s01_notice", (
         FieldDef("kind", "통보 구분", "/case/notice_kind", "enum", {"감사원": ("감사원",), "수사기관": ("수사", "군사경찰", "헌병", "검찰", "경찰"), "기타": ("기타",)}),
@@ -399,7 +408,9 @@ def rule_extract(text: str, spec: QuestionSpec, context: dict) -> list[Candidate
             if c:
                 out.append(c)
         lab = re.search(r"직책\s*(?:은|는|이|:)?\s*([^\s,.]+?)(?:이에요|예요|이요|입니다|이고|이며|요)?(?=[\s,.]|$)", text)
-        pm = None if lab else find_position(text, m.end() if m else 0)
+        # 직책은 계급·성명 앞에 올 수도 있다('군수과 보급병 상병 손희진', 2026-12-05). 문장 전체에서 찾되 소속·성명 자리는 뺀다.
+        skip = tuple((i, i + len(x)) for x in (u, name) if x for i in [text.find(x)] if i >= 0)
+        pm = None if lab else find_position(text, 0, skip)
         pos = lab.group(1) if lab else (pm.group(1) if pm else None)
         if pos and pos not in RANKS:
             c = _cand(text, "/subject/position", pos, pos)

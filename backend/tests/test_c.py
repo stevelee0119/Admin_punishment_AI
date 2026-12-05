@@ -92,12 +92,15 @@ def test_step5_official_forms_render(api):
         assert v["version_no"] == 1
     pv = api.get(f"/v1/document-versions/{_gen(api, c, 'D12')['id']}/preview").json()["data"]
     reason = next(i["value"] for i in pv["items"] if i["label"].startswith("징계사유"))
-    assert "노트북 무단 사용" in " ".join(reason)  # 확정 스냅샷 사실 그대로
+    assert reason == "별지 참조"  # 고지서는 '별지 참조', 사실은 고지서 별지(D12S)에(2026-12-04)
+    assert docs["D12S"]["origin"] == "attachment"
+    pv2 = api.get(f"/v1/document-versions/{_gen(api, c, 'D12S')['id']}/preview").json()["data"]
+    assert "노트북 무단 사용" in str(pv2["items"])  # 확정 스냅샷 사실 그대로
     sur = next(i["value"] for i in pv["items"] if i["label"].startswith("징계부가금"))
     assert "확인 전" in sur  # 미확인 부가금은 자동 기재하지 않음
-    # 공식 서식 완료는 법무 검토 전이라 막힘
+    # 2026-12-03 사용자 결정: 서식의 법무 검토 상태는 작성 완료를 막지 않는다(빈 내용·최신 여부만 확인)
     r = api.post(f"/v1/document-versions/{pv['id']}/complete", {"expected_revision": c["revision"], "acknowledged": True})
-    assert r.status_code == 422 and r.json()["error"]["code"] == "COMPLETION_BLOCKED"
+    assert "검토되지 않은 서식" not in r.text
 
 
 def _to_step6(api):
@@ -176,19 +179,18 @@ def _full_to(api, target):
     return v, c
 
 
-def test_step6_decision_document_and_step7_unexceptionable(api):
+def test_step6_decision_document_and_step7_blocked(api):
     v, c = _full_to(api, 6)
     vv = _gen(api, c, "D17")
     pv = api.get(f"/v1/document-versions/{vv['id']}/preview").json()["data"]
     assert next(i["value"] for i in pv["items"] if i["label"] == "의결주문") == "군기교육 10일"
     r, c = _advance(api, c)
     assert c["current_step"] == 7
-    # 최종 조치 없이 예외 진행 불가(승인받았다는 허위 상태를 만들지 않음)
+    # 최종 조치 없이 사유 없이는 넘어가지 않음(2026-12-03부터 예외 진행은 담당자 판단으로 가능 — test_step_skip_open_items)
     ev = api.post(f"/v1/cases/{c['id']}/evaluate", {"purpose": "transition"}, mutate=False).json()["data"]
-    body = {"target_step": 8, "expected_revision": c["revision"], "evaluation_id": ev["evaluation_id"],
-            "exception": {"result_ids": ev["blockers"], "reason": "가상"}}
+    body = {"target_step": 8, "expected_revision": c["revision"], "evaluation_id": ev["evaluation_id"]}
     r = api.post(f"/v1/cases/{c['id']}/transitions", body)
-    assert r.status_code == 422 and r.json()["error"]["code"] == "NOT_EXCEPTIONABLE"
+    assert r.status_code == 422 and r.json()["error"]["code"] == "TRANSITION_BLOCKED"
     # 승인 필요 → D19 사용 가능, 회신 없으면 차단(예외 가능)
     c = _patch(api, c, [{"path": "/case/final_disposition", "value": "강등"}, {"path": "/case/approval_needed", "value": "yes"}])
     routes = api.get("/v1/recipient-routes", purpose="approval").json()["data"]
@@ -235,8 +237,8 @@ def test_official_forms_render_valid_hwpx_with_values(api):
     c = _patch(api, c, [{"path": "/case/disposition_date", "value": "2026-12-20"}, {"path": "/case/delivery_status", "value": "delivered"},
                         {"path": "/case/delivered_at", "value": "2026-12-21 09:30"}, {"path": "/subject/service_number", "value": "00-00000000"}])
     full = api.get(f"/v1/cases/{c['id']}").json()["data"]
-    for tid, must in (("D12", "노트북 무단 사용"), ("D13", "회의실"), ("D17", "군기교육 10일"),
-                      ("D21", "군기교육 10일에 처함"), ("D22", "2026. 12. 21. 09:30"), ("D23", "2026. 12. 20.")):
+    for tid, must in (("D12", "별지 참조"), ("D13", "회의실"), ("D17", "군기교육 10일"),
+                      ("D21", "군기교육 10일에 처함"), ("D22", "징계처분서 1부를  20  .   .   .      :   에 정히 수령하였음."), ("D23", "2026. 12. 20.")):
         vals, _ = CATALOG[tid].build_values(full)
         out = official.render(_template_bytes(CATALOG[tid]), vals["__ops__"])
         xml = hwpx.read_package(out)["Contents/section0.xml"].decode("utf-8")

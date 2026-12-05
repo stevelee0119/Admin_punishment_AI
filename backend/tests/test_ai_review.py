@@ -71,3 +71,19 @@ def test_note_0004_0005_misreadings():
     s26 = s26 + notes.for_sources(_FakeDb(), s26)
     assert X.check("항고서는 항고심사권자(항고심사위원회)에게 제출해야 합니다. [1]", s26)["state"] == "withheld"
     assert X.check("항고서는 항고심사권자에게 제출해야 합니다. [1]", s26)["state"] == "ok"
+
+
+def test_note_0007_0008_execution_and_appeal(api):
+    """사용자 확인 2026-12-05: 처분서 교부로 집행(NOTE-0007), 항고해도 집행정지 효과 없음(NOTE-0008)."""
+    from app.retrieval import answer as A
+    db = api.c.app.state.da.require(api.session).db
+    for q in ("항고 중에 징계를 집행해도 되나요?", "항고하면 집행정지 되나요?"):
+        ids = [n["id"] for n in notes.for_sources(db, A.find_sources(db, q))]
+        assert ids == ["NOTE-0007", "NOTE-0008"], (q, ids)
+    # 항고와 무관한 집행 방법 질문에는 항고 메모를 붙이지 않는다
+    assert [n["id"] for n in notes.for_sources(db, A.find_sources(db, "근신은 언제부터 어떻게 집행하나요?"))] == ["NOTE-0007"]
+    s22 = [{"id": "DEC_MDD:제22조", "doc_id": "DEC_MDD", "document_name": "군인 징계령", "article_locator": "제22조", "title": "징계처분의 집행",
+            "quotes": ["징계권자가 징계처분의 결정을 했을 때에는 본인에게 지체 없이 징계처분서를 교부해야 한다."]}]
+    s22 = s22 + notes.for_sources(db, s22)
+    assert X.check("항고를 제기하면 집행이 정지된다. [1]", s22)["state"] == "withheld"
+    assert X.check("항고를 하더라도 집행정지 효과가 없습니다. [3]", s22)["state"] == "ok"

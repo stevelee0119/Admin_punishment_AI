@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMatch, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { invoke } from '../lib/api';
-import { STEP_TITLES, type Case, type CaseRow } from '../lib/types';
+import { STEP_TITLES, caseName, type Case, type CaseRow } from '../lib/types';
 import { useUi } from '../lib/store';
 
 type Item = { id: string; group: string; label: string; hint?: string; run: () => void };
@@ -53,7 +53,7 @@ export function CommandPalette({ onNewCase, onLock }: { onNewCase: () => void; o
       });
     }
     for (const r of cases.data ?? []) {
-      out.push({ id: `case-${r.id}`, group: '사건', label: r.title, hint: `${r.internal_number}, ${r.current_step}단계`, run: go(`/cases/${r.id}/steps/${r.current_step}`) });
+      out.push({ id: `case-${r.id}`, group: '사건', label: caseName(r), hint: `${r.internal_number}, ${r.current_step}단계`, run: go(`/cases/${r.id}/steps/${r.current_step}`) });
     }
     out.push(
       { id: 'list', group: '메뉴', label: '사건 목록', run: go('/cases') },

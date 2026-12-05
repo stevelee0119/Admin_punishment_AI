@@ -122,23 +122,37 @@ def formal_ending(s: str) -> tuple[str, bool]:
 
 def position_text(case: dict) -> tuple[str, list[str]]:
     s = case["subject"]
-    unit, pos, before = _v(s.get("unit")), _v(s.get("position")), _v(s.get("position_at_act"))
+    unit, pos = _v(s.get("unit")), _v(s.get("position"))
+    unit_at, pos_at = _v(s.get("unit_at_act")), _v(s.get("position_at_act"))
     warn = []
     now = " ".join(x for x in (unit, pos) if x)
     if not pos:
         warn.append("직책(1단계 대상자 정보)이 없어 '[확인 필요: 직책]'으로 두었어요.")
         now = (unit + " " if unit else "") + "[확인 필요: 직책]"
-    if before and before != pos:
-        return f"징계혐의자는 본 건 비위행위 당시 {josa(before, '으로/로')} 근무하였고, 현재 {josa(now, '으로/로')} 근무하는 자이다.", warn
+    # 비위 당시 소속·직책이 지금과 다르면 함께 적는다(2026-12-05 사용자 지정 문장:
+    # '징계혐의자는 사건발생당시 인사과 행정병으로 근무하다 현재는 군수과 보급병으로 근무하는 자이다.')
+    if (unit_at and unit_at != unit) or (pos_at and pos_at != pos):
+        then = " ".join(x for x in ((unit_at or unit), (pos_at or pos)) if x)
+        return f"징계혐의자는 사건발생당시 {josa(then, '으로/로')} 근무하다 현재는 {josa(now, '으로/로')} 근무하는 자이다.", warn
     return f"징계혐의자는 {josa(now, '으로/로')} 근무하는 자이다.", warn
 
 
+_CAT_IN = re.compile(r"([가-힣]{1,12}(?:의무|금지))\s*위반\s*(?:\(\s*((?:[^()]|\([^()]*\)){1,80}?)\s*\))?")
+
+
 def conclusion_text(cat: str | None) -> tuple[str, list[str]]:
-    m = _CAT.match(cat or "")
+    # 건명 칸에 말 전체가 들어간 옛 자료('…으로 해줘')도 '○○의무위반(세부)' 부분만 읽는다(2026-12-04).
+    # 공식 건명(별표 7·8)은 세부에 괄호가 겹칠 수 있다('공정의무위반(공문서(공전자기록) 위·변조, …)'), 세부 없는 '정치운동금지위반'도 있다.
+    m = _CAT_IN.search(cat or "")
     if not m:
         return "이로써 징계혐의자는 [확인 필요: 위반한 의무]를 위반하였다.", ["비위 유형을 '○○의무위반(세부)' 형식으로 적으면 결론 문장을 채워 드려요."]
-    main, sub = m.group(1).replace(" ", ""), m.group(2)
-    return f"이로써 징계혐의자는 {josa(main, '을/를')} 위반{f'({sub})' if sub else ''}하였다.", []
+    main, sub = re.sub(r"\s+", "", m.group(1)), m.group(2)
+    if main.endswith("겸직금지의무"):  # '영리업무 및 겸직금지의무위반'은 별표 원문대로 띄어 쓴다
+        main = "영리업무 및 겸직금지의무"
+    from ..dialogue import charges as CH  # noqa: PLC0415
+    said = f"{main}위반" + (f"({sub})" if sub else "")
+    notes = [] if CH.match_official(said) else [f"‘{said}’은(는) 훈령 별표 7·8에 없는 건명이에요. 1단계에서 공식 건명으로 고쳐 주세요."]
+    return f"이로써 징계혐의자는 {josa(main, '을/를')} 위반{f'({sub})' if sub else ''}하였다.", notes
 
 
 def act_facts(act: dict) -> dict:
@@ -414,7 +428,7 @@ def compose_act(case: dict, act: dict) -> str:
         if duty_ctx and duty_ctx not in (_v(f.get("specific")) or ""):
             parts.append(duty_ctx)
     if _v(f.get("circumstance")):
-        parts.append(_v(f.get("circumstance")))
+        parts.append(ST.motive(_v(f.get("circumstance"))))  # '말을 안들어서 그랬대' → '말을 안들었다는 이유로'(2026-12-04)
     if absence:
         parts.append(f"근무지인 {josa(loc, '을/를')} 이탈하여")
     specific = ST.written(to_past(raw), ST.label_of(_v(f.get("content")))) if raw else "[확인 필요: 실제 말·행동]"  # 구어 → 기재례 문체
@@ -422,7 +436,14 @@ def compose_act(case: dict, act: dict) -> str:
                                                                      "amount", "document", "doc_author", "doc_permission",
                                                                      "before_text", "after_text")}, kind)
     specific, placed = ST.place_target(specific, _v(f.get("target")), _v(f.get("body_part")))
-    if _v(f.get("target")) and not placed:
+    tgt = _v(f.get("target"))
+    if tgt and not placed and re.sub(r"\s+", "", tgt) in re.sub(r"\s+", "", specific):
+        placed = True  # 행위 문장에 상대방('후임병 이서현을')이 이미 있으면 '…에게'를 앞에 다시 쓰지 않는다(2026-12-04)
+        bp = _v(f.get("body_part"))
+        mt = re.search(re.escape(tgt) + r"(을|를)(?=\s)", specific)
+        if bp and mt and bp not in specific:  # '후임병 이서현을' + 부위 '뺨' → '후임병 이서현의 뺨을'
+            specific = specific[: mt.start()] + f"{tgt}의 {bp}{ST._eul(bp)}" + specific[mt.end():]  # noqa: SLF001
+    if tgt and not placed:
         parts.append(ST.target_phrase(_v(f.get("target"))) + "에게")
     if kind == "violence" and _v(f.get("means")):
         specific = ST.insert_means(specific, _v(f.get("means")))

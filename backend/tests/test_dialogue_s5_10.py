@@ -37,9 +37,9 @@ def test_s5_flow(api):
     assert cf(api, c, "hearing_datetime")["value"] == "2026-12-10 14:00" and cf(api, c, "hearing_place")["value"] == "대대 본부 회의실"
     assert q(m)["slot"] == "directions"
     m = say(api, c, "없어요", 5)
-    assert cf(api, c, "hearing_directions")["knowledge_state"] == "explicitly_none" and q(m)["slot"] == "surcharge"
-    m = say(api, c, "없어요", 5)
-    assert cf(api, c, "surcharge_applicable")["value"] == "no" and q(m)["slot"] == "notice_delivery"
+    # 징계부가금은 묻지 않고 혐의사실·건명의 낱말로 정한다(2026-12-05 사용자 결정)
+    assert cf(api, c, "hearing_directions")["knowledge_state"] == "explicitly_none" and q(m)["slot"] == "notice_delivery"
+    assert not cf(api, c, "surcharge_applicable").get("value")  # 행위가 없는 사건이면 정하지 않는다
     m = say(api, c, "둘 다 2026년 12월 3일 10시에 직접 줬어요", 5)
     for k in ("notice", "attend"):
         assert cf(api, c, f"{k}_doc_status")["value"] == "delivered" and cf(api, c, f"{k}_received_at")["value"] == "2026-12-03 10:00"
@@ -104,9 +104,7 @@ def test_members_parsed_per_person(api):
     log = next(x for x in ms if x.get("position") == "군수과장")
     assert log["attendance"] == "불참" and log["rank"] == "대위"
     assert next(x for x in ms if x.get("position") == "주임원사")["attendance"] == "출석"
-    assert q(m)["slot"] == "gender"
-    m = say(api, c, GENDER, 6)
-    assert {x["gender"] for x in mem(api, c)} == {"남"} and q(m)["slot"] == "recusal"
+    assert q(m)["slot"] == "recusal"  # 성별 질문은 성폭력·성희롱 건명에서만(2026-12-05)
 
 
 def test_member_name_refused(api):
@@ -117,7 +115,7 @@ def test_member_name_refused(api):
 
 def test_vote_does_not_set_decision(api):
     c = start(api, 6)
-    for t in (MEMBERS, GENDER, "해당 없어요", "2026년 12월 10일 14시에 열렸어요", "본인이 출석했고 변호인은 없었어요", "모두 인정했어요", "없어요"):
+    for t in (MEMBERS, "해당 없어요", "2026년 12월 10일 14시에 열렸어요", "본인이 출석했고 변호인은 없었어요", "모두 인정했어요", "없어요"):
         say(api, c, t, 6)
     m = say(api, c, "근신 10일 3표, 견책 1표요", 6)
     vs = [{k: (v or {}).get("value") for k, v in x["fields"].items()} for x in _case(api, c)["votes"]]
@@ -131,7 +129,7 @@ def test_vote_does_not_set_decision(api):
 
 def test_s6_flow_fields(api):
     c = start(api, 6)
-    for t in (MEMBERS, GENDER, "해당 없어요"):
+    for t in (MEMBERS, "해당 없어요"):
         say(api, c, t, 6)
     assert all(x.get("recusal") == "해당 없음" for x in mem(api, c))
     say(api, c, "2026년 12월 10일 14시에 열렸어요", 6)
@@ -145,8 +143,8 @@ def test_s7_flow(api):
     c = new_case(api)
     _patch(api, c, [{"path": "/case/decision_disposition", "value": "근신"}, {"path": "/case/decision_period", "value": "10일"}])
     start(api, 7, c)
-    m = say(api, c, "확인이요", 7)  # 근신: 적법성심사·승인 질문 없이 징계권자 조치만(2026-12-02)
-    assert cf(api, c, "authority_action")["value"] == "확인" and not cf(api, c, "legality_review")
+    m = say(api, c, "의결대로 했어요", 7)  # 근신: 적법성심사·승인 질문 없이 최종 처분만. 조치(확인 등)는 자필이라 묻지 않음(2026-12-05)
+    assert not cf(api, c, "authority_action") and not cf(api, c, "legality_review")
     assert cf(api, c, "final_disposition")["value"] == "근신" and cf(api, c, "final_period")["value"] == "10일"
     assert cf(api, c, "reduction")["value"] == "none" and any(x["type"] == "step_done" for x in m) and not cf(api, c, "approval_needed")
 
@@ -156,7 +154,7 @@ def test_s7_reduction_asked_when_different(api):
     _patch(api, c, [{"path": "/case/decision_disposition", "value": "근신"}, {"path": "/case/decision_period", "value": "10일"}])
     start(api, 7, c)
     m = say(api, c, "감경했어요", 7)
-    assert cf(api, c, "authority_action")["value"] == "감경" and q(m)["slot"] == "final" and "감경한 처분" in q(m)["text"]
+    assert cf(api, c, "reduction")["value"] == "reduced" and q(m)["slot"] == "final" and "감경한 처분" in q(m)["text"]
     say(api, c, "표창 공적이 있어서 견책으로 했어요", 7)
     assert cf(api, c, "final_disposition")["value"] == "견책"
     assert cf(api, c, "reduction")["value"] == "reduced" and "표창" in cf(api, c, "reduction_reason")["value"]
@@ -195,9 +193,9 @@ def test_script_steps_5_to_10(api):
     c = run_steps_1_to_4(api)
     scene = {5: ["대대 징계위원회요, 징계권자는 대대장이에요.", "2026년 12월 1일에 요구했어요.", "2026년 12월 10일 14시, 대대 본부 회의실이요.",
                  "없어요", "둘 다 2026년 12월 3일 10시에 직접 줬어요", "없어요"],
-             6: [MEMBERS, GENDER, "해당 없어요", "2026년 12월 10일 14시에 열렸어요", "본인이 출석했고 변호인은 없었어요", "모두 인정했어요", "없어요",
+             6: [MEMBERS, "해당 없어요", "2026년 12월 10일 14시에 열렸어요", "본인이 출석했고 변호인은 없었어요", "모두 인정했어요", "없어요",
                  "근신 10일 3표, 견책 1표요", "근신 10일로 의결했어요"],
-             7: ["확인이요"],
+             7: ["의결대로요"],
              8: ["2026년 12월 15일이요", "2026년 12월 15일 9시에 직접 줬어요", "네"],
              9: ["인사과로 통보해요"],
              10: ["근신 10일 처분을 했고 피해자에게 결과를 통보했어요", "항고 기간이 남아 있어요", "대대장에게 보고해요"]}
@@ -211,9 +209,9 @@ def test_script_steps_5_to_10(api):
             assert "2026. 12. 10." in text("D13") and "대대 본부 회의실" in text("D13")
         if step == 6:
             assert "근신" in text("D17")
-        if step == 7:  # 의결서 이면 '2. 징계권자 조치 (1) 조치'에 확인·감경·심사청구 중 하나(2026-12-02)
+        if step == 7:  # '(1) 조치'는 징계권자 자필 칸이라 비워 둔다(2026-12-05 사용자 결정)
             t17 = text("D17")
-            assert "(1) 조    치  확인" in t17 and "(1) 조    치  확인" not in t17.split("3. 승인권자 조치")[1]
+            assert "(1) 조    치" in t17 and "조    치  확인" not in t17
         if step == 8:
             assert "근신" in text("D21") and "근신" in text("D23")
 

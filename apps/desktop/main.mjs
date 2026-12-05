@@ -3,6 +3,9 @@ import { app, BrowserWindow, dialog, ipcMain, powerMonitor, protocol, session, s
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { findHangul } from './hangul.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const packaged = app.isPackaged;
@@ -61,6 +64,8 @@ function launchBackend() {
   const cmd = backendCommand();
   const env = { DA_PROFILE: process.env.DA_PROFILE || (packaged ? 'production' : 'development') };
   if (process.env.DA_DATA_DIR) env.DA_DATA_DIR = process.env.DA_DATA_DIR;
+  // 개발자·운영자 화면(AI 설명 검토 등, 2026-12-04 사용자 결정): 실행 파일을 --operator로 열거나 DA_OPERATOR=1일 때만.
+  if (process.argv.includes('--operator') || process.env.DA_OPERATOR === '1') env.DA_OPERATOR = '1';
   // AI 모델(2026-12-01 사용자 결정: A.X 4.0 Light 하나로 통합 — 추출·문장 고르기·AI 설명). 약 4.4GB라 설치 파일(NSIS 2GB 한도)에
   // 넣지 못하고 별도 모델 묶음으로 배포한다. 찾는 순서: 설치 폴더의 models\ax4 → C:\ProgramData\DisciplineAssistant\models\ax4.
   const modelCandidates = packaged
@@ -81,9 +86,15 @@ function launchBackend() {
       return r.canceled ? null : r.filePaths[0];
     },
     // HWPX 저장: OS 저장 대화상자에 기본 이름('YYMMDD 문서명(계급 성명).hwpx')을 넣어 연다. 같은 이름이 있으면 OS가 덮어쓸지 묻는다.
-    chooseExportFile: async (suggested) => {
+    // 기본 위치(2026-12-03 사용자 요청): C:\ProgramData\DisciplineAssistant\[사건명] — 사건별로 모아 둔다. 폴더를 만들 수 없으면 문서 폴더.
+    chooseExportFile: async (suggested, caseFolder) => {
       let base = app.getPath('documents');
       try { if (lastExportDir && fs.statSync(lastExportDir).isDirectory()) base = lastExportDir; } catch { /* 지워진 폴더 */ }
+      const safe = String(caseFolder || '').replace(/[\\/:*?"<>|\x00-\x1f]/g, '').trim().replace(/\.+$/, '');
+      if (process.platform === 'win32' && safe) {
+        const dir = path.join(process.env.ProgramData || 'C:\\ProgramData', 'DisciplineAssistant', safe);
+        try { fs.mkdirSync(dir, { recursive: true }); base = dir; } catch { /* 권한 없음: 문서 폴더(또는 마지막 위치) */ }
+      }
       const r = await dialog.showSaveDialog(win, {
         title: 'HWPX 저장', defaultPath: path.join(base, suggested || '문서.hwpx'),
         filters: [{ name: '한글 문서(HWPX)', extensions: ['hwpx'] }], properties: ['createDirectory', 'showOverwriteConfirmation'],
@@ -103,6 +114,18 @@ function launchBackend() {
     openPath: async (p) => {
       const file = path.normalize(String(p || ''));
       if (!path.isAbsolute(file) || !file.toLowerCase().endsWith('.hwpx') || !fs.existsSync(file)) return '열 파일을 찾지 못했습니다';
+      // 설치된 한글 중 가장 새 판으로 직접 연다(연결 프로그램이 오래된 판이면 HWPX를 열다 멈춤, hangul.mjs). 못 찾으면 연결 프로그램.
+      const hwp = process.platform === 'win32' ? findHangul()[0] : null;
+      if (hwp) {
+        const ok = await new Promise((resolve) => {
+          try {
+            const child = spawn(hwp.path, [file], { detached: true, stdio: 'ignore', windowsHide: false });
+            child.once('error', () => resolve(false));
+            child.once('spawn', () => { child.unref(); resolve(true); });
+          } catch { resolve(false); }
+        });
+        if (ok) return '';
+      }
       return shell.openPath(file);
     },
   });
@@ -120,6 +143,33 @@ async function lockNow(reason) {
   console.log('locked:', reason);
 }
 
+let closeConfirmed = false;
+
+async function confirmClose() {
+  let st;
+  try { st = await bridge.invoke('backups.status', {}); } catch { return true; }
+  if (st?.status !== 200 || !st.body?.data?.has_changes) return true; // 잠김·바뀐 내용 없음
+  const r = await dialog.showMessageBox(win, {
+    type: 'question', title: '징계업무보조 AI 종료',
+    message: '마지막 백업 뒤에 바뀐 내용이 있습니다. 백업하고 종료할까요?',
+    detail: '입력한 내용은 이미 이 PC에 암호화되어 저장되어 있습니다. 백업하면 저장소를 한 번 더 복사해 두고 직전 백업은 지웁니다.',
+    buttons: ['백업하고 종료', '백업하지 않고 종료', '취소'], defaultId: 0, cancelId: 2, noLink: true,
+  });
+  if (r.response === 2) return false;
+  if (r.response === 0) {
+    const b = await bridge.invoke('backups.create', { body: { kind: 'exit' }, idempotencyKey: randomUUID() }).catch(() => null);
+    if (!b || b.status >= 300) {
+      const again = await dialog.showMessageBox(win, {
+        type: 'warning', title: '백업 실패', message: '백업하지 못했습니다. 그래도 종료할까요?',
+        detail: b?.body?.error?.message || '로컬 서비스가 응답하지 않았습니다. 입력한 내용은 저장소에 남아 있습니다.',
+        buttons: ['종료', '취소'], defaultId: 1, cancelId: 1, noLink: true,
+      });
+      return again.response === 0;
+    }
+  }
+  return true;
+}
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1280, height: 800, minWidth: 1024, minHeight: 680, show: false, title: '징계업무 보조 AI',
@@ -128,6 +178,13 @@ function createWindow() {
   });
   win.removeMenu();
   win.once('ready-to-show', () => win.show());
+  // 종료 확인(2026-12-04 사용자 요청): 사건 내용은 입력 즉시 암호화 저장되므로, 끌 때는 '마지막 백업 뒤 바뀐 내용을 백업할지' 묻는다.
+  // 잠겨 있거나 바뀐 내용이 없으면 묻지 않는다. 백업은 직전 백업을 지우고 하나만 남긴다(백엔드).
+  win.on('close', (e) => {
+    if (closeConfirmed || SMOKE || !bridge) return;
+    e.preventDefault();
+    confirmClose().then((ok) => { if (ok) { closeConfirmed = true; win?.close(); } }).catch(() => { closeConfirmed = true; win?.close(); });
+  });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('app://')) e.preventDefault(); });
   win.webContents.on('will-attach-webview', (e) => e.preventDefault());

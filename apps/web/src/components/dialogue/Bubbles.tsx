@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { AdviceItem } from '../../lib/types';
 import { Chip } from '../ui';
 import { LegalOfficer, ShieldIcon } from '../illustrations';
+import { ArticleRefs } from '../knowledge/ArticleRefs';
 
 /** 챗봇 아바타(자체 제작 중립 아이콘, PRD §3.2: 장식은 선택이며 외부 자산을 쓰지 않음). */
 export function BotAvatar() {
@@ -62,12 +63,7 @@ export function AdviceSay({ a, cont }: { a: AdviceItem; cont?: boolean }) {
         <div>
           <div className="adv-head"><span className="adv-tag">유의사항</span><b>{a.title}</b></div>
           <p className="adv-text">{a.text}</p>
-          {a.sources.length > 0 && (
-            <div className="adv-src">
-              {a.sources.map((s) => <span key={s.id} className="src-pill">{s.document_name} {s.article_locator}</span>)}
-              <Chip>법령 원문</Chip>
-            </div>
-          )}
+          <ArticleRefs refs={a.sources} tail={<Chip>법령 원문</Chip>} />
         </div>
       </div>
     </BotSay>

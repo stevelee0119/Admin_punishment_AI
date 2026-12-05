@@ -6,6 +6,8 @@
 """
 from __future__ import annotations
 
+import re
+
 
 def v(cell):
     return cell.get("value") if cell and cell.get("knowledge_state") == "known" else None
@@ -42,6 +44,22 @@ def _set(case, k):
     return case.get("settings", {}).get(k)
 
 
+def approval_line(case) -> list[str] | None:
+    """설정 › 부대 정보의 결재권자 직책(징계간사부터 징계권자 순, 쉼표·화살표로 구분). 없으면 서식 결재칸 그대로."""
+    raw = _set(case, "approval.line") or ""
+    parts = [x.strip() for x in re.split(r"[,，\n→>/]|·", raw) if x.strip()]
+    return parts or None
+
+
+def command_unit(title: str | None) -> str | None:
+    """징계권자 직위 → 지휘하는 부대 이름(문서 하단 중앙, 2026-12-03 사용자 요청).
+    '본부근무대장' → '본부근무대', '3대대 8중대장' → '3대대 8중대'. 끝이 '장'이 아니면 추정하지 않는다."""
+    t = (title or "").strip()
+    if len(t) < 2 or not t.endswith("장"):
+        return None
+    return t[:-1].rstrip() or None
+
+
 def authority(case) -> dict:
     return {k: _set(case, "authority." + k) or "" for k in ("title", "rank", "name")}
 
@@ -75,7 +93,7 @@ def fact_report(case):
     if not duty:
         m.items.append({"path": "acts#duty", "label": "위반한 의무(개요)"})  # 건명(acts)과 다른 열쇠(화면 목록 key)
     # 건의(사용자 결정 2026-12-02): 담당자가 고른 '징계의결요구'·'징계의결불요구'·'징계의결불요구(서면경고)'.
-    # '징계권자의 조치 : 요구'는 서식 문구 그대로 두고 옆 칸은 비운다(징계권자가 출력본에 직접 적음).
+    # '징계권자의 조치'란은 건의와 관계없이 비운다(2026-12-03 사용자 결정: 서식의 '요구' 문구도 지움, 징계권자가 출력본에 직접 적음).
     decision = _cf(case, "referral_decision")
     if decision == "request":
         suggestion = "징계의결요구"
@@ -86,7 +104,12 @@ def fact_report(case):
     else:
         m.items.append({"path": "/case/referral_decision", "label": "건의(징계의결요구·불요구)"})
         suggestion = None
-    materials = [v(x["fields"].get("name")) for x in case["materials"] if v(x["fields"].get("name"))]
+    # 증거요지: '강한솔 소령 진술서(2026. 11. 5.)'처럼 작성일이 있으면 괄호로 붙인다(2026-12-03 사용자 점검).
+    unit_name = command_unit(_cf(case, "authority_title") or authority(case)["title"])
+    if not unit_name:
+        m.items.append({"path": "settings.authority", "label": "징계권자 직위(문서 하단 부대 이름, 예: 본부근무대장)"})
+    materials = [f"{v(x['fields'].get('name'))}({_fmt_date(v(x['fields'].get('made_date')))})" if v(x["fields"].get("made_date"))
+                 else v(x["fields"].get("name")) for x in case["materials"] if v(x["fields"].get("name"))]
     if not materials:
         m.items.append({"path": "materials", "label": "증거요지"})
     # 정상자료는 '상벌발췌확인서'로 고정(사용자 결정 2026-12-02). 상벌 내역은 상벌발췌확인서에 있다.
@@ -94,7 +117,9 @@ def fact_report(case):
     fields = {"official_number": _cf(case, "official_number"), "unit": unit, "position": position,
               "rank_sn": f"{rank}({sn})" if rank and sn else rank, "name": name, "charge": charge,
               "duty": duty, "subject_ref": f" {rank} {name}" if rank and name else None,
-              "evidence": materials, "mitigation": mitigation, "suggestion": suggestion}
+              "evidence": materials, "mitigation": mitigation, "suggestion": suggestion,
+              "authority_action": None, "approval": approval_line(case), "authority_unit": unit_name,
+              "overview_indent": "  "}  # 개요 본문 첫 글자를 '개' 아래에 맞춤(앞 빈칸 4→3칸, 2026-12-03 사용자 요청)
     preview = {"subject": _join(unit, rank, name), "charge": charge,
                "summary": f"{duty or '000'}의무 등을 위반한 {rank} {name}에 대한 사실조사 결과보고임.",
                "evidence": materials, "mitigation": mitigation, "suggestion": suggestion or "",

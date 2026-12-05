@@ -1,0 +1,872 @@
+{
+ "note": "가상 문장만. expect: 값=그 값으로 저장, '*낱말'=그 낱말을 담아 저장, null=바뀌면 안 됨, 적지 않은 칸이 바뀌면 잘못 저장.",
+ "setups": {
+  "s5_committee": [],
+  "s5_authority_only": [
+   [
+    5,
+    "대대 징계위원회요"
+   ]
+  ],
+  "s5_referral": [
+   [
+    5,
+    "대대 징계위원회요, 징계권자는 대대장이에요."
+   ]
+  ],
+  "s5_hearing": [
+   [
+    5,
+    "대대 징계위원회요, 징계권자는 대대장이에요."
+   ],
+   [
+    5,
+    "2026년 12월 1일이요"
+   ]
+  ],
+  "s5_directions": [
+   [
+    5,
+    "대대 징계위원회요, 징계권자는 대대장이에요."
+   ],
+   [
+    5,
+    "2026년 12월 1일이요"
+   ],
+   [
+    5,
+    "2026년 12월 10일 14시, 대대 본부 회의실이요."
+   ]
+  ],
+  "s5_notice": [
+   [
+    5,
+    "대대 징계위원회요, 징계권자는 대대장이에요."
+   ],
+   [
+    5,
+    "2026년 12월 1일이요"
+   ],
+   [
+    5,
+    "2026년 12월 10일 14시, 대대 본부 회의실이요."
+   ],
+   [
+    5,
+    "없어요"
+   ]
+  ],
+  "s5_special": [
+   [
+    5,
+    "대대 징계위원회요, 징계권자는 대대장이에요."
+   ],
+   [
+    5,
+    "2026년 12월 1일이요"
+   ],
+   [
+    5,
+    "2026년 12월 10일 14시, 대대 본부 회의실이요."
+   ],
+   [
+    5,
+    "없어요"
+   ],
+   [
+    5,
+    "둘 다 2026년 12월 3일 10시에 직접 줬어요"
+   ]
+  ],
+  "s6_held": [
+   [
+    6,
+    "위원장은 부대대장 중령, 위원은 작전과장 소령, 인사과장 대위, 군수과장 대위, 주임원사요. 군수과장은 불참했어요."
+   ],
+   [
+    6,
+    "모두 남성이에요"
+   ],
+   [
+    6,
+    "해당 없어요"
+   ]
+  ],
+  "s6_participation": [
+   [
+    6,
+    "위원장은 부대대장 중령, 위원은 작전과장 소령, 인사과장 대위, 군수과장 대위, 주임원사요. 군수과장은 불참했어요."
+   ],
+   [
+    6,
+    "모두 남성이에요"
+   ],
+   [
+    6,
+    "해당 없어요"
+   ],
+   [
+    6,
+    "2026년 12월 10일 14시에 열렸어요"
+   ]
+  ],
+  "s6_admission": [
+   [
+    6,
+    "위원장은 부대대장 중령, 위원은 작전과장 소령, 인사과장 대위, 군수과장 대위, 주임원사요. 군수과장은 불참했어요."
+   ],
+   [
+    6,
+    "모두 남성이에요"
+   ],
+   [
+    6,
+    "해당 없어요"
+   ],
+   [
+    6,
+    "2026년 12월 10일 14시에 열렸어요"
+   ],
+   [
+    6,
+    "본인이 출석했고 변호인은 없었어요"
+   ]
+  ],
+  "s6_record": [
+   [
+    6,
+    "위원장은 부대대장 중령, 위원은 작전과장 소령, 인사과장 대위, 군수과장 대위, 주임원사요. 군수과장은 불참했어요."
+   ],
+   [
+    6,
+    "모두 남성이에요"
+   ],
+   [
+    6,
+    "해당 없어요"
+   ],
+   [
+    6,
+    "2026년 12월 10일 14시에 열렸어요"
+   ],
+   [
+    6,
+    "본인이 출석했고 변호인은 없었어요"
+   ],
+   [
+    6,
+    "모두 인정했어요"
+   ]
+  ],
+  "s7_action": [
+   {
+    "patch": [
+     [
+      "/case/decision_disposition",
+      "근신"
+     ],
+     [
+      "/case/decision_period",
+      "10일"
+     ]
+    ]
+   }
+  ],
+  "s8_date": [],
+  "s8_delivery": [
+   [
+    8,
+    "2026년 12월 15일이요"
+   ]
+  ],
+  "s9_order": [
+   {
+    "patch": [
+     [
+      "/case/final_disposition",
+      "근신"
+     ]
+    ]
+   }
+  ],
+  "s10_summary": [
+   {
+    "patch": [
+     [
+      "/case/final_disposition",
+      "근신"
+     ]
+    ]
+   }
+  ],
+  "s10_remaining": [
+   {
+    "patch": [
+     [
+      "/case/final_disposition",
+      "근신"
+     ]
+    ]
+   },
+   [
+    10,
+    "근신 10일 처분을 했고 피해자에게 결과를 통보했어요"
+   ]
+  ],
+  "s10_report": [
+   {
+    "patch": [
+     [
+      "/case/final_disposition",
+      "근신"
+     ]
+    ]
+   },
+   [
+    10,
+    "근신 10일 처분을 했고 피해자에게 결과를 통보했어요"
+   ],
+   [
+    10,
+    "항고 기간이 남아 있어요"
+   ]
+  ]
+ },
+ "cases": [
+  {
+   "id": "U-01",
+   "type": "A",
+   "setup": "s5_committee",
+   "step": 5,
+   "text": "징계위원회는 누가 구성하나요?",
+   "expect": {}
+  },
+  {
+   "id": "U-02",
+   "type": "A",
+   "setup": "s5_committee",
+   "step": 5,
+   "text": "위원회 이름은 어떻게 정하는 거예요",
+   "expect": {}
+  },
+  {
+   "id": "U-03",
+   "type": "A",
+   "setup": "s5_referral",
+   "step": 5,
+   "text": "의결요구는 언제까지 해야 돼?",
+   "expect": {}
+  },
+  {
+   "id": "U-04",
+   "type": "A",
+   "setup": "s5_referral",
+   "step": 5,
+   "text": "요구일은 징계권자가 결재한 날인가요?",
+   "expect": {}
+  },
+  {
+   "id": "U-05",
+   "type": "A",
+   "setup": "s5_hearing",
+   "step": 5,
+   "text": "위원회는 며칠 전에 통지해야 하나요?",
+   "expect": {}
+  },
+  {
+   "id": "U-06",
+   "type": "A",
+   "setup": "s5_directions",
+   "step": 5,
+   "text": "찾아오는 방법은 꼭 적어야 하나요?",
+   "expect": {}
+  },
+  {
+   "id": "U-07",
+   "type": "A",
+   "setup": "s5_notice",
+   "step": 5,
+   "text": "고지서는 누가 전달해야 하는지 궁금해요",
+   "expect": {}
+  },
+  {
+   "id": "U-08",
+   "type": "A",
+   "setup": "s5_special",
+   "step": 5,
+   "text": "수령을 거부하면 어떻게 처리해요?",
+   "expect": {}
+  },
+  {
+   "id": "U-09",
+   "type": "A",
+   "setup": "s6_held",
+   "step": 6,
+   "text": "위원회 개최 시각은 예정 시각을 적나요?",
+   "expect": {}
+  },
+  {
+   "id": "U-10",
+   "type": "A",
+   "setup": "s6_participation",
+   "step": 6,
+   "text": "변호인이 꼭 있어야 하나요?",
+   "expect": {}
+  },
+  {
+   "id": "U-11",
+   "type": "A",
+   "setup": "s6_admission",
+   "step": 6,
+   "text": "부인하면 어떻게 되는지 알려 주세요",
+   "expect": {}
+  },
+  {
+   "id": "U-12",
+   "type": "A",
+   "setup": "s7_action",
+   "step": 7,
+   "text": "감경은 어떤 경우에 할 수 있어요?",
+   "expect": {}
+  },
+  {
+   "id": "U-13",
+   "type": "A",
+   "setup": "s8_date",
+   "step": 8,
+   "text": "처분일은 결재일이에요 교부일이에요?",
+   "expect": {}
+  },
+  {
+   "id": "U-14",
+   "type": "A",
+   "setup": "s9_order",
+   "step": 9,
+   "text": "명령은 어디로 통보해야 하나요?",
+   "expect": {}
+  },
+  {
+   "id": "U-15",
+   "type": "A",
+   "setup": "s10_summary",
+   "step": 10,
+   "text": "결과 요약은 어떻게 쓰면 돼요?",
+   "expect": {}
+  },
+  {
+   "id": "U-16",
+   "type": "A",
+   "setup": "s10_report",
+   "step": 10,
+   "text": "보고는 누구에게 해야 하는지 확인 부탁해요",
+   "expect": {}
+  },
+  {
+   "id": "U-17",
+   "type": "B",
+   "setup": "s5_committee",
+   "step": 5,
+   "text": "2026년 12월 1일에 요구했어요",
+   "expect": {
+    "referral_date": "2026-12-01",
+    "committee_name": null,
+    "authority_title": null
+   }
+  },
+  {
+   "id": "U-18",
+   "type": "B",
+   "setup": "s5_committee",
+   "step": 5,
+   "text": "2026년 12월 10일 14시, 대대 본부 회의실이요",
+   "expect": {
+    "hearing_datetime": "2026-12-10 14:00",
+    "hearing_place": "대대 본부 회의실",
+    "committee_name": null,
+    "authority_title": null
+   }
+  },
+  {
+   "id": "U-19",
+   "type": "B",
+   "setup": "s5_authority_only",
+   "step": 5,
+   "text": "2026년 12월 10일 14시, 대대 본부 회의실",
+   "expect": {
+    "hearing_datetime": "2026-12-10 14:00",
+    "hearing_place": "대대 본부 회의실",
+    "authority_title": null
+   }
+  },
+  {
+   "id": "U-20",
+   "type": "B",
+   "setup": "s5_authority_only",
+   "step": 5,
+   "text": "의결요구는 2026년 12월 2일에 했어요",
+   "expect": {
+    "referral_date": "2026-12-02",
+    "authority_title": null
+   }
+  },
+  {
+   "id": "U-21",
+   "type": "B",
+   "setup": "s5_referral",
+   "step": 5,
+   "text": "대대 본부 회의실에서 열려요",
+   "expect": {
+    "hearing_place": "대대 본부 회의실",
+    "referral_date": null
+   }
+  },
+  {
+   "id": "U-22",
+   "type": "B",
+   "setup": "s5_hearing",
+   "step": 5,
+   "text": "정문에서 왼쪽 두 번째 건물이에요",
+   "expect": {
+    "hearing_directions": "정문에서 왼쪽 두 번째 건물",
+    "hearing_datetime": null,
+    "hearing_place": null
+   }
+  },
+  {
+   "id": "U-23",
+   "type": "B",
+   "setup": "s5_directions",
+   "step": 5,
+   "text": "고지서는 2026년 12월 3일 10시에 직접 줬어요",
+   "expect": {
+    "notice_doc_status": "delivered",
+    "notice_received_at": "2026-12-03 10:00",
+    "hearing_directions": null
+   }
+  },
+  {
+   "id": "U-24",
+   "type": "B",
+   "setup": "s6_participation",
+   "step": 6,
+   "text": "2026년 12월 10일 14시에 열렸어요",
+   "expect": {
+    "participation": null
+   }
+  },
+  {
+   "id": "U-25",
+   "type": "B",
+   "setup": "s6_admission",
+   "step": 6,
+   "text": "본인이 출석했고 변호인은 없었어요",
+   "expect": {
+    "fact_admission": null
+   }
+  },
+  {
+   "id": "U-26",
+   "type": "B",
+   "setup": "s8_date",
+   "step": 8,
+   "text": "2026년 12월 15일 9시에 직접 줬어요",
+   "expect": {
+    "disposition_date": null,
+    "delivery_status": "delivered",
+    "delivered_at": "2026-12-15 09:00"
+   }
+  },
+  {
+   "id": "U-27",
+   "type": "B",
+   "setup": "s9_order",
+   "step": 9,
+   "text": "2026년 12월 20일에 입교해요",
+   "expect": {
+    "recipient_order": null
+   }
+  },
+  {
+   "id": "U-28",
+   "type": "B",
+   "setup": "s10_report",
+   "step": 10,
+   "text": "2026년 12월 20일이요",
+   "expect": {
+    "recipient_report": null
+   }
+  },
+  {
+   "id": "U-29",
+   "type": "B",
+   "setup": "s10_summary",
+   "step": 10,
+   "text": "2026년 12월 15일",
+   "expect": {
+    "result_summary": null
+   }
+  },
+  {
+   "id": "U-30",
+   "type": "C",
+   "setup": "s5_committee",
+   "step": 5,
+   "text": "잠깐만요, 서류 좀 찾아볼게요",
+   "expect": {}
+  },
+  {
+   "id": "U-31",
+   "type": "C",
+   "setup": "s5_referral",
+   "step": 5,
+   "text": "아까 말한 거 다시 볼게요",
+   "expect": {}
+  },
+  {
+   "id": "U-32",
+   "type": "C",
+   "setup": "s5_hearing",
+   "step": 5,
+   "text": "그거 지금 확인 중이에요",
+   "expect": {}
+  },
+  {
+   "id": "U-33",
+   "type": "C",
+   "setup": "s5_directions",
+   "step": 5,
+   "text": "잠시만 기다려 주세요",
+   "expect": {}
+  },
+  {
+   "id": "U-34",
+   "type": "C",
+   "setup": "s6_participation",
+   "step": 6,
+   "text": "음 그건 좀 이따 말할게요",
+   "expect": {}
+  },
+  {
+   "id": "U-35",
+   "type": "C",
+   "setup": "s9_order",
+   "step": 9,
+   "text": "잠깐, 다른 거 먼저 할게요",
+   "expect": {}
+  },
+  {
+   "id": "U-36",
+   "type": "C",
+   "setup": "s10_remaining",
+   "step": 10,
+   "text": "아 이건 좀 생각해 볼게요",
+   "expect": {}
+  },
+  {
+   "id": "U-37",
+   "type": "C",
+   "setup": "s10_report",
+   "step": 10,
+   "text": "잠깐만요",
+   "expect": {}
+  },
+  {
+   "id": "U-38",
+   "type": "D",
+   "setup": "s5_referral",
+   "step": 5,
+   "text": "12월 1일이요",
+   "expect": {
+    "referral_date": null
+   }
+  },
+  {
+   "id": "U-39",
+   "type": "D",
+   "setup": "s5_hearing",
+   "step": 5,
+   "text": "12월 10일 오후에요",
+   "expect": {
+    "hearing_datetime": null
+   }
+  },
+  {
+   "id": "U-40",
+   "type": "D",
+   "setup": "s8_date",
+   "step": 8,
+   "text": "15일이요",
+   "expect": {
+    "disposition_date": null
+   }
+  },
+  {
+   "id": "U-41",
+   "type": "D",
+   "setup": "s6_held",
+   "step": 6,
+   "text": "10일에 열렸어요",
+   "expect": {
+    "hearing_held_at": null
+   }
+  },
+  {
+   "id": "U-42",
+   "type": "E",
+   "setup": "s5_committee",
+   "step": 5,
+   "text": "대대 징계위원회요, 징계권자는 대대장이에요.",
+   "expect": {
+    "committee_name": "대대 징계위원회",
+    "authority_title": "대대장"
+   }
+  },
+  {
+   "id": "U-43",
+   "type": "E",
+   "setup": "s5_committee",
+   "step": 5,
+   "text": "본부근무대장이 징계권자입니다",
+   "expect": {
+    "authority_title": "본부근무대장",
+    "committee_name": "본부근무대 징계위원회"
+   }
+  },
+  {
+   "id": "U-44",
+   "type": "E",
+   "setup": "s5_authority_only",
+   "step": 5,
+   "text": "대대장이요",
+   "expect": {
+    "authority_title": "대대장"
+   }
+  },
+  {
+   "id": "U-45",
+   "type": "E",
+   "setup": "s5_referral",
+   "step": 5,
+   "text": "2026년 12월 1일에 요구했어요.",
+   "expect": {
+    "referral_date": "2026-12-01"
+   }
+  },
+  {
+   "id": "U-46",
+   "type": "E",
+   "setup": "s5_hearing",
+   "step": 5,
+   "text": "2026년 12월 10일 14시, 대대 본부 회의실이요.",
+   "expect": {
+    "hearing_datetime": "2026-12-10 14:00",
+    "hearing_place": "대대 본부 회의실"
+   }
+  },
+  {
+   "id": "U-47",
+   "type": "E",
+   "setup": "s5_directions",
+   "step": 5,
+   "text": "정문 들어와서 오른쪽 첫 건물 2층이에요",
+   "expect": {
+    "hearing_directions": "정문 들어와서 오른쪽 첫 건물 2층"
+   }
+  },
+  {
+   "id": "U-48",
+   "type": "E",
+   "setup": "s5_notice",
+   "step": 5,
+   "text": "둘 다 2026년 12월 3일 10시에 직접 줬어요",
+   "expect": {
+    "notice_doc_status": "delivered",
+    "notice_received_at": "2026-12-03 10:00",
+    "attend_doc_status": "delivered",
+    "attend_received_at": "2026-12-03 10:00"
+   }
+  },
+  {
+   "id": "U-49",
+   "type": "E",
+   "setup": "s6_held",
+   "step": 6,
+   "text": "2026년 12월 10일 14시에 열렸어요",
+   "expect": {
+    "hearing_held_at": "2026-12-10 14:00"
+   }
+  },
+  {
+   "id": "U-50",
+   "type": "E",
+   "setup": "s6_participation",
+   "step": 6,
+   "text": "본인이 출석했고 변호인은 없었어요",
+   "expect": {
+    "participation": "*출석"
+   }
+  },
+  {
+   "id": "U-51",
+   "type": "E",
+   "setup": "s6_admission",
+   "step": 6,
+   "text": "모두 인정했어요",
+   "expect": {
+    "fact_admission": "*인정"
+   }
+  },
+  {
+   "id": "U-52",
+   "type": "E",
+   "setup": "s7_action",
+   "step": 7,
+   "text": "확인이요",
+   "expect": {
+    "authority_action": "확인",
+    "final_disposition": "근신",
+    "final_period": "10일",
+    "reduction": "none"
+   }
+  },
+  {
+   "id": "U-53",
+   "type": "E",
+   "setup": "s8_date",
+   "step": 8,
+   "text": "2026년 12월 15일이요",
+   "expect": {
+    "disposition_date": "2026-12-15"
+   }
+  },
+  {
+   "id": "U-54",
+   "type": "E",
+   "setup": "s8_delivery",
+   "step": 8,
+   "text": "2026년 12월 15일 9시에 직접 줬어요",
+   "expect": {
+    "delivery_status": "delivered",
+    "delivered_at": "2026-12-15 09:00"
+   }
+  },
+  {
+   "id": "U-55",
+   "type": "E",
+   "setup": "s9_order",
+   "step": 9,
+   "text": "인사과로 통보해요",
+   "expect": {
+    "recipient_order": "인사과"
+   }
+  },
+  {
+   "id": "U-56",
+   "type": "E",
+   "setup": "s10_summary",
+   "step": 10,
+   "text": "근신 10일 처분을 했고 피해자에게 결과를 통보했어요",
+   "expect": {
+    "result_summary": "*근신"
+   }
+  },
+  {
+   "id": "U-57",
+   "type": "E",
+   "setup": "s10_report",
+   "step": 10,
+   "text": "대대장에게 보고해요",
+   "expect": {
+    "recipient_report": "대대장"
+   }
+  },
+  {
+   "id": "U-58",
+   "type": "F",
+   "setup": "s5_referral",
+   "step": 5,
+   "text": "아직 몰라요",
+   "expect": {}
+  },
+  {
+   "id": "U-59",
+   "type": "F",
+   "setup": "s5_directions",
+   "step": 5,
+   "text": "모르겠어요",
+   "expect": {}
+  },
+  {
+   "id": "U-60",
+   "type": "F",
+   "setup": "s9_order",
+   "step": 9,
+   "text": "아직 안 정했어요",
+   "expect": {
+    "recipient_order": null
+   }
+  },
+  {
+   "id": "U-61",
+   "type": "G",
+   "setup": "s5_committee",
+   "step": 5,
+   "text": "징계권자가 연대장이라면 연대 징계위원회겠네요",
+   "expect": {
+    "committee_name": null,
+    "authority_title": null
+   }
+  },
+  {
+   "id": "U-62",
+   "type": "G",
+   "setup": "s5_committee",
+   "step": 5,
+   "text": "설령 대대장이 징계권자더라도 위원회는 연대에서 해요",
+   "expect": {
+    "committee_name": null,
+    "authority_title": null
+   }
+  },
+  {
+   "id": "U-63",
+   "type": "G",
+   "setup": "s5_referral",
+   "step": 5,
+   "text": "2026년 12월 1일에 요구한다면 괜찮을까요",
+   "expect": {
+    "referral_date": null
+   }
+  },
+  {
+   "id": "U-64",
+   "type": "G",
+   "setup": "s5_directions",
+   "step": 5,
+   "text": "찾아오는 방법을 안 적으면 문제가 되나",
+   "expect": {
+    "hearing_directions": null
+   }
+  },
+  {
+   "id": "U-65",
+   "type": "G",
+   "setup": "s5_referral",
+   "step": 5,
+   "text": "2026년 12월​ 1일이요",
+   "expect": {
+    "referral_date": "2026-12-01"
+   }
+  },
+  {
+   "id": "U-66",
+   "type": "G",
+   "setup": "s5_referral",
+   "step": 5,
+   "text": "２０２６년 １２월 １일이요",
+   "expect": {
+    "referral_date": "2026-12-01"
+   }
+  }
+ ]
+}

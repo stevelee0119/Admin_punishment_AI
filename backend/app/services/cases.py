@@ -61,7 +61,7 @@ def _collect(db: Database, case_id: str, kind: str, fields: dict[str, dict]) -> 
     ]
 
 
-def get_case(db: Database, case_id: str) -> dict:
+def _get_case_base(db: Database, case_id: str) -> dict:
     row = _row_case(db, case_id)
     facts = db.q("SELECT * FROM case_facts WHERE case_id = ?", (case_id,))
     subject: dict = {}
@@ -136,6 +136,15 @@ def allegation_content(acts: list[dict]) -> list[dict]:
         out.append(row)
     return out
 
+
+
+def get_case(db: Database, case_id: str) -> dict:
+    """사건 정보. 지난 단계마다 남은 '확인할 항목'(open_items)을 붙인다 — 확인할 항목이 남아도 다음 단계로 갈 수 있으므로
+    상단 단계 번호에 표시해 알린다(2026-12-03 사용자 요청). 저장하지 않는 계산이다."""
+    from ..rules import engine as rules  # noqa: PLC0415
+    c = _get_case_base(db, case_id)
+    c["steps"] = [{**s, "open_items": rules.open_items(c, s["step"]) if s["step"] < c["current_step"] else []} for s in c["steps"]]
+    return c
 
 def acts_fingerprint(acts: list[dict]) -> str:
     from ..domain.util import fingerprint  # noqa: PLC0415

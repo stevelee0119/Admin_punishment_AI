@@ -25,7 +25,7 @@ from ..domain.errors import ApiError
 from ..domain.util import new_id, now_utc
 from ..repositories.db import Database
 from ..security import crypto
-from ..security.vault import _AAD_PW, _AAD_RK, VaultHeader, derive_subkeys  # noqa: PLC2701
+from ..security.vault import _AAD_PW, _AAD_RK, VaultHeader, derive_subkeys, unwrap_questions  # noqa: PLC2701
 
 MAGIC = b"DABK"
 FORMAT_VERSION = 1
@@ -37,7 +37,13 @@ def file_name_for(created_at: str, backup_id: str) -> str:
     return f"backup-{created_at[:10]}-{backup_id[:8]}.dabk"
 
 
+# 저장 기록(backup_history.kind)의 허용 값은 daily·manual·pre_update·pre_restore다(스키마 CHECK). 스키마를 바꾸면 옛 앱에서
+# 새 백업을 복원할 수 없으므로 표를 고치지 않고 30분 자동 백업은 daily, 종료 시 백업은 manual로 기록한다.
+_DB_KIND = {"auto": "daily", "exit": "manual"}
+
+
 def create_backup(db: Database, header: VaultHeader, keys: dict[str, bytes], blobs_dir: Path, out_dir: Path, kind: str) -> dict:
+    kind = _DB_KIND.get(kind, kind)
     out_dir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out_dir) as td:
         snap = Path(td) / "cases.db"
@@ -93,28 +99,81 @@ def _parse(data: bytes) -> tuple[dict, bytes, int]:
     return hdr, hdr_bytes, hlen
 
 
-DAILY_KEEP = 7
+# 백업 보관(2026-12-04 사용자 결정): 여러 개를 두지 않는다. 새 백업이 끝나면 직전 백업을 지운다.
+# 일상 백업(자동·수동·종료 시)은 가장 새 것 하나만, 안전 백업(업데이트 전·복원 전)은 종류별 가장 새 것 하나만 남긴다
+# (복원 전 안전 백업을 30분 자동 백업이 지우면 복원을 되돌릴 수 없으므로 따로 둔다).
+ROUTINE_KINDS = ("auto", "manual", "exit", "daily")
+AUTO_INTERVAL_SECONDS = 30 * 60
+FINGERPRINT_KEY = "backup.fingerprint"
 
 
-def daily_backup_if_needed(db: Database, header: VaultHeader, keys: dict[str, bytes], blobs_dir: Path, out_dir: Path) -> dict | None:
-    """사용하는 날 첫 잠금 해제 후 자동 백업(§12.3). 성공한 뒤에만 오래된 일상 백업을 지운다.
-    실패해도 예외를 올리지 않는다(사건 입력은 계속). 수동·안전 백업은 순환 대상이 아니다."""
-    today = now_utc()[:10]
-    if db.q1("SELECT 1 FROM backup_history WHERE kind = 'daily' AND substr(created_at, 1, 10) = ?", (today,)):
-        return None
+def prune_previous(db: Database, out_dir: Path, keep_id: str, kind: str) -> int:
+    """새 백업(keep_id)이 끝난 뒤 같은 묶음의 이전 백업을 지운다. 파일을 못 지우면 기록도 남긴다."""
+    group = ROUTINE_KINDS if kind in ROUTINE_KINDS else (kind,)
+    marks = ",".join("?" * len(group))
+    n = 0
+    for r in db.q(f"SELECT id, created_at FROM backup_history WHERE kind IN ({marks}) AND id != ?", (*group, keep_id)):
+        try:
+            (out_dir / file_name_for(r["created_at"], r["id"])).unlink(missing_ok=True)
+        except OSError:
+            continue
+        db.x("DELETE FROM backup_history WHERE id = ?", (r["id"],))
+        n += 1
+    return n
+
+
+def fingerprint(db: Database) -> str:
+    """마지막 백업 뒤 바뀐 내용이 있는지 가늠하는 값(사건·대화·사실·문서·설정·검토 메모·자료 패키지)."""
+    parts = []
+    for sql in ("SELECT count(*), coalesce(sum(revision), 0) FROM cases",
+                "SELECT count(*), coalesce(max(rowid), 0) FROM chat_messages",
+                "SELECT count(*), coalesce(max(rowid), 0) FROM fact_history",
+                "SELECT count(*), coalesce(max(rowid), 0) FROM document_versions",
+                "SELECT count(*), coalesce(max(rowid), 0) FROM case_events",
+                "SELECT count(*), coalesce(max(rowid), 0) FROM exception_records",
+                "SELECT count(*), coalesce(max(rowid), 0) FROM interpretation_notes",
+                "SELECT count(*), coalesce(max(rowid), 0) FROM ai_feedback",
+                "SELECT count(*), coalesce(max(rowid), 0) FROM content_packages"):
+        try:
+            parts.append(tuple(db.q1(sql)))
+        except Exception:  # noqa: BLE001 — 없는 표(옛 스키마)는 건너뛴다
+            parts.append(None)
+    sett = [(r["key"], r["value_json"]) for r in db.q("SELECT key, value_json FROM settings WHERE key NOT LIKE 'backup.%' ORDER BY key")]
+    return hashlib.sha256(json.dumps([parts, sett], ensure_ascii=False, default=str).encode()).hexdigest()
+
+
+def has_changes(db: Database) -> bool:
+    r = db.q1("SELECT value_json FROM settings WHERE key = ?", (FINGERPRINT_KEY,))
+    return r is None or json.loads(r["value_json"]) != fingerprint(db)
+
+
+def _mark_backed_up(db: Database) -> None:
+    db.x("INSERT INTO settings(key, value_json) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json",
+         (FINGERPRINT_KEY, json.dumps(fingerprint(db))))
+
+
+def backup_and_prune(db: Database, header: VaultHeader, keys: dict[str, bytes], blobs_dir: Path, out_dir: Path, kind: str) -> dict:
+    """백업을 만들고(성공한 뒤에만) 직전 백업을 지운다. 일상 백업이면 '바뀐 내용 없음' 표시를 남긴다."""
+    res = create_backup(db, header, keys, blobs_dir, out_dir, kind)
+    res["removed_previous"] = prune_previous(db, out_dir, res["backup_id"], kind)
+    if kind in ROUTINE_KINDS:
+        _mark_backed_up(db)
+    return res
+
+
+def auto_backup_if_due(db: Database, header: VaultHeader, keys: dict[str, bytes], blobs_dir: Path, out_dir: Path,
+                       since: float, now: float) -> dict:
+    """잠금되지 않고 30분 넘게 계속 쓰면 한 번씩 백업(2026-12-04 사용자 결정). since는 잠금 해제 또는 마지막 자동 백업 시각.
+    바뀐 내용이 없으면 만들지 않는다. 실패해도 예외를 올리지 않는다(사건 입력은 계속)."""
+    if now - since < AUTO_INTERVAL_SECONDS:
+        return {"ok": True, "skipped": "not_due", "due_in": int(AUTO_INTERVAL_SECONDS - (now - since))}
+    if not has_changes(db):
+        return {"ok": True, "skipped": "no_changes"}
     try:
-        res = create_backup(db, header, keys, blobs_dir, out_dir, "daily")
+        res = backup_and_prune(db, header, keys, blobs_dir, out_dir, "auto")
     except Exception:  # noqa: BLE001 — 자동 백업 실패로 사용을 막지 않는다
         return {"ok": False}
-    old = db.q("SELECT id, created_at FROM backup_history WHERE kind = 'daily' ORDER BY created_at DESC")[DAILY_KEEP:]
-    for r in old:
-        f = out_dir / file_name_for(r["created_at"], r["id"])
-        try:
-            f.unlink(missing_ok=True)
-            db.x("DELETE FROM backup_history WHERE id = ?", (r["id"],))
-        except OSError:
-            pass
-    return {"ok": True, **res}
+    return {"ok": True, **{k: res[k] for k in ("backup_id", "file_name", "removed_previous")}}
 
 
 def export_backup(db: Database, backups_dir: Path, backup_id: str, dest_dir: Path) -> dict:
@@ -146,12 +205,13 @@ def export_backup(db: Database, backups_dir: Path, backup_id: str, dest_dir: Pat
             "notice": "내보낸 백업은 앱이 자동으로 지우지 않습니다. 같은 디스크 백업은 디스크 고장 대비 별도 보관을 대신하지 않습니다."}
 
 
-def stage_restore(path: Path, staging_root: Path, *, password: str | None = None, recovery_key: str | None = None) -> dict:
+def stage_restore(path: Path, staging_root: Path, *, password: str | None = None, recovery_key: str | None = None,
+                  answers: list | None = None) -> dict:
     """복원 미리보기와 staging 준비. 풀어 둔 DB·blob은 백업 당시 키로 암호화된 상태 그대로다(평문 없음)."""
-    info = inspect_backup(path, password=password, recovery_key=recovery_key)
+    info = inspect_backup(path, password=password, recovery_key=recovery_key, answers=answers)
     data = path.read_bytes()
     hdr, hdr_bytes, hlen = _parse(data)
-    dek = _unwrap_any(hdr, password, recovery_key)
+    dek = _unwrap_any(hdr, password, recovery_key, answers)
     keys = derive_subkeys(dek)
     bkey = crypto.open_sealed(keys["backup_wrap"], hdr["wrapped_backup_key"], b"da-backup-key|" + hdr["backup_id"].encode())
     plain = crypto.open_bytes(bkey, data[8 + hlen :], b"da-backup-v1|" + hashlib.sha256(hdr_bytes).digest())
@@ -179,10 +239,20 @@ def stage_restore(path: Path, staging_root: Path, *, password: str | None = None
             "expires": time.time() + 900}
 
 
-def _unwrap_any(hdr: dict, password, recovery_key) -> bytes:
+def backup_questions(path: Path) -> list[str]:
+    """백업 당시 본인 확인 질문(헤더 평문). 없으면 빈 목록."""
+    hdr, _, _ = _parse(path.read_bytes())
+    return list(hdr.get("envelopes", {}).get("questions") or [])
+
+
+def _unwrap_any(hdr: dict, password, recovery_key, answers=None) -> bytes:
+    """백업 당시 비밀번호·본인 확인 답·(예전 백업) 복구키 중 하나로 DEK를 연다. 틀리면 InvalidTag/ValueError/KeyError."""
+    env = hdr["envelopes"]
     if password is not None:
-        return VaultHeader._unwrap(password, hdr["envelopes"]["password_envelope"], _AAD_PW)  # noqa: SLF001
-    return VaultHeader._unwrap(crypto.normalize_recovery_key(recovery_key), hdr["envelopes"]["recovery_envelope"], _AAD_RK)  # noqa: SLF001
+        return VaultHeader._unwrap(password, env["password_envelope"], _AAD_PW)  # noqa: SLF001
+    if answers is not None:
+        return unwrap_questions(env["questions_envelope"], env["questions"], answers)
+    return VaultHeader._unwrap(crypto.normalize_recovery_key(recovery_key), env["recovery_envelope"], _AAD_RK)  # noqa: SLF001
 
 
 JOURNAL = "restore-journal.json"
@@ -248,19 +318,24 @@ def rollback_restore(data_dir: Path) -> bool:
     return True
 
 
-def inspect_backup(path: Path, *, password: str | None = None, recovery_key: str | None = None) -> dict:
+def inspect_backup(path: Path, *, password: str | None = None, recovery_key: str | None = None, answers: list | None = None) -> dict:
     data = path.read_bytes()
     hdr, hdr_bytes, hlen = _parse(data)
     if hdr.get("format_version") != FORMAT_VERSION:
         raise ApiError(422, "BACKUP_UNSUPPORTED", "지원하지 않는 백업 형식입니다.")
+    if password is None and recovery_key is None and answers is None:
+        raise ApiError(400, "SECRET_REQUIRED", "백업 당시 비밀번호 또는 본인 확인 답이 필요합니다.")
+    env = hdr.get("envelopes", {})
+    if answers is not None and not env.get("questions_envelope"):
+        raise ApiError(422, "BACKUP_NO_QUESTIONS", "이 백업에는 본인 확인 질문이 없습니다. 백업 당시 비밀번호(또는 당시 복구키)로 열어 주세요.")
+    if recovery_key is not None and not env.get("recovery_envelope"):
+        raise ApiError(422, "BACKUP_NO_RECOVERY_KEY", "이 백업에는 복구키가 없습니다. 백업 당시 비밀번호나 본인 확인 답으로 열어 주세요.")
     try:
-        if password is not None:
-            dek = VaultHeader._unwrap(password, hdr["envelopes"]["password_envelope"], _AAD_PW)  # noqa: SLF001
-        elif recovery_key is not None:
-            dek = VaultHeader._unwrap(crypto.normalize_recovery_key(recovery_key), hdr["envelopes"]["recovery_envelope"], _AAD_RK)  # noqa: SLF001
-        else:
-            raise ApiError(400, "SECRET_REQUIRED", "백업 당시 비밀번호 또는 복구키가 필요합니다.")
+        dek = _unwrap_any(hdr, password, recovery_key, answers)
     except (InvalidTag, ValueError) as exc:
+        if answers is not None:  # 백업 당시 질문이 지금과 다를 수 있어 질문을 함께 돌려준다(질문 글은 헤더 평문)
+            raise ApiError(401, "BACKUP_SECRET_WRONG", "백업 당시 본인 확인 답이 맞지 않습니다.",
+                           details={"questions": list(env.get("questions") or [])}) from exc
         raise ApiError(401, "BACKUP_SECRET_WRONG", "백업 당시 비밀번호 또는 복구키가 맞지 않습니다.") from exc
     keys = derive_subkeys(dek)
     try:

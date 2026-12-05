@@ -63,12 +63,14 @@ export function createBridge({ operations, getBackend, chooseExportDir, chooseEx
     // HWPX 저장: 백엔드가 정한 기본 이름('YYMMDD 문서명(계급 성명).hwpx')으로 OS 저장 대화상자를 열고, 고른 파일 경로에만 capability를 발급한다.
     if (spec.capability === 'export_file' && chooseExportFile) {
       let suggested;
+      let caseFolder;
       if (spec.suggest_name) {
         const n = await call('GET', buildPath(spec.suggest_name, params));
         if (n.status !== 200) return n;
         suggested = n.body.data.file_name;
+        caseFolder = n.body.data.case_folder;
       }
-      const file = await chooseExportFile(suggested);
+      const file = await chooseExportFile(suggested, caseFolder);
       if (!file) return { status: 499, body: { error: { code: 'CANCELLED', message: '저장을 취소했습니다.' } } };
       const cap = await call('POST', '/v1/internal/capabilities', { body: { kind: 'export_file', path: file } });
       if (cap.status !== 200) return cap;
@@ -81,8 +83,8 @@ export function createBridge({ operations, getBackend, chooseExportDir, chooseEx
       if (cap.status !== 200) return cap;
       outBody = { ...outBody, capability_id: cap.body.data.capability_id };
     }
-    // 백업·업데이트 파일 선택: main이 OS 대화상자로 고른 파일에만 만료형 capability를 발급한다(renderer는 경로를 모름).
-    if (spec.capability === 'import_file' && chooseImportFile && !outBody?.inspect_token) {
+    // 백업·업데이트 파일 선택(이 PC 백업 목록에서 고른 backup_id는 대화상자 없이): main이 OS 대화상자로 고른 파일에만 만료형 capability를 발급한다(renderer는 경로를 모름).
+    if (spec.capability === 'import_file' && chooseImportFile && !outBody?.inspect_token && !outBody?.backup_id) {
       const file = await chooseImportFile(spec.file_kind);
       if (!file) return { status: 499, body: { error: { code: 'CANCELLED', message: '파일 선택을 취소했습니다.' } } };
       const cap = await call('POST', '/v1/internal/capabilities', { body: { kind: 'import_file', path: file } });
