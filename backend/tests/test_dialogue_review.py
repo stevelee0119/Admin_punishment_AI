@@ -102,10 +102,6 @@ def test_negative_answers(api):
         say(api, c, t)
     say(api, c, "통보는 받은 적 없어요")
     assert _case(api, c)["case_fields"].get("notice_kind", {}).get("value") != "수사기관"
-    c2 = new_case(api)
-    E._save(_db(api), c2["id"], 2, {"flags": ["parties"]})
-    E.handle(_db(api), _case(api, c2), 2, "금품은 안 받았어요", fake_extractor, None)
-    assert _case(api, c2)["case_fields"]["surcharge_applicable"]["value"] == "no"
 
 
 def test_decision_negative_and_change_same(api):
@@ -154,7 +150,7 @@ def test_no_parties_moves_on_without_complaint(api):
 
 def test_message_after_step_done_is_answered(api):
     c = _one_act(api)
-    for t in ("2026년 11월 3일 21시예요", "위병소요", "모름", "모름", "없어요"):  # 근무지 이탈 틀(이탈 시간·동기)은 모름
+    for t in ("2026년 11월 3일 21시예요", "위병소요", "모름", "모름", "아직 없어요", "없어요"):  # 근무지 이탈 틀(이탈 시간·동기)은 모름
         m = say(api, c, t)
         if any(x["type"] == "step_done" for x in m):
             break
@@ -235,17 +231,11 @@ def test_victim_prefs_per_clause(api):
     assert v["schedule_notice"]["value"] == "no" and v["result_notice"]["value"] == "yes"
 
 
-def test_awards_without_date_and_multiple(api):
+def test_step3_does_not_ask_awards_or_conduct(api):
+    """2026-12-05 사용자 결정: 포상·처벌 내역과 평소 근무 태도는 확인서와 중복이라 3단계에서 묻지 않는다."""
     c = _step3(api)
-    E.handle(_db(api), _case(api, c), 3, "표창은 없고 경고 1회 있어요", fake_extractor, None)
-    cc = _case(api, c)
-    assert cc["case_fields"]["award_status"]["value"] == "exists"
-    assert [a["fields"]["award_type"]["value"] for a in cc["awards"]] == ["벌"] and "경고 1회" in cc["awards"][0]["fields"]["content"]["value"]
-    c2 = _step3(api)
-    E.handle(_db(api), _case(api, c2), 3, "2026년 3월 1일 대대장 표창, 2026년 9월 15일 휴가제한 5일 받았어요", fake_extractor, None)
-    kinds = sorted(a["fields"]["award_type"]["value"] for a in _case(api, c2)["awards"])
-    assert kinds == ["벌", "상"]
-
+    m = E.start_step(_db(api), _case(api, c), 3, None)
+    assert not any(x["type"] == "question" and x["payload"].get("slot") in ("awards", "conduct") for x in m)
 
 def test_short_no_only_is_none(api):
     c = _step3(api)

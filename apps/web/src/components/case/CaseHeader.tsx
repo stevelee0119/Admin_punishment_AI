@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useUi } from '../../lib/store';
-import type { Case } from '../../lib/types';
+import { caseName, type Case } from '../../lib/types';
 import { Check } from '../icons';
 import { Chip } from '../ui';
 
@@ -14,13 +14,13 @@ export function CaseHeader({ c, draftSavedAt, draftState, warnCount }: {
   return (
     <header className="hd">
       <nav aria-label="위치" className="crumb"><Link to="/cases">사건 목록</Link><span aria-hidden="true">/</span></nav>
-      <h2>{c.title}</h2>
+      <h2>{caseName(c)}</h2>
       <Chip>{LC[c.lifecycle] ?? c.lifecycle}</Chip>
       {draftState === 'error' ? <Chip tone="e">임시저장 실패 · 입력 유지</Chip>
         : draftState === 'saving' ? <Chip tone="w">임시저장 중…</Chip>
         : time ? <Chip tone="ok"><Check />임시저장 {time}</Chip> : null}
       {warnCount > 0 && <Chip tone="w">확인 필요 {warnCount}</Chip>}
-      <span className="nt">내부번호 {c.internal_number}{c.official_number ? ` · 공식번호 ${c.official_number}` : ''}</span>
+      <span className="nt">내부번호 {c.internal_number}{c.official_number ? '' : ' · 징계번호 아직 없음'}</span>
       <span className="sp" />
       <button className="btn sm drawer-btn" onClick={() => setDrawer(true)}>문서·점검</button>
 

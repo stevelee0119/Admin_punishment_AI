@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import '../../styles/forms.css';
 import { alignCss, borderCss, fitLines, fontStack, lineHeightPx, missingFonts, paraRatio, ptPx, px, segments, segStyle, sliceRuns, spaceWidth, type Block, type Cell, type Layout, type Para, type Run, type Table } from './hwpxStyle';
 
@@ -12,7 +12,12 @@ import { alignCss, borderCss, fitLines, fontStack, lineHeightPx, missingFonts, p
 const STEPS = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 const CANVAS_PAD = 12;
 
-export function HwpxPage({ layout, width, highlight = [] }: { layout: Layout; width: number; highlight?: string[] }) {
+/** 계속 음영으로 보여 줄 글자(단계 안내용, 2026-12-05): 그 글자가 든 줄과, 표 칸이면 그 칸과 바로 아래 칸(서명란)을 칠한다. */
+const MarkCtx = createContext<string[]>([]);
+// 칸의 글자(안쪽 표는 빼고)에서 띄어쓰기를 없앤 것. 칸 전체가 표시 글자와 같을 때만 칸을 칠한다(큰 칸 전체가 칠해지지 않게).
+const cellText = (bs: Block[]): string => bs.map((b) => (b.type === 'p' ? b.runs.map((r) => r.text).join('') : '')).join('').replace(/\s+/g, '');
+
+export function HwpxPage({ layout, width, highlight = [], mark = [] }: { layout: Layout; width: number; highlight?: string[]; mark?: string[] }) {
   const pageW = px(layout.page.width);
   const fit = Math.max(0.2, Math.min(1.5, (width - CANVAS_PAD * 2) / pageW));
   const [manual, setManual] = useState<number | null>(null);
@@ -50,7 +55,7 @@ export function HwpxPage({ layout, width, highlight = [] }: { layout: Layout; wi
           width: px(layout.page.width - m.left - m.right), minHeight: px(layout.page.height - m.top - m.bottom), zoom,
           padding: `${px(m.top)}px ${px(m.right)}px ${px(m.bottom)}px ${px(m.left)}px`,
         } as CSSProperties}>
-          <Blocks blocks={layout.blocks} hl={highlight} />
+          <MarkCtx.Provider value={mark}><Blocks blocks={layout.blocks} hl={highlight} /></MarkCtx.Provider>
         </div>
       </div>
     </div>
@@ -63,12 +68,14 @@ function Blocks({ blocks, hl }: { blocks: Block[]; hl: string[] }) {
 
 function RunView({ r, hl }: { r: Run; hl: string[] }) {
   const flash = r.text.trim() && hl.some((h) => h && r.text.includes(h));
+  const marks = useContext(MarkCtx);
+  const marked = r.text.trim() && marks.some((h) => h && r.text.includes(h));
   const stack = fontStack(r.font);
   const sizePx = ptPx(r.size / 100);
   const segs = segments(r.text);
   const spW = segs.some((g) => g.kind === 'sp') ? spaceWidth(stack, sizePx, r.bold) : null;
   return (
-    <span className={flash ? 'hwpx-flash' : undefined} style={{
+    <span className={[flash ? 'hwpx-flash' : '', marked ? 'hwpx-mark' : ''].join(' ').trim() || undefined} style={{
       fontFamily: stack, fontSize: `${r.size / 100}pt`, fontWeight: r.bold ? 700 : 400,
       fontStyle: r.italic ? 'italic' : 'normal', textDecoration: r.underline ? 'underline' : 'none',
       color: r.color || '#000', letterSpacing: 0, wordSpacing: 0,
@@ -120,6 +127,17 @@ function TableView({ t, hl }: { t: Table; hl: string[] }) {
   const rows: Cell[][] = t.rows.map(() => []);
   for (const c of t.cells) rows[c.row]?.push(c);
   for (const r of rows) r.sort((a, b) => a.col - b.col);
+  const marks = useContext(MarkCtx);
+  const hit = new Set<string>();
+  if (marks.length) {
+    for (const c of t.cells) {
+      if (marks.some((m) => m && cellText(c.blocks) === m.replace(/\s+/g, ''))) {
+        hit.add(`${c.row}-${c.col}`);
+        const below = t.cells.find((d) => d.col === c.col && d.row === c.row + c.rowspan);
+        if (below) hit.add(`${below.row}-${below.col}`);
+      }
+    }
+  }
   return (
     <table className="hwpx-table" style={{ width: px(t.width), tableLayout: 'fixed', borderCollapse: 'collapse' }}>
       <colgroup>{t.cols.map((w, i) => <col key={i} style={{ width: px(w) }} />)}</colgroup>
@@ -128,7 +146,7 @@ function TableView({ t, hl }: { t: Table; hl: string[] }) {
           <tr key={ri} style={{ height: px(t.rows[ri]) }}>
             {cells.map((c) => (
               <td key={`${c.row}-${c.col}`} rowSpan={c.rowspan} colSpan={c.colspan}
-                className={c.blank ? 'hwpx-blank' : undefined} title={c.blank ? '아직 채울 값이 없는 칸(서식 파일에는 빈칸으로 저장)' : undefined} style={{
+                className={[c.blank ? 'hwpx-blank' : '', hit.has(`${c.row}-${c.col}`) ? 'hwpx-mark-cell' : ''].join(' ').trim() || undefined} title={c.blank ? '아직 채울 값이 없는 칸(서식 파일에는 빈칸으로 저장)' : undefined} style={{
                 padding: `${px(c.margin.top)}px ${px(c.margin.right)}px ${px(c.margin.bottom)}px ${px(c.margin.left)}px`,
                 verticalAlign: c.valign === 'CENTER' ? 'middle' : c.valign === 'BOTTOM' ? 'bottom' : 'top',
                 borderLeft: borderCss(c.border.left), borderRight: borderCss(c.border.right),

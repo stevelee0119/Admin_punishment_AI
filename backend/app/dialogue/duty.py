@@ -26,7 +26,11 @@ RECS: list[tuple[str, list[tuple[list[Ref], str]]]] = [
         ([("제26조", None, None)], "직권 남용을 금지하는 조문이에요."),
         ([("제24조", 1, None)], "직무와 관계없는 일이나 권한 밖의 일을 시킨 점에 무게를 둘 때예요.")]),
     (r"성희롱|성추행|성폭력|성\s*군기", [([("제27조", 1, 1)], "성희롱·성추행·성폭력을 금지하는 조문이에요.")]),
-    (r"도박", [([("제27조", 1, 4)], "도박 등 군기 문란 행위를 금지하는 조문이에요.")]),
+    (r"도박|베팅|토토|카지노", [([("제27조", 1, 4)], "도박 등 군기 문란 행위를 금지하는 조문이에요.")]),
+    # 갑질(2026-12-05 사용자 점검: 후임병에게 빌린 담배를 갚지 않은 일 → 갑질일 수 있음)
+    (r"갑질|(?:후임|부하|하급자|후배)\S*\s.*(?:빌려|빌린|빌리고|받아|받고).*(?:갚지|갚아\s*주지|안\s*갚|돌려\s*주지|돌려주지)", [
+        ([("제27조", 1, 4)], "지위를 이용해 하급자에게 부당한 일을 한 점을 군기 문란 행위로 적을 때예요."),
+        ([("제26조", None, None)], "직권을 남용한 점에 무게를 둘 때예요(직권이 있는 관계일 때).")]),
     (r"비밀|보안|개인정보", [
         ([("제28조", 1, None)], "복무 중 알게 된 비밀을 지켜야 하는 의무예요."),
         ([("제28조", 2, None)], "직무상 알게 된 비밀을 공무 밖의 목적으로 쓴 경우예요.")]),
@@ -124,9 +128,12 @@ def _build(db, refs: list[Ref], act_date: str | None) -> dict | None:
 def recommend(db, category: str | None, act_date: str | None, hint: str | None = None) -> list[dict]:
     """의무 조항 후보(번호 순). [{'label','reason','text','articles'}]. 맞는 조문이 없으면 [].
     건명이 '그 밖의 비행사실'·'기타'처럼 내용을 말하지 않으면 행위 내용(hint)의 낱말로 고른다(2026-12-04 공식 건명 전환)."""
-    if not category:
+    # 2026-12-05: 의무 조항을 징계건명보다 먼저 정하므로 건명이 없으면 행위 내용(hint)으로 고른다.
+    if not category and not hint:
         return []
-    if hint and re.search(r"\((?:그 밖의 비행사실|기타)\)$", category):
+    if not category:
+        category = hint or ""
+    elif hint and re.search(r"\((?:그 밖의 비행사실|기타)\)$", category):
         category = f"{category} {hint}"
     for pat, art, text in FIXED:
         if re.search(pat, category):
@@ -147,3 +154,24 @@ def suggest(db, category: str | None, act_date: str | None, hint: str | None = N
     """기본 제안 {'text', 'articles'} 또는 None(추천 1번)."""
     recs = recommend(db, category, act_date, hint)
     return {"text": recs[0]["text"], "articles": recs[0]["articles"]} if recs else None
+
+
+_LOC = re.compile(r"제\d+조(?:의\d+)?(?:\s*제\d+항)?(?:\s*제\d+호)?")
+
+
+def topics_of(duty_text: str | None) -> list[str]:
+    """고른 의무 문장이 어느 비위 유형 묶음(RECS 정규식)의 조항인지. 징계건명 추천을 의무 조항에 맞추는 데 쓴다(2026-12-05)."""
+    if not duty_text:
+        return []
+    if any(re.search(pat, "음주운전") for pat, _, _ in FIXED) and "도로교통법 제44조" in duty_text:
+        return [FIXED[0][0]]
+    head = duty_text.split("에 따르면")[0]
+    chosen = {re.sub(r"\s+", " ", x) for x in _LOC.findall(head)}
+    out = []
+    for pat, options in RECS:
+        for refs, _ in options:
+            locs = {loc.split(":")[0] + (f" 제{para}항" if para else "") + (f" 제{item}호" if item else "") for loc, para, item in refs}
+            if locs and locs == chosen:
+                out.append(pat)
+                break
+    return out

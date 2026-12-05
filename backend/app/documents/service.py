@@ -51,6 +51,8 @@ class TemplateDef:
     set_id: str = ""
     set_name: str = ""
     anchors: dict | None = None
+    # 단계별 보기(2026-12-05 사용자 요청: 7단계는 별지 제9호 중 의결기록 결재란 쪽만, 조치 기재 위치 음영 + 감경·유예 조문)
+    views: dict | None = None
 
 
 # 역할(role) → 채움 함수. 채움 함수는 (미리보기 값, 서식에 쓸 값, 빠진 항목)을 돌려준다. 칸 위치는 서식 묶음 선언에 있다.
@@ -146,7 +148,8 @@ def build_catalog(data: dict) -> dict[str, TemplateDef]:
             f"{data['set_id']}:{f['label']}", tuple((x[0], x[1]) for x in f.get("preview", [])),
             _builder(fill, f.get("anchors"), official_form, f["doc"]), cond, bool(f.get("optional")),
             f"{path.parent.name}:{path.stem}" if path else None, tuple(steps[1:]) + tuple(f.get("also_steps", [])),
-            f["role"], f["label"], f.get("note", ""), path, data["set_id"], data.get("name", ""), f.get("anchors") or {})
+            f["role"], f["label"], f.get("note", ""), path, data["set_id"], data.get("name", ""), f.get("anchors") or {},
+            f.get("step_views") or {})
     return out
 
 
@@ -270,6 +273,21 @@ def _edit_fields(t: TemplateDef, case: dict) -> list[dict]:
     return out
 
 
+def _view(db: Database, t: TemplateDef, step: int) -> dict | None:
+    """이 단계에서 서식 일부만 보여 줄 때의 보기: from(이 글자가 있는 쪽부터), mark(음영 표시할 글자), 관련 조문 원문."""
+    v = (t.views or {}).get(str(step))
+    if not v:
+        return None
+    from ..retrieval import knowledge  # noqa: PLC0415
+    arts = []
+    for i in v.get("articles", []):  # 조문 전문(원문 그대로, 줄이지 않음)
+        r = db.q1("SELECT * FROM source_articles WHERE id = ?", (i,))
+        if r:
+            arts.append(knowledge._article_dto(r))
+    return {"from": v.get("from"), "mark": list(v.get("mark", [])), "caption": v.get("caption", ""),
+            "articles_title": v.get("articles_title", ""), "articles": arts, "edit": bool(v.get("edit", False))}
+
+
 # --- 목록·생성·미리보기·완료 ---
 def list_for_case(db: Database, case: dict, step: int, development: bool) -> list[dict]:
     case = with_settings(case, settings_values(db))
@@ -286,7 +304,7 @@ def list_for_case(db: Database, case: dict, step: int, development: bool) -> lis
             "type_id": t.type_id, "title": t.title, "form_kind": t.form_kind, "review_state": t.review_state,
             "origin": t.origin, "template_version": t.version, "missing_now": missing_now, "latest_version": latest,
             "available": available, "unavailable_reason": why, "optional": t.optional, "public_form": t.public_form,
-            "form_label": form_label(t), "role": t.role,
+            "form_label": form_label(t), "role": t.role, "view": _view(db, t, step),
         })
     return out
 

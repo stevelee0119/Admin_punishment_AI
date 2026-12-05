@@ -175,7 +175,11 @@ RULES: list[tuple[str, str, str, str, str]] = [
      "맡은 근무·직무를 제대로 하지 않은 일이에요.", "case03"),
     (r"시켰|하게\s*했|지시하여|빨래|심부름|직권|부당한\s*지시", "성실의무위반(직권남용으로 인한 타인 권리 침해)", "성실의무위반(그 밖의 비행사실)",
      "지위를 이용해 부당한 일을 시킨 일이에요.", "case02"),
-    (r"갑질", "성실의무위반(갑질행위)", "성실의무위반(그 밖의 비행사실)", "지위를 이용한 부당한 행위예요.", "case02"),
+    (r"갑질|(?:후임|부하|하급자|후배)\S*\s.*(?:빌려|빌린|빌리고|받아|받고).*(?:갚지|갚아\s*주지|안\s*갚|돌려\s*주지|돌려주지)",
+     "성실의무위반(갑질행위)", "성실의무위반(그 밖의 비행사실)",
+     "하급자에게 빌린 것을 갚지 않는 등 지위를 이용한 부당한 행위(갑질)일 수 있어요(별표 7 성실 의무 위반 자목 ‘갑질행위’).", "case02"),
+    (r"갑질|(?:후임|부하|하급자|후배)\S*\s.*(?:빌려|빌린|빌리고|받아|받고).*(?:갚지|갚아\s*주지|안\s*갚|돌려\s*주지|돌려주지)",
+     "품위유지의무위반(기타)", "품위유지의무위반(그 밖의 비행사실)", "갑질로 보기 어렵고 품위를 손상한 일로 볼 때예요.", "case13"),
     (r"음주\s*운전|술.*운전|혈중알[콜코]올?", "품위유지의무위반(음주운전)", "품위유지의무위반(그 밖의 비행사실)", "술을 마시고 운전한 일이에요.", "case11"),
     (r"누설|유출", "비밀엄수의무위반(군사비밀의 누설·유출)", "비밀엄수의무위반", "비밀을 알리거나 밖으로 내보낸 일이에요.", "case01"),
     (r"비밀|보안|작전\s*문서|촬영.*(?:문서|자료)|군사\s*\d?급", "비밀엄수의무위반(그 밖의 보안관계 규정 위반)", "비밀엄수의무위반",
@@ -186,7 +190,10 @@ RULES: list[tuple[str, str, str, str, str]] = [
      "기록을 거짓으로 만들거나 바꾼 일이에요.", "case10"),
     (r"보고\s*(?:하지|안\s*하|누락|않)", "성실의무위반(부작위·직무태만 또는 회계질서 문란)", "성실의무위반(직무태만)",
      "보고해야 할 일을 보고하지 않은 일이에요.", "case06"),
-    (r"도박|베팅|토토|카지노", "품위유지의무위반(도박)", "품위유지의무위반(그 밖의 비행사실)", "도박을 한 일이에요.", "case13"),
+    (r"도박|베팅|토토|카지노", "품위유지의무위반(도박)", "품위유지의무위반(그 밖의 비행사실)", "도박을 한 일이에요(병은 별표 8에 도박 항목이 없어 ‘그 밖의 비행사실’).", "case13"),
+    (r"도박|베팅|토토|카지노", "품위유지의무위반(상습도박)", "품위유지의무위반(그 밖의 비행사실)", "여러 번 되풀이한 도박이면 이쪽이에요.", "case13"),
+    (r"(?:사이버|인터넷|온라인|불법)\s*(?:도박|베팅|토토|카지노)|도박\s*사이트", "법령준수의무위반(기타)", "법령준수의무위반",
+     "불법 도박 사이트 이용처럼 법령을 어긴 점에 무게를 둘 때예요.", "case13"),
     (r"성희롱", "품위유지의무위반(성폭력등)", "품위유지의무위반(성희롱)", "성적 언동으로 불쾌감을 준 일이에요.", "case13"),
 ]
 _SUPERIOR = r"상관.*(?:때렸|때려|폭행|상해|협박|욕|모욕|명예)"
@@ -218,8 +225,28 @@ def _names(officer: str, enlisted: str, cls: str | None) -> list[tuple[str, str]
     return [(officer, "별표 7")] if officer == enlisted else [(officer, "별표 7(간부)"), (enlisted, "별표 8(병)")]
 
 
-def recommend(act: dict, cls: str | None = None) -> list[dict]:
-    """사실에 맞는 공식 건명 후보를 최대 3개(2026-12-04). cls는 징계혐의자 계급에 따른 표('officer'·'enlisted'·None)."""
+def recommend(act: dict, cls: str | None = None, duty_text: str | None = None) -> list[dict]:
+    """사실에 맞는 공식 건명 후보를 최대 3개(2026-12-04). cls는 징계혐의자 계급에 따른 표('officer'·'enlisted'·None).
+    duty_text(먼저 고른 의무 조항 문장)가 있으면 그 조항과 같은 비위 유형의 건명을 앞에 둔다(2026-12-05 사용자 요청)."""
+    out = _recommend(act, cls)
+    from . import duty as DU  # noqa: PLC0415
+    pats = DU.topics_of(duty_text)
+    if not pats:
+        return out
+    f = act["fields"]
+    text = " ".join(x for x in (_v(f.get("specific")), _v(f.get("content")), _v(f.get("title"))) if x)
+
+    def linked(o):
+        cat = o["category"]
+        probe = f"{cat} {text}" if re.search(r"\((?:그 밖의 비행사실|기타)\)$|^[^(]+$", cat) else cat
+        return any(re.search(p, probe) for p in pats)
+    first = [o for o in out if linked(o)]
+    for o in first:
+        o["reason"] += " 고른 의무 조항과 맞는 건명이에요."
+    return first + [o for o in out if o not in first]
+
+
+def _recommend(act: dict, cls: str | None = None) -> list[dict]:
     f = act["fields"]
     text = " ".join(x for x in (_v(f.get("specific")), _v(f.get("content")), _v(f.get("title")), _v(f.get("on_duty")), _v(f.get("location"))) if x)
     out: list[dict] = []
@@ -238,7 +265,7 @@ def recommend(act: dict, cls: str | None = None) -> list[dict]:
             break
         if re.search(pat, text):
             add(officer, enlisted, reason, ex)
-    if not out:
+    if len(out) < 2:  # 후보를 2개 이상 보이도록 '기타·그 밖의 비행사실'을 덧붙인다(2026-12-05 사용자 요청)
         add(*FALLBACK)
     if out[0]["category"] == VIOLENCE_BARRACKS[0] or (_BARRACKS_VIOLENCE.search(text) and not superior):
         out[0]["warning"] = "영내 폭행·가혹행위에 해당할 수 있어요. 훈령 제10조(별표 4 강화된 양정기준, 2주 이상 상해 등은 수사 먼저)를 확인해 주세요."

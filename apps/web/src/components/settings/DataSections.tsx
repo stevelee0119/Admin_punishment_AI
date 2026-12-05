@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { invoke, newKey } from '../../lib/api';
-import type { CaseRow } from '../../lib/types';
+import { caseName, type CaseRow } from '../../lib/types';
 import { Check, Warn } from '../icons';
 import { Chip, ErrorBanner } from '../ui';
 
@@ -140,7 +140,7 @@ export function DeleteCaseCard() {
           <tbody>{rows.map((c) => (
             <tr key={c.id} onClick={() => toggle(c.id)} style={{ cursor: 'pointer' }}>
               <td><input type="checkbox" aria-label={`${c.title} 선택`} checked={sel.includes(c.id)} onChange={() => toggle(c.id)} onClick={(e) => e.stopPropagation()} /></td>
-              <td className="nt">{c.internal_number}</td><td>{c.title}</td></tr>
+              <td className="nt">{c.internal_number}</td><td>{caseName(c)}</td></tr>
           ))}</tbody>
         </table></div>
       )}

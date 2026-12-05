@@ -111,6 +111,10 @@ FIELDS: dict[str, FieldSpec] = {
         _f("related_party", "statement_intent", "피해사실 진술 의사", "enum", 3, choices=YES_NO),
         _f("related_party", "schedule_notice", "위원회 일정 안내 희망", "enum", 3, choices=YES_NO),
         _f("related_party", "result_notice", "결과 통보 요청", "enum", 3, choices=YES_NO),
+        # 훈령 제27조① 피해자 진술권 고지와 개최일시 안내 신청 기록(2026-12-05 사용자 요청: 5단계 일정 안내 때 확인)
+        _f("related_party", "rights_notified", "진술권(개최일시 안내 신청) 고지", "enum", 3, choices=YES_NO),
+        _f("related_party", "schedule_request_date", "개최일시 안내 신청일", "date", 3),
+        _f("related_party", "schedule_request_method", "개최일시 안내 신청 방법", "text", 3, 200),
         _f("material", "name", "자료 명칭", "text", 3, 100),
         _f("material", "kind", "자료 종류", "text", 3, 50),
         _f("material", "description", "간단한 설명", "text", 3, 500),

@@ -8,6 +8,7 @@ import { HwpxPage } from './HwpxPage';
 import type { Block, Layout } from './hwpxStyle';
 import { WriterDialog, type Writer } from '../dialogue/WriterDialog';
 import { DocEditDialog, type EditField } from './DocEditDialog';
+import { LawText } from '../knowledge/LawText';
 
 type LayoutRes = { type_id: string; title: string; available: boolean; reason: string | null; form_label: string; layout: Layout; missing: { path: string; label: string }[];
   editable?: string[]; writer?: Writer; edit_fields?: EditField[] };
@@ -20,11 +21,22 @@ function texts(blocks: Block[], out: Set<string> = new Set()): Set<string> {
   return out;
 }
 
+const deepText = (b: Block): string => (b.type === 'p' ? b.runs.map((r) => r.text).join('') : b.cells.map((c) => c.blocks.map(deepText).join('')).join(''));
+
+/** 단계 보기(view.from): 그 글자가 처음 나오는 블록부터만 보여 준다(7단계: 별지 제9호 중 의결기록 쪽). 못 찾으면 전체. */
+export function sliceFrom(layout: Layout, from: string | null | undefined): Layout {
+  if (!from) return layout;
+  const key = from.replace(/\s+/g, '');
+  const i = layout.blocks.findIndex((b) => deepText(b).replace(/\s+/g, '').includes(key));
+  return i <= 0 ? layout : { ...layout, blocks: layout.blocks.slice(i) };
+}
+
 /** 우측 '문서 초안': 이 단계의 공식 서식을 현재 사건 정보로 채워 원본 모양대로 보여 준다(저장 없음). 바뀐 글자는 잠깐 강조. */
 export function FormPreview({ c, docs }: { c: Case; docs: DocEntry[] }) {
   const usable = docs.filter((d) => d.available);
   const [sel, setSel] = useState<string | null>(null);
   const type = sel && usable.some((d) => d.type_id === sel) ? sel : usable[0]?.type_id;
+  const view = usable.find((d) => d.type_id === type)?.view ?? null;
   const box = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(480);
   useLayoutEffect(() => {
@@ -98,7 +110,20 @@ export function FormPreview({ c, docs }: { c: Case; docs: DocEntry[] }) {
             <DocEditDialog c={c} typeId={q.data.type_id} title={q.data.title} fields={q.data.edit_fields}
               onClose={() => { setEditDoc(false); editBtn.current?.focus(); }} />
           )}
-          <HwpxPage layout={q.data.layout} width={w} highlight={hl} />
+          {view?.caption && <p className="nt form-view-cap">{view.caption}</p>}
+          <HwpxPage layout={view ? sliceFrom(q.data.layout, view.from) : q.data.layout} width={w} highlight={hl} mark={view?.mark ?? []} />
+          {view && view.articles.length > 0 && (
+            <section className="form-view-arts" aria-label={view.articles_title || '관련 조문'}>
+              <b>{view.articles_title || '관련 조문'}</b>
+              {view.articles.map((a) => (
+                <details key={a.id}>
+                  <summary>{a.document_name} {a.article_locator}{a.title ? `(${a.title})` : ''}</summary>
+                  <LawText text={a.text ?? ""} />
+                </details>
+              ))}
+              <p className="nt">조문 원문입니다. 감경·유예 여부는 징계권자가 판단합니다.</p>
+            </section>
+          )}
         </>
       )}
     </div>

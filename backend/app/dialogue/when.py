@@ -37,7 +37,42 @@ def _hour(period: str | None, h: int) -> int:
     return h
 
 
+# 말로 한 시각(2026-12-05 사용자 점검: '오후 두시'를 알아듣지 못함). 시는 고유어('두 시', '열한 시')와
+# 한자어('십사 시', '이십삼 시'), 분은 한자어('삼십 분', '오 분')를 숫자로 바꾼 뒤 같은 규칙으로 읽는다.
+_NATIVE_ONES = {"한": 1, "두": 2, "세": 3, "석": 3, "네": 4, "넉": 4, "다섯": 5, "여섯": 6, "일곱": 7, "여덟": 8, "아홉": 9}
+_SINO = {"일": 1, "이": 2, "삼": 3, "사": 4, "오": 5, "육": 6, "칠": 7, "팔": 8, "구": 9}
+_NATIVE_HOUR = re.compile(r"(?<![가-힣])(열|스물|스무)?\s*(한|두|세|석|네|넉|다섯|여섯|일곱|여덟|아홉)?(?=\s*시(?!간|작|기|점|설|험|키|켜|각|청|도))")
+_SINO_NUM = r"(?:[이삼사오]?십[일이삼사오육칠팔구]?|[일이삼사오육칠팔구])"
+_SINO_HOUR = re.compile(rf"(?<![가-힣])([이]?십[일이삼사오육칠팔구]?)(?=\s*시(?!간|작|기|점|설|험|키|켜|각|청|도))")
+_SINO_MIN = re.compile(rf"(?<![가-힣])({_SINO_NUM})(?=\s*분)")
+_NOON = re.compile(r"정오|낮\s*열두\s*시")
+_MIDNIGHT = re.compile(r"자정|밤\s*열두\s*시")
+
+
+def _sino(word: str) -> int:
+    if "십" not in word:
+        return _SINO[word]
+    a, b = word.split("십")
+    return (_SINO[a] if a else 1) * 10 + (_SINO[b] if b else 0)
+
+
+def spoken_to_digits(text: str) -> str:
+    """'오후 두시 반' → '오후 2시 반', '열네시 삼십분' → '14시 30분', '정오' → '12시', '자정' → '0시'."""
+    t = _NOON.sub("12시", text)
+    t = _MIDNIGHT.sub("0시", t)
+
+    def native(m: re.Match) -> str:
+        if not (m.group(1) or m.group(2)):
+            return m.group(0)
+        tens = {"열": 10, "스물": 20, "스무": 20}.get(m.group(1) or "", 0)
+        return str(tens + _NATIVE_ONES.get(m.group(2) or "", 0))
+    t = _NATIVE_HOUR.sub(native, t)
+    t = _SINO_HOUR.sub(lambda m: str(_sino(m.group(1))), t)
+    return _SINO_MIN.sub(lambda m: str(_sino(m.group(1))), t)
+
+
 def _times(text: str) -> list[str]:
+    text = spoken_to_digits(text)
     out: list[tuple[int, str]] = []
     period = None
     for m in _TIME.finditer(text):

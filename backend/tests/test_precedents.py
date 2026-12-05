@@ -35,9 +35,20 @@ def test_verification_records_material_and_appeal():
     assert "심리불속행" in next(x for x in P.all_precedents() if x["case_no"] == "2020누67188")["related"]
     assert all(x["checked_against"] for x in P.all_precedents())  # 모두 대조 자료 기록
     assert "판단에 쓰지 않는다" in P.notice()
-    # 상고심 2025두31595는 전문 대조, 항소심 2024누45049는 미열람
-    r = next(x for x in P.all_precedents() if x["case_no"] == "2023구합14591")["related"]
-    assert "2025두31595" in r and "2024누45049" in r and "미열람" in r
+    # 항소심 2024누45049·상고심 2025두31595 모두 전문 대조(2026-12-05)
+    p16 = next(x for x in P.all_precedents() if x["case_no"] == "2023구합14591")
+    assert "2025두31595" in p16["related"] and "2024누45049" in p16["related"] and "미열람" not in p16["related"]
+    assert "확정" in p16["finality"]
+    # 1심 대조로 바로잡은 사실: 2015누40851의 원고는 주임원사, 감봉 3개월 → 항고 감경 1개월
+    p26 = next(x for x in P.all_precedents() if x["case_no"] == "2015누40851")
+    assert "주임원사" in p26["facts"] and "감봉 3개월" in p26["facts"] and "장교" not in p26["facts"]
+    # 2022구합22752 선고일은 2023. 6. 22.
+    assert "2023. 6. 22." in next(x for x in P.all_precedents() if x["case_no"] == "2023누11567")["related"]
+    # 판결들이 인용만 했던 대법원 판결도 전문 대조 기록(군인 사안이 아님을 함께 적음)
+    rel = " ".join(x["related"] for x in P.all_precedents())
+    for no in ("85누841", "87누493", "93다29358", "2003두8210", "2011두20505", "2011두28783", "2016누5128"):
+        assert no in rel, no
+    assert "미대조" not in rel
 
 
 def test_step_api_returns_precedents(api):

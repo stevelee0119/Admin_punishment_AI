@@ -1,5 +1,5 @@
 """2026-12-03 사용자 점검 반영. 가상 문장만.
-- 2단계: 조사로 확인할 점에서 특정인이 목격했는지 확인하겠다고 했으면, 목격자 질문은 '그 사람 외에 다른 목격자'를 묻는다.
+- 2단계 조사로 확인할 점·목격자 질문은 2026-12-05 사용자 결정으로 삭제.
 """
 from __future__ import annotations
 
@@ -17,43 +17,38 @@ def _to_step2(api):
             break
     _advance(api, c)
     E.start_step(_db(api), _case(api, c), 2, None)
-    m = say(api, c, "①번이요.", step=2)
-    assert q(m)["slot"] == "points"
     return c
 
 
-def test_parties_question_excludes_named_witness_to_check(api):
+def test_step2_skips_points_parties_and_surcharge(api):
+    """2026-12-05 사용자 결정: 조사로 확인할 점·목격자 질문을 묻지 않고, 징계부가금은 혐의사실·건명의 낱말로 정한다."""
     c = _to_step2(api)
-    m = say(api, c, "같은 사무실에서 근무하는 한정훈 주무관이 사실을 목격했는지 확인하고 싶어.", step=2)
-    p = q(m)
-    assert p["slot"] == "parties"
-    assert p["text"].startswith("한정훈 주무관 외에 다른 목격자도 있나요?")
-    # 확인하고 싶다는 말(질문)은 사건 정보를 바꾸지 않는다: 한정훈 주무관을 목격자로 등록하지 않는다.
-    assert not any("한정훈" in str(pp["fields"]) for pp in _case(api, c)["parties"])
+    m = say(api, c, "네, 그대로 해 주세요.", step=2)  # 의무 조항(징계건명보다 먼저)
+    m = say(api, c, "①번이요.", step=2)
+    assert any(x["type"] == "step_done" for x in m)
+    assert not any(x["type"] == "question" and x["payload"].get("slot") in ("points", "parties", "surcharge") for x in m)
+    assert _case(api, c)["case_fields"]["surcharge_applicable"]["value"] == "no"
+    assert any(x["type"] == "applied" and "징계부가금" in x["payload"]["text"] for x in m)
 
 
-def test_parties_question_default_without_named_witness(api):
-    c = _to_step2(api)
-    m = say(api, c, "다른 사람도 들었는지, 전에도 그런 적이 있는지요.", step=2)
-    assert q(m)["slot"] == "parties" and q(m)["text"].startswith("당시 현장에 있던 분이나 목격자가 있었나요?")
-
-
-def test_parties_question_excludes_rank_name_order(api):
-    c = _to_step2(api)
-    m = say(api, c, "병장 박가상이 그 장면을 봤는지 알아보려고요.", step=2)
-    assert q(m)["text"].startswith("병장 박가상 외에 다른 목격자도 있나요?")
+def test_surcharge_guess_from_words():
+    from app.dialogue import plan as P
+    act = {"fields": {"content": {"knowledge_state": "known", "value": "업체로부터 금품을 받았다"}}}
+    assert P.surcharge_guess({"acts": [act]}) == ("yes", "금품")
+    act = {"fields": {"charge_category": {"knowledge_state": "known", "value": "성실의무위반(공금 횡령·유용)"}}}
+    assert P.surcharge_guess({"acts": [act]})[0] == "yes"
+    act = {"fields": {"content": {"knowledge_state": "known", "value": "후임병에게 담배 1갑을 빌려서 갚아주지 않았다"}}}
+    assert P.surcharge_guess({"acts": [act]}) == ("no", "")
 
 
 # ---- 3단계 확보 자료 → 4단계 증거요지 ----
 def _to_materials(api):
     c = _to_step2(api)
-    for t in ("다른 사람도 들었는지요.", "없어요.", "없어요."):
-        say(api, c, t, step=2)
+    say(api, c, "네, 그대로 해 주세요.", step=2)
+    say(api, c, "①번이요.", step=2)
     _advance(api, c)
-    E.start_step(_db(api), _case(api, c), 3, None)
-    for t in ("없어요.", "성실한 편이에요."):
-        m = say(api, c, t, step=3)
-    assert q(m)["slot"] == "materials"
+    m = E.start_step(_db(api), _case(api, c), 3, None)
+    assert q(m)["slot"] == "materials"  # 포상·처벌·근무 태도는 묻지 않는다(2026-12-05)
     return c
 
 
@@ -118,11 +113,10 @@ def _duty_ready(api):
     E.A.apply_values(db, _case(api, c), [{"path": f"/acts/{a['id']}/charge_category", "value": "복종의무위반(근무지이탈금지의무 위반)"},
                                          {"path": f"/acts/{a['id']}/date_mode", "value": "exact"},
                                          {"path": f"/acts/{a['id']}/date_exact", "value": "2026-11-03"},
-                                         {"path": "/case/allegation_change", "value": "none"},
-                                         {"path": "/case/investigation_opinion", "value": "의견 없음"}], "t")
-    st = E._state(db, c["id"], 4)
+                                         {"path": "/case/allegation_change", "value": "none"}], "t")
+    st = E._state(db, c["id"], 2)  # 의무 조항은 2단계에서 묻는다(2026-12-05)
     st["started"], st["flags"] = True, []
-    E._save(db, c["id"], 4, st)
+    E._save(db, c["id"], 2, st)
     return c, a, db, plan.Question("duty", "x", None, a["id"])
 
 
@@ -137,7 +131,7 @@ def test_duty_pick_second_option(api):
     from app.dialogue import duty as D
     c, a, db, _ = _duty_ready(api)
     recs = D.recommend(db, "복종의무위반(근무지이탈금지의무 위반)", "2026-11-03")
-    E.handle(db, _case(api, c), 4, "2번으로 할게요", lambda *x: [], None)
+    E.handle(db, _case(api, c), 2, "2번으로 할게요", lambda *x: [], None)
     assert _case(api, c)["acts"][0]["fields"]["duty_basis"]["value"] == recs[1]["text"]
 
 

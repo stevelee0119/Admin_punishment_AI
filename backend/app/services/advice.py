@@ -44,7 +44,7 @@ class Advice:
     id: str
     step: int
     title: str
-    text: str
+    text: "str | Callable[[dict], str]"
     source_ids: tuple[str, ...]
     guide_item: str | None = None
     level: str = "info"  # info | caution
@@ -70,7 +70,7 @@ ADVICE: list[Advice] = [
            "같은 비행 사실에 대해 두 번 징계하거나 두 종류 이상의 징계처분을 함께 할 수 없습니다. 같은 행위로 이미 처분받은 사실이 있는지 확인해 주세요.",
            ("DEC_MDD:제3조",), "s02_narrative"),
     Advice("a02_surcharge", 2, "징계부가금 대상 행위",
-           "금품·향응 수수, 공금 횡령 등 법에 정한 행위가 징계 사유이면 징계와 별도로 징계부가금 부과 의결을 요구해야 합니다. 해당 여부는 법무 검토 전이라 프로그램이 판단하지 않습니다.",
+           "금품·향응 수수, 공금 횡령 등 법에 정한 행위가 징계 사유이면 징계와 별도로 징계부가금 부과 의결을 요구해야 합니다. 프로그램은 혐의사실·징계건명에 금품·향응·공금 같은 낱말이 있는지만 보고 ‘해당됨/해당 없음’을 넣어 두며, 법적 해당 여부는 판단하지 않으니 확인해 주세요.",
            ("LAW_MPA:제56조의2",), "s02_narrative"),
     Advice("a02_privacy", 2, "관련자 개인정보",
            "피해자 이름·연락처는 입력하지 않고 ‘피해자 A’처럼 표기합니다. 자동으로 걸러 주지 않으므로 직접 확인해 주세요.",
@@ -107,7 +107,7 @@ ADVICE: list[Advice] = [
            "소속 부대(기관)의 장을 거쳐 교부했는데 거부했다면, 교부상황을 위원회에 통보할 때 수령 거부 사실을 증명하는 서류를 첨부해야 합니다.",
            ("DEC_MDD:제9조",), "s05_delivery", "caution", lambda c: _refused(c)),
     Advice("a05_victim", 5, "피해자 개최일시 안내",
-           "3단계에서 피해자가 위원회 일정 안내를 원한다고 확인했습니다. 개최일시를 피해자에게 안내해 주세요(안내 양식은 원본 서식을 받으면 제공합니다). 피해자 이름·연락처는 문서에 넣지 않습니다.",
+           lambda c: _victim_request_text(c),
            ("ADM_3084:제27조",), "s05_hearing", "info",
            lambda c: any((p["fields"].get("schedule_notice") or {}).get("value") == "yes" for p in c["parties"])),
     # S06
@@ -164,6 +164,27 @@ ADVICE: list[Advice] = [
 ]
 
 
+def _victim_request_text(c: dict) -> str:
+    """5단계 개최일시 안내 때 3단계에서 기록한 피해자의 신청(언제·어떻게)을 보여 준다(2026-12-05 사용자 요청)."""
+    from ..documents.catalog_b2 import _fmt_date  # noqa: PLC0415
+    rows = []
+    for p in c["parties"]:
+        f = p["fields"]
+        if (f.get("relation") or {}).get("value") != "피해자" or (f.get("schedule_notice") or {}).get("value") != "yes":
+            continue
+        alias = (f.get("alias") or {}).get("value") or "피해자"
+        d = _fmt_date((f.get("schedule_request_date") or {}).get("value")) or "신청일 미기록"
+        m = (f.get("schedule_request_method") or {}).get("value") or "신청 방법 미기록"
+        told = {"yes": "권리 고지함", "no": "권리 고지 안 함"}.get((f.get("rights_notified") or {}).get("value"), "권리 고지 여부 미기록")
+        rows.append(f"{alias}: {d} {m}으로 신청({told})")
+    from ..documents.catalog_c import hearing_place_text  # noqa: PLC0415
+    place = hearing_place_text(c)
+    where = f" 안내할 장소: {place}(출석통지서 출석장소와 같음)." if place else ""
+    return ("훈령 제27조제1항에 따라 신청한 피해자에게 개최일 3일 전까지 개최일시를 안내해야 합니다(부득이하면 단축 가능). 3단계 기록: "
+            + "; ".join(rows) + "." + where + " 공개된 훈령 별지에는 피해자 개최일시 안내 서식이 없어 안내문은 만들지 않습니다. 피해자 이름·연락처는 문서에 넣지 않습니다.")
+
+
 def for_step(case: dict, step: int) -> list[dict]:
-    return [{"id": a.id, "title": a.title, "text": a.text, "source_ids": list(a.source_ids), "guide_item": a.guide_item, "level": a.level}
+    return [{"id": a.id, "title": a.title, "text": a.text(case) if callable(a.text) else a.text, "source_ids": list(a.source_ids),
+             "guide_item": a.guide_item, "level": a.level}
             for a in ADVICE if a.step == step and a.when(case)]

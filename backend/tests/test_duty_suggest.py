@@ -52,12 +52,9 @@ def test_step4_duty_question_offers_and_accepts(api):
     q = plan.Question("duty", "x", None, a["id"])
     m = E._question_msg(db, _case(api, c), 4, q, None)
     assert "제25조, 제29조에 따르면" in m["payload"]["text"] and m["payload"]["sources"]
-    st = E._state(db, c["id"], 4)
+    st = E._state(db, c["id"], 2)  # 의무 조항은 2단계에서 징계건명보다 먼저 묻는다(2026-12-05)
     st["started"] = True
     st["flags"] = []
-    E._save(db, c["id"], 4, st)
-    # 4단계 현재 질문을 duty로 만들기 위해 앞 질문 값을 채운다
-    E.A.apply_values(db, _case(api, c), [{"path": "/case/allegation_change", "value": "none"},
-                                         {"path": "/case/investigation_opinion", "value": "의견 없음"}], "t2")
-    E.handle(db, _case(api, c), 4, "네, 그대로 해 주세요", lambda *a: [], None)
+    E._save(db, c["id"], 2, st)
+    E.handle(db, _case(api, c), 2, "네, 그대로 해 주세요", lambda *a: [], None)
     assert _case(api, c)["acts"][0]["fields"]["duty_basis"]["value"].startswith("군인의 지위 및 복무에 관한 기본법 제25조, 제29조")

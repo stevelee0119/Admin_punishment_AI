@@ -64,7 +64,9 @@ def run_steps_1_to_4(api):
     r = _say(api, c, 1, "점호 준비가 늦었다는 이유로요. 그날 한 번이었어요.")
     assert r["q"]["slot"] == "specific"  # 두 번째 일(근무지 이탈)로 넘어감 — 횟수도 함께 말해 따로 묻지 않음
     r = _say(api, c, 1, "2026년 11월 20일 새벽 2시에 위병소 근무 중에 허락 없이 PX 앞 자판기에 갔다가 2시 30분쯤 돌아왔어요.")
-    assert r["q"]["slot"] == "notice"  # 일시·장소·행동을 한 번에 말해 더 묻지 않음
+    assert r["q"]["slot"] == "number"  # 일시·장소·행동을 한 번에 말해 더 묻지 않음
+    r = _say(api, c, 1, "아직 없어요.")
+    assert r["q"]["slot"] == "notice"
     r = _say(api, c, 1, "없어요.")
     assert r["done"] and any("군번" in m for m in r["done"]["missing"])
     a1, a2 = _case(api, c)["acts"]
@@ -79,17 +81,16 @@ def run_steps_1_to_4(api):
     # ---- 2단계 (대본 §5) ----
     _advance(api, c)
     E.start_step(db, _case(api, c), 2, None)
+    # 의무 조항을 징계건명보다 먼저 정한다(2026-12-05 사용자 결정, 예전에는 4단계)
+    r = _say(api, c, 2, "첫 번째는 ‘군인의 지위 및 복무에 관한 기본법 제26조에 따르면 군인은 사적 제재를 하여서는 아니 된다.’, 두 번째는 ‘같은 법 제25조, 제29조에 따르면 군인은 허가 없이 근무지를 이탈하여서는 아니 된다.’로 해 주세요.")
+    assert r["q"]["slot"] == "charge"
     r = _say(api, c, 2, "첫 번째는 ①번, 두 번째도 ①번이요.")
     cats = [a["fields"]["charge_category"]["value"] for a in _case(api, c)["acts"]]
-    assert cats == ["품위유지의무위반(그 밖의 비행사실)", "근무지이탈금지의무위반"] and r["q"]["slot"] == "points"
-    _say(api, c, 2, "다른 사람도 들었는지, 전에도 그런 적이 있는지요.")
-    r = _say(api, c, 2, "교대자가 있었는지, 근무일지에 어떻게 적혀 있는지요.")
-    assert r["q"]["slot"] == "parties"
-    r = _say(api, c, 2, "첫 번째는 같은 생활관 상병 목격자 B, 두 번째는 같이 근무한 일병 목격자 C요.")
+    assert cats == ["품위유지의무위반(그 밖의 비행사실)", "근무지이탈금지의무위반"]
+    # 조사로 확인할 점·목격자 질문은 없고, 징계부가금은 혐의사실·건명에 금품·공금 낱말이 없어 '해당 없음'(2026-12-05 사용자 결정)
+    assert r["done"] and _case(api, c)["case_fields"]["surcharge_applicable"]["value"] == "no"
     aliases = sorted(p["fields"]["alias"]["value"] for p in _case(api, c)["parties"])
-    assert aliases == ["목격자 B", "목격자 C", "피해자 A"] and r["q"]["slot"] == "surcharge"
-    r = _say(api, c, 2, "없어요.")
-    assert r["done"]
+    assert aliases == ["피해자 A"]
 
     # ---- 3단계 (대본 §6) ----
     _advance(api, c)
@@ -97,11 +98,10 @@ def run_steps_1_to_4(api):
     r = _say(api, c, 3, "진술은 하겠대요. 일정 안내랑 결과 통보 다 원한대요.")
     v = next(p for p in _case(api, c)["parties"] if p["fields"]["alias"]["value"] == "피해자 A")["fields"]
     assert v["statement_intent"]["value"] == "yes" and v["schedule_notice"]["value"] == "yes" and v["result_notice"]["value"] == "yes"
-    assert r["q"]["slot"] == "awards"
-    r = _say(api, c, 3, "상은 없고, 2026년 9월 15일에 휴가제한 5일 받았어요.")
-    aw = _case(api, c)["awards"][0]["fields"]
-    assert aw["award_type"]["value"] == "벌" and aw["award_date"]["value"] == "2026-09-15" and "휴가제한 5일" in aw["content"]["value"]
-    _say(api, c, 3, "운전 업무는 성실한 편인데 생활관에서 후임들과 마찰이 잦았고 구두 주의를 2번 받았어요.")
+    # 포상·처벌 내역과 평소 근무 태도는 묻지 않는다(2026-12-05 사용자 결정: 확인서와 중복)
+    assert r["q"]["slot"] == "victim_request"  # 훈령 제27조① 개최일시 안내 신청 일시·방법(2026-12-05)
+    r = _say(api, c, 3, "2026년 12월 4일에 서면으로 신청했어요.")
+    assert r["q"]["slot"] == "materials"
     r = _say(api, c, 3, "위병소 근무일지, 피해자·목격자 진술서 3부요.")
     assert r["done"] and len(_case(api, c)["materials"]) >= 2
 
@@ -113,11 +113,7 @@ def run_steps_1_to_4(api):
     assert f1["date_mode"]["value"] == "range" and f1["date_end"]["value"] == "2026-11-10" and f1["count_text"]["value"] == "총 3회"
     assert r["q"]["slot"] == "more_times"
     r = _say(api, c, 4, "둘 다 저녁 9시쯤이요.")
-    assert r["q"]["slot"] == "opinion"
-    r = _say(api, c, 4, "피해자·목격자 진술이 일치하고 근무일지로 이탈 시간이 확인돼 의결요구가 필요하다고 봅니다.")
-    assert r["q"]["slot"] == "duty"
-    r = _say(api, c, 4, "첫 번째는 ‘군인의 지위 및 복무에 관한 기본법 제26조에 따르면 군인은 사적 제재를 하여서는 아니 된다.’, 두 번째는 ‘같은 법 제25조, 제29조에 따르면 군인은 허가 없이 근무지를 이탈하여서는 아니 된다.’로 해 주세요.")
-    assert r["q"]["slot"] == "decision"
+    assert r["q"]["slot"] == "decision"  # 조사 의견은 묻지 않고(2026-12-05), 의무 조항은 2단계에서 정했다
     r = _say(api, c, 4, "징계의결요구로 건의할게요.")
     assert r["q"]["slot"] == "violation" and "의결 요구 시 준비 서류" in r["advice"]
     r = _say(api, c, 4, "해당하는 거 없어요. 형사처벌이나 변상도 없어요.")
@@ -146,5 +142,6 @@ def run_steps_1_to_4(api):
     # 2026-12-03 사용자 결정: 서식 문구 '요구'도 지워 공란. 하단 '0 0 0 0 0'은 징계권자 부대 이름(직위가 없으면 빈칸)
     assert d09.rstrip().endswith("징계권자의 조치 :") and "0  0  0  0  0" not in d09
     d35 = _text(S.layout_for(db, _case(api, c), "D35", True)["layout"])
-    assert "구두 주의" in d35 and "[√] 해당 없음" in d35
+    # 평소 행실은 대화에서 묻지 않아 확인서에서 직접 적는다(2026-12-05 사용자 결정)
+    assert "구두 주의" not in d35 and "[√] 해당 없음" in d35
     return c

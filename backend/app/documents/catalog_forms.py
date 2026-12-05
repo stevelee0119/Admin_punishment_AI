@@ -61,7 +61,7 @@ def confirmation(case):
             fields["award_kinds"] = [k for _, k in awards]
             fields["pun_dates"] = [d for d, _ in puns]
             fields["pun_kinds"] = [k for _, k in puns]
-    fields["conduct"] = m.need("/case/conduct", "혐의자의 평소 행실", _cf(case, "conduct"))
+    fields["conduct"] = _cf(case, "conduct")  # 대화에서 묻지 않는다(2026-12-05): 확인서에서 직접 적는다(빈칸이면 화면에서만 알림)
     fields["mitigation"] = _cf(case, "mitigation")
     w = writer(case)
     if not all(w.values()):

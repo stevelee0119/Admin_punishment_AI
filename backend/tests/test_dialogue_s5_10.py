@@ -37,9 +37,9 @@ def test_s5_flow(api):
     assert cf(api, c, "hearing_datetime")["value"] == "2026-12-10 14:00" and cf(api, c, "hearing_place")["value"] == "대대 본부 회의실"
     assert q(m)["slot"] == "directions"
     m = say(api, c, "없어요", 5)
-    assert cf(api, c, "hearing_directions")["knowledge_state"] == "explicitly_none" and q(m)["slot"] == "surcharge"
-    m = say(api, c, "없어요", 5)
-    assert cf(api, c, "surcharge_applicable")["value"] == "no" and q(m)["slot"] == "notice_delivery"
+    # 징계부가금은 묻지 않고 혐의사실·건명의 낱말로 정한다(2026-12-05 사용자 결정)
+    assert cf(api, c, "hearing_directions")["knowledge_state"] == "explicitly_none" and q(m)["slot"] == "notice_delivery"
+    assert not cf(api, c, "surcharge_applicable").get("value")  # 행위가 없는 사건이면 정하지 않는다
     m = say(api, c, "둘 다 2026년 12월 3일 10시에 직접 줬어요", 5)
     for k in ("notice", "attend"):
         assert cf(api, c, f"{k}_doc_status")["value"] == "delivered" and cf(api, c, f"{k}_received_at")["value"] == "2026-12-03 10:00"

@@ -113,7 +113,8 @@ def test_advice_does_not_name_removed_documents():
     from app.services.advice import ADVICE
     import re
     for a in ADVICE:
-        for d in re.findall(r"D\d+[A-Z]?", a.text):
+        text = a.text({"parties": [], "case_fields": {}}) if callable(a.text) else a.text
+        for d in re.findall(r"D\d+[A-Z]?", text):
             assert d in CATALOG, (a.id, d)
 
 

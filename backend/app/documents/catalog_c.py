@@ -105,6 +105,11 @@ def _committee_unit(name: str | None) -> str | None:
     return re.sub(r"\s*징\s*계\s*위\s*원\s*회\s*$", "", name) or None
 
 
+def _record_unit(case) -> str | None:
+    """의결서 '(부대/기관명)' 자리: 설정 › 부대 정보의 부대명, 없으면 말한 위원회 이름에서 '징계위원회'를 뺀 것."""
+    return (case.get("settings", {}).get("unit.name") or "").strip() or _committee_unit(_cf(case, "committee_name"))
+
+
 # ================= 5단계 =================
 def request_notice(case):
     """징계의결등 요구 고지서(훈령 제20조)."""
@@ -132,13 +137,25 @@ def request_notice_attachment(case):
     return {"facts_block": attachment_lines(_snapshot_rows(case, m, TERM_HEARING))}, {}, m.items
 
 
+def hearing_place_text(case) -> str | None:
+    """출석장소에 찾아오는 방법을 괄호로 덧붙인다(2026-12-05 사용자 요청: '대대 본부 회의실(내비게이션 목적지 : 남성대 교회)').
+    출석통지서와 피해자 개최일시 안내에 같이 쓴다. 장소를 모르면 None(방법만으로 장소를 채우지 않음)."""
+    place = _cf(case, "hearing_place")
+    if not place:
+        return None
+    how = (_cf(case, "hearing_directions") or "").strip()
+    if not how or how in place:
+        return place
+    return f"{place}({how})"
+
+
 def attendance_notice(case):
     """출석통지서(징계령 제9조)."""
     m = Missing()
     s = _subj(case, m)
     charge = m.need("acts", "징계 건명", _charges(case))
     when = m.need("/case/hearing_datetime", "출석 일시", _dt(_cf(case, "hearing_datetime")))
-    place = m.need("/case/hearing_place", "출석 장소", _cf(case, "hearing_place"))
+    place = m.need("/case/hearing_place", "출석 장소", hearing_place_text(case))
     reason = f"{charge} 관련 징계등 심의" if charge else None
     fields = {"unit": s["unit"], "rank": s["rank"], "service_number": s["sn"], "name": s["name"], "reason": reason,
               "when": when, "place": place, "committee_unit": _committee_unit(_cf(case, "committee_name"))}
@@ -174,8 +191,10 @@ def resolution(case):
     fields = {"unit": s["unit"], "rank": s["rank"], "service_number": s["sn"], "name": s["name"], "decision": order_text(case),
               "charge": [charge] if charge else [], "facts": facts, "participation": [part] if part else [],
               "statement": statement, "evidence": [", ".join(evidence)] if evidence else [], "mitigation": [mitig] if mitig else [],
-              "conclusion": [dec] if dec else [], "committee_unit": _committee_unit(_cf(case, "committee_name")),
-              "record_charge": charge, "record_name": s["name"], "authority": _auth_line(case),
+              "conclusion": [dec] if dec else [], "committee_unit": _record_unit(case),
+              "record_charge": charge, "record_name": s["name"],
+              # 표지 결재란은 징계권자 자필 서명 칸이라 비우고, (부대/기관명)은 설정 › 부대 정보의 부대명(2026-12-05 사용자 점검)
+              "authority": None, "record_unit": _record_unit(case), "record_committee_unit": _record_unit(case),
               # 이면 '2. 징계권자 조치 (1) 조치': 확인·감경·심사청구 중 하나(7단계에서 정한 값, 없으면 빈칸)
               "authority_action": f"  (1) 조    치  {_cf(case, 'authority_action')}" if _cf(case, "authority_action") else None}
     return {"subject": _join(s["unit"], s["rank"], s["name"]), "decision": dec, "charge": charge, "facts": facts,

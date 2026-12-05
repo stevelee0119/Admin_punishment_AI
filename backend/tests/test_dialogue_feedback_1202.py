@@ -107,7 +107,7 @@ def test_late_arrival_asks_only_year(api):
     pv = next(x for x in m if x["type"] == "applied")["payload"]["preview"]
     assert pv == ("징계혐의자는 2026. 12. 2. 늦잠을 자서 08:30경까지 근무지인 본부근무대 행정반에 출근하여야 함에도 "
                   "09:00경 출근하여 08:30경부터 09:00경까지 근무지를 이탈하였다.")
-    assert q(m)["slot"] == "notice"
+    assert q(m)["slot"] == "number"
 
 
 def test_late_arrival_year_unknown_keeps_month_day(api):

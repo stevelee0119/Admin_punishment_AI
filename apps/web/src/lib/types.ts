@@ -101,6 +101,8 @@ export type DocEntry = {
   /** 서식 묶음 선언에서 온 이름표(예: '국방부 군인·군무원 징계업무처리훈령 별지 제1호서식', 붙임은 붙임 설명) */
   form_label?: string;
   role?: string;
+  /** 이 단계에서 서식 일부만 보여 줄 때(7단계 의결기록 쪽, 조치 기재 위치 음영, 관련 조문 원문) */
+  view?: { from: string | null; mark: string[]; caption: string; articles_title: string; articles: Article[]; edit: boolean } | null;
 };
 
 export type GuideItem = {
@@ -158,3 +160,8 @@ export const STEP_TITLES = [
   '사건 등록·기초검토', '조사할 사실 정리', '조사와 자료 수집', '조사결과보고·의결요구 검토', '의결요구·통지',
   '위원회 심의', '징계권자 조치', '처분서 교부', '집행 안내', '결과 정리',
 ];
+
+/** 사건 이름: 공식 징계번호를 받았으면 앞에 붙인다(2026-12-05 사용자 요청: 사건 목록 명칭에 반영). */
+export function caseName(c: { title: string; official_number: string | null }): string {
+  return c.official_number ? `[징계번호 ${c.official_number}] ${c.title}` : c.title;
+}

@@ -122,14 +122,18 @@ def formal_ending(s: str) -> tuple[str, bool]:
 
 def position_text(case: dict) -> tuple[str, list[str]]:
     s = case["subject"]
-    unit, pos, before = _v(s.get("unit")), _v(s.get("position")), _v(s.get("position_at_act"))
+    unit, pos = _v(s.get("unit")), _v(s.get("position"))
+    unit_at, pos_at = _v(s.get("unit_at_act")), _v(s.get("position_at_act"))
     warn = []
     now = " ".join(x for x in (unit, pos) if x)
     if not pos:
         warn.append("직책(1단계 대상자 정보)이 없어 '[확인 필요: 직책]'으로 두었어요.")
         now = (unit + " " if unit else "") + "[확인 필요: 직책]"
-    if before and before != pos:
-        return f"징계혐의자는 본 건 비위행위 당시 {josa(before, '으로/로')} 근무하였고, 현재 {josa(now, '으로/로')} 근무하는 자이다.", warn
+    # 비위 당시 소속·직책이 지금과 다르면 함께 적는다(2026-12-05 사용자 지정 문장:
+    # '징계혐의자는 사건발생당시 인사과 행정병으로 근무하다 현재는 군수과 보급병으로 근무하는 자이다.')
+    if (unit_at and unit_at != unit) or (pos_at and pos_at != pos):
+        then = " ".join(x for x in ((unit_at or unit), (pos_at or pos)) if x)
+        return f"징계혐의자는 사건발생당시 {josa(then, '으로/로')} 근무하다 현재는 {josa(now, '으로/로')} 근무하는 자이다.", warn
     return f"징계혐의자는 {josa(now, '으로/로')} 근무하는 자이다.", warn
 
 

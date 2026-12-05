@@ -90,9 +90,11 @@ try {
     await settle();
   };
   await input().waitFor();
+  await page.locator('[data-slot]').first().waitFor();  // 시작 메시지(징계부가금 자동 판단 등)가 다 온 뒤에 말한다
   await settle();
   // 5단계
-  for (const t of ['대대 징계위원회요, 징계권자는 대대장이에요.', '2026년 12월 1일에 요구했어요.', '2026년 12월 10일 14시, 대대 본부 회의실이요.', '없어요', '없어요',
+  for (const t of ['대대 징계위원회요, 징계권자는 대대장이에요.', '2026년 12월 1일에 요구했어요.', '2026년 12월 10일 14시, 대대 본부 회의실이요.', '없어요',  // 징계부가금은 묻지 않음(2026-12-05)
+   
     '둘 다 12월 3일 10시에 직접 줬어요']) await talk(t);
   if (!(await page.locator('[data-slot]').last().innerText()).includes('몇 년도')) fail('5단계: 연도를 묻지 않음');
   await talk('2026년이요');
@@ -113,13 +115,17 @@ try {
   await done(6);
   if (!(await panelText()).includes('근신')) fail('6단계: 의결서에 근신 없음');
   await shot('c-03-s06');
-  // 7단계(공식 서식 없음)
+  // 7단계
   await nextStep(7);
   // 근신: 적법성심사(군기교육)·승인(강등) 질문 없이 징계권자 조치(확인·감경·심사청구)만
   if (!(await page.locator('[data-slot]').last().innerText()).includes('확인')) fail('7단계: 징계권자 조치(확인·감경·심사청구)를 묻지 않음');
   await talk('확인이요');
   await done(7);
-  if (!(await panelText()).includes('공식 서식은 아직 없어요')) fail('7단계: 서식 없음 안내가 없음');
+  // 7단계: 별지 제9호 중 의결기록 쪽만, 조치 기재 위치 음영 + 감경·유예 조문(2026-12-05)
+  if (!(await panelText()).includes('징계등 의결기록')) fail('7단계: 의결기록 쪽이 보이지 않음');
+  if (!(await page.locator('aside .hwpx-mark, aside .hwpx-mark-cell').count())) fail('7단계: 조치 기재 위치 음영 없음');
+  if (!(await panelText()).includes('감경·유예 사유')) fail('7단계: 감경·유예 조문 없음');
+  await shot('c-035-s07');
   // 8단계
   await nextStep(8);
   for (const t of ['2026년 12월 15일이요', '2026년 12월 15일 9시에 직접 줬어요']) await talk(t);

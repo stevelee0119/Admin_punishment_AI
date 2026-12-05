@@ -387,6 +387,13 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
                 before = re.split(r"[,.]", text[: k.start()])[-1]
                 if pos and pos in before:
                     hit[mb["id"]] = k.group(0)
+        reason_hits = {} if kinds else recusal_reasons(case, text)
+        if reason_hits:  # '부소대장이 피해자야': 제척 사유(훈령 제30조①)에 해당하는 낱말 → 그 위원은 제척, 조문과 함께 제외 안내
+            for mb in case["members"]:
+                items.append(it(f"/members/{mb['id']}/recusal", "제척" if mb["id"] in reason_hits else "해당 없음"))
+            st["after"] = "recusal_advice"
+            st["recusal_note"] = recusal_note(case, reason_hits)
+            return items, [], follow, flags
         for mb in case["members"]:
             if kinds and not hit:
                 v = "확인 필요"  # 누구인지 맞추지 못했으면 '해당 없음'으로 두지 않는다
@@ -592,3 +599,60 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
         r = re.search(r"^\s*(.+?)\s*(?:으로|로|에게|께|에)\s*(?:보고|보내|올려)", text)  # '직근 상급부대 법무실로 보내요'(여러 낱말)
         items.append(it("/case/recipient_report", r.group(1) if r else E.clean(text)))
     return items, [], follow, flags
+
+
+# ---- 제척 사유 찾기(2026-12-05 사용자 요청: '부소대장이 피해자야' → 조문의 제척 사유에 맞춰 제외 안내) ----
+# 훈령 제30조제1항(군인사법 제58조의3제1항) 각 호. 낱말은 사용자가 위원과의 관계를 말할 때 쓰는 표현.
+RECUSAL_GROUNDS = (
+    (re.compile(r"피해자|가해자|이해\s*관계|당사자"), "제2호", "위원과 직접적인 이해관계가 있는 안건인 경우"),
+    (re.compile(r"친족|가족|배우자|아내|남편|부인|아버지|어머니|형제|형이|동생|누나|언니|오빠|사촌|삼촌|이모|고모|외삼촌|처남|매형|매제|장인|장모|사위"),
+     "제1호", "위원 또는 그 배우자나 배우자이었던 사람이 심의대상자 또는 그 대리인과 친족 관계에 있거나 있었던 경우"),
+    (re.compile(r"증언|증인|진술서|진술했|진술을\s*했|감정"), "제3호", "위원이 징계대상 사건에 대하여 감정을 하거나 증언 등을 한 경우"),
+    (re.compile(r"대리인|변호"), "제4호", "위원이 징계대상 사건에 대하여 대리인으로 관여하고 있거나 관여하였던 경우"),
+)
+_NEG = re.compile(r"^\S{0,4}\s*(?:아니|아냐|않)")
+
+
+def _member_spans(case, clause: str) -> list[tuple[int, int, str]]:
+    spans = []
+    for mb in case["members"]:
+        for key in ("position", "name"):
+            w = ((mb["fields"].get(key) or {}).get("value") or "").strip()
+            if len(w) >= 2:
+                for m in re.finditer(re.escape(w), clause):
+                    spans.append((m.start(), m.end(), mb["id"]))
+    # '부소대장' 안의 '소대장'처럼 더 긴 이름에 들어 있는 짧은 이름은 버린다
+    return [sp for sp in spans if not any(o[0] <= sp[0] and sp[1] <= o[1] and (o[1] - o[0]) > (sp[1] - sp[0]) for o in spans)]
+
+
+def recusal_reasons(case, text: str) -> dict[str, list[tuple[str, str, str]]]:
+    """위원별로 말에서 찾은 제척 사유: {member_id: [(낱말, 호, 호 내용)]}. 위원을 특정하지 못하면 비운다(짐작하지 않음)."""
+    out: dict[str, list[tuple[str, str, str]]] = {}
+    for clause in re.split(r"[,.;]|그리고|이고(?=\s)|이며", text):
+        spans = _member_spans(case, clause)
+        if not spans:
+            continue
+        for pat, ho, desc in RECUSAL_GROUNDS:
+            for m in pat.finditer(clause):
+                if _NEG.match(clause[m.end():]):  # '피해자가 아니야'
+                    continue
+                for _s, _e, mid in spans:
+                    out.setdefault(mid, [])
+                    if (m.group(0), ho, desc) not in out[mid]:
+                        out[mid].append((m.group(0), ho, desc))
+    return out
+
+
+def recusal_note(case, hits: dict) -> str:
+    rows = []
+    for mb in case["members"]:
+        if mb["id"] not in hits:
+            continue
+        f = mb["fields"]
+        who = " ".join(x for x in ((f.get("position") or {}).get("value"), (f.get("name") or {}).get("value")) if x) or "해당 위원"
+        why = "; ".join(f"‘{w}’ → 제30조제1항{ho}({desc})" for w, ho, desc in hits[mb["id"]])
+        rows.append(f"{who}: {why}")
+    return ("말씀하신 내용을 위원 제척 조문에 맞춰 보면 다음 위원은 제척 사유에 해당해요. "
+            + " / ".join(rows)
+            + ". 훈령 제30조제1항(군인사법 제58조의3제1항)에 따라 이 위원은 해당 안건의 심의·의결에서 빠져야 하니, 위원 구성에서 제외하고"
+              " 필요하면 다른 위원으로 바꿔 주세요(위원 수가 모자라지 않은지도 확인). 제척으로 적었어요. 해당하지 않으면 ‘제척 아니야’라고 고쳐 주세요.")
