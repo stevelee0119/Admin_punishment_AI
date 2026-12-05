@@ -1,6 +1,6 @@
 """Kanana 로컬 CPU 추론 어댑터 (PRD §9.1).
 
-지정 모델: kakaocorp/kanana-1.5-2.1b-instruct-2505 (GGUF, Q4_K_M 우선 검증).
+지정 모델: skt/A.X-4.0-Light (GGUF Q4_K_M). 2026-12-01 사용자 결정으로 Kanana에서 A.X 하나로 합쳤고 Kanana 모델 파일은 삭제했다.
 - model-manifest.json의 sha256이 일치하는 파일만 로딩한다. 실행 중 다운로드하지 않는다.
 - llama-cpp-python CPU 빌드(n_gpu_layers=0, n_ctx=2048), 공식 채팅 템플릿 사용.
 - 스키마 실패 시 1회만 재시도하고 이후 직접 입력으로 전환한다.
@@ -19,11 +19,10 @@ from pathlib import Path
 
 from .base import AdapterStatus, Candidate, Extraction, INTENTS
 
-MODEL_ID = "kakaocorp/kanana-1.5-2.1b-instruct-2505"
 # (2026-12-01 사용자 결정) AI 모델을 A.X 4.0 Light 하나로 합쳤다: 추출·문장 고르기·AI 설명을 한 모델이 맡는다.
 # 이 어댑터는 llama.cpp 채팅 모델 공용이며, 아래 목록의 모델만 연다(kind는 내부 호환을 위해 'kanana'로 둔다 = 로컬 LLM).
 AX4_ID = "skt/A.X-4.0-Light"
-ALLOWED_MODELS = (AX4_ID, MODEL_ID)
+ALLOWED_MODELS = (AX4_ID,)  # 삭제한 Kanana 모델은 열지 않는다(2026-12-05 점검)
 
 SYSTEM_PROMPT = (
     "당신은 징계업무 보조 프로그램의 입력 정리기입니다. 사용자 문장에서 사건정보 후보만 JSON으로 추출합니다.\n"

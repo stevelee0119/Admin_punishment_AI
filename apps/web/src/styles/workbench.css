@@ -46,7 +46,6 @@ body { background: var(--bg); }
 /* 문서 머리: 얇게 */
 .doc-head { padding: 8px 10px; border-radius: 10px; }
 .doc-ic { width: 28px; height: 28px; border-radius: 8px; }
-.rp .hwpx-wrap { background: #E9EDF3; border-radius: 10px; padding: 12px; }
 
 /* 아래 진행 영역: 한 덩어리로 압축 */
 .foot-actions { gap: 6px; padding-top: 8px; }
@@ -221,7 +220,6 @@ mark .key-term { font-weight: 700; text-decoration: underline; text-decoration-t
 .login-form .btn.pri.lg { height: 48px; border-radius: 12px; font-size: 16px; background: linear-gradient(135deg, #3559E0, #4C6FE8); box-shadow: 0 8px 20px rgba(53, 89, 224, .28); border: 0; }
 .login-foot { display: flex; justify-content: space-between; align-items: center; }
 .login-safe { display: inline-flex; align-items: center; gap: 6px; }
-.login-rk { word-break: break-all; background: var(--bg); padding: 12px; border-radius: 10px; }
 @media (max-width: 860px) { .login-card { grid-template-columns: 1fr; } .login-hero { display: none; } }
 
 /* 첫 화면 환영 인사(2026-12-05): 그림(사람·말풍선) 전체가 하나의 버튼 */

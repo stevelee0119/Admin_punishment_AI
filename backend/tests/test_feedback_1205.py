@@ -41,7 +41,7 @@ def test_step1_subject_at_act_split_year_time(api):
     c, msgs = _step1(api)
     cs = _case(api, c)
     s = {k: (v or {}).get("value") for k, v in cs["subject"].items()}
-    assert (s["unit"], s["position"], s["rank"], s["name"]) == ("군수과", "보급병", "상병", "손희진")
+    assert (s["unit"], s["position"], s["rank"], s["name"]) == ("군수과", "보급병", "상등병", "손희진")
     assert (s["unit_at_act"], s["position_at_act"]) == ("인사과", "행정병")
     assert AL.position_text(cs)[0] == "징계혐의자는 사건발생당시 인사과 행정병으로 근무하다 현재는 군수과 보급병으로 근무하는 자이다."
     a1, a2 = cs["acts"]

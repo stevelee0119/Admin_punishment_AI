@@ -358,15 +358,6 @@ def to_past(s: str) -> str:
     return t + "."
 
 
-def to_adnominal(s: str) -> str:
-    t = _plain(s)
-    if t[-1:] in _ADN:
-        return t[:-1] + _ADN[t[-1]] + " 것"
-    if t.endswith("다"):
-        return t + "는 것"
-    return t + " 것"
-
-
 DAYPART = r"(?:오전|오후|새벽|아침|낮|저녁|밤|심야|야간)"
 DAYPART_HEAD = re.compile(rf"^{DAYPART}(?:에|중에|시간에)?\s+")
 

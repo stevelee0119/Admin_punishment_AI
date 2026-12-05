@@ -186,7 +186,8 @@ def share(adapter) -> None:
     """(2026-12-01 사용자 결정: A.X 하나로 통합) 주 AI 모델이 A.X 4.0 Light면 그 인스턴스로 설명을 쓴다(모델을 두 번 올리지 않음).
     설명은 기다리는 다른 요청(대화 정보 추출 등)이 있으면 먼저 쓰게 하고 시작한다."""
     global _INSTANCE, _CHECKED
-    if getattr(adapter, "model_id", None) == "skt/A.X-4.0-Light" and hasattr(adapter, "complete_text"):
+    from .kanana import AX4_ID  # noqa: PLC0415
+    if getattr(adapter, "model_id", None) == AX4_ID and hasattr(adapter, "complete_text"):
         _INSTANCE = Explainer(None, complete=lambda s, u: adapter.complete_text(s, u, MAX_TOKENS, yield_to_waiting=True))
         _CHECKED = True
 

@@ -106,6 +106,11 @@ def _valid_candidate(text: str, c: Candidate) -> bool:
         return re.search(r"(?<!\d)" + re.escape(c.value) + r"(?!\d)", quote) is not None
     if ref.spec.type == "enum":
         return True  # 선택지는 서버가 원문 구절의 키워드로 정한 값이다(extract.normalize)
+    if key in ("rank", "rank_at_act"):
+        from ..domain import ranks as _ranks  # noqa: PLC0415
+        # 계급은 원문 구절의 계급을 저장 형태로 바꾼 값('상병' → '상등병', '(임) 중령' → '(임)중령')이면 근거가 있다
+        if _ranks.find(quote) == c.value:
+            return True
     return c.value.strip() in quote
 
 

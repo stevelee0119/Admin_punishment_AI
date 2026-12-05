@@ -11,6 +11,7 @@ import re
 from typing import Callable
 
 from ..domain import fields as F
+from ..domain import ranks as _ranks
 from ..domain.errors import ApiError
 from ..inference import extract as X
 from ..inference.base import Candidate
@@ -61,14 +62,10 @@ _LABEL_PATH = {"소속": "/subject/unit", "계급": "/subject/rank", "성명": "
                "직책": "/subject/position", "군번": "/subject/service_number", "장소": "location", "상대방": "target",
                "징계번호": "/case/official_number"}
 _ALIAS = re.compile(r"(피해자|목격자|참고인|관련자)\s?([A-Z]|갑|을|병|정)(?![A-Za-z])")
-_RANK = re.compile(r"(이병|일병|상병|병장|하사|중사|상사|원사|소위|중위|대위|소령|중령|대령)")
+_RANK = re.compile(r"(?<![가-힣])(" + _ranks.ALT + ")")  # 계급 목록 하나(domain/ranks)
 _ORD = {"첫": 1, "두": 2, "세": 3, "네": 4, "다섯": 5, "1": 1, "2": 2, "3": 3, "4": 4, "5": 5, "①": 1, "②": 2, "③": 3}
 _WHICH = re.compile(r"(첫|두|세|네|다섯)\s*번째|행위\s*(\d)|(\d)\s*번(?:째)?\s*(?:일|행위)")
-_LEGACY = {"legality": "s07_legality", "final": "s07_final", "action": "s07_final", "approval": "s07_approval", "delivery": "s08_delivery",
-           "victim_result": "s08_victim", "order": "s09_order", "edu": "s09_edu", "result_summary": "s10_result", "members": "s06_members", "gender": "s06_gender", "vote": "s06_vote", "decision_result": "s06_vote", "record": "s06_record", "hearing": "s05_hearing", "notice_special": "s05_delivery", "committee": "s05_hearing", "notice_delivery": "s05_delivery", "attend_delivery": "s05_delivery",
-           "subject": "s01_subject", "when": "s01_acts", "notice": "s01_notice", "points": "s02_narrative",
-           "parties": "s02_parties", "victim_prefs": "s03_prefs", "awards": "s03_awards", "opinion": "s04_opinion",
-           "decision": "s04_decision", "charge": "s02_narrative", "execution": "s04_schedule"}
+_LEGACY = plan.SLOT_GUIDE  # 칸 → 안내 항목 id 표 하나(plan.SLOT_GUIDE)
 _CLOSE_REQ = re.compile(r"종결|보관\s*처리|사건\s*(?:을\s*)?(?:닫|끝내|마무리)")
 _CLOSE_ASK = re.compile(r"(?:해|하여)\s*(?:주세요|줘|줄래|주실래)|할게요|할까요|하고\s*싶|하려면|해도\s*(?:돼|될)")
 _ACCEPT = re.compile(r"^\s*(?:네|예|응|좋아요?|그대로|그렇게|그걸로|제안대로|맞아요?)(?:[\s,.!]|$)")
@@ -629,7 +626,7 @@ def _at_act_items(case: dict, text: str) -> list[dict]:
     unit = X.find_unit(text)
     skip = tuple((i, i + len(unit)) for i in [text.find(unit)] if unit and i >= 0)
     pm = X.find_position(text, 0, skip)
-    rank = next((r for r in X.RANKS if re.search(rf"(?<![가-힣]){r}(?=이|였|[\s,.]|$)", text)), None)
+    rank = _ranks.find(text, r"이|였|[\s,.]|$")
     out = []
     if pm:
         out.append(_it("/subject/position_at_act", pm.group(1)))
@@ -712,7 +709,7 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
             items += [_it("/parties/+1/alias", al.group(0)), _it("/parties/+1/relation", "피해자" if al.group(1) == "피해자" else "목격자" if al.group(1) == "목격자" else "기타"),
                       _it("/parties/+1/linked_act_ids", [aid])]
             if rank:
-                items.append(_it("/parties/+1/known_context", f"{rank.group(1)}"))
+                items.append(_it("/parties/+1/known_context", _ranks.canonical(rank.group(1))))
     elif slot == "when":
         pend = st.get("pending") or {}
         md = plan.yearless_md(act["fields"]) if act else None
@@ -995,9 +992,9 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
 _DOC = r"(?:진술서|자술서|확인서|경위서|진술조서)"
 _SUR = "[" + "".join(sorted(plan._SURNAMES)) + "]"
 _BARE_NAME = _SUR + r"[가-힣]{2}"  # 직함 없이 이름만('이서현'). 흔한 3글자 이름만 사람으로 본다.
-_PERSON_ONLY = re.compile(r"^(?:[가-힣]{2,4}\s?(?:" + "|".join(plan._TITLES) + r")|(?:" + "|".join(plan._TITLES)
+_PERSON_ONLY = re.compile(r"^(?:[가-힣]{2,4}\s?(?:" + plan._TITLE_ALT + r")|(?:" + plan._TITLE_ALT
                           + r")\s?[가-힣]{2,4}|(?:피해자|목격자|참고인|관련자)\s?[A-Z갑을병정]|" + _BARE_NAME + r")$")
-_PERSON_TOKEN = (r"(?:(?:" + "|".join(plan._TITLES) + r")\s?)?" + _SUR + r"[가-힣]{1,3}?(?:\s?(?:" + "|".join(plan._TITLES) + r"))?")
+_PERSON_TOKEN = (r"(?:(?:" + plan._TITLE_ALT + r")\s?)?" + _SUR + r"[가-힣]{1,3}?(?:\s?(?:" + plan._TITLE_ALT + r"))?")
 
 
 def _josa_ok(syl: str, j: str) -> bool:
@@ -1013,7 +1010,7 @@ def material_entries(text: str) -> list[tuple[str, str | None]]:
     '강한솔 소령, 한정훈 주무관의 진술서' → 사람마다 '… 진술서'로 나눈다(2026-12-03 사용자 점검).
     작성일은 연도까지 있는 날짜만 받는다(연도를 추정하지 않음)."""
     body = re.sub(r"\s*(?:이|가)?\s*(?:있어요|있습니다|있음|있고요|있어|이요|요)\s*[.!]?\s*$", "", text.strip())
-    body = re.sub(r"(?<=[" + "".join(sorted({t[-1] for t in plan._TITLES})) + r"])\s*(?:과|와|하고)\s+", ", ", body)
+    body = re.sub(r"(?<=[" + "".join(sorted({t[-1] for t in plan._TITLES})) + r")>〉》])\s*(?:과|와|하고)\s+", ", ", body)
     # '이서현과 이지현의 진술서' — 직함 없는 이름끼리 이은 말도 사람마다 나눈다(2026-12-04 사용자 점검).
     body = re.sub(r"(?<![가-힣])(" + _PERSON_TOKEN + r")(과|와|하고)\s+(?=" + _PERSON_TOKEN + r"(?:\s|의|,|$))",
                   lambda m: m.group(1) + (", " if _josa_ok(m.group(1)[-1], m.group(2)) else m.group(2) + " "), body)
@@ -1150,7 +1147,7 @@ def _party_items(case: dict, text: str) -> list[dict]:
             out += [_it(f"/parties/+{n}/alias", m.group(0)), _it(f"/parties/+{n}/relation", rel)]
             if act:
                 out.append(_it(f"/parties/+{n}/linked_act_ids", [act["id"]]))
-            ctx = " ".join(x for x in (rank.group(1) if rank else None, clean(_ALIAS.sub("", cl)).strip()) if x)
+            ctx = " ".join(x for x in (_ranks.canonical(rank.group(1)) if rank else None, clean(_ALIAS.sub("", cl)).strip()) if x)
             if ctx:
                 out.append(_it(f"/parties/+{n}/known_context", ctx[:200]))
     return out
@@ -1191,16 +1188,6 @@ def _unknown_items(q: plan.Question, case: dict) -> tuple[list[dict], list[str]]
 
 
 # ---------- 메시지 ----------
-def _duty_suggestion(db, case, act_id) -> dict | None:
-    from . import duty as DU  # noqa: PLC0415
-    a = _act(case, act_id)
-    if not a:
-        return None
-    f = a["fields"]
-    return DU.suggest(db, plan.val(f, "charge_category"), plan.val(f, "date_exact") or plan.val(f, "date_start"),
-                       plan.val(f, "specific") or plan.val(f, "content"))
-
-
 def _duty_options(db, case, act_id) -> list[dict]:
     from . import duty as DU  # noqa: PLC0415
     a = _act(case, act_id)

@@ -21,9 +21,11 @@ _DISP_NAMED = r"(?P<d>강등|군기교육|감봉|휴가단축|근신|견책|불�
 # 표결: '근신 10일 3표', '근신 10일에 3표', '근신 10일(3표)'(괄호는 미리 지움), '3표는 근신 10일'
 _VOTE = re.compile(_DISP_NAMED + r"\s*(?:에|은|는|이|가|로)?\s*(?P<n>\d+)\s*표")
 _VOTE_REV = re.compile(r"(?P<n>\d+)\s*표\s*(?:는|은|가|이|로)?\s*" + _DISP_NAMED)
-_RANKS = ("이병", "일병", "상병", "병장", "하사", "중사", "상사", "원사", "준위", "소위", "중위", "대위", "소령", "중령", "대령",
-          "준장", "소장", "중장", "대장")
-_RANK_ALT = "|".join(_RANKS)
+from ..domain import ranks as _ranks  # noqa: E402  계급 목록 하나(domain/ranks, 진·임 표기 포함)
+_RANKS = _ranks.ALL
+_RANK_ALT = _ranks.BARE
+# 계급 바로 뒤를 가리키는 앞보기 묶음('중령과'·'중령(진)과')
+_AFTER_RANK = "|".join([f"(?<={r_})" for r_ in _RANKS] + [r"(?<=\(진\))"])
 _POSITION_WORD = re.compile(r"장교|장|관|계|사|원|담당|참모|위원|병|반|처|과")
 _SURNAMES = set("김이박최정강조윤장임한오서신권황안송전홍유고문양손배백허남심노하곽성차주우구민류나진지엄채원천방공현함변염여추도소석선설마길연위표명기반왕금옥육인맹제모탁국어은편용예경봉")
 _ABSENT = re.compile(r"([가-힣]+(?:\s+(?:" + _RANK_ALT + r"))?)\s*(?:은|는|이|가)?\s*(?:불참|결석|참석\s*못|참석하지\s*않|안\s*왔|오지\s*않)\S*")
@@ -160,7 +162,7 @@ def _members(text: str) -> tuple[list[dict], str | None]:
         body = body[:mc.start()] + " , " + body[mc.end():]
     body = re.sub(r"\s*(?:이|가)?\s*위원(?!장)(?:들)?(?:이에요|입니다|이고|이며|이요|예요)?(?=[\s,.]|$)", " ", body)
     segs = [chair] if chair else []
-    segs += re.split(r"\s*[,，.]\s*|\s*(?:이고|이며|그리고)\s+|\s+및\s+|(?:" + "|".join(f"(?<={r_})" for r_ in _RANKS) + r")(?:과|와)\s+", body)
+    segs += re.split(r"\s*[,，.]\s*|\s*(?:이고|이며|그리고)\s+|\s+및\s+|(?:" + _AFTER_RANK + r")(?:과|와)\s+", body)
     out, role, chair_set = [], "위원", False
     for seg in segs:
         seg = (seg or "").strip(" .")
@@ -171,13 +173,13 @@ def _members(text: str) -> tuple[list[dict], str | None]:
             role = m.group(1)
             seg = seg[m.end():]
         seg = re.sub(r"(?:이에요|예요|이요|요|입니다)$", "", seg).strip()
-        seg = re.sub(r"(?:" + "|".join(f"(?<={r_})" for r_ in _RANKS) + r")(?:이|가)$", "", seg).strip()
+        seg = re.sub(r"(?:" + _AFTER_RANK + r")(?:이|가)$", "", seg).strip()
         if not seg:
             continue
         if _VERBISH.search(seg):
             return [], "unclear"
         toks = seg.split()
-        rank = toks[-1] if toks[-1] in _RANKS and len(toks) >= 2 else None
+        rank = _ranks.canonical(toks[-1]) if _ranks.is_rank(toks[-1]) and len(toks) >= 2 else None
         pos = " ".join(toks[:-1] if rank else toks)
         if _looks_like_name(pos):
             return [], "name"
@@ -773,14 +775,6 @@ def _now():
     return datetime.now()
 
 
-def _dt(v: str):
-    from datetime import datetime  # noqa: PLC0415
-    try:
-        return datetime.strptime(v[:16], "%Y-%m-%d %H:%M")
-    except (TypeError, ValueError):
-        return None
-
-
 def _show(d) -> str:
     return f"{d.year}. {d.month}. {d.day}. {d:%H:%M}"
 
@@ -794,21 +788,17 @@ def _subject_names(case: dict) -> tuple[str, ...]:
 
 def notice_period_note(case: dict, changed_paths: set[str]) -> dict | None:
     """개최 일시·전달 일시가 새로 들어왔을 때 도달 기한 안내(또는 경고). 반환: {'level', 'text'} 또는 None."""
-    from datetime import timedelta  # noqa: PLC0415
     if not changed_paths & set(_WATCH):
         return None
-    hearing = _dt(_cf(case, "hearing_datetime") or "")
+    from ..rules import deadlines as DL  # noqa: PLC0415  기한 계산 하나(규칙·기한 표와 같은 기준)
+    hearing, due = DL.hearing_at(case), DL.due(case)
     if not hearing:
         return None
-    due = hearing - timedelta(days=3)
     base = (f"개최 일시 {_show(hearing)} 기준으로 출석통지서는 {_show(due)} 이전까지 심의대상자(또는 대리인)에게 도달되도록 해야 해요"
             f"(군인 징계령 제9조제1항, 훈령 제25조제1항). 요구 고지서도 함께 전달한다면 같은 때까지 전달해 두세요.")
     tail = " 부득이한 사정으로 기간을 줄였다면 그 사정을 ‘통지 관련 특별한 사정’에 적어 두세요(제9조제1항 단서)."
-    late_docs, got_at = [], None
-    for key, label in (("attend_received_at", "출석통지서"), ("notice_received_at", "요구 고지서")):
-        got = _dt(_cf(case, key) or "")
-        if got and got > due:
-            late_docs.append((label, got))
+    got_at = None
+    late_docs = [(label, got) for _k, label, got in DL.late_docs(case)]
     if late_docs:
         same = len({g for _l, g in late_docs}) == 1
         labels = "·".join(lab for lab, _g in late_docs)

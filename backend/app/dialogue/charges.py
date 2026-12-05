@@ -77,8 +77,6 @@ ENLISTED: list[Item] = [
     ("품위유지의무위반", "그 밖의 비행사실", None),
     ("법령준수의무위반", None, None),
 ]
-TABLE_NAME = {"officer": "별표 7", "enlisted": "별표 8"}
-_ENLISTED_RANKS = ("이병", "일병", "상병", "병장")
 
 
 def name_of(item: Item) -> str:
@@ -97,7 +95,8 @@ def rank_class(rank: str | None) -> str | None:
     r = (rank or "").strip()
     if not r:
         return None
-    return "enlisted" if r.endswith(_ENLISTED_RANKS) or r in ("병", "병사") else "officer"
+    from ..domain.ranks import is_enlisted  # noqa: PLC0415
+    return "enlisted" if is_enlisted(r) else "officer"
 
 
 def subject_class(case: dict | None) -> str | None:
@@ -324,7 +323,6 @@ def _recommend(act: dict, cls: str | None = None) -> list[dict]:
     return out[:MAX_RECS]
 
 
-ALL_CATEGORIES = official_names()
 # 사용자가 직접 말한 건명: '품위유지의무위반(영내 폭행·가혹행위)으로 해줘' → 건명만(2026-12-04 사용자 지적: 문장 전체가 건명이 됨)
 _SAID = re.compile(r"([가-힣]{1,12}\s?(?:의무|금지)\s*위반)\s*(\(\s*(?:[^()]|\([^()]*\)){1,80}?\s*\))?")
 

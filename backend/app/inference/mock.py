@@ -10,10 +10,10 @@ import re
 from .base import AdapterStatus, Candidate, Extraction
 
 BUILD_ID = "mock-dev-0.1"
-_RANKS = ("이병", "일병", "상병", "병장")
+from ..domain.ranks import ALT as _RANK_ALT, canonical as _rank_clean  # noqa: E402
 _DATE = re.compile(r"(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일|(\d{4})-(\d{2})-(\d{2})")
 _CORR = re.compile(r"(\d{1,2})일이\s*아니라\s*(\d{1,2})일")
-_RANK_NAME = re.compile(r"(" + "|".join(_RANKS) + r")\s+([가-힣]{2,4})(?=[\s,.이은는입]|$)")
+_RANK_NAME = re.compile(r"(" + _RANK_ALT + r")\s+([가-힣]{2,4})(?=[\s,.이은는입]|$)")
 _UNIT = re.compile(r"(제?\d+[가-힣]*(?:대대|중대|여단|사단|연대|대))")
 _QUESTION = re.compile(r"[^.?!]*(?:\?|나요|까요|인가요|습니까|어떻게)[^.?!]*\??")
 _HYPOTHETICAL = re.compile(r"^\s*(만약|가령|예를 들어|예컨대)")
@@ -57,7 +57,7 @@ class MockInferenceAdapter:
 
         facts = text[:fact_part_end]
         for m in _RANK_NAME.finditer(facts):
-            cands.append(Candidate("/subject/rank", m.group(1), m.group(1), m.start(1), m.end(1)))
+            cands.append(Candidate("/subject/rank", _rank_clean(m.group(1)), m.group(1), m.start(1), m.end(1)))
             cands.append(Candidate("/subject/name", m.group(2), m.group(2), m.start(2), m.end(2)))
             intent_facts = True
             break

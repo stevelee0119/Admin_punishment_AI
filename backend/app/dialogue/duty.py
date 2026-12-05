@@ -217,8 +217,6 @@ def _cited_refs(db, t: str, act_date: str | None) -> list | None:
         loc = f"제{m.group(1)}조" + (f"의{m.group(2)}" if m.group(2) else "")
         if not (20 <= int(m.group(1)) <= 34):
             return None  # 의무 규정(제20조~제34조의2) 밖이면 짐작하지 않는다
-        if loc == "제34조" and act_date and act_date >= "2026-12-10":
-            loc = "제34조:헌법"
         para, item = (int(m.group(3)) if m.group(3) else None), (int(m.group(4)) if m.group(4) else None)
         if para or item:
             refs.append((loc, para, item))

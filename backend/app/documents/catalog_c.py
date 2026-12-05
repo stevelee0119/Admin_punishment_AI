@@ -97,11 +97,6 @@ def _disp(case, key_d="final_disposition", key_p="final_period") -> str | None:
     return f"{d} {_cf(case, key_p) or ''}".strip() if d else None
 
 
-def _auth_line(case) -> str | None:
-    a = authority(case)
-    return _join(a["title"], a["rank"], a["name"]) or None
-
-
 def _committee_unit(name: str | None) -> str | None:
     """'가상 제1대대 징계위원회' → '가상 제1대대' (서식에 '징계위원회' 글자가 이미 있다)."""
     if not name:

@@ -20,28 +20,6 @@ export function LogoMark({ size = 30 }: { size?: number }) {
   );
 }
 
-/** 챗봇 얼굴(단계 시작 안내 카드). */
-export function RobotFace({ size = 64 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
-      <defs>
-        <linearGradient id="rb-head" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#FFFFFF" /><stop offset="1" stopColor="#DDE5FF" /></linearGradient>
-        <linearGradient id="rb-visor" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#1B2A55" /><stop offset="1" stopColor="#3559E0" /></linearGradient>
-      </defs>
-      <ellipse cx="32" cy="58" rx="16" ry="3" fill="#3559E0" opacity=".12" />
-      <line x1="32" y1="6" x2="32" y2="13" stroke="#8EA4FF" strokeWidth="2" strokeLinecap="round" />
-      <circle cx="32" cy="5" r="3" fill="#5BB4D8" />
-      <rect x="9" y="25" width="6" height="14" rx="3" fill="#C3D0FF" />
-      <rect x="49" y="25" width="6" height="14" rx="3" fill="#C3D0FF" />
-      <rect x="12" y="12" width="40" height="40" rx="16" fill="url(#rb-head)" stroke="#C3D0FF" strokeWidth="1.5" />
-      <rect x="18" y="22" width="28" height="18" rx="9" fill="url(#rb-visor)" />
-      <circle cx="26" cy="31" r="3.2" fill="#7FE7FF" />
-      <circle cx="38" cy="31" r="3.2" fill="#7FE7FF" />
-      <path d="M27 45.5q5 3 10 0" fill="none" stroke="#8EA4FF" strokeWidth="2" strokeLinecap="round" />
-    </svg>
-  );
-}
-
 /** 점검표와 의사봉(단계 시작 안내 카드 오른쪽). */
 export function ClipboardGavel({ width = 150 }: { width?: number }) {
   return (

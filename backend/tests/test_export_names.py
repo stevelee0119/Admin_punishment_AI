@@ -24,7 +24,7 @@ def test_export_name_uses_date_title_and_subject(api, tmp_path):
     v = _draft(api, c)
     day = date.today().strftime("%y%m%d")
     n = api.get(f"/v1/internal/document-versions/{v['id']}/export-name").json()["data"]["file_name"]
-    assert n == f"{day} 징계혐의사실조사결과보고(상병 이창민).hwpx"
+    assert n == f"{day} 징계혐의사실조사결과보고(상등병 이창민).hwpx"  # 병 줄임말은 정식 명칭으로 저장(2026-12-05)
     e1 = api.post(f"/v1/document-versions/{v['id']}/export", {}).json()["data"]
     e2 = api.post(f"/v1/document-versions/{v['id']}/export", {}).json()["data"]
     assert e1["file_name"] == n and e2["file_name"] == n[:-5] + "(2).hwpx"  # 덮어쓰지 않음

@@ -161,7 +161,10 @@ def test_statement_forms_pending_with_article_20_2(api):
     for d in ("D30A", "D30B"):
         t = S.CATALOG[d]
         assert t.origin == "pending_form" and t.step == 3 and "육군규정 서식 확인 시 반영 예정" in S.form_label(t)
-    preview, _, _ = F.statement_form({})
+    from tests.test_dialogue_engine import _db
+    # 조문은 설치된 자료 패키지(DB)에서 읽는다(자료 업데이트를 따름, 2026-12-05 점검)
+    assert "제20조의2" not in "\n".join(F.statement_form({})[0]["body"])  # DB 문맥 없이는 조문을 싣지 않음
+    preview, _, _ = F.statement_form(S._with_context(_db(api), {"settings": {}}))
     body = "\n".join(preview["body"])
     assert "제20조의2(징계조사 간 휴식시간 부여)" in body
     assert "실제 조사시간이 8시간을 초과해서는 안 되고" in body and "③ 제1항의 규정은 피해자, 참고인 등" in body

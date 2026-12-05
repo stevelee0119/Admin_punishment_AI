@@ -49,15 +49,26 @@ def needs_target(act: dict) -> bool:
     return k in TARGET_KINDS or bool(val(act["fields"], "target"))
 
 
+# 대화 칸(slot) → 옛 안내 항목 id. 표 하나(2026-12-05 점검: engine·plan에 따로 있어 어긋났음).
+# 이 표는 질문과 함께 보이는 단계 유의사항과 '못 알아들었어요' 전 AI 추출 틀을 고른다.
+SLOT_GUIDE = {"subject": "s01_subject", "when": "s01_acts", "notice": "s01_notice", "points": "s02_narrative",
+              "parties": "s02_parties", "charge": "s02_narrative", "victim_prefs": "s03_prefs",
+              "awards": "s03_awards", "opinion": "s04_opinion", "decision": "s04_decision", "execution": "s04_schedule",
+              "committee": "s05_hearing", "hearing": "s05_hearing", "notice_delivery": "s05_delivery", "attend_delivery": "s05_delivery",
+              "notice_special": "s05_delivery", "members": "s06_members", "gender": "s06_gender", "vote": "s06_vote",
+              "decision_result": "s06_vote", "record": "s06_record", "legality": "s07_legality", "final": "s07_final",
+              "action": "s07_final", "approval": "s07_approval", "delivery": "s08_delivery", "victim_result": "s08_victim",
+              "order": "s09_order", "edu": "s09_edu", "result_summary": "s10_result"}
+# 질문 이유(WHY) 문장만 고르는 칸. 위 표에 넣으면 유의사항이 앞 질문으로 당겨지거나(행위 질문에 시효 안내)
+# 자기 해석 규칙이 있는 칸에 AI 추출이 붙으므로 따로 둔다. '특별한 사정'의 유의사항(수령 거부 안내)은 교부 항목과 함께,
+# 이유 문장은 s05_special('통지 기간에 문제가 있을 때 그 사정을 기록')을 쓴다.
+WHY_ID = {"acts": "s01_acts", "victim_request": "s03_prefs", "materials": "s03_materials", "change": "s04_change",
+          "duty": "s04_allegation", "notice_special": "s05_special"}
+
+
 def _why(slot: str) -> str | None:
     from ..services.procedure import WHY  # noqa: PLC0415
-    legacy = {"subject": "s01_subject", "acts": "s01_acts", "when": "s01_acts", "notice": "s01_notice", "points": "s02_narrative",
-              "parties": "s02_parties", "victim_prefs": "s03_prefs", "victim_request": "s03_prefs", "awards": "s03_awards", "materials": "s03_materials",
-              "change": "s04_change", "opinion": "s04_opinion", "decision": "s04_decision", "duty": "s04_allegation",
-              "committee": "s05_hearing", "hearing": "s05_hearing", "notice_delivery": "s05_delivery", "attend_delivery": "s05_delivery",
-              "members": "s06_members", "gender": "s06_gender", "vote": "s06_vote", "record": "s06_record", "notice_special": "s05_special",
-              "legality": "s07_legality", "final": "s07_final", "action": "s07_final", "approval": "s07_approval", "delivery": "s08_delivery",
-              "victim_result": "s08_victim", "order": "s09_order", "edu": "s09_edu", "result_summary": "s10_result"}
+    legacy = SLOT_GUIDE
     extra = {"specific": "혐의사실에는 ‘폭언’ 같은 평가 대신 실제로 한 말·행동이 들어가야 해요.",
              "at_act": "확인서의 ‘혐의 당시’ 칸과 혐의사실 첫 문장에 들어가요.",
              "service_number": "확인서·조사결과 보고의 계급(군번)란에 들어가요.",
@@ -67,16 +78,17 @@ def _why(slot: str) -> str | None:
              "charge": "조사결과 보고의 징계건명과 혐의사실 결론 문장에 들어가요.",
              "number": "사건 목록의 사건 이름과 조사결과 보고(별지 제1호) 등 서식의 징계번호 칸에 들어가요.",
              "decision": "조사결과 보고의 ‘건의’란에 들어가요. ‘징계권자의 조치’란은 징계권자가 출력본에 직접 적도록 비워 둬요."}
-    return extra.get(slot) or WHY.get(legacy.get(slot, ""))
+    return extra.get(slot) or WHY.get(WHY_ID.get(slot) or legacy.get(slot, ""))
 
 
 def _q(slot: str, text: str | None = None, act: dict | None = None, prefix: str = "") -> Question:
     return Question(slot, prefix + (text or C.ASK[slot]), _why(slot), act["id"] if act else None)
 
 
-_TITLES = ("이병", "일병", "상병", "병장", "하사", "중사", "상사", "원사", "준위", "소위", "중위", "대위", "소령", "중령", "대령",
-           "준장", "소장", "중장", "대장", "주무관", "사무관", "서기관", "군무원")
-_TITLE_ALT = "|".join(_TITLES)
+from ..domain import ranks as _ranks  # noqa: E402  계급 목록 하나(군인사법 제3조, 진·임 표기 포함)
+_CIVIL_TITLES = ("주무관", "사무관", "서기관", "군무원")
+_TITLES = _ranks.ALL + _CIVIL_TITLES
+_TITLE_ALT = _ranks.BARE + "|" + "|".join(_CIVIL_TITLES)
 _SURNAMES = set("김이박최정강조윤장임한오서신권황안송전홍유고문양손배백허남심노하곽성차주우구민류나진지엄채원천방공현함변염여추도소석선설마길연위표명기반왕금옥육인맹제모탁국어은편용예경봉")
 _NAME_TITLE = re.compile(r"(?<![가-힣])([가-힣]{2,4})\s?(" + _TITLE_ALT + r")(?![가-힣]{2})")
 _TITLE_NAME = re.compile(r"(?<![가-힣])(" + _TITLE_ALT + r")\s?([가-힣]{2,4}?)(?:이|가|께서|은|는|의|에게)?(?![가-힣])")
@@ -97,26 +109,6 @@ def surcharge_guess(case: dict) -> tuple[str, str]:
             if m:
                 return "yes", m.group(0)
     return "no", ""
-
-
-def _witness_to_check(acts: list[dict]) -> str:
-    """2단계 '조사로 확인할 점'에서 특정인이 목격했는지 확인하겠다고 했으면 그 사람(예: '한정훈 주무관').
-    확인하겠다는 말은 사실이 아니므로 목격자로 등록하지 않고 다음 목격자 질문만 '그 사람 외에'로 바꾼다(2026-12-03 사용자 점검)."""
-    for a in acts:
-        text = val(a["fields"], "narrative") or ""
-        for sent in re.split(r"[.!?\n]|(?<=고)\s|,", text):
-            if not _SEEN.search(sent):
-                continue
-            m = _NAME_TITLE.search(sent)
-            if m and m.group(1)[0] in _SURNAMES:
-                return f"{m.group(1)} {m.group(2)}"
-            m = _TITLE_NAME.search(sent)
-            if m and m.group(2)[0] in _SURNAMES and len(m.group(2)) >= 2:
-                return f"{m.group(1)} {m.group(2)}"
-            m = re.search(r"(?:목격자|참고인|관련자)\s?[A-Z갑을병정](?![A-Za-z])", sent)
-            if m:
-                return m.group(0)
-    return ""
 
 
 _STATEMENT = re.compile(r"(?:진술서|자술서|확인서|경위서|진술조서)$")

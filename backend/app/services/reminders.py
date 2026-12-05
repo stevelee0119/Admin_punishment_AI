@@ -6,8 +6,6 @@
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta
-
 from ..repositories.db import Database
 from . import cases as case_svc
 
@@ -31,28 +29,15 @@ def _val(cell: dict | None):
     return c.get("value") if c.get("knowledge_state") == "known" else None
 
 
-def _dt(s: str | None) -> datetime | None:
-    if not s:
-        return None
-    for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%d"):
-        try:
-            return datetime.strptime(s, fmt)
-        except ValueError:
-            continue
-    return None
-
-
 def _victim_requested(case: dict) -> bool:
     return any(_val(p["fields"].get("relation")) == "피해자" and _val(p["fields"].get("schedule_notice")) == "yes"
                for p in case["parties"])
 
 
 def _attend_late(case: dict) -> bool:
-    """출석통지서가 개최 일시 3일 전보다 늦게 도달했는지(징계령 제9조제1항). 실제 개최 일시가 없으면 예정 일시로 본다."""
-    cf = case["case_fields"]
-    hearing = _dt(_val(cf.get("hearing_held_at"))) or _dt(_val(cf.get("hearing_datetime")))
-    got = _dt(_val(cf.get("attend_received_at")))
-    return bool(hearing and got and got > hearing - timedelta(days=3))
+    """출석통지서가 개최 일시 3일 전보다 늦게 도달했는지(징계령 제9조제1항). 계산은 rules/deadlines 하나."""
+    from ..rules import deadlines as DL  # noqa: PLC0415
+    return DL.attend_late(case)
 
 
 def _row(case: dict) -> dict:
@@ -86,7 +71,8 @@ def _row(case: dict) -> dict:
 
 
 def overview(db: Database) -> dict:
-    rows = [_row(case_svc.get_case(db, r["id"])) for r in db.q("SELECT id FROM cases ORDER BY updated_at DESC, id")]
+    # 확인할 항목(open_items) 계산은 이 표에 필요 없어 기본 사건 정보만 읽는다
+    rows = [_row(case_svc._get_case_base(db, r["id"])) for r in db.q("SELECT id FROM cases ORDER BY updated_at DESC, id")]
     # 확인이 필요한 사건(출석통지서 늦은 도달)을 위로
     rows.sort(key=lambda r: (r["done"], not any(c["state"] == "late" for c in r["cells"])))
     return {"columns": [{"key": k, "field": f, "step": s} for k, f, s in COLUMNS], "rows": rows,

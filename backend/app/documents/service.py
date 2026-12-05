@@ -236,6 +236,18 @@ def with_settings(case: dict, values: dict) -> dict:
     return {**case, "settings": {k: values.get(k) for k in SETTINGS_KEYS if values.get(k)}}
 
 
+def _with_context(db: Database, case: dict) -> dict:
+    """서식 값을 만들 때 쓰는 설정값과 참고 조문 원문(DB에 설치된 자료 패키지 기준, 자료 업데이트를 따름; 2026-12-05 점검)."""
+    from .catalog_forms import REF_ARTICLES  # noqa: PLC0415
+    case = with_settings(case, settings_values(db))
+    arts = {}
+    for aid in REF_ARTICLES:
+        r = db.q1("SELECT title, text FROM source_articles WHERE id = ?", (aid,))
+        if r:
+            arts[aid] = (r["title"], r["text"])
+    return {**case, "articles": arts}
+
+
 PENDING_BANNER = "육군규정 서식 확인 시 반영 예정 / 공식 서식 아님"
 
 
@@ -252,7 +264,7 @@ def layout_for(db: Database, case: dict, type_id: str, development: bool) -> dic
     t = CATALOG.get(type_id)
     if t is None or t not in templates_for_step(t.step, development):
         raise ApiError(404, "TEMPLATE_UNAVAILABLE", "사용할 수 있는 서식이 없습니다.")
-    case = with_settings(case, settings_values(db))
+    case = _with_context(db, case)
     available, why = t.availability(case)
     values, missing = t.build_values(case)
     lay = layout.extract(_render(t, values))
@@ -305,7 +317,7 @@ def _view(db: Database, t: TemplateDef, step: int) -> dict | None:
 
 # --- 목록·생성·미리보기·완료 ---
 def list_for_case(db: Database, case: dict, step: int, development: bool) -> list[dict]:
-    case = with_settings(case, settings_values(db))
+    case = _with_context(db, case)
     out = []
     for t in templates_for_step(step, development):
         available, why = t.availability(case)
@@ -329,7 +341,7 @@ def live_preview(db: Database, case: dict, type_id: str, development: bool) -> d
     t = CATALOG.get(type_id)
     if t is None or t not in templates_for_step(t.step, development):
         raise ApiError(404, "TEMPLATE_UNAVAILABLE", "사용할 수 있는 서식이 없습니다.")
-    case = with_settings(case, settings_values(db))
+    case = _with_context(db, case)
     available, why = t.availability(case)
     if not available:
         return {"type_id": type_id, "title": t.title, "available": False, "reason": why, "items": [], "missing": []}
@@ -351,7 +363,7 @@ def generate(db: Database, blobs_dir: Path, blob_key: bytes, case: dict, type_id
         raise ApiError(404, "TEMPLATE_UNAVAILABLE", "사용할 수 있는 서식이 없습니다.")
     if case["revision"] != expected_revision:
         raise revision_conflict()
-    case = with_settings(case, settings_values(db))
+    case = _with_context(db, case)
     available, why = t.availability(case)
     if not available:
         raise ApiError(422, "TEMPLATE_NOT_AVAILABLE", why or "지금은 만들 수 없는 문서입니다.")
@@ -512,7 +524,7 @@ def export_public_form(db: Database, form_id: str, dest_dir: Path, internal_numb
         raise not_found("공개 서식")
     if t.origin == "pending_form":
         # 육군규정 서식을 받기 전(2026-12-05 사용자 요청): 화면의 빈 문서(제목·'공식 서식 아님'·참고 조문)를 그대로 저장한다.
-        values, _ = t.build_values({})
+        values, _ = t.build_values(_with_context(db, {}))  # 참고 조문은 DB(설치된 자료 패키지)에서
         data, suffix, kind = _render(t, values), ".hwpx", "빈서식"
         notice = "육군규정 서식을 받기 전의 빈 문서입니다(공식 서식 아님). 서식을 받으면 그 서식으로 바뀝니다."
     else:

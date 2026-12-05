@@ -13,9 +13,10 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from ..domain import ranks as _ranks
 from .base import Candidate
 
-RANKS = ("이병", "일병", "상병", "병장")
+RANKS = _ranks.ALL  # 병·부사관·준사관·장교 모두(2026-12-05 점검: 병만 받아 간부 사건의 계급·성명을 놓침)
 # 날짜 표기: '2026년 11월 3일', '2026. 11. 3.', '2026.11.3', '2026-11-03', '2026/11/3', '26. 11. 3.', '26년 11월 3일'
 # 세 번째 숫자 뒤에 '시'·':'가 오면 날짜가 아니라 '월. 일. 시각'이다('12. 2. 08시 30분' ≠ 2012-02-08).
 _DATE_FULL = re.compile(r"(?<!\d)(\d{4}|\d{2})\s*[년.\-/]\s*(\d{1,2})\s*[월.\-/]\s*(\d{1,2})(?!\d)(?!\s*(?:시|:\d))\s*(?:일|\.(?!\d))?")
@@ -38,7 +39,7 @@ _UNIT_TAIL = re.compile(r"(?:이었(?:어요|어|습니다|고|으며|는데)?|�
 
 def _unit_word(tok: str) -> str | None:
     w = _UNIT_TAIL.sub("", tok.strip(" ,.()"))
-    if not w or w in _UNIT_STOP or w in RANKS:
+    if not w or w in _UNIT_STOP or _ranks.is_rank(w):
         return None
     if re.fullmatch(r"제?\d+[가-힣]*", w) and _UNIT_STRONG.search(w):
         return w
@@ -77,7 +78,7 @@ _POSITION = re.compile(r"(?<![가-힣])([가-힣]{0,8}?(?:병|분대장|부분�
 def find_position(text: str, start: int = 0, skip: tuple[tuple[int, int], ...] = ()) -> re.Match | None:
     """직책 원문 구절. skip(소속·성명 위치)과 겹치는 낱말은 건너뛴다."""
     for m in _POSITION.finditer(text, start):
-        if m.group(1) in RANKS or m.group(1).endswith(("이병", "일병", "상병")):
+        if _ranks.is_rank(m.group(1)) or m.group(1).endswith(("이병", "일병", "상병", "등병")):
             continue
         if any(m.start(1) < e and s < m.end(1) for s, e in skip):
             continue
@@ -86,7 +87,7 @@ def find_position(text: str, start: int = 0, skip: tuple[tuple[int, int], ...] =
 
 
 # 계급과 성명 사이에 띄어쓰기를 요구한다('상병이고'·'이병입니다'의 조사를 성명으로 읽지 않음).
-_RANK_NAME = re.compile(r"(" + "|".join(RANKS) + r")\s+([가-힣]{2,4}?)(?=입니다|이고|이며|이다|[\s,.(]|은|는|이|가|$)")
+_RANK_NAME = re.compile(r"(" + _ranks.ALT + r")\s+([가-힣]{2,4}?)(?=입니다|이고|이며|이다|[\s,.(]|은|는|이|가|$)")
 # 날짜+시각: '2026년 12월 10일 14시', '2026-12-10 14:00', '12월 10일 오후 2시 30분'(연도 없으면 버림)
 _DT = re.compile(r"(\d{4})\s*[년.\-/]\s*(\d{1,2})\s*[월.\-/]\s*(\d{1,2})\s*(?:일|\.)?\s*(?:\(.\)\s*)?(오전|오후)?\s*(\d{1,2})\s*(?:시|:)\s*(?:(\d{1,2})\s*분?|(반))?")
 _NEG = re.compile(r"(없습니다|없어요|없음|없다|없었|아니|않|안\s*했|모릅니다|모름|미확인)")
@@ -118,12 +119,10 @@ def _valid_ymd(y: int, mo: int, d: int) -> bool:
         return False
 
 
-def find_dates(text: str, today=None, known_only: bool = True, default_year: int | None = None) -> list[DateHit]:
+def find_dates(text: str, *, known_only: bool = True, default_year: int | None = None) -> list[DateHit]:
     """문장 속 날짜를 앞에서부터 찾는다. 연도를 생략하면 같은 문장 앞 날짜의 연도를 쓰고, 없으면 값을 만들지 않는다
     (known_only=False일 때만 value=None으로 돌려준다 — 대화에서 연도를 묻기 위함).
     default_year: 사용자가 따로 말한 연도(대화에서 되물어 들은 값). 추정한 연도가 아니다."""
-    import datetime as _d  # noqa: PLC0415
-    today = today or _d.date.today()
     hits: list[DateHit] = []
     for m in _DATE_FULL.finditer(text):
         y, mo, d = _year(m.group(1)), int(m.group(2)), int(m.group(3))
@@ -185,7 +184,7 @@ YN = {"yes": ("원함", "원합니다", "원한다", "희망", "요청", "예", 
 SPECS: dict[str, QuestionSpec] = {s.id: s for s in [
     QuestionSpec("s01_subject", (
         FieldDef("name", "대상자 성명", "/subject/name"),
-        FieldDef("rank", "계급(이병·일병·상병·병장)", "/subject/rank", "enum", {r: (r,) for r in RANKS}),
+        FieldDef("rank", "계급(이병~병장·하사~원사·준위·소위~원수, 중령(진)·(임)중령·<임>대령 표기 포함)", "/subject/rank", "enum", {r: (r,) for r in RANKS}),
         FieldDef("unit", "소속 부대", "/subject/unit"),
         FieldDef("position", "직책", "/subject/position"),
     ), required=("name", "rank", "unit"), follow_up="{missing}도 알려주시겠어요?",
@@ -336,6 +335,10 @@ def normalize(fd: FieldDef, quote: str) -> str | None:
     if fd.kind == "int":
         m = re.search(r"(\d{1,3})\s*(?:명|장|표|개)?", q)
         return m.group(1) if m else None
+    if fd.path == "/subject/rank":  # 계급은 표기(진·임)까지 그대로(선택지 낱말로 줄이지 않음), 병 줄임말은 정식 명칭
+        return _ranks.find(q)
+    if fd.path.endswith("/rank"):  # 위원 계급 등: 계급이면 같은 방식, 아니면(군무원 직급 등) 말한 그대로
+        return _ranks.find(q) or q
     if fd.kind == "enum":
         neg = bool(_NEG.search(q))
         # 부정 표현이 있으면 부정 쪽 선택지를 먼저 본다(예: '원하지 않습니다' → no).
@@ -387,17 +390,17 @@ def rule_extract(text: str, spec: QuestionSpec, context: dict) -> list[Candidate
     if spec.id == "s01_subject":
         m = _RANK_NAME.search(text)
         if m:
-            out += [c for c in (_cand(text, "/subject/rank", m.group(1), m.group(1)), _cand(text, "/subject/name", m.group(2), m.group(2))) if c]
+            out += [c for c in (_cand(text, "/subject/rank", _ranks.canonical(m.group(1)), m.group(1)), _cand(text, "/subject/name", m.group(2), m.group(2))) if c]
         else:
-            r = re.search(r"(" + "|".join(RANKS) + r")(?=이고|이며|입니다|이다|이에요|예요|이요|요|[\s,.)]|$)", text)
+            r = _ranks.search(text, r"이고|이며|입니다|이다|이에요|예요|이요|요|[\s,.)]|$")
             if r:  # 성명 없이 계급만 말한 경우
-                c = _cand(text, "/subject/rank", r.group(1), r.group(1))
+                c = _cand(text, "/subject/rank", _ranks.canonical(r.group(1)), r.group(1))
                 if c:
                     out.append(c)
         name = m.group(2) if m else None
         if not name:  # '이름은 김가상', '성명: 김가상'
             nm = re.search(r"(?:이름|성명)\s*(?:은|는|이|:)?\s*([가-힣]{2,4}?)(?=이에요|예요|이요|입니다|이고|이며|요|[\s,.]|$)", text)
-            if nm and nm.group(1) not in RANKS:
+            if nm and not _ranks.is_rank(nm.group(1)):
                 name = nm.group(1)
                 c = _cand(text, "/subject/name", name, name)
                 if c:
@@ -412,7 +415,7 @@ def rule_extract(text: str, spec: QuestionSpec, context: dict) -> list[Candidate
         skip = tuple((i, i + len(x)) for x in (u, name) if x for i in [text.find(x)] if i >= 0)
         pm = None if lab else find_position(text, 0, skip)
         pos = lab.group(1) if lab else (pm.group(1) if pm else None)
-        if pos and pos not in RANKS:
+        if pos and not _ranks.is_rank(pos):
             c = _cand(text, "/subject/position", pos, pos)
             if c:
                 out.append(c)

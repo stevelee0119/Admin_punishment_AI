@@ -226,12 +226,6 @@ def _original_bytes(info: dict) -> bytes:
     return data
 
 
-def form_originals(form_id: str) -> list[str]:
-    """화면에 원본 모양으로 보일 수 있는 파일 종류(hwpx: 앱이 그림, pdf: PDF 쪽 그림)."""
-    files = _form_entry(form_id).get("files") or {}
-    return [k for k in ("hwpx", "pdf") if (files.get(k) or {}).get("path")]
-
-
 def form_layout(form_id: str) -> dict:
     """공개 원본 서식(빈 양식)을 화면에 그대로 그리기 위한 배치. HWPX 원본이 있을 때만 그린다.
     HWPX가 없으면 layout 없이 돌려주고, PDF 원본이 있으면(has_pdf) 화면은 PDF 쪽을 그대로 그린다(form_pdf)."""

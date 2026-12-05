@@ -21,10 +21,3 @@ export const SearchIcon = nav('M7 2.5a4.5 4.5 0 1 0 0 9a4.5 4.5 0 0 0 0-9zM10.4 
 export const LockIcon = nav('M4 7h8v6.5H4zM5.5 7V5a2.5 2.5 0 0 1 5 0v2');
 export const PanelIcon = nav('M2.5 3h11v10h-11zM6 3v10');
 export const HelpIcon = nav('M8 2.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 0 0 0-11zM6.3 6.3a1.8 1.8 0 1 1 2.4 1.7c-.5.2-.7.6-.7 1.1v.4M8 11.3v.01');
-export const Emblem = () => (
-  // 사용권이 확인된 엠블럼이 없으므로 중립 아이콘(저울)을 쓴다(PRD §3.1).
-  <svg width="72" height="72" viewBox="0 0 72 72" aria-hidden="true">
-    <circle cx="36" cy="36" r="34" fill="#EDE9FE" />
-    <path d="M36 16v36M22 52h28M20 26h32M20 26l-6 14h12zM52 26l-6 14h12z" fill="none" stroke="#6D28D9" strokeWidth="3" />
-  </svg>
-);

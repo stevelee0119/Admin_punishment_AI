@@ -58,7 +58,7 @@ def test_unit_only_answer_is_accepted(api):
 # ---- 6. 한 번 물은 것은 다시 묻지 않음 ----
 def test_subject_all_at_once_asked_once(api):
     c, m = _subject(api)
-    assert (sv(api, c, "unit"), sv(api, c, "rank"), sv(api, c, "name"), sv(api, c, "position")) == ("본부근무대", "상병", "김가상", "운전병")
+    assert (sv(api, c, "unit"), sv(api, c, "rank"), sv(api, c, "name"), sv(api, c, "position")) == ("본부근무대", "상등병", "김가상", "운전병")
     assert q(m)["slot"] == "service_number"  # 소속·직책을 다시 묻지 않음
 
 

@@ -80,9 +80,7 @@ def _get_case_base(db: Database, case_id: str) -> dict:
         for s in db.q("SELECT * FROM case_step_states WHERE case_id = ? ORDER BY step", (case_id,))
     ]
     snap = db.q1("SELECT * FROM allegation_snapshots WHERE case_id = ? ORDER BY version DESC LIMIT 1", (case_id,))
-    name = subject.get("name", {}).get("value")
-    rank = subject.get("rank", {}).get("value")
-    title = f"{name} {_short_rank(rank)} 징계사건".replace("  ", " ") if name else f"새 사건 · {row['internal_number']}"
+    title = case_title(subject.get("name", {}).get("value"), subject.get("rank", {}).get("value"), row["internal_number"])
     acts = _collect(db, case_id, "act", entity_fields)
     return {
         "id": row["id"],
@@ -137,7 +135,6 @@ def allegation_content(acts: list[dict]) -> list[dict]:
     return out
 
 
-
 def get_case(db: Database, case_id: str) -> dict:
     """사건 정보. 지난 단계마다 남은 '확인할 항목'(open_items)을 붙인다 — 확인할 항목이 남아도 다음 단계로 갈 수 있으므로
     상단 단계 번호에 표시해 알린다(2026-12-03 사용자 요청). 저장하지 않는 계산이다."""
@@ -152,24 +149,42 @@ def acts_fingerprint(acts: list[dict]) -> str:
 
 
 def _short_rank(rank: str | None) -> str:
-    # 병 계급은 사건명에 '병'으로 표기한다(시안: '홍길동 병 징계사건').
-    return "병" if rank else ""
+    # 병 계급은 사건명에 '병'으로 표기한다(시안: '홍길동 병 징계사건'). 간부는 계급을 그대로('홍길동 소령 징계사건', 2026-12-05 점검).
+    from ..domain.ranks import is_enlisted  # noqa: PLC0415
+    r = (rank or "").strip()
+    return "병" if r and is_enlisted(r) else r
+
+
+def case_title(name, rank, internal_number: str) -> str:
+    """사건 목록·상세에 같은 이름을 쓰도록 한 곳에서 만든다."""
+    return f"{name} {_short_rank(rank)} 징계사건".replace("  ", " ") if name else f"새 사건 · {internal_number}"
 
 
 def list_cases(db: Database, q: str | None, lifecycle: str | None, step: int | None) -> list[dict]:
-    rows = db.q("SELECT id FROM cases ORDER BY updated_at DESC, id")
+    """목록에 필요한 칸만 한 번에 읽는다(사건마다 상세·확인할 항목을 계산하지 않음, 2026-12-05 점검)."""
+    where, args = [], []
+    if lifecycle:
+        where.append("lifecycle = ?"); args.append(lifecycle)
+    if step:
+        where.append("current_step = ?"); args.append(step)
+    rows = db.q("SELECT id, internal_number, current_step, lifecycle, updated_at, revision FROM cases"
+                + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY updated_at DESC, id", tuple(args))
+    vals: dict[str, dict] = {}
+    for f in db.q("SELECT case_id, scope, field_key, value_json FROM case_facts WHERE "
+                  "((scope = 'subject' AND field_key IN ('name', 'rank')) OR (scope = 'case' AND field_key = 'official_number'))"):
+        vals.setdefault(f["case_id"], {})[f["field_key"]] = loads(f["value_json"])
     out = []
     for r in rows:
-        c = get_case(db, r["id"])
-        if lifecycle and c["lifecycle"] != lifecycle:
-            continue
-        if step and c["current_step"] != step:
-            continue
+        v = vals.get(r["id"], {})
+        c = {"id": r["id"], "internal_number": r["internal_number"],
+             "title": case_title(v.get("name"), v.get("rank"), r["internal_number"]),
+             "official_number": v.get("official_number"), "current_step": r["current_step"],
+             "lifecycle": r["lifecycle"], "updated_at": r["updated_at"], "revision": r["revision"]}
         if q:
             hay = " ".join(filter(None, [c["title"], c["internal_number"], c["official_number"] or ""]))
             if q.strip().lower() not in hay.lower():
                 continue
-        out.append({k: c[k] for k in ("id", "internal_number", "title", "official_number", "current_step", "lifecycle", "updated_at", "revision")})
+        out.append(c)
     # 같은 이름이 있어도 자동 병합하지 않고 중복 가능성만 표시(PRD §3.8).
     names: dict[str, int] = {}
     for c in out:
@@ -214,10 +229,6 @@ def _insert_entity(db: Database, case_id: str, kind: str) -> str:
     return eid
 
 
-def _insert_act(db: Database, case_id: str) -> str:
-    return _insert_entity(db, case_id, "act")
-
-
 def archive_entity(db: Database, case_id: str, entity_id: str, expected_revision: int) -> int:
     """행위·관련자 등을 현재 대상에서 제외한다. 수정 이력은 보관한다(§4.5)."""
     with db.tx():
@@ -249,6 +260,10 @@ def apply_changes(db: Database, case_id: str, changes: list[dict], source_messag
         ref = F.parse_path(ch.get("path", ""))
         ks = ch.get("knowledge_state", "known")
         value = F.validate_value(ref, ch.get("value"), ks)
+        if ref.spec.key in ("rank", "rank_at_act") and isinstance(value, str):
+            from ..domain import ranks as _ranks  # noqa: PLC0415
+            if _ranks.is_rank(value):  # 병 줄임말은 정식 명칭으로('상병' → '상등병', 군인사법 제3조제4항)
+                value = _ranks.canonical(value)
         if ref.entity_id:
             ent = db.q1(
                 "SELECT id FROM case_entities WHERE id = ? AND case_id = ? AND kind = ? AND archived_at IS NULL",
