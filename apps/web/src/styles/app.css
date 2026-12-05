@@ -532,10 +532,27 @@ button.src-pill.art-ref:focus-visible { outline: 2px solid var(--accent, #2f4f8f
 .rm-scroll { overflow-x: auto; }
 .rm-sheet table { border-collapse: separate; border-spacing: 0; width: 100%; min-width: 960px; font-size: 13px; }
 .rm-sheet th, .rm-sheet td { text-align: left; white-space: nowrap; }
-.rm-sheet thead tr.phase th { padding: 14px 10px 0; font-size: 12px; font-weight: 600; color: var(--signal-ink); background: #fff; }
-.rm-sheet thead tr.phase th.ph { position: relative; }
-.rm-sheet thead tr.phase th.ph::after { content: ""; position: absolute; left: 12px; right: 0; bottom: -7px; height: 2px; background: var(--signal); opacity: .22; }
-.rm-sheet thead tr.phase th.ph::before { content: ""; position: absolute; left: 8px; bottom: -10px; width: 8px; height: 8px; border-radius: 50%; background: #fff; border: 2px solid var(--signal); z-index: 1; }
+.rm { --rm-c30: #3559E0; --rm-c3: #C2410C; --rm-c3v: #7C3AED; --rm-c25: #0F766E; }
+.rm-sheet thead tr.phase th { padding: 0; background: #fff; }
+.rm-sheet thead tr.phase th.rm-arcs { height: 114px; position: relative; }
+.rm-arcs svg { display: block; overflow: visible; position: absolute; left: 0; top: 0; }  /* 칸 너비에 영향을 주지 않음(재기만 함) */
+.rm-arcs text { font-family: inherit; paint-order: stroke; stroke: #fff; stroke-linejoin: round; }
+.rm-arcs .phase line { stroke: var(--signal); stroke-opacity: .22; stroke-width: 2; }
+.rm-arcs .phase circle { fill: #fff; stroke: var(--signal); stroke-width: 2; }
+.rm-arcs .phase text { font-size: 13px; font-weight: 700; fill: var(--signal-ink); stroke-width: 5px; }
+.rm-arcs .arc path { fill: none; stroke-width: 2; }
+.rm-arcs .arc path.back { stroke-dasharray: 5 4; }
+.rm-arcs .tag text { text-anchor: middle; }
+.rm-arcs .tag .lbl { font-size: 13px; font-weight: 700; stroke-width: 6px; }
+.rm-arcs .tag .law { font-size: 10.5px; fill: var(--muted); stroke-width: 4px; }
+.rm-arcs .s30 path { stroke: var(--rm-c30); } .rm-arcs .arc.s30 circle, .rm-arcs .tag.s30 .lbl { fill: var(--rm-c30); }
+.rm-arcs .s3 path { stroke: var(--rm-c3); } .rm-arcs .arc.s3 circle, .rm-arcs .tag.s3 .lbl { fill: var(--rm-c3); }
+.rm-arcs .s3v path { stroke: var(--rm-c3v); } .rm-arcs .arc.s3v circle, .rm-arcs .tag.s3v .lbl { fill: var(--rm-c3v); }
+.rm-arcs .s25 path { stroke: var(--rm-c25); } .rm-arcs .arc.s25 circle, .rm-arcs .tag.s25 .lbl { fill: var(--rm-c25); }
+.rm-sheet thead tr.cols th[data-k] { min-width: 92px; }
+.rm-sheet thead tr.cols th[data-k=hearing] { min-width: 132px; }  /* 네 기간이 모이는 칸: 최장 25일 이름표 자리 */
+.rm-key line { stroke: var(--muted); stroke-width: 2; }
+.rm-key.back line { stroke-dasharray: 4 3; }
 .rm-sheet thead tr.cols th { white-space: normal; word-break: keep-all; min-width: 70px; padding: 18px 10px 10px; font-size: 12px; font-weight: 500; color: var(--muted); border-bottom: 1px solid var(--line); background: #fff; vertical-align: bottom; }
 .rm-sheet th.first, .rm-sheet td.first { position: sticky; left: 0; z-index: 2; }
 .rm-sheet tbody td { padding: 13px 10px; border-bottom: 1px solid var(--line-soft); vertical-align: middle; background: #fff; }

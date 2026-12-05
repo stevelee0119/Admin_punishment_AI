@@ -284,7 +284,9 @@ def test_vote_proposal_user_example(api):
     c, m = _s6_votes(api, THREE, "군기교육 1일, 감봉 1월, 근신 10일 각 1표")
     assert len(_case(api, c)["votes"]) == 3 and not cfv(api, c, "decision_disposition")  # 확인 전에는 쓰지 않음
     note = next(x for x in m if x["type"] == "notice" and "제14조제3항" in x["payload"]["text"])["payload"]
-    assert "가장 불리한 의견에 차례로 유리한 의견을 더하여" in note["text"] and "과반수는 2표" in note["text"]
+    # 간결한 설명(2026-12-05 사용자 지정): 조문 원문은 본문 대신 근거(sources)로 붙인다
+    assert "과반수는 2표" in note["text"] and note["text"].endswith("(군인 징계령 제14조제3항)")
+    assert "DEC_MDD:제14조" in {s_["id"] for s_ in note["sources"]}
     assert q(m)["slot"] == "decision_result" and q(m)["text"].startswith("‘감봉 1월’로 의결된 것이 맞나요?")
     m = _say(api, c, "네, 맞아요", 6)
     assert (cfv(api, c, "decision_disposition"), cfv(api, c, "decision_period")) == ("감봉", "1월")
@@ -328,9 +330,9 @@ def _slots_until_done(api, c, answers):
 def test_s7_gamgbong_no_legality_no_approval(api):
     for disp, per in (("감봉", "1월"), ("근신", "10일"), ("견책", None), ("휴가단축", "5일")):
         c, m = _s7(api, disp, per)
-        assert q(m)["slot"] == "final"  # 조치(확인 등)는 자필이라 묻지 않고 최종 처분만(2026-12-05)
+        assert q(m)["slot"] == "final"  # 조치 내용과 일자를 한 질문으로(2026-12-05 사용자 지정)
         m = _say(api, c, "확인이요", 7)
-        assert q(m)["slot"] == "action_date"  # 기한·확인사항 표의 지휘관 조치일(2026-12-05)
+        assert q(m)["slot"] == "final" and "일자" in q(m)["text"]  # 빠진 조치 일자만 다시 묻는다
         m = _say(api, c, "2026년 12월 9일이요", 7)
         assert cfv(api, c, "action_date") == "2026-12-09"
         assert q(m) is None and any(x["type"] == "step_done" for x in m)
@@ -344,13 +346,13 @@ def test_s7_military_education_asks_legality_only(api):
     m = _say(api, c, "아직이에요", 7)
     assert q(m)["slot"] == "final"
     m = _say(api, c, "확인", 7)
-    assert cfv(api, c, "final_disposition") == "군기교육" and q(m)["slot"] == "action_date"  # 승인 질문 없음
+    assert cfv(api, c, "final_disposition") == "군기교육" and q(m)["slot"] == "final"  # 승인 질문 없음, 조치 일자만 다시 물음
 
 
 def test_s7_demotion_asks_approval_only(api):
     c, m = _s7(api, "강등")
     assert q(m)["slot"] == "final"  # 적법성심사 없음
-    m = _say(api, c, "의결대로 확인했어요", 7)
+    m = _say(api, c, "2026년 12월 11일에 의결대로 확인했어요", 7)
     assert q(m)["slot"] == "approval" and "연대장, 함정장 및 전대장" in q(m)["text"]
 
 
@@ -365,9 +367,10 @@ def test_s7_reduction_changes_conditions(api):
 def test_s7_review_request_guides_and_asks_result(api):
     c, m = _s7(api, "근신", "10일")
     m = _say(api, c, "심사청구를 했어요", 7)
-    assert not cfv(api, c, "authority_action")  # 조치는 자필(저장 안 함), 근거·할 일만 안내
+    # 조치 내용은 징계(원심)사건기록용으로 저장(의결기록 '(1) 조치'는 자필, 2026-12-05 사용자 지정), 근거·할 일 안내
+    assert cfv(api, c, "authority_action") == "심사청구"
     assert any(x["type"] == "notice" and "제59조제7항" in x["payload"]["text"] for x in m)
-    assert q(m) is None or q(m)["slot"] != "final"
+    assert q(m)["slot"] == "final" and "일자" in q(m)["text"]
 
 
 def test_resolution_form_authority_action(api):

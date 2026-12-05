@@ -1,10 +1,11 @@
-/** /reminders 기한·확인사항(2026-12-05 사용자 승인 시안 1 다듬기).
+/** /reminders 기한·확인사항(2026-12-05 사용자 승인 시안 1 다듬기; 머리 기간 아치는 시안 2 수정안, components/reminders/deadlineArcs).
  *  사건별 업무 일자를 처리 순서대로 보여 준다. 날짜는 대화에서 기록한 값만 쓰고 법정 기한을 계산해 새 날짜를 만들지 않는다.
  *  경고는 출석통지서가 위원회 개최 3일 전보다 늦게 도달한 경우뿐(군인 징계령 제9조제1항, 백엔드 계산). */
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { invoke } from '../lib/api';
+import { BASE, HEIGHT, arcShapes } from '../components/reminders/deadlineArcs';
 
 type CellState = 'done' | 'planned' | 'empty' | 'na' | 'late';
 type Cell = { key: string; step: number; value: string | null; state: CellState; next?: boolean };
@@ -25,6 +26,62 @@ const PHASES: [string, string[]][] = [
   ['조치·처분', ['action', 'delivered', 'order']],
   ['보고', ['report']],
 ];
+
+/** 단계 이름·진행 선과 절차 사이 기간 아치(시안 2 수정안). 칸 위치는 아래 열 머리글에서 잰다. */
+function PhaseArcs({ colsRow }: { colsRow: React.RefObject<HTMLTableRowElement | null> }) {
+  const cell = useRef<HTMLTableCellElement>(null);
+  const [geo, setGeo] = useState<{ x: Record<string, number>; w: number }>({ x: {}, w: 0 });
+  useLayoutEffect(() => {
+    const c = cell.current, row = colsRow.current;
+    if (!c || !row) return;
+    const ths = Array.from(row.querySelectorAll<HTMLTableCellElement>('th[data-k]'));
+    const measure = () => {
+      const left = c.getBoundingClientRect().left;
+      const x: Record<string, number> = {};
+      ths.forEach((th) => { x[th.dataset.k!] = th.getBoundingClientRect().left - left + 10; });
+      setGeo({ x, w: c.clientWidth });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    [c, ...ths].forEach((el) => ro.observe(el));
+    return () => ro.disconnect();
+  }, [colsRow]);
+  const { x, w } = geo;
+  const ready = w > 0 && PHASES.every(([, ks]) => x[ks[0]] !== undefined);
+  const shapes = ready ? arcShapes(x) : [];
+  return (
+    <th ref={cell} className="rm-arcs" colSpan={PHASES.flatMap(([, ks]) => ks).length}>
+      {ready && (
+        <svg width={w} height={HEIGHT} viewBox={`0 0 ${w} ${HEIGHT}`} role="img"
+          aria-label={`업무 단계와 기간: ${shapes.map((s) => `${s.spec.title}`).join(', ')}`}>
+          {shapes.map((s) => (
+            <g key={s.spec.key} className={`arc ${s.spec.key}`}>
+              <title>{s.spec.title}</title>
+              <path d={s.d} className={s.spec.backward ? 'back' : undefined} />
+              <circle cx={s.x0} cy={BASE} r={3.5} />
+            </g>
+          ))}
+          {PHASES.map(([name, ks], i) => {
+            const x0 = x[ks[0]], x1 = i < PHASES.length - 1 ? x[PHASES[i + 1][1][0]] - 14 : w - 16;
+            return (
+              <g key={name} className="phase">
+                <line x1={x0 + 8} y1={BASE} x2={x1} y2={BASE} />
+                <circle cx={x0 + 3} cy={BASE} r={5} />
+                <text x={x0} y={BASE - 14}>{name}</text>
+              </g>
+            );
+          })}
+          {shapes.map((s) => (
+            <g key={s.spec.key} className={`tag ${s.spec.key}`} aria-hidden="true">
+              <text className="law" x={s.tagX} y={s.tagY - 11}>{s.spec.law}</text>
+              <text className="lbl" x={s.tagX} y={s.tagY + 4}>{s.spec.label}</text>
+            </g>
+          ))}
+        </svg>
+      )}
+    </th>
+  );
+}
 
 function DateText({ value }: { value: string }) {
   const [d, t] = value.split(' ');
@@ -55,6 +112,7 @@ export function RemindersPage() {
   const rows = (q.data?.rows ?? []).filter((r) => r.done === showDone);
   const counts = q.data?.counts ?? { active: 0, done: 0 };
   const keys = PHASES.flatMap(([, ks]) => ks);
+  const colsRow = useRef<HTMLTableRowElement>(null);
 
   return (
     <main className="mn rm">
@@ -72,11 +130,11 @@ export function RemindersPage() {
             <thead>
               <tr className="phase">
                 <th className="first" />
-                {PHASES.map(([name, ks]) => <th key={name} className="ph" colSpan={ks.length}>{name}</th>)}
+                <PhaseArcs colsRow={colsRow} />
               </tr>
-              <tr className="cols">
+              <tr className="cols" ref={colsRow}>
                 <th className="first">사건</th>
-                {keys.map((k) => <th key={k}>{HEAD[k]}</th>)}
+                {keys.map((k) => <th key={k} data-k={k}>{HEAD[k]}</th>)}
               </tr>
             </thead>
             <tbody>
@@ -113,12 +171,17 @@ export function RemindersPage() {
           <span><span className="rm-dt">12. 3.</span> 처리한 일</span>
           <span><span className="rm-next">다음</span> 다음에 할 일</span>
           <span><span className="rm-empty" /> 아직</span>
+          <span><svg className="rm-key" width="22" height="6" aria-hidden="true"><line x1="1" y1="3" x2="21" y2="3" /></svg> 앞 절차부터 세는 기간</span>
+          <span><svg className="rm-key back" width="22" height="6" aria-hidden="true"><line x1="1" y1="3" x2="21" y2="3" /></svg> 위원회 개최일부터 거꾸로 세는 기한</span>
           <span><span className="rm-flag">12. 6.</span> 출석통지서가 개최 3일 전보다 늦게 도달 · 군인 징계령 제9조제1항 확인</span>
         </div>
       </div>
       <p className="rm-caption">
         사건을 누르면 그 사건의 지금 단계 대화로 이동합니다. 날짜는 대화에서 기록한 값만 보여 주며, 법정 기한을 계산해 새 날짜를 만들지 않습니다.
         연도는 올해가 아닐 때만 붙입니다.
+        위 아치는 훈령이 정한 절차 사이 기간을 설명하는 그림입니다. 30일은 위원회 의결로 연장되거나 중지 기간이 빠질 수 있고(훈령 제38조),
+        25일은 의결서 송부 10일과 의결서를 받은 날부터 조치 15일을 더한 최장 기간입니다(훈령 제39조·제44조제1항).
+        피해자 안내 3일은 피해자가 개최일시 안내를 신청한 사건에만 해당합니다(훈령 제27조제1항).
       </p>
     </main>
   );

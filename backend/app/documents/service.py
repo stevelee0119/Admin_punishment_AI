@@ -76,7 +76,7 @@ CONDITIONS: dict[str, Callable] = {"always": B2.always, "not_proceed": B2.only_n
 # 공식 서식에 채우는 칸 중 글자 칸만 사용자가 문서별로 고칠 수 있다. 다음은 고칠 수 없다:
 # - 혐의사실 본문(사실은 확정한 혐의사실을 그대로 씀: facts·reason·facts_ref), 선택란(box), 결재칸(approval·설정에서),
 #   '징계권자의 조치'(징계권자가 직접 적는 빈칸, authority_action), 서식 모양 조정용(overview_indent).
-NOT_EDITABLE = {"facts", "reason", "facts_ref", "approval", "authority_action", "overview_indent"}
+NOT_EDITABLE = {"facts", "reason", "facts_ref", "approval", "authority_action", "overview_indent", "member_rows"}
 KEY_LABELS = {"official_number": "문서 번호", "subject_ref": "개요의 계급·성명", "duty": "개요의 위반 의무", "authority_unit": "하단 부대 이름",
               "suggestion": "건의", "evidence": "증거요지", "mitigation": "정상자료·정상 참작 사유", "charge": "징계 건명",
               "writer_unit": "작성자 소속", "writer_position": "작성자 직책", "writer_rank": "작성자 계급", "writer_name": "작성자 성명",

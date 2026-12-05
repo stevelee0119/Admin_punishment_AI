@@ -145,6 +145,39 @@ def _looks_like_name(pos: str) -> bool:
     return bool(re.fullmatch(r"[가-힣]{2,4}", pos)) and pos[0] in _SURNAMES and not _POSITION_WORD.search(pos[1:])
 
 
+# 위원 수(2026-12-05 사용자 요청: 구성 대신 위원 수를 묻고 의결기록 위원 표 줄 수를 맞춘다).
+# 범위는 군인 징계령 제5조제1항·훈령 제18조제1항 '위원장 1명을 포함하여 3명 이상 7명 이하'(원문 대조).
+MEMBER_MIN, MEMBER_MAX = 3, 7
+MEMBER_SOURCES = ["DEC_MDD:제5조", "ADM_3084:제18조"]
+_KNUM = {"한": 1, "하나": 1, "두": 2, "둘": 2, "세": 3, "셋": 3, "석": 3, "네": 4, "넷": 4, "다섯": 5, "여섯": 6, "일곱": 7,
+         "여덟": 8, "아홉": 9, "열": 10}
+_COUNT = re.compile(r"(\d+|" + "|".join(sorted(_KNUM, key=len, reverse=True)) + r")\s*(?:명|분|사람)")
+_ABSENT_WORD = re.compile(r"불참|결석|참석\s*(?:못|안|하지\s*않)|안\s*(?:왔|나왔|나와)|오지\s*않|빠졌|빠져")
+
+
+_STEP6_LATER = ("gender", "recusal", "held_at", "participation", "admission", "record", "vote", "decision_result")
+
+
+def member_count(text: str) -> tuple[int, int, bool] | None:
+    """'5명, 1명 불참' → (5, 1, False). (전체 위원 수, 불참 수, 위원장 불참). 위원 수를 말하지 않았으면 None."""
+    total, absent = None, 0
+    hits = list(_COUNT.finditer(text))
+    for k, m in enumerate(hits):
+        n = int(m.group(1)) if m.group(1).isdigit() else _KNUM[m.group(1)]
+        # 앞뒤 말은 쉼표·마침표나 다른 인원수 앞에서 자른다('5명, 1명 불참'의 '불참'은 1명에만)
+        nxt = hits[k + 1].start() if k + 1 < len(hits) else len(text)
+        after = re.split(r"[,.;]", text[m.end(): nxt])[0][:10]
+        before = re.split(r"[,.;]", text[(hits[k - 1].end() if k else 0): m.start()])[-1]
+        if _ABSENT_WORD.search(after) or re.search(r"(?:불참|결석)\S*\s*$", before):
+            absent += n
+        elif total is None:
+            total = n
+    if total is None:
+        return None
+    chair_absent = bool(re.search(r"위원장\S*\s*(?:은|는|이|가)?\s*(?:" + _ABSENT_WORD.pattern + ")", text))
+    return total, absent, chair_absent
+
+
 def _members(text: str) -> tuple[list[dict], str | None]:
     """위원 문장 → 사람별 {role, position, rank, attendance}. 문제: 'name'(이름으로 보임), 'unclear'(사람으로 나눌 수 없음)."""
     absents: list[tuple[str, str | None]] = []
@@ -267,7 +300,7 @@ def unknown(slot: str, case: dict, st: dict) -> tuple[list[dict], list[str]]:
     one = {"referral_date": ["referral_date"], "directions": ["hearing_directions"], "notice_special": ["notice_special"],
            "committee": ["committee_name", "authority_title"], "held_at": ["hearing_held_at"], "participation": ["participation"],
            "admission": ["fact_admission"], "decision_result": ["decision_disposition"], "legality_reply": ["legality_reply"],
-           "final": ["final_disposition"], "reduction": ["reduction"], "action": ["authority_action"], "disposition_date": ["disposition_date"],
+           "final": ["authority_action", "action_date", "final_disposition"], "reduction": ["reduction"], "action": ["authority_action"], "disposition_date": ["disposition_date"],
            "order": ["recipient_order"], "edu": ["edu_planned_date"], "edu_recipient": ["recipient_edu"], "result_summary": ["result_summary"],
            "remaining": ["remaining_procedures"], "recipient_report": ["recipient_report"],
            "victim_notice": ["victim_notice_at"], "action_date": ["action_date"], "order_date": ["order_date"], "report_date": ["report_date"]}
@@ -326,6 +359,19 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
     items: list[dict] = []
     follow = None
     flags: list[str] = []
+    resize = re.search(r"위원\s*(?:수|인원)\S*\s*" + _COUNT.pattern, text)
+    if resize and slot in _STEP6_LATER and case.get("members"):
+        # 6단계 위원 수 질문 뒤에 '위원 수는 4명'(제척 등으로 위원을 추가 임명한 경우): 위원을 더해 의결기록 위원 표도 맞춘다(2026-12-05)
+        g = resize.group(1)
+        n, have = (int(g) if g.isdigit() else _KNUM[g]), len(case["members"])
+        if not MEMBER_MIN <= n <= MEMBER_MAX:
+            return [], [], C.ASK["members_range"].format(n=n), flags
+        if n < have:
+            return [], [], C.ASK["members_fewer"].format(n=n, have=have), flags
+        for k in range(n - have):
+            items += [it(f"/members/+{k + 1}/role", "위원"), it(f"/members/+{k + 1}/attendance", "출석"),
+                      it(f"/members/+{k + 1}/recusal", "해당 없음")]
+        return items, [], None, flags
     if slot == "committee":
         # 원인(사용자 의견 2026-12-02): '본부근무대장이 징계권자입니다'처럼 직위를 앞에 말하면 징계권자를 못 읽어,
         # 두 칸이 다 차야 넘어가는 질문이 그대로 다시 나왔다. 앞뒤 어순을 모두 읽고, 징계권자에서 위원회 이름을 만든다.
@@ -413,14 +459,29 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
                 for t in targets:
                     items += [it(f"/case/{t}_doc_status", "delivered"), it(f"/case/{t}_received_at", v)]
     elif slot == "members":
-        ms, problem = _members(text)
-        if problem == "name":
+        cnt = member_count(text)
+        ms, problem = ([], None) if cnt else _members(text)
+        if cnt:
+            total, absent, chair_absent = cnt
+            if not MEMBER_MIN <= total <= MEMBER_MAX:
+                follow = C.ASK["members_range"].format(n=total)
+            elif absent >= total:
+                follow = C.ASK["members_count"]
+            else:
+                # 위원 수만 듣는다: 위원장 1 + 위원(나머지). 불참한 분이 누구인지 말하지 않았으면 위원 칸에 둔다.
+                chair_off = bool(chair_absent and absent)
+                off = absent - (1 if chair_off else 0)  # 위원 칸에 둘 불참 수
+                ms = [{"role": "위원장", "position": None, "rank": None, "attendance": "불참" if chair_off else "출석"}]
+                ms += [{"role": "위원", "position": None, "rank": None, "attendance": "불참" if i < off else "출석"}
+                       for i in range(total - 1)]
+        elif problem == "name":
             follow = C.ASK["members_no_name"]
         elif problem == "unclear" or not ms:
-            follow = C.ASK["members_unclear"]
+            follow = C.ASK["members_count"]
         for i, m in enumerate(ms, start=1):
-            items += [it(f"/members/+{i}/role", m["role"]), it(f"/members/+{i}/position", m["position"]),
-                      it(f"/members/+{i}/attendance", m["attendance"])]
+            items += [it(f"/members/+{i}/role", m["role"]), it(f"/members/+{i}/attendance", m["attendance"])]
+            if m["position"]:
+                items.append(it(f"/members/+{i}/position", m["position"]))
             if m["rank"]:
                 items.append(it(f"/members/+{i}/rank", m["rank"]))
     elif slot == "gender":
@@ -431,6 +492,11 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
         flags.append("recusal")
         pend = st.get("pending") or {}
         prior = ""
+        # 위원 수만 받은 사건: 말에 나온 사람을 위원 자리에 직위로 적어 아래에서 그 위원을 찾을 수 있게 한다(2026-12-05)
+        case, labeled = label_unnamed(case, ((pend.get("text") or "") + ", " if pend.get("need") == "recusal_check" else "") + text)
+        for mid, who in labeled:
+            if who != "위원장":
+                items.append(it(f"/members/{mid}/position", who))
         if pend.get("need") == "recusal_check":  # 제30조 원문을 보여 주고 되물은 뒤의 답
             st.pop("pending", None)
             prior = pend.get("text") or ""
@@ -502,12 +568,43 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
                 pairs = [(m.group("d"), m.group("p"), str(len(present)))]
             elif m:
                 follow = C.ASK["vote_count"]
+        # 표 수 합계가 출석위원 수와 다르면 저장하지 않고 다시 확인한다(2026-12-05 사용자 요청). 답의 출석 인원과 표결로 최종 확정.
+        pend = st.get("pending") or {}
+        present_n = None
+        if pend.get("need") == "vote_mismatch":
+            st.pop("pending", None)
+            cm = _COUNT.search(t)
+            if cm:
+                present_n = int(cm.group(1)) if cm.group(1).isdigit() else _KNUM[cm.group(1)]
+            if not pairs:  # '표결은 그대로' → 앞서 말한 표결을 쓴다
+                pairs = [tuple(x) for x in pend.get("pairs") or []]
+        ms_all = case["members"]
+        attending = [x for x in ms_all if (x["fields"].get("attendance") or {}).get("value") == "출석"]
+        if pairs and ms_all:
+            total = sum(int(n) for _d, _p, n in pairs)
+            want = present_n if present_n is not None else len(attending)
+            if total != want:
+                st["pending"] = {"slot": "vote", "need": "vote_mismatch", "pairs": [list(x) for x in pairs]}
+                follow = C.ASK["vote_mismatch"].format(total=total, present=want)
+                pairs = []
+            elif present_n is not None and present_n != len(attending):
+                if present_n > MEMBER_MAX:
+                    st["pending"] = {"slot": "vote", "need": "vote_mismatch", "pairs": [list(x) for x in pairs]}
+                    follow = C.ASK["members_range"].format(n=present_n)
+                    pairs = []
+                else:  # 최종 출석위원 수에 맞춘다: 앞에서부터 출석(위원장 먼저), 모자라면 위원을 더한다
+                    for k, mb in enumerate(ms_all):
+                        a = "출석" if k < present_n else "불참"
+                        if (mb["fields"].get("attendance") or {}).get("value") != a:
+                            items.append(it(f"/members/{mb['id']}/attendance", a))
+                    for k in range(present_n - len(ms_all)):
+                        items += [it(f"/members/+{k + 1}/role", "위원"), it(f"/members/+{k + 1}/attendance", "출석")]
         for i, (d, p_, n) in enumerate(pairs, start=1):
             disp = "징계하지 않음" if d.startswith("징계하지") else d
             items += [it(f"/votes/+{i}/disposition", disp), it(f"/votes/+{i}/count", str(int(n)))]
             if p_:
                 items.append(it(f"/votes/+{i}/period", re.sub(r"\s+", "", p_)))
-        if items:
+        if pairs:
             st["after"] = "tally"  # 반영 뒤 참고 집계를 보여 준다(engine)
     elif slot == "decision_result":
         m = _DISP.search(text)
@@ -564,43 +661,65 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
             items += [it("/case/authority_action", "확인"), it("/case/final_disposition", dec), it("/case/reduction", "none")]
             if per:
                 items.append(it("/case/final_period", per))
-    elif slot == "final" and re.search(r"심사\s*(?:\(재심사\)\s*)?청구|재심사", text) and not _DISP.search(text):
-        # 심사(재심사) 청구: 조치 자체는 의결기록에 자필로 적으므로 저장하지 않고, 근거·할 일만 안내한 뒤 결과를 기다린다
-        items.append(it("/case/final_disposition", None, "unknown"))
-        st["after"] = "review_guide"
     elif slot == "final":
+        # 징계권자 조치 내용(확인·감경·유예·심사청구)과 조치 일자(2026-12-05 사용자 지정). 의결기록 '(1) 조치'는 자필이라 채우지 않고
+        # 징계(원심)사건기록 '조치 결과·일자'에 쓴다. 확인이면 의결 결과가 최종 처분, 감경이면 감경한 처분(처분서용)을 받는다.
         dec, per = _cf(case, "decision_disposition"), _cf(case, "decision_period")
-        mm = re.search(_DISP_NAMED + r"\s*(?:에서|보다)\s*" + _DISP_NAMED.replace("?P<d>", "?P<d2>").replace("?P<p>", "?P<p2>"), text)
-        all_m = list(_DISP.finditer(text))
-        if mm:
-            disp, period = mm.group("d2"), mm.group("p2")
-        elif all_m:
-            disp, period = _disp(all_m[-1]), all_m[-1].group(2)
-        elif re.search(r"의결대로|의결한\s*대로|그대로|같아요|같습니다|^\s*확인", text) and dec:
-            disp, period = dec, per  # '확인'(의결대로 처분)도 같은 뜻
-        else:
+        no_cut = re.search(r"감경\S*\s*(?:안|않|없)", text)
+        act = None
+        if re.search(r"심사\s*(?:\(재심사\)\s*)?청구|재심사", text):
+            act = "심사청구"
+        elif re.search(r"유예", text):
+            act = "유예"
+        elif re.search(r"감경|낮췄|줄였|가볍게", text) and not no_cut:
+            act = "감경"
+        elif re.search(r"확인|의결대로|의결한\s*대로|그대로|같아요|같습니다", text) or no_cut:
+            act = "확인"
+        cur_act = act or _cf(case, "authority_action")
+        if act and act != _cf(case, "authority_action"):
+            items.append(it("/case/authority_action", act))
+        # 일자: 처분 기간('근신 10일')을 날짜로 읽지 않도록 처분 표현을 떼고 읽는다
+        v, f_dt, _src = _resolve_dt(slot, _DISP.sub(" ", text), st, need_time=False)
+        if v:
+            items.append(it("/case/action_date", v))
+        elif f_dt:
+            follow = f_dt
+        elif re.search(r"아직|미정|안\s*했", text) and not _cf(case, "action_date"):
+            items.append(it("/case/action_date", None, "unknown"))
+        if cur_act == "확인" and dec and not _cf(case, "final_disposition"):
+            items.append(it("/case/final_disposition", dec))
+            if per:
+                items.append(it("/case/final_period", per))
+            items.append(it("/case/reduction", "none"))
+        elif cur_act == "심사청구":
+            if not _cf(case, "final_disposition"):
+                items.append(it("/case/final_disposition", None, "unknown"))
+            if act:
+                st["after"] = "review_guide"
+        elif cur_act == "유예" and not _cf(case, "final_disposition"):
+            items.append(it("/case/final_disposition", None, "unknown"))
+        elif cur_act == "감경":
+            mm = re.search(_DISP_NAMED + r"\s*(?:에서|보다)\s*" + _DISP_NAMED.replace("?P<d>", "?P<d2>").replace("?P<p>", "?P<p2>"), text)
+            all_m = list(_DISP.finditer(text))
             disp = period = None
-        if disp and disp.startswith("징계하지"):
-            disp = "징계하지 않음"
-        period = re.sub(r"\s+", "", period) if period else None
-        if disp and disp == dec and not period:
-            period = per  # 같은 처분이면 의결 기간을 이어받는다
-        if disp:
-            items.append(it("/case/final_disposition", disp))
-            if period:
-                items.append(it("/case/final_period", period))
-            if _cf(case, "authority_action") == "감경" or _cf(case, "reduction") == "reduced" or (re.search(r"감경|낮췄|줄였|가볍게", text) and disp != dec):
-                if not _cf(case, "reduction"):
-                    items.append(it("/case/reduction", "reduced"))
-                rest = _DISP.sub(" ", text)
-                if len(re.sub(r"[\s.,요이에로으]+", "", rest)) > 3 and not _cf(case, "reduction_reason"):
+            if mm:
+                disp, period = mm.group("d2"), mm.group("p2")
+            elif all_m:
+                disp, period = _disp(all_m[-1]), all_m[-1].group(2)
+            if disp and disp.startswith("징계하지"):
+                disp = "징계하지 않음"
+            period = re.sub(r"\s+", "", period) if period else None
+            if not _cf(case, "reduction"):
+                items.append(it("/case/reduction", "reduced"))
+            if disp:
+                items.append(it("/case/final_disposition", disp))
+                if period:
+                    items.append(it("/case/final_period", period))
+                rest = _DISP.sub(" ", _without_dt(text))
+                if len(re.sub(r"[\s.,요이에로으]+|감경\S*", "", rest)) > 3 and not _cf(case, "reduction_reason"):
                     items.append(it("/case/reduction_reason", E.formal(text)))  # '표창 공적이 있어 근신 10일로 감경했어요'
-            elif dec and disp == dec and (period or None) == (per or None):
-                items.append(it("/case/reduction", "none"))
-            elif re.search(r"감경|낮췄|줄였|가볍게", text):
-                items += [it("/case/reduction", "reduced"), it("/case/reduction_reason", E.formal(text))]
-        elif re.search(r"감경|낮췄|줄였|가볍게", text) and not re.search(r"감경\S*\s*(?:안|않|없)", text):
-            items.append(it("/case/reduction", "reduced"))  # '감경했어요'만: 감경한 처분·기간을 다시 묻는다
+        if not items and not follow:
+            follow = C.ASK["final_action"]
     elif slot == "reduction":
         if re.search(r"감경|낮췄|줄였|가볍게", text) and not re.search(r"감경\S*\s*(?:안|않|없)", text):
             items += [it("/case/reduction", "reduced"), it("/case/reduction_reason", E.formal(text))]
@@ -706,6 +825,38 @@ RECUSAL_GROUNDS = (
 _NEG = re.compile(r"^\S{0,4}\s*(?:아니|아냐|않)")
 
 
+_SUBJECT = re.compile(r"([가-힣○]{2,12}?(?:장|관|원사|상사|중사|하사))\s*(?:이|가|은|는|의)(?=\s|$)")
+
+
+def label_unnamed(case, text: str) -> tuple[dict, list[tuple[str, str]]]:
+    """위원 수만 받은 사건(직위 없음)에서 제척 사유와 함께 말한 사람('인사과장이 피해자야')을 위원 한 자리에 직위로 적는다.
+    '위원장'은 위원장 자리, 그 밖의 직위는 아직 직위가 없는 위원 자리에 순서대로 둔다. 사유 낱말이 없는 문장의 사람은 적지 않는다.
+    반환: (직위를 반영한 사건 사본, [(위원 id, 직위)])"""
+    ms = case.get("members") or []
+    if not ms or any(((m["fields"].get(k) or {}).get("value")) for m in ms for k in ("position", "name")):
+        return case, []
+    free = [m for m in ms if ((m["fields"].get("role") or {}).get("value")) == "위원"]
+    chair = next((m for m in ms if ((m["fields"].get("role") or {}).get("value")) == "위원장"), None)
+    got: list[tuple[str, str]] = []
+    for clause in re.split(r"[,.;]|그리고|이고(?=\s)|이며", text):
+        if not any(pat.search(clause) for pat, _h, _d in RECUSAL_GROUNDS):
+            continue
+        for sm in _SUBJECT.finditer(clause):
+            who = sm.group(1)
+            if any(w == who for _i, w in got):
+                continue
+            if who == "위원장" and chair is not None:
+                got.append((chair["id"], "위원장"))
+            elif who != "위원장" and free:
+                got.append((free.pop(0)["id"], who))
+    if not got:
+        return case, []
+    pos = dict(got)
+    case2 = dict(case, members=[dict(m, fields=dict(m["fields"], position={"value": pos[m["id"]], "knowledge_state": "known"}))
+                                if m["id"] in pos else m for m in ms])
+    return case2, got
+
+
 def _member_spans(case, clause: str) -> list[tuple[int, int, str]]:
     spans = []
     for mb in case["members"]:
@@ -742,6 +893,31 @@ RECUSAL_KEY = "이 위원은 해당 안건의 심의·의결에서 빠져야 해
 def recusal_highlights(note: str) -> list[str]:
     """제척 안내에서 화면에 형광 표시할 핵심(위원별 제척 사유 줄과 '심의·의결에서 빠져야' 문장, 2026-12-05 사용자 요청)."""
     return [x for x in re.findall(r"[^/.:]+: ‘[^’]+’ → 제30조제1항제\d+호\([^)]*\)", note)] + ([RECUSAL_KEY] if RECUSAL_KEY in note else [])
+
+
+_EXCLUDED = ("제척", "기피", "회피")
+
+
+def recusal_shortfall(case) -> str | None:
+    """제척·기피·회피로 빠지는 위원을 뺀 인원이 군인 징계령 제5조제1항(위원장 1명을 포함하여 3명 이상)에 못 미치면
+    위원 추가 임명을 안내한다(2026-12-05 사용자 요청). 위원장이 빠지면 제5조제2항(위원 중 최상위 서열자)도 알린다.
+    요건 충족 여부를 자동 판정하지 않고 안내만 한다."""
+    ms = case.get("members") or []
+    out = [m for m in ms if ((m["fields"].get("recusal") or {}).get("value")) in _EXCLUDED]
+    if not out:
+        return None
+    left = len(ms) - len(out)
+    chair_out = any(((m["fields"].get("role") or {}).get("value")) == "위원장" for m in out)
+    parts = []
+    if left < MEMBER_MIN:
+        parts.append(f"제척·기피·회피로 빠지는 위원 {len(out)}명을 제외하면 남는 위원은 {left}명이라, 군인 징계령 제5조제1항"
+                     f"(위원장 1명을 포함하여 3명 이상 7명 이하)에 못 미쳐요. 징계권자가 위원을 {MEMBER_MIN - left}명 이상 추가로 임명해야 해요"
+                     "(제5조제2항). 부대에 위원 자격이 있는 사람이 모자라면 다른 부대 또는 기관에 소속한 장교 및 부사관 중에서 임명할 수 있어요(제5조제4항).")
+    if chair_out:
+        parts.append("위원장이 빠지므로, 남은 위원 중 최상위 서열자가 위원장이 돼요(제5조제2항).")
+    if not parts:
+        return None
+    return " ".join(parts) + " 추가 임명한 뒤 위원 수가 바뀌면 ‘위원 수는 4명’처럼 알려 주세요."
 
 
 def recusal_note(case, hits: dict) -> str:

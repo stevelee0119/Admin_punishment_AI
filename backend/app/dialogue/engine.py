@@ -1401,9 +1401,62 @@ def _step_done(db, case, step, rid) -> dict:
     return _msg(db, case, step, "assistant", "step_done", {"text": text, "summary": b["purpose"], "todo": todo, "missing": missing}, rid)
 
 
+_ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+_CLOCK = re.compile(r"(\d{1,2}):(\d{2})")
+
+
+def _dot_date(d: str) -> str:
+    y, m, dd = d.split("-")
+    return f"{y}. {int(m)}. {int(dd)}."
+
+
+def _act_day(a: dict) -> str | None:
+    """행위의 확인된 일자(YYYY-MM-DD). 기간은 시작일. 일자 모드가 정확한 날·기간이 아니거나 값이 확인되지 않았으면 None."""
+    f = a["fields"]
+    mode = plan.val(f, "date_mode")
+    d = plan.val(f, "date_exact") if mode == "exact" else plan.val(f, "date_start") if mode == "range" else None
+    return d[:10] if isinstance(d, str) and _ISO_DAY.match(d) else None
+
+
+def _act_hm(a: dict) -> str | None:
+    m = _CLOCK.search(plan.val(a["fields"], "time_text") or "")
+    return f"{int(m.group(1)):02d}:{m.group(2)}" if m else None
+
+
+def sort_acts_by_date(db, case: dict) -> list[dict] | None:
+    """1단계 마무리 전: 행위 일자가 모두 확인되면 먼저 일어난 일부터 1, 2, 3항이 되도록 순서(position)를 바꾼다(2026-12-05 사용자 요청).
+    하나라도 일자를 모르면 말한 순서를 그대로 둔다(짐작하지 않음). 같은 날은 모두 시각이 있을 때만 시각으로, 아니면 말한 순서.
+    순서가 바뀌면 바뀐 순서의 행위 목록을, 아니면 None."""
+    acts = case["acts"]
+    days = [_act_day(a) for a in acts]
+    if len(acts) < 2 or any(d is None for d in days):
+        return None
+    hms = [_act_hm(a) for a in acts]
+    timed = {d for d in set(days) if all(h for x, h in zip(days, hms) if x == d)}
+    order = sorted(range(len(acts)), key=lambda i: (days[i], hms[i] if days[i] in timed else ""))
+    if order == list(range(len(acts))):
+        return None
+    slots = [a["position"] for a in acts]  # 지금 쓰는 번호 자리를 그대로 나눠 가진다(보관된 일의 번호는 건드리지 않음)
+    with db.tx():
+        case_svc.assert_revision(db, case["id"], case["revision"])
+        for slot, i in zip(slots, order):
+            db.x("UPDATE case_entities SET position = ? WHERE id = ? AND case_id = ?", (slot, acts[i]["id"], case["id"]))
+        case_svc.bump_revision(db, case["id"])
+        case_svc._mark_documents_review(db, case["id"])  # noqa: SLF001
+    return [acts[i] for i in order]
+
+
 def _finish(db, case, step, rid) -> list[dict]:
-    """단계 마무리. 10단계는 종결(보관)을 버튼으로 하도록 안내한다(대본 5~10 §7 마무리, 종결은 말로 실행하지 않음)."""
-    out = [_step_done(db, case, step, rid)]
+    """단계 마무리. 10단계는 종결(보관)을 버튼으로 하도록 안내한다(대본 5~10 §7 마무리, 종결은 말로 실행하지 않음).
+    1단계는 마무리 안내 전에 행위를 일자 순으로 다시 번호 매긴다(sort_acts_by_date)."""
+    out = []
+    if step == 1:
+        moved = sort_acts_by_date(db, case)
+        if moved:
+            case = _fresh(db, case["id"])
+            order = ", ".join(f"{n}항 {_dot_date(_act_day(a))}" for n, a in enumerate(moved, 1))
+            out.append(_msg(db, case, step, "assistant", "notice", {"text": C.ACTS_SORTED.format(order=order)}, rid))
+    out.append(_step_done(db, case, step, rid))
     if step == 10 and case.get("lifecycle", "active") == "active":
         out.append(_msg(db, case, step, "assistant", "notice", {"text": C.CLOSE_BY_BUTTON}, rid))
     return out
@@ -1911,6 +1964,13 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
             from ..retrieval import knowledge  # noqa: PLC0415
             out.append(_msg(db, case, step, "assistant", "notice", {"text": C.RECUSAL_CHECK_NOTE,
                                                                      "sources": knowledge.get_articles(db, ["ADM_3084:제30조", "LAW_MPA:제58조의3"])}, rid))
+        if step == 6 and any(c["path"].endswith("/recusal") for c in res.changes):
+            short = late.recusal_shortfall(case)  # 제척 등을 빼면 제5조 구성 인원에 못 미치는지(2026-12-05 사용자 요청)
+            if short:
+                from ..retrieval import knowledge  # noqa: PLC0415
+                out.append(_msg(db, case, step, "assistant", "notice", {"level": "warning", "procedural": True, "text": short,
+                                                                         "highlight": [short.split(". ")[0]] if "못 미쳐요" in short else [],
+                                                                         "sources": knowledge.get_articles(db, late.MEMBER_SOURCES)}, rid))
         if after == "tally_cmp":  # 의결 결과는 사용자가 말한 값 그대로. 참고 집계와 다르면 다르다고만 알린다(대본 5~10 §3)
             out += _tally_diff(db, case, step, rid)
         if slot and slot != "done":

@@ -107,7 +107,7 @@ try {
   await shot('c-01-s05');
   // 6단계
   await nextStep(6);
-  await talk('위원장은 부대대장 중령, 위원은 작전과장 소령, 인사과장 대위, 군수과장 대위, 주임원사요. 군수과장은 불참했어요.');
+  await talk('5명이에요, 1명은 불참했어요.');  // 구성 대신 위원 수(2026-12-05 사용자 요청)
   // 성별 질문은 징계건명에 성폭력·성희롱이 있을 때만(2026-12-05) — 이 사건(폭행)은 바로 제척 질문
   if ((await page.locator('[data-slot]').last().innerText()).includes('성별')) fail('6단계: 성 관련 사건이 아닌데 위원 성별을 물음');
   if (!(await page.getByText('3명 이상 7명 이하').count())) fail('6단계: 위원회 구성(제5조) 안내 없음');
@@ -121,11 +121,12 @@ try {
   await shot('c-03-s06');
   // 7단계
   await nextStep(7);
-  // 근신: 적법성심사(군기교육)·승인(강등) 질문 없이 최종 처분만. 조치(확인 등)는 자필이라 묻지 않음(2026-12-05)
-  if ((await page.locator('[data-slot]').last().innerText()).includes('‘확인’, ‘감경’, ‘심사청구’')) fail('7단계: 징계권자 조치를 여전히 물음');
+  // 근신: 적법성심사(군기교육)·승인(강등) 질문 없이 징계권자 조치 내용·일자만(2026-12-05 사용자 지정)
+  if (!(await page.locator('[data-slot]').last().innerText()).includes("'확인', '감경', '유예', '심사청구'")) fail('7단계: 조치 내용·일자 질문이 아님');
   await talk('의결대로요');
-  await talk('2026년 12월 11일이요');  // 지휘관 조치일(기한·확인사항 표, 2026-12-05)
+  await talk('2026년 12월 11일이요');  // 조치 일자(빠진 것만 다시 물음, 2026-12-05 사용자 지정)
   await done(7);
+
   // 7단계: 별지 제9호 중 의결기록 쪽만, 조치 기재 위치 음영 + 감경·유예 조문(2026-12-05)
   if (!(await panelText()).includes('징계등 의결기록')) fail('7단계: 의결기록 쪽이 보이지 않음');
   if (!(await page.locator('aside .hwpx-mark, aside .hwpx-mark-cell').count())) fail('7단계: 조치 기재 위치 음영 없음');
@@ -156,6 +157,13 @@ try {
   await click(page.getByRole('button', { name: '종결(보관)' }));
   await page.getByText('종결(보관)된 사건입니다').first().waitFor({ timeout: 15000 });
   await shot('c-05-s10-closed');
+  // ---- 기한·확인사항: 머리 기간 아치(2026-12-05 시안 2 수정안, 네 기간 항상 표시) ----
+  await page.goto(`${BASE}#/reminders`);
+  await settle();
+  await page.locator('.rm-arcs svg').waitFor();
+  const tags = await page.locator('.rm-arcs .tag .lbl').allTextContents();
+  if (tags.join('|') !== '30일 이내|3일 전 도달|3일 전 안내|최장 25일') fail('기한 아치 이름표: ' + tags.join('|'));
+  await shot('c-06-reminders-arcs');
   // ---- 설정: PC 점검·백업·삭제 화면 ----
   await page.goto(`${BASE}#/settings`);
   await settle();

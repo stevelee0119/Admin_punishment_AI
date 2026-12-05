@@ -207,7 +207,9 @@ def resolution(case):
               "authority": None, "record_unit": _record_unit(case), "record_committee_unit": _record_unit(case),
               # 이면 '2. 징계권자 조치 (1) 조치': 확인·감경·심사청구 중 하나(7단계에서 정한 값, 없으면 빈칸)
               # '(1) 조치'는 징계권자가 의결기록에 자필로 적는다(2026-12-05 사용자 결정): 앱은 채우지 않는다
-              "authority_action": None}
+              "authority_action": None,
+              # 의결기록 위원 표: 서식은 위원장 1줄 + 위원 2줄(3명). 위원 수(6단계 답)가 더 많으면 위원 줄을 그만큼 더한다(2026-12-05 사용자 요청)
+              "member_rows": max(0, len(case["members"]) - 3)}
     return {"subject": _join(s["unit"], s["rank"], s["name"]), "decision": dec, "charge": charge, "facts": facts,
             "record": statement, "notice": "의결서 내용은 사용자가 입력한 위원회 기록이며 프로그램이 증거에서 도출하지 않았습니다."}, fields, m.items
 
@@ -287,17 +289,18 @@ def case_record(case):
               "decision_date": _fmt_date(held.split(" ")[0]) if held else None,
               "decision": _disp(case, "decision_disposition", "decision_period"),
               # '조치 결과'에는 처분이 아니라 징계권자 조치 '확인·감경·심사청구' 중 하나를 적는다(2026-12-02 사용자 확인)
-              "action_date": _fmt_date(_cf(case, "disposition_date")), "action": _cf(case, "authority_action"),
+              # 조치 일자는 7단계에서 조치 내용과 함께 받은 일자(2026-12-05 사용자 지정)
+              "action_date": _fmt_date(_cf(case, "action_date")), "action": _cf(case, "authority_action"),
               "received_date": _fmt_date(got.split(" ")[0]) if got else None,
               # '간사' 칸: 징계간사는 보통 징계업무담당자가 맡으므로 설정의 징계업무담당자 계급·성명(2026-12-05 사용자 결정). 없으면 빈칸.
               "secretary": " ".join(x for x in (_set(case, "writer.rank"), _set(case, "writer.name")) if x) or None,
               # 원심 쪽 '비고': 10단계에서 받은 결과 요약(2026-12-05 사용자 요청). 없으면 빈칸(빠진 값으로 알리지 않음).
               "note": _cf(case, "result_summary")}
     # '조치 결과'(확인·감경·심사청구)는 의결기록에 자필로 적은 것을 옮겨 적으므로 빈 내용으로 알리지 않는다(2026-12-05)
-    for k, label in (("referral_date", "의결요구일"), ("decision", "의결 결과"), ("action_date", "처분일")):
+    for k, label in (("referral_date", "의결요구일"), ("decision", "의결 결과"), ("action_date", "징계권자 조치 일자")):
         if not fields[k]:
             m.items.append({"path": "/case/" + {"referral_date": "referral_date", "decision": "decision_disposition",
-                                                "action": "authority_action", "action_date": "disposition_date"}[k], "label": label})
+                                                "action": "authority_action", "action_date": "action_date"}[k], "label": label})
     return {"subject": _join(s["unit"], s["rank"], s["name"]), "charge": charge,
             "original": " / ".join(x for x in (fields["decision"], fields["action"]) if x)}, fields, m.items
 

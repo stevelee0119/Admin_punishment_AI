@@ -212,6 +212,15 @@ def test_resolution_cover_unit_and_blank_signature(api):
     assert "부 대 / 기 관 명" not in t and "부대/기관명" not in t
     assert t.count("가상 제1대대") >= 3
     assert "박가상" not in t and "가상대대장" not in t
+    # 자필 서명 칸이라 6단계 화면의 '빈 칸'(노란 강조)으로 보이지 않는다(2026-12-05 사용자 점검)
+    sign = None
+    for b in walk(lay):
+        if b["type"] == "table":
+            head = next((x for x in b["cells"] if "".join(r["text"] for p in x["blocks"] if p["type"] == "p"
+                                                          for r in p["runs"]).strip() == "징 계 권 자"), None)
+            if head:
+                sign = next(x for x in b["cells"] if x["col"] == head["col"] and x["row"] > head["row"])
+    assert sign is not None and not sign.get("blank")
 
 
 def test_recusal_victim_member_is_excluded_with_article(api):

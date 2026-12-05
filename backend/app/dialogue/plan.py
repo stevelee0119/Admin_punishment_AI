@@ -478,13 +478,15 @@ def next_question(case: dict, step: int, state: dict) -> Question | None:
             return _q("legality")
         if disp == "군기교육" and val(cf, "legality_review") == "applicable" and not rec(cf, "legality_reply"):
             return _q("legality_reply")
-        # 징계권자 조치(확인·감경·심사청구)는 의결기록에 징계권자가 자필로 적으므로 묻지 않는다(2026-12-05 사용자 결정).
-        if not rec(cf, "final_disposition"):
-            return _q("final", C.ASK["final_reduced"] if val(cf, "reduction") == "reduced" else None)
+        # 징계권자 조치 내용(확인·감경·유예·심사청구)과 일자를 한 질문으로 받는다(2026-12-05 사용자 지정).
+        # 의결기록 '(1) 조치'는 징계권자 자필이라 채우지 않고, 징계(원심)사건기록 '조치 결과·일자'와 기한·확인사항 표에 쓴다.
+        act, adate = rec(cf, "authority_action"), rec(cf, "action_date")
+        if not act or not adate:
+            return _q("final", C.ASK["final_date"] if act and not adate else (C.ASK["final_action"] if adate and not act else None))
+        if val(cf, "authority_action") == "감경" and not rec(cf, "final_disposition"):
+            return _q("final", C.ASK["final_reduced"])  # 처분서에 들어갈 감경한 처분
         if final_kind(case) == "강등" and not rec(cf, "approval_needed"):
             return _q("approval")
-        if not rec(cf, "action_date"):
-            return _q("action_date")  # 기한·확인사항 표의 '지휘관 조치일'(2026-12-05 사용자 요청)
         return None
     if step == 8:
         if not rec(cf, "disposition_date"):

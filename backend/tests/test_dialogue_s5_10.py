@@ -1,6 +1,8 @@
 """계획 6: 5~10단계 대화(대본 docs/superpowers/specs/2026-11-30-대화대본-5-10단계-design.md). 가상 값만."""
 from __future__ import annotations
 
+from app.dialogue import copy as C
+
 from app.dialogue import engine as E
 from tests.conftest import new_case
 from tests.test_b2 import _patch
@@ -143,9 +145,11 @@ def test_s7_flow(api):
     c = new_case(api)
     _patch(api, c, [{"path": "/case/decision_disposition", "value": "근신"}, {"path": "/case/decision_period", "value": "10일"}])
     start(api, 7, c)
-    say(api, c, "의결대로 했어요", 7)
-    m = say(api, c, "2026년 12월 9일이요", 7)  # 근신: 적법성심사·승인 질문 없이 최종 처분만. 조치(확인 등)는 자필이라 묻지 않음(2026-12-05)
-    assert not cf(api, c, "authority_action") and not cf(api, c, "legality_review")
+    m = say(api, c, "의결대로 했어요", 7)
+    assert q(m)["text"] == C.ASK["final_date"]  # 조치 내용과 일자를 한 질문으로 받고, 빠진 일자만 다시 묻는다(2026-12-05 사용자 지정)
+    m = say(api, c, "2026년 12월 9일이요", 7)  # 근신: 적법성심사·승인 질문 없음
+    assert cf(api, c, "authority_action")["value"] == "확인" and cf(api, c, "action_date")["value"] == "2026-12-09"
+    assert not cf(api, c, "legality_review")
     assert cf(api, c, "final_disposition")["value"] == "근신" and cf(api, c, "final_period")["value"] == "10일"
     assert cf(api, c, "reduction")["value"] == "none" and any(x["type"] == "step_done" for x in m) and not cf(api, c, "approval_needed")
 
@@ -154,7 +158,8 @@ def test_s7_reduction_asked_when_different(api):
     c = new_case(api)
     _patch(api, c, [{"path": "/case/decision_disposition", "value": "근신"}, {"path": "/case/decision_period", "value": "10일"}])
     start(api, 7, c)
-    m = say(api, c, "감경했어요", 7)
+    m = say(api, c, "2026년 12월 11일에 감경했어요", 7)
+    assert cf(api, c, "authority_action")["value"] == "감경" and cf(api, c, "action_date")["value"] == "2026-12-11"
     assert cf(api, c, "reduction")["value"] == "reduced" and q(m)["slot"] == "final" and "감경한 처분" in q(m)["text"]
     say(api, c, "표창 공적이 있어서 견책으로 했어요", 7)
     assert cf(api, c, "final_disposition")["value"] == "견책"

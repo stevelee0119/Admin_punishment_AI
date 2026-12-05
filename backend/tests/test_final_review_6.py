@@ -93,7 +93,8 @@ def test_final_disposition_variants(api):
     m = at(api, 7, [], c)
     m = say(api, c, "의결대로 근신이에요", 7)
     assert cf(api, c, "final_period")["value"] == "10일" and cf(api, c, "reduction")["value"] == "none"
-    assert not cf(api, c, "authority_action") and q(m)["slot"] == "action_date"  # 강등이 아니면 승인 질문 없음
+    # '의결대로' = 조치 '확인'. 강등이 아니면 승인 질문 없이 조치 일자를 묻는다(2026-12-05 사용자 지정: 조치 내용·일자 한 질문)
+    assert cf(api, c, "authority_action")["value"] == "확인" and q(m)["slot"] == "final" and "일자" in q(m)["text"]
 
 
 def test_victims_each_wish(api):
