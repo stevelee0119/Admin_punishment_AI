@@ -21,6 +21,7 @@ from . import charges as CH
 from . import concrete, late, plan, when
 from . import edit as ED
 from . import intent as I
+from . import place as P
 from . import copy as C
 from . import style as ST
 from ..services import allegation as A_
@@ -32,7 +33,10 @@ MAX_TEXT = 8000
 _QUESTION = re.compile(r"\?|(?:(?<!안 )(?<!안)나요|까요|인가요|습니까|되나요|뭔가요|맞나요|건가요|을까|ㄹ까|어떻게\s*(?:돼|되|해|하)\S*)\s*[.!]?\s*$")
 # '알려 주세요'·'궁금해요'처럼 부탁하는 문장도 질문으로 본다(사실로 저장하지 않음).
 _REQUEST = re.compile(r"알려\s*(?:주세요|줘요?|주실래요|주시겠어요)|가르쳐\s*주|궁금(?:해요|합니다|해|하네요)")
-_HYPO = re.compile(r"^\s*(만약|가령|예를 들어|예컨대|만일)")
+_HYPO = re.compile(r"^\s*(만약|가령|예를 들어|예컨대|만일|설령|설사|가사|혹시)")
+# 가정 끝맺음(참고: ACASia_LAW korean_nlp/clause_normalizer의 HYPOTHETICAL 표지, 2026-12-05 도입).
+# '~하면'은 사실 답에도 흔해 넣지 않는다. 가정 문장은 사건 정보를 바꾸지 않는다(질문으로 답한다).
+_HYPO_TAIL = re.compile(r"(?:이라면|라면|다면|한다면|된다면|하더라도|더라도|일지라도)(?=[\s,.?!]|$)")
 _UNKNOWN = re.compile(r"모르|몰라|모름|나중에|기억(?:이|은|도)?\s*안|확인\s*못|아직\s*몰|미정|보고\s*(?:후|하고|한\s*뒤|드리고)\s*정|정해지지\s*않|안\s*정해")
 _UNKNOWN_MAX = 30  # '모르'가 긴 사실 문장 속에 섞인 경우는 모름으로 보지 않는다
 _NO = re.compile(r"없어|없습니다|없음|없고|없었|아니요|아뇨|해당\s*(?:하는\s*거|사항)?\s*없|안\s*했")
@@ -125,7 +129,7 @@ def close_connective(t: str) -> str:
 def formal(text: str) -> str:
     """구어 끝맺음을 기록 문체로(‘받았어요’ → ‘받았음’, ‘했대요’ → ‘했다고 함’)."""
     t = close_connective(re.sub(r"\s+", " ", (text or "").strip()).rstrip(".!~ "))
-    for a, b in (("했대요", "했다고 함"), ("였대요", "였다고 함"), ("었대요", "었다고 함"), ("았대요", "았다고 함"), ("대요", "다고 함"),
+    for a, b in (("아니에요", "아님"), ("아니예요", "아님"), ("아닙니다", "아님"), ("했대요", "했다고 함"), ("였대요", "였다고 함"), ("었대요", "었다고 함"), ("았대요", "았다고 함"), ("대요", "다고 함"),
                  ("했어요", "했음"), ("했습니다", "했음"), ("였어요", "였음"), ("었어요", "었음"), ("았어요", "았음"),
                  ("해요", "함"), ("있어요", "있음"), ("없어요", "없음"), ("이에요", "임"), ("예요", "임")):
         if t.endswith(a):
@@ -255,8 +259,17 @@ def _victim_request_items(v: dict, text: str) -> list[dict]:
     return out
 
 
+def normalize_input(text: str) -> str:
+    """해석 전 입력 정규화(참고: ACASia_LAW adversarial_engine/normalize, 2026-12-05 도입).
+    복사·붙여넣기로 섞인 폭 0 문자·서식 문자(Unicode Cf)를 지우고 전각 문자를 NFKC로 바꾼다('２０２６' → '2026').
+    한글 호환 자모(ㅋ 등)는 NFKC에서 빼서 그대로 둔다."""
+    import unicodedata  # noqa: PLC0415
+    t = "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
+    return "".join(ch if "ㄱ" <= ch <= "ㆎ" else unicodedata.normalize("NFKC", ch) for ch in t)
+
+
 def _split_question(text: str) -> tuple[str | None, str]:
-    if _HYPO.match(text):
+    if _HYPO.match(text) or _HYPO_TAIL.search(text):
         return text, ""
     parts = re.split(r"(?<=[.?!])\s+|(?<=는데)\s+|(?<=지만)\s+|(?<=고요)\s+", text.strip())
     # 따옴표 안 물음표(실제로 한 말 인용)는 질문이 아니다
@@ -1352,14 +1365,48 @@ def _label_items(case, cur, ftext, lab_field, lab_value, st) -> tuple[list[dict]
     return [], None, None
 
 
+_DATE_ONLY_SLOTS = {"referral_date": "referral_date", "disposition_date": "disposition_date"}
+_HOUR = re.compile(r"\d{1,2}\s*시(?!간)|\d{1,2}:\d{2}")
+
+
+def _place_step(case, step, cur, ftext, items, misfit, follow, qtext, placer, nothing: bool):
+    """5~10단계 자리 고르기(place). 반환: (알림 문장, follow, qtext, items).
+    - 모양 검사에 걸린 말: 질문 꼴이면 질문으로 답하고, 딴말이면 기다린다고 하고, 아니면 AI가 이 단계 빈 칸 중 자리를 고른다.
+    - 규칙이 아무것도 읽지 못한 말, 날짜만 받는 칸에 시각까지 말한 답(다른 칸의 일시일 수 있음)도 AI가 자리를 고른다.
+    AI가 고른 값은 코드가 원문·날짜 재해석·모양으로 검증한 것만 넣는다. AI가 없거나 못 고르면 저장하지 않는다."""
+    if misfit and P.is_chatter(ftext):
+        return None, C.HOLD + " " + cur.text, qtext, items
+    if misfit and P.looks_like_question(ftext):
+        return None, None, ftext, items
+    own = _DATE_ONLY_SLOTS.get(cur.slot)
+    suspect = bool(own and _HOUR.search(ftext) and any(i["path"] == f"/case/{own}" for i in items))
+    if not (misfit or nothing or suspect):
+        return None, follow, qtext, items
+    pl = P.placements(placer, ftext, cur.text, case, step)
+    if suspect:
+        if not pl.items or any(k == own for k, _v in pl.items):
+            return None, follow, qtext, items  # AI가 다른 칸을 고르지 않으면 규칙 값을 그대로 쓴다
+        items = [i for i in items if i["path"] != f"/case/{own}"]
+    if pl.items:
+        have = {i["path"] for i in items}
+        items = items + [_it(f"/case/{k}", v) for k, v in pl.items if f"/case/{k}" not in have]
+        return P.note(pl), None, qtext, items
+    if pl.need_year:
+        return None, P.need_year_note(pl), qtext, items
+    if misfit:
+        return None, P.misfit_note(misfit) + " " + cur.text, qtext, items
+    return None, follow, qtext, items
+
+
 def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor, rid, can_summarize: bool = False,
-           router: "I.Router | None" = None) -> list[dict]:
+           router: "I.Router | None" = None, placer: "P.Placer | None" = None) -> list[dict]:
     if not isinstance(text, str) or not text.strip():
         raise ApiError(422, "EMPTY_MESSAGE", "내용을 입력해 주세요.")
     if len(text) > MAX_TEXT:
         raise ApiError(422, "MESSAGE_TOO_LONG", f"한 번에 {MAX_TEXT:,}자까지 입력할 수 있어요. 나누어 입력해 주세요.")
     st = _state(db, case["id"], step)
     u = _msg(db, case, step, "user", "user_text", {"text": text}, rid)
+    text = normalize_input(text)  # 화면에는 원문, 해석에는 정규화한 글자
     out = [u]
     if _CANCEL.match(_bare(text)):
         return out + _cancel(db, case, step, rid)
@@ -1430,6 +1477,7 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
     follow = None
     slot = cur.slot
     flags_before = set(st.get("flags", []))
+    misfit: list[tuple[str, str, str]] = []  # 모양 검사(place.fits)에 걸려 넣지 않은 값
     if ftext:
         bare = _bare(ftext)
         pend = st.get("pending") or {}
@@ -1510,7 +1558,16 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
             items, cands, follow, fl = _answer(cur.slot, cur, case, ftext, st, extractor)
             st["flags"] = sorted(set(st.get("flags", [])) | set(fl))
             st.pop("correcting", None)
+            if cur.slot in late.SLOTS:  # 말을 그대로 받는 칸에 날짜·질문·딴말·다른 칸 내용이 들어가지 않게(2026-12-05)
+                items, misfit = P.drop_misfits(items)
     flagged = set(st.get("flags", [])) - flags_before  # 답으로 단계 상태가 바뀌었으면 못 알아들은 것이 아님
+    place_note = None
+    if step >= 5 and ftext and not qtext and cur.slot in late.SLOTS:
+        place_note, follow, qtext, items = _place_step(case, step, cur, ftext, items, misfit, follow, qtext, placer,
+                                                        nothing=not items and not cands and not follow and not flagged
+                                                        and not any(m["type"] == "notice" for m in out))
+        if misfit or place_note:
+            used_router = True  # 자리 고르기로 처리했으면 '못 알아들었어요' 전 AI 재확인은 하지 않는다
     if (router and not used_router and ftext and not items and not cands and not follow and not qtext and not flagged
             and not any(m["type"] == "notice" for m in out) and cur.slot not in ("confirm_snapshot", "done", "which_act")):
         # '못 알아들었어요' 전에 AI로 한 번 더: 질문이면 답하고(저장 안 함), 다른 항목이면 그 항목에, 답이면 AI 추출로 다시 읽는다.
@@ -1549,6 +1606,8 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
         if pv:
             payload.update(preview=pv, preview_head=C.PREVIEW)
         out.append(_msg(db, case, step, "assistant", "applied", payload, rid))
+        if place_note:  # AI가 고른 다른 빈 칸에 넣었음을 알린다(되돌리기: '취소해 주세요')
+            out.append(_msg(db, case, step, "assistant", "notice", {"text": place_note}, rid))
         if was_current and case.get("allegation_snapshot") and not case["allegation_snapshot"]["is_current"]:
             out.append(_msg(db, case, step, "assistant", "notice", {"level": "warning", "text": C.SNAPSHOT_STALE}, rid))
         if after == "tally":  # 6단계 표결 반영 뒤: 군인 징계령 제14조제3항 방식으로 계산해 의결 결과를 '제안'하고 확인받는다
