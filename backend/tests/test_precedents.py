@@ -6,8 +6,8 @@ from .conftest import new_case
 
 def test_every_precedent_has_required_fields_and_valid_steps():
     items = P.all_precedents()
-    assert len(items) == 19
-    assert len({p['id'] for p in items}) == 19
+    assert len(items) == 26
+    assert len({p['id'] for p in items}) == 26
     for p in items:
         for k in ("id", "court", "case_no", "kind", "steps", "facts", "holding", "meaning", "verification"):
             assert p.get(k), (p.get("id"), k)
@@ -18,7 +18,7 @@ def test_every_precedent_has_required_fields_and_valid_steps():
 
 def test_step_mapping_and_order():
     s1 = [p["case_no"] for p in P.for_step(1)]
-    assert s1 == ["2021두56190", "2020누67188", "2024구합11292"]
+    assert s1 == ["2021두56190", "2020누67188", "2024구합11292", "2015구합105604", "2025구합30223"]
     assert {"2023구합14591", "2021구합104534", "2024구합18514"} <= {p["case_no"] for p in P.for_step(7)}
     s6 = P.for_step(6)
     assert s6[0]["kind"] == "대법원" and s6[-1]["kind"] == "참고"
@@ -33,7 +33,7 @@ def test_verification_records_material_and_appeal():
     c = next(x for x in P.all_precedents() if x["case_no"] == "2025구합30359")
     assert "2026누107" in c["related"] and "강등처분 취소" in c["finality"]
     assert "심리불속행" in next(x for x in P.all_precedents() if x["case_no"] == "2020누67188")["related"]
-    assert all(x["checked_against"] for x in P.all_precedents())  # 19건 모두 대조 자료 기록
+    assert all(x["checked_against"] for x in P.all_precedents())  # 모두 대조 자료 기록
     assert "판단에 쓰지 않는다" in P.notice()
     # 상고심 2025두31595는 전문 대조, 항소심 2024누45049는 미열람
     r = next(x for x in P.all_precedents() if x["case_no"] == "2023구합14591")["related"]
@@ -63,3 +63,15 @@ def test_question_answer_carries_precedents_outside_ai_sources(api):
 def test_unrelated_question_has_no_precedents():
     assert P.for_question("휴가는 며칠까지 줄 수 있어?") == []
     assert [p["case_no"] for p in P.for_question("이중징계가 되나요?")] == ["2017구합102210", "2019구합10318"]
+
+
+def test_added_1205_fill_empty_steps_and_questions():
+    # 2·3단계(조사)에도 참고 판례가 보인다(2026-12-05 추가분)
+    assert "2015구합105604" in [p["case_no"] for p in P.for_step(2)]
+    s3 = [p["case_no"] for p in P.for_step(3)]
+    assert {"2024구합14942", "2017두47472", "66누168"} <= set(s3)
+    assert P.for_step(3)[-1]["kind"] == "참고"  # 공무원 사안은 뒤에
+    assert "2023누11567" in [p["case_no"] for p in P.for_question("무기명 투표를 나눠서 해도 되나요?")]
+    assert "2024구합14942" in [p["case_no"] for p in P.for_question("불송치 결정이 났는데 징계할 수 있나요?")]
+    assert "2015누40851" in [p["case_no"] for p in P.for_question("양정기준보다 과중한 처분은 비례원칙 위반인가요?")]
+    assert "2025구합30223" in [p["case_no"] for p in P.for_question("파견 간 병사는 누가 징계권자인가요?")]
