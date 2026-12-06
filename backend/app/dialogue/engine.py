@@ -669,7 +669,7 @@ def _at_act_items(case: dict, text: str) -> list[dict]:
     if re.search(r"같", text) and not re.search(r"(?:바뀌|달랐|다르)", text):
         return [_it(f"/subject/{k}_at_act", v) for k, v in now.items() if v]
     unit = X.find_unit(text)
-    skip = tuple((i, i + len(unit)) for i in [text.find(unit)] if unit and i >= 0)
+    skip = tuple((i, i + len(unit)) for i in [text.find(unit) if unit else -1] if i >= 0)
     pm = X.find_position(text, 0, skip)
     rank = _ranks.find(text, r"이|였|[\s,.]|$")
     out = []
@@ -725,13 +725,25 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
         clauses = _split_acts(text) or [text]
         if len(clauses) == 1 and concrete.kind(text) in ("violence", "drunk_driving", "security"):
             cands = extractor(text, case, "s01_act_detail")  # 부위·도구·농도(원문 구절 검증 후 반영)
+        victims: dict[str, list[str]] = {}  # 행위 문장에 함께 말한 가명('피해자 A') → 그 행위들(2026-12-06, 상대방 질문 답과 같게 관련자 등록)
         for i, clause in enumerate(clauses, start=1):
             got, need_year = _act_items(clause)
             items += [{**it, "path": it["path"].replace("/acts/@/", f"/acts/+{i}/")} for it in got]
+            al = _ALIAS.search(clause)
+            if al and any(it["path"].endswith("/target") for it in got):
+                victims.setdefault(al.group(0), []).append(f"/acts/+{i}/")
             if need_year and not (st.get("pending") or {}).get("need"):
                 # 월·일·시간은 적어 두고 연도만 묻는다(연도를 짐작하지 않음, 사용자 결정 2026-11-30)
                 st["pending"] = {"need": "year", "act_pos": i, "text": clause}
                 follow = C.YEAR_OF.format(md=need_year, eun=A_.josa(need_year, "은/는")[len(need_year):])
+        for n, (alias, act_keys) in enumerate(victims.items(), start=1):
+            if any(plan.val(p["fields"], "alias") == alias for p in case["parties"]):
+                continue
+            rel = "피해자" if alias.startswith("피해자") else "목격자" if alias.startswith("목격자") else "기타"
+            items += [_it(f"/parties/+{n}/alias", alias), _it(f"/parties/+{n}/relation", rel), _it(f"/parties/+{n}/linked_act_ids", act_keys)]
+            rank = _RANK.search(next((c for c in clauses if alias in c), ""))
+            if rank:
+                items.append(_it(f"/parties/+{n}/known_context", _ranks.canonical(rank.group(1))))
     elif slot == "specific":
         cat = concrete.category(text)
         if cat:

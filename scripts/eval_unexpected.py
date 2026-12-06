@@ -10,6 +10,7 @@
 """
 from __future__ import annotations
 
+import os
 import argparse
 import json
 import sys
@@ -120,7 +121,7 @@ def main() -> int:
         adapter = MockInferenceAdapter()
     else:
         from app.inference.kanana import KananaAdapter  # noqa: PLC0415
-        adapter = KananaAdapter(ROOT / "models/ax4/model-manifest.json")
+        adapter = KananaAdapter(Path(os.environ.get("DA_EVAL_MANIFEST") or ROOT / "models/ax4/model-manifest.json"))  # 모델 파일 비교용
         adapter.status()
     by_type: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0])  # 바르게, 잘못 저장, 건수
     times = []

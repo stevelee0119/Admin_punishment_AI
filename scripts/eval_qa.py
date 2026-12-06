@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import os
 import argparse
 import json
 import sys
@@ -39,7 +40,7 @@ def main() -> int:
     adapter = None
     if a.llm:
         from app.inference.kanana import KananaAdapter  # noqa: PLC0415
-        adapter = KananaAdapter(ROOT / "models/ax4/model-manifest.json")
+        adapter = KananaAdapter(Path(os.environ.get("DA_EVAL_MANIFEST") or ROOT / "models/ax4/model-manifest.json"))  # 모델 파일 비교용
         print("Kanana:", adapter.status())
         from app.dialogue import qa  # noqa: PLC0415
     sem = None

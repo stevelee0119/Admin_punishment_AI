@@ -85,6 +85,10 @@ def apply_values(db: Database, case: dict, items: list[dict], message_id: str) -
                 cur = case_svc.get_value(case, path)
                 old = cur.get("value") if cur else None
             ks = it.get("knowledge_state", "known")
+            val = it.get("value")
+            if isinstance(val, list):  # 같은 답에서 새로 만든 항목을 가리키는 값('/acts/+1/' → 그 행위 id, 관련자 linked_act_ids)
+                val = [created.get(v, v) if isinstance(v, str) and _NEW.match(v) else v for v in val]
+                it = {**it, "value": val}
             changes.append({"path": path, "value": it.get("value") if ks == "known" else None, "knowledge_state": ks})
             report.append({"path": path, "label": _label(path), "old": old,
                            "new": it.get("value") if ks == "known" else {"unknown": "모름", "explicitly_none": "없음", "not_applicable": "해당 없음"}[ks]})

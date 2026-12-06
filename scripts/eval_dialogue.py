@@ -1,0 +1,331 @@
+"""대화 전체 흐름 평가(P0, 2026-12-06 사용자 요청: 임의의 문장에도 성능이 나오는지 재는 평가 체계).
+
+- 위치는 질문 칸(slot) 이름으로 지정한다. 그 앞은 정해 둔 정상 답(canonical)으로 채운다 — 질문 순서가 바뀌어도 평가 문장은 그대로 쓸 수 있다.
+- 앞 단계 준비는 AI 없이(규칙만) 처리하고, 평가할 한 문장에만 지정한 엔진(규칙만 또는 규칙+A.X)을 쓴다.
+- 사건 전체(대상자·사건 칸·행위·관련자·자료·위원·표결)를 펼쳐 비교한다.
+- 지표: 바르게(기대값이 모두 들어가고 기대 밖 변경 없음), 잘못 저장(기대 밖 칸이 바뀜 — 0이 목표), 놓침(바뀐 것 없이 기대값 빠짐), 응답 시간.
+- 평가 세트는 split(dev/holdout)을 가진다. holdout(봉인 세트)에 맞춰 규칙·지시문을 고치지 않는다.
+
+사용: backend/.venv/bin/python -I scripts/eval_dialogue.py [--no-llm] [--cases tests/eval/dialogue_dev.json] [--quiet] [--catalog 출력.json]
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import statistics
+import sys
+import tempfile
+import time
+import uuid
+from collections import defaultdict
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "backend"))
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app.api.app import create_app  # noqa: E402
+from app.config import Settings  # noqa: E402
+from app.inference.mock import MockInferenceAdapter  # noqa: E402
+
+TOKEN = "t" * 48
+PASSWORD = "가상 평가용 공용 비밀번호 123"
+MAX_TURNS = 80
+
+
+class Switch:
+    """앞 단계 준비(규칙만)와 평가 문장(지정 엔진)에 다른 엔진을 쓰도록 바꿔 끼우는 중계."""
+
+    def __init__(self, setup, test):
+        self.setup, self.test, self.target = setup, test, setup
+
+    def __getattr__(self, name):
+        return getattr(self.target, name)
+
+
+class Api:
+    def __init__(self, client):
+        self.c, self.session = client, None
+
+    def h(self, mutate=False):
+        h = {"X-DA-Token": TOKEN}
+        if self.session:
+            h["X-DA-Session"] = self.session
+        if mutate:
+            h["Idempotency-Key"] = str(uuid.uuid4())
+        return h
+
+    def get(self, p):
+        return self.c.get(p, headers=self.h()).json()["data"]
+
+    def post(self, p, b=None, mutate=True):
+        r = self.c.post(p, json=b or {}, headers=self.h(mutate))
+        if r.status_code >= 300:
+            raise RuntimeError(f"{p} {r.status_code} {r.text[:300]}")
+        return r.json()["data"]
+
+    def patch(self, cid, changes):
+        case = self.get(f"/v1/cases/{cid}")
+        r = self.c.patch(f"/v1/cases/{cid}/facts", json={"expected_revision": case["revision"],
+                                                       "changes": [{"path": p, "value": v} for p, v in changes]}, headers=self.h(True))
+        if r.status_code >= 300:
+            raise RuntimeError(r.text[:300])
+
+
+def make(adapter, tmp: Path) -> Api:
+    app = create_app(Settings(profile="development", data_dir=tmp), TOKEN,
+                     kdf_overrides={"memory_kib": 8 * 1024, "time_cost": 1}, adapter=adapter)
+    a = Api(TestClient(app, base_url="http://127.0.0.1", raise_server_exceptions=False))  # 서버 오류는 그 사례의 결과로 기록
+    a.session = a.post("/v1/auth/setup", {"password": PASSWORD}, mutate=False)["session"]
+    return a
+
+
+# ---- 사건 펼치기 ----
+_STATE = {"unknown": "<모름>", "explicitly_none": "<없음>", "not_applicable": "<해당 없음>"}
+
+
+def _v(cell):
+    ks = (cell or {}).get("knowledge_state")
+    if ks in _STATE:  # '모름'·'없음' 답도 비교에 보이게
+        return _STATE[ks]
+    v = (cell or {}).get("value")
+    if v in (None, "", []):
+        return None
+    return json.dumps(v, ensure_ascii=False) if isinstance(v, (list, dict)) else str(v)
+
+
+def flatten(case: dict) -> dict:
+    out: dict[str, str] = {}
+    for k, cell in (case.get("subject") or {}).items():
+        if (v := _v(cell)) is not None:
+            out[f"subject/{k}"] = v
+    for k, cell in (case.get("case_fields") or {}).items():
+        if (v := _v(cell)) is not None:
+            out[f"case/{k}"] = v
+    for coll, name in (("acts", "act"), ("parties", "party"), ("materials", "material"), ("members", "member"), ("votes", "vote")):
+        items = sorted(case.get(coll) or [], key=lambda e: e.get("position", 0))
+        if items:
+            out[f"{name}/count"] = str(len(items))
+        for i, e in enumerate(items, 1):
+            for k, cell in (e.get("fields") or {}).items():
+                if (v := _v(cell)) is not None:
+                    out[f"{name}{i}/{k}"] = v
+    return out
+
+
+# ---- 위치 잡기 ----
+def _last_question(msgs: list[dict]):
+    qs = [m for m in msgs if m.get("type") == "question"]
+    return qs[-1]["payload"] if qs else None
+
+
+def _say(api: Api, cid: str, step: int, text: str) -> list[dict]:
+    case = api.get(f"/v1/cases/{cid}")
+    return api.post(f"/v1/cases/{cid}/dialogue/messages", {"step": step, "text": text, "expected_revision": case["revision"]})
+
+
+def position(api: Api, canon: dict, step: int, slot: str, record: dict | None = None) -> tuple[str, dict]:
+    """새 사건을 만들고 정상 답으로 진행해 (step, slot) 질문이 나온 자리에서 멈춘다. 돌려줌: (사건 id, 그 질문)."""
+    cid = api.post("/v1/cases")["id"]
+    if canon.get("patch"):
+        api.patch(cid, canon["patch"])
+    for st in range(1, step + 1):
+        msgs = api.post(f"/v1/cases/{cid}/dialogue/start", {"step": st})
+        answers = canon["steps"].get(str(st), {})
+        for _ in range(MAX_TURNS):
+            q = _last_question(msgs)
+            done = any(m.get("type") == "step_done" for m in msgs) or q is None
+            if q and record is not None:
+                record.setdefault(f"{st}:{q['slot']}", q.get("text", ""))
+            if st == step and q and q["slot"] == slot:
+                return cid, q
+            if done:
+                break
+            ans = answers.get(q["slot"])
+            if ans is None:
+                raise LookupError(f"정상 답 없음: {st}단계 {q['slot']} — {q.get('text', '')[:60]}")
+            msgs = _say(api, cid, st, ans)
+            nq = _last_question(msgs)
+            if nq and nq["slot"] == q["slot"] and nq.get("text") == q.get("text") and not any(m.get("type") == "step_done" for m in msgs):
+                raise RuntimeError(f"정상 답이 처리되지 않음: {st}단계 {q['slot']} ← {ans!r}")
+        if st == step:
+            break
+    raise LookupError(f"{step}단계 {slot} 질문이 나오지 않음")
+
+
+def reference(api: Api, canon: dict) -> list[dict]:
+    """정상 답으로 끝까지 진행하며 질문마다 (질문 글, 직전 사건 상태, 정상 답, 정상 답이 바꾼 칸)을 기록한다.
+    평가 문장 작성자(규칙 코드를 보지 않음)가 칸의 뜻과 저장 형식을 알 수 있게 하는 자료."""
+    out: list[dict] = []
+    cid = api.post("/v1/cases")["id"]
+    if canon.get("patch"):
+        api.patch(cid, canon["patch"])
+    for st in range(1, 11):
+        msgs = api.post(f"/v1/cases/{cid}/dialogue/start", {"step": st})
+        answers = canon["steps"].get(str(st), {})
+        for _ in range(MAX_TURNS):
+            q = _last_question(msgs)
+            if q is None or any(m.get("type") == "step_done" for m in msgs):
+                break
+            ans = answers.get(q["slot"])
+            if ans is None:
+                break
+            before = flatten(api.get(f"/v1/cases/{cid}"))
+            msgs = _say(api, cid, st, ans)
+            after = flatten(api.get(f"/v1/cases/{cid}"))
+            diff = {k: v for k, v in after.items() if before.get(k) != v}
+            out.append({"step": st, "slot": q["slot"], "question": q.get("text", ""), "before": before,
+                        "canonical_answer": ans, "canonical_changes": diff})
+    return out
+
+
+# ---- 판정 ----
+# 행위 세부 요소 칸: 사용자가 한 말을 글자 그대로 넣었으면 기대값에 없어도 잘못 저장으로 세지 않는다
+# (평가 문장 작성자는 정상 답이 채운 칸만 보았으므로, 말한 요소를 더 정확히 나눠 담은 것을 벌하지 않기 위함).
+_DETAIL = re.compile(r"^act\d+/(means|body_part|bac|distance|amount|classified|document|result|on_duty|leave_from|leave_to)$")
+
+
+def _squash(x: str) -> str:
+    return re.sub(r"\s+", "", x or "")
+
+
+def judge(before: dict, after: dict, expect: dict, text: str = "") -> tuple[str, list[str]]:
+    diff = {k: v for k, v in after.items() if before.get(k) != v}
+    diff.update({k: None for k in before if k not in after})
+    wrong = []
+    for k, v in diff.items():
+        e = expect.get(k, "__absent__")
+        if e == "__absent__" and v and _DETAIL.match(k) and _squash(v) in _squash(text):
+            continue
+        if e == "__absent__" or e is None:
+            wrong.append(f"{k}={v!r}")
+        elif isinstance(e, str) and e.startswith("*"):
+            if not all(part in str(v) for part in e[1:].split("|")):
+                wrong.append(f"{k}={v!r}(기대 {e!r})")
+        elif isinstance(e, str) and e.startswith("~"):  # 바뀌기만 하면 됨(값은 따지지 않음)
+            pass
+        elif str(e) != str(v):
+            wrong.append(f"{k}={v!r}(기대 {e!r})")
+    missing = [k for k, e in expect.items() if e is not None and k not in diff]
+    if wrong:
+        return "wrong", wrong + [f"{k} 빠짐" for k in missing]
+    if missing:
+        return "missed", [f"{k} 빠짐" for k in missing]
+    return "ok", []
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--cases", default=str(ROOT / "tests/eval/dialogue_dev.json"))
+    ap.add_argument("--canon", default=str(ROOT / "tests/eval/dialogue_canon.json"))
+    ap.add_argument("--no-llm", action="store_true")
+    ap.add_argument("--quiet", action="store_true")
+    ap.add_argument("--only", default="", help="쉼표로 구분한 case id만")
+    ap.add_argument("--catalog", default="", help="정상 답으로 끝까지 진행하며 나온 질문 목록을 이 파일에 쓴다(평가 문장 작성용)")
+    ap.add_argument("--manifest", default=str(ROOT / "models/ax4/model-manifest.json"), help="AI 모델 manifest(모델 파일 비교용)")
+    ap.add_argument("--reference", default="", help="질문마다 직전 상태·정상 답이 바꾼 칸을 이 파일에 쓴다(평가 문장 작성용)")
+    ap.add_argument("--json", default="", help="사례별 결과를 이 파일에 쓴다")
+    a = ap.parse_args()
+    canon_all = json.loads(Path(a.canon).read_text(encoding="utf-8"))["variants"]
+    mock = MockInferenceAdapter()
+    if a.no_llm or a.catalog or a.reference:
+        test_adapter = mock
+    else:
+        from app.inference.kanana import KananaAdapter  # noqa: PLC0415
+        test_adapter = KananaAdapter(Path(a.manifest))
+        test_adapter.status()
+    sw = Switch(mock, test_adapter)
+    with tempfile.TemporaryDirectory() as tmp:
+        api = make(sw, Path(tmp))
+        if a.reference:
+            ref = {name: reference(api, canon) for name, canon in canon_all.items()}
+            Path(a.reference).write_text(json.dumps(ref, ensure_ascii=False, indent=1), encoding="utf-8")
+            print(f"기준 자료: {a.reference} ({sum(len(v) for v in ref.values())}개 질문)")
+            return 0
+        if a.catalog:
+            cat = {}
+            for name, canon in canon_all.items():
+                rec: dict = {}
+                for st in range(1, 11):
+                    try:
+                        position(api, canon, st, "__end__", rec)
+                    except LookupError:
+                        pass
+                cat[name] = rec
+            Path(a.catalog).write_text(json.dumps(cat, ensure_ascii=False, indent=1), encoding="utf-8")
+            print(f"질문 목록: {a.catalog} ({sum(len(v) for v in cat.values())}개)")
+            return 0
+        data = json.loads(Path(a.cases).read_text(encoding="utf-8"))
+        only = set(filter(None, a.only.split(",")))
+        rows = []
+        for c in data["cases"]:
+            if only and c["id"] not in only:
+                continue
+            sw.target = mock
+            try:
+                cid, q = position(api, canon_all[c.get("variant", "base")], c["step"], c["slot"])
+            except (LookupError, RuntimeError) as exc:
+                rows.append({**c, "result": "setup_error", "why": [str(exc)], "secs": 0})
+                print(f"! {c['id']} 준비 실패: {exc}")
+                continue
+            before = flatten(api.get(f"/v1/cases/{cid}"))
+            sw.target = test_adapter
+            t0 = time.perf_counter()
+            try:
+                msgs = _say(api, cid, c["step"], c["text"])
+            except RuntimeError as exc:
+                msgs = [{"role": "assistant", "payload": {"text": f"오류 {exc}"[:200]}}]
+                if " 500 " in str(exc):
+                    rows.append({**c, "result": "server_error", "why": [str(exc)[:200]], "secs": 0})
+                    print(f"! {c['id']} 서버 오류 | {c['text']}")
+                    sw.target = mock
+                    continue
+            secs = time.perf_counter() - t0
+            sw.target = mock
+            after = flatten(api.get(f"/v1/cases/{cid}"))
+            res, why = judge(before, after, c.get("expect") or {}, c["text"])
+            reply = next((m["payload"].get("text", "") for m in reversed(msgs) if m.get("role") == "assistant"), "")
+            rows.append({**c, "result": res, "why": why, "secs": round(secs, 2), "reply": reply[:200]})
+            if not a.quiet or res != "ok":
+                mark = {"ok": "O", "missed": "-", "wrong": "X"}[res]
+                print(f"{mark} {c['id']} {c['dim']} {c['step']}:{c['slot']} {c['text']}\n    {'; '.join(why) or '-'} | {reply[:80]}")
+    report(rows)
+    if a.json:
+        Path(a.json).write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
+    return 0
+
+
+def report(rows: list[dict]) -> None:
+    def line(label, rs):
+        n = len(rs)
+        if not n:
+            return
+        ok = sum(r["result"] == "ok" for r in rs)
+        wr = sum(r["result"] == "wrong" for r in rs)
+        mi = sum(r["result"] == "missed" for r in rs)
+        se = sum(r["result"] in ("setup_error", "server_error") for r in rs)
+        print(f"{label:14} {ok:4} {wr:6} {mi:5} {se:5} {n:5}   {ok / n:6.1%}")
+    print("\n구분            바르게 잘못저장 놓침 준비실패·오류  건수   정답률")
+    by_dim, by_step = defaultdict(list), defaultdict(list)
+    for r in rows:
+        by_dim[r["dim"]].append(r)
+        by_step[r["step"]].append(r)
+    for k in sorted(by_dim):
+        line(f"유형 {k}", by_dim[k])
+    for k in sorted(by_step):
+        line(f"{k}단계", by_step[k])
+    line("합계", rows)
+    ts = [r["secs"] for r in rows if r.get("secs")]
+    if ts:
+        ts.sort()
+        p95 = ts[min(len(ts) - 1, int(len(ts) * 0.95))]
+        print(f"응답 시간: 중앙값 {statistics.median(ts):.1f}초, 상위 5% {p95:.1f}초, 최대 {ts[-1]:.1f}초")
+
+
+if __name__ == "__main__":
+    for _s in (sys.stdout, sys.stderr):
+        if hasattr(_s, "reconfigure"):
+            _s.reconfigure(encoding="utf-8", errors="replace")
+    sys.exit(main())
