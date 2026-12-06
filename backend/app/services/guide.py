@@ -208,7 +208,7 @@ GUIDE: dict[int, dict] = {
             Item("s01_notice", "현재 확인된 수사·감사 관련 통보가 있나요?", "notice", _notice_done, _notice_summary,
                  hint="감사원 조사나 수사 개시 통보가 있으면 통보기관·일자·사건번호를 알려 주세요."),
         ]},
-    2: {"intro": "지금은 ② 조사할 사실 정리 단계예요. 행위별로 확인하려는 내용과 관련된 사람을 정리하면, 다음 단계에서 관련자별 질문을 추천해 드려요.",
+    2: {"intro": "지금은 ② 의무 조항·징계건명 정리 단계예요. 행위마다 위반한 의무 조항을 정하고, 그에 맞는 징계건명을 정해요.",
         "items": [
             Item("s02_narrative", "각 행위에 관해 확인하려는 내용을 알려주세요.", "narrative", _narr_done, _narr_summary),
             Item("s02_parties", "당시 현장에 있었던 사람 또는 목격자가 있었나요?", "parties", _parties_done, _parties_summary, optional=True,

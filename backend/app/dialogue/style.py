@@ -324,6 +324,26 @@ def _emotion_motive(t: str) -> str | None:
     return None
 
 
+# 목적 동기(2026-12-06 사용자 점검): '선처를 받기 위해서 합의를 하려고 했어' → '선처를 받기 위해서'.
+# 목적 표현 뒤의 말('합의를 하려고 했어')은 행위 문장과 겹치는 구어 꼬리라 뺀다(사용자가 쓴 낱말만 남김).
+_PURPOSE = re.compile(r"^(.*?[가-힣](?:기\s*)?위(?:해서|하여|해))(?=\s|$)(.*)$")
+_PURPOSE_TRY = re.compile(r"^(.*[가-힣]려고)\s+(?:했|그랬|하였|하더|한)[가-힣]*$")
+_SPOKEN_END = re.compile(r"(?:했|그랬|하였|였|었|았|이었|이야|이에요|예요|거든|대|래|어|아|요|습니다|다)$")
+
+
+def _purpose_motive(t: str) -> str | None:
+    m = _PURPOSE.match(t)
+    if m:
+        rest = m.group(2).strip()
+        if not rest:
+            return m.group(1)
+        if _SPOKEN_END.search(rest):  # 뒤가 '…했어'처럼 말로 끝나는 서술이면 목적 표현까지만
+            return m.group(1)
+        return None
+    m = _PURPOSE_TRY.match(t)  # '합의를 하려고 했어' → '합의를 하려고'
+    return m.group(1) if m else None
+
+
 def motive(text: str | None) -> str | None:
     """동기·경위를 기재례 문체로(2026-12-04 사용자 지적: '말을 안들어서 그랬대' → '말을 안들었다는 이유로').
     사용자가 쓴 낱말만 쓴다(새 내용을 보태지 않음). 모양을 알 수 없으면 원문 그대로."""
@@ -334,6 +354,9 @@ def motive(text: str | None) -> str | None:
     emo = _emotion_motive(t)
     if emo:
         return emo
+    pur = _purpose_motive(t)
+    if pur:
+        return pur
     m = re.search(r"^(.*[가-힣])서(?=\s|$)(.*)$", t)  # 마지막 '…어서/아서/해서/여서' + (그랬대 등 전하는 말)
     if m and (not m.group(2).strip() or _REPORT_TAIL.fullmatch(m.group(2))):
         head = m.group(1)

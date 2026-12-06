@@ -116,6 +116,7 @@ ASK = {
     "legality": "군기교육은 적법성심사를 요청해야 해요(훈령 제42조①). 군인권지키미에 언제 요청했는지 알려 주세요. 아직이면 ‘아직’이라고 해 주세요.",
     "legality_reply": "적법성심사 회신은 어떻게 왔나요? 아직이면 ‘아직’이라고 해 주세요.",
     "approval_reply": "승인권자의 회신은 어떻게 왔나요(승인·불승인, 회신일)? 아직이면 ‘아직’이라고 해 주세요.",
+    "deferral_reason": "유예한 사유를 알려주세요. 징계유예 통지서 ‘4. 유예사유’에 들어가요(예: 표창 공적이 있고 깊이 뉘우치고 있음).",
     "final": "징계권자의 조치 내용과 일자를 알려주세요. 조치는 '확인', '감경', '유예', '심사청구' 중 하나입니다.",
     "final_date": "징계권자가 조치한 일자도 알려 주세요. 연도·날짜까지요. 아직이면 ‘아직’이라고 해 주세요.",
     "final_action": "조치는 '확인', '감경', '유예', '심사청구' 중 무엇인가요?",
@@ -204,6 +205,9 @@ REVIEW_GUIDE = ("심사청구로 적었어요. 군인사법 제59조제7항: “
                 "법무장교가 배치된 징계권자의 차상급(次上級) 부대 또는 기관에 설치된 징계위원회(국방부에 설치된 징계위원회의 의결에 대하여는 그 징계위원회)에 "
                 "심사 또는 재심사를 청구할 수 있다. 이 경우 징계권자는 심사 또는 재심사의 의결 결과에 따라 징계처분등을 한다.” "
                 "청구서는 별지 제18호서식이며 의결서를 송부받은 날부터 15일 이내에 내요(훈령 제53조). 앱은 청구서를 만들지 않아요.")
+# 징계유예 대상 안내(2026-12-06 사용자 요청). 조문 원문: 군인 징계령 제21조①, 훈령 제46조①
+DEFERRAL_LIMIT = ("유예로 적었어요. 다만 {why}. 징계유예는 ‘장교, 준사관 및 부사관에 대한 징계위원회의 근신, 견책의결’에 대해서만 할 수 있어요"
+                  "(군인 징계령 제21조제1항, 훈령 제46조제1항). 조치 내용을 다시 확인해 주세요.")
 TALLY_BASE_PRESENT = "출석위원 {n}명의"
 TALLY_BASE_VOTES = "출석위원을 알 수 없어 투표 수 합계 {n}표를 기준으로 한"
 TALLY_NONE = "참고 집계로는 과반수에 이른 의견이 없어요. 위원회 의결 결과를 알려 주세요."
@@ -283,6 +287,7 @@ EXAMPLE = {
     "legality": "대상 아니에요",
     "legality_reply": "아직이에요",
     "approval_reply": "12월 15일에 승인됐어요",
+    "deferral_reason": "표창 공적이 있고 깊이 뉘우치고 있어요",
     "final": "2026년 12월 11일에 확인했어요",
     "final_reduced": "표창 공적이 있어 근신 10일로 감경했어요",
     "final_confirmed": "근신 10일이에요",
@@ -307,7 +312,7 @@ EXAMPLE = {
 
 DUTY_NO_OPTIONS = "이 일에는 번호로 고를 추천 조항이 없어요. 조문 번호(예: ‘제21조’)나 의무 내용을 문장으로 알려 주세요. 아래 목록에서 조문을 눌러 볼 수 있어요."
 
-ALL: list[str] = [*INTRO.values(), *ACKS, ACK_UNKNOWN, ACK_FIX, ACK_VOTES, ACK_MEMBERS, DUTY_RECOMMEND, DUTY_REFERENCE, DUTY_MORE, VIOLATION_CRIMINAL, VIOLATION_TYPES_ONLY, DUTY_ITEM, DUTY_NO_OPTIONS, ACK_ACT, PREVIEW, YEAR_OF, FROM_SETTINGS, TALLY_PROPOSE, REVIEW_GUIDE, TALLY_BASE_PRESENT, TALLY_BASE_VOTES, CLEARED, DROPPED, EDIT_WHICH, EDIT_EMPTY, EDIT_DATE, BACK_TO, SUBJECT_MORE, TASKS_HEAD, DOC_NOTE, *ASK.values(), APPLIED, FIXED, SNAPSHOT_STALE, NOTHING, SKIPPED,
+ALL: list[str] = [*INTRO.values(), *ACKS, ACK_UNKNOWN, ACK_FIX, ACK_VOTES, ACK_MEMBERS, DUTY_RECOMMEND, DUTY_REFERENCE, DUTY_MORE, VIOLATION_CRIMINAL, VIOLATION_TYPES_ONLY, DUTY_ITEM, DUTY_NO_OPTIONS, ACK_ACT, PREVIEW, YEAR_OF, FROM_SETTINGS, TALLY_PROPOSE, REVIEW_GUIDE, DEFERRAL_LIMIT, TALLY_BASE_PRESENT, TALLY_BASE_VOTES, CLEARED, DROPPED, EDIT_WHICH, EDIT_EMPTY, EDIT_DATE, BACK_TO, SUBJECT_MORE, TASKS_HEAD, DOC_NOTE, *ASK.values(), APPLIED, FIXED, SNAPSHOT_STALE, NOTHING, SKIPPED,
                   WITHHELD, GUIDED, STEP_DONE, ACTS_SORTED, SNAPSHOT_DONE, ACT_PREFIX, CONCRETE_LEAD,
                   WHICH_DROPPED, AFTER_DONE, Q_OR_A, UNDONE, NOTHING_TO_UNDO, TALLY_NONE, TALLY_DIFF, VICTIM_KEPT, ACK_MEMBER_ATTR, CLOSE_BY_BUTTON, CITED, FACTS_HEAD, *EXAMPLE.values()]
 

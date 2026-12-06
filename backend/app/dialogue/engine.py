@@ -67,7 +67,7 @@ _ORD = {"첫": 1, "두": 2, "세": 3, "네": 4, "다섯": 5, "1": 1, "2": 2, "3"
 _WHICH = re.compile(r"(첫|두|세|네|다섯)\s*번째|행위\s*(\d)|(\d)\s*번(?:째)?\s*(?:일|행위)")
 _LEGACY = plan.SLOT_GUIDE  # 칸 → 안내 항목 id 표 하나(plan.SLOT_GUIDE)
 # 유의사항만 고르는 칸(AI 추출 틀은 붙이지 않음). 3단계 자료 질문의 조사·조사시간 안내가 한 번도 나오지 않던 오류(2026-12-06 감사)
-_ADVICE_ONLY = {"materials": "s03_materials"}
+_ADVICE_ONLY = {"materials": "s03_materials", "acts": "s01_privacy"}  # 행위 질문: 개인정보 안내(2026-12-06)
 _CLOSE_REQ = re.compile(r"종결|보관\s*처리|사건\s*(?:을\s*)?(?:닫|끝내|마무리)")
 _CLOSE_ASK = re.compile(r"(?:해|하여)\s*(?:주세요|줘|줄래|주실래)|할게요|할까요|하고\s*싶|하려면|해도\s*(?:돼|될)")
 _ACCEPT = re.compile(r"^\s*(?:네|예|응|좋아요?|그대로|그렇게|그걸로|제안대로|맞아요?)(?:[\s,.!]|$)")
@@ -1292,7 +1292,7 @@ def _ack(changes: list[dict], fixed: list[dict], st: dict) -> str:
         # 여러 일을 한 번에 말했으면 어느 일의 값인지 붙인다('첫 번째 일 날짜 원문은 12. 1., 두 번째 일 날짜 원문은 12. 3.', 2026-12-05)
         keys = list(dict.fromkeys(m.group(1) for c in known for m in [re.match(r"/acts/([^/]+)/", c["path"])] if m))
         nth = {k: f"{_ORD_WORD[i]} 일 " for i, k in enumerate(keys)} if len(keys) > 1 else {}
-        bits = [f"{nth.get((re.match(r'/acts/([^/]+)/', c['path']) or [None, None])[1], '')}{A_.josa(c['label'], '은/는')} {_show(c['new'])}"
+        bits = [f"{nth.get((re.match(r'/acts/([^/]+)/', c['path']) or [None, None])[1], '')}{A_.josa(c['label'], '은/는')} {_show(_ack_value(c))}"
                 for c in known]
         bits[-1] = _with_ro(bits[-1])
         n = st.get("ack_n", 0)
@@ -1352,6 +1352,14 @@ def _preview(case: dict, changes: list[dict]) -> str | None:
         return None
     lines = A_.compose_act(case, act).split("\n")
     return next((x for x in lines if x.startswith(("징계혐의자는", "그럼에도"))), None)
+
+
+def _ack_value(c: dict):
+    """반영 알림에 보일 값. 경위·이유는 혐의사실에 쓰는 기재례 문체로 보인다(2026-12-06: '…하려고 했어로' 대신 '…위해서로')."""
+    if c["path"].endswith("/circumstance") and isinstance(c["new"], str):
+        from . import style as _st  # noqa: PLC0415
+        return _st.motive(c["new"]) or c["new"]
+    return c["new"]
 
 
 def _show(v) -> str:
@@ -1985,6 +1993,12 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
             from ..retrieval import knowledge  # noqa: PLC0415
             out.append(_msg(db, case, step, "assistant", "notice", {"text": C.REVIEW_GUIDE,
                                                                      "sources": knowledge.get_articles(db, ["LAW_MPA:제59조", "ADM_3084:제53조"])}, rid))
+        if after == "deferral_limit":  # 7단계 유예: 대상(장교·준사관·부사관의 근신·견책)이 아니면 조문과 함께 안내(2026-12-06)
+            from ..retrieval import knowledge  # noqa: PLC0415
+            note = late.deferral_limit_note(case)
+            if note:
+                out.append(_msg(db, case, step, "assistant", "notice", {"level": "warning", "procedural": True, "text": note,
+                                                                         "sources": knowledge.get_articles(db, ["DEC_MDD:제21조", "ADM_3084:제46조"])}, rid))
         if after == "recusal_advice":  # 6단계 제척 사유(훈령 제30조①)에 해당하는 위원 → 조문 원문과 함께 제외 안내(2026-12-05)
             from ..retrieval import knowledge  # noqa: PLC0415
             note = st.pop("recusal_note", "")

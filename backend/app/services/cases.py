@@ -215,10 +215,13 @@ def add_entity(db: Database, case_id: str, kind: str, expected_revision: int) ->
         raise ApiError(400, "BAD_KIND", "추가할 수 없는 항목입니다.")
     with db.tx():
         assert_revision(db, case_id, expected_revision)
+        had = db.q1("SELECT 1 AS x FROM case_entities WHERE case_id = ? AND kind = ? AND archived_at IS NULL", (case_id, kind)) is not None
         eid = _insert_entity(db, case_id, kind)
         rev = bump_revision(db, case_id)
         _mark_documents_review(db, case_id)
-        _mark_steps_review(db, case_id, {F.KIND_STEP[kind]})
+        # 같은 종류가 하나도 없던 예외 진행 단계에 처음 넣는 것은 보완(예: 5단계를 넘긴 뒤 첫 위원)
+        if had or not _skipped_step(db, case_id, F.KIND_STEP[kind]):
+            _mark_steps_review(db, case_id, {F.KIND_STEP[kind]})
     return eid, rev
 
 
@@ -275,9 +278,13 @@ def apply_changes(db: Database, case_id: str, changes: list[dict], source_messag
             live = {r["id"] for r in db.q("SELECT id FROM case_entities WHERE case_id = ? AND kind = 'act' AND archived_at IS NULL", (case_id,))}
             if not set(value) <= live:
                 raise ApiError(422, "UNKNOWN_ACT", "연결한 행위를 찾을 수 없습니다.", field_errors=[{"path": ref.path}])
-        steps.add(ref.spec.step)
         old = db.q1("SELECT value_json, knowledge_state FROM case_facts WHERE case_id = ? AND scope = ? AND entity_id = ? AND field_key = ?",
                     (case_id, ref.scope, ref.entity_id, ref.spec.key))
+        # 재검토 표시 단계 = 항목을 실제로 묻는 단계(spec.step). 예외로 넘긴 단계의 빈 칸(값 없음·'모름')을 채우는 것은
+        # 보완이라 넣지 않는다 — 상단 '확인 N'이 사라지는 것으로 충분하다(2026-12-06 사용자 요청).
+        blank = old is None or old["knowledge_state"] == "unknown"
+        if not (blank and _skipped_step(db, case_id, ref.spec.step)):
+            steps.add(ref.spec.step)
         seq = db.q1("SELECT coalesce(max(seq), 0) AS n FROM fact_history WHERE case_id = ?", (case_id,))["n"] + 1
         db.x("INSERT INTO fact_history(id, case_id, path, old_value_json, old_state, new_value_json, new_state, message_id, created_at, seq) "
              "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -304,6 +311,12 @@ def patch_facts(db: Database, case_id: str, expected_revision: int, changes: lis
         _mark_documents_review(db, case_id)
         _mark_steps_review(db, case_id, steps)
     return rev
+
+
+def _skipped_step(db: Database, case_id: str, step: int) -> bool:
+    """확인할 항목이 남은 채 예외로 넘어간 단계인가(2026-12-03 사용자 결정: 남은 항목은 보완하면 사라진다)."""
+    r = db.q1("SELECT state FROM case_step_states WHERE case_id = ? AND step = ?", (case_id, step))
+    return r is not None and r["state"] == "advanced_with_exception"
 
 
 def _mark_steps_review(db: Database, case_id: str, steps: set[int]) -> None:

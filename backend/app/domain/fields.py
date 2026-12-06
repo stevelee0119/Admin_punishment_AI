@@ -3,7 +3,8 @@
 JSON Patch 임의 경로를 노출하지 않는다. 경로·타입·길이·선택지·지식 상태를 서버에서 검증한다.
 경로 형식: /subject/<key>, /case/<key>, /<collection>/<uuid>/<key>
 반복 객체(collection)는 case_entities에 ID·순서를 두고 속성은 case_facts에 둔다.
-각 필드는 소속 단계(step)를 가진다. 지난 단계의 필드를 고치면 그 단계를 '재검토 필요'로 표시한다(§6.5).
+각 필드는 소속 단계(step)를 가진다 — 그 항목을 대화에서 실제로 묻는 단계(2026-12-06 사용자 요청). 지난 단계의 필드를 고치면
+그 단계를 '재검토 필요'로 표시한다(§6.5). 예외로 넘긴 단계의 빈 칸을 나중에 채우는 것은 보완이라 표시하지 않는다(cases._mark_steps_review).
 """
 from __future__ import annotations
 
@@ -22,7 +23,8 @@ YES_NO = ("yes", "no", "unknown")
 # 경로의 컬렉션 이름 → case_entities.kind
 COLLECTIONS = {"acts": "act", "parties": "related_party", "materials": "material", "awards": "award",
                "members": "member", "votes": "vote"}
-KIND_STEP = {"act": 1, "related_party": 2, "material": 3, "award": 3, "member": 6, "vote": 6}
+# 항목 소속 단계 = 그 항목을 실제로 묻는 단계(2026-12-06 사용자 요청). 위원은 5단계에서 위원 수·성별·제척을 묻는다(의결기록 분리).
+KIND_STEP = {"act": 1, "related_party": 2, "material": 3, "award": 3, "member": 5, "vote": 6}
 
 # 군인사법 제57조제2항(병) 징계처분 구분. 경중 순서 적용은 법무 검토 전(vote 계산은 참고용).
 # 무거운 순(군인사법 제57조: 장교·준사관·부사관 ① 파면·해임·강등·정직·감봉·근신·견책, 병 ② 강등·군기교육·감봉·휴가단축·근신·견책).
@@ -151,10 +153,10 @@ FIELDS: dict[str, FieldSpec] = {
         # 우측 문서 초안에서 사용자가 직접 고친 칸 값(2026-12-03 사용자 요청): {"문서 번호": {"칸 키": "값"}} JSON 문자열
         _f("case", "doc_overrides", "문서 초안에서 직접 고친 내용", "text", 1, 20000),
         # S04 — 징계혐의사실 문안(기재례 구조: 직책·의무·의무위반행위·결론). 의무 근거는 사용자 입력만 쓴다.
-        _f("subject", "position_at_act", "비위 당시 직책", "text", 4, 50),
+        _f("subject", "position_at_act", "비위 당시 직책", "text", 1, 50),  # 1단계 비위 당시 소속·직책 질문(2026-12-06 단계 정리)
         _f("case", "allegation_position", "혐의사실 직책 문장", "text", 4, 1000),
-        _f("act", "charge_category", "비위 유형", "text", 4, 100),
-        _f("act", "duty_basis", "의무 근거", "text", 4, 2000),
+        _f("act", "charge_category", "비위 유형", "text", 2, 100),  # 징계건명: 2단계에서 묻는다(2026-12-05 순서 변경, 2026-12-06 단계 정리)
+        _f("act", "duty_basis", "의무 근거", "text", 2, 2000),  # 의무 조항: 2단계, 징계건명 앞
         _f("act", "allegation_text", "징계혐의사실 문안", "text", 4, 6000),
         # S05 — 의결요구·통지 (PRD §4.6). 실제 받은 일시는 사용자 입력이며 증빙 업로드 없음.
         _f("case", "authority_title", "징계권자(직위)", "text", 5, 100),
@@ -163,7 +165,7 @@ FIELDS: dict[str, FieldSpec] = {
         _f("case", "hearing_datetime", "위원회 개최 예정 일시", "datetime", 5),
         _f("case", "hearing_place", "개최 장소", "text", 5, 200),
         _f("case", "hearing_directions", "찾아오는 방법", "text", 5, 1000),
-        _f("case", "surcharge_applicable", "징계부가금 부과 대상 여부", "enum", 5, choices=YES_NO),
+        _f("case", "surcharge_applicable", "징계부가금 부과 대상 여부", "enum", 2, choices=YES_NO),  # 2단계 건명을 정한 뒤 자동 판단(engine._auto_surcharge)
         _f("case", "notice_doc_status", "고지서 교부 상태", "enum", 5, choices=DELIVERY),
         _f("case", "notice_received_at", "고지서 실제 받은 일시", "datetime", 5),
         _f("case", "attend_doc_status", "출석통지서 교부 상태", "enum", 5, choices=DELIVERY),
@@ -172,14 +174,15 @@ FIELDS: dict[str, FieldSpec] = {
         _f("case", "notice_special", "통지 관련 특별한 사정", "text", 5, 2000),
         _f("case", "ballot_members", "투표용지 위원 수", "int", 5),
         _f("case", "ballot_spare", "투표용지 여분", "int", 5),
+        # 위원(5단계): 위원 수·성별·제척·기피·회피는 5단계 '징계등 의결기록' 작성 때 묻는다(2026-12-06). 불참은 위원회 때 위원장이 적는다.
+        _f("member", "role", "역할", "enum", 5, choices=("위원장", "위원")),
+        _f("member", "position", "직위", "text", 5, 50),
+        _f("member", "rank", "계급(직급)", "text", 5, 20),
+        _f("member", "member_type", "신분", "enum", 5, choices=("장교", "준사관", "부사관", "군무원", "민간위원", "기타")),
+        _f("member", "gender", "성별", "enum", 5, choices=("남", "여")),
+        _f("member", "attendance", "출석", "enum", 6, choices=("출석", "불참")),  # 출석은 위원회 당일 확정(6단계 표결 인원 확인)
+        _f("member", "recusal", "제척·기피·회피", "enum", 5, choices=("해당 없음", "제척", "기피", "회피", "확인 필요")),
         # S06 — 위원회 심의 (§4.7). 위원회 기록은 사용자 입력이며 프로그램이 도출하지 않는다.
-        _f("member", "role", "역할", "enum", 6, choices=("위원장", "위원")),
-        _f("member", "position", "직위", "text", 6, 50),
-        _f("member", "rank", "계급(직급)", "text", 6, 20),
-        _f("member", "member_type", "신분", "enum", 6, choices=("장교", "준사관", "부사관", "군무원", "민간위원", "기타")),
-        _f("member", "gender", "성별", "enum", 6, choices=("남", "여")),
-        _f("member", "attendance", "출석", "enum", 6, choices=("출석", "불참")),
-        _f("member", "recusal", "제척·기피·회피", "enum", 6, choices=("해당 없음", "제척", "기피", "회피", "확인 필요")),
         _f("case", "hearing_held_at", "실제 개최 일시", "datetime", 6),
         _f("case", "participation", "당사자 및 본인 참여여부", "text", 6, 1000),
         _f("case", "fact_admission", "심의대상사실 인정여부", "text", 6, 1000),
@@ -204,6 +207,9 @@ FIELDS: dict[str, FieldSpec] = {
         _f("case", "approval_request_date", "승인 건의일", "date", 7),
         _f("case", "approval_reply", "승인권자 회신 내용", "text", 7, 2000),
         _f("case", "action_date", "징계권자 조치일", "date", 7),
+        # 징계유예(2026-12-06 사용자 요청): 별지 제14호 '4. 유예사유', 별지 제15호 '3. 징계유예취소 사유'(훈령 제46조①②)
+        _f("case", "deferral_reason", "유예 사유", "text", 7, 2000),
+        _f("case", "deferral_cancel_reason", "징계유예 취소 사유", "text", 7, 2000),
         # S08 — 처분서 교부 (§4.9)
         _f("case", "disposition_date", "처분일", "date", 8),
         _f("case", "delivery_status", "처분서 교부 상태", "enum", 8, choices=DELIVERY),

@@ -74,6 +74,7 @@ def _why(slot: str) -> str | None:
              "service_number": "확인서·조사결과 보고의 계급(군번)란에 들어가요.",
              "violation": "확인서의 비위유형·형사처벌 칸에 들어가요.",
              "charge": "조사결과 보고의 징계건명과 혐의사실 결론 문장에 들어가요.",
+             "deferral_reason": "징계유예 통지서(별지 제14호) ‘4. 유예사유’에 들어가요.",
              "number": "사건 목록의 사건 이름과 조사결과 보고(별지 제1호) 등 서식의 징계번호 칸에 들어가요.",
              "decision": "조사결과 보고의 ‘건의’란에 들어가요. ‘징계권자의 조치’란은 징계권자가 출력본에 직접 적도록 비워 둬요."}
     return extra.get(slot) or WHY.get(WHY_ID.get(slot) or legacy.get(slot, ""))
@@ -497,6 +498,8 @@ def next_question(case: dict, step: int, state: dict) -> Question | None:
             return _q("final", C.ASK["final_confirmed"])  # 6단계 의결 결과가 비어 있으면 '확인'의 처분을 알 수 없다
         if val(cf, "authority_action") == "감경" and not rec(cf, "final_disposition"):
             return _q("final", C.ASK["final_reduced"])  # 처분서에 들어갈 감경한 처분
+        if val(cf, "authority_action") == "유예" and not rec(cf, "deferral_reason"):
+            return _q("deferral_reason")  # 별지 제14호 징계유예 통지서 '4. 유예사유'(훈령 제46조①, 2026-12-06 사용자 요청)
         if final_kind(case) == "강등" and not rec(cf, "approval_needed"):
             return _q("approval")
         # 승인 회신(규칙 P07_APPROVAL이 확인하는 값). 묻지 않으면 강등 사건은 늘 '회신 없음'으로 막혔다(2026-12-06 감사)

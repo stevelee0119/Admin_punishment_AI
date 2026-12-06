@@ -7,12 +7,13 @@ import { AnswerCard } from '../case/Chat';
 import { PrecedentList } from '../case/Precedents';
 import { AdviceSay, BotSay, BotTyping, UserSay } from './Bubbles';
 import { ClipboardGavel, LegalOfficer, SparkIcon, TaskIcons } from '../illustrations';
-import { canUndo, highlightFor, kindOf, sentenceList } from './messages';
+import { canUndo, highlightFor, kindOf, questionLead, sentenceList } from './messages';
 import { ExplainReview, markFlags } from './ExplainReview';
 
 /** 강조 문장 안의 핵심어(2026-12-02 사용자 의견): 기한·수치 표현(예: '개최일 3일 전', '30일 이내')과 질문 낱말이 들어간 어절을
  *  진하게·밑줄로 한 번 더 표시한다. 원문 글자는 바꾸지 않는다. */
 const NUM_TERM = /(?:[가-힣]{1,6}\s?)?\d+(?:\.\d+)?\s?(?:일|개월|년|시간|분|명|회|주|단계)\s?(?:전|후|이내|이상|이하|미만|초과|까지|부터|마다)?/g;
+
 function keyTerms(text: string, question: string) {
   const qWords = (question.match(/[가-힣]{2,}/g) ?? []).map((w) => w.replace(/(은|는|이|가|을|를|에|의|도|만|요|나요|까지|에게|하나요|해야|하면)$/, '')).filter((w) => w.length >= 2);
   const spans: [number, number][] = [];
@@ -158,7 +159,7 @@ export function DialogueView({ c, messages, onUndo, undoError, undoing, onAdvanc
             const qr = m.id === lastQ && lastIsQ && !closed && onQuick ? quickReplies(p.text ?? '') : [];
             return (
               <BotSay key={m.id} cont={cont} tone="ask" num={qn}>
-                <p style={{ margin: 0, whiteSpace: 'pre-wrap' }} data-slot={p.slot}>{p.recommendations ? p.text.split(' 1. ')[0] : p.text}</p>
+                <p style={{ margin: 0, whiteSpace: 'pre-wrap' }} data-slot={p.slot}>{questionLead(p)}</p>
                 {p.recommendations?.length > 0 && (
                   <ol style={{ margin: '4px 0 0', paddingLeft: 20, fontSize: 14 }}>
                     {p.recommendations.map((r: any) => <li key={r.category}><b>{r.category}</b> — {r.reason} <span className="nt">({r.basis})</span>{r.ref && <span className="nt"> {r.ref}</span>}</li>)}

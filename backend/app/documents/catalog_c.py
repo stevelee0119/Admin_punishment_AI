@@ -253,6 +253,51 @@ def disposition_attachment(case):
     return {"facts_block": attachment_lines(_snapshot_rows(case, m, TERM_DISPOSITION), lead=3)}, {}, m.items
 
 
+# ================= 7단계: 징계유예(2026-12-06 사용자 요청) =================
+# 훈령 제46조① 유예하면 별지 제14호 징계유예통지서를 교부하고, ② 유예기간 중 다시 징계사유에 해당하는 행위를 하면
+# 유예를 취소하고 별지 제15호 징계유예취소결정서를 통보한다. 징계의 종류는 징계위원회가 의결한 처분(유예한 처분)이다.
+def deferred(case):
+    ok = _cf(case, "authority_action") == "유예"
+    return ok, None if ok else "징계권자가 ‘유예’를 조치한 경우에 만듭니다(훈령 제46조, 군인 징계령 제21조)."
+
+
+def _number_token(case) -> str | None:
+    no = _cf(case, "official_number")
+    return f"제 {no} 호" if no else None
+
+
+def _deferral_common(case, m: Missing) -> tuple[dict, dict]:
+    s = _subj(case, m)
+    a = authority(case)
+    kind = m.need("/case/decision_disposition", "징계의 종류(의결 결과)", _disp(case, "decision_disposition", "decision_period"))
+    charge = m.need("acts", "비행건명", _charges(case))
+    fields = {"unit_name": _set(case, "unit.name"), "official_number": _number_token(case),
+              "unit": s["unit"], "rank": s["rank"], "service_number": s["sn"], "name": s["name"], "charge": charge, "kind": kind,
+              "authority_title": a["title"], "authority_rank": a["rank"], "authority_name": a["name"]}
+    return s, fields
+
+
+def deferral_notice(case):
+    """별지 제14호 징계유예 통지서. 비행사실은 처분서처럼 '별지 ‘징계대상사실’과 같음' + 붙임(사실은 확정한 혐의사실 그대로)."""
+    m = Missing()
+    s, fields = _deferral_common(case, m)
+    _snapshot_rows(case, m)  # 확정 여부만 점검(사실은 별지로)
+    reason = m.need("/case/deferral_reason", "유예사유", _cf(case, "deferral_reason"))
+    fields.update({"facts_ref": "별지 ‘징계대상사실’과 같음", "reason": reason})
+    return {"subject": _join(s["unit"], s["rank"], s["name"]), "kind": fields["kind"], "charge": fields["charge"], "reason": reason,
+            "attachment": "비행사실은 별지 ‘징계대상사실’(붙임 문서)로 붙입니다."}, fields, m.items
+
+
+def deferral_cancel(case):
+    """별지 제15호 징계유예 취소 결정서. 취소 사유는 유예기간 중 다시 징계사유에 해당하는 행위를 했을 때 적는다."""
+    m = Missing()
+    s, fields = _deferral_common(case, m)
+    reason = m.need("/case/deferral_cancel_reason", "징계유예취소 사유", _cf(case, "deferral_cancel_reason"))
+    fields["reason"] = reason
+    return {"subject": _join(s["unit"], s["rank"], s["name"]), "kind": fields["kind"], "charge": fields["charge"], "reason": reason,
+            "notice": "유예기간(6개월) 중 다시 징계사유에 해당하는 행위를 한 경우에 작성합니다(훈령 제46조제2항)."}, fields, m.items
+
+
 def receipt(case):
     """수령증."""
     m = Missing()

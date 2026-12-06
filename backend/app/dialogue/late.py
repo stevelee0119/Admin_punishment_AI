@@ -13,7 +13,7 @@ from . import when
 
 SLOTS = {"committee", "referral_date", "hearing", "directions", "notice_delivery", "attend_delivery", "notice_special",
          "members", "gender", "recusal", "held_at", "participation", "admission", "record", "vote", "decision_result",
-         "legality", "legality_reply", "final", "approval", "approval_reply",
+         "legality", "legality_reply", "final", "approval", "approval_reply", "deferral_reason",
          "disposition_date", "delivery", "victim_result", "order", "edu", "edu_recipient", "result_summary", "remaining", "recipient_report",
          "victim_notice", "action_date", "order_date", "report_date"}
 _DISP = re.compile(r"(파면|해임|강등|정직|군기교육|감봉|휴가단축|근신|견책|불문|징계하지\s*않(?:음|기로|는))\s*(\d+\s*(?:일|개월|월|계급))?")
@@ -307,6 +307,19 @@ _TRACK_DATES = {"victim_notice": ("victim_notice_at", True), "action_date": ("ac
                 "order_date": ("order_date", False), "report_date": ("report_date", False)}
 
 
+def deferral_limit_note(case: dict) -> str | None:
+    """징계유예는 장교·준사관·부사관에 대한 근신·견책 의결에만 할 수 있다(군인 징계령 제21조①, 훈령 제46조①).
+    병이거나 의결이 근신·견책이 아니면 안내 문장(사용자가 말한 조치는 그대로 두고 확인을 권함)."""
+    rank = ((case.get("subject") or {}).get("rank") or {}).get("value")
+    dec = _cf(case, "decision_disposition")
+    why = []
+    if rank and _ranks.is_enlisted(rank):
+        why.append(f"징계심의대상자 계급이 {rank}(병)입니다")
+    if dec and dec not in ("근신", "견책"):
+        why.append(f"의결 결과가 {dec}입니다")
+    return C.DEFERRAL_LIMIT.format(why="·".join(why)) if why else None
+
+
 def unknown(slot: str, case: dict, st: dict) -> tuple[list[dict], list[str]]:
     """'모르겠어요': 그 칸을 '모름'으로 두거나 건너뛰기 표시를 해서 같은 질문을 반복하지 않는다."""
     E = _e()
@@ -315,7 +328,7 @@ def unknown(slot: str, case: dict, st: dict) -> tuple[list[dict], list[str]]:
     one = {"referral_date": ["referral_date"], "directions": ["hearing_directions"], "notice_special": ["notice_special"],
            "committee": ["committee_name", "authority_title"], "held_at": ["hearing_held_at"], "participation": ["participation"],
            "admission": ["fact_admission"], "decision_result": ["decision_disposition"], "legality_reply": ["legality_reply"], "approval_reply": ["approval_reply"],
-           "final": ["authority_action", "action_date", "final_disposition"], "disposition_date": ["disposition_date"],
+           "deferral_reason": ["deferral_reason"], "final": ["authority_action", "action_date", "final_disposition"], "disposition_date": ["disposition_date"],
            "order": ["recipient_order"], "edu": ["edu_planned_date"], "edu_recipient": ["recipient_edu"], "result_summary": ["result_summary"],
            "remaining": ["remaining_procedures"], "recipient_report": ["recipient_report"],
            "victim_notice": ["victim_notice_at"], "action_date": ["action_date"], "order_date": ["order_date"], "report_date": ["report_date"]}
@@ -682,6 +695,8 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
                 v, follow, _src = _resolve_dt(slot, text, st, need_time=False)
                 if v:
                     items.append(it("/case/legality_requested_date", v))
+    elif slot == "deferral_reason":  # 별지 제14호 '4. 유예사유'(2026-12-06 사용자 요청)
+        items.append(it("/case/deferral_reason", E.formal(text)))
     elif slot in ("legality_reply", "approval_reply"):
         # '아직'은 회신 내용이 아니다(모름으로 두어 되풀이하지 않음, 2026-12-06 감사)
         if re.search(r"아직|안\s*왔|못\s*받|안\s*받|없(?:어|습니다|음)", text) and not re.search(r"승인|불승인|적법|부적법|\d", text):
@@ -732,6 +747,8 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
                 st["after"] = "review_guide"
         elif cur_act == "유예" and not _cf(case, "final_disposition"):
             items.append(it("/case/final_disposition", None, "unknown"))
+        if act == "유예" and act != _cf(case, "authority_action") and deferral_limit_note(case):
+            st["after"] = "deferral_limit"  # 유예 대상(장교·준사관·부사관의 근신·견책)이 아니면 조문과 함께 안내(막지 않음)
         elif cur_act == "감경":
             mm = re.search(_DISP_NAMED + r"\s*(?:에서|보다)\s*" + _DISP_NAMED.replace("?P<d>", "?P<d2>").replace("?P<p>", "?P<p2>"), text)
             all_m = list(_DISP.finditer(text))

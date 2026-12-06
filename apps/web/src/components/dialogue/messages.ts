@@ -53,3 +53,13 @@ export function sentenceList(sources: { quotes: string[] }[]): { label: string; 
   });
   return out;
 }
+
+/** 추천 목록이 붙은 질문은 목록 앞 문장만 보인다. 첫 추천 건명 앞 ' 1. '에서 자른다
+ * (날짜 '12. 1.' 속 ' 1. '에서 잘리던 오류, 2026-12-06). */
+export function questionLead(p: { text?: string; recommendations?: { category: string }[] }): string {
+  const text = p.text ?? '';
+  const first = p.recommendations?.[0]?.category;
+  if (!first) return text;
+  const k = text.lastIndexOf(' 1. ' + first);
+  return k >= 0 ? text.slice(0, k) : text;
+}
