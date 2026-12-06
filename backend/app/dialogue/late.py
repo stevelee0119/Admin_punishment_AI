@@ -13,7 +13,7 @@ from . import when
 
 SLOTS = {"committee", "referral_date", "hearing", "directions", "notice_delivery", "attend_delivery", "notice_special",
          "members", "gender", "recusal", "held_at", "participation", "admission", "record", "vote", "decision_result",
-         "legality", "legality_reply", "action", "final", "reduction", "approval",
+         "legality", "legality_reply", "final", "approval", "approval_reply",
          "disposition_date", "delivery", "victim_result", "order", "edu", "edu_recipient", "result_summary", "remaining", "recipient_report",
          "victim_notice", "action_date", "order_date", "report_date"}
 _DISP = re.compile(r"(파면|해임|강등|정직|군기교육|감봉|휴가단축|근신|견책|불문|징계하지\s*않(?:음|기로|는))\s*(\d+\s*(?:일|개월|월|계급))?")
@@ -314,8 +314,8 @@ def unknown(slot: str, case: dict, st: dict) -> tuple[list[dict], list[str]]:
     pend = st.get("pending") or {}
     one = {"referral_date": ["referral_date"], "directions": ["hearing_directions"], "notice_special": ["notice_special"],
            "committee": ["committee_name", "authority_title"], "held_at": ["hearing_held_at"], "participation": ["participation"],
-           "admission": ["fact_admission"], "decision_result": ["decision_disposition"], "legality_reply": ["legality_reply"],
-           "final": ["authority_action", "action_date", "final_disposition"], "reduction": ["reduction"], "action": ["authority_action"], "disposition_date": ["disposition_date"],
+           "admission": ["fact_admission"], "decision_result": ["decision_disposition"], "legality_reply": ["legality_reply"], "approval_reply": ["approval_reply"],
+           "final": ["authority_action", "action_date", "final_disposition"], "disposition_date": ["disposition_date"],
            "order": ["recipient_order"], "edu": ["edu_planned_date"], "edu_recipient": ["recipient_edu"], "result_summary": ["result_summary"],
            "remaining": ["remaining_procedures"], "recipient_report": ["recipient_report"],
            "victim_notice": ["victim_notice_at"], "action_date": ["action_date"], "order_date": ["order_date"], "report_date": ["report_date"]}
@@ -682,27 +682,12 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
                 v, follow, _src = _resolve_dt(slot, text, st, need_time=False)
                 if v:
                     items.append(it("/case/legality_requested_date", v))
-    elif slot == "legality_reply":
-        items.append(it("/case/legality_reply", E.formal(text)))
-    elif slot == "action":
-        # 의결서 '2. 징계권자 조치'란: 확인·감경·심사청구 중 하나(사용자 결정 2026-12-02)
-        dec, per = _cf(case, "decision_disposition"), _cf(case, "decision_period")
-        if re.search(r"심사\s*(?:\(재심사\)\s*)?청구|재심사", text):
-            items.append(it("/case/authority_action", "심사청구"))
-            st["after"] = "review_guide"
-        elif re.search(r"감경|낮췄|줄였|가볍게", text) and not re.search(r"감경\S*\s*(?:안|않|없)", text):
-            items += [it("/case/authority_action", "감경"), it("/case/reduction", "reduced")]
-            all_m = list(_DISP.finditer(text))
-            if all_m:  # '감경해서 근신 10일로 했어요'처럼 감경한 처분까지 말한 경우
-                d_, p_ = _disp(all_m[-1]), all_m[-1].group(2)
-                items.append(it("/case/final_disposition", d_))
-                if p_:
-                    items.append(it("/case/final_period", re.sub(r"\s+", "", p_)))
-                items.append(it("/case/reduction_reason", E.formal(text)))
-        elif re.search(r"확인|의결대로|의결한\s*대로|그대로|같아요|같습니다", text) and dec:
-            items += [it("/case/authority_action", "확인"), it("/case/final_disposition", dec), it("/case/reduction", "none")]
-            if per:
-                items.append(it("/case/final_period", per))
+    elif slot in ("legality_reply", "approval_reply"):
+        # '아직'은 회신 내용이 아니다(모름으로 두어 되풀이하지 않음, 2026-12-06 감사)
+        if re.search(r"아직|안\s*왔|못\s*받|안\s*받|없(?:어|습니다|음)", text) and not re.search(r"승인|불승인|적법|부적법|\d", text):
+            items.append(it(f"/case/{slot}", None, "unknown"))
+        else:
+            items.append(it(f"/case/{slot}", E.formal(text)))
     elif slot == "final":
         # 징계권자 조치 내용(확인·감경·유예·심사청구)과 조치 일자(2026-12-05 사용자 지정). 의결기록 '(1) 조치'는 자필이라 채우지 않고
         # 징계(원심)사건기록 '조치 결과·일자'에 쓴다. 확인이면 의결 결과가 최종 처분, 감경이면 감경한 처분(처분서용)을 받는다.
@@ -769,11 +754,6 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
                     items.append(it("/case/reduction_reason", E.formal(text)))  # '표창 공적이 있어 근신 10일로 감경했어요'
         if not items and not follow:
             follow = C.ASK["final_action"]
-    elif slot == "reduction":
-        if re.search(r"감경|낮췄|줄였|가볍게", text) and not re.search(r"감경\S*\s*(?:안|않|없)", text):
-            items += [it("/case/reduction", "reduced"), it("/case/reduction_reason", E.formal(text))]
-        else:
-            items.append(it("/case/reduction", "none"))
     elif slot == "approval":
         pend = st.get("pending") or {}
         if pend.get("slot") != slot and E._is_no(text) and not re.search(r"건의|보냈|요청", text):

@@ -66,10 +66,11 @@ _RANK = re.compile(r"(?<![가-힣])(" + _ranks.ALT + ")")  # 계급 목록 하�
 _ORD = {"첫": 1, "두": 2, "세": 3, "네": 4, "다섯": 5, "1": 1, "2": 2, "3": 3, "4": 4, "5": 5, "①": 1, "②": 2, "③": 3}
 _WHICH = re.compile(r"(첫|두|세|네|다섯)\s*번째|행위\s*(\d)|(\d)\s*번(?:째)?\s*(?:일|행위)")
 _LEGACY = plan.SLOT_GUIDE  # 칸 → 안내 항목 id 표 하나(plan.SLOT_GUIDE)
+# 유의사항만 고르는 칸(AI 추출 틀은 붙이지 않음). 3단계 자료 질문의 조사·조사시간 안내가 한 번도 나오지 않던 오류(2026-12-06 감사)
+_ADVICE_ONLY = {"materials": "s03_materials"}
 _CLOSE_REQ = re.compile(r"종결|보관\s*처리|사건\s*(?:을\s*)?(?:닫|끝내|마무리)")
 _CLOSE_ASK = re.compile(r"(?:해|하여)\s*(?:주세요|줘|줄래|주실래)|할게요|할까요|하고\s*싶|하려면|해도\s*(?:돼|될)")
 _ACCEPT = re.compile(r"^\s*(?:네|예|응|좋아요?|그대로|그렇게|그걸로|제안대로|맞아요?)(?:[\s,.!]|$)")
-_PUN = re.compile(r"징계|휴가제한|견책|근신|감봉|강등|군기교육|영창|경고|벌")
 
 
 # ---------- 상태(단계별 대화 상태는 암호화 DB의 임시 입력 저장소에 둔다) ----------
@@ -847,13 +848,6 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
             st["charge_near"] = {"act": aid, "names": CH.check_said(text, CH.subject_class(case))[1]}
         elif got:
             st.pop("charge_near", None)
-    elif slot == "points":
-        items.append(_it(_ap(aid, "narrative"), clean(text)))
-    elif slot == "parties":
-        flags.append("parties")
-        items += _party_items(case, text)
-    elif slot == "surcharge":
-        items.append(_it("/case/surcharge_applicable", "no" if _is_no(text) else "yes"))
     elif slot == "victim_prefs":
         flags.append("victim_prefs")
         v = next(p for p in case["parties"] if plan.val(p["fields"], "relation") == "피해자")
@@ -882,29 +876,6 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
         flags.append("victim_request")
         v = next(p for p in case["parties"] if plan.val(p["fields"], "relation") == "피해자")
         items += _victim_request_items(v, text)
-    elif slot == "awards":
-        n = 0
-        for seg in re.split(r"\s*(?:,|그리고|(?<=없고|있고|았고|었고|였고))\s*", text):
-            ws = when.parse(seg)
-            if not ws.dates and "year" in ws.missing:
-                follow = C.ASK["year"]
-                continue
-            has = _PUN.search(seg) or re.search(r"표창|포상|상장|상을", seg)
-            if not has or (not ws.dates and _is_no(seg)):  # '표창은 없고'
-                continue
-            content = clean(_DT_PHRASE.sub(" ", seg)).replace("에 ", " ").strip()
-            content = re.sub(r"\s*(?:받았|있어|있습|있었)\S*$", "", content).strip(" ,")
-            n += 1
-            items += [_it(f"/awards/+{n}/award_type", "벌" if _PUN.search(seg) else "상"), _it(f"/awards/+{n}/content", content),
-                      _it(f"/awards/+{n}/award_date", ws.dates[0]) if ws.dates else _it(f"/awards/+{n}/award_date", None, "unknown")]
-        if n:
-            items.insert(0, _it("/case/award_status", "exists"))
-        elif not follow and _is_no(text):
-            items.append(_it("/case/award_status", "none"))
-    elif slot == "conduct":
-        items.append(_it("/case/conduct", formal(text)))
-    elif slot == "mitigation":
-        items.append(_it("/case/mitigation", None, "explicitly_none") if _short_no(text) else _it("/case/mitigation", formal(text)))
     elif slot == "materials":
         flags.append("materials")
         if not _short_no(text):
@@ -949,8 +920,6 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
         if a2 and w.time_text and w.time_text != "시간불상":
             first = (plan.val(a2["fields"], "time_text") or "").split(" ·")[0]
             items.append(_it(_ap(aid2, "time_text"), f"{first} · 그 외 {w.time_text}"))
-    elif slot == "opinion":
-        items.append(_it("/case/investigation_opinion", formal(text)))
     elif slot == "duty":
         quotes = re.findall(r"[‘'“\"]([^’'”\"]{6,})[’'”\"]", text)
         todo = [a for a in case["acts"] if not plan.rec(a["fields"], "duty_basis")]
@@ -1163,41 +1132,17 @@ def _charge_items(case: dict, act: dict, text: str, st: dict | None = None) -> t
     return [], None
 
 
-def _party_items(case: dict, text: str) -> list[dict]:
-    if _NO.search(text) and not _ALIAS.search(text):
-        return []
-    out, n = [], 0
-    clauses = re.split(r",|그리고|\s+(?=(?:첫|두|세)\s*번째)", text)
-    for cl in clauses:
-        for m in _ALIAS.finditer(cl):
-            if any(plan.val(p["fields"], "alias") == m.group(0) for p in case["parties"]):
-                continue
-            n += 1
-            rel = {"피해자": "피해자", "목격자": "목격자"}.get(m.group(1), "기타")
-            which = _nth(cl)
-            act = next((a for a in case["acts"] if a["position"] == which), None) if which else (case["acts"][0] if len(case["acts"]) == 1 else None)
-            rank = _RANK.search(cl)
-            out += [_it(f"/parties/+{n}/alias", m.group(0)), _it(f"/parties/+{n}/relation", rel)]
-            if act:
-                out.append(_it(f"/parties/+{n}/linked_act_ids", [act["id"]]))
-            ctx = " ".join(x for x in (_ranks.canonical(rank.group(1)) if rank else None, clean(_ALIAS.sub("", cl)).strip()) if x)
-            if ctx:
-                out.append(_it(f"/parties/+{n}/known_context", ctx[:200]))
-    return out
-
-
 def _unknown_items(q: plan.Question, case: dict) -> tuple[list[dict], list[str]]:
     a = q.act_id
     simple = {"service_number": "/subject/service_number", "position": "/subject/position", "at_act": "/subject/unit_at_act",
               "notice": "/case/investigation_notice", "proceed": "/case/proceed_decision", "stop_reason": "/case/stop_reason",
-              "surcharge": "/case/surcharge_applicable", "conduct": "/case/conduct", "mitigation": "/case/mitigation",
-              "change": "/case/allegation_change", "opinion": "/case/investigation_opinion", "decision": "/case/referral_decision",
+              "change": "/case/allegation_change", "decision": "/case/referral_decision",
               "not_required_reason": "/case/not_required_reason", "warning": "/case/warning_planned",
               "subject_duty": "/case/subject_duty", "execution": "/case/execution_check", "future_attitude": "/case/future_attitude",
               "referral_date": "/case/referral_date", "directions": "/case/hearing_directions", "notice_special": "/case/notice_special",
               "committee": "/case/committee_name", "number": "/case/official_number"}
     act_keys = {"specific": "specific", "target": "target", "location": "location", "circumstance": "circumstance",
-                "count": "count_text", "charge": "charge_category", "points": "narrative", "duty": "duty_basis",
+                "count": "count_text", "charge": "charge_category", "duty": "duty_basis",
                 "body_part": "body_part", "bac": "bac", "vehicle": "means", "device": "means", "force": "means",
                 "gamble_kind": "means", "leave_time": "leave_from", "distance": "distance", "classified": "classified",
                 "amount": "amount", "document": "document", "used_for": "used_for", "doc_author": "doc_author",
@@ -1212,11 +1157,9 @@ def _unknown_items(q: plan.Question, case: dict) -> tuple[list[dict], list[str]]
         return [_it(_ap(a, act_keys[q.slot]), None, "unknown")], []
     if q.slot == "when" and a:
         return [_it(_ap(a, "date_mode"), "unknown")], []
-    if q.slot == "awards":
-        return [_it("/case/award_status", "unknown")], []
     if q.slot == "violation":
         return [_it("/case/violation_types", None, "unknown"), _it("/case/criminal_status", None, "unknown")], []
-    return [], {"parties": ["parties"], "victim_prefs": ["victim_prefs"], "materials": ["materials"], "more_times": ["more_times_done"],
+    return [], {"victim_prefs": ["victim_prefs"], "materials": ["materials"], "more_times": ["more_times_done"],
                 "confirm_snapshot": ["confirm_snapshot"]}.get(q.slot, [])
 
 
@@ -1424,7 +1367,7 @@ def _show(v) -> str:
 def _advice_msgs(db, case, step, slot, st, rid, only_any: bool = False) -> list[dict]:
     from ..retrieval import knowledge  # noqa: PLC0415
     from ..services import advice  # noqa: PLC0415
-    gi = _LEGACY.get(slot)
+    gi = _LEGACY.get(slot) or _ADVICE_ONLY.get(slot)
     shown = set(st.get("shown", []))
     out = []
     pool = advice.for_step(case, step)
@@ -1670,8 +1613,8 @@ _FREE_SLOTS = {"acts"}
 _FREE_MAX = 40
 # 말을 그대로 값으로 받는 칸: 질문·다른 항목·딴말의 흔적이 있을 때만 AI로 확인(매번 부르면 답마다 몇 초씩 늘어남)
 _VERBATIM_SLOTS = {"at_act", "specific", "target", "location", "circumstance", "vehicle", "device", "gamble_kind", "force",
-                   "classified", "amount", "document", "doc_author", "doc_permission", "used_for", "stop_reason", "conduct",
-                   "mitigation", "opinion", "before_text", "after_text"}
+                   "classified", "amount", "document", "doc_author", "doc_permission", "used_for", "stop_reason",
+                   "before_text", "after_text"}
 _SUSPECT = re.compile(r"어떻게|언제|며칠|무엇|무슨|뭐|뭘|왜|어디|누가|누구|어느|얼마|절차|규정|조문|법령|방법|얘기|잠깐|그거|아까|"
                       r"(?:소속|계급|성명|이름|직책|군번)(?:은|는|이|가|을|를|도)\s|해야|되나|하나요|궁금|알려|가능|필요")
 _INDIRECT_SLOTS = {"points"}

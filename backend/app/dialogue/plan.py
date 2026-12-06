@@ -51,13 +51,13 @@ def needs_target(act: dict) -> bool:
 
 # 대화 칸(slot) → 옛 안내 항목 id. 표 하나(2026-12-05 점검: engine·plan에 따로 있어 어긋났음).
 # 이 표는 질문과 함께 보이는 단계 유의사항과 '못 알아들었어요' 전 AI 추출 틀을 고른다.
-SLOT_GUIDE = {"subject": "s01_subject", "when": "s01_acts", "notice": "s01_notice", "points": "s02_narrative",
-              "parties": "s02_parties", "charge": "s02_narrative", "victim_prefs": "s03_prefs",
-              "awards": "s03_awards", "opinion": "s04_opinion", "decision": "s04_decision", "execution": "s04_schedule",
+SLOT_GUIDE = {"subject": "s01_subject", "when": "s01_acts", "notice": "s01_notice",
+              "charge": "s02_narrative", "victim_prefs": "s03_prefs",
+              "decision": "s04_decision", "execution": "s04_schedule",
               "committee": "s05_hearing", "hearing": "s05_hearing", "notice_delivery": "s05_delivery", "attend_delivery": "s05_delivery",
               "notice_special": "s05_delivery", "members": "s06_members", "gender": "s06_gender", "vote": "s06_vote",
               "decision_result": "s06_vote", "record": "s06_record", "legality": "s07_legality", "final": "s07_final",
-              "action": "s07_final", "approval": "s07_approval", "delivery": "s08_delivery", "victim_result": "s08_victim",
+              "approval": "s07_approval", "approval_reply": "s07_approval", "delivery": "s08_delivery", "victim_result": "s08_victim",
               "order": "s09_order", "edu": "s09_edu", "result_summary": "s10_result"}
 # 질문 이유(WHY) 문장만 고르는 칸. 위 표에 넣으면 유의사항이 앞 질문으로 당겨지거나(행위 질문에 시효 안내)
 # 자기 해석 규칙이 있는 칸에 AI 추출이 붙으므로 따로 둔다. '특별한 사정'의 유의사항(수령 거부 안내)은 교부 항목과 함께,
@@ -72,8 +72,6 @@ def _why(slot: str) -> str | None:
     extra = {"specific": "혐의사실에는 ‘폭언’ 같은 평가 대신 실제로 한 말·행동이 들어가야 해요.",
              "at_act": "확인서의 ‘혐의 당시’ 칸과 혐의사실 첫 문장에 들어가요.",
              "service_number": "확인서·조사결과 보고의 계급(군번)란에 들어가요.",
-             "conduct": "확인서의 ‘혐의자의 평소 행실’ 칸에 들어가요.",
-             "mitigation": "확인서의 ‘그 밖의 정상 참작 사유’와 조사결과 보고의 정상자료에 들어가요.",
              "violation": "확인서의 비위유형·형사처벌 칸에 들어가요.",
              "charge": "조사결과 보고의 징계건명과 혐의사실 결론 문장에 들어가요.",
              "number": "사건 목록의 사건 이름과 조사결과 보고(별지 제1호) 등 서식의 징계번호 칸에 들어가요.",
@@ -90,9 +88,6 @@ _CIVIL_TITLES = ("주무관", "사무관", "서기관", "군무원")
 _TITLES = _ranks.ALL + _CIVIL_TITLES
 _TITLE_ALT = _ranks.BARE + "|" + "|".join(_CIVIL_TITLES)
 _SURNAMES = set("김이박최정강조윤장임한오서신권황안송전홍유고문양손배백허남심노하곽성차주우구민류나진지엄채원천방공현함변염여추도소석선설마길연위표명기반왕금옥육인맹제모탁국어은편용예경봉")
-_NAME_TITLE = re.compile(r"(?<![가-힣])([가-힣]{2,4})\s?(" + _TITLE_ALT + r")(?![가-힣]{2})")
-_TITLE_NAME = re.compile(r"(?<![가-힣])(" + _TITLE_ALT + r")\s?([가-힣]{2,4}?)(?:이|가|께서|은|는|의|에게)?(?![가-힣])")
-_SEEN = re.compile(r"목격|봤는지|보았는지|봤을|본\s*(?:사람|적)|현장에\s*있었는지")
 
 
 # 징계부가금(군인사법 제56조의2) 관련 낱말: 금전·물품·향응 등 재산상 이익의 취득·제공, 공금 횡령·유용
@@ -257,9 +252,7 @@ def _act_question(case: dict, act: dict, asked_acts: set) -> Question | None:
 # 비위 유형별 기재례 빈칸(사용자 결정 2026-11-30, docs/혐의사실_문장_작성_한계와_대안.md 대안 A).
 # 이미 말한 내용(문장 속 낱말)이 있으면 묻지 않는다. 모르면 '모름'으로 두고 문장에는 쓰지 않는다(지어내지 않음).
 _HAS_BODY = re.compile(r"뺨|얼굴|머리|등을|배를|가슴|어깨|정강이|목을|팔을|다리|엉덩이|허벅지|옆구리|턱|코를|이마")
-_HAS_TIME = re.compile(r"\d+\s*(?:분|시간)|반나절|하루")
 _HAS_BAC = re.compile(r"\d+(?:\.\d+)?\s*%")
-_HAS_VEHICLE = re.compile(r"승용|차량|트럭|오토바이|이륜|버스|화물|SUV|군\s*차량|전술\s*차량")
 _HAS_DEVICE = re.compile(r"휴대\s*폰|핸드폰|스마트폰|카메라|USB|노트북|문서|비밀|자료|파일")
 
 
@@ -506,6 +499,9 @@ def next_question(case: dict, step: int, state: dict) -> Question | None:
             return _q("final", C.ASK["final_reduced"])  # 처분서에 들어갈 감경한 처분
         if final_kind(case) == "강등" and not rec(cf, "approval_needed"):
             return _q("approval")
+        # 승인 회신(규칙 P07_APPROVAL이 확인하는 값). 묻지 않으면 강등 사건은 늘 '회신 없음'으로 막혔다(2026-12-06 감사)
+        if final_kind(case) == "강등" and val(cf, "approval_needed") == "yes" and not rec(cf, "approval_reply"):
+            return _q("approval_reply")
         return None
     if step == 8:
         if not rec(cf, "disposition_date"):

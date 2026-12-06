@@ -79,7 +79,7 @@ export function useRefreshCase(caseId: string) {
 
 export type Change = { path: string; value: unknown; knowledge_state?: 'known' | 'unknown' | 'explicitly_none' | 'not_applicable' };
 
-/** 현재 확정값과 같은 항목은 보내지 않는다. 입력 카드가 다른 경로로 확정된 값을 같은 값·빈 값으로 덮어쓰는 일을 줄인다. */
+/** 현재 확정값과 같은 항목은 보내지 않는다. 같은 값·빈 값으로 이미 확정된 값을 덮어쓰는 일을 줄인다. */
 function currentCell(c: Case, path: string) {
   const [, scope, a, b] = path.split('/');
   if (scope === 'subject') return c.subject[a];

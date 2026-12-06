@@ -124,7 +124,8 @@ def test_late_arrival_year_unknown_keeps_month_day(api):
 def test_copy_and_plan_changes():
     from app.dialogue import copy as C
     from app.dialogue import plan
-    assert "포상 및 처벌 내역" in C.ASK["awards"] and "상과 벌" not in C.ASK["awards"]
+    # 3단계 포상·처벌 질문은 사용자 결정(2026-12-05)으로 삭제됨 — 문구도 남기지 않는다(확인서에서 받음)
+    assert "awards" not in C.ASK and not any("상과 벌" in v for v in C.ASK.values())
     assert "징계의결요구 여부를 결정하는 단계" in C.INTRO[4] and "넘길지" not in C.INTRO[4]
     case = {"subject": {}, "case_fields": {"award_status": {"value": "none", "knowledge_state": "known"},
                                            "conduct": {"value": "성실", "knowledge_state": "known"}},
@@ -481,3 +482,69 @@ def test_committee_from_chief_and_commander_titles(api):
     assert r.status_code == 200, r.text
     c, _ = _s5(api)
     assert cfv(api, c, "committee_name") == "육군본부 징계위원회"
+
+
+def test_s7_demotion_asks_approval_reply_so_rule_can_pass(api):
+    """강등 승인: 건의 뒤 회신을 묻는다. 묻지 않으면 P07_APPROVAL이 회신 없음으로 늘 막혔다(2026-12-06 감사)."""
+    from app.rules import engine as R
+    c, m = _s7(api, "강등")
+    _say(api, c, "2026년 12월 11일에 의결대로 확인했어요", 7)
+    m = _say(api, c, "2026년 12월 12일에 연대장에게 건의했어요", 7)
+    assert cfv(api, c, "approval_needed") == "yes" and cfv(api, c, "approval_request_date") == "2026-12-12"
+    assert q(m)["slot"] == "approval_reply"
+    m = _say(api, c, "2026년 12월 15일에 승인됐어요", 7)
+    assert "승인" in cfv(api, c, "approval_reply")
+    assert q(m) is None and any(x["type"] == "step_done" for x in m)
+    assert R._p07_approval(_case(api, c), {}).status == "pass"
+
+
+def test_s7_approval_reply_not_yet_does_not_repeat(api):
+    c, m = _s7(api, "강등")
+    _say(api, c, "2026년 12월 11일에 의결대로 확인했어요", 7)
+    _say(api, c, "2026년 12월 12일에 연대장에게 건의했어요", 7)
+    m = _say(api, c, "아직이에요", 7)
+    assert cfv(api, c, "approval_reply") is None and q(m) is None  # 모름으로 두고 되풀이하지 않음
+
+
+def test_s7_legality_reply_not_yet_is_unknown_not_text(api):
+    """'아직이에요'를 회신 내용 '아직임'으로 저장하던 오류(2026-12-06 감사): 모름으로 둔다."""
+    c, m = _s7(api, "군기교육", "5일")
+    _say(api, c, "2026년 12월 11일에 요청했어요", 7)
+    m = _say(api, c, "아직이에요", 7)
+    assert cfv(api, c, "legality_reply") is None and q(m)["slot"] == "final"
+    assert _case(api, c)["case_fields"]["legality_reply"]["knowledge_state"] == "unknown"
+
+
+def test_s7_procedure_task_done_for_defer_and_review_request(api):
+    """7단계 할 일 '최종 조치'는 유예·심사청구도 완료로 본다(규칙 P07_FINAL과 같은 기준, 2026-12-06 감사)."""
+    from app.services import procedure
+    for act in ("유예", "심사청구"):
+        c, m = _s7(api, "근신", "10일")
+        _say(api, c, f"2026년 12월 11일에 {act}했어요", 7)
+        t = next(x for x in procedure.briefing(_case(api, c), 7)["tasks"] if x["id"] == "t07_final")
+        assert t["status"] == "done", (act, t)
+
+
+def test_s3_materials_question_shows_investigation_advice(api):
+    """3단계 자료 질문에 '조사와 소환'·'조사 시간과 휴식' 유의사항(훈령 제20조·제20조의2)이 함께 나온다.
+    안내 항목 표(SLOT_GUIDE)에 자료 칸이 없어 한 번도 나오지 않던 오류(2026-12-06 감사)."""
+    c = new_case(api)
+    m = start(api, c, 3)
+    assert q(m)["slot"] == "materials"
+    titles = [x["payload"]["title"] for x in m if x["type"] == "advice"]
+    assert "조사와 소환" in titles and "조사 시간과 휴식" in titles, titles
+
+
+def test_s4_decision_question_shows_report_advice(api):
+    from tests.test_b2 import _patch
+    c = new_case(api)
+    _patch(api, c, [{"path": "/case/allegation_change", "value": "none"}])
+    m = start(api, c, 4)
+    seen = [x["payload"]["title"] for x in m if x["type"] == "advice"]
+    for _ in range(6):
+        if q(m) and q(m)["slot"] == "decision":
+            break
+        m = say(api, c, "없어요", 4)
+        seen += [x["payload"]["title"] for x in m if x["type"] == "advice"]
+    assert q(m)["slot"] == "decision", q(m)
+    assert "징계혐의 사실조사결과 보고" in seen, seen
