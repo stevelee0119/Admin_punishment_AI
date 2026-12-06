@@ -262,7 +262,12 @@
     "charge": {
      "cell": "징 계 건 명",
      "dir": "below",
-     "same_char_as_header": true
+     "same_char_as_header": true,
+     "para_shape": {
+      "align": "LEFT",
+      "break_non_latin": "글자",
+      "indent": 0
+     }
     },
     "duty": {
      "token": "000",
@@ -705,6 +710,30 @@
    }
   },
   {
+   "doc": "D07V",
+   "role": "victim_rights_notice",
+   "kind": "pending_form",
+   "label": "피해자 권리 안내서(육군규정 서식)",
+   "note": "육군규정 서식 확인 시 반영 예정 · 지금은 서식 파일이 없어 배치와 안내할 권리·근거만 보여 줌(공식 서식 아님)",
+   "title": "피해자 권리 안내서",
+   "file": null,
+   "sha256": null,
+   "steps": [
+    2
+   ],
+   "also_steps": [
+    3
+   ],
+   "condition": "victim_rights",
+   "preview": [
+    [
+     "",
+     "body"
+    ]
+   ],
+   "anchors": {}
+  },
+  {
    "doc": "D13V",
    "role": "victim_schedule_notice",
    "kind": "pending_form",
@@ -727,6 +756,88 @@
    "anchors": {}
   },
   {
+   "doc": "D17R",
+   "role": "resolution_record",
+   "kind": "official_public",
+   "label": "별지 제9호서식",
+   "title": "징계등 의결기록",
+   "file": "raw/forms/ADM_3084/별지9.hwpx",
+   "sha256": "143a7f822f22739de55975ecda5ec2a1e3757cd69cf44d7f75fe69e0c3567cf5",
+   "steps": [
+    5
+   ],
+   "also_steps": [
+    7
+   ],
+   "condition": "always",
+   "part": {
+    "from": "(이면1)"
+   },
+   "note": "별지 제9호서식 뒤쪽(징계등 의결기록). 의결서보다 먼저 작성하므로 5단계 별도 문서(2026-12-06 사용자 요청).",
+   "preview": [
+    [
+     "비행건명",
+     "charge"
+    ],
+    [
+     "징계등 심의대상자",
+     "name"
+    ],
+    [
+     "안내",
+     "notice"
+    ]
+   ],
+   "anchors": {
+    "record_charge": {
+     "after": "비   행   건   명 :"
+    },
+    "record_name": {
+     "after": "징계 등 심의대상자 성명 :"
+    },
+    "authority": {
+     "cell": "징 계 권 자",
+     "dir": "below",
+     "sign": true,
+     "note": "자필 서명 칸이라 화면 '빈 칸' 강조에서 뺀다(sign). 표지 결재란은 징계권자가 자필 서명하는 칸이라 비운다(2026-12-05 사용자 점검)."
+    },
+    "authority_action": {
+     "token": "  (1) 조    치  ",
+     "note": "이면2 '2. 징계권자 조치'의 (1) 조치(문서 순서상 첫 번째, 승인권자 조치보다 앞). 값은 표지 문구를 포함해 만든다."
+    },
+    "record_unit": {
+     "token": "(  부 대 / 기 관 명 )",
+     "note": "표지 제목 아래: 설정 › 부대 정보의 부대명(2026-12-05)"
+    },
+    "record_committee_unit": {
+     "token": "(부 대 / 기 관 명)",
+     "para": "징 계 위 원 회",
+     "note": "표지 하단: 부대명"
+    },
+    "member_rows": {
+     "add_rows": "위    원    장",
+     "like": "위          원",
+     "note": "의결기록 위원 표: 위원 수가 3명보다 많으면 위원 줄을 더한다(위원 4명 → 1줄, 5명 → 2줄; 2026-12-05 사용자 요청). 6단계 위원 수 질문의 답."
+    }
+   },
+   "step_views": {
+    "7": {
+     "from": "징계등 의결기록",
+     "mark": [
+      "(1) 조    치",
+      "징 계 권 자"
+     ],
+     "caption": "징계권자는 의결기록 표지의 ‘징계권자’ 결재란에 자필 서명하고, 이면 ‘2. 징계권자 조치’의 (1) 조치에 확인·감경·심사청구 중 하나를 적습니다(음영 표시 위치). 대화에서 말한 조치는 (1) 조치에 들어가고, 결재란은 비워 둡니다.",
+     "guide_only": true
+    }
+   },
+   "text_size": {
+    "page_break_before": [
+     "(이면2)"
+    ]
+   }
+  },
+  {
    "doc": "D17",
    "role": "resolution",
    "kind": "official_public",
@@ -737,9 +848,7 @@
    "steps": [
     6
    ],
-   "also_steps": [
-    7
-   ],
+   "also_steps": [],
    "condition": "always",
    "preview": [
     [
@@ -827,54 +936,17 @@
     "committee_unit": {
      "token": "(부대/기관명)",
      "para": "징계위원회"
-    },
-    "record_charge": {
-     "after": "비   행   건   명 :"
-    },
-    "record_name": {
-     "after": "징계 등 심의대상자 성명 :"
-    },
-    "authority": {
-     "cell": "징 계 권 자",
-     "dir": "below",
-     "sign": true,
-     "note": "자필 서명 칸이라 화면 '빈 칸' 강조에서 뺀다(sign). 표지 결재란은 징계권자가 자필 서명하는 칸이라 비운다(2026-12-05 사용자 점검)."
-    },
-    "authority_action": {
-     "token": "  (1) 조    치  ",
-     "note": "이면2 '2. 징계권자 조치'의 (1) 조치(문서 순서상 첫 번째, 승인권자 조치보다 앞). 값은 표지 문구를 포함해 만든다."
-    },
-    "record_unit": {
-     "token": "(  부 대 / 기 관 명 )",
-     "note": "표지 제목 아래: 설정 › 부대 정보의 부대명(2026-12-05)"
-    },
-    "record_committee_unit": {
-     "token": "(부 대 / 기 관 명)",
-     "para": "징 계 위 원 회",
-     "note": "표지 하단: 부대명"
-    },
-    "member_rows": {
-     "add_rows": "위    원    장",
-     "like": "위          원",
-     "note": "의결기록 위원 표: 위원 수가 3명보다 많으면 위원 줄을 더한다(위원 4명 → 1줄, 5명 → 2줄; 2026-12-05 사용자 요청). 6단계 위원 수 질문의 답."
-    }
-   },
-   "step_views": {
-    "7": {
-     "from": "징계등 의결기록",
-     "mark": [
-      "(1) 조    치",
-      "징 계 권 자"
-     ],
-     "caption": "징계권자는 의결기록 표지의 ‘징계권자’ 결재란에 자필 서명하고, 이면 ‘2. 징계권자 조치’의 (1) 조치에 확인·감경·심사청구 중 하나를 적습니다(음영 표시 위치). 대화에서 말한 조치는 (1) 조치에 들어가고, 결재란은 비워 둡니다.",
-     "guide_only": true
     }
    },
    "text_size": {
     "page_break_before": [
      "(이면2)"
     ]
-   }
+   },
+   "part": {
+    "until": "(이면1)"
+   },
+   "note": "별지 제9호서식 앞쪽(의결서)만. 뒤쪽 '징계등 의결기록'은 5단계 별도 문서(D17R, 2026-12-06 사용자 요청)."
   },
   {
    "doc": "D21",

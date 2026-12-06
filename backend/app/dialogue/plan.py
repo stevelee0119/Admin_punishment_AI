@@ -399,6 +399,13 @@ def next_question(case: dict, step: int, state: dict) -> Question | None:
             return _q("decision")
         if val(cf, "referral_decision") == "request":
             if not (rec(cf, "violation_types") and rec(cf, "criminal_status")):
+                # 한쪽만 들었으면 남은 것만 묻고 앞 답을 알려 준다(2026-12-06 사용자 점검: 같은 질문 반복)
+                if rec(cf, "violation_types"):
+                    from .engine import VT_LABEL  # noqa: PLC0415
+                    got = "·".join(VT_LABEL.get(t, t) for t in (val(cf, "violation_types") or [])) or "해당 없음"
+                    return _q("violation", C.VIOLATION_CRIMINAL.format(types=got))
+                if rec(cf, "criminal_status"):
+                    return _q("violation", C.VIOLATION_TYPES_ONLY.format(crim=val(cf, "criminal_status")))
                 return _q("violation")
             if not rec(cf, "execution_check"):  # 집행 여건 확인(2026-12-03 사용자 점검)
                 return _q("execution")
@@ -440,10 +447,20 @@ def next_question(case: dict, step: int, state: dict) -> Question | None:
         if not rec(cf, "victim_notice_at") and any(val(p["fields"], "relation") == "피해자" and val(p["fields"], "schedule_notice") == "yes"
                                                    for p in case["parties"]):
             return _q("victim_notice")  # 개최일시 안내를 신청한 피해자가 있을 때만(훈령 제27조제1항, 기한·확인사항 표)
+        # 위원 수·성별·제척은 5단계 '징계등 의결기록'(별지 제9호 뒤쪽) 작성에 쓴다(2026-12-06 사용자 요청: 의결기록은 의결서보다 먼저 작성).
+        # 불참은 위원회 때 확정되므로 여기서는 처음 정한 위원 수대로 위원 표 칸을 만들고, 불참 칸은 위원장이 직접 적는다.
+        if not case.get("members") and "members_skip" not in flags:
+            return _q("members")
+        if "gender" not in flags and sexual_charge(case) and any(not rec(m["fields"], "gender") for m in case["members"]):
+            # 징계건명에 성폭력·성희롱이 있을 때만 묻는다(군인 징계령 제5조③ 같은 성별 위원 3분의 1, 사용자 결정 2026-12-05)
+            return _q("gender")
+        if "recusal" not in flags and any(not rec(m["fields"], "recusal") for m in case["members"]):
+            return _q("recusal")
         if not rec(cf, "notice_special"):
             return _q("notice_special")
         return None
     if step == 6:
+        # 5단계를 건너뛰어(예외 진행) 위원 정보가 없으면 표결 집계에 필요하므로 여기서 묻는다(5단계에서 받았으면 묻지 않음)
         if not case.get("members") and "members_skip" not in flags:
             return _q("members")
         if "gender" not in flags and sexual_charge(case) and any(not rec(m["fields"], "gender") for m in case["members"]):
@@ -483,6 +500,8 @@ def next_question(case: dict, step: int, state: dict) -> Question | None:
         act, adate = rec(cf, "authority_action"), rec(cf, "action_date")
         if not act or not adate:
             return _q("final", C.ASK["final_date"] if act and not adate else (C.ASK["final_action"] if adate and not act else None))
+        if val(cf, "authority_action") == "확인" and not val(cf, "final_disposition"):
+            return _q("final", C.ASK["final_confirmed"])  # 6단계 의결 결과가 비어 있으면 '확인'의 처분을 알 수 없다
         if val(cf, "authority_action") == "감경" and not rec(cf, "final_disposition"):
             return _q("final", C.ASK["final_reduced"])  # 처분서에 들어갈 감경한 처분
         if final_kind(case) == "강등" and not rec(cf, "approval_needed"):

@@ -349,9 +349,12 @@ def _parse(raw: str, text: str) -> Extraction:
         raise ValueError("intent")
     cands = []
     for c in d["candidates"]:
-        quote = str(c["source_quote"])
+        quote, value = str(c["source_quote"]), str(c["value"]).strip()
+        if str(c["path"]).endswith("/unit") and quote and value == quote.strip():
+            from . import extract as X  # noqa: PLC0415 — 낱말 중간에서 끊긴 소속 구절을 낱말 끝까지(조사 '과' 오독, 2026-12-06)
+            quote = value = X.widen_unit_quote(text, quote)
         start = text.find(quote) if quote else -1
-        cands.append(Candidate(str(c["path"]), str(c["value"]).strip(), quote, start, start + len(quote) if start >= 0 else -1))
+        cands.append(Candidate(str(c["path"]), value, quote, start, start + len(quote) if start >= 0 else -1))
     return Extraction(intent, cands, list(d.get("unanswered_fields") or []), d.get("clarification"))
 
 

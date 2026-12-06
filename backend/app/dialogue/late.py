@@ -16,8 +16,8 @@ SLOTS = {"committee", "referral_date", "hearing", "directions", "notice_delivery
          "legality", "legality_reply", "action", "final", "reduction", "approval",
          "disposition_date", "delivery", "victim_result", "order", "edu", "edu_recipient", "result_summary", "remaining", "recipient_report",
          "victim_notice", "action_date", "order_date", "report_date"}
-_DISP = re.compile(r"(강등|군기교육|감봉|휴가단축|근신|견책|불문|징계하지\s*않(?:음|기로|는))\s*(\d+\s*(?:일|개월|월|계급))?")
-_DISP_NAMED = r"(?P<d>강등|군기교육|감봉|휴가단축|근신|견책|불문|징계하지\s*않(?:음|기로|는))\s*(?P<p>\d+\s*(?:일|개월|월|계급))?"
+_DISP = re.compile(r"(파면|해임|강등|정직|군기교육|감봉|휴가단축|근신|견책|불문|징계하지\s*않(?:음|기로|는))\s*(\d+\s*(?:일|개월|월|계급))?")
+_DISP_NAMED = r"(?P<d>파면|해임|강등|정직|군기교육|감봉|휴가단축|근신|견책|불문|징계하지\s*않(?:음|기로|는))\s*(?P<p>\d+\s*(?:일|개월|월|계급))?"
 # 표결: '근신 10일 3표', '근신 10일에 3표', '근신 10일(3표)'(괄호는 미리 지움), '3표는 근신 10일'
 _VOTE = re.compile(_DISP_NAMED + r"\s*(?:에|은|는|이|가|로)?\s*(?P<n>\d+)\s*표")
 _VOTE_REV = re.compile(r"(?P<n>\d+)\s*표\s*(?:는|은|가|이|로)?\s*" + _DISP_NAMED)
@@ -152,10 +152,25 @@ MEMBER_SOURCES = ["DEC_MDD:제5조", "ADM_3084:제18조"]
 _KNUM = {"한": 1, "하나": 1, "두": 2, "둘": 2, "세": 3, "셋": 3, "석": 3, "네": 4, "넷": 4, "다섯": 5, "여섯": 6, "일곱": 7,
          "여덟": 8, "아홉": 9, "열": 10}
 _COUNT = re.compile(r"(\d+|" + "|".join(sorted(_KNUM, key=len, reverse=True)) + r")\s*(?:명|분|사람)")
+_KN = "|".join(sorted(_KNUM, key=len, reverse=True))
+# 기권: '나머지 한 명은 기권', '1명 기권', '기권 1표'(2026-12-06 사용자 점검: '한명'을 출석 1명으로 읽던 오류)
+_ABSTAIN = re.compile(r"(\d+|" + _KN + r")\s*(?:명|표|분|사람)?\s*(?:은|는|이|가|도)?\s*기권|기권\s*(?:이|은|는|가)?\s*(\d+|" + _KN + r")\s*(?:명|표)?|(나머지|남은)\s*(?:위원|분|사람)?\s*(?:은|는|이|가)?\s*기권")
+
+
+def _abstain_n(t: str) -> int | None:
+    m = _ABSTAIN.search(t)
+    if not m:
+        return None
+    g = m.group(1) or m.group(2)
+    if g:
+        return int(g) if g.isdigit() else _KNUM[g]
+    return -1  # '나머지는 기권': 출석 수와 표 수의 차이
+
+
 _ABSENT_WORD = re.compile(r"불참|결석|참석\s*(?:못|안|하지\s*않)|안\s*(?:왔|나왔|나와)|오지\s*않|빠졌|빠져")
 
 
-_STEP6_LATER = ("gender", "recusal", "held_at", "participation", "admission", "record", "vote", "decision_result")
+_STEP6_LATER = ("gender", "recusal", "notice_special", "held_at", "participation", "admission", "record", "vote", "decision_result")
 
 
 def member_count(text: str) -> tuple[int, int, bool] | None:
@@ -343,10 +358,25 @@ def committee_parts(text: str) -> tuple[str | None, str | None]:
 
 
 def committee_of(authority: str | None) -> str | None:
-    """징계권자 직위에서 위원회 이름(사용자 결정 2026-12-02): 3대대장 → 3대대 징계위원회, 본부근무대장 → 본부근무대 징계위원회."""
-    if authority and authority.endswith("장") and len(authority) >= 3:
-        return f"{authority[:-1]} 징계위원회"
-    return None
+    """징계권자 직위에서 위원회 이름(사용자 결정 2026-12-02): 3대대장 → 3대대 징계위원회, 본부근무대장 → 본부근무대 징계위원회,
+    참모총장 → 육군본부 징계위원회, ○○사령관 → ○○사령부 징계위원회."""
+    # 부대 이름은 문서 하단 부대명과 같은 규칙(2026-12-06 사용자 요청: 참모총장 → 육군본부, ○○사령관 → ○○사령부)
+    from app.documents.catalog_b2 import command_unit
+    t = (authority or "").strip()
+    if len(t) < 3:
+        return None
+    unit = command_unit(t)
+    return f"{unit} 징계위원회" if unit else None
+
+
+def auto_committee(name: str | None, authority: str | None) -> bool:
+    """저장된 위원회 이름이 징계권자 직위에서 자동으로 만든 이름(예전 규칙 '참모총 징계위원회' 포함)인지.
+    그렇다면 징계권자가 바뀌거나 규칙이 고쳐졌을 때 새 이름으로 바꿔도 된다(사용자가 말한 이름은 그대로)."""
+    t = (authority or "").strip()
+    if not name or not t:
+        return False
+    old = f"{t[:-1]} 징계위원회" if t.endswith("장") and len(t) >= 3 else None
+    return name in {old, committee_of(t)} - {None}
 
 
 def _clauses(text: str) -> list[str]:
@@ -385,7 +415,8 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
         if auth:
             items.append(it("/case/authority_title", auth))
             derived = committee_of(auth)
-            if not com and not _cf(case, "committee_name") and derived:
+            cur = _cf(case, "committee_name")
+            if not com and derived and (not cur or (cur != derived and auto_committee(cur, _cf(case, "authority_title") or auth))):
                 items.append(it("/case/committee_name", derived))
     elif slot == "referral_date":
         v, follow, _src = _resolve_dt(slot, text, st, need_time=False)
@@ -571,21 +602,32 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
         # 표 수 합계가 출석위원 수와 다르면 저장하지 않고 다시 확인한다(2026-12-05 사용자 요청). 답의 출석 인원과 표결로 최종 확정.
         pend = st.get("pending") or {}
         present_n = None
+        abstain = _abstain_n(t)
         if pend.get("need") == "vote_mismatch":
             st.pop("pending", None)
-            cm = _COUNT.search(t)
+            cm = _COUNT.search(_ABSTAIN.sub(" ", t))  # 기권 인원('한 명은 기권')은 출석 인원이 아니다
             if cm:
                 present_n = int(cm.group(1)) if cm.group(1).isdigit() else _KNUM[cm.group(1)]
+            elif pend.get("present") is not None and abstain is not None:
+                present_n = pend["present"]  # 앞서 확인한 출석 인원 그대로, 모자란 표는 기권
             if not pairs:  # '표결은 그대로' → 앞서 말한 표결을 쓴다
                 pairs = [tuple(x) for x in pend.get("pairs") or []]
+            if abstain is None and pend.get("abstain"):
+                abstain = pend["abstain"]
         ms_all = case["members"]
         attending = [x for x in ms_all if (x["fields"].get("attendance") or {}).get("value") == "출석"]
         if pairs and ms_all:
             total = sum(int(n) for _d, _p, n in pairs)
             want = present_n if present_n is not None else len(attending)
-            if total != want:
-                st["pending"] = {"slot": "vote", "need": "vote_mismatch", "pairs": [list(x) for x in pairs]}
-                follow = C.ASK["vote_mismatch"].format(total=total, present=want)
+            if abstain == -1:
+                abstain = max(want - total, 0)
+            abstain = abstain or 0
+            if abstain:
+                st["abstain"] = abstain  # 반영 알림에 '기권 N표'로 보여 준다(기권은 처분 의견이 아니라 표결 행으로 저장하지 않음)
+            if total + abstain != want:
+                st["pending"] = {"slot": "vote", "need": "vote_mismatch", "pairs": [list(x) for x in pairs], "present": want,
+                                 "abstain": abstain or None}
+                follow = C.ASK["vote_mismatch"].format(total=total + abstain, present=want)
                 pairs = []
             elif present_n is not None and present_n != len(attending):
                 if present_n > MEMBER_MAX:
@@ -686,6 +728,13 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
             follow = f_dt
         elif re.search(r"아직|미정|안\s*했", text) and not _cf(case, "action_date"):
             items.append(it("/case/action_date", None, "unknown"))
+        if cur_act == "확인" and not dec and not _cf(case, "final_disposition") and _DISP.search(text):
+            # 6단계 의결 결과가 비어 있으면(예외 진행 등) '확인' = 의결대로이므로 말한 의결 처분을 의결 결과·최종 조치로 함께 적는다(2026-12-06 사용자 점검)
+            m_ = list(_DISP.finditer(text))[-1]
+            dec, per = _disp(m_), (re.sub(r"\s+", "", m_.group(2)) if m_.group(2) else None)
+            items.append(it("/case/decision_disposition", dec))
+            if per:
+                items.append(it("/case/decision_period", per))
         if cur_act == "확인" and dec and not _cf(case, "final_disposition"):
             items.append(it("/case/final_disposition", dec))
             if per:

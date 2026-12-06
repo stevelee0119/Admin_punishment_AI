@@ -98,11 +98,12 @@ PROCEDURE: dict[int, dict] = {
             Task("t05_victim", "피해자가 일정 안내를 원했다면 개최 안내문을 보냅니다.", (), ("ADM_3084:제27조",),
                  when=lambda c: any(_known(p["fields"].get("schedule_notice")) == "yes" for p in c["parties"])),
             Task("t05_ballot", "위원회에서 쓸 무기명 투표용지를 준비합니다.", (), (), lambda c: bool(_cf(c, "ballot_members"))),
+            # 의결기록은 의결서보다 먼저 작성(2026-12-06 사용자 요청): 위원 수만큼 위원 표를 만들고, 불참은 위원회 때 위원장이 직접 적는다
+            Task("t06_members", "징계위원회 위원 수와 제척·기피·회피 해당 여부를 확인하고 징계등 의결기록을 준비합니다(구성 인원 기준 확인).",
+                 ("D17R",), ("DEC_MDD:제5조",), lambda c: bool(c.get("members"))),
         ]},
     6: {"purpose": "위원회 심의 내용과 표결 결과를 기록하고 의결서를 작성합니다. 결과는 위원회가 정합니다.",
         "tasks": [
-            Task("t06_members", "위원 구성과 출석 여부를 확인합니다(구성 인원·정족수·부사관 위원 기준 확인).", (), ("DEC_MDD:제5조", "DEC_MDD:제14조"),
-                 lambda c: bool(c.get("members"))),
             Task("t06_record", "심의 기록(당사자 참여, 심의대상사실 인정 여부, 주요 문답)을 남깁니다.", ("D17",), (),
                  lambda c: _rec(c, "hearing_held_at") and _rec(c, "participation") and _rec(c, "fact_admission")),
             Task("t06_vote", "표결 결과를 입력하고 집계 결과를 확인해 의결서에 반영합니다.", ("D17",), ("DEC_MDD:제14조",),

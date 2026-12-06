@@ -326,3 +326,113 @@ def test_d09_table_charge_numbered_or_etc(api):
                 walk(v)
     walk(lay)
     assert two in paras  # 항마다 한 줄(칸 안 줄바꿈 <hp:lineBreak/>)
+
+
+def test_d09_charge_cell_para_shape_only_that_cell(api):
+    """2026-12-06 사용자 요청: 별지 제1호 징계혐의자 표의 징계건명 값 칸만 문단 모양을 왼쪽 정렬·한글 줄나눔 '글자'·들여쓰기 0으로.
+    다른 칸의 문단 모양은 원본 그대로."""
+    import re
+    from app.documents import service as S, official, hwpx, layout
+    t = S.CATALOG["D09"]
+    two = "1. 품위유지의무위반(폭행·협박·상해·명예훼손·모욕)\n2. 품위유지의무위반(성폭력등)"
+    fields = {k: None for k in t.anchors}
+    fields.update({"charge": two, "unit": "제1대대 본부중대", "name": "이가상"})
+    out = official.render(t.file.read_bytes(), official.ops_from(t.anchors, fields))
+    base = official.render(t.file.read_bytes(), official.ops_from(t.anchors, {**fields, "charge": None}))
+    e, b = hwpx.read_package(out), hwpx.read_package(base)
+    s, h = e["Contents/section0.xml"].decode(), e["Contents/header.xml"].decode()
+
+    def cell_of(sec, text):
+        i = sec.find(text)
+        return sec[sec.rfind("<hp:tc", 0, i):sec.find("</hp:tc>", i)]
+
+    ids = set(re.findall(r'paraPrIDRef="([^"]+)"', cell_of(s, "품위유지의무위반(폭행")))
+    assert len(ids) == 1
+    pp = re.search(r'<hh:paraPr id="%s".*?</hh:paraPr>' % ids.pop(), h, re.S).group(0)
+    assert 'horizontal="LEFT"' in pp and 'breakNonLatinWord="BREAK_WORD"' in pp
+    assert re.findall(r'<hc:intent value="(-?\d+)"', pp) == ["0", "0"]
+    assert re.findall(r'<hc:left value="(-?\d+)"', pp) == ["0", "0"]
+    # 다른 칸(소속·성명)과 원래 문단 모양(id 16)은 그대로
+    bs = b["Contents/section0.xml"].decode()
+    for v in ("제1대대 본부중대", "이가상"):
+        assert re.findall(r'paraPrIDRef="([^"]+)"', cell_of(s, v)) == re.findall(r'paraPrIDRef="([^"]+)"', cell_of(bs, v))
+    orig16 = re.search(r'<hh:paraPr id="16".*?</hh:paraPr>', b["Contents/header.xml"].decode(), re.S).group(0)
+    assert orig16 in h
+    # 미리보기도 같은 모양(왼쪽 정렬·글자 단위·들여쓰기 0)
+    found = []
+
+    def walk(x):
+        if isinstance(x, dict):
+            if "runs" in x and "".join(r.get("text", "") for r in x["runs"]) == two:
+                found.append(x)
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+    walk(layout.extract(out))
+    assert found and found[0]["align"] == "LEFT" and found[0]["keep_word"] is False
+    assert found[0].get("indent", 0) == 0
+
+
+def test_command_unit_from_authority_title():
+    """2026-12-06 사용자 요청: 별지 제1호 하단 부대 이름 — '참모총장'이 '참모총'으로 적히던 오류."""
+    from app.documents import catalog_b2 as B
+    cases = {"참모총장": "육군본부", "육군참모총장": "육군본부", "해군참모총장": "해군본부", "공군 참모총장": "공군본부",
+             "0대대장": "0대대", "0중대장": "0중대", "본부근무대장": "본부근무대", "3대대 8중대장": "3대대 8중대",
+             "제2작전사령관": "제2작전사령부", "00사령관": "00사령부", "특수전사령관": "특수전사령부",
+             "사령관": None, "인사참모": None, "": None, None: None}
+    for title, want in cases.items():
+        assert B.command_unit(title) == want, title
+
+
+def _at_violation(api):
+    from app.dialogue import plan
+    c, a, db, _ = _duty_ready(api)
+    E.A.apply_values(db, _case(api, c), [{"path": f"/acts/{a['id']}/duty_basis", "value": "가상 의무 문장"},
+                                         {"path": "/case/referral_decision", "value": "request"}], "t")
+    assert plan.next_question(_case(api, c), 4, {"flags": []}).slot == "violation"
+    return c, db
+
+
+def _cf(api, c, k):
+    return (_case(api, c)["case_fields"].get(k) or {}).get("value")
+
+
+def test_violation_one_part_answer_asks_rest_and_keeps_it(api):
+    """2026-12-06 사용자 점검: '성폭력'만 답하면 같은 질문이 반복되고, 거기에 '없어요'라고 하면 '성폭력'이 지워지던 오류.
+    남은 것(형사처벌·변상)만 바꿔 묻고, 뒤 답의 '없다'는 '앞 답 말고는 없다'로 읽는다."""
+    from app.dialogue import plan
+    c, db = _at_violation(api)
+    E.handle(db, _case(api, c), 4, "성폭력", lambda *x: [], None)
+    assert _cf(api, c, "violation_types") == ["sexual_violence"]
+    nq = plan.next_question(_case(api, c), 4, {"flags": []})
+    assert nq.slot == "violation" and "‘성폭력’" in nq.text and "형사처벌이나 변상" in nq.text and "성희롱·음주운전" not in nq.text
+    E.handle(db, _case(api, c), 4, "없어요", lambda *x: [], None)
+    assert _cf(api, c, "violation_types") == ["sexual_violence"] and _cf(api, c, "criminal_status") == "없음"
+    assert plan.next_question(_case(api, c), 4, {"flags": []}).slot == "execution"
+
+
+def test_violation_later_answer_adds_and_fix_replaces(api):
+    c, db = _at_violation(api)
+    E.handle(db, _case(api, c), 4, "성폭력", lambda *x: [], None)
+    E.handle(db, _case(api, c), 4, "갑질도 있어요. 형사처벌은 없어요", lambda *x: [], None)
+    assert _cf(api, c, "violation_types") == ["sexual_violence", "abuse_of_power"] and _cf(api, c, "criminal_status") == "없음"
+    c, db = _at_violation(api)
+    E.handle(db, _case(api, c), 4, "성폭력이요", lambda *x: [], None)
+    E.handle(db, _case(api, c), 4, "성폭력이 아니라 성희롱이에요. 형사처벌은 없어요", lambda *x: [], None)  # 고치는 말이면 바꾼다
+    assert _cf(api, c, "violation_types") == ["harassment"] and _cf(api, c, "criminal_status") == "없음"
+
+
+def test_violation_both_none_in_one_answer_unchanged(api):
+    """기존 동작 고정: 한 답에 둘 다 없음."""
+    c, db = _at_violation(api)
+    E.handle(db, _case(api, c), 4, "해당하는 거 없어요. 형사처벌이나 변상도 없어요.", lambda *x: [], None)
+    assert _cf(api, c, "violation_types") == [] and _cf(api, c, "criminal_status") == "없음"
+
+
+def test_violation_types_alternation_words_detected():
+    """'갑질|부당한 행위'처럼 여러 낱말 유형도 잡는다(부정 검사 정규식을 괄호로 묶지 않아 늘 빠지던 오류, 2026-12-06)."""
+    assert E._violation_types("갑질도 있어요. 형사처벌은 없어요") == ["abuse_of_power"]
+    assert E._violation_types("성희롱이요") == ["harassment"] and E._violation_types("성희롱은 아니에요") == []
+    assert E._violation_types("음주운전 했어요") == ["drunk_driving"] and E._violation_types("해당하는 거 없어요") == []

@@ -27,14 +27,18 @@ const PHASES: [string, string[]][] = [
   ['보고', ['report']],
 ];
 
-/** 단계 이름·진행 선과 절차 사이 기간 아치(시안 2 수정안). 칸 위치는 아래 열 머리글에서 잰다. */
-function PhaseArcs({ colsRow }: { colsRow: React.RefObject<HTMLTableRowElement | null> }) {
+/** 단계 이름·진행 선과 절차 사이 기간 아치(시안 2 수정안). 칸 위치는 아래 열 머리글에서 잰다.
+ *  열 머리글 줄은 이 칸보다 뒤에 있어, 부모가 넘긴 ref는 이 칸의 layout effect가 돌 때 아직 비어 있다(React는 앞 형제부터 처리).
+ *  개발 서버는 StrictMode가 effect를 두 번 돌려 두 번째에 그려졌지만 설치본(배포 빌드)은 한 번만 돌아 아치가 비었다(2026-12-06 사용자 점검).
+ *  그래서 이 칸이 속한 머리(thead)에서 열 머리글을 직접 찾는다. */
+export function PhaseArcs() {
   const cell = useRef<HTMLTableCellElement>(null);
   const [geo, setGeo] = useState<{ x: Record<string, number>; w: number }>({ x: {}, w: 0 });
   useLayoutEffect(() => {
-    const c = cell.current, row = colsRow.current;
-    if (!c || !row) return;
-    const ths = Array.from(row.querySelectorAll<HTMLTableCellElement>('th[data-k]'));
+    const c = cell.current;
+    const head = c?.closest('thead');
+    if (!c || !head) return;
+    const ths = Array.from(head.querySelectorAll<HTMLTableCellElement>('tr.cols th[data-k]'));
     const measure = () => {
       const left = c.getBoundingClientRect().left;
       const x: Record<string, number> = {};
@@ -45,7 +49,7 @@ function PhaseArcs({ colsRow }: { colsRow: React.RefObject<HTMLTableRowElement |
     const ro = new ResizeObserver(measure);
     [c, ...ths].forEach((el) => ro.observe(el));
     return () => ro.disconnect();
-  }, [colsRow]);
+  }, []);
   const { x, w } = geo;
   const ready = w > 0 && PHASES.every(([, ks]) => x[ks[0]] !== undefined);
   const shapes = ready ? arcShapes(x) : [];
@@ -112,7 +116,6 @@ export function RemindersPage() {
   const rows = (q.data?.rows ?? []).filter((r) => r.done === showDone);
   const counts = q.data?.counts ?? { active: 0, done: 0 };
   const keys = PHASES.flatMap(([, ks]) => ks);
-  const colsRow = useRef<HTMLTableRowElement>(null);
 
   return (
     <main className="mn rm">
@@ -130,9 +133,9 @@ export function RemindersPage() {
             <thead>
               <tr className="phase">
                 <th className="first" />
-                <PhaseArcs colsRow={colsRow} />
+                <PhaseArcs />
               </tr>
-              <tr className="cols" ref={colsRow}>
+              <tr className="cols">
                 <th className="first">사건</th>
                 {keys.map((k) => <th key={k} data-k={k}>{HEAD[k]}</th>)}
               </tr>

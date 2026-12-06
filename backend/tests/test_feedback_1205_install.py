@@ -345,7 +345,7 @@ def test_pending_forms_blank_download_and_d09a_not_in_step3(api, tmp_path):
 def _to_step4_b(api):
     from tests.test_dialogue_script import _advance
     c = _to_step2_b(api)
-    _talk(api, c, 2, ["1", "1", "1", "1"])
+    _talk(api, c, 2, ["1", "제21조", "1", "1"])  # 둘째 일은 추천 조항이 없어 조문 번호로 답한다(번호만 답하면 다시 물음, 2026-12-06)
     _advance(api, c)
     _talk(api, c, 3, ["없어"])
     _advance(api, c)
@@ -402,8 +402,8 @@ def test_d17_back2_new_page_and_committee_line_bold_same_size(api):
     from tests.test_dialogue_review import _case, _db
     api.patch("/v1/settings", {"values": {"unit.name": "가상 제1대대"}})
     c = new_case(api)
-    lay = S.layout_for(_db(api), _case(api, c), "D17", True)["layout"]
-    blocks = [b for b in walk(lay) if b["type"] == "p"]
+    # 이면은 5단계 '징계등 의결기록'(D17R)으로 나뉘었다(2026-12-06 사용자 요청) — 두 문서를 함께 본다
+    blocks = [b for d in ("D17", "D17R") for b in walk(S.layout_for(_db(api), _case(api, c), d, True)["layout"]) if b["type"] == "p"]
     back2 = next(b for b in blocks if "".join(r["text"] for r in b["runs"]).replace(" ", "").startswith("(이면2"))
     assert back2.get("page_break")
     lines = [b for b in blocks if _re.search(r"징\s*계\s*위\s*원\s*회$", "".join(r["text"] for r in b["runs"]).strip())
@@ -466,3 +466,39 @@ def test_d38_appeal_record_new_page_and_summary_in_note(api):
     first, second = cell_text(tables[0]), cell_text(tables[1])
     assert any("근신 10일로 의결되어 확인 조치" in t for t in first)
     assert not any("근신 10일로 의결되어" in t for t in second)
+
+
+def test_d17_facts_two_blank_lines_between_charges(api):
+    """2026-12-06 사용자 점검: 징계의결서 '2. 징계등 혐의사실'에서 첫째·둘째 건명의 사실 사이에도 빈 줄 2개.
+    원인: 사실 한 항이 '건명 + 줄바꿈 + 본문' 한 문단이라 번호 간격 규칙이 앞 항을 내용 없는 제목으로 보았다."""
+    from app.documents import service as S
+    from app.documents.layout import walk
+    from tests.test_dialogue_review import _case, _db
+    from app.services import cases as CS
+    c = _to_step4_b(api)
+    db = _db(api)
+    CS.create_allegation_snapshot(db, c["id"], _case(api, c)["revision"])
+    lay = S.layout_for(db, _case(api, c), "D17", True)["layout"]
+    d = ["".join(r["text"] for r in b["runs"]) for b in walk(lay) if b["type"] == "p"]
+    i2 = next(i for i, t in enumerate(d) if t.startswith("2. 품위"))
+    assert d[i2 - 1].strip() == "" and d[i2 - 2].strip() == "" and d[i2 - 3].strip()
+
+
+def test_bare_number_without_options_and_no_place_are_not_stored(api):
+    """2026-12-06 점검: 추천 조항이 없는 의무 근거 질문에 '1'만 답하면 '1'을 의무 근거로 적었고,
+    장소 질문에 '없어'라고 답하면 장소를 '없어'로 적었다(혐의사실에 '없어에서'). 번호는 다시 묻고, '없어'는 모르는 장소로 둔다."""
+    from tests.conftest import new_case
+    c = new_case(api)
+    _talk(api, c, 1, ["군수과 보급병 상병 손희진입니다.", "나중에", "네, 같아요.", SAID2, "2026년", "새벽 3시", "오후 2시",
+                      "행정반", "생활관", "없어", "없어"])
+    a2 = _case(api, c)["acts"][1]["fields"]
+    assert a2["location"]["knowledge_state"] == "unknown" and not a2["location"].get("value")
+    from tests.test_dialogue_script import _advance
+    _talk(api, c, 1, ["없어", "없어", "없어", "없어"])
+    _advance(api, c)
+    _talk(api, c, 2, [])
+    q = _last_q(_talk(api, c, 2, ["1"]))  # 첫째 일: 추천 1번 → 둘째 일 의무 근거(추천 없음)
+    assert q["slot"] == "duty" and not q.get("duty_options")
+    m = _talk(api, c, 2, ["1"])
+    assert any(x["payload"].get("text") == __import__("app.dialogue.copy", fromlist=["x"]).DUTY_NO_OPTIONS for x in m)
+    assert not (_case(api, c)["acts"][1]["fields"].get("duty_basis") or {}).get("value")

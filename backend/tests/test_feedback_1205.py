@@ -207,10 +207,12 @@ def test_resolution_cover_unit_and_blank_signature(api):
     api.patch("/v1/settings", {"values": {"unit.name": "가상 제1대대", "authority.title": "가상대대장", "authority.rank": "중령",
                                           "authority.name": "박가상"}})
     c = new_case(api)
-    lay = S.layout_for(_db(api), _case(api, c), "D17", True)["layout"]
+    lay = S.layout_for(_db(api), _case(api, c), "D17R", True)["layout"]  # 표지는 5단계 징계등 의결기록(2026-12-06 분리)
     t = "".join(r["text"] for b in walk(lay) if b["type"] == "p" for r in b["runs"])
     assert "부 대 / 기 관 명" not in t and "부대/기관명" not in t
-    assert t.count("가상 제1대대") >= 3
+    assert t.count("가상 제1대대") >= 2  # 표지 (부대/기관명)·(부대/기관명) 징계위원회
+    lay6 = S.layout_for(_db(api), _case(api, c), "D17", True)["layout"]
+    assert "가상 제1대대" in "".join(r["text"] for b in walk(lay6) if b["type"] == "p" for r in b["runs"])  # 의결서 위원회 이름
     assert "박가상" not in t and "가상대대장" not in t
     # 자필 서명 칸이라 6단계 화면의 '빈 칸'(노란 강조)으로 보이지 않는다(2026-12-05 사용자 점검)
     sign = None
@@ -257,13 +259,14 @@ def test_step7_shows_resolution_record_page_with_marks(api):
     from tests.test_dialogue_review import _db
     c = new_case(api)
     docs = S.list_for_case(_db(api), _case(api, c), 7, False)
-    d17 = next(d for d in docs if d["type_id"] == "D17")
+    d17 = next(d for d in docs if d["type_id"] == "D17R")  # 의결기록은 별도 문서(2026-12-06), 7단계는 기재 위치 안내
     v = d17["view"]
     assert v["from"] == "징계등 의결기록" and "(1) 조    치" in v["mark"] and "징 계 권 자" in v["mark"]
     # 조문은 초안 아래가 아니라 좌측 유의사항 '징계 감경 및 유예'에서 보여 준다(2026-12-05 사용자 결정)
     assert v["articles"] == [] and v["guide_only"] is True
-    # 6단계 목록에는 보기 없이 전체 서식
-    assert next(d for d in S.list_for_case(_db(api), _case(api, c), 6, False) if d["type_id"] == "D17")["view"] is None
-    lay = S.layout_for(_db(api), _case(api, c), "D17", True)["layout"]
+    # 6단계 목록에는 의결서만(의결기록 없음)
+    six = {d["type_id"]: d for d in S.list_for_case(_db(api), _case(api, c), 6, False)}
+    assert six["D17"]["view"] is None and "D17R" not in six
+    lay = S.layout_for(_db(api), _case(api, c), "D17R", True)["layout"]
     t = "".join(r["text"] for b in walk(lay) if b["type"] == "p" for r in b["runs"])
     assert "징계등 의결기록" in t and "(1) 조    치" in t and "징 계 권 자" in t

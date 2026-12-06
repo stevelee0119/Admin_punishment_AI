@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import re
 from typing import Callable
 
 
@@ -39,6 +40,40 @@ def _sexual_case(c) -> bool:
     return False
 
 
+# 피해자 권리 안내 대상(2026-12-06 사용자 요청). 판단은 건명·행위 낱말로만 하고, 안내 여부는 담당자가 정한다.
+# - 결과 통보 요청권: 징계처분 사유가 징계령 제20조제2항제6호(성폭력범죄)·제8호(성희롱)이면 징계권자가 안내(징계령 제22조의3제1항)
+# - 개최일시 안내·진술권: 훈령 제2장 주요사건 중 피해자가 있는 성 관련(제9조)·영내 폭행·가혹행위(제10조) 사건(훈령 제27조)
+_RESULT_WORDS = re.compile(r"성폭력|성희롱|성추행|성폭행|강제추행|성범죄|불법\s*촬영")
+_SCHEDULE_WORDS = re.compile(_RESULT_WORDS.pattern + r"|영내\s*폭행|가혹\s*행위")
+
+
+def _act_words(c) -> str:
+    out = []
+    for a in c.get("acts", []):
+        f = a["fields"]
+        out += [str((f.get(k) or {}).get("value") or "") for k in ("charge_category", "content", "specific", "title")]
+    return " ".join(out)
+
+
+def victim_rights(c) -> dict:
+    """{'result': 결과 통보 요청권 안내 대상, 'schedule': 개최일시 안내·진술권 대상}."""
+    words = _act_words(c)
+    sexual = bool(_RESULT_WORDS.search(words)) or "sexual_violence" in (_cf(c, "violation_types") or [])
+    return {"result": sexual, "schedule": sexual or bool(_SCHEDULE_WORDS.search(words))}
+
+
+def _victim_rights_text(c) -> str:
+    r = victim_rights(c)
+    parts = []
+    if r["result"]:
+        parts.append("성폭력·성희롱 사건이면 피해자는 징계처분등의 결과를 통보해 달라고 요청할 수 있고, 징계권자는 이 사실을 피해자에게 "
+                     "안내해야 합니다(군인 징계령 제22조의3제1항).")
+    if r["schedule"]:
+        parts.append("성폭력·성희롱·영내 폭행·가혹행위 사건(훈령 제2장 주요사건)의 피해자는 신청하면 징계위원회 개최일 3일 전에 개최일시를 "
+                     "안내받아 징계위원회에 출석해 진술할 수 있습니다(훈령 제27조, 부득이하면 기간 단축 가능).")
+    return " ".join(parts) + " 안내 문서는 육군규정 서식이며, 우측 문서 목록의 ‘피해자 권리 안내서’ 자리에서 확인할 수 있습니다."
+
+
 @dataclass(frozen=True)
 class Advice:
     id: str
@@ -66,6 +101,9 @@ ADVICE: list[Advice] = [
            "수사 개시 통보를 받은 징계권자는 징계 절차를 진행할지 지체 없이 결정해야 합니다. 진행하지 않기로 결정하면 징계등 혐의자에게 별지 제5호의2서식으로 서면 통보해야 하고, 절차를 중지한 경우 별지 제5호서식 징계절차 중지결정서를 기록에 첨부합니다.",
            ("DEC_MDD:제8조", "ADM_3084:제23조"), "s01_notice", "caution", lambda c: _cf(c, "notice_kind") == "수사기관"),
     # S02
+    Advice("a02_victim_rights", 2, "피해자 권리 안내 대상 사건", _victim_rights_text,
+           ("DEC_MDD:제22조의3", "ADM_3084:제27조", "ADM_3084:제9조", "ADM_3084:제10조"), "*", "caution",
+           lambda c: victim_rights(c)["schedule"]),
     Advice("a02_double", 2, "이중징계 금지",
            "같은 비행 사실에 대해 두 번 징계하거나 두 종류 이상의 징계처분을 함께 할 수 없습니다. 같은 행위로 이미 처분받은 사실이 있는지 확인해 주세요.",
            ("DEC_MDD:제3조",), "s02_narrative"),
@@ -111,11 +149,11 @@ ADVICE: list[Advice] = [
            ("ADM_3084:제27조",), "s05_hearing", "info",
            lambda c: any((p["fields"].get("schedule_notice") or {}).get("value") == "yes" for p in c["parties"])),
     # S06
-    Advice("a06_compose", 6, "징계위원회 구성",
+    Advice("a06_compose", 5, "징계위원회 구성",
            "징계위원회는 위원장 1명을 포함해 3명 이상 7명 이하의 위원으로 구성합니다. 위원은 장교(심의대상자가 부사관이나 병이면 장교 및 그보다 선임인 부사관) 중에서 징계권자가 임명하고, "
            "위원장은 위원 중 최상위 서열자입니다. 인원·자격 충족 여부는 프로그램이 판단하지 않습니다.",
            ("DEC_MDD:제5조",), "s06_members", "caution"),
-    Advice("a06_gender", 6, "성범죄·성희롱 사건의 위원 성별",
+    Advice("a06_gender", 5, "성범죄·성희롱 사건의 위원 성별",
            "성폭력범죄나 성희롱 사건을 심의하는 징계위원회는 피해자와 같은 성별의 위원이 3분의 1 이상 포함되어야 합니다. 부득이하게 그렇게 구성할 수 없으면 정해진 승인권자의 사전 승인을 받아야 합니다.",
            ("DEC_MDD:제5조",), "s06_gender", "caution", lambda c: _sexual_case(c)),
     Advice("a06_quorum", 6, "의결 정족수와 부사관 위원",

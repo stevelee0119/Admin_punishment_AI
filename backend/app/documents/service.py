@@ -55,6 +55,8 @@ class TemplateDef:
     views: dict | None = None
     # 글자 크기 통일(서식 묶음 선언 text_size, 예: 표 안 14pt, documents/textsize.py)
     text_size: dict | None = None
+    # 한 서식 파일을 나눈 문서(서식 묶음 선언 part: from/until 문구, documents/part.py — 별지 제9호 의결서·의결기록, 2026-12-06)
+    part: dict | None = None
 
 
 # 역할(role) → 채움 함수. 채움 함수는 (미리보기 값, 서식에 쓸 값, 빠진 항목)을 돌려준다. 칸 위치는 서식 묶음 선언에 있다.
@@ -62,14 +64,15 @@ ROLES: dict[str, Callable] = {
     "stop_notice": B2.stop_notice, "stop_decision": F.stop_decision, "fact_report": B2.fact_report,
     "fact_attachment": F.fact_attachment, "confirmation": F.confirmation, "warning": F.warning,
     "award_extract": F.award_extract, "statement_form": F.statement_form,
-    "request_notice": C.request_notice, "request_notice_attachment": C.request_notice_attachment, "attendance_notice": C.attendance_notice, "resolution": C.resolution,
+    "request_notice": C.request_notice, "request_notice_attachment": C.request_notice_attachment, "attendance_notice": C.attendance_notice, "resolution": C.resolution, "resolution_record": C.resolution_record,
     "disposition": C.disposition, "disposition_attachment": C.disposition_attachment, "receipt": C.receipt,
-    "result_notice": C.result_notice, "victim_schedule_notice": C.victim_schedule_notice, "case_record": C.case_record,
+    "result_notice": C.result_notice, "victim_schedule_notice": C.victim_schedule_notice,
+    "victim_rights_notice": C.victim_rights_notice, "case_record": C.case_record,
 }
 # 선언의 condition 키 → 사용 가능 조건
 CONDITIONS: dict[str, Callable] = {"always": B2.always, "not_proceed": B2.only_not_proceed, "request": F.only_request,
                                    "warning": F.only_warning, "victim_result": C.victim_result,
-                                   "victim_schedule": C.victim_schedule}
+                                   "victim_schedule": C.victim_schedule, "victim_rights": C.victim_rights_case}
 
 
 # ---- 문서 초안 직접 고치기(2026-12-03 사용자 요청) ----
@@ -152,7 +155,7 @@ def build_catalog(data: dict) -> dict[str, TemplateDef]:
             f"{path.parent.name}:{path.stem}" if path else (f"PENDING:{f['doc']}" if f["kind"] == "pending_form" else None),
             tuple(steps[1:]) + tuple(f.get("also_steps", [])),
             f["role"], f["label"], f.get("note", ""), path, data["set_id"], data.get("name", ""), f.get("anchors") or {},
-            f.get("step_views") or {}, f.get("text_size"))
+            f.get("step_views") or {}, f.get("text_size"), f.get("part"))
     return out
 
 
@@ -190,6 +193,8 @@ def _render(t: TemplateDef, values: dict) -> bytes:
         tpl = textsize.bold_paras(_template_bytes(t), [a.get("para") or a.get("token") for a in t.anchors.values() if a.get("bold")])
         out = textsize.apply(official.render(tpl, values["__ops__"]), t.text_size)
         out = textsize.committee_lines(textsize.page_breaks(out, (t.text_size or {}).get("page_break_before", [])))
+        from . import part  # noqa: PLC0415
+        out = part.apply(out, t.part)
         return tablebreak.paginate(numbering.apply(out, tpl))
     tpl = _template_bytes(t)
     return tablebreak.paginate(numbering.apply(hwpx.render(tpl, values), tpl, body_all=True))

@@ -51,10 +51,20 @@ def approval_line(case) -> list[str] | None:
     return parts or None
 
 
+# 각 군 참모총장 → 그 군 본부(2026-12-06 사용자 요청: '참모총장' → '육군본부'). 군 이름이 없으면 육군.
+_CHIEF = re.compile(r"^(육군|해군|공군)?\s*참모총장$")
+
+
 def command_unit(title: str | None) -> str | None:
-    """징계권자 직위 → 지휘하는 부대 이름(문서 하단 중앙, 2026-12-03 사용자 요청).
-    '본부근무대장' → '본부근무대', '3대대 8중대장' → '3대대 8중대'. 끝이 '장'이 아니면 추정하지 않는다."""
-    t = (title or "").strip()
+    """징계권자 직위 → 지휘하는 부대 이름(문서 하단 중앙, 2026-12-03·12-06 사용자 요청).
+    '본부근무대장' → '본부근무대', '3대대 8중대장' → '3대대 8중대', '참모총장' → '육군본부'('해군참모총장' → '해군본부'),
+    '○○사령관' → '○○사령부'. 그 밖의 직위(끝이 '장'·'사령관'이 아닌 것)는 추정하지 않는다."""
+    t = re.sub(r"\s+", " ", (title or "").strip())
+    m = _CHIEF.match(t)
+    if m:
+        return (m.group(1) or "육군") + "본부"
+    if len(t) > 3 and t.endswith("사령관"):
+        return t[:-1] + "부"
     if len(t) < 2 or not t.endswith("장"):
         return None
     return t[:-1].rstrip() or None

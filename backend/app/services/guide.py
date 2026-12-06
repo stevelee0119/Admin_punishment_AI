@@ -334,6 +334,12 @@ def _vote_summary(c):
     return f"의결 결과: {d} {_known(c['case_fields'], 'decision_period') or ''}".strip()
 
 
+def _s07_final_done(c):
+    """조치 내용·일자(2026-12-05 사용자 지정)와 최종 처분 규칙(P07_FINAL)이 모두 채워지면 끝(2026-12-06: '확인' 뒤 막힘 수정)."""
+    from app.rules.engine import _p07_final
+    return _recorded(c["case_fields"], "action_date") and _p07_final(c, {}).status == "pass"
+
+
 def _approval_done(c):
     cf = c["case_fields"]
     n = _known(cf, "approval_needed")
@@ -360,7 +366,7 @@ def _victim_result_summary(c):
 
 
 GUIDE.update({
-    5: {"intro": "지금은 ⑤ 의결요구·통지 단계예요. 의결요구서·요구 고지서·출석통지서를 준비하고, 문서별 실제 받은 일시를 기록해요. 증빙 파일은 필요 없어요.",
+    5: {"intro": "지금은 ⑤ 의결요구·통지 단계예요. 의결요구서·요구 고지서·출석통지서와 징계등 의결기록을 준비하고, 문서별 실제 받은 일시를 기록해요. 증빙 파일은 필요 없어요.",
         "items": [
             FI("s05_hearing", "의결요구일과 위원회 개최 예정 일시·장소를 알려주세요.",
                ("committee_name", "authority_title", "referral_date", "hearing_datetime", "hearing_place", "hearing_directions"),
@@ -371,15 +377,16 @@ GUIDE.update({
             FI("s05_delivery", "고지서와 출석통지서를 교부했나요? 실제 받은 일시를 알려주세요.",
                ("notice_doc_status", "notice_received_at", "attend_doc_status", "attend_received_at"), done=_delivery_done,
                hint="예: 둘 다 12월 3일 10시에 직접 교부했어요."),
+            # 위원 수·제척은 5단계 '징계등 의결기록' 작성에 쓴다(2026-12-06 사용자 요청). 불참은 위원회 때 위원장이 직접 적는다.
+            Item("s06_members", "징계위원회 위원은 위원장을 포함해 몇 명인가요?", "table", _members_done, _members_summary, multi=True,
+                 collection="members", hint="이름 대신 직위·계급·신분을 적어요. 불참은 위원회 때 의결기록에 직접 적어요."),
             FI("s05_special", "통지 기간에 문제가 있거나 특별한 사정이 있나요?", ("notice_special",),
                done=_all_recorded("notice_special"), optional=True),
             FI("s05_ballot", "투표용지를 준비할까요? 위원 수와 여분을 알려주세요.", ("ballot_members", "ballot_spare"),
                required=("ballot_members",), optional=True),
         ]},
-    6: {"intro": "지금은 ⑥ 위원회 심의 단계예요. 위원 구성·출석과 위원회가 실제로 진행한 기록을 입력하면 의결서 초안을 만들어요. 표결 계산은 위원회 의결을 대신하지 않아요.",
+    6: {"intro": "지금은 ⑥ 위원회 심의 단계예요. 위원회가 실제로 진행한 기록과 표결을 입력하면 의결서 초안을 만들어요. 표결 계산은 위원회 의결을 대신하지 않아요.",
         "items": [
-            Item("s06_members", "위원 구성과 출석 여부를 입력해 주세요.", "table", _members_done, _members_summary, multi=True,
-                 collection="members", hint="이름 대신 직위·계급·신분을 적어요. 불참 사유는 입력하지 않아도 돼요."),
             FI("s06_record", "심의 기록을 알려주세요. 실제 개최 일시, 당사자 참여여부, 심의대상사실 인정여부를 적어 주세요.",
                ("hearing_held_at", "participation", "fact_admission"), done=_all_recorded("hearing_held_at", "participation", "fact_admission")),
             FI("s06_qa", "주요 문답·최후 진술·위원회 논의를 적어 둘까요?", ("main_qa", "final_statement", "deliberation"),
@@ -391,8 +398,8 @@ GUIDE.update({
         "items": [
             FI("s07_legality", "적법성심사 대상인가요? 대상이면 군인권지키미 요청일과 회신 내용을 적어 주세요.",
                ("legality_review", "legality_requested_date", "legality_reply"), done=_all_recorded("legality_review")),
-            FI("s07_final", "징계권자가 정한 최종 조치를 알려주세요. 감경했다면 사유도 적어 주세요.",
-               ("final_disposition", "final_period", "reduction", "reduction_reason"), required=("final_disposition",)),
+            FI("s07_final", "징계권자의 조치 내용과 일자를 알려주세요. 조치는 '확인', '감경', '유예', '심사청구' 중 하나입니다.",
+               ("authority_action", "action_date", "final_disposition", "final_period", "reduction", "reduction_reason"), done=_s07_final_done),
             FI("s07_approval", "강등 등 승인이 필요한 처분인가요?",
                ("approval_needed", "recipient_approval", "approval_request_date", "approval_reply"), done=_approval_done,
                hint="필요하면 승인 건의 수신처를 확인해 주세요. 검증된 부대 매핑이 없으면 직접 입력해요."),

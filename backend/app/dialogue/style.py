@@ -274,15 +274,19 @@ from ..domain.ranks import ALT as _RANKS, BARE as _RANKS_BARE  # noqa: E402  계
 # '후임을'처럼 이름이 없으면 누구인지 특정되지 않으므로 상대방 질문으로 묻는다.
 PERSON_OBJ = re.compile(
     rf"(?<![가-힣])((?:후임|선임|동기|상관|부하|간부)(?:병사|병)?(?:\s*(?:{_RANKS_BARE}))?\s+(?!(?:{_RANKS})(?![가-힣]))[가-힣]{{2,4}}?"
-    rf"|(?:{_RANKS})\s*(?!(?:{_RANKS})(?![가-힣]))[가-힣]{{2,4}}?)\s*(을|를|에게|한테|의)(?=\s|$)")
+    rf"|(?:{_RANKS})\s*(?!(?:{_RANKS})(?![가-힣]))[가-힣]{{2,4}}?"
+    # 이름 뒤에 계급('과장이던 이철호 대령에게', '이진석 중령을', 2026-12-06 사용자 점검). '때린 상병'처럼 꾸밈말은 이름이 아님
+    rf"|(?!(?:후임|선임|동기|상관|부하|간부|피해자)(?![가-힣]))[가-힣]{{2,4}}(?<![던한된린친])\s+(?:{_RANKS}))\s*(을|를|에게|한테|의)(?=\s|$)")
 
 
 def person_in(text: str) -> str | None:
     """행위 문장 속 상대방 구절('후임병 이서현을 한대 때렸어' → '후임병 이서현'). 없으면 None."""
     for m in PERSON_OBJ.finditer(text or ""):
         who = re.sub(r"\s+", " ", m.group(1)).strip()
-        if not re.fullmatch(_RANKS, who.split(" ")[-1]):  # '후임 일병을'은 이름이 없다
-            return who
+        words = who.split(" ")
+        if not re.fullmatch(_RANKS, words[-1]) or (len(words) >= 2 and not re.fullmatch(_RANKS, words[0])
+                                                   and not re.match(r"(?:후임|선임|동기|상관|부하|간부)", words[0])):
+            return who  # '후임 일병을'은 이름이 없다. '이철호 대령'은 이름 뒤 계급(2026-12-06)
     return None
 
 
@@ -298,6 +302,28 @@ def _add_ss(syl: str) -> str | None:
     return chr(ord(syl) + 20)
 
 
+# 감정·상태로 끝나는 동기(2026-12-06 사용자 점검: '보고서를 반복해서 수정하라고 해서 화가났대'
+# → '보고서를 반복해서 수정하라고 해 화가 난다는 이유로'). 사용자가 쓴 낱말만 쓰고 끝맺음만 기재례 문체로 바꾼다.
+_EMOTION = [(r"화가\s*났|화났", "화가 난다"), (r"짜증이\s*났|짜증\s*났", "짜증이 난다"), (r"기분이\s*나빴", "기분이 나쁘다"),
+            (r"기분이\s*상했", "기분이 상한다"), (r"억울했", "억울하다"), (r"힘들었", "힘들다"), (r"귀찮았", "귀찮다"),
+            (r"싫었", "싫다"), (r"답답했", "답답하다"), (r"서운했", "서운하다"), (r"불만이\s*있었", "불만이 있다"),
+            (r"열\s*받았", "열 받는다"), (r"스트레스를\s*받았", "스트레스를 받는다")]
+_EMO_TAIL = r"(?:대요?|어요?|었어요?|다|다고\s*(?:했|함|그랬|하더|합니다)[가-힣]*|답니다|습니다|음|던데|더라|대더라|)"
+_CONN_CUT = {"해서": "해", "어서": "어", "아서": "아", "여서": "여", "워서": "워", "라서": "라", "와서": "와", "져서": "져", "서": ""}
+
+
+def _emotion_motive(t: str) -> str | None:
+    for pat, present in _EMOTION:
+        m = re.fullmatch(rf"(.+?)(해서|어서|아서|여서|워서|라서|와서|져서|(?<=[가-힣])서)\s+(?:{pat}){_EMO_TAIL}", t) \
+            or re.fullmatch(rf"(.+?)(해서|어서|아서|여서|워서|라서|와서|져서)(?:{pat}){_EMO_TAIL}", t)
+        if m:
+            return f"{m.group(1)}{_CONN_CUT[m.group(2)]} {present}는 이유로"
+        m = re.fullmatch(rf"(?:{pat}){_EMO_TAIL}", t)
+        if m:  # 까닭 없이 '화가 났대'만 말한 경우
+            return f"{present}는 이유로"
+    return None
+
+
 def motive(text: str | None) -> str | None:
     """동기·경위를 기재례 문체로(2026-12-04 사용자 지적: '말을 안들어서 그랬대' → '말을 안들었다는 이유로').
     사용자가 쓴 낱말만 쓴다(새 내용을 보태지 않음). 모양을 알 수 없으면 원문 그대로."""
@@ -305,6 +331,9 @@ def motive(text: str | None) -> str | None:
     if not t:
         return text
     t = re.sub(r"이유로\s*요$", "이유로", t)
+    emo = _emotion_motive(t)
+    if emo:
+        return emo
     m = re.search(r"^(.*[가-힣])서(?=\s|$)(.*)$", t)  # 마지막 '…어서/아서/해서/여서' + (그랬대 등 전하는 말)
     if m and (not m.group(2).strip() or _REPORT_TAIL.fullmatch(m.group(2))):
         head = m.group(1)

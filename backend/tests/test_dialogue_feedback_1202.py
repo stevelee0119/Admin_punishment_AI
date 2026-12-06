@@ -241,7 +241,7 @@ def test_attend_delivery_same_as_notice(api):
     assert q(m)["slot"] == "attend_delivery"
     m = _say5(api, c, "같이 전달했어요")
     assert cfv(api, c, "attend_doc_status") == "delivered" and cfv(api, c, "attend_received_at") == "2026-12-03 10:00"
-    assert q(m)["slot"] == "notice_special"
+    assert q(m)["slot"] == "members"  # 위원 수는 5단계 의결기록용으로 이어서 묻는다(2026-12-06 사용자 요청)
 
 
 def test_attend_delivery_same_day_other_time(api):
@@ -255,7 +255,7 @@ def test_both_delivered_together_skips_second_question(api):
     c = _to_delivery(api)
     m = _say5(api, c, "고지서랑 출석통지서를 2026년 12월 3일 10시에 함께 전달했어요")
     assert cfv(api, c, "attend_received_at") == "2026-12-03 10:00" and cfv(api, c, "notice_received_at") == "2026-12-03 10:00"
-    assert q(m)["slot"] == "notice_special"
+    assert q(m)["slot"] == "members"  # 두 번째 전달 질문을 건너뛰고 위원 수(2026-12-06 의결기록 5단계)
 
 
 # ---- 24. 6단계: 표결로 의결 결과를 계산해 제안하고 확인받기(군인 징계령 제14조제3항) ----
@@ -378,7 +378,7 @@ def test_resolution_form_authority_action(api):
     from app.documents import catalog_c as CC
     case = {"subject": {}, "acts": [], "materials": [], "awards": [], "parties": [], "members": [], "votes": [],
             "case_fields": {"authority_action": {"value": "감경", "knowledge_state": "known"}}}
-    _, fields, _ = CC.resolution(case)
+    _, fields, _ = CC.resolution_record(case)  # 의결기록은 5단계 별도 문서(2026-12-06 사용자 요청)
     assert fields["authority_action"] is None
 
 
@@ -465,3 +465,19 @@ def test_every_charge_cell_is_chosen_charge(doc, role, key):
     case["acts"][0]["fields"].pop("charge_category")  # 건명을 고르기 전에는 행위 내용으로 채우지 않고 빈칸
     _, fields, _ = ROLES[role](case)
     assert "늦잠" not in str(fields.get(key) or ""), (doc, fields.get(key))
+
+
+def test_committee_from_chief_and_commander_titles(api):
+    """2026-12-06 사용자 요청: 징계권자 '참모총장' → '육군본부 징계위원회'(예전 '참모총 징계위원회'), ○○사령관 → ○○사령부."""
+    from app.dialogue import late
+    assert late.committee_of("참모총장") == "육군본부 징계위원회"
+    assert late.committee_of("제2작전사령관") == "제2작전사령부 징계위원회"
+    assert late.committee_of("0대대장") == "0대대 징계위원회" and late.committee_of("본부근무대장") == "본부근무대 징계위원회"
+    assert late.auto_committee("참모총 징계위원회", "참모총장") and not late.auto_committee("육본 징계위원회", "참모총장")
+    c, _ = _s5(api)
+    _say5(api, c, "참모총장이 징계권자입니다")
+    assert (cfv(api, c, "committee_name"), cfv(api, c, "authority_title")) == ("육군본부 징계위원회", "참모총장")
+    r = api.patch("/v1/settings", {"values": {"authority.title": "참모총장"}})
+    assert r.status_code == 200, r.text
+    c, _ = _s5(api)
+    assert cfv(api, c, "committee_name") == "육군본부 징계위원회"

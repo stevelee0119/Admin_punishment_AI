@@ -384,6 +384,21 @@ def _when_phrase(f: dict) -> tuple[str, str | None]:
     return "일시불상경", None
 
 
+_NOT_NAME = {"후임", "선임", "동기", "상관", "부하", "간부", "피해자", "후임병", "선임병", "병사", "가해자", "목격자", "참고인"}
+
+
+def _same_person_in(target: str, sentence: str) -> bool:
+    """상대방 값의 이름(계급·관계 낱말·'…인/…이던' 꾸밈말을 뺀 2~4자 낱말)이 행위 문장에 이미 있는지.
+    비식별 표기('피해자 A')는 이름이 아니므로 보지 않는다."""
+    from ..domain import ranks as _ranks  # noqa: PLC0415
+    for w in re.findall(r"[가-힣]+", target or ""):
+        if not 2 <= len(w) <= 4 or w in _NOT_NAME or _ranks.is_rank(w) or re.search(r"(?:인|이던|였던|던)$", w):
+            continue
+        if re.search(rf"(?<![가-힣]){re.escape(w)}(?![가-힣])|(?<![가-힣]){re.escape(w)}(?=에게|을|를|의|한테|과|와)", sentence):
+            return True
+    return False
+
+
 def compose_act(case: dict, act: dict) -> str:
     """기재례 순서(일시 → 장소 → 경위 → 상대방 → 실제 말·행동 → 횟수)로 의무위반행위 문장을 엮고, 의무 문장·결론을 붙인다.
     사용자가 말한 사실만 쓴다(새 사실을 만들지 않음)."""
@@ -423,8 +438,9 @@ def compose_act(case: dict, act: dict) -> str:
                          if loc.endswith("에서") else loc + ("에서부터" if kind == "drunk_driving" and dist and "까지" not in dist else "에서"))
         if duty_ctx and duty_ctx not in (_v(f.get("specific")) or ""):
             parts.append(duty_ctx)
-    if _v(f.get("circumstance")):
-        parts.append(ST.motive(_v(f.get("circumstance"))))  # '말을 안들어서 그랬대' → '말을 안들었다는 이유로'(2026-12-04)
+    circ = ST.motive(_v(f.get("circumstance"))) if _v(f.get("circumstance")) else None
+    if circ and re.sub(r"\s+", "", circ) not in re.sub(r"\s+", "", raw or ""):  # 행위 문장에 같은 동기가 있으면 다시 쓰지 않는다(2026-12-06)
+        parts.append(circ)  # '말을 안들어서 그랬대' → '말을 안들었다는 이유로'(2026-12-04)
     if absence:
         parts.append(f"근무지인 {josa(loc, '을/를')} 이탈하여")
     specific = ST.written(to_past(raw), ST.label_of(_v(f.get("content")))) if raw else "[확인 필요: 실제 말·행동]"  # 구어 → 기재례 문체
@@ -441,6 +457,8 @@ def compose_act(case: dict, act: dict) -> str:
         mt = re.search(re.escape(tgt) + r"(을|를)(?=\s)", specific)
         if bp and mt and bp not in specific:  # '후임병 이서현을' + 부위 '뺨' → '후임병 이서현의 뺨을'
             specific = specific[: mt.start()] + f"{tgt}의 {bp}{ST._eul(bp)}" + specific[mt.end():]  # noqa: SLF001
+    if tgt and not placed and _same_person_in(tgt, specific):
+        placed = True  # 상대방을 따로 답했어도('상관인 대령 이철호') 행위 문장에 같은 이름이 있으면 다시 쓰지 않는다(2026-12-06 사용자 점검)
     if tgt and not placed:
         parts.append(ST.target_phrase(_v(f.get("target"))) + "에게")
     if kind == "violence" and _v(f.get("means")):

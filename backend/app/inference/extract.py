@@ -37,41 +37,108 @@ _STAFF = re.compile(r"(?:인사|군수|작전|정보|교육|훈련|교육훈련|
 _UNIT_TAIL = re.compile(r"(?:이었(?:어요|어|습니다|고|으며|는데)?|였(?:어요|어|습니다|고|으며|는데)?|이에요|예요|이요|입니다|이고|이며|이다|소속(?:이고|이며|입니다|이에요)?|의|에서|에|은|는|이|가|요|,|\.)+$")
 
 
+# 업무 이름이 목록에 없는 부서(2026-12-06 사용자 점검: '정책실 인공지능정책과', '인사참모부 인사제도관리과').
+# '…과·처·실·팀·국·계'로 끝나는 세 글자 이상 낱말. 일반 낱말·장소(결과·사무실 등)는 뺀다.
+# 이런 낱말만으로 된 묶음은 바로 뒤에 계급·직책이 오거나('정책실 인공지능정책과 병장 …') '소속'이 붙을 때만 소속으로 읽는다.
+_ORG = re.compile(r"[가-힣○◯OXㅇ\d]{2,}(?:과|처|실|팀|국|계)$")
+_ORG_STOP = {"사무실", "화장실", "회의실", "휴게실", "강의실", "대기실", "진료실", "세탁실", "샤워실", "체력단련실", "미용실", "탈의실",
+             "취사실", "식기세척실", "창고실", "독서실", "숙직실", "당직실", "면회실", "상담실", "흡연실", "건조실", "보일러실", "전기실",
+             "결과적", "효과적", "통과", "성과", "경과", "초과", "부과", "일과", "교과", "사과", "결과", "효과", "그결과", "이결과",
+             "합계", "통계", "관계", "단계", "세계", "설계", "회계", "한계", "경계", "체계", "인계", "기계", "생계", "가계", "업계",
+             "우체국", "약국", "결국", "시국", "당국", "전국", "본국", "외국", "천국", "정국", "연구실적"}
+
+
 def _unit_word(tok: str) -> str | None:
+    w, _org = _unit_word_kind(tok)
+    return w
+
+
+def _unit_word_kind(tok: str) -> tuple[str | None, bool]:
+    """(부대·부서 이름, 목록 밖 부서 이름인지). 목록 밖 부서(_ORG)는 묶음 조건을 따로 본다(find_unit)."""
     w = _UNIT_TAIL.sub("", tok.strip(" ,.()"))
     if not w or w in _UNIT_STOP or _ranks.is_rank(w):
-        return None
+        return None, False
     if re.fullmatch(r"제?\d+[가-힣]*", w) and _UNIT_STRONG.search(w):
-        return w
+        return w, False
     if _UNIT_STRONG.search(w) and len(w) >= 2:
-        return w
+        return w, False
     if len(w) >= 3 and _UNIT_WEAK.fullmatch(w):
-        return w
+        return w, False
     if _STAFF.fullmatch(w):  # 참모부서: '군수과', '인사과', '작전처'(2026-12-05 사용자 점검: '군수과 보급병 상병 손희진')
-        return w
-    return None
+        return w, False
+    if len(w) >= 3 and _ORG.fullmatch(w) and w not in _ORG_STOP and not any(w.endswith(x) for x in _ORG_STOP if len(x) >= 3):
+        return w, True
+    return None, False
+
+
+def _starts_person(rest: str) -> bool:
+    """묶음 바로 뒤가 계급·직책·'소속'인지(목록 밖 부서 이름만으로 된 묶음을 소속으로 읽는 조건)."""
+    r = rest.lstrip(" ,")
+    if not r:
+        return False
+    if r.startswith("소속") or re.match(r"(?:에서|에)\s*근무", r):
+        return True
+    tok = r.split()[0]
+    if _ranks.find(tok, r"이|였|[\s,.]|$") or _ranks.is_rank(_UNIT_TAIL.sub("", tok)):
+        return True
+    m = _POSITION.match(r)
+    return bool(m and m.start(1) == 0)
 
 
 def find_unit(text: str, exclude: tuple[str, ...] = ()) -> str | None:
-    """소속 원문 구절. 부대 이름 낱말이 이어진 첫 묶음('제3보병대대 1중대', '○○사령부 본부대').
-    조사가 붙은 낱말('본부근무대이고')에서 묶음이 끝난다. 성명 등 exclude 낱말은 넣지 않는다."""
+    """소속 원문 구절. 부대 이름 낱말이 이어진 첫 묶음('제3보병대대 1중대', '○○사령부 본부대', '인사참모부 인사제도관리과').
+    조사가 붙은 낱말('본부근무대이고')에서 묶음이 끝난다. 성명 등 exclude 낱말은 넣지 않는다.
+    목록 밖 부서 이름(…과·…실 등)만으로 된 묶음은 뒤에 계급·직책·'소속'이 올 때만 받는다."""
     first = last_end = None
-    for m in re.finditer(r"\S+", text):
+    strong = False
+    toks = list(re.finditer(r"\S+", text))
+    i = 0
+    while i < len(toks):
+        m = toks[i]
         tok = m.group(0)
-        w = _unit_word(tok)
+        w, org = _unit_word_kind(tok)
         if w and not any(e and w.startswith(e) for e in exclude):
             if first is None:
                 first = m.start()
+            strong = strong or not org
             last_end = m.start() + tok.find(w) + len(w)
             if tok.strip(" ,.()") != w:  # 조사·쉼표가 붙어 있으면 여기서 끝
                 break
         elif first is not None:
             break
-    return text[first:last_end] if first is not None else None
+        i += 1
+    if first is None:
+        return None
+    if not strong and not _starts_person(text[last_end:]) and text[first:last_end].strip() != _UNIT_TAIL.sub("", text.strip(" ,.()")):
+        # 목록 밖 부서 이름만 있고 뒤에 계급·직책이 없으면 소속으로 단정하지 않는다(장소·일반 낱말 오탐 방지)
+        return None
+    return text[first:last_end]
+
+
+def widen_unit_quote(text: str, quote: str) -> str:
+    """AI가 고른 소속 구절이 낱말 중간에서 끝나면 그 낱말 끝까지 넓힌다(조사는 뺀다). 원문 밖 글자는 더하지 않는다.
+    예: 원문 '정책실 인공지능정책과 병장 …', AI 구절 '정책실 인공지능정책' → '정책실 인공지능정책과'('과'를 조사로 읽은 오류, 2026-12-06)."""
+    i = text.find(quote)
+    if i < 0 or not quote:
+        return quote
+    end = i + len(quote)
+    j = end
+    while j < len(text) and not text[j].isspace() and text[j] not in ",.()":
+        j += 1
+    if j == end:
+        return quote
+    tail = text[end:j]
+    word = text[text.rfind(" ", 0, end) + 1: j]
+    kept = _UNIT_TAIL.sub("", word)
+    if len(kept) <= len(word) - len(tail):  # 뒤에 붙은 것이 조사뿐('제3대대는')이면 그대로
+        return quote
+    return text[i: j - (len(word) - len(kept))]
 
 
 # 직책: '운전병', '분대장', '소총수', '행정병', '통신병', '취사병', '조장'. 계급(상병·병장)은 아님.
-_POSITION = re.compile(r"(?<![가-힣])([가-힣]{0,8}?(?:병|분대장|부분대장|조장|사수|부사수|소총수|기관총수|저격수|요원|담당|관리병|계원))"
+# 간부 직책: '…장교'(장교진급제도발전장교·인공지능정책장교), '…담당관', '…참모', '과장·실장·중대장' 등(2026-12-06 사용자 점검). 긴 직책 이름도 받는다.
+_POSITION = re.compile(r"(?<![가-힣])([가-힣]{0,16}?(?:병|분대장|부분대장|조장|사수|부사수|소총수|기관총수|저격수|요원|담당|관리병|계원|"
+                       r"장교|부사관|담당관|보좌관|행정관|참모|교관|과장|처장|실장|팀장|계장|국장|소대장|중대장|대대장|연대장|여단장|사단장|부대장|주임원사))"
                        r"(?=이에요|예요|이요|입니다|이고|이며|이다|인데|이었|였|요|으로|로|[\s,.)]|$)")
 
 
@@ -237,7 +304,7 @@ SPECS: dict[str, QuestionSpec] = {s.id: s for s in [
     )),
 ]}
 
-DISP = {d: (d,) for d in ("강등", "군기교육", "감봉", "휴가단축", "근신", "견책", "불문")}
+DISP = {d: (d,) for d in ("파면", "해임", "강등", "정직", "군기교육", "감봉", "휴가단축", "근신", "견책", "불문")}
 DISP["징계하지 않음"] = ("징계하지 않", "징계 안 함", "무혐의")
 DELIV = {"undeliverable": ("교부불능", "교부하지 못", "전달하지 못", "받지 않"), "not_yet": ("아직", "교부 전"),
          "delivered": ("교부했", "교부함", "전달했", "받았", "수령했", "줬", "주었")}
@@ -542,7 +609,7 @@ def _clause_rule(text: str, spec_id: str, out: list[Candidate]) -> None:
                 out.append(c)
 
 
-_DISP_RE = re.compile(r"(강등|군기교육|감봉|휴가단축|근신|견책|불문)\s*(\d{1,3}\s*(?:일|개월))?(?:[^.,\d]{0,12}?(\d{1,3})\s*표)?")
+_DISP_RE = re.compile(r"(파면|해임|강등|정직|군기교육|감봉|휴가단축|근신|견책|불문)\s*(\d{1,3}\s*(?:일|개월))?(?:[^.,\d]{0,12}?(\d{1,3})\s*표)?")
 
 
 def _disp_rule(text: str, spec_id: str, out: list[Candidate]) -> None:
@@ -673,6 +740,8 @@ def from_llm_items(text: str, spec: QuestionSpec, items: list[dict], context: di
         quote = str(it.get("quote") or "")
         if fd is None or not quote or quote not in text or not plausible(spec.id, fd.key, quote):
             continue
+        if fd.path.endswith("/unit"):
+            quote = widen_unit_quote(text, quote)
         if fd.kind == "text" and not spec.multi:
             if quote in used_text_quotes:
                 continue  # 같은 구절을 여러 서술 항목에 동시에 넣지 않는다(항목 구분 실패)

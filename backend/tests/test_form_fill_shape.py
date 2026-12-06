@@ -95,7 +95,14 @@ def test_filled_form_keeps_para_and_char_shapes(f):
     # 문단 모양: 원본 문단 모양은 모두 남고(줄을 더 쓰면 같은 모양 문단이 늘 수 있음), 새 모양 번호는 생기지 않는다.
     pa = Counter(p.get("paraPrIDRef") for p in ra.iter(HP + "p"))
     pb = Counter(p.get("paraPrIDRef") for p in rb.iter(HP + "p"))
-    if any(a.get("align") for a in f["anchors"].values()):
+    shaped = [a for a in f["anchors"].values() if a.get("para_shape")]
+    if shaped:
+        # 문단 모양을 바꾸는 값 칸(앵커 para_shape, 2026-12-06 사용자 요청: 별지 제1호 징계건명 칸)은 그 칸 문단만 원래 모양의
+        # 복제본(새 번호)을 쓴다. 빠지는 원래 번호는 그 칸 수 이하이고, 그 밖의 원래 번호는 모두 남는다(칸별 확인은 test_feedback_1203).
+        gone, new = set(pa) - set(pb), set(pb) - set(pa)
+        assert len(gone) <= len(shaped) and len(new) >= 1, f["label"]
+        assert all(pb[k] >= v for k, v in pa.items() if k not in gone), f["label"]
+    elif any(a.get("align") for a in f["anchors"].values()):
         # 정렬을 바꾸는 값 칸(앵커 align, 예: 별지 제6호 '징계사유' 왼쪽 정렬)은 원래 모양을 복제한 새 번호를 쓴다.
         assert set(pa) <= set(pb) and sum(pb.values()) >= sum(pa.values()), f["label"]
     elif any("merge" in a for a in f["anchors"].values()):

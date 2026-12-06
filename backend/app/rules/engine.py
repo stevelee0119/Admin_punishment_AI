@@ -186,9 +186,21 @@ def _p06_record(case: dict, ctx: dict) -> Outcome:
 
 
 def _p07_final(case: dict, ctx: dict) -> Outcome:
-    if _known(case, "final_disposition"):
-        return Outcome("pass", f"징계권자 최종 조치: {_known(case, 'final_disposition')} {_known(case, 'final_period') or ''}".strip())
-    return Outcome("fail", "징계권자가 정한 최종 조치를 입력해 주세요.", _focus("/case/final_disposition"))
+    # 7단계 질문은 조치 내용(확인·감경·유예·심사청구)과 일자(2026-12-05 사용자 지정). 최종 처분은 확인이면 의결 결과,
+    # 감경이면 감경한 처분이고, 유예·심사청구는 이 단계에서 정할 처분이 없다(2026-12-06 사용자 점검: '확인' 답 뒤 막힘).
+    act = _known(case, "authority_action")
+    fin = _known(case, "final_disposition")
+    if fin:
+        return Outcome("pass", f"징계권자 최종 조치: {fin} {_known(case, 'final_period') or ''}".strip())
+    if act in ("유예", "심사청구"):
+        return Outcome("pass", f"징계권자 조치: {act}")
+    if act == "확인" and _known(case, "decision_disposition"):
+        return Outcome("pass", f"징계권자 조치: 확인({_known(case, 'decision_disposition')} {_known(case, 'decision_period') or ''})".strip())
+    if act == "확인":
+        return Outcome("fail", "6단계 의결 결과가 없어 '확인'한 처분을 알 수 없어요. 의결한 처분과 기간을 알려 주세요.", _focus("/case/final_disposition"))
+    if act == "감경":
+        return Outcome("fail", "감경한 처분과 기간을 알려 주세요.", _focus("/case/final_disposition"))
+    return Outcome("fail", "징계권자의 조치 내용('확인'·'감경'·'유예'·'심사청구')을 알려 주세요.", _focus("/case/authority_action"))
 
 
 def _p07_approval(case: dict, ctx: dict) -> Outcome:

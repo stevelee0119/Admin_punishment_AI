@@ -35,6 +35,23 @@ def _text(p) -> str:
     return "".join("".join(t.itertext()) for r in _runs(p) for t in r.findall(HP + "t"))
 
 
+def _after_break(p) -> str:
+    """제목 문단 안 줄바꿈(<hp:lineBreak/>) 뒤의 글(제목과 내용이 한 문단인 항)."""
+    out, seen = [], False
+    for r in _runs(p):
+        for t in r.findall(HP + "t"):
+            if seen and t.text:
+                out.append(t.text)
+            for ch in t:
+                if ch.tag == HP + "lineBreak":
+                    seen = True
+                elif seen:
+                    out.append(ch.tail or "")
+                if ch.tail and seen and ch.tag == HP + "lineBreak":
+                    out.append(ch.tail)
+    return "".join(out)
+
+
 def _has_obj(p) -> bool:
     return any(r.find(HP + o) is not None for r in _runs(p) for o in _OBJ)
 
@@ -107,7 +124,9 @@ def _container(parent, keep: set[str], seed: list[int], body_all: bool = False) 
                     b.set("id", str(seed[0]))
                     parent.insert(i, b)
                     changed = True
-            last, content = lv, False
+            last = lv
+            body = _after_break(p)
+            content = bool(body.strip())  # 제목과 내용이 한 문단(줄바꿈)이면 그 내용도 앞 항의 내용으로 센다
         elif txt.strip():
             content = True
             s = txt.lstrip("\u0001")

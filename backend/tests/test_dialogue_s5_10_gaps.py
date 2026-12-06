@@ -43,7 +43,7 @@ def test_refusal_shows_waiver_guidance(api):
 
 def test_refusal_said_as_special_circumstance(api):
     c = start(api, 5)
-    for t in S5 + ["둘 다 2026년 12월 3일 10시에 직접 줬어요"]:
+    for t in S5 + ["둘 다 2026년 12월 3일 10시에 직접 줬어요", MEMBERS, "해당 없어요"]:  # 위원 질문은 5단계(2026-12-06)
         m = say(api, c, t, 5)
     assert "출석통지서 수령 거부" not in advice_titles(m)  # 거부가 없으면 안내하지 않음
     m = say(api, c, "대상자가 출석통지서 수령을 거부했어요", 5)
@@ -193,7 +193,9 @@ def test_step6_tasks_use_real_fields(api):
     for t in S6_BEFORE_VOTE + ["근신 10일 3표, 견책 1표요", "근신 10일로 의결했어요"]:
         say(api, c, t, 6)
     st = {t["id"]: t["status"] for t in P.briefing(_case(api, c), 6)["tasks"]}
-    assert st["t06_members"] == "done" and st["t06_record"] == "done" and st["t06_vote"] == "done"
+    assert st["t06_record"] == "done" and st["t06_vote"] == "done"
+    # 위원 확인은 5단계 징계등 의결기록 준비로 옮겼다(2026-12-06 사용자 요청)
+    assert "t06_members" not in st and {t["id"]: t["status"] for t in P.briefing(_case(api, c), 5)["tasks"]}["t06_members"] == "done"
 
 
 # ---- 1~10단계 API로 끝까지 + 종결(보관) ----
@@ -236,8 +238,8 @@ def test_api_full_run_to_close(api):
         assert any(x["type"] == "step_done" for x in msgs), (step, [x["payload"].get("text") for x in msgs][-3:])
     case = _case(api, c)
     assert case["subject"]["name"]["value"] == "김가상" and len(case["acts"]) == 2 and case["allegation_snapshot"]["is_current"]
-    scene = {5: S5[:4] + ["둘 다 2026년 12월 3일 10시에 직접 줬어요", "2026년 12월 4일 10시에 전화로 안내했어요", "없어요"],
-             6: S6_BEFORE_VOTE + ["근신 10일 3표, 견책 1표요", "근신 10일로 의결했어요"],
+    scene = {5: S5[:4] + ["둘 다 2026년 12월 3일 10시에 직접 줬어요", "2026년 12월 4일 10시에 전화로 안내했어요"] + S6_BEFORE_VOTE[:2] + ["없어요"],
+             6: S6_BEFORE_VOTE[2:] + ["근신 10일 3표, 견책 1표요", "근신 10일로 의결했어요"],
              7: ["의결대로요", "2026년 12월 9일이요"],
              8: ["2026년 12월 15일이요", "2026년 12월 15일 9시에 직접 줬어요", "네"],
              9: ["인사과로 통보해요", "2026년 12월 11일에 발령했어요"],

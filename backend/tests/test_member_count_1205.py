@@ -48,7 +48,7 @@ def test_out_of_range_is_asked_again_without_saving(api):
 def _member_rows(api, c) -> list[str]:
     from app.documents import service as S
     from app.documents.layout import walk
-    lay = S.layout_for(_db(api), _case(api, c), "D17", True)["layout"]
+    lay = S.layout_for(_db(api), _case(api, c), "D17R", True)["layout"]  # 5단계 징계등 의결기록(2026-12-06 분리)
     txt = lambda cell: "".join(r["text"] for p in cell["blocks"] if p["type"] == "p" for r in p["runs"]).strip()  # noqa: E731
     for b in walk(lay):
         if b["type"] == "table" and any(txt(x) == "위    원    장" for x in b["cells"]):
@@ -76,7 +76,7 @@ def test_add_rows_keeps_last_row_border_and_hwpx_valid(api):
     c = new_case(api)
     E.start_step(_db(api), _case(api, c), 6, None)
     say(api, c, "4명", 6)
-    t = S.CATALOG["D17"]
+    t = S.CATALOG["D17R"]
     values, _missing = t.build_values(S._with_context(_db(api), _case(api, c)))
     data = S._render(t, values)
     hwpx.read_package(data)
@@ -177,3 +177,29 @@ def test_chair_recused_notes_new_chair(api):
     assert "최상위 서열자가 위원장" in L.recusal_shortfall({"members": [
         {"fields": {"role": {"value": "위원장"}, "recusal": {"value": "제척"}}},
         *({"fields": {"role": {"value": "위원"}, "recusal": {"value": "해당 없음"}}} for _ in range(4))]})
+
+
+def test_officer_dispositions_counted_and_abstain_answer(api):
+    """2026-12-06 사용자 점검: '정직 1월 1표, 감봉 3월 1표, 근신 10일 2표'가 3표로 계산되고(정직이 처분 목록에 없음),
+    '나머지 한명은 기권'을 출석 1명으로 읽던 오류. 간부 처분(파면·해임·정직)도 읽고, 기권은 출석 인원 안에서 남은 표로 본다."""
+    t = "정직 1월 1표, 감봉 3월 1표, 근신 10일 2표"
+    assert [(m.group("d"), m.group("n")) for m in L._VOTE.finditer(t)] == [("정직", "1"), ("감봉", "1"), ("근신", "2")]
+    assert L._abstain_n("나머지 한명은 기권했어요") == 1 and L._abstain_n("기권 1표") == 1 and L._abstain_n("나머지는 기권") == -1
+    c = _to_vote(api, "5명")
+    m = say(api, c, t, 6)  # 표 4 < 출석 5 → 다시 확인
+    assert _case(api, c)["votes"] == [] and q(m)["text"] == C.ASK["vote_mismatch"].format(total=4, present=5)
+    m = say(api, c, "나머지 한명은 기권했어요", 6)
+    cs = _case(api, c)
+    assert [(v["fields"]["disposition"]["value"], v["fields"]["count"]["value"]) for v in cs["votes"]] == \
+        [("정직", "1"), ("감봉", "1"), ("근신", "2")]
+    assert sum(1 for x in cs["members"] if x["fields"]["attendance"]["value"] == "출석") == 5  # 출석 인원은 그대로
+    note = next(x for x in m if x["type"] == "notice" and "과반수" in x["payload"]["text"])["payload"]
+    assert "기권 1표" in note["text"] and "출석위원 5명의 과반수는 3표" in note["text"]
+    assert not any(w.startswith("표 수 합계(") for w in note.get("warnings", []))
+
+
+def test_abstain_in_first_vote_answer(api):
+    c = _to_vote(api, "5명")
+    m = say(api, c, "정직 1월 1표, 감봉 3월 1표, 근신 10일 2표, 기권 1표", 6)
+    assert len(_case(api, c)["votes"]) == 3
+    assert "기권 1표" in next(x for x in m if x["type"] == "notice" and "과반수" in x["payload"]["text"])["payload"]["text"]

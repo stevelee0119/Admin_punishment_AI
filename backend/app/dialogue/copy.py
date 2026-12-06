@@ -102,7 +102,7 @@ ASK = {
     "attend_delivery": "출석통지서도 전했나요? 대상자가 실제로 받은 날짜·시간을 알려 주세요.",
     "notice_special": "통지와 관련해 특별한 사정이 있었나요? 예: 대상자가 수령을 거부함. 없으면 ‘없어요’라고 해 주세요.",
     # 구성 대신 위원 수(2026-12-05 사용자 요청). 의결기록 위원 표 줄 수를 이 수에 맞춘다.
-    "members": "징계위원회 위원은 위원장을 포함해 몇 명인가요? 불참한 위원이 있으면 함께 알려 주세요. 예: ‘5명’, ‘5명, 1명 불참’",
+    "members": "징계위원회 위원은 위원장을 포함해 몇 명인가요?",
     "members_fewer": "지금 위원은 {have}명으로 적혀 있어요. {n}명으로 줄이는 것은 대화로 하지 않아요. 불참한 위원이면 표결 결과를 알려 주실 때 출석 인원을 함께 말씀해 주세요.",
     "members_count": "위원 수를 숫자로 알려 주시겠어요? 위원장을 포함한 인원이에요. 예: ‘5명’",
     "members_range": "위원은 위원장을 포함해 3명 이상 7명 이하로 구성해요(군인 징계령 제5조제1항, 훈령 제18조제1항). ‘{n}명’이 맞는지 확인하고 다시 알려 주시겠어요?",
@@ -129,6 +129,7 @@ ASK = {
     "final": "징계권자의 조치 내용과 일자를 알려주세요. 조치는 '확인', '감경', '유예', '심사청구' 중 하나입니다.",
     "final_date": "징계권자가 조치한 일자도 알려 주세요. 연도·날짜까지요. 아직이면 ‘아직’이라고 해 주세요.",
     "final_action": "조치는 '확인', '감경', '유예', '심사청구' 중 무엇인가요?",
+    "final_confirmed": "6단계 의결 결과가 기록되어 있지 않아 '확인'한 처분을 알 수 없어요. 위원회가 의결한 처분과 기간을 알려 주세요. 예: ‘근신 10일’",
     "final_reduced": "감경한 처분과 기간을 알려 주세요. 감경 사유도 함께 알려 주시면 적어 둘게요.",
     "final_review": "심사(재심사) 청구 결과에 따라 정한 처분과 기간을 알려 주세요. 아직 결과가 없으면 ‘아직’이라고 해 주세요.",
     "reduction": "의결과 다르게 정하셨네요. 감경했나요? 이유도 함께 알려 주세요.",
@@ -165,6 +166,11 @@ ACK_UNKNOWN = "{label}{eun} 모르는 것으로 두고, 알게 되면 말씀해 
 ACK_FIX = "말씀하신 대로 고쳤어요. {items}"
 DUTY_RECOMMEND = "혐의사실 문안에 쓸 의무 조항을 추천해 볼게요(군인의 지위 및 복무에 관한 기본법 원문 그대로). {options} 번호로 골라 주세요. 1번이면 “{text}”로 들어가요. 다르게 쓰려면 문장을 알려 주세요."
 DUTY_REFERENCE = "맞는 조문을 바로 찾지 못했어요. 군인의 지위 및 복무에 관한 기본법 제20조({first})부터 {last_loc}({last})까지의 의무 규정을 아래에서 눌러 원문을 확인하고 골라 주세요."
+VIOLATION_CRIMINAL = ("비위 유형은 ‘{types}’(으)로 넣었어요. 이것 말고 더 해당하는 유형이 있으면 함께 말씀해 주세요. "
+                      "남은 하나는 형사처벌이나 변상이 진행된 게 있나요?")
+VIOLATION_TYPES_ONLY = ("형사처벌·변상은 ‘{crim}’(으)로 넣었어요. 남은 하나는 성폭력·성희롱·음주운전·직무태만·갑질·은폐·채용비리·"
+                        "부정청탁·비밀 이용 중 해당하는 게 있나요?")
+DUTY_MORE = "그 밖의 의무 규정(제20조 {first} ~ {last_loc} {last})은 아래에서 눌러 원문을 보고 조 번호로 골라도 돼요."
 DUTY_ITEM = "{loc}{title}는 항·호마다 금지하는 행위가 달라 조 번호만으로는 문장을 만들 수 없어요. 해당하는 것을 번호로 골라 주세요. {options}"
 DUTY_SUGGEST = "비위 유형에 맞는 의무 조문을 찾았어요(군인의 지위 및 복무에 관한 기본법 원문 그대로). “{text}” 이대로 쓸까요? 다르게 쓰려면 문장을 알려 주세요."
 ACK_VOTES = "표결은 {items}로 정리했어요."
@@ -303,6 +309,7 @@ EXAMPLE = {
     "action": "확인이요",
     "final": "2026년 12월 11일에 확인했어요",
     "final_reduced": "표창 공적이 있어 근신 10일로 감경했어요",
+    "final_confirmed": "근신 10일이에요",
     "final_review": "아직이에요",
     "reduction": "표창 공적이 있어서 감경했어요",
     "approval": "필요 없어요",
@@ -324,7 +331,9 @@ EXAMPLE = {
     "more_times": "둘 다 저녁 9시쯤이요",
 }
 
-ALL: list[str] = [*INTRO.values(), *ACKS, ACK_UNKNOWN, ACK_FIX, ACK_VOTES, ACK_MEMBERS, DUTY_SUGGEST, DUTY_RECOMMEND, DUTY_REFERENCE, DUTY_ITEM, ACK_ACT, PREVIEW, YEAR_OF, FROM_SETTINGS, TALLY_PROPOSE, REVIEW_GUIDE, TALLY_BASE_PRESENT, TALLY_BASE_VOTES, CLEARED, DROPPED, EDIT_WHICH, EDIT_EMPTY, EDIT_DATE, BACK_TO, SUBJECT_MORE, TASKS_HEAD, DOC_NOTE, *ASK.values(), APPLIED, FIXED, SNAPSHOT_STALE, NOTHING, SKIPPED,
+DUTY_NO_OPTIONS = "이 일에는 번호로 고를 추천 조항이 없어요. 조문 번호(예: ‘제21조’)나 의무 내용을 문장으로 알려 주세요. 아래 목록에서 조문을 눌러 볼 수 있어요."
+
+ALL: list[str] = [*INTRO.values(), *ACKS, ACK_UNKNOWN, ACK_FIX, ACK_VOTES, ACK_MEMBERS, DUTY_SUGGEST, DUTY_RECOMMEND, DUTY_REFERENCE, DUTY_MORE, VIOLATION_CRIMINAL, VIOLATION_TYPES_ONLY, DUTY_ITEM, DUTY_NO_OPTIONS, ACK_ACT, PREVIEW, YEAR_OF, FROM_SETTINGS, TALLY_PROPOSE, REVIEW_GUIDE, TALLY_BASE_PRESENT, TALLY_BASE_VOTES, CLEARED, DROPPED, EDIT_WHICH, EDIT_EMPTY, EDIT_DATE, BACK_TO, SUBJECT_MORE, TASKS_HEAD, DOC_NOTE, *ASK.values(), APPLIED, FIXED, SNAPSHOT_STALE, NOTHING, SKIPPED,
                   WITHHELD, GUIDED, STEP_DONE, ACTS_SORTED, TODO_HEAD, MISSING_HEAD, SNAPSHOT_DONE, ACT_PREFIX, CONCRETE_LEAD,
                   WHICH_DROPPED, AFTER_DONE, Q_OR_A, UNDONE, NOTHING_TO_UNDO, TALLY, TALLY_NONE, TALLY_DIFF, VICTIM_KEPT, ACK_MEMBER_ATTR, CLOSE_BY_BUTTON, CITED, FACTS_HEAD, *EXAMPLE.values()]
 

@@ -201,17 +201,27 @@ def resolution(case):
               "charge": [charge] if charge else [], "facts": facts, "participation": [part] if part else [],
               "statement": statement, "evidence": [", ".join(evidence)] if evidence else [], "mitigation": [mitig] if mitig else [],
               "method": [VOTE_METHOD],  # 모든 사건에 같은 문구(2026-12-05 사용자 지정)
-              "conclusion": [dec] if dec else [], "committee_unit": _record_unit(case),
-              "record_charge": charge, "record_name": s["name"],
-              # 표지 결재란은 징계권자 자필 서명 칸이라 비우고, (부대/기관명)은 설정 › 부대 정보의 부대명(2026-12-05 사용자 점검)
-              "authority": None, "record_unit": _record_unit(case), "record_committee_unit": _record_unit(case),
-              # 이면 '2. 징계권자 조치 (1) 조치': 확인·감경·심사청구 중 하나(7단계에서 정한 값, 없으면 빈칸)
-              # '(1) 조치'는 징계권자가 의결기록에 자필로 적는다(2026-12-05 사용자 결정): 앱은 채우지 않는다
-              "authority_action": None,
-              # 의결기록 위원 표: 서식은 위원장 1줄 + 위원 2줄(3명). 위원 수(6단계 답)가 더 많으면 위원 줄을 그만큼 더한다(2026-12-05 사용자 요청)
-              "member_rows": max(0, len(case["members"]) - 3)}
+              "conclusion": [dec] if dec else [], "committee_unit": _record_unit(case)}
+              # 뒤쪽 '징계등 의결기록'은 5단계 별도 문서(resolution_record, 2026-12-06 사용자 요청)
     return {"subject": _join(s["unit"], s["rank"], s["name"]), "decision": dec, "charge": charge, "facts": facts,
             "record": statement, "notice": "의결서 내용은 사용자가 입력한 위원회 기록이며 프로그램이 증거에서 도출하지 않았습니다."}, fields, m.items
+
+
+def resolution_record(case):
+    """징계등 의결기록(별지 제9호서식 뒤쪽). 의결서보다 먼저 작성하므로 5단계 별도 문서(2026-12-06 사용자 요청).
+    위원 표는 5단계에서 받은 위원 수만큼 줄을 만들고, 불참은 위원회 때 위원장이 그 칸에 직접 적는다(사용자 설명)."""
+    m = Missing()
+    s = _subj(case, m)
+    charge = m.need("acts", "비행건명", _charges(case))
+    fields = {"record_charge": charge, "record_name": s["name"],
+              # 표지 결재란은 징계권자 자필 서명 칸이라 비우고, (부대/기관명)은 설정 › 부대 정보의 부대명(2026-12-05 사용자 점검)
+              "authority": None, "record_unit": _record_unit(case), "record_committee_unit": _record_unit(case),
+              # '(1) 조치'는 징계권자가 의결기록에 자필로 적는다(2026-12-05 사용자 결정): 앱은 채우지 않는다
+              "authority_action": None,
+              # 위원 표: 서식은 위원장 1줄 + 위원 2줄(3명). 위원 수가 더 많으면 위원 줄을 그만큼 더한다(2026-12-05 사용자 요청)
+              "member_rows": max(0, len(case["members"]) - 3)}
+    return {"charge": charge, "name": s["name"],
+            "notice": "위원 성명·서명과 불참 표시는 위원회에서 직접 적습니다."}, fields, m.items
 
 
 # ================= 8단계 =================
@@ -344,5 +354,35 @@ def victim_schedule_notice(case):
 
 
 def victim_result(case):
-    ok = any(v(p["fields"].get("result_notice")) == "yes" for p in _victims(case))
-    return ok, None if ok else "피해자가 결과 통보를 요청한 경우에 만듭니다(3단계·8단계)."
+    """별지 제17호 결과 통보서: 성폭력·성희롱 사건(징계령 제22조의3, 2026-12-06 사용자 요청)이거나 피해자가 결과 통보를 요청한 경우."""
+    from ..services.advice import victim_rights  # noqa: PLC0415
+    ok = victim_rights(case)["result"] or any(v(p["fields"].get("result_notice")) == "yes" for p in _victims(case))
+    return ok, None if ok else "성폭력·성희롱 사건이거나 피해자가 결과 통보를 요청한 경우에 만듭니다(군인 징계령 제22조의3)."
+
+
+def victim_rights_case(case):
+    """피해자 권리 안내 대상 사건(성폭력·성희롱·영내 폭행·가혹행위, 2026-12-06 사용자 요청)."""
+    from ..services.advice import victim_rights  # noqa: PLC0415
+    ok = victim_rights(case)["schedule"]
+    return ok, None if ok else "성폭력·성희롱·영내 폭행·가혹행위 사건에서 만듭니다(징계령 제22조의3, 훈령 제27조)."
+
+
+def victim_rights_notice(case):
+    """피해자 권리 안내서(육군규정 서식, 2026-12-06 사용자 요청). 서식 파일을 받기 전까지는 자리와 안내할 권리·근거만 보여 준다
+    (공식 서식 아님). 피해자는 별칭으로만 적는다."""
+    from .devtemplate import BOLD_MARK  # noqa: PLC0415
+    from ..services.advice import victim_rights  # noqa: PLC0415
+    r = victim_rights(case)
+    lines = ["", "※ 육군규정 서식 확인 시 반영 예정입니다. 지금은 문서 자리만 만들어 두었습니다.", ""]
+    lines.append(BOLD_MARK + "안내할 권리(이 사건의 징계건명·행위 기준)")
+    if r["schedule"]:
+        lines += ["  ○ 징계위원회 개최일시 안내 신청과 출석·진술(훈령 제27조)",
+                  "    신청하면 징계위원회 개최일 3일 전에 개최일시를 안내받고(부득이하면 단축 가능), 징계위원회에 출석해 진술할 수 있음",
+                  "    대상: 성폭력·성희롱·영내 폭행·가혹행위 사건(훈령 제2장 주요사건)"]
+    if r["result"]:
+        lines += ["  ○ 징계처분등 결과 통보 요청(군인 징계령 제22조의3제1항, 군인사법 제59조제8항)",
+                  "    징계처분등의 결과를 통보해 달라고 요청할 수 있음(징계권자가 이 사실을 안내해야 함)",
+                  "    대상: 성폭력범죄·성희롱(징계령 제20조제2항제6호·제8호)"]
+    names = [v(p["fields"].get("alias")) or "피해자" for p in _victims(case)]
+    lines += ["", BOLD_MARK + "안내 대상 피해자", "  " + (", ".join(names) if names else "")]
+    return {"body": lines}, {}, []

@@ -154,6 +154,8 @@ def _fill_cells(root, tables, ops: Ops) -> None:
         char_like = entry[7] if len(entry) > 7 else None
         # 자필 서명 칸(예: 의결기록 표지 '징계권자' 결재란)은 비워 두는 것이 정상이므로 화면의 '빈 칸' 강조에서 뺀다(2026-12-05 사용자 점검)
         sign = bool(entry[8]) if len(entry) > 8 else False
+        # 값 칸 문단 모양(정렬·한글 줄나눔 기준·들여쓰기) 바꾸기(앵커 "para_shape", 2026-12-06 사용자 요청: 별지 제1호 징계건명 칸)
+        para_shape = entry[9] if len(entry) > 9 else None
         if where not in ("below", "right"):
             raise FormMappingError(f"알 수 없는 칸 위치: {where}")
         name, nth = _split_nth(header)
@@ -197,6 +199,13 @@ def _fill_cells(root, tables, ops: Ops) -> None:
                             orig_id = p.get("paraPrIDRef", "0")
                             tag = f"__ALIGN_{align.upper()}_{orig_id}"
                             ops.realign[tag] = align.upper()
+                            p.set("paraPrIDRef", tag)
+                    if para_shape:
+                        key = "_".join(f"{k}{para_shape[k]}" for k in sorted(para_shape))
+                        for p in target.iter(HP + "p"):
+                            orig_id = p.get("paraPrIDRef", "0")
+                            tag = f"__PARA_{key}_{orig_id}"
+                            ops.realign[tag] = dict(para_shape)
                             p.set("paraPrIDRef", tag)
                     if char_like:  # 다른 값 칸(예: '소 속' 옆 칸)과 같은 글자 모양(2026-12-04 사용자 요청: 고지서 징계사유)
                         ref = _value_cell_char(tables, char_like)
@@ -672,8 +681,15 @@ def fill_section(xml: bytes, ops: Ops) -> bytes:
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
 
-def _apply_realign(header: bytes, section: bytes, realign: dict[str, str]) -> tuple[bytes, bytes]:
-    """임시 표지 문단 모양(__ALIGN_LEFT_<원래 id>)을 원래 문단 모양 복제본(정렬만 다름)으로 바꾼다. 다른 속성은 그대로."""
+_BREAK = {"글자": "BREAK_WORD", "어절": "KEEP_WORD"}
+
+
+def _apply_realign(header: bytes, section: bytes, realign: dict) -> tuple[bytes, bytes]:
+    """임시 표지 문단 모양(__ALIGN_LEFT_<원래 id>, __PARA_…_<원래 id>)을 원래 문단 모양 복제본으로 바꾼다.
+
+    값이 문자열이면 정렬만, 사전이면 align(정렬)·break_non_latin(한글 줄나눔 기준 '글자'/'어절')·indent(들여쓰기, HWPUNIT)·
+    left(왼쪽 여백)만 바꾼다. 다른 속성은 그대로.
+    """
     h, sec = header.decode("utf-8"), section.decode("utf-8")
     m = re.search(r'<hh:paraProperties itemCnt="(\d+)">', h)
     ids = [int(x) for x in re.findall(r'<hh:paraPr id="(\d+)"', h)]
@@ -686,7 +702,14 @@ def _apply_realign(header: bytes, section: bytes, realign: dict[str, str]) -> tu
             sec = sec.replace(f'paraPrIDRef="{tag}"', f'paraPrIDRef="{orig}"')
             continue
         clone = re.sub(r'^<hh:paraPr id="\d+"', f'<hh:paraPr id="{nxt}"', pm.group(0))
-        clone = re.sub(r'(<hh:align horizontal=")[A-Z_]+(")', r"\g<1>" + align + r"\2", clone)
+        spec = {"align": align} if isinstance(align, str) else align
+        if spec.get("align"):
+            clone = re.sub(r'(<hh:align horizontal=")[A-Z_]+(")', r"\g<1>" + spec["align"].upper() + r"\2", clone)
+        if spec.get("break_non_latin"):
+            clone = re.sub(r'(breakNonLatinWord=")[A-Z_]+(")', r"\g<1>" + _BREAK[spec["break_non_latin"]] + r"\2", clone)
+        for k, el in (("indent", "intent"), ("left", "left")):
+            if k in spec:  # hp:case·hp:default 두 곳 모두
+                clone = re.sub(r'(<hc:' + el + r' value=")-?\d+(")', r"\g<1>" + str(int(spec[k])) + r"\2", clone)
         end = h.index("</hh:paraProperties>")
         h = h[:end] + clone + h[end:]
         sec = sec.replace(f'paraPrIDRef="{tag}"', f'paraPrIDRef="{nxt}"')
@@ -723,7 +746,7 @@ def ops_from(anchors: dict, fields: dict) -> Ops:
         val = fields.get(name)
         if "cell" in a:
             v = (val or None) if a.get("guide_lines") else _str(val)
-            ops.cells.append((a["cell"], a.get("dir", "below"), v, a.get("guide"), a.get("guide_lines"), a.get("same_char_as_header"), a.get("align"), a.get("char_like"), a.get("sign")))
+            ops.cells.append((a["cell"], a.get("dir", "below"), v, a.get("guide"), a.get("guide_lines"), a.get("same_char_as_header"), a.get("align"), a.get("char_like"), a.get("sign"), a.get("para_shape")))
         elif "after" in a:
             ops.after.append((a["after"], _str(val), a.get("tail", "  "), a.get("para", ""), a.get("within", ""), bool(a.get("newline")), int(a.get("lead", 0))))
         elif "token" in a:
