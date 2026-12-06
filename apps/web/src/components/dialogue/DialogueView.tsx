@@ -40,7 +40,7 @@ function withCites(t: string) {
 
 /** 1~4단계 대화 말풍선(대본 §1): 시작 안내 → 질문 → 답 → 반영했어요[되돌리기] → 유의사항 → … → 단계 마무리[다음 단계로]. */
 /** 근거 인용 답변(계획 5): 찾은 조문 원문을 보여 주고, AI가 고른 '답하는 문장'을 원문 그대로 강조한다(바꿔 쓰지 않음). */
-function CitedAnswer({ c, m, messages, failed, exFailed }: { c: Case; m: Message; messages: Message[]; failed: boolean; exFailed?: boolean }) {
+export function CitedAnswer({ c, m, messages, failed, exFailed }: { c: Case; m: Message; messages: Message[]; failed: boolean; exFailed?: boolean }) {
   const p = m.payload;
   const hl = highlightFor(messages, m.id)?.payload;
   const picked = new Set<string>(hl?.state === 'ok' ? (hl.picks ?? []).map((x: any) => x.label) : []);
@@ -89,6 +89,8 @@ function CitedAnswer({ c, m, messages, failed, exFailed }: { c: Case; m: Message
         return (
           <details key={s.id} open={open} style={{ marginTop: 6 }} data-source={`${s.doc_id}:${s.article_locator}`}>
             <summary className="nt" style={{ cursor: 'pointer' }}><span className="src-no">{i + 1}</span><b>{s.document_name} {s.article_locator}{s.title ? `(${s.title})` : ''}</b> {s.note ? <Chip tone="ok">사용자 확인 해석 · 조문 원문 아님</Chip> : s.reference ? <Chip tone="w">{s.reference_label || '참고자료 · 근거 법령 아님'}</Chip> : <Chip>{String(s.document_kind || '법령 원문').replace(/\s*\(.*\)\s*$/, '')}</Chip>}</summary>
+            {/* 함께 보는 제1항(2026-12-06): 고른 항이 '제1항에 따라 …'로 가리키는 제1항 본문. 발췌와 따로 두어 강조 번호·AI 입력에 들지 않는다. */}
+            {s.lead && <div className="quote quote-lead"><span className="lead-tag">함께 보는 제1항</span>{s.lead}</div>}
             <div className="quote" style={{ fontSize: 13 }}>
               {mine.map((x) => (
                 <span key={x.label}>{picked.has(x.label) ? <mark data-picked={x.label}>{keyTerms(x.text, p.question ?? '')}</mark> : x.text} </span>

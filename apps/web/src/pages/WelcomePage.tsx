@@ -1,8 +1,9 @@
 import { useEffect } from 'react';
-import { LogoMark } from '../components/illustrations';
+import { SymbolArt } from '../components/illustrations';
 
 /** 첫 화면 환영 인사(2026-12-05 사용자 요청): 비밀번호 화면 전에 손님을 맞이한다.
- * 인사하는 그림(사람·말풍선)을 누르면 다음 화면(최초 설정 또는 로그인)으로 간다. 그림은 직접 그린 SVG(저작권 문제 없음). */
+ * 인사하는 그림(사람·말풍선)을 누르면 다음 화면(최초 설정 또는 로그인)으로 간다. 인사하는 그림은 직접 그린 SVG.
+ * (2026-12-06 사용자 선택 '배치 나') 상징물을 왼쪽에, 인사하는 군인을 오른쪽에 한 줄로 두고 이름은 그 위에 크게 적는다. */
 export function WelcomePage({ onEnter, firstRun }: { onEnter: () => void; firstRun: boolean }) {
   const hour = new Date().getHours();
   // 자동 포커스 테두리 대신 Enter 키로도 넘어간다(마우스 없이 쓰는 경우).
@@ -15,7 +16,9 @@ export function WelcomePage({ onEnter, firstRun }: { onEnter: () => void; firstR
   return (
     <div className="app login-bg welcome">
       <main className="welcome-wrap">
-        <div className="welcome-brand"><LogoMark size={28} />징계업무보조 AI</div>
+        <div className="welcome-brand">징계업무보조 AI</div>
+        <div className="welcome-row">
+        <SymbolArt width={380} className="welcome-symbol" />
         <button type="button" className="welcome-scene" onClick={onEnter}
           aria-label={firstRun ? '인사를 받고 최초 설정 시작하기' : '인사를 받고 로그인 화면으로 가기'}>
           <svg viewBox="0 0 420 330" width="420" height="330" aria-hidden="true">
@@ -72,6 +75,7 @@ export function WelcomePage({ onEnter, firstRun }: { onEnter: () => void; firstR
             <path d="M150 40v12M144 43.5h12M144 43.5l-2 5h4zM156 43.5l-2 5h4z" stroke="#7A5A12" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </button>
+        </div>
         <h1 className="welcome-title">반갑습니다. 징계 업무, 함께 차근차근 해요.</h1>
         <p className="welcome-sub">말씀하시듯 적어 주시면 절차마다 필요한 문서 초안을 준비해 드릴게요.</p>
         <p className="welcome-hint">인사하는 그림을 누르면 {firstRun ? '처음 설정을 시작해요' : '로그인 화면으로 넘어가요'}.</p>

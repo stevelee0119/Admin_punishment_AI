@@ -181,6 +181,31 @@ YIELD_MAX = 300  # AI 설명이 기다리는 다른 요청에 양보하는 최�
 FIX_JSON = "형식이 맞지 않습니다. 설명 없이 위에서 요청한 JSON 하나만 다시 출력하세요."
 
 
+CACHE_BYTES = 512 * 1024 * 1024  # 지시문 처리 결과 보관 한도
+
+
+def prompt_cache(capacity_bytes: int = CACHE_BYTES):
+    """지시문(프롬프트 앞부분) 처리 결과 보관소. 지시문이 다른 호출(추출·문장 고르기·설명)을 오갈 때 앞부분을 다시 계산하지 않는다.
+
+    llama-cpp-python의 LlamaRAMCache는 상태마다 scores 표 사본(줄 수 = 토큰 수, 최대 n_batch × 어휘 수 × 4바이트)을 함께 두는데
+    한도에는 세지 않는다. A.X 4.0 Light(어휘 102,400)는 512토큰이 넘는 항목 하나가 200MiB를 더 써서 한도 512MB에 실제 1,420MB였다(2026-12-06 실측).
+    그 표는 logprobs·logits_processor·stopping_criteria를 쓸 때만 읽히고(logits_all=False면 채우지도 않는다) 이 프로그램은 쓰지 않으므로
+    한 줄만 남긴다: 같은 출력, 보관 메모리 277MB, 최대 메모리 9.09 → 8.27GB. 모델 상태(llama_state)·토큰·시드는 그대로 둔다.
+    되돌릴 때 라이브러리는 표에 그대로 덮어쓰므로 한 줄이면 모든 줄에 펴서 들어간다(시험 test_prompt_cache_1206, 실제 모델 비교 scripts/bench_cache.py).
+    """
+    import numpy as np  # noqa: PLC0415
+    from llama_cpp import LlamaRAMCache  # noqa: PLC0415
+
+    class _PromptCache(LlamaRAMCache):
+        def __setitem__(self, key, value):
+            scores = getattr(value, "scores", None)
+            if scores is not None and getattr(scores, "ndim", 0) == 2 and scores.shape[0] > 1:
+                value.scores = np.zeros((1, scores.shape[1]), dtype=scores.dtype)
+            super().__setitem__(key, value)
+
+    return _PromptCache(capacity_bytes=capacity_bytes)
+
+
 def _chat(llm, system: str, user: str, max_tokens: int, history: list[dict] | None = None):
     """JSON 문법 제약(response_format) 없이 생성한다(사용자 결정 2026-11-30: 지연의 주원인, 출력 문장은 같음).
     history: 재시도 때 앞 답과 고쳐 달라는 말(앞부분이 같아 이미 처리한 지시문을 다시 계산하지 않는다)."""
@@ -240,8 +265,7 @@ class KananaAdapter:
             self._llm = Llama(model_path=str(gguf), n_ctx=int(m.get("n_ctx", 2048)), n_gpu_layers=0,
                               n_threads=n_threads(m), verbose=False)
             try:  # 질문마다 다른 지시문(프롬프트 앞부분) 처리 결과를 메모리에 보관해 같은 질문의 재처리를 줄인다
-                from llama_cpp import LlamaRAMCache  # noqa: PLC0415
-                self._llm.set_cache(LlamaRAMCache(capacity_bytes=512 * 1024 * 1024))
+                self._llm.set_cache(prompt_cache())
             except Exception:  # noqa: BLE001
                 pass
             level = cpu_level()

@@ -172,7 +172,7 @@ def post_message(db: Database, case: dict, step: int, text: str, mode: str, adap
             out.append(add(db, cid, step, "assistant", "question", {"text": follow_up}, request_id))
         if ex.clarification:
             out.append(add(db, cid, step, "assistant", "question", {"text": ex.clarification}, request_id))
-        if wants_question and ex.question_text and _procedure_q(ex.question_text):
+        if wants_question and ex.question_text and _procedure_q(db, ex.question_text):
             # 절차 질문(무엇을 해야 하나요·어떤 서류가 필요한가요)은 단계 절차 안내로 답한다. 법적 판단을 하지 않는다.
             from . import procedure  # noqa: PLC0415
             b = procedure.briefing(case, step)
@@ -198,10 +198,11 @@ def post_message(db: Database, case: dict, step: int, text: str, mode: str, adap
     return out
 
 
-def _procedure_q(text: str) -> bool:
-    from .procedure import is_procedure_question  # noqa: PLC0415
+def _procedure_q(db, text: str) -> bool:
+    """지금 단계에서 할 일만 묻는 말(단계 할 일 목록으로 답함). 주제가 있는 질문은 근거 검색으로 보낸다(procedure.is_overview_question)."""
+    from .procedure import is_overview_question  # noqa: PLC0415
     legal = re.search(r"시효|기한|며칠|적법|위법|양정|처분 수위|몇 일", text)
-    return is_procedure_question(text) and not legal
+    return is_overview_question(db, text) and not legal
 
 
 _QUESTION = re.compile(r"\?|나요|까요|인가요|습니까|어떻게|되나요|뭔가요")

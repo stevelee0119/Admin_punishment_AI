@@ -55,8 +55,8 @@ class Api:
         return r.json()["data"]
 
 
-def make(adapter, tmp: Path) -> Api:
-    app = create_app(Settings(profile="development", data_dir=tmp), TOKEN,
+def make(adapter, tmp: Path, interpret: str | None = None) -> Api:
+    app = create_app(Settings(profile="development", data_dir=tmp, interpret=interpret or Settings.interpret), TOKEN,
                      kdf_overrides={"memory_kib": 8 * 1024, "time_cost": 1}, adapter=adapter)
     a = Api(TestClient(app, base_url="http://127.0.0.1"))
     a.session = a.post("/v1/auth/setup", {"password": PASSWORD}, mutate=False)["session"]
@@ -114,6 +114,8 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--cases", default=str(ROOT / "tests/eval/unexpected_cases.json"))
     ap.add_argument("--no-llm", action="store_true")
+    ap.add_argument("--interpret", default="", choices=["", "off", "rules", "always"],
+                    help="말 해석기 사용 방식(비우면 프로그램 기본값). off 예전 방식 · rules 규칙이 확신하지 못하는 말만 · always 모든 말")
     ap.add_argument("--quiet", action="store_true")
     a = ap.parse_args()
     data = json.loads(Path(a.cases).read_text(encoding="utf-8"))
@@ -126,7 +128,7 @@ def main() -> int:
     by_type: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0])  # 바르게, 잘못 저장, 건수
     times = []
     with tempfile.TemporaryDirectory() as tmp:
-        api = make(adapter, Path(tmp))
+        api = make(adapter, Path(tmp), a.interpret)
         for c in data["cases"]:
             cid = prepare(api, data["setups"][c["setup"]], c["step"])
             before = fields(api.get(f"/v1/cases/{cid}"))

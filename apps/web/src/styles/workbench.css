@@ -207,9 +207,9 @@ mark .key-term { font-weight: 700; text-decoration: underline; text-decoration-t
 .login-card { display: grid; grid-template-columns: 1fr 1fr; width: min(940px, 100%); min-height: 520px; background: #fff; border-radius: 26px;
   box-shadow: 0 30px 70px rgba(27, 42, 85, .14); overflow: hidden; }
 .login-hero { position: relative; overflow: hidden; color: #fff; padding: 36px 40px; background: linear-gradient(160deg, #3559E0 0%, #4C6FE8 55%, #5BB4D8 100%); }
-.login-brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; }
-.login-brand svg rect { fill: rgba(255, 255, 255, .18); }
-.login-date { margin: 56px 0 0; font-size: 15px; opacity: .88; }
+.login-brand { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; font-weight: 700; font-size: 19px; }
+.login-symbol { display: block; max-width: 100%; height: auto; filter: drop-shadow(0 10px 16px rgba(8, 16, 60, .38)); }
+.login-date { margin: 34px 0 0; font-size: 15px; opacity: .88; }
 .login-title { margin: 10px 0 0; font-size: 30px; line-height: 1.4; letter-spacing: -.02em; color: #fff; }
 .login-sub { margin: 14px 0 0; font-size: 14.5px; line-height: 1.7; opacity: .92; }
 .login-officer { position: absolute; right: -18px; bottom: -14px; }
@@ -224,7 +224,11 @@ mark .key-term { font-weight: 700; text-decoration: underline; text-decoration-t
 
 /* 첫 화면 환영 인사(2026-12-05): 그림(사람·말풍선) 전체가 하나의 버튼 */
 .welcome-wrap { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px 16px; text-align: center; }
-.welcome-brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; color: #2C4233; margin-bottom: 8px; }
+.welcome-brand { font-weight: 700; font-size: 26px; letter-spacing: -.01em; color: #2C4233; margin-bottom: 10px; }
+/* (2026-12-06 사용자 선택 '배치 나') 상징물과 인사하는 군인을 한 줄에. 창이 좁으면 상징물이 위로 올라가고 작아진다. */
+.welcome-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: center; gap: 4px 28px; max-width: 100%; }
+.welcome-symbol { display: block; max-width: 100%; height: auto; margin-bottom: 6px; filter: drop-shadow(0 12px 16px rgba(40, 50, 80, .18)); }
+@media (max-width: 899px), (max-height: 719px) { .welcome-symbol { width: 280px; } .welcome-scene svg { width: 340px; } }
 .welcome-scene { background: none; border: 0; padding: 8px; cursor: pointer; border-radius: 28px; transition: transform .18s ease; max-width: 100%; }
 .welcome-scene svg { max-width: 100%; height: auto; display: block; }
 .welcome-scene:hover { transform: translateY(-3px); }

@@ -15,6 +15,7 @@ import re
 from datetime import date
 
 from ..repositories.db import Database
+from . import ranges
 from .synonyms import expand
 
 LEGAL_DOCS = ("LAW_MPA", "DEC_MDD", "RUL_MDD", "ADM_3084", "LAW_MSB", "LAW_RTA")  # 군인복무기본법(의무)·도로교통법 제44조(2026-12-01 추가)
@@ -115,6 +116,39 @@ def _clip(p: str) -> str:
     return p if len(p) <= QUOTE_MAX else p[: QUOTE_MAX - 1].rstrip() + "…"
 
 
+_FIRST_REF = re.compile(r"제\s*1\s*항")
+_ARTICLE_BEFORE = re.compile(r"조(?:의\s*\d+)?$")
+
+
+def cites_first(quote: str) -> bool:
+    """이 발췌가 같은 조의 제1항을 가리키는가('제1항에 따라 …'). 앞에 조 번호가 붙은 것('제20조제1항', '같은 조 제1항')은 다른 조문이다."""
+    q = quote or ""
+    return any(not _ARTICLE_BEFORE.search(q[: m.start()].rstrip()) for m in _FIRST_REF.finditer(q))
+
+
+def _first_lines(text: str) -> list[str] | None:
+    """제1항(①) 줄들. 항 번호가 없는 조문은 None."""
+    for block in _HANG.split(_AMEND.sub("", text or "")):
+        lines = [x.strip() for x in block.split("\n") if x.strip()]
+        if lines and lines[0].startswith("①"):
+            return lines
+    return None
+
+
+def first_paragraph(text: str) -> str | None:
+    """제1항 본문(원칙과 단서를 함께). 각 호·목 목록은 빼고 뺀 자리를 '…'로 표시한다(단서를 말없이 자르지 않는다)."""
+    lines = _first_lines(text)
+    if not lines:
+        return None
+    body = []
+    for x in lines:
+        if _HO.match(x) or _MOK.match(x):
+            break
+        body.append(x)
+    t = _clip(" ".join(body))
+    return t if len(body) == len(lines) or t.endswith("…") else t + " …"
+
+
 def legal_rows(db: Database, on_date: str | None = None) -> list:
     """on_date(기본: 오늘)에 시행 중인 조문만. 시행 전·실효된 판(같은 조문의 다른 시행일 판)은 근거로 쓰지 않는다."""
     day = on_date or date.today().isoformat()
@@ -172,7 +206,7 @@ def find_sources(db: Database, question: str, k: int = 3, on_date: str | None = 
         return []
     if not idf:
         idf = {kw: 1.0 for kw in kws} or {"": 1.0}
-    out, used, seen = [], 0, set()
+    out, used, seen, texts = [], 0, set(), {}
     for s, r in scored:
         if len(out) >= k:
             break
@@ -189,13 +223,16 @@ def find_sources(db: Database, question: str, k: int = 3, on_date: str | None = 
         # 별표: 표 제목에 든 낱말은 모든 행에 해당하므로 행 고르기에서 빼고, 값이 있는 행(— 뒤 처리기준)을 앞세운다
         row_kws = [kw for kw in kws if kw not in (r["title"] or "")] or kws if table else kws
 
+        # 별표의 값 행(— 뒤 처리기준): 질문의 숫자가 행의 범위에 드는지(2026-12-06 사용자 결정). 드는 행을 앞에, 들지 않는 행은 발췌하지 않는다.
+        fit = {p: ranges.fits(p, question) for p in paras if " — " in p} if table else {}
+
         def pscore(p: str) -> float:
             base = sum(idf[kw] * (1 if kw in p else _prefix_hit(kw, p) * 0.5) for kw in row_kws)
             return base + (top * sum(1 for w in intents if w.search(p)) if base > 0 else 0) + (0.01 if table and " — " in p else 0)
         # 점수가 같으면 앞쪽 항(대개 원칙 조항)을 고른다
-        ps = sorted(((pscore(p), -i, p) for i, p in enumerate(paras)), reverse=True)
-        first = ([(i, p) for i, p in enumerate(paras) if " — " in p][:2] if table else []) or ([(0, paras[0])] if paras else [])
-        pick = sorted([(-ni, p) for sc, ni, p in ps[:2] if sc >= 0.05]) or first
+        ps = sorted(((bool(fit.get(p)), pscore(p), -i, p) for i, p in enumerate(paras) if fit.get(p) is not False), reverse=True)
+        first = ([(i, p) for i, p in enumerate(paras) if " — " in p and fit.get(p) is not False][:2] if table else []) or ([(0, paras[0])] if paras else [])
+        pick = sorted([(-ni, p) for hit, sc, ni, p in ps[:2] if hit or sc >= 0.05]) or first
         quotes = []
         for _i, p in pick:
             q = _clip(p)
@@ -205,9 +242,24 @@ def find_sources(db: Database, question: str, k: int = 3, on_date: str | None = 
             used += len(q)
         if not quotes:
             continue
+        if not table:
+            texts[r["id"]] = r["text"]
         out.append({"id": r["id"], "doc_id": r["doc_id"], "document_name": r["document_name"], "document_kind": r["document_kind"],
                     "article_locator": r["article_locator"], "title": r["title"], "chapter": r["chapter"], "review_state": r["review_state"],
                     "quotes": quotes, "score": round(s, 3)})
+    # 함께 보는 제1항(2026-12-06): 고른 항이 같은 조 제1항을 가리키는데('제1항에 따라 …') 제1항이 발췌에 없으면 제1항 본문을 덧붙인다.
+    # 발췌를 모두 정한 뒤 남은 한도 안에서만 붙인다(고른 항·뒤 순위 조문이 밀리지 않게). 발췌(quotes)와 따로 두어 AI 입력에는 넣지 않는다.
+    for src in out:
+        text = texts.get(src["id"])
+        if text is None or not any(cites_first(q) for q in src["quotes"]):
+            continue
+        lead = first_paragraph(text)
+        full = " ".join(_first_lines(text) or [])
+        if not lead or any(q.lstrip().startswith("①") or q.rstrip("…").strip() in full for q in src["quotes"]):
+            continue  # 제1항이 이미 발췌에 있다
+        if used + len(lead) <= TOTAL_MAX:
+            src["lead"] = lead
+            used += len(lead)
     if out and reference:
         ref = reference_excerpt(db, question)
         if ref:

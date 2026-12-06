@@ -1,0 +1,44 @@
+/** 함께 보는 제1항(2026-12-06): 고른 항이 가리키는 제1항을 발췌 위에 따로 보인다. 강조 문장 번호(서버와 같은 규칙)는 그대로다. */
+import { afterEach, beforeAll, expect, test } from 'vitest';
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { CitedAnswer } from './DialogueView';
+import type { Case, Message } from '../../lib/types';
+
+beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
+afterEach(() => { document.body.innerHTML = ''; });
+
+const LEAD = '① 징계권자는 징계의 필요성이 없다고 인정될 때에는 징계위원회에 의결을 요구하지 아니할 수 있다.';
+const src = (extra: object) => ({ id: 's1', doc_id: 'ADM_3084', document_name: '국방부 군인·군무원 징계업무처리 훈령', document_kind: '행정규칙', article_locator: '제21조', title: '징계의결 불요구',
+  quotes: ['③ 제1항에 따라 징계의결을 요구하지 아니하는 경우 징계권자는 경고장을 수여할 수 있다. 이때 경고장의 내용은 따로 정한다.'], ...extra });
+const answer = (sources: object[]) => ({ id: 'a1', type: 'answer', payload: { status: 'cited', question: '경고장만 줘도 되나요?', text: '찾은 규정이에요.', sources, highlight: 'unavailable' } }) as unknown as Message;
+const hl = { id: 'h1', type: 'answer_highlight', payload: { for: 'a1', state: 'ok', picks: [{ label: '1-1' }], notice: '원문 확인 필요' } } as unknown as Message;
+
+function render(m: Message, msgs: Message[]) {
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  act(() => { createRoot(host).render(<CitedAnswer c={{ id: 'c1' } as Case} m={m} messages={msgs} failed={false} />); });
+  return host;
+}
+
+test('제1항을 발췌 위에 따로 보이고, 강조 번호는 발췌 문장에만 붙는다', () => {
+  const m = answer([src({ lead: LEAD })]);
+  const host = render(m, [m, hl]);
+  const lead = host.querySelector('.quote-lead');
+  expect(lead?.textContent).toContain(LEAD);
+  expect(lead?.textContent).toContain('함께 보는 제1항');
+  expect(lead?.querySelector('mark')).toBeNull();
+  const marks = [...host.querySelectorAll('mark')].map((x) => x.getAttribute('data-picked'));
+  expect(marks).toEqual(['1-1']);
+  expect(host.querySelector('mark')?.textContent).toContain('제1항에 따라');
+  // 제1항은 발췌(원문) 앞에 온다
+  const body = host.querySelector('details')!;
+  expect([...body.children].map((x) => x.className)).toEqual(['nt', 'quote quote-lead', 'quote']);
+});
+
+test('함께 볼 항이 없으면 예전 그대로다', () => {
+  const m = answer([src({})]);
+  const host = render(m, [m]);
+  expect(host.querySelector('.quote-lead')).toBeNull();
+  expect([...host.querySelector('details')!.children].map((x) => x.className)).toEqual(['nt', 'quote']);
+});

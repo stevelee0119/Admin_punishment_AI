@@ -8,6 +8,8 @@
 """
 from __future__ import annotations
 
+import re
+
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -213,3 +215,30 @@ _PROC_Q = ("뭘 해야", "뭐 해야", "무엇을 해야", "뭘 하", "어떻게
 def is_procedure_question(text: str) -> bool:
     t = text.replace(" ", "")
     return any(k.replace(" ", "") in t for k in _PROC_Q)
+
+
+def _cue_words() -> set[str]:
+    """절차를 묻는 말 자체에 든 낱말('단계'·'서류'·'절차' 등, _PROC_Q에서 뽑는다). 이 낱말들은 질문의 주제가 아니다."""
+    from ..retrieval.answer import keywords  # noqa: PLC0415
+    return {k for phrase in _PROC_Q for k in keywords(phrase)}
+
+
+def is_overview_question(db, text: str) -> bool:
+    """지금 단계에서 할 일만 묻는 말인가(2026-12-06 수정).
+
+    전에는 '어떻게 해야'·'절차'·'무슨 서류' 같은 말만 있으면 법령·실무 질문('출석을 거부하면 어떻게 해야 하나요')도
+    근거 검색 없이 단계 할 일 목록으로 답했다. 절차를 묻는 꼴이어도 **법령 자료에 나오는 주제 낱말**이 있으면 근거를 찾는다.
+    주제 낱말: 절차 단서 낱말·'N단계'가 아니고, 법령 조문에 나오되 조문 절반 넘게 두루 나오는 낱말('징계')은 아닌 것.
+    """
+    if not is_procedure_question(text):
+        return False
+    from ..retrieval import answer  # noqa: PLC0415
+    rows = answer.legal_rows(db)
+    cue = _cue_words()
+    for kw in answer.keywords(text):
+        if kw in cue or re.fullmatch(r"\d+단계", kw):
+            continue
+        df = sum(1 for r in rows if kw in r["title"] or kw in r["text"])
+        if 0 < df <= len(rows) * 0.5:
+            return False
+    return True

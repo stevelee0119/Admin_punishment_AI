@@ -16,6 +16,10 @@ class Settings:
     auto_lock_minutes: int = 15
     model_manifest: Path | None = None
     operator_flag: bool = False
+    # 말 해석기(dialogue/interpret, 2026-12-06 P3): 'off' 쓰지 않음 · 'rules' 규칙이 확신하지 못하는 말만 · 'always' 모든 말.
+    # 기본은 'off'(예전 방식): 처음 보는 말(봉인 세트)에서 해석기가 예전 방식보다 낫지 않았고 AI 호출만 2~3배 늘었다.
+    # 켜려면 환경 변수 DA_INTERPRET=rules. 기록: docs/eval/2026-12-06-P2-P4-말해석기/README.md
+    interpret: str = "off"
 
     @property
     def is_development(self) -> bool:
@@ -50,6 +54,13 @@ class Settings:
         return self.data_dir / "hangul-open"
 
 
+INTERPRET_MODES = ("off", "rules", "always")
+
+
+def _interpret_mode(v: str | None) -> str:
+    return v if v in INTERPRET_MODES else Settings.interpret
+
+
 def load_settings() -> Settings:
     profile = os.environ.get("DA_PROFILE", "production")
     if profile not in ("development", "production"):
@@ -70,4 +81,4 @@ def load_settings() -> Settings:
                 manifest = str(cand)
                 break
     return Settings(profile=profile, data_dir=data_dir, model_manifest=Path(manifest) if manifest else None,
-                    operator_flag=os.environ.get("DA_OPERATOR") == "1")
+                    operator_flag=os.environ.get("DA_OPERATOR") == "1", interpret=_interpret_mode(os.environ.get("DA_INTERPRET")))

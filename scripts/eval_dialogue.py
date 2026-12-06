@@ -74,8 +74,8 @@ class Api:
             raise RuntimeError(r.text[:300])
 
 
-def make(adapter, tmp: Path) -> Api:
-    app = create_app(Settings(profile="development", data_dir=tmp), TOKEN,
+def make(adapter, tmp: Path, interpret: str | None = None) -> Api:
+    app = create_app(Settings(profile="development", data_dir=tmp, interpret=interpret or Settings.interpret), TOKEN,
                      kdf_overrides={"memory_kib": 8 * 1024, "time_cost": 1}, adapter=adapter)
     a = Api(TestClient(app, base_url="http://127.0.0.1", raise_server_exceptions=False))  # 서버 오류는 그 사례의 결과로 기록
     a.session = a.post("/v1/auth/setup", {"password": PASSWORD}, mutate=False)["session"]
@@ -216,11 +216,32 @@ def judge(before: dict, after: dict, expect: dict, text: str = "") -> tuple[str,
     return "ok", []
 
 
+def picker(path: str, k: int):
+    """말과 비슷한 보기 k건을 고르는 함수(P4 측정용). 의미 검색 모델(models/e5)로 말끼리의 유사도를 잰다.
+    보기의 '말'만 비교한다(칸 목록·표시는 비교하지 않음). 프로그램에는 연결하지 않는다 — 효과를 잰 뒤 결정."""
+    import numpy as np  # noqa: PLC0415
+
+    from app.retrieval.semantic import SemanticSearch  # noqa: PLC0415
+    exs = json.loads(Path(path).read_text(encoding="utf-8"))["examples"]
+    sem = SemanticSearch(ROOT / "models/e5/model-manifest.json")
+    vecs = sem._vecs([sem.qp + e["said"] for e in exs])  # noqa: SLF001
+
+    def pick(text: str) -> list[tuple]:
+        qv = sem._vecs([sem.qp + text[:300]])[0]  # noqa: SLF001
+        order = np.argsort(-(vecs @ qv))[:k]
+        return [(exs[i]["list"], exs[i]["said"], exs[i]["marked"]) for i in order]
+    return pick
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--cases", default=str(ROOT / "tests/eval/dialogue_dev.json"))
     ap.add_argument("--canon", default=str(ROOT / "tests/eval/dialogue_canon.json"))
     ap.add_argument("--no-llm", action="store_true")
+    ap.add_argument("--interpret", default="", choices=["", "off", "rules", "always"],
+                    help="말 해석기 사용 방식(비우면 프로그램 기본값). off 예전 방식 · rules 규칙이 확신하지 못하는 말만 · always 모든 말")
+    ap.add_argument("--examples", default="", help="말 해석기 지시문에 덧붙일 '비슷한 말의 보기' 파일(P4 측정용, tests/eval/interpret_examples.json)")
+    ap.add_argument("--examples-k", type=int, default=3, help="덧붙일 보기 수")
     ap.add_argument("--quiet", action="store_true")
     ap.add_argument("--only", default="", help="쉼표로 구분한 case id만")
     ap.add_argument("--catalog", default="", help="정상 답으로 끝까지 진행하며 나온 질문 목록을 이 파일에 쓴다(평가 문장 작성용)")
@@ -237,8 +258,37 @@ def main() -> int:
         test_adapter = KananaAdapter(Path(a.manifest))
         test_adapter.status()
     sw = Switch(mock, test_adapter)
+    readings: list[dict] = []   # 말 해석기가 낸 조각(평가 도구에서만 본다. 프로그램은 기록하지 않는다)
+    from app.dialogue import interpret as R  # noqa: PLC0415
+    _read = R.read_with
+
+    pick = picker(a.examples, a.examples_k) if a.examples else None
+    raws: list[dict] = []       # 모델이 낸 글(읽지 못한 까닭을 보려고 평가 도구에서만 본다)
+    if not a.no_llm:
+        from app.inference import kanana as K  # noqa: PLC0415
+        _chat0 = K._chat  # noqa: SLF001
+
+        def chat_spy(*args, **kw):
+            ch = _chat0(*args, **kw)
+            raws.append({"finish": ch.get("finish_reason"), "text": (ch["message"]["content"] or "")[:600]})
+            return ch
+        K._chat = chat_spy  # noqa: SLF001
+
+    def spy(complete_json, text, targets, turns=None, examples=None):
+        t0 = time.perf_counter()
+        del raws[:]
+        rd = _read(complete_json, text, targets, turns, pick(text) if pick else examples)
+        if rd is None:
+            print(f"    읽지 못함: {json.dumps(raws, ensure_ascii=False)[:900]}", flush=True)
+        readings.append({"read": rd is not None, "secs": round(time.perf_counter() - t0, 1), "keywords": rd.keywords if rd else [],
+                         "raw": None if rd is not None else list(raws),
+                         "parts": [{"to": p.to, "kind": p.target.kind if p.target else p.to,
+                                    "label": (p.target.label if p.target else "")[:30], "quote": p.quote} for p in (rd.parts if rd else [])]})
+        return rd
+
+    R.read_with = spy
     with tempfile.TemporaryDirectory() as tmp:
-        api = make(sw, Path(tmp))
+        api = make(sw, Path(tmp), a.interpret)
         if a.reference:
             ref = {name: reference(api, canon) for name, canon in canon_all.items()}
             Path(a.reference).write_text(json.dumps(ref, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -272,6 +322,7 @@ def main() -> int:
                 continue
             before = flatten(api.get(f"/v1/cases/{cid}"))
             sw.target = test_adapter
+            readings.clear()
             t0 = time.perf_counter()
             try:
                 msgs = _say(api, cid, c["step"], c["text"])
@@ -287,10 +338,13 @@ def main() -> int:
             after = flatten(api.get(f"/v1/cases/{cid}"))
             res, why = judge(before, after, c.get("expect") or {}, c["text"])
             reply = next((m["payload"].get("text", "") for m in reversed(msgs) if m.get("role") == "assistant"), "")
-            rows.append({**c, "result": res, "why": why, "secs": round(secs, 2), "reply": reply[:200]})
+            rows.append({**c, "result": res, "why": why, "secs": round(secs, 2), "reply": reply[:200], "readings": list(readings)})
             if not a.quiet or res != "ok":
                 mark = {"ok": "O", "missed": "-", "wrong": "X"}[res]
-                print(f"{mark} {c['id']} {c['dim']} {c['step']}:{c['slot']} {c['text']}\n    {'; '.join(why) or '-'} | {reply[:80]}")
+                print(f"{mark} {c['id']} {c['dim']} {c['step']}:{c['slot']} {c['text']}\n    {'; '.join(why) or '-'} | {reply[:80]}", flush=True)
+                for r in readings:
+                    print("    읽음 " + (" / ".join(f"{p['to']}({p['kind']})‘{p['quote']}’" for p in r["parts"]) or "(조각 없음)" if r["read"] else "(읽지 못함)")
+                          + f" · {r['secs']}초", flush=True)
     report(rows)
     if a.json:
         Path(a.json).write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")

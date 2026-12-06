@@ -186,6 +186,10 @@ def _valid_ymd(y: int, mo: int, d: int) -> bool:
         return False
 
 
+# 월·일 바로 뒤에 붙여 말한 연도('11월 25일 2026년'). '2026년도'·'2020년대'처럼 날짜의 연도가 아닌 말은 읽지 않는다.
+_YEAR_AFTER = re.compile(r"\s*,?\s*(20\d{2})\s*년(?!\s*(?:도|대|간|째|차|생))")
+
+
 def find_dates(text: str, *, known_only: bool = True, default_year: int | None = None) -> list[DateHit]:
     """문장 속 날짜를 앞에서부터 찾는다. 연도를 생략하면 같은 문장 앞 날짜의 연도를 쓰고, 없으면 값을 만들지 않는다
     (known_only=False일 때만 value=None으로 돌려준다 — 대화에서 연도를 묻기 위함).
@@ -203,7 +207,13 @@ def find_dates(text: str, *, known_only: bool = True, default_year: int | None =
         if not (1 <= mo <= 12 and 1 <= d <= 31):
             continue
         prev = [h for h in hits if h.end <= m.start() and h.value and not h.inferred_year]
-        if prev:  # 같은 답 안 앞 날짜의 연도를 이어 쓴다
+        ya = _YEAR_AFTER.match(text, m.end())
+        if ya and not any(h.start < ya.end() and ya.start(1) < h.end for h in hits):
+            # 연도를 월·일 바로 뒤에 말한 꼴('11월 25일 2026년에'): 짐작이 아니라 적힌 연도를 읽는다(다음 날짜의 연도면 쓰지 않는다)
+            y = int(ya.group(1))
+            if _valid_ymd(y, mo, d):
+                hits.append(DateHit(m.start(), ya.end(), text[m.start():ya.end()], f"{y:04d}-{mo:02d}-{d:02d}", False))
+        elif prev:  # 같은 답 안 앞 날짜의 연도를 이어 쓴다
             y = int(max(prev, key=lambda h: h.end).value[:4])
             if _valid_ymd(y, mo, d):
                 hits.append(DateHit(m.start(), m.end(), m.group(0), f"{y:04d}-{mo:02d}-{d:02d}", False))

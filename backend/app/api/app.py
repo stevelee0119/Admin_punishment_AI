@@ -540,6 +540,16 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
 
         return lambda text, question, keys: place.ask_with(adapter.complete_json, text, question, keys)
 
+    def _reader():
+        """말 해석기(dialogue/interpret, P3): 한 번의 호출로 말을 조각으로 나눠 표시만 한다. 검증·판정은 엔진(코드).
+        실제 AI 모델이 있을 때만, 설정 interpret가 'off'가 아닐 때만."""
+        st = adapter.status()
+        if settings.interpret == "off" or not (st.available and st.kind == "kanana" and hasattr(adapter, "complete_json")):
+            return None
+        from ..dialogue import interpret  # noqa: PLC0415
+
+        return lambda text, targets, turns: interpret.read_with(adapter.complete_json, text, targets, turns)
+
     def _dialogue_step(b: dict, c: dict) -> int:
         s = b.get("step", c["current_step"])
         if isinstance(s, bool) or not isinstance(s, int) or not 1 <= s <= 10:
@@ -572,7 +582,8 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             msgs = dlg.handle(ov.db, c, step, b.get("text", ""),
                               lambda text, case, slot: _extractor(case, text, slot), request.state.rid,
                               can_summarize=adapter.status().available and hasattr(adapter, "complete_json"),
-                              router=_router(), placer=_placer())
+                              router=_router(), placer=_placer(), reader=_reader(),
+                              read_all=settings.interpret == "always")
             return msgs, case_svc.get_case(ov.db, case_id)["revision"]
         # 추출에 Kanana를 쓰면 다른 요청(문장 강조)이 모델을 쓰는 동안 기다릴 수 있다. 이벤트 루프를 막지 않게 작업 스레드에서 처리한다.
         from starlette.concurrency import run_in_threadpool  # noqa: PLC0415

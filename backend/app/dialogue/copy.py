@@ -28,6 +28,9 @@ SURCHARGE_NO = "혐의사실과 징계건명에 금품·향응·공금 관련 �
 SURCHARGE_YES = "혐의사실이나 징계건명에 ‘{word}’ 표현이 있어 징계부가금 부과 대상 여부는 ‘해당됨’으로 넣어 둘게요. 대상이 아니면 “징계부가금 해당 없어”라고 말해 주세요."
 
 HOLD = "네, 확인하시고 알려 주세요."  # 딴말('잠깐만요')에는 저장하지 않고 기다린다(2026-12-05)
+# 근거 없이 고른 다른 칸은 넣기 전에 묻는다(2026-12-06 P2). ‘네’면 넣고 ‘아니요’면 버린다.
+PLACE_CONFIRM = "말씀하신 {body}인가요? 맞으면 ‘네’, 아니면 ‘아니요’라고 해 주세요. 다른 항목이면 항목 이름과 함께 다시 말씀해 주세요."
+PLACE_DROPPED = "네, 넣지 않았어요."
 ASK = {
     "subject": "먼저, 어떤 분의 일인지 알려 주시겠어요? 소속·계급·성명·직책이면 돼요.",
     "position": "직책도 알려 주시겠어요?",
@@ -323,7 +326,7 @@ DUTY_NO_OPTIONS = "이 일에는 번호로 고를 추천 조항이 없어요. �
 
 ALL: list[str] = [*INTRO.values(), *ACKS, ACK_UNKNOWN, ACK_FIX, ACK_VOTES, ACK_MEMBERS, DUTY_RECOMMEND, DUTY_REFERENCE, DUTY_MORE, VIOLATION_CRIMINAL, VIOLATION_TYPES_ONLY, DUTY_ITEM, DUTY_NO_OPTIONS, ACK_ACT, PREVIEW, YEAR_OF, FROM_SETTINGS, TALLY_PROPOSE, REVIEW_GUIDE, DEFERRAL_LIMIT, GENDER_SHORT, GENDER_OK, GENDER_MEMBER_UNKNOWN, GENDER_VICTIM_UNKNOWN, TALLY_BASE_PRESENT, TALLY_BASE_VOTES, CLEARED, DROPPED, EDIT_WHICH, EDIT_EMPTY, EDIT_DATE, BACK_TO, SUBJECT_MORE, TASKS_HEAD, DOC_NOTE, *ASK.values(), APPLIED, FIXED, SNAPSHOT_STALE, NOTHING, SKIPPED,
                   WITHHELD, GUIDED, STEP_DONE, ACTS_SORTED, SNAPSHOT_DONE, ACT_PREFIX, CONCRETE_LEAD,
-                  WHICH_DROPPED, AFTER_DONE, Q_OR_A, UNDONE, NOTHING_TO_UNDO, TALLY_NONE, TALLY_DIFF, VICTIM_KEPT, ACK_MEMBER_ATTR, CLOSE_BY_BUTTON, CITED, FACTS_HEAD, *EXAMPLE.values()]
+                  WHICH_DROPPED, AFTER_DONE, Q_OR_A, PLACE_CONFIRM, PLACE_DROPPED, UNDONE, NOTHING_TO_UNDO, TALLY_NONE, TALLY_DIFF, VICTIM_KEPT, ACK_MEMBER_ATTR, CLOSE_BY_BUTTON, CITED, FACTS_HEAD, *EXAMPLE.values()]
 
 
 def lint(text: str) -> list[str]:

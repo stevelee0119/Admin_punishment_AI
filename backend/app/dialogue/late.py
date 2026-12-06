@@ -18,6 +18,16 @@ SLOTS = {"committee", "referral_date", "hearing", "directions", "notice_delivery
          "victim_notice", "action_date", "order_date", "report_date"}
 _DISP = re.compile(r"(파면|해임|강등|정직|군기교육|감봉|휴가단축|근신|견책|불문|징계하지\s*않(?:음|기로|는))\s*(\d+\s*(?:일|개월|월|계급))?")
 _DISP_NAMED = r"(?P<d>파면|해임|강등|정직|군기교육|감봉|휴가단축|근신|견책|불문|징계하지\s*않(?:음|기로|는))\s*(?P<p>\d+\s*(?:일|개월|월|계급))?"
+# 처분 기간을 고유어로 말한 것('근신 열흘', '감봉 한 달')을 숫자 기간으로 바꾼다. 처분 이름 바로 뒤에서만(다른 글은 그대로).
+_NATIVE_DAYS = {"하루": 1, "이틀": 2, "사흘": 3, "나흘": 4, "닷새": 5, "엿새": 6, "이레": 7, "일주일": 7, "여드레": 8, "아흐레": 9, "열흘": 10, "보름": 15}
+_NATIVE_MONTHS = {"한": 1, "두": 2, "석": 3, "세": 3}
+_SPOKEN_PERIOD = re.compile(r"(파면|해임|강등|정직|군기교육|감봉|휴가단축|근신|견책)\s*(?:(" + "|".join(_NATIVE_DAYS) + r")|(한|두|석|세)\s*달)")
+
+
+def spoken_period(text: str) -> str:
+    return _SPOKEN_PERIOD.sub(lambda m: f"{m.group(1)} " + (f"{_NATIVE_DAYS[m.group(2)]}일" if m.group(2) else f"{_NATIVE_MONTHS[m.group(3)]}개월"), text or "")
+
+
 # 표결: '근신 10일 3표', '근신 10일에 3표', '근신 10일(3표)'(괄호는 미리 지움), '3표는 근신 10일'
 _VOTE = re.compile(_DISP_NAMED + r"\s*(?:에|은|는|이|가|로)?\s*(?P<n>\d+)\s*표")
 _VOTE_REV = re.compile(r"(?P<n>\d+)\s*표\s*(?:는|은|가|이|로)?\s*" + _DISP_NAMED)
@@ -124,6 +134,7 @@ def _resolve_dt(slot: str, text: str, st: dict, need_time: bool) -> tuple[str | 
 def _without_dt(text: str) -> str:
     E = _e()
     t = re.sub(r"(?<!\d)\d{1,2}\s*:\s*\d{2}(?:\s*경)?", " ", text)  # '12. 3. 14:00'의 시각을 먼저 뗀다
+    t = re.sub(r"(?<!\d)\d{4}-\d{1,2}-\d{1,2}(?!\d)", " ", t)  # '2026-12-15 14시 본부 회의실'(2026-12-06)
     t = E._DT_PHRASE.sub(" ", t)
     t = re.sub(r"(?<!\d)\d{4}\s*년\s*", " ", t)
     return E.clean(re.sub(r"\s+", " ", t).strip(" ,.")).strip(" ,")
@@ -396,15 +407,33 @@ def unknown(slot: str, case: dict, st: dict) -> tuple[list[dict], list[str]]:
                 "victim_result": ["victim_result"]}.get(slot, [])
 
 
+_EDU_ORG = re.compile(r"(?:(\S+)\s)?(\S*(?:교육대|부대|기관))")
+_NOT_NAME_END = re.compile(r"(?:은|는|이|가|을|를|고|며|에|로|서)$")
+
+
+def _edu_place(text: str) -> str | None:
+    """군기교육 기관 이름. '기관은 …'의 '기관'(이름표)은 값이 아니고, 조사·이음 끝으로 끝나는 앞 낱말('공문은', '예정이고')은 이름에 붙이지 않는다."""
+    for m in _EDU_ORG.finditer(text or ""):
+        pre, core = m.group(1) or "", m.group(2)
+        if core in ("기관", "부대"):  # 이름 없이 종류만 말한 낱말
+            continue
+        return core if not pre or _NOT_NAME_END.search(pre) else f"{pre} {core}"
+    return None
+
+
 _AUTH_WORD = r"[가-힣\d○]+(?:장|관|사령관)"
 
 
 def committee_parts(text: str) -> tuple[str | None, str | None]:
     """'3대대 징계위원회이고 징계권자는 3대대장이에요' → ('3대대 징계위원회', '3대대장'), '본부근무대장이 징계권자입니다' → (None, '본부근무대장')."""
-    m = re.search(r"((?:[가-힣\d○]+\s)?[가-힣\d○]*\s?징계위원회)", text)
-    com = re.sub(r"\s+", " ", m.group(1)).strip() if m else None
-    a = (re.search(r"징계권자\S*?(?:은|는|이|가|:)\s*(" + _AUTH_WORD + r")(?=이에요|예요|이고|입니다|이요|요|이며|[,.\s]|$)", text)
-         or re.search(r"(" + _AUTH_WORD + r")\s*(?:이|가|께서|님이|님)?\s*징계권자", text))
+    # 이름 앞 낱말은 주제어가 아니어야 한다('위원회는 3대대 징계위원회입니다', '관할은 …'): '…은/는'으로 끝나거나 '위원회'가 든
+    # 낱말은 이름에 넣지 않는다. 꾸미는 말이 붙은 이름이 있으면 그것을, 없으면 낱말만('징계위원회')(2026-12-06).
+    ms = [re.sub(r"\s+", " ", x.group(1)).strip()
+          for x in re.finditer(r"(?<![가-힣\d○])((?:(?![가-힣\d○]*(?:위원회|[은는]\s))[가-힣\d○]+\s)?[가-힣\d○]*\s?징계위원회)", text)]
+    com = next((x for x in reversed(ms) if x != "징계위원회"), ms[-1] if ms else None)
+    # 직위 뒤 높임 '님'('대대장님입니다')은 직위에 넣지 않고, 조사 없이 이어 말한 꼴('징계권자 대대장')도 읽는다(2026-12-06)
+    a = (re.search(r"징계권자(?:\S*?(?:은|는|이|가|:)\s*|\s+)(" + _AUTH_WORD + r")(?:님)?(?=이에요|예요|이세요|이십니다|이시|이고|입니다|이요|요|이며|[,.\s]|$)", text)
+         or re.search(r"(" + _AUTH_WORD + r")(?:님)?\s*(?:이|가|께서)?\s*징계권자", text))
     return com, (a.group(1) if a else None)
 
 
@@ -437,9 +466,18 @@ def _clauses(text: str) -> list[str]:
     return [c for c in re.split(r"\s*,\s*|(?<=고)\s+|(?<=며)\s+|(?<=[.])\s+", text) if c.strip()]
 
 
+# 받는 곳을 말할 때 쓰는 동사의 활용꼴: 보내요·보낼게요·보냈어요·보낸·보냄 / 올려요·올렸어요·올릴게요 / 알려요·알렸어요·알릴게요
+_V_SEND = r"보[내낼냈낸냄]"
+_V_RAISE = r"올[려렸릴린림리]"
+_V_TELL = r"알[려렸릴린림리]"
+
+
 def answer(slot: str, q, case: dict, text: str, st: dict):
+    from . import place as P  # noqa: PLC0415 — place가 이 모듈을 쓰므로 여기서 불러온다
     E = _e()
     it = E._it
+    if slot in ("vote", "decision_result", "final"):
+        text = spoken_period(text)
     items: list[dict] = []
     follow = None
     flags: list[str] = []
@@ -710,7 +748,8 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
         prop = st.get("proposal")
         if prop and not m:
             # 제14조제3항 방식으로 계산한 제안을 확인받는다(사용자 결정 2026-12-02). '네/맞아요'면 그 값, 아니면 다시 묻는다.
-            if re.search(r"^\s*(?:네|예|응|맞아|맞습니다|맞아요|그래요|그렇습니다|맞게|그대로)", text) and not E._is_no(text):
+            if (re.search(r"^\s*(?:네|예|응|맞아|맞습니다|맞아요|그래요|그렇습니다|맞게|그대로)", text)
+                    or E._AGREE.match(E._bare(text).strip())) and not E._is_no(text):  # 'ㅇㅇ 맞음'·'넵'도 같은 동의 규칙(engine._AGREE)으로
                 items.append(it("/case/decision_disposition", prop["disposition"]))
                 if prop.get("period"):
                     items.append(it("/case/decision_period", prop["period"]))
@@ -867,10 +906,16 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
         if victims and not items:
             st["after"] = "victim_kept"
     elif slot == "order":
-        r = re.search(r"(\S+?)(?:으로|로|에|에게)\s*(?:통보|보내|요청|알려)", text)
+        r = re.search(rf"(\S+?)(?:으로|로|에|에게)\s*(?:통보|{_V_SEND}|요청|{_V_TELL})", text)
         items.append(it("/case/recipient_order", r.group(1) if r else E.clean(text)))
-        rest = text[r.end():].strip(" ,.") if r else ""
-        if len(rest) > 4:
+        # 통보처 뒤에 남은 말: 서술어의 나머지('통보하고'의 '하고')는 떼고, 날짜를 말한 마디는 메모가 아니다.
+        # 명령·발령을 말한 날짜(이름표 낱말)는 명령 발령일로 읽는다(2026-12-06, 메모에 '하고 명령은 …'이 들어가던 결함).
+        rest = re.sub(r"^\S*", "", text[r.end():]).strip(" ,.") if r else ""
+        if P.has_dt(rest):
+            w = when.parse(rest)
+            if re.search(r"명령|발령", rest) and len(set(w.dates)) == 1 and "year" not in w.missing:
+                items.append(it("/case/order_date", w.dates[0]))
+        elif len(rest) > 4:
             items.append(it("/case/order_request_note", E.formal(rest)))
     elif slot == "edu":
         flags.append("edu")
@@ -881,21 +926,35 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
                 items.append(it("/case/edu_planned_date", v))
             if pend.get("slot") == slot:
                 text = pend["text"]
-        r = re.search(r"(\S+(?:\s\S+)?)(?:으로|로|에|에게)\s*(?:의뢰|보내|요청)", text)
-        if r and not re.search(r"교육대|부대|기관", r.group(1)):
-            items.append(it("/case/recipient_edu", r.group(1)))
-        pl = re.search(r"((?:\S+\s)?\S*(?:교육대|부대|기관))", _without_dt(text))
-        if pl:
-            items.append(it("/case/edu_place", pl.group(1).strip()))
+        # '(의뢰) 공문은 ○○로 보낼게요': 공문을 보내는 곳(의뢰 수신처)을 말한 마디다. 그 마디의 ○○는 기관(입소 장소)으로 읽지 않는다(2026-12-06).
+        doc = re.search(rf"공문(?:은|는|을|를)?\s+(\S+?(?:\s\S+?)?)(?:으로|로|에게|에)\s*(?:의뢰|{_V_SEND}|요청)", text)
+        if doc:
+            items.append(it("/case/recipient_edu", doc.group(1)))
+            text = text[:doc.start()]
+        else:
+            r = re.search(rf"(\S+(?:\s\S+)?)(?:으로|로|에|에게)\s*(?:의뢰|{_V_SEND}|요청)", text)
+            if r and not re.search(r"교육대|부대|기관", r.group(1)):
+                items.append(it("/case/recipient_edu", r.group(1)))
+        place = _edu_place(_without_dt(text))
+        if place:
+            items.append(it("/case/edu_place", place))
     elif slot == "edu_recipient":
-        r = re.search(r"(\S+(?:\s\S+)?)(?:으로|로|에|에게)\s*(?:의뢰|보내|요청)", text)
+        r = re.search(rf"(\S+(?:\s\S+)?)(?:으로|로|에|에게)\s*(?:의뢰|{_V_SEND}|요청)", text)
         items.append(it("/case/recipient_edu", r.group(1) if r else E.clean(text)))
     elif slot == "result_summary":
         items.append(it("/case/result_summary", E.formal(text)))
     elif slot == "remaining":
         items.append(it("/case/remaining_procedures", None, "explicitly_none") if E._short_no(text) else it("/case/remaining_procedures", E.formal(text)))
     elif slot == "recipient_report":
-        r = re.search(r"^\s*(.+?)\s*(?:으로|로|에게|께|에)\s*(?:보고|보내|올려)", text)  # '직근 상급부대 법무실로 보내요'(여러 낱말)
+        pat = rf"^\s*(.+?)\s*(?:으로|로|에게|께|에)\s*(?:보고|{_V_SEND}|{_V_RAISE})"  # '직근 상급부대 법무실로 보내요'(여러 낱말)
+        r = re.search(pat, text)
+        if r and P.has_dt(r.group(1)):
+            # 받는 곳과 서술어 사이에 날짜를 말한 꼴('연대 법무실로 2026년 12월 22일에 보고할 예정'): 날짜를 떼고 받는 곳을 읽고,
+            # 그 날짜는 보고한(할) 날이므로 최종 결과보고일로 읽는다(2026-12-06, 받는 곳에 날짜가 붙어 버려지던 결함)
+            r = re.search(pat, _without_dt(text))
+            w = when.parse(text)
+            if r and len(set(w.dates)) == 1 and "year" not in w.missing:
+                items.append(it("/case/report_date", w.dates[0]))
         items.append(it("/case/recipient_report", r.group(1) if r else E.clean(text)))
     return items, [], follow, flags
 
