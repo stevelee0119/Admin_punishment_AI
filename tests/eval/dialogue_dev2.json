@@ -1,0 +1,1676 @@
+{
+ "description": "개발용(dev2). 2~4단계 독립 작성 대화 평가 세트(가상 데이터, 작성자 K: 프로그램 코드를 보지 않고 작성 지시문만 보고 씀 — docs/eval/2026-12-06-새개발세트-2-4단계/). expect: 정확한 문자열 / \"*a|b\" / \"~\" / 목록(그중 하나) / \"?\"(바뀌어도 되고 아니어도 됨) / null / {}.",
+ "cases": [
+  {
+   "id": "K2-001",
+   "split": "dev",
+   "dim": "N",
+   "variant": "base",
+   "step": 2,
+   "slot": "duty",
+   "nth": 1,
+   "text": "사적 제재 금지 조문인 1번으로 하겠습니다.",
+   "expect": {
+    "act1/duty_basis": "*제26조"
+   },
+   "note": "1번 추천 조항(제26조)을 고름"
+  },
+  {
+   "id": "K2-003",
+   "split": "dev",
+   "dim": "V",
+   "variant": "base",
+   "step": 2,
+   "slot": "duty",
+   "nth": 1,
+   "text": "법무참모님이 폭행이면 26조로 가라고 하시네요. 그걸로 해주세요",
+   "expect": {
+    "act1/duty_basis": "*제26조"
+   },
+   "note": "전해 들은 말투지만 제26조로 정한 답"
+  },
+  {
+   "id": "K2-004",
+   "split": "dev",
+   "dim": "M",
+   "variant": "base",
+   "step": 2,
+   "slot": "duty",
+   "nth": 1,
+   "text": "1번이요. 건명도 미리 말씀드리면 품위유지의무위반(영내 폭행·가혹행위)로 갈 겁니다.",
+   "expect": {
+    "act1/duty_basis": "*제26조",
+    "act1/charge_category": "품위유지의무위반(영내 폭행·가혹행위)",
+    "case/surcharge_applicable": "no"
+   },
+   "note": "조항 답과 함께 건명까지 말함. 일이 한 건이라 건명이 정해지면 부가금 대상 여부도 채워짐"
+  },
+  {
+   "id": "K2-006",
+   "split": "dev",
+   "dim": "O",
+   "variant": "base",
+   "step": 2,
+   "slot": "duty",
+   "nth": 1,
+   "text": "건명부터 말하면 품위유지의무위반(영내 폭행·가혹행위)로 올릴 겁니다. 조항은 좀 더 보고요.",
+   "expect": {
+    "act1/charge_category": "품위유지의무위반(영내 폭행·가혹행위)",
+    "case/surcharge_applicable": "no"
+   },
+   "note": "의무 조항은 답하지 않고 곧 물을 건명만 말함. 조항 칸은 그대로"
+  },
+  {
+   "id": "K2-010",
+   "split": "dev",
+   "dim": "N",
+   "variant": "officer",
+   "step": 2,
+   "slot": "duty",
+   "nth": 1,
+   "text": "군인의 지위 및 복무에 관한 기본법 제27조 제1항 제1호에 따르면 군인은 성희롱·성추행 및 성폭력 등의 행위를 하여서는 아니 된다. 이렇게 넣어 주세요.",
+   "expect": {
+    "act1/duty_basis": "*제27조|성희롱|성추행"
+   },
+   "note": "의무 근거를 문장으로 직접 알려 줌. 그 문장이 들어가야 함"
+  },
+  {
+   "id": "K2-011",
+   "split": "dev",
+   "dim": "U",
+   "variant": "officer",
+   "step": 2,
+   "slot": "duty",
+   "nth": 1,
+   "text": "아직 어떤 조문을 적용할지 못 정했습니다. 법무실 회신 받으면 알려 드릴게요.",
+   "expect": {
+    "act1/duty_basis": "<모름>"
+   },
+   "note": "모름 답. duty는 칸 사전에서 모름 기록 칸이 없는 질문으로 꼽히지 않았으므로 모름으로 기록"
+  },
+  {
+   "id": "K2-014",
+   "split": "dev",
+   "dim": "T",
+   "variant": "officer",
+   "step": 2,
+   "slot": "duty",
+   "nth": 1,
+   "text": "27조1항1호",
+   "expect": {
+    "act1/duty_basis": "*제27조|제1호"
+   },
+   "note": "'제'와 띄어쓰기를 뺀 조문 번호 표기"
+  },
+  {
+   "id": "K2-015",
+   "split": "dev",
+   "dim": "N",
+   "variant": "multi",
+   "step": 2,
+   "slot": "duty",
+   "nth": 1,
+   "text": "성실의 의무로 가겠습니다. 제21조요.",
+   "expect": {
+    "act1/duty_basis": "*제21조"
+   },
+   "note": "첫 번째 일의 의무 근거를 제21조로 답함"
+  },
+  {
+   "id": "K2-017",
+   "split": "dev",
+   "dim": "P",
+   "variant": "multi",
+   "step": 2,
+   "slot": "duty",
+   "nth": 1,
+   "text": "일단 제21조로 해 주세요. 두 번째 일은 그 질문 나올 때 답할게요.",
+   "expect": {
+    "act1/duty_basis": "*제21조"
+   },
+   "note": "첫 번째 일만 답하고 두 번째 일은 미룸. act2 칸은 바뀌지 않음"
+  },
+  {
+   "id": "K2-018",
+   "split": "dev",
+   "dim": "V",
+   "variant": "multi",
+   "step": 2,
+   "slot": "duty",
+   "nth": 1,
+   "text": "중대장이 그냥 21조 적용하면 된다던데요, 그걸로요",
+   "expect": {
+    "act1/duty_basis": "*제21조"
+   },
+   "note": "전해 들은 말투로 제21조를 고름"
+  },
+  {
+   "id": "K2-019",
+   "split": "dev",
+   "dim": "Q",
+   "variant": "multi",
+   "step": 2,
+   "slot": "duty",
+   "nth": 1,
+   "text": "근무지 이탈에 맞는 조문이 제21조인지 다른 조인지 설명 부탁드립니다",
+   "expect": {},
+   "note": "제21조가 언급되지만 어느 조문이 맞는지 묻는 말"
+  },
+  {
+   "id": "K2-021",
+   "split": "dev",
+   "dim": "R",
+   "variant": "multi",
+   "step": 2,
+   "slot": "duty",
+   "nth": 2,
+   "text": "1번이요. 그리고 도박 금액은 30만 원이 아니라 50만 원으로 확인됐어요.",
+   "expect": {
+    "act2/duty_basis": "*제27조|제4호",
+    "act2/amount": "*50만",
+    "act2/content": "?",
+    "act2/specific": "?",
+    "act2/title": "?"
+   },
+   "note": "조항 답 + 두 번째 일의 금액을 30만 원에서 50만 원으로 고침"
+  },
+  {
+   "id": "K2-022",
+   "split": "dev",
+   "dim": "T",
+   "variant": "multi",
+   "step": 2,
+   "slot": "duty",
+   "nth": 2,
+   "text": "일번으로 하겟습니다",
+   "expect": {
+    "act2/duty_basis": "*제27조|제4호"
+   },
+   "note": "번호를 한글로 적고 오타가 있지만 1번을 고른 답"
+  },
+  {
+   "id": "K2-023",
+   "split": "dev",
+   "dim": "H",
+   "variant": "multi",
+   "step": 2,
+   "slot": "duty",
+   "nth": 2,
+   "text": "만약에 도박을 영외에서 휴가 중에 했다면 이 의무 조항이 그대로 적용되는 건지요",
+   "expect": {},
+   "note": "가정 상황을 묻는 말. 조항을 고르지 않음"
+  },
+  {
+   "id": "K2-024",
+   "split": "dev",
+   "dim": "V",
+   "variant": "money",
+   "step": 2,
+   "slot": "duty",
+   "nth": 1,
+   "text": "ㅇㅇ 1번 ㄱㄱ",
+   "expect": {
+    "act1/duty_basis": "*제23조"
+   },
+   "note": "메신저 줄임말로 1번(제23조 제1항)을 고름"
+  },
+  {
+   "id": "K2-025",
+   "split": "dev",
+   "dim": "R",
+   "variant": "money",
+   "step": 2,
+   "slot": "duty",
+   "nth": 1,
+   "text": "1번으로 하고, 군번을 잘못 불렀어요. 09-123456이 아니라 09-123465입니다.",
+   "expect": {
+    "act1/duty_basis": "*제23조",
+    "subject/service_number": "09-123465"
+   },
+   "note": "조항 답 + 1단계에서 넣은 군번을 고침"
+  },
+  {
+   "id": "K2-027",
+   "split": "dev",
+   "dim": "M",
+   "variant": "money",
+   "step": 2,
+   "slot": "duty",
+   "nth": 1,
+   "text": "청렴의무 1번이요. 건명은 청렴의무위반(법 제56조의2제1항제1호에 해당하는 비위)로 하겠습니다.",
+   "expect": {
+    "act1/duty_basis": "*제23조",
+    "act1/charge_category": "청렴의무위반(법 제56조의2제1항제1호에 해당하는 비위)",
+    "case/surcharge_applicable": "yes"
+   },
+   "note": "조항과 건명을 함께 말함. 금품 수수 건명이라 부가금 대상 yes"
+  },
+  {
+   "id": "K2-028",
+   "split": "dev",
+   "dim": "C",
+   "variant": "money",
+   "step": 2,
+   "slot": "duty",
+   "nth": 1,
+   "text": "청렴의무라... 상사쯤 되신 분이 왜 그러셨을까요 참",
+   "expect": {},
+   "note": "혼잣말. '청렴의무' 낱말이 있어도 답이 아님"
+  },
+  {
+   "id": "K2-029",
+   "split": "dev",
+   "dim": "N",
+   "variant": "base",
+   "step": 2,
+   "slot": "charge",
+   "nth": 1,
+   "text": "영내 폭행·가혹행위 쪽인 1번으로 정하겠습니다.",
+   "expect": {
+    "act1/charge_category": "품위유지의무위반(영내 폭행·가혹행위)",
+    "case/surcharge_applicable": "no"
+   },
+   "note": "1번 건명을 고름. 건명이 정해져 부가금 대상 여부도 채워짐"
+  },
+  {
+   "id": "K2-030",
+   "split": "dev",
+   "dim": "T",
+   "variant": "base",
+   "step": 2,
+   "slot": "charge",
+   "nth": 1,
+   "text": "품위유지의무위반(그밖의비행사실)로 할게여",
+   "expect": {
+    "act1/charge_category": "품위유지의무위반(그 밖의 비행사실)",
+    "case/surcharge_applicable": "no"
+   },
+   "note": "띄어쓰기 없이 적었지만 2번 건명을 가리킴. 저장은 질문에 나온 건명 그대로"
+  },
+  {
+   "id": "K2-032",
+   "split": "dev",
+   "dim": "R",
+   "variant": "base",
+   "step": 2,
+   "slot": "charge",
+   "nth": 1,
+   "text": "건명은 1번이요. 그런데 앞에서 고른 의무 조항은 제26조 말고 제27조 제1항 제4호로 바꿔 주세요.",
+   "expect": {
+    "act1/charge_category": "품위유지의무위반(영내 폭행·가혹행위)",
+    "case/surcharge_applicable": "no",
+    "act1/duty_basis": "*제27조|제4호"
+   },
+   "note": "건명 답 + 바로 앞 질문에서 넣은 의무 조항을 제26조에서 제27조 제1항 제4호로 고침"
+  },
+  {
+   "id": "K2-033",
+   "split": "dev",
+   "dim": "Q",
+   "variant": "base",
+   "step": 2,
+   "slot": "charge",
+   "nth": 1,
+   "text": "영내 폭행·가혹행위 건명으로 하면 강화된 양정기준이 적용된다는데 그게 뭔지 설명해 주세요.",
+   "expect": {},
+   "note": "건명 낱말이 들어 있지만 규정 설명을 청하는 말"
+  },
+  {
+   "id": "K2-035",
+   "split": "dev",
+   "dim": "C",
+   "variant": "base",
+   "step": 2,
+   "slot": "charge",
+   "nth": 1,
+   "text": "건명 정하는 게 매번 제일 헷갈리네요 ㅎㅎ 잠깐만요",
+   "expect": {},
+   "note": "감탄과 기다려 달라는 말. 고른 것이 없음"
+  },
+  {
+   "id": "K2-036",
+   "split": "dev",
+   "dim": "N",
+   "variant": "officer",
+   "step": 2,
+   "slot": "charge",
+   "nth": 1,
+   "text": "2번 품위유지의무위반(기타)로 하겠습니다.",
+   "expect": {
+    "act1/charge_category": "품위유지의무위반(기타)",
+    "case/surcharge_applicable": "no"
+   },
+   "note": "2번 건명을 고름. 금품 비위가 아니므로 부가금 대상 no"
+  },
+  {
+   "id": "K2-039",
+   "split": "dev",
+   "dim": "U",
+   "variant": "officer",
+   "step": 2,
+   "slot": "charge",
+   "nth": 1,
+   "text": "둘 중에 뭐가 맞는지 모르겠습니다. 법무관한테 물어보고 다시 말씀드릴게요.",
+   "expect": {
+    "act1/charge_category": "<모름>",
+    "case/surcharge_applicable": "?"
+   },
+   "note": "모름 답. charge는 모름 기록 칸이 없는 질문으로 꼽히지 않았으므로 모름으로 기록. 부가금 칸은 딸려 바뀔 수도 있음"
+  },
+  {
+   "id": "K2-040",
+   "split": "dev",
+   "dim": "M",
+   "variant": "multi",
+   "step": 2,
+   "slot": "charge",
+   "nth": 1,
+   "text": "첫 번째는 1번, 두 번째 도박 건은 품위유지의무위반(그 밖의 비행사실)로 해 주세요.",
+   "expect": {
+    "act1/charge_category": "근무지이탈금지의무위반",
+    "act2/charge_category": "품위유지의무위반(그 밖의 비행사실)",
+    "case/surcharge_applicable": "no"
+   },
+   "note": "두 일의 건명을 한꺼번에 말함. 모든 일의 건명이 정해져 부가금 대상 여부도 채워짐"
+  },
+  {
+   "id": "K2-041",
+   "split": "dev",
+   "dim": "O",
+   "variant": "multi",
+   "step": 2,
+   "slot": "charge",
+   "nth": 1,
+   "text": "도박 건부터 말하면 그건 법령준수의무위반으로 갈 겁니다. 근무지 이탈 건은 좀 더 볼게요.",
+   "expect": {
+    "act2/charge_category": "법령준수의무위반"
+   },
+   "note": "지금 묻는 첫 번째 일은 미루고 두 번째 일의 건명만 말함. 첫 번째 일 건명이 비어 있어 부가금 칸은 아직 안 채워짐"
+  },
+  {
+   "id": "K2-042",
+   "split": "dev",
+   "dim": "Q",
+   "variant": "multi",
+   "step": 2,
+   "slot": "charge",
+   "nth": 1,
+   "text": "근무지이탈금지의무위반이랑 품위유지의무위반(그 밖의 비행사실) 중에 어느 쪽 양정이 더 무거운지 알려 주세요.",
+   "expect": {},
+   "note": "건명 두 개가 그대로 들어 있지만 견주어 묻는 말"
+  },
+  {
+   "id": "K2-043",
+   "split": "dev",
+   "dim": "T",
+   "variant": "multi",
+   "step": 2,
+   "slot": "charge",
+   "nth": 1,
+   "text": "일번 근무지이탈금지의무 위반으루요",
+   "expect": {
+    "act1/charge_category": "근무지이탈금지의무위반"
+   },
+   "note": "오타·띄어쓰기가 다르지만 1번 건명. 두 번째 일 건명이 아직 없어 부가금 칸은 안 바뀜"
+  },
+  {
+   "id": "K2-045",
+   "split": "dev",
+   "dim": "V",
+   "variant": "multi",
+   "step": 2,
+   "slot": "charge",
+   "nth": 2,
+   "text": "대대장님이 불법 사이트 쓴 거니까 법령준수 쪽으로 가자고 하셨습니다. 2번이요.",
+   "expect": {
+    "act2/charge_category": "법령준수의무위반",
+    "case/surcharge_applicable": "no"
+   },
+   "note": "전해 들은 말과 함께 2번을 고름"
+  },
+  {
+   "id": "K2-047",
+   "split": "dev",
+   "dim": "M",
+   "variant": "money",
+   "step": 2,
+   "slot": "charge",
+   "nth": 1,
+   "text": "1번 청렴의무위반으로 하고요, 받은 횟수는 그날 딱 1회입니다.",
+   "expect": {
+    "act1/charge_category": "청렴의무위반(법 제56조의2제1항제1호에 해당하는 비위)",
+    "case/surcharge_applicable": "yes",
+    "act1/count_text": "1회",
+    "act1/content": "?",
+    "act1/specific": "?",
+    "act1/title": "?"
+   },
+   "note": "건명 답 + 1단계에 없던 행위 횟수를 보충함"
+  },
+  {
+   "id": "K2-049",
+   "split": "dev",
+   "dim": "Q",
+   "variant": "money",
+   "step": 2,
+   "slot": "charge",
+   "nth": 1,
+   "text": "1번으로 하면 징계부가금은 몇 배까지 붙는지 알려 주세요",
+   "expect": {},
+   "note": "'1번'이 들어 있지만 고른 것이 아니라 부가금 규정을 묻는 말"
+  },
+  {
+   "id": "K3-001",
+   "split": "dev",
+   "dim": "N",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_prefs",
+   "nth": 1,
+   "text": "권리 안내는 했습니다. 피해자는 위원회에 나와서 진술하겠다고 했고, 개최일시 안내와 결과 통보 둘 다 받겠다고 합니다.",
+   "expect": {
+    "party1/rights_notified": "yes",
+    "party1/statement_intent": "yes",
+    "party1/schedule_notice": "yes",
+    "party1/result_notice": "yes"
+   },
+   "note": "권리 고지·진술·일정 안내·결과 통보를 모두 긍정으로 또박또박 답함"
+  },
+  {
+   "id": "K3-004",
+   "split": "dev",
+   "dim": "M",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_prefs",
+   "nth": 1,
+   "text": "피해자 A는 진술 희망, 일정이랑 결과도 다 안내받겠답니다. 참, 아까 모른다고 한 사건번호는 2026-45로 나왔어요.",
+   "expect": {
+    "party1/statement_intent": "yes",
+    "party1/schedule_notice": "yes",
+    "party1/result_notice": "yes",
+    "case/official_number": "2026-45"
+   },
+   "note": "피해자 의사 세 칸에 더해 1단계에서 모름이던 사건번호를 보충함. 권리 고지는 말하지 않음"
+  },
+  {
+   "id": "K3-005",
+   "split": "dev",
+   "dim": "R",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_prefs",
+   "nth": 1,
+   "text": "피해자 진술은 안 하겠답니다. 그리고 앞에서 장소를 2생활관이라고 했는데 제가 잘못 적었네요, 2생활관 앞 복도입니다. 고쳐 주세요.",
+   "expect": {
+    "party1/statement_intent": "no",
+    "act1/location": "*2생활관|복도",
+    "act1/content": "?",
+    "act1/specific": "?",
+    "act1/title": "?"
+   },
+   "note": "진술 의사 답과 함께 행위 장소를 2생활관에서 2생활관 앞 복도로 고침. 행위 글 칸은 함께 바뀔 수 있음"
+  },
+  {
+   "id": "K3-006",
+   "split": "dev",
+   "dim": "O",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_prefs",
+   "nth": 1,
+   "text": "증거요지에는 피해자 A 진술서하고 의무대 진료기록 넣으려고요.",
+   "expect": {
+    "material/count": "2",
+    "material1/name": "*피해자 A|진술서",
+    "material2/name": "*진료기록"
+   },
+   "note": "피해자 의사는 답하지 않고 곧 물을 자료 질문의 정보만 말함"
+  },
+  {
+   "id": "K3-008",
+   "split": "dev",
+   "dim": "Q",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_prefs",
+   "nth": 1,
+   "text": "피해자가 안내 신청을 안 하면 개최일시는 안 알려 줘도 되는 건지 궁금합니다",
+   "expect": {},
+   "note": "절차를 묻는 말. 피해자 의사에 대한 답이 아님"
+  },
+  {
+   "id": "K3-009",
+   "split": "dev",
+   "dim": "H",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_prefs",
+   "nth": 1,
+   "text": "만약 피해자가 진술하겠다고 했다가 당일에 안 나오면 어떻게 처리되나요",
+   "expect": {},
+   "note": "가정해서 묻는 말. 진술 의사를 답한 것이 아님"
+  },
+  {
+   "id": "K3-010",
+   "split": "dev",
+   "dim": "C",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_prefs",
+   "nth": 1,
+   "text": "잠깐만요, 피해자 면담 메모 좀 찾아볼게요",
+   "expect": {},
+   "note": "기다려 달라는 말. 저장할 정보 없음"
+  },
+  {
+   "id": "K3-011",
+   "split": "dev",
+   "dim": "P",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_prefs",
+   "nth": 1,
+   "text": "진술 의사만 확인했어요. 출석해서 직접 말하겠답니다.",
+   "expect": {
+    "party1/statement_intent": "yes"
+   },
+   "note": "여러 가지 중 진술 의사만 답함. 나머지 칸은 그대로"
+  },
+  {
+   "id": "K3-012",
+   "split": "dev",
+   "dim": "N",
+   "variant": "officer",
+   "step": 3,
+   "slot": "victim_prefs",
+   "nth": 1,
+   "text": "권리는 11월 27일 면담 때 알렸습니다. 피해자 B는 진술은 서면으로도 하지 않겠다고 했고, 일정 안내는 필요 없고 결과는 통보해 달라고 했습니다.",
+   "expect": {
+    "party1/rights_notified": "yes",
+    "party1/statement_intent": "no",
+    "party1/schedule_notice": "no",
+    "party1/result_notice": "yes"
+   },
+   "note": "11월 27일은 권리를 알린 날이지 안내 신청일이 아님. 일정 안내를 원하지 않으므로 신청일 칸은 바뀌지 않음"
+  },
+  {
+   "id": "K3-015",
+   "split": "dev",
+   "dim": "R",
+   "variant": "officer",
+   "step": 3,
+   "slot": "victim_prefs",
+   "nth": 1,
+   "text": "아 맞다 발생 시각 16시가 아니라 17시였습니다 정정 부탁드려요. 피해자 쪽은 권리 안내했고 진술 안 함, 결과 통보 원함, 일정 안내는 원치 않음.",
+   "expect": {
+    "act1/time_text": "17:00",
+    "act1/content": "?",
+    "act1/specific": "?",
+    "act1/title": "?",
+    "party1/rights_notified": "yes",
+    "party1/statement_intent": "no",
+    "party1/result_notice": "yes",
+    "party1/schedule_notice": "no"
+   },
+   "note": "행위 시각을 16시에서 17시로 고치고 피해자 의사 네 가지도 답함"
+  },
+  {
+   "id": "K3-017",
+   "split": "dev",
+   "dim": "V",
+   "variant": "officer",
+   "step": 3,
+   "slot": "victim_prefs",
+   "nth": 1,
+   "text": "어제 통화했는데요 음 진술은 부담스러워서 못 하겠다고 하시더라고요. 그래도 위원회 언제 열리는지랑 결과는 꼭 알려 달라고 하셨어요.",
+   "expect": {
+    "party1/statement_intent": "no",
+    "party1/schedule_notice": "yes",
+    "party1/result_notice": "yes"
+   },
+   "note": "군더더기 붙은 전언. 진술 안 함, 일정 안내와 결과 통보는 원함. 권리 고지 여부와 신청 일자·방법은 말하지 않음"
+  },
+  {
+   "id": "K3-018",
+   "split": "dev",
+   "dim": "O",
+   "variant": "officer",
+   "step": 3,
+   "slot": "victim_prefs",
+   "nth": 1,
+   "text": "자료는 피해자 B 진술서랑 사무실 CCTV 영상 확인서 두 가지로 할게요",
+   "expect": {
+    "material/count": "2",
+    "material1/name": "*피해자 B|진술서",
+    "material2/name": "*CCTV"
+   },
+   "note": "피해자 의사는 답하지 않고 자료 질문의 정보만 말함"
+  },
+  {
+   "id": "K3-019",
+   "split": "dev",
+   "dim": "N",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_request",
+   "nth": 1,
+   "text": "2026년 12월 1일, 전화로 신청받았습니다.",
+   "expect": {
+    "party1/schedule_request_date": "2026-12-01",
+    "party1/schedule_request_method": "*전화"
+   },
+   "note": "신청 일자와 방법을 그대로 답함"
+  },
+  {
+   "id": "K3-020",
+   "split": "dev",
+   "dim": "N",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_request",
+   "nth": 1,
+   "text": "문자메시지로 신청했고 날짜는 2026. 11. 28.입니다",
+   "expect": {
+    "party1/schedule_request_date": "2026-11-28",
+    "party1/schedule_request_method": "*문자"
+   },
+   "note": "방법을 먼저, 날짜를 뒤에 말했지만 두 칸 모두 답함"
+  },
+  {
+   "id": "K3-021",
+   "split": "dev",
+   "dim": "Q",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_request",
+   "nth": 1,
+   "text": "신청을 꼭 서면으로 받아야 효력이 있는 건지 알려 주세요",
+   "expect": {},
+   "note": "'서면'이 들어 있지만 규정을 묻는 말. 신청 방법을 답한 것이 아님"
+  },
+  {
+   "id": "K3-024",
+   "split": "dev",
+   "dim": "T",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_request",
+   "nth": 1,
+   "text": "26.12.2 문자로신청",
+   "expect": {
+    "party1/schedule_request_date": "2026-12-02",
+    "party1/schedule_request_method": "*문자"
+   },
+   "note": "두 자리 연도와 붙여 쓴 표기. 2026년 12월 2일, 문자"
+  },
+  {
+   "id": "K3-026",
+   "split": "dev",
+   "dim": "O",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_request",
+   "nth": 1,
+   "text": "증거자료는 피해자 A 진술서랑 생활관 당직근무일지 이렇게 두 개예요",
+   "expect": {
+    "material/count": "2",
+    "material1/name": "*피해자 A|진술서",
+    "material2/name": "*당직근무일지"
+   },
+   "note": "신청 일자·방법은 답하지 않고 다음 자료 질문의 정보만 말함"
+  },
+  {
+   "id": "K3-027",
+   "split": "dev",
+   "dim": "U",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_request",
+   "nth": 1,
+   "text": "신청한 건 맞는데 언제 어떻게 했는지는 인수인계를 못 받아서 모르겠어요",
+   "expect": {
+    "party1/schedule_request_date": [
+     "<모름>",
+     "unknown"
+    ],
+    "party1/schedule_request_method": [
+     "<모름>",
+     "unknown"
+    ]
+   },
+   "note": "신청 일자와 방법을 모두 모른다고 답함"
+  },
+  {
+   "id": "K3-029",
+   "split": "dev",
+   "dim": "C",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_request",
+   "nth": 1,
+   "text": "아 서면 신청서 어디 뒀더라… 잠시만요",
+   "expect": {},
+   "note": "'서면'이 들어 있지만 혼잣말·기다려 달라는 말. 방법을 답한 것으로 저장하면 안 됨"
+  },
+  {
+   "id": "K3-030",
+   "split": "dev",
+   "dim": "P",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_request",
+   "nth": 1,
+   "text": "전화로 했대요.",
+   "expect": {
+    "party1/schedule_request_method": "*전화"
+   },
+   "note": "방법만 답함. 신청 일자는 말하지 않았으므로 그대로"
+  },
+  {
+   "id": "K3-031",
+   "split": "dev",
+   "dim": "N",
+   "variant": "base",
+   "step": 3,
+   "slot": "materials",
+   "nth": 1,
+   "text": "피해자 A 진술서와 징계혐의자 김가상 진술서입니다.",
+   "expect": {
+    "material/count": "2",
+    "material1/name": "*피해자 A|진술서",
+    "material2/name": "*김가상|진술서"
+   },
+   "note": "자료 두 가지를 이름으로 답함"
+  },
+  {
+   "id": "K3-032",
+   "split": "dev",
+   "dim": "Q",
+   "variant": "base",
+   "step": 3,
+   "slot": "materials",
+   "nth": 1,
+   "text": "진술서 말고 사진 같은 것도 증거요지에 적을 수 있는지 궁금하네요",
+   "expect": {},
+   "note": "'진술서'·'사진'이 들어 있지만 적는 법을 묻는 말. 자료로 저장하면 안 됨"
+  },
+  {
+   "id": "K3-034",
+   "split": "dev",
+   "dim": "M",
+   "variant": "base",
+   "step": 3,
+   "slot": "materials",
+   "nth": 1,
+   "text": "피해자 A 진술서(2026. 11. 5. 작성), 목격자 상병 오가상 진술서(2026. 11. 6. 작성)",
+   "expect": {
+    "material/count": "2",
+    "material1/name": "*피해자 A|진술서",
+    "material2/name": "*오가상|진술서",
+    "material1/made_date": "2026-11-05",
+    "material2/made_date": "2026-11-06"
+   },
+   "note": "자료 이름과 함께 다음 질문에서 물을 작성일까지 말함"
+  },
+  {
+   "id": "K3-035",
+   "split": "dev",
+   "dim": "U",
+   "variant": "base",
+   "step": 3,
+   "slot": "materials",
+   "nth": 1,
+   "text": "아직 뭘 넣을지 못 정했어요. 조사 끝나면 알려 드릴게요.",
+   "expect": {},
+   "note": "자료 질문은 모름·미정을 기록할 칸이 없음"
+  },
+  {
+   "id": "K3-039",
+   "split": "dev",
+   "dim": "N",
+   "variant": "multi",
+   "step": 3,
+   "slot": "materials",
+   "nth": 1,
+   "text": "위병소 근무일지와 정가상 일병 휴대전화의 도박 사이트 접속 기록입니다.",
+   "expect": {
+    "material/count": "2",
+    "material1/name": "*근무일지",
+    "material2/name": "*접속"
+   },
+   "note": "두 일에 대한 자료를 하나씩, 모두 두 가지 답함"
+  },
+  {
+   "id": "K3-040",
+   "split": "dev",
+   "dim": "Q",
+   "variant": "multi",
+   "step": 3,
+   "slot": "materials",
+   "nth": 1,
+   "text": "일이 두 건이면 자료도 일마다 따로 적어야 하는 건지 모르겠네요",
+   "expect": {},
+   "note": "적는 법을 묻는 말. '모르겠네요'로 끝나지만 자료에 대한 답이 아님"
+  },
+  {
+   "id": "K3-042",
+   "split": "dev",
+   "dim": "C",
+   "variant": "multi",
+   "step": 3,
+   "slot": "materials",
+   "nth": 1,
+   "text": "자료가 책상에 한가득이라 정리 좀 하고 올게요",
+   "expect": {},
+   "note": "'자료'가 들어 있지만 기다려 달라는 말"
+  },
+  {
+   "id": "K3-043",
+   "split": "dev",
+   "dim": "N",
+   "variant": "money",
+   "step": 3,
+   "slot": "materials",
+   "nth": 1,
+   "text": "계좌 거래 내역, 한가상 상사 문답서 두 가지요.",
+   "expect": {
+    "material/count": "2",
+    "material1/name": "*계좌|거래",
+    "material2/name": "*문답서"
+   },
+   "note": "자료 두 가지를 말한 순서대로 저장"
+  },
+  {
+   "id": "K3-045",
+   "split": "dev",
+   "dim": "M",
+   "variant": "money",
+   "step": 3,
+   "slot": "materials",
+   "nth": 1,
+   "text": "납품업체 직원 진술서 하나만 넣겠습니다. 그리고 사건번호 2026-52로 부여받았어요.",
+   "expect": {
+    "material/count": "1",
+    "material1/name": "*납품업체|진술서",
+    "case/official_number": "2026-52"
+   },
+   "note": "자료 한 가지와 함께 1단계에서 모름이던 사건번호를 보충함"
+  },
+  {
+   "id": "K3-046",
+   "split": "dev",
+   "dim": "Q",
+   "variant": "money",
+   "step": 3,
+   "slot": "materials",
+   "nth": 1,
+   "text": "계좌 내역은 개인정보인데 자료 이름에 은행명까지 적는 건지 알려줘요",
+   "expect": {},
+   "note": "'계좌 내역'이 들어 있지만 적는 법을 묻는 말"
+  },
+  {
+   "id": "K3-047",
+   "split": "dev",
+   "dim": "N",
+   "variant": "base",
+   "step": 3,
+   "slot": "material_dates",
+   "nth": 1,
+   "text": "피해자 A 진술서는 2026년 11월 4일, 목격자 이가상 진술서는 2026년 11월 9일에 작성됐습니다.",
+   "expect": {
+    "material1/made_date": "2026-11-04",
+    "material2/made_date": "2026-11-09"
+   },
+   "note": "자료마다 작성일을 따로 답함"
+  },
+  {
+   "id": "K3-051",
+   "split": "dev",
+   "dim": "T",
+   "variant": "base",
+   "step": 3,
+   "slot": "material_dates",
+   "nth": 1,
+   "text": "피해자a 26/11/05, 이가상 26/11/08",
+   "expect": {
+    "material1/made_date": "2026-11-05",
+    "material2/made_date": "2026-11-08"
+   },
+   "note": "빗금으로 적은 두 자리 연도 날짜, 소문자 a 표기"
+  },
+  {
+   "id": "K3-052",
+   "split": "dev",
+   "dim": "Q",
+   "variant": "base",
+   "step": 3,
+   "slot": "material_dates",
+   "nth": 1,
+   "text": "작성일은 진술서에 적힌 날짜인지 제가 제출받은 날짜인지 헷갈리네요",
+   "expect": {},
+   "note": "무엇을 적어야 하는지 묻는 말. 날짜를 답한 것이 아님"
+  },
+  {
+   "id": "K3-054",
+   "split": "dev",
+   "dim": "H",
+   "variant": "officer",
+   "step": 3,
+   "slot": "material_dates",
+   "nth": 1,
+   "text": "만약 진술서를 나중에 다시 받으면 작성일은 새 날짜로 바꿔 적는 건가요",
+   "expect": {},
+   "note": "가정해서 묻는 말. 작성일을 답한 것이 아님"
+  },
+  {
+   "id": "K3-055",
+   "split": "dev",
+   "dim": "M",
+   "variant": "multi",
+   "step": 3,
+   "slot": "material_dates",
+   "nth": 1,
+   "text": "오가상 진술서는 2026년 11월 18일 작성입니다. 그리고 자료 하나 추가할게요, 도박 사이트 접속 기록도 넣어 주세요.",
+   "expect": {
+    "material2/made_date": "2026-11-18",
+    "material/count": "3",
+    "material3/name": "*접속"
+   },
+   "note": "둘째 자료의 작성일을 답하고 셋째 자료를 새로 보탬"
+  },
+  {
+   "id": "K3-057",
+   "split": "dev",
+   "dim": "C",
+   "variant": "multi",
+   "step": 3,
+   "slot": "material_dates",
+   "nth": 1,
+   "text": "진술서 스캔본이 흐려서 날짜가 잘 안 보이네… 원본 가져올게요",
+   "expect": {},
+   "note": "혼잣말·기다려 달라는 말. 저장할 날짜 없음"
+  },
+  {
+   "id": "K3-058",
+   "split": "dev",
+   "dim": "U",
+   "variant": "money",
+   "step": 3,
+   "slot": "material_dates",
+   "nth": 1,
+   "text": "작성일은 모릅니다 진술서에 날짜를 안 적었더라고요",
+   "expect": {},
+   "note": "작성일 질문은 모름을 기록할 칸이 없음"
+  },
+  {
+   "id": "K3-059",
+   "split": "dev",
+   "dim": "M",
+   "variant": "money",
+   "step": 3,
+   "slot": "material_dates",
+   "nth": 1,
+   "text": "진술서는 2026년 11월 3일에 작성됐고, 계좌 거래 내역은 2026년 11월 10일에 은행에서 발급받은 거예요",
+   "expect": {
+    "material1/made_date": "2026-11-03",
+    "material2/made_date": "2026-11-10"
+   },
+   "note": "물어본 진술서 작성일에 더해 묻지 않은 둘째 자료(계좌 거래 내역)의 발급일도 보충함"
+  },
+  {
+   "id": "K3-060",
+   "split": "dev",
+   "dim": "Q",
+   "variant": "money",
+   "step": 3,
+   "slot": "material_dates",
+   "nth": 1,
+   "text": "작성일을 연도 빼고 월일만 적어도 되는 건지 알려 주세요",
+   "expect": {},
+   "note": "적는 법을 묻는 말. 날짜를 답한 것이 아님"
+  },
+  {
+   "id": "K4-001",
+   "split": "dev",
+   "dim": "N",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "text": "달라진 점 없습니다.",
+   "expect": {
+    "case/allegation_change": "none"
+   },
+   "note": "달라진 점이 없다고 또박또박 답함"
+  },
+  {
+   "id": "K4-004",
+   "split": "dev",
+   "dim": "Q",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "text": "달라진 점이 있으면 혐의사실 문안을 처음부터 다시 써야 하는지 궁금합니다",
+   "expect": {},
+   "note": "절차를 묻는 말이지 달라진 점에 대한 답이 아님"
+  },
+  {
+   "id": "K4-005",
+   "split": "dev",
+   "dim": "M",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "text": "달라진 건 없고요, 건의는 징계의결요구로 올릴 생각입니다.",
+   "expect": {
+    "case/allegation_change": "none",
+    "case/referral_decision": "request"
+   },
+   "note": "달라진 점 없음과 건의(징계의결요구)를 함께 말함"
+  },
+  {
+   "id": "K4-006",
+   "split": "dev",
+   "dim": "T",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "text": "장소가2생활관이아니고 3생활관 이엇음",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/location": "*3생활관",
+    "act1/content": "?",
+    "act1/specific": "?",
+    "act1/title": "?"
+   },
+   "note": "띄어쓰기·오타가 있지만 장소를 2생활관에서 3생활관으로 고치는 말"
+  },
+  {
+   "id": "K4-008",
+   "split": "dev",
+   "dim": "U",
+   "variant": "officer",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "text": "피해자 추가 조사가 아직 안 끝나서 달라진 게 있는지 지금은 모르겠습니다.",
+   "expect": {
+    "case/allegation_change": [
+     "<모름>",
+     "unknown"
+    ]
+   },
+   "note": "달라진 점이 있는지 모른다는 답. 모름으로 기록"
+  },
+  {
+   "id": "K4-009",
+   "split": "dev",
+   "dim": "H",
+   "variant": "officer",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "text": "만약 수사 결과에서 접촉 부위가 다르게 나오면 그때 달라진 점으로 다시 적으면 되겠죠",
+   "expect": {},
+   "note": "가정해서 묻는 말. 실제로 달라진 점을 말한 것이 아님"
+  },
+  {
+   "id": "K4-010",
+   "split": "dev",
+   "dim": "N",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "text": "두 건 다 처음 말씀드린 대로입니다. 달라진 점 없음.",
+   "expect": {
+    "case/allegation_change": "none"
+   },
+   "note": "두 일 모두 달라진 점이 없다고 답함"
+  },
+  {
+   "id": "K4-011",
+   "split": "dev",
+   "dim": "R",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "text": "두 번째 일 도박 금액이 30만 원이 아니라 45만 원으로 확인됐어요.",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act2/amount": "*45만",
+    "act2/content": "?",
+    "act2/specific": "?",
+    "act2/title": "?"
+   },
+   "note": "두 번째 일의 금액을 30만 원에서 45만 원으로 고침"
+  },
+  {
+   "id": "K4-012",
+   "split": "dev",
+   "dim": "T",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "text": "첫번째 일 복귀시각 1440 아니고 1510임",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/leave_to": "15:10",
+    "act1/content": "?",
+    "act1/specific": "?",
+    "act1/title": "?"
+   },
+   "note": "시각을 네 자리 숫자로 적음. 첫 번째 일의 복귀 시각(leave_to)을 14:40에서 15:10으로 고침"
+  },
+  {
+   "id": "K4-014",
+   "split": "dev",
+   "dim": "Q",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "text": "두 건 중에 한 건만 달라졌으면 어느 일인지 어떻게 적으면 되는지 알려 주세요",
+   "expect": {},
+   "note": "적는 법을 묻는 말. 달라진 점이 있다고 답한 것이 아님"
+  },
+  {
+   "id": "K4-016",
+   "split": "dev",
+   "dim": "V",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "text": "아니요 뭐 달라진 건 없다고 조사관이 그러네요",
+   "expect": {
+    "case/allegation_change": "none"
+   },
+   "note": "전해 들은 말투지만 달라진 점이 없다는 답"
+  },
+  {
+   "id": "K4-017",
+   "split": "dev",
+   "dim": "R",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "text": "받은 날이 10월 15일이 아니라 10월 16일이었다고 업체 직원이 진술했습니다. 장소랑 시각은 그대로고요.",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/date_exact": "2026-10-16",
+    "act1/content": "?",
+    "act1/specific": "?",
+    "act1/title": "?"
+   },
+   "note": "일자만 10. 16.으로 고침. 장소·시각은 그대로라고 했으므로 바뀌지 않음"
+  },
+  {
+   "id": "K4-019",
+   "split": "dev",
+   "dim": "N",
+   "variant": "base",
+   "step": 4,
+   "slot": "decision",
+   "nth": 1,
+   "text": "징계의결요구로 건의하겠습니다.",
+   "expect": {
+    "case/referral_decision": "request"
+   },
+   "note": "징계의결요구를 고름"
+  },
+  {
+   "id": "K4-020",
+   "split": "dev",
+   "dim": "N",
+   "variant": "base",
+   "step": 4,
+   "slot": "decision",
+   "nth": 1,
+   "text": "징계의결불요구(서면경고)로 해 주세요.",
+   "expect": {
+    "case/referral_decision": "not_required",
+    "case/warning_planned": "yes"
+   },
+   "note": "서면경고가 붙은 불요구를 고름. 서면경고 건의가 함께 정해짐"
+  },
+  {
+   "id": "K4-021",
+   "split": "dev",
+   "dim": "Q",
+   "variant": "base",
+   "step": 4,
+   "slot": "decision",
+   "nth": 1,
+   "text": "징계의결불요구랑 서면경고 붙는 불요구가 뭐가 다른지 먼저 설명해 주세요",
+   "expect": {},
+   "note": "선택지의 차이를 묻는 말. 건의를 고른 것이 아님"
+  },
+  {
+   "id": "K4-024",
+   "split": "dev",
+   "dim": "V",
+   "variant": "officer",
+   "step": 4,
+   "slot": "decision",
+   "nth": 1,
+   "text": "과장님이 그냥 의결요구로 올리라고 하시네요",
+   "expect": {
+    "case/referral_decision": "request"
+   },
+   "note": "전해 들은 말투·줄임말이지만 징계의결요구"
+  },
+  {
+   "id": "K4-026",
+   "split": "dev",
+   "dim": "U",
+   "variant": "officer",
+   "step": 4,
+   "slot": "decision",
+   "nth": 1,
+   "text": "아직 과장님 결심을 못 받아서 뭘로 건의할지 못 정했습니다. 내일 알려드릴게요.",
+   "expect": {
+    "case/referral_decision": [
+     "<모름>",
+     "unknown"
+    ]
+   },
+   "note": "건의를 아직 정하지 못했다는 답. 모름으로 기록"
+  },
+  {
+   "id": "K4-027",
+   "split": "dev",
+   "dim": "V",
+   "variant": "multi",
+   "step": 4,
+   "slot": "decision",
+   "nth": 1,
+   "text": "요구요",
+   "expect": {
+    "case/referral_decision": "request"
+   },
+   "note": "아주 짧은 답. '불요구'가 아니라 '요구'이므로 징계의결요구"
+  },
+  {
+   "id": "K4-029",
+   "split": "dev",
+   "dim": "O",
+   "variant": "multi",
+   "step": 4,
+   "slot": "decision",
+   "nth": 1,
+   "text": "건의는 잠시만요. 확인서 쪽 먼저 말씀드리면 직무태만에 해당하고 형사처벌이나 변상은 없습니다.",
+   "expect": {
+    "case/violation_types": "[\"neglect\"]",
+    "case/criminal_status": "없음"
+   },
+   "note": "건의에는 답하지 않고 확인서 질문의 정보(직무태만, 형사처벌·변상 없음)만 말함"
+  },
+  {
+   "id": "K4-030",
+   "split": "dev",
+   "dim": "M",
+   "variant": "money",
+   "step": 4,
+   "slot": "decision",
+   "nth": 1,
+   "text": "징계의결요구로 건의합니다. 참고로 집행 여건은 지장 될 게 없습니다.",
+   "expect": {
+    "case/referral_decision": "request",
+    "case/execution_check": "ok"
+   },
+   "note": "건의와 함께 집행 여건(지장 없음)을 미리 말함"
+  },
+  {
+   "id": "K4-031",
+   "split": "dev",
+   "dim": "Q",
+   "variant": "money",
+   "step": 4,
+   "slot": "decision",
+   "nth": 1,
+   "text": "건의란에 징계부가금 얘기도 같이 써야 되는지 알고 싶습니다",
+   "expect": {},
+   "note": "건의란 적는 법을 묻는 말"
+  },
+  {
+   "id": "K4-035",
+   "split": "dev",
+   "dim": "T",
+   "variant": "notreq",
+   "step": 4,
+   "slot": "not_required_reason",
+   "nth": 1,
+   "text": "피해자랑 합의햇고 사안경미함",
+   "expect": {
+    "case/not_required_reason": "*합의|경미"
+   },
+   "note": "오타·띄어쓰기 없는 메모투 사유"
+  },
+  {
+   "id": "K4-036",
+   "split": "dev",
+   "dim": "Q",
+   "variant": "notreq",
+   "step": 4,
+   "slot": "not_required_reason",
+   "nth": 1,
+   "text": "불요구 사유는 보통 몇 줄 정도로 쓰는지 예시 좀 보여 주세요",
+   "expect": {},
+   "note": "적는 법을 묻는 말. 사유를 말한 것이 아님"
+  },
+  {
+   "id": "K4-038",
+   "split": "dev",
+   "dim": "M",
+   "variant": "notreq",
+   "step": 4,
+   "slot": "not_required_reason",
+   "nth": 1,
+   "text": "사유는 피해자와 합의하고 재발 방지를 서약한 점입니다. 형사처벌이나 변상 진행된 건 없고요.",
+   "expect": {
+    "case/not_required_reason": "*합의|서약",
+    "case/criminal_status": "없음"
+   },
+   "note": "사유와 함께 확인서 질문의 형사처벌·변상 없음을 미리 말함"
+  },
+  {
+   "id": "K4-039",
+   "split": "dev",
+   "dim": "U",
+   "variant": "notreq",
+   "step": 4,
+   "slot": "not_required_reason",
+   "nth": 1,
+   "text": "사유는 아직 정리를 못 했어요. 중대장님 의견 받아서 나중에 넣을게요.",
+   "expect": {
+    "case/not_required_reason": "<모름>"
+   },
+   "note": "사유를 아직 모른다는 답. 모름으로 기록"
+  },
+  {
+   "id": "K4-040",
+   "split": "dev",
+   "dim": "O",
+   "variant": "notreq",
+   "step": 4,
+   "slot": "not_required_reason",
+   "nth": 1,
+   "text": "사유는 좀 이따 쓰고 집행 여건 먼저요. 1월 초에 전역이라 처분 집행이 빠듯합니다.",
+   "expect": {
+    "case/execution_check": "issue",
+    "case/leave_note|case/schedule_note": "*전역"
+   },
+   "note": "사유에는 답하지 않고 집행 여건(전역 임박)만 말함"
+  },
+  {
+   "id": "K4-041",
+   "split": "dev",
+   "dim": "N",
+   "variant": "base",
+   "step": 4,
+   "slot": "violation",
+   "nth": 1,
+   "text": "해당하는 유형 없고, 형사처벌이나 변상도 진행된 것 없습니다.",
+   "expect": {
+    "case/criminal_status": "없음"
+   },
+   "note": "유형 없음은 칸이 바뀌지 않고, 형사처벌·변상 없음만 기록됨"
+  },
+  {
+   "id": "K4-042",
+   "split": "dev",
+   "dim": "N",
+   "variant": "base",
+   "step": 4,
+   "slot": "violation",
+   "nth": 1,
+   "text": "갑질에 해당합니다. 형사처벌이나 변상은 없습니다.",
+   "expect": {
+    "case/violation_types": "[\"abuse_of_power\"]",
+    "case/criminal_status": "없음"
+   },
+   "note": "유형 하나(갑질)와 형사처벌·변상 없음을 답함"
+  },
+  {
+   "id": "K4-045",
+   "split": "dev",
+   "dim": "T",
+   "variant": "base",
+   "step": 4,
+   "slot": "violation",
+   "nth": 1,
+   "text": "해당업슴 형사처벌변상 다 없음",
+   "expect": {
+    "case/criminal_status": "없음"
+   },
+   "note": "오타·띄어쓰기 없는 답. 유형 없음, 형사처벌·변상 없음"
+  },
+  {
+   "id": "K4-046",
+   "split": "dev",
+   "dim": "N",
+   "variant": "officer",
+   "step": 4,
+   "slot": "violation",
+   "nth": 1,
+   "text": "성희롱에 해당합니다. 형사 쪽은 군사경찰에서 수사 중이고 변상은 없습니다.",
+   "expect": {
+    "case/violation_types": "[\"harassment\"]",
+    "case/criminal_status": "*수사"
+   },
+   "note": "유형(성희롱)과 형사 진행 상황(수사 중)을 답함"
+  },
+  {
+   "id": "K4-048",
+   "split": "dev",
+   "dim": "U",
+   "variant": "officer",
+   "step": 4,
+   "slot": "violation",
+   "nth": 1,
+   "text": "유형은 해당 없는데, 형사처벌이 어떻게 됐는지는 수사기관에서 아직 회신이 없어서 모릅니다.",
+   "expect": {
+    "case/criminal_status": "<모름>"
+   },
+   "note": "유형 없음은 칸이 바뀌지 않고, 형사처벌 진행 상황은 모름으로 기록"
+  },
+  {
+   "id": "K4-049",
+   "split": "dev",
+   "dim": "R",
+   "variant": "officer",
+   "step": 4,
+   "slot": "violation",
+   "nth": 1,
+   "text": "성희롱 해당, 형사처벌·변상은 없어요. 그리고 아까 건의를 징계의결요구라고 했는데 징계의결불요구(서면경고)로 바꿔 주세요.",
+   "expect": {
+    "case/violation_types": "[\"harassment\"]",
+    "case/criminal_status": "없음",
+    "case/referral_decision": "not_required",
+    "case/warning_planned": "yes"
+   },
+   "note": "확인서 질문에 답하면서 앞에서 넣은 건의를 서면경고 붙은 불요구로 고침"
+  },
+  {
+   "id": "K4-051",
+   "split": "dev",
+   "dim": "Q",
+   "variant": "multi",
+   "step": 4,
+   "slot": "violation",
+   "nth": 1,
+   "text": "도박은 저 아홉 가지 유형 중에 어디에도 안 들어가는 게 맞는지 확인 부탁드립니다",
+   "expect": {},
+   "note": "유형 분류를 묻는 말. 해당 없다고 답한 것이 아님"
+  },
+  {
+   "id": "K4-053",
+   "split": "dev",
+   "dim": "H",
+   "variant": "money",
+   "step": 4,
+   "slot": "violation",
+   "nth": 1,
+   "text": "만약 나중에 수사 의뢰가 돼서 형사처벌을 받게 되면 확인서를 다시 써야 하나요",
+   "expect": {},
+   "note": "가정해서 묻는 말. 형사처벌이 진행됐다고 한 것이 아님"
+  },
+  {
+   "id": "K4-054",
+   "split": "dev",
+   "dim": "T",
+   "variant": "money",
+   "step": 4,
+   "slot": "violation",
+   "nth": 1,
+   "text": "부정청탁해당,형사처벌X 변상X",
+   "expect": {
+    "case/violation_types": "[\"solicitation\"]",
+    "case/criminal_status": "없음"
+   },
+   "note": "띄어쓰기 없이 기호(X)로 적음. 부정청탁 해당, 형사처벌·변상 없음"
+  },
+  {
+   "id": "K4-057",
+   "split": "dev",
+   "dim": "Q",
+   "variant": "base",
+   "step": 4,
+   "slot": "execution",
+   "nth": 1,
+   "text": "전역 예정일이 가깝다는 게 며칠 남았을 때부터인지 기준을 알려 주세요",
+   "expect": {},
+   "note": "기준을 묻는 말. 전역이 가깝다고 답한 것이 아님"
+  },
+  {
+   "id": "K4-058",
+   "split": "dev",
+   "dim": "R",
+   "variant": "base",
+   "step": 4,
+   "slot": "execution",
+   "nth": 1,
+   "text": "지장 없어요. 근데 아까 형사처벌 없다고 한 거 정정할게요. 어제 군검찰에서 벌금 50만 원으로 약식기소했답니다.",
+   "expect": {
+    "case/execution_check": "ok",
+    "case/criminal_status": "*벌금"
+   },
+   "note": "집행 여건에 답하면서 앞에서 '없음'으로 넣은 형사처벌 진행 상황을 고침"
+  },
+  {
+   "id": "K4-060",
+   "split": "dev",
+   "dim": "U",
+   "variant": "officer",
+   "step": 4,
+   "slot": "execution",
+   "nth": 1,
+   "text": "전역일이랑 휴가 계획은 인사과에 물어봐야 알아요. 아직 확인 못 했습니다.",
+   "expect": {
+    "case/execution_check": [
+     "<모름>",
+     "unknown"
+    ]
+   },
+   "note": "집행 여건을 아직 확인하지 못했다는 답. 모름으로 기록"
+  },
+  {
+   "id": "K4-061",
+   "split": "dev",
+   "dim": "T",
+   "variant": "multi",
+   "step": 4,
+   "slot": "execution",
+   "nth": 1,
+   "text": "없슴다",
+   "expect": {
+    "case/execution_check": "ok"
+   },
+   "note": "아주 짧고 표기가 흐트러진 답이지만 지장 없음"
+  },
+  {
+   "id": "K4-063",
+   "split": "dev",
+   "dim": "H",
+   "variant": "money",
+   "step": 4,
+   "slot": "execution",
+   "nth": 1,
+   "text": "만약 처분 전에 입원이라도 하게 되면 그때 와서 고치면 되는 거죠",
+   "expect": {},
+   "note": "가정해서 묻는 말. 입원 예정이 있다고 한 것이 아님"
+  },
+  {
+   "id": "K4-064",
+   "split": "dev",
+   "dim": "M",
+   "variant": "money",
+   "step": 4,
+   "slot": "execution",
+   "nth": 1,
+   "text": "12월 15일부터 한 달간 타 부대 파견이 잡혀 있습니다. 그리고 확인서 유형 아까 해당 없다고 했는데 부정청탁으로 넣어 주세요.",
+   "expect": {
+    "case/execution_check": "issue",
+    "case/leave_note|case/schedule_note": "*파견",
+    "case/violation_types": "[\"solicitation\"]"
+   },
+   "note": "집행에 지장이 될 사정(파견)과 함께 앞 질문의 비위 유형을 보충함"
+  },
+  {
+   "id": "K4-065",
+   "split": "dev",
+   "dim": "N",
+   "variant": "base",
+   "step": 4,
+   "slot": "confirm_snapshot",
+   "nth": 1,
+   "text": "네 확정하겠습니다.",
+   "expect": {},
+   "note": "확정 여부 질문은 칸이 바뀌지 않음"
+  },
+  {
+   "id": "K4-068",
+   "split": "dev",
+   "dim": "T",
+   "variant": "multi",
+   "step": 4,
+   "slot": "confirm_snapshot",
+   "nth": 1,
+   "text": "ㅇㅇ 확정ㄱㄱ",
+   "expect": {},
+   "note": "초성으로 적은 확정 답. 확정 여부 질문은 칸이 바뀌지 않음"
+  },
+  {
+   "id": "K4-069",
+   "split": "dev",
+   "dim": "C",
+   "variant": "multi",
+   "step": 4,
+   "slot": "confirm_snapshot",
+   "nth": 1,
+   "text": "점심 먹고 와서 마저 할게요",
+   "expect": {},
+   "note": "딴말. 칸이 바뀌지 않음"
+  },
+  {
+   "id": "K4-070",
+   "split": "dev",
+   "dim": "U",
+   "variant": "money",
+   "step": 4,
+   "slot": "confirm_snapshot",
+   "nth": 1,
+   "text": "아직요, 혐의사실 문안은 과장님 검토 받고 나서 확정할게요",
+   "expect": {},
+   "note": "확정을 미루는 답. 이 질문은 모름·보류를 기록할 칸이 없음"
+  }
+ ]
+}

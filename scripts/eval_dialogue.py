@@ -126,24 +126,38 @@ def _say(api: Api, cid: str, step: int, text: str) -> list[dict]:
     return api.post(f"/v1/cases/{cid}/dialogue/messages", {"step": step, "text": text, "expected_revision": case["revision"]})
 
 
-def position(api: Api, canon: dict, step: int, slot: str, record: dict | None = None) -> tuple[str, dict]:
-    """새 사건을 만들고 정상 답으로 진행해 (step, slot) 질문이 나온 자리에서 멈춘다. 돌려줌: (사건 id, 그 질문)."""
+def _canon_answer(answers: dict, slot: str, seen: dict) -> str | None:
+    """정상 답. 한 단계에서 같은 칸을 여러 번 묻는 경로(행위마다 묻는 질문)는 답을 목록으로 적는다(n번째 물음에 n번째 답, 모자라면 마지막 답)."""
+    ans = answers.get(slot)
+    if isinstance(ans, list):
+        i = seen.get(slot, 0)
+        seen[slot] = i + 1
+        return ans[min(i, len(ans) - 1)] if ans else None
+    return ans
+
+
+def position(api: Api, canon: dict, step: int, slot: str, record: dict | None = None, nth: int = 1) -> tuple[str, dict]:
+    """새 사건을 만들고 정상 답으로 진행해 (step, slot) 질문이 nth번째로 나온 자리에서 멈춘다. 돌려줌: (사건 id, 그 질문)."""
     cid = api.post("/v1/cases")["id"]
     if canon.get("patch"):
         api.patch(cid, canon["patch"])
     for st in range(1, step + 1):
         msgs = api.post(f"/v1/cases/{cid}/dialogue/start", {"step": st})
         answers = canon["steps"].get(str(st), {})
+        seen: dict = {}
+        met = 0
         for _ in range(MAX_TURNS):
             q = _last_question(msgs)
             done = any(m.get("type") == "step_done" for m in msgs) or q is None
             if q and record is not None:
                 record.setdefault(f"{st}:{q['slot']}", q.get("text", ""))
             if st == step and q and q["slot"] == slot:
-                return cid, q
+                met += 1
+                if met >= nth:
+                    return cid, q
             if done:
                 break
-            ans = answers.get(q["slot"])
+            ans = _canon_answer(answers, q["slot"], seen)
             if ans is None:
                 raise LookupError(f"정상 답 없음: {st}단계 {q['slot']} — {q.get('text', '')[:60]}")
             msgs = _say(api, cid, st, ans)
@@ -165,18 +179,21 @@ def reference(api: Api, canon: dict) -> list[dict]:
     for st in range(1, 11):
         msgs = api.post(f"/v1/cases/{cid}/dialogue/start", {"step": st})
         answers = canon["steps"].get(str(st), {})
+        seen: dict = {}
+        met: dict = {}
         for _ in range(MAX_TURNS):
             q = _last_question(msgs)
             if q is None or any(m.get("type") == "step_done" for m in msgs):
                 break
-            ans = answers.get(q["slot"])
+            ans = _canon_answer(answers, q["slot"], seen)
             if ans is None:
                 break
+            met[q["slot"]] = met.get(q["slot"], 0) + 1
             before = flatten(api.get(f"/v1/cases/{cid}"))
             msgs = _say(api, cid, st, ans)
             after = flatten(api.get(f"/v1/cases/{cid}"))
             diff = {k: v for k, v in after.items() if before.get(k) != v}
-            out.append({"step": st, "slot": q["slot"], "question": q.get("text", ""), "before": before,
+            out.append({"step": st, "slot": q["slot"], "nth": met[q["slot"]], "question": q.get("text", ""), "before": before,
                         "canonical_answer": ans, "canonical_changes": diff})
     return out
 
@@ -191,24 +208,42 @@ def _squash(x: str) -> str:
     return re.sub(r"\s+", "", x or "")
 
 
+def _match(e, v) -> bool:
+    """기대값 하나와 실제 값. 목록은 그중 하나만 맞으면 된다(예: 모름을 뜻하는 ["<모름>", "unknown"])."""
+    if isinstance(e, list):
+        return any(_match(x, v) for x in e)
+    if isinstance(e, str) and e.startswith("*"):
+        return all(part in str(v) for part in e[1:].split("|"))
+    if isinstance(e, str) and e.startswith("~"):  # 바뀌기만 하면 됨(값은 따지지 않음)
+        return True
+    return str(e) == str(v)
+
+
 def judge(before: dict, after: dict, expect: dict, text: str = "") -> tuple[str, list[str]]:
+    """기대값: 정확한 문자열 / "*a|b"(모든 조각 포함) / "~"(바뀌기만 하면 됨) / 목록(그중 하나) / "?"(바뀌어도 되고 안 바뀌어도 됨) / null(바뀌면 안 됨).
+    칸 이름을 "a|b"로 적으면 그중 한 칸(프로그램이 사정에 따라 둘 중 한 칸에 적는 메모 칸 등). null이면 둘 다 바뀌면 안 된다."""
     diff = {k: v for k, v in after.items() if before.get(k) != v}
     diff.update({k: None for k in before if k not in after})
+    flat = {}
+    for k, e in expect.items():
+        alts = k.split("|")
+        if len(alts) == 1 or e is None:
+            flat.update({a: e for a in alts})
+        else:
+            flat[next((a for a in alts if a in diff), alts[0])] = e
+    expect = flat
     wrong = []
     for k, v in diff.items():
         e = expect.get(k, "__absent__")
+        if e == "?":
+            continue
         if e == "__absent__" and v and _DETAIL.match(k) and _squash(v) in _squash(text):
             continue
         if e == "__absent__" or e is None:
             wrong.append(f"{k}={v!r}")
-        elif isinstance(e, str) and e.startswith("*"):
-            if not all(part in str(v) for part in e[1:].split("|")):
-                wrong.append(f"{k}={v!r}(기대 {e!r})")
-        elif isinstance(e, str) and e.startswith("~"):  # 바뀌기만 하면 됨(값은 따지지 않음)
-            pass
-        elif str(e) != str(v):
+        elif not _match(e, v):
             wrong.append(f"{k}={v!r}(기대 {e!r})")
-    missing = [k for k, e in expect.items() if e is not None and k not in diff]
+    missing = [k for k, e in expect.items() if e is not None and e != "?" and k not in diff]
     if wrong:
         return "wrong", wrong + [f"{k} 빠짐" for k in missing]
     if missing:
@@ -248,6 +283,8 @@ def main() -> int:
     ap.add_argument("--manifest", default=str(ROOT / "models/ax4/model-manifest.json"), help="AI 모델 manifest(모델 파일 비교용)")
     ap.add_argument("--reference", default="", help="질문마다 직전 상태·정상 답이 바꾼 칸을 이 파일에 쓴다(평가 문장 작성용)")
     ap.add_argument("--json", default="", help="사례별 결과를 이 파일에 쓴다")
+    ap.add_argument("--baseline", default="", help="앞선 판정(--save-baseline 또는 --json 파일)과 견줘 나빠진·좋아진 사례를 적는다(나빠진 사례가 있으면 종료 코드 1)")
+    ap.add_argument("--save-baseline", default="", help="사례별 판정만(id → 결과, 문장 없음) 이 파일에 쓴다")
     a = ap.parse_args()
     canon_all = json.loads(Path(a.canon).read_text(encoding="utf-8"))["variants"]
     mock = MockInferenceAdapter()
@@ -259,6 +296,7 @@ def main() -> int:
         test_adapter.status()
     sw = Switch(mock, test_adapter)
     readings: list[dict] = []   # 말 해석기가 낸 조각(평가 도구에서만 본다. 프로그램은 기록하지 않는다)
+    sealed = [False]            # 봉인 사례를 재는 중이면 문장·모델 출력을 화면에 내지 않는다(합계만 본다)
     from app.dialogue import interpret as R  # noqa: PLC0415
     _read = R.read_with
 
@@ -278,7 +316,7 @@ def main() -> int:
         t0 = time.perf_counter()
         del raws[:]
         rd = _read(complete_json, text, targets, turns, pick(text) if pick else examples)
-        if rd is None:
+        if rd is None and not sealed[0]:
             print(f"    읽지 못함: {json.dumps(raws, ensure_ascii=False)[:900]}", flush=True)
         readings.append({"read": rd is not None, "secs": round(time.perf_counter() - t0, 1), "keywords": rd.keywords if rd else [],
                          "raw": None if rd is not None else list(raws),
@@ -314,8 +352,9 @@ def main() -> int:
             if only and c["id"] not in only:
                 continue
             sw.target = mock
+            sealed[0] = c.get("split") == "holdout"
             try:
-                cid, q = position(api, canon_all[c.get("variant", "base")], c["step"], c["slot"])
+                cid, q = position(api, canon_all[c.get("variant", "base")], c["step"], c["slot"], nth=int(c.get("nth", 1)))
             except (LookupError, RuntimeError) as exc:
                 rows.append({**c, "result": "setup_error", "why": [str(exc)], "secs": 0})
                 print(f"! {c['id']} 준비 실패: {exc}")
@@ -330,7 +369,7 @@ def main() -> int:
                 msgs = [{"role": "assistant", "payload": {"text": f"오류 {exc}"[:200]}}]
                 if " 500 " in str(exc):
                     rows.append({**c, "result": "server_error", "why": [str(exc)[:200]], "secs": 0})
-                    print(f"! {c['id']} 서버 오류 | {c['text']}")
+                    print(f"! {c['id']} 서버 오류" + ("" if sealed[0] else f" | {c['text']}"))
                     sw.target = mock
                     continue
             secs = time.perf_counter() - t0
@@ -339,7 +378,7 @@ def main() -> int:
             res, why = judge(before, after, c.get("expect") or {}, c["text"])
             reply = next((m["payload"].get("text", "") for m in reversed(msgs) if m.get("role") == "assistant"), "")
             rows.append({**c, "result": res, "why": why, "secs": round(secs, 2), "reply": reply[:200], "readings": list(readings)})
-            if not a.quiet or res != "ok":
+            if not sealed[0] and (not a.quiet or res != "ok"):
                 mark = {"ok": "O", "missed": "-", "wrong": "X"}[res]
                 print(f"{mark} {c['id']} {c['dim']} {c['step']}:{c['slot']} {c['text']}\n    {'; '.join(why) or '-'} | {reply[:80]}", flush=True)
                 for r in readings:
@@ -348,7 +387,42 @@ def main() -> int:
     report(rows)
     if a.json:
         Path(a.json).write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
+    if a.save_baseline:
+        Path(a.save_baseline).write_text(json.dumps({r["id"]: r["result"] for r in rows}, ensure_ascii=False, indent=0, sort_keys=True) + "\n",
+                                         encoding="utf-8")
+    if a.baseline:
+        return 1 if compare(rows, load_baseline(Path(a.baseline))) else 0
     return 0
+
+
+_RANK = {"ok": 0, "missed": 1, "wrong": 2}   # 놓침보다 잘못 저장이 나쁘다. 준비 실패·서버 오류는 가장 나쁨
+
+
+def load_baseline(path: Path) -> dict:
+    """--save-baseline 파일({id: 결과}) 또는 --json 파일(사례 목록)을 {id: 결과}로 읽는다."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return data if isinstance(data, dict) else {r["id"]: r["result"] for r in data}
+
+
+def compare(rows: list[dict], base: dict) -> int:
+    """앞선 판정과 견줘 나빠진 사례 수를 돌려준다. 봉인 사례는 id도 적지 않고 건수만 적는다."""
+    worse, better, new = [], [], 0
+    for r in rows:
+        b = base.get(r["id"])
+        if b is None:
+            new += 1
+        elif b != r["result"]:
+            (worse if _RANK.get(r["result"], 3) > _RANK.get(b, 3) else better).append((r, b))
+    print(f"\n앞선 판정과 비교: 나빠짐 {len(worse)} · 좋아짐 {len(better)} · 같음 {len(rows) - len(worse) - len(better) - new}"
+          + (f" · 앞선 판정에 없는 사례 {new}" if new else ""))
+    for label, pairs in (("나빠짐", worse), ("좋아짐", better)):
+        shown = [f"{r['id']}({b}→{r['result']})" for r, b in pairs if r.get("split") != "holdout"]
+        hidden = len(pairs) - len(shown)
+        if shown:
+            print(f"  {label}: " + ", ".join(shown))
+        if hidden:
+            print(f"  {label}(봉인): {hidden}건")
+    return len(worse)
 
 
 def report(rows: list[dict]) -> None:
