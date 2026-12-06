@@ -375,6 +375,37 @@ def _time_change(case: dict, text: str, n: int | None) -> list[dict]:
     return [_it(_ap(cand[0]["id"], "time_text"), new_t)]
 
 
+# '…한 장소가 인사기획과 앞 복도였대'(2026-12-06 사용자 점검: 4단계 달라진 점에서 장소가 바뀌지 않던 오류)
+_PLACE_SAY = re.compile(r"(?:장소|위치|곳)\s*(?:가|이|는|은)\s*(?:사실은\s*|실제로는\s*)?(?P<v>[^,.]+?)\s*"
+                        r"(?:(?:이)?었(?:대|어|다|습니다|어요|답니다|더라)?|였(?:대|어|다|습니다|어요|답니다|더라)?|(?:이)?래|(?:이)?라고|(?:이)?야|"
+                        r"(?:이)?에요|예요|입니다|(?:으)?로\s*(?:바뀌|확인|드러|밝혀))")
+
+
+def _place_change(case: dict, text: str, n: int | None) -> list[dict]:
+    """'피해자에게 합의서를 써 달라고 한 장소가 인사기획과 앞 복도였대' — 행위 장소를 고친다.
+    번호를 말했으면 그 일, 아니면 말 속 낱말이 행위 문장에 가장 많이 든 일 하나(같으면 바꾸지 않음, 일이 하나면 그 일)."""
+    m = _PLACE_SAY.search(text)
+    if not m:
+        return []
+    new = re.sub(r"\s+", " ", m.group("v")).strip()
+    new = re.sub(r"(?:에서|에)$", "", new).strip()
+    if not new or len(new) > 40:
+        return []
+    acts = [a for a in case["acts"] if n is None or a["position"] == n]
+    if len(acts) > 1:
+        words = [re.sub(r"(?:이|가|은|는|을|를|에|의|도|로|으로|에서|에게|한테|고)$", "", w)
+                 for w in re.findall(r"[가-힣A-Za-z]{2,}", text[: m.start()]) if w not in _CTX_STOP]
+
+        def score(a):
+            body = " ".join(x for x in (plan.val(a["fields"], "content"), plan.val(a["fields"], "specific")) if x)
+            return sum(1 for w in words if len(w) >= 2 and w in body)
+        best = max((score(a) for a in acts), default=0)
+        acts = [a for a in acts if best and score(a) == best]
+    if len(acts) != 1 or plan.val(acts[0]["fields"], "location") == new:
+        return []
+    return [_it(_ap(acts[0]["id"], "location"), new)]
+
+
 _MONEY = re.compile(r"\d[\d,]*\s*(?:만|천|백)?\s*원")
 _AMOUNT_TOPIC = re.compile(r"도박|베팅|토토|금품|현금|돈|빌(?=[려린리])|받(?=[은았])|횡령|유용|사기|절도|훔")
 
@@ -442,8 +473,12 @@ def normalize_input(text: str) -> str:
     return "".join(ch if "ㄱ" <= ch <= "ㆎ" else unicodedata.normalize("NFKC", ch) for ch in t)
 
 
+# 기록체·과거 서술로 끝나는 말('…괴로웠다면 진심으로 사죄한다고 진술함.')은 문장 중간의 '~다면'이 있어도 가정 질문이 아니다(2026-12-06 점검)
+_DECL_END = re.compile(r"(?:함|했음|하였음|였음|었음|았음|했다|하였다|했어요?|했습니다|하였습니다|했대요?)\s*[.]?\s*$")
+
+
 def _split_question(text: str) -> tuple[str | None, str]:
-    if _HYPO.match(text) or _HYPO_TAIL.search(text):
+    if _HYPO.match(text) or (_HYPO_TAIL.search(text) and not _DECL_END.search(text)):
         return text, ""
     parts = re.split(r"(?<=[.?!])\s+|(?<=는데)\s+|(?<=지만)\s+|(?<=고요)\s+", text.strip())
     # 따옴표 안 물음표(실제로 한 말 인용)는 질문이 아니다
@@ -898,7 +933,7 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
             items.append(_it("/case/allegation_change", "changed"))
             tch = _time_change(case, text, _nth(text)) if re.search(r"시간|시각|\d\s*:\s*\d{2}|\d\s*시\b|\d\s*시[에경쯤]", text) else []
             repl = [] if tch else _replace_in_acts(case, text, _nth(text))
-            items += tch or repl or _amount_change(case, text, _nth(text))
+            items += tch or repl or _place_change(case, text, _nth(text)) or _amount_change(case, text, _nth(text))
             n = _nth(text) or 1
             target = next((a for a in case["acts"] if a["position"] == n), None)
             if target:
@@ -1528,7 +1563,12 @@ def start_step(db: Database, case: dict, step: int, rid) -> list[dict]:
     from ..services import procedure  # noqa: PLC0415
     st = _state(db, case["id"], step)
     if st.get("started"):
-        return []
+        # 이미 시작한 5단계라도 예전 규칙으로 자동으로 만든 위원회 이름('참모차 징계위원회')은 부대 정보 기준으로 고친다(2026-12-06)
+        cf0 = case["case_fields"]
+        fixable = step == 5 and plan.rec(cf0, "committee_name") and plan.rec(cf0, "authority_title")
+        last = db.q1("SELECT id FROM chat_messages WHERE case_id = ? AND step = ? ORDER BY rowid DESC LIMIT 1", (case["id"], step)) if fixable else None
+        fix = _prefill_from_settings(db, case, step, last["id"], rid) if last else None
+        return [fix] if fix else []
     st["started"] = True
     b = procedure.briefing(case, step)
     out = [_msg(db, case, step, "assistant", "intro", {
@@ -1574,22 +1614,25 @@ def _prefill_from_settings(db, case: dict, step: int, mid: str, rid) -> dict | N
     cf = case["case_fields"]
     if plan.rec(cf, "committee_name") and plan.rec(cf, "authority_title"):
         cur, auth = plan.val(cf, "committee_name"), plan.val(cf, "authority_title")
-        com = late.committee_of(auth)
-        # 예전 규칙으로 자동으로 만든 이름('참모총 징계위원회')은 고친 규칙의 이름으로 바꾼다(2026-12-06 사용자 요청)
-        if com and cur != com and late.auto_committee(cur, auth):
+        from ..documents.service import settings_values  # noqa: PLC0415
+        unit = (settings_values(db).get("unit.name") or "").strip() or None
+        com = late.committee_of(auth, unit)
+        # 예전 규칙으로 자동으로 만든 이름('참모총 징계위원회'·'참모차 징계위원회')은 부대 정보 기준 이름으로 바꾼다(2026-12-06 사용자 요청)
+        if com and cur != com and late.auto_committee(cur, auth, unit):
             res = A.apply_values(db, case, [_it("/case/committee_name", com)], mid)
             if res.changes:
                 return _msg(db, _fresh(db, case["id"]), step, "assistant", "applied",
-                            {"text": f"징계위원회 이름을 징계권자 직위에 맞춰 '{com}'(으)로 고쳤어요.", "changes": res.changes}, rid)
+                            {"text": f"징계위원회 이름을 부대 정보에 맞춰 '{com}'(으)로 고쳤어요.", "changes": res.changes}, rid)
         return None
     from ..documents.service import settings_values  # noqa: PLC0415
-    title = (settings_values(db).get("authority.title") or "").strip()
+    sv = settings_values(db)
+    title = (sv.get("authority.title") or "").strip()
     if not title:
         return None
     items = []
     if not plan.rec(cf, "authority_title"):
         items.append(_it("/case/authority_title", title))
-    com = late.committee_of(plan.val(cf, "authority_title") or title)
+    com = late.committee_of(plan.val(cf, "authority_title") or title, (sv.get("unit.name") or "").strip() or None)
     if not plan.rec(cf, "committee_name") and com:
         items.append(_it("/case/committee_name", com))
     if not items:
@@ -1926,7 +1969,9 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
             # '군인복무기본법 제21조'처럼 조문 번호만 말하면 그 조문 원문으로 의무 문장을 만든다(2026-12-05 사용자 요청)
             items.append(_it(_ap(cur.act_id, "duty_basis"), _duty_cited(db, case, cur.act_id, ftext)))
         else:
-            items, cands, follow, fl = _answer(cur.slot, cur, case, ftext, st, extractor)
+            from ..documents.service import settings_values, with_settings  # noqa: PLC0415
+            ctx = with_settings(case, settings_values(db)) if cur.slot == "committee" else case  # 위원회 이름은 부대 정보 기준(2026-12-06)
+            items, cands, follow, fl = _answer(cur.slot, cur, ctx, ftext, st, extractor)
             st["flags"] = sorted(set(st.get("flags", [])) | set(fl))
             st.pop("correcting", None)
             if cur.slot in late.SLOTS:  # 말을 그대로 받는 칸에 날짜·질문·딴말·다른 칸 내용이 들어가지 않게(2026-12-05)
@@ -1998,7 +2043,16 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
             note = late.deferral_limit_note(case)
             if note:
                 out.append(_msg(db, case, step, "assistant", "notice", {"level": "warning", "procedural": True, "text": note,
-                                                                         "sources": knowledge.get_articles(db, ["DEC_MDD:제21조", "ADM_3084:제46조"])}, rid))
+                                                                         "sources": knowledge.get_articles(db, ["DEC_MDD:제21조"])}, rid))
+        if after == "gender_check":  # 성범죄·성희롱 사건: 피해자와 같은 성별 위원 3분의 1 이상(징계령 제5조③, 2026-12-06)
+            from ..retrieval import knowledge  # noqa: PLC0415
+            gnote = late.gender_composition_note(case)
+            if gnote:
+                note, bad = gnote
+                payload = {"level": "warning" if bad else "info", "text": note, "sources": knowledge.get_articles(db, ["DEC_MDD:제5조"])}
+                if bad:
+                    payload.update({"procedural": True, "highlight": ["위원회 구성에 위법 소지"]})
+                out.append(_msg(db, case, step, "assistant", "notice", payload, rid))
         if after == "recusal_advice":  # 6단계 제척 사유(훈령 제30조①)에 해당하는 위원 → 조문 원문과 함께 제외 안내(2026-12-05)
             from ..retrieval import knowledge  # noqa: PLC0415
             note = st.pop("recusal_note", "")

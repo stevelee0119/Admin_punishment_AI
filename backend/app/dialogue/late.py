@@ -307,6 +307,44 @@ _TRACK_DATES = {"victim_notice": ("victim_notice_at", True), "action_date": ("ac
                 "order_date": ("order_date", False), "report_date": ("report_date", False)}
 
 
+_V_FEM = re.compile(r"여성|여자|여군|여직원|여주무관|여군무원|여하사|여중사|여소위|여중위|여대위")
+_V_MAL = re.compile(r"남성|남자|남군|남직원|남주무관")
+
+
+def victim_gender(case: dict) -> str | None:
+    """혐의사실·관련자 기록에 적힌 피해자 성별('같은 과에 근무하는 여성 주무관 피해자 A'). 양쪽이 다 나오거나 없으면 None(짐작하지 않음)."""
+    parts = []
+    for a in case.get("acts", []):
+        f = a["fields"]
+        parts += [str((f.get(k) or {}).get("value") or "") for k in ("target", "specific", "content", "title", "act_sentence")]
+    for p in case.get("parties", []):
+        parts += [str(v.get("value") or "") for v in p["fields"].values() if isinstance(v, dict)]
+    t = " ".join(parts)
+    fem, mal = bool(_V_FEM.search(t)), bool(_V_MAL.search(t))
+    return "여" if fem and not mal else "남" if mal and not fem else None
+
+
+def gender_composition_note(case: dict) -> tuple[str, bool] | None:
+    """성폭력범죄·성희롱 사건: 피해자와 같은 성별의 위원이 3분의 1 이상인지(군인 징계령 제5조제3항, 2026-12-06 사용자 요청).
+    반환 (안내 문장, 위법 소지 여부). 위원 성별을 다 알지 못하거나 피해자 성별을 모르면 확인을 부탁한다(계산하지 않음)."""
+    from app.services.advice import _sexual_case  # noqa: PLC0415
+    if not _sexual_case(case) or not case.get("members"):
+        return None
+    vg = victim_gender(case)
+    gs = [((m["fields"].get("gender") or {}).get("value")) for m in case["members"]]
+    total = len(gs)
+    if vg is None:
+        return (C.GENDER_VICTIM_UNKNOWN, False)
+    word = "여성" if vg == "여" else "남성"
+    if any(g not in ("남", "여") for g in gs):
+        return (C.GENDER_MEMBER_UNKNOWN.format(word=word), False)
+    same = sum(1 for g in gs if g == vg)
+    need = -(-total // 3)
+    if same * 3 >= total:
+        return (C.GENDER_OK.format(word=word, same=same, total=total), False)
+    return (C.GENDER_SHORT.format(word=word, same=same, total=total, need=need, more=need - same), True)
+
+
 def deferral_limit_note(case: dict) -> str | None:
     """징계유예는 장교·준사관·부사관에 대한 근신·견책 의결에만 할 수 있다(군인 징계령 제21조①, 훈령 제46조①).
     병이거나 의결이 근신·견책이 아니면 안내 문장(사용자가 말한 조치는 그대로 두고 확인을 권함)."""
@@ -370,10 +408,13 @@ def committee_parts(text: str) -> tuple[str | None, str | None]:
     return com, (a.group(1) if a else None)
 
 
-def committee_of(authority: str | None) -> str | None:
+def committee_of(authority: str | None, unit: str | None = None) -> str | None:
     """징계권자 직위에서 위원회 이름(사용자 결정 2026-12-02): 3대대장 → 3대대 징계위원회, 본부근무대장 → 본부근무대 징계위원회,
     참모총장 → 육군본부 징계위원회, ○○사령관 → ○○사령부 징계위원회."""
     # 부대 이름은 문서 하단 부대명과 같은 규칙(2026-12-06 사용자 요청: 참모총장 → 육군본부, ○○사령관 → ○○사령부)
+    # 2026-12-06 사용자 결정: 설정 › 부대 정보의 부대명이 기준('참모차장' → '참모차 징계위원회'가 되던 오류). 없을 때만 직위에서.
+    if (unit or "").strip():
+        return f"{unit.strip()} 징계위원회"
     from app.documents.catalog_b2 import command_unit
     t = (authority or "").strip()
     if len(t) < 3:
@@ -382,14 +423,14 @@ def committee_of(authority: str | None) -> str | None:
     return f"{unit} 징계위원회" if unit else None
 
 
-def auto_committee(name: str | None, authority: str | None) -> bool:
+def auto_committee(name: str | None, authority: str | None, unit: str | None = None) -> bool:
     """저장된 위원회 이름이 징계권자 직위에서 자동으로 만든 이름(예전 규칙 '참모총 징계위원회' 포함)인지.
     그렇다면 징계권자가 바뀌거나 규칙이 고쳐졌을 때 새 이름으로 바꿔도 된다(사용자가 말한 이름은 그대로)."""
     t = (authority or "").strip()
     if not name or not t:
         return False
     old = f"{t[:-1]} 징계위원회" if t.endswith("장") and len(t) >= 3 else None
-    return name in {old, committee_of(t)} - {None}
+    return name in {old, committee_of(t), committee_of(t, unit)} - {None}
 
 
 def _clauses(text: str) -> list[str]:
@@ -427,9 +468,10 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
             items.append(it("/case/committee_name", com))
         if auth:
             items.append(it("/case/authority_title", auth))
-            derived = committee_of(auth)
+            unit = (case.get("settings") or {}).get("unit.name")
+            derived = committee_of(auth, unit)
             cur = _cf(case, "committee_name")
-            if not com and derived and (not cur or (cur != derived and auto_committee(cur, _cf(case, "authority_title") or auth))):
+            if not com and derived and (not cur or (cur != derived and auto_committee(cur, _cf(case, "authority_title") or auth, unit))):
                 items.append(it("/case/committee_name", derived))
     elif slot == "referral_date":
         v, follow, _src = _resolve_dt(slot, text, st, need_time=False)
@@ -532,6 +574,8 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
         items, follow, skip = _genders(case, text)
         if skip or items:  # 일부만 말해도 다시 묻지 않는다(선택 질문)
             flags.append("gender")
+        if items:
+            st["after"] = "gender_check"  # 피해자와 같은 성별 위원 3분의 1 이상(징계령 제5조③) 확인(2026-12-06)
     elif slot == "recusal":
         flags.append("recusal")
         pend = st.get("pending") or {}

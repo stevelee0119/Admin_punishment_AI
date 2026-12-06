@@ -315,6 +315,11 @@ def _fill_paras(root, ops: Ops) -> None:
                 container.insert(list(container).index(last) + 1, target)
             _set_text(target, prefix + line)
             last = target
+        # 쓰지 않고 남은 글머리 줄(기호만 있는 줄)은 지운다: 증거가 1건이면 글머리 줄도 1개(2026-12-06 사용자 점검).
+        # 기호 없는 빈 줄(간격)은 그대로 둔다.
+        for p in usable[len(lines):]:
+            if re.search(r"[\ue000-\uf8ff]", _text(p)):
+                container.remove(p)
 
 
 def _t_nodes(root, para: str = "", within: str = ""):

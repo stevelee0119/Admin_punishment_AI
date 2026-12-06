@@ -206,6 +206,15 @@ REVIEW_GUIDE = ("심사청구로 적었어요. 군인사법 제59조제7항: “
                 "심사 또는 재심사를 청구할 수 있다. 이 경우 징계권자는 심사 또는 재심사의 의결 결과에 따라 징계처분등을 한다.” "
                 "청구서는 별지 제18호서식이며 의결서를 송부받은 날부터 15일 이내에 내요(훈령 제53조). 앱은 청구서를 만들지 않아요.")
 # 징계유예 대상 안내(2026-12-06 사용자 요청). 조문 원문: 군인 징계령 제21조①, 훈령 제46조①
+GENDER_SHORT = ("피해자({word})와 같은 성별의 위원이 전체 {total}명 중 {same}명으로 3분의 1({need}명)에 못 미쳐요. "
+                "이대로 구성하면 군인 징계령 제5조제3항에 어긋나 위원회 구성에 위법 소지가 있어요. 같은 성별 위원을 {more}명 이상 더 임명하거나, "
+                "부득이한 사유로 그렇게 구성할 수 없으면 징계권자가 사전 승인을 받아야 해요(육군 소속 부대·기관은 육군참모총장, "
+                "국방부·육군본부 등 제5조제3항제1호의 부대·기관은 국방부장관).")
+GENDER_OK = "피해자({word})와 같은 성별의 위원이 전체 {total}명 중 {same}명으로 3분의 1 이상이에요(군인 징계령 제5조제3항)."
+GENDER_MEMBER_UNKNOWN = ("성별을 모르는 위원이 있어 비율을 계산하지 못했어요. 피해자({word})와 같은 성별의 위원이 3분의 1 이상인지 확인해 주세요. "
+                         "모자라면 위원을 더 임명하거나, 부득이한 경우 징계권자가 사전 승인을 받아야 해요(군인 징계령 제5조제3항).")
+GENDER_VICTIM_UNKNOWN = ("혐의사실에서 피해자 성별을 찾지 못해 비율을 계산하지 못했어요. 피해자와 같은 성별의 위원이 3분의 1 이상인지 확인해 주세요. "
+                         "모자라면 위원을 더 임명하거나, 부득이한 경우 징계권자가 사전 승인을 받아야 해요(군인 징계령 제5조제3항).")
 DEFERRAL_LIMIT = ("유예로 적었어요. 다만 {why}. 징계유예는 ‘장교, 준사관 및 부사관에 대한 징계위원회의 근신, 견책의결’에 대해서만 할 수 있어요"
                   "(군인 징계령 제21조제1항, 훈령 제46조제1항). 조치 내용을 다시 확인해 주세요.")
 TALLY_BASE_PRESENT = "출석위원 {n}명의"
@@ -312,7 +321,7 @@ EXAMPLE = {
 
 DUTY_NO_OPTIONS = "이 일에는 번호로 고를 추천 조항이 없어요. 조문 번호(예: ‘제21조’)나 의무 내용을 문장으로 알려 주세요. 아래 목록에서 조문을 눌러 볼 수 있어요."
 
-ALL: list[str] = [*INTRO.values(), *ACKS, ACK_UNKNOWN, ACK_FIX, ACK_VOTES, ACK_MEMBERS, DUTY_RECOMMEND, DUTY_REFERENCE, DUTY_MORE, VIOLATION_CRIMINAL, VIOLATION_TYPES_ONLY, DUTY_ITEM, DUTY_NO_OPTIONS, ACK_ACT, PREVIEW, YEAR_OF, FROM_SETTINGS, TALLY_PROPOSE, REVIEW_GUIDE, DEFERRAL_LIMIT, TALLY_BASE_PRESENT, TALLY_BASE_VOTES, CLEARED, DROPPED, EDIT_WHICH, EDIT_EMPTY, EDIT_DATE, BACK_TO, SUBJECT_MORE, TASKS_HEAD, DOC_NOTE, *ASK.values(), APPLIED, FIXED, SNAPSHOT_STALE, NOTHING, SKIPPED,
+ALL: list[str] = [*INTRO.values(), *ACKS, ACK_UNKNOWN, ACK_FIX, ACK_VOTES, ACK_MEMBERS, DUTY_RECOMMEND, DUTY_REFERENCE, DUTY_MORE, VIOLATION_CRIMINAL, VIOLATION_TYPES_ONLY, DUTY_ITEM, DUTY_NO_OPTIONS, ACK_ACT, PREVIEW, YEAR_OF, FROM_SETTINGS, TALLY_PROPOSE, REVIEW_GUIDE, DEFERRAL_LIMIT, GENDER_SHORT, GENDER_OK, GENDER_MEMBER_UNKNOWN, GENDER_VICTIM_UNKNOWN, TALLY_BASE_PRESENT, TALLY_BASE_VOTES, CLEARED, DROPPED, EDIT_WHICH, EDIT_EMPTY, EDIT_DATE, BACK_TO, SUBJECT_MORE, TASKS_HEAD, DOC_NOTE, *ASK.values(), APPLIED, FIXED, SNAPSHOT_STALE, NOTHING, SKIPPED,
                   WITHHELD, GUIDED, STEP_DONE, ACTS_SORTED, SNAPSHOT_DONE, ACT_PREFIX, CONCRETE_LEAD,
                   WHICH_DROPPED, AFTER_DONE, Q_OR_A, UNDONE, NOTHING_TO_UNDO, TALLY_NONE, TALLY_DIFF, VICTIM_KEPT, ACK_MEMBER_ATTR, CLOSE_BY_BUTTON, CITED, FACTS_HEAD, *EXAMPLE.values()]
 

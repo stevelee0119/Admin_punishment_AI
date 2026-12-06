@@ -53,6 +53,13 @@ def approval_line(case) -> list[str] | None:
 
 # 각 군 참모총장 → 그 군 본부(2026-12-06 사용자 요청: '참모총장' → '육군본부'). 군 이름이 없으면 육군.
 _CHIEF = re.compile(r"^(육군|해군|공군)?\s*참모총장$")
+_STAFF = re.compile(r"(?:차장|(?<!본)부장|과장|실장|처장|국장|참모장|계장|팀장)$")
+
+
+def unit_of(case) -> str | None:
+    """문서 하단·위원회 이름에 쓸 부대 이름(2026-12-06 사용자 결정): 설정 › 부대 정보의 부대명이 기준.
+    부대명이 없을 때만 징계권자 직위에서 만든다(command_unit, 지휘관 직위만)."""
+    return _set(case, "unit.name") or command_unit(_cf(case, "authority_title") or authority(case)["title"])
 
 
 def command_unit(title: str | None) -> str | None:
@@ -60,6 +67,8 @@ def command_unit(title: str | None) -> str | None:
     '본부근무대장' → '본부근무대', '3대대 8중대장' → '3대대 8중대', '참모총장' → '육군본부'('해군참모총장' → '해군본부'),
     '○○사령관' → '○○사령부'. 그 밖의 직위(끝이 '장'·'사령관'이 아닌 것)는 추정하지 않는다."""
     t = re.sub(r"\s+", " ", (title or "").strip())
+    if _STAFF.search(t):
+        return None  # 지휘관이 아닌 직위('참모차장' → '참모차'가 되던 오류, 2026-12-06): 짐작하지 않고 부대 정보를 쓴다
     m = _CHIEF.match(t)
     if m:
         return (m.group(1) or "육군") + "본부"
@@ -115,9 +124,9 @@ def fact_report(case):
         m.items.append({"path": "/case/referral_decision", "label": "건의(징계의결요구·불요구)"})
         suggestion = None
     # 증거요지: '강한솔 소령 진술서(2026. 11. 5.)'처럼 작성일이 있으면 괄호로 붙인다(2026-12-03 사용자 점검).
-    unit_name = command_unit(_cf(case, "authority_title") or authority(case)["title"])
+    unit_name = unit_of(case)
     if not unit_name:
-        m.items.append({"path": "settings.authority", "label": "징계권자 직위(문서 하단 부대 이름, 예: 본부근무대장)"})
+        m.items.append({"path": "settings.authority", "label": "부대명(설정 › 부대 정보, 문서 하단 부대 이름)"})
     materials = [f"{v(x['fields'].get('name'))}({_fmt_date(v(x['fields'].get('made_date')))})" if v(x["fields"].get("made_date"))
                  else v(x["fields"].get("name")) for x in case["materials"] if v(x["fields"].get("name"))]
     if not materials:

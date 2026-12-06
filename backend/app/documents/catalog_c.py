@@ -241,6 +241,7 @@ def disposition(case):
     a = authority(case)
     fields = {"unit_name": _set(case, "unit.name"), "unit": s["unit"], "rank": s["rank"], "service_number": s["sn"], "name": s["name"],
               "disposition": disp, "charge": charge, "facts_ref": "별지 ‘징계대상사실’과 같음", "reason": reason, "end_mark": "",
+              "disposition_date": _fmt_date(_cf(case, "disposition_date")),  # 우측 상단 날짜란 = 8단계 처분일(2026-12-06 사용자 요청)
               "authority_title": a["title"], "authority_rank": a["rank"], "authority_name": a["name"]}
     return {"subject": _join(s["unit"], s["rank"], s["name"]), "disposition": disp, "charge": charge, "reason": reason,
             "attachment": "비행사실은 별지 ‘징계대상사실’(붙임 문서)로 붙입니다."}, fields, m.items

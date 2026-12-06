@@ -86,7 +86,7 @@ KEY_LABELS = {"official_number": "문서 번호", "subject_ref": "개요의 계�
               "suggestion": "건의", "evidence": "증거요지", "mitigation": "정상자료·정상 참작 사유", "charge": "징계 건명",
               "writer_unit": "작성자 소속", "writer_position": "작성자 직책", "writer_rank": "작성자 계급", "writer_name": "작성자 성명",
               "unit_ref": "소속(본문)", "name_ref": "성명(본문)", "unit_name": "부대 이름", "authority": "징계권자",
-              "kind": "징계의 종류"}
+              "kind": "징계의 종류", "disposition_date": "처분일"}
 # 직접 채운 칸과 같은 '빈 내용' 항목(경로) — 이름표가 서로 다른 경우
 KEY_MISSING_PATHS = {"authority_unit": {"settings.authority"}, "evidence": {"materials"}, "duty": {"acts#duty"},
                      "suggestion": {"/case/referral_decision", "/case/not_required_reason"}, "charge": {"acts"}}

@@ -1169,6 +1169,10 @@
     "name": {
      "after": "성    명 :"
     },
+    "disposition_date": {
+     "token": ".        .         .",
+     "para": "제             호"
+    },
     "disposition": {
      "after": "상기자를",
      "tail": ""
