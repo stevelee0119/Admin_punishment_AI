@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react';
 import { ArticleRefs } from '../knowledge/ArticleRefs';
 import type { Case, Message } from '../../lib/types';
 import { Check, Warn } from '../icons';
@@ -24,7 +25,7 @@ function keyTerms(text: string, question: string) {
   spans.sort((a, b) => a[0] - b[0]);
   const merged: [number, number][] = [];
   for (const sp of spans) { const last = merged[merged.length - 1]; if (last && sp[0] <= last[1]) last[1] = Math.max(last[1], sp[1]); else merged.push([...sp]); }
-  const out: (string | JSX.Element)[] = [];
+  const out: (string | ReactElement)[] = [];
   let at = 0;
   merged.forEach(([a, b], k) => { out.push(text.slice(at, a), <strong key={k} className="key-term">{text.slice(a, b)}</strong>); at = b; });
   out.push(text.slice(at));

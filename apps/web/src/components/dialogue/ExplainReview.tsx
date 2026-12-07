@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactElement } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { invoke, newKey } from '../../lib/api';
 import type { Case, Message } from '../../lib/types';
@@ -53,7 +53,7 @@ export function ExplainReview({ c, answer, feedback }: { c: Case; answer: Messag
 
 /** 보류한 설명에서 검사에 걸린 부분(근거 밖 숫자·금지 단정·법적 판단)을 표시한다. */
 export function markFlags(text: string, flags: string[]) {
-  const parts: (string | JSX.Element)[] = [];
+  const parts: (string | ReactElement)[] = [];
   let rest = text;
   let k = 0;
   for (const f of flags.filter(Boolean)) {

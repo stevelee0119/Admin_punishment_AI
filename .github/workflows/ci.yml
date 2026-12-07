@@ -29,10 +29,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: "22" }
       - name: backend tests
         working-directory: backend
@@ -51,10 +51,10 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[build]') || contains(github.event.head_commit.message, '[release]')
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: "22" }
       - name: backend tests (Windows)
         working-directory: backend
@@ -77,14 +77,14 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: models/ax4
           key: ax4light-ba21c20e-q4km-lcp0.3.38-v1
           enableCrossOsArchive: true
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         if: steps.cache.outputs.cache-hit != 'true'
         with: { python-version: "3.11" }
       - name: convert (cache miss only)
@@ -128,7 +128,7 @@ jobs:
       # 모델이 그대로면(캐시 키 동일) 설치된 기존 묶음을 계속 쓰므로 수동 실행에서는 요청할 때만 올린다(2026-12-03 사용자 결정).
       - name: model bundle artifact
         if: github.event_name != 'workflow_dispatch' || inputs.model_bundle
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: DisciplineAssistant-model-ax4
           path: models/ax4
@@ -140,14 +140,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: models/e5
           key: e5base-d1287505-q8-lcp0.3.38-v1
           enableCrossOsArchive: true
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         if: steps.cache.outputs.cache-hit != 'true'
         with: { python-version: "3.11" }
       - name: convert (cache miss only)
@@ -177,17 +177,17 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: "22" }
       - name: backend packages
         working-directory: backend
         shell: pwsh
         run: |
           python -m venv .venv
-          .venv\Scripts\pip install -r requirements.lock.txt pyinstaller==6.11.1
+          .venv\Scripts\pip install -r requirements.lock.txt pyinstaller==6.22.3
           powershell -ExecutionPolicy Bypass -File ..\scripts\windows\build_llama_variants.ps1 -Venv .venv
       - name: PyInstaller backend
         working-directory: backend
@@ -196,14 +196,14 @@ jobs:
       # AI 모델 A.X 4.0 Light(4.4GB, 2026-12-01 통합)는 설치 파일에 넣지 않는 별도 묶음이다. 캐시 전송 한도 등으로 받지 못하면 AI 점검만 건너뛴다(로그에 '미실시').
       - name: restore A.X explain model
         id: ax4
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         continue-on-error: true
         with:
           path: models/ax4
           key: ax4light-ba21c20e-q4km-lcp0.3.38-v1
           enableCrossOsArchive: true
       - name: restore e5 embedding model
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: models/e5
           key: e5base-d1287505-q8-lcp0.3.38-v1
@@ -281,7 +281,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "package_release installer failed" }
           "PKG_TAG=$tag" >> $env:GITHUB_ENV; "PKG_NAME=$name" >> $env:GITHUB_ENV
           Get-ChildItem dist-pkg\out | Format-Table Name, Length
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         # 설치본 묶음(압축을 푼 폴더). AI 모델은 별도 묶음. 실패해도 빌드 결과 판정에는 영향 없음.
         continue-on-error: true
         with:

@@ -3,9 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-test('electron pinned to supported 45.5.0', () => {
+test('electron pinned to supported 45.6.1', () => {
   const p = JSON.parse(fs.readFileSync('apps/desktop/package.json', 'utf8'));
-  assert.equal(p.devDependencies.electron, '45.5.0');
+  assert.equal(p.devDependencies.electron, '45.6.1');
   assert.match(p.devDependencies['electron-builder'], /^\^?26\./);
 });
 
