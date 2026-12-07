@@ -118,7 +118,8 @@ try {
   }
   Write-Host ""
   Write-Host "설치를 마쳤습니다: $Dest"
-  Write-Host "프로그램을 다시 시작한 뒤 '설정 › AI·PC 사양'에서 'AI 모델: 사용 중'인지 확인해 주세요."
+  Write-Host "프로그램이 켜져 있으면 '설정 › AI·PC 사양'을 다시 열어 'AI 모델: 사용 중'인지 확인해 주세요(처음 한 번 확인에 몇 분)."
+  Write-Host "계속 '사용 불가'이면 프로그램을 닫았다가 다시 켜 주세요."
   Write-Host "받은 zip 파일은 이제 지워도 됩니다."
 } catch {
   Write-Host ""

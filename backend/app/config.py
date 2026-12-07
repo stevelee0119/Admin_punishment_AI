@@ -15,6 +15,9 @@ class Settings:
     data_dir: Path
     auto_lock_minutes: int = 15
     model_manifest: Path | None = None
+    # AI 모델을 찾는 곳(model-manifest.json 경로들, load_settings가 채움). 시작할 때 모델이 없었으면 요청이 올 때 여기를 다시 찾는다
+    # (2026-12-07: 설치 마지막 화면이 프로그램을 먼저 켜고 모델은 그 뒤에 설치되는 경우). 직접 만든 설정(시험)·직접 지정·개발 Mock은 빈 값.
+    model_search: tuple[Path, ...] = ()
     operator_flag: bool = False
     # 말 해석기(dialogue/interpret, 2026-12-06 P3): 'off' 쓰지 않음 · 'rules' 규칙이 확신하지 못하는 말만 · 'always' 모든 말.
     # 기본은 'off'(예전 방식): 처음 보는 말(봉인 세트)에서 해석기가 예전 방식보다 낫지 않았고 AI 호출만 2~3배 늘었다.
@@ -68,17 +71,38 @@ def load_settings() -> Settings:
     default_dir = Path(os.environ.get("LOCALAPPDATA", Path.home() / ".local/share")) / "DisciplineAssistant"
     data_dir = Path(os.environ.get("DA_DATA_DIR", default_dir))
     manifest = os.environ.get("DA_MODEL_MANIFEST")
+    search: tuple[Path, ...] = ()
     # 개발 Mock(DA_USE_MOCK=1)에서는 모델을 찾지 않는다(찾으면 A.X 4.4GB를 메모리에 올림, 2026-12-02 점검). 직접 지정한 경우만 연다.
     if not manifest and os.environ.get("DA_USE_MOCK") != "1":
-        # (2026-12-01 사용자 결정) AI 모델은 A.X 4.0 Light 하나. 설치 파일(NSIS 2GB 한도)에 넣지 못해 별도 모델 묶음으로 배포하며
-        # 설치 폴더의 models/ax4 또는 C:/ProgramData/DisciplineAssistant/models/ax4에서 찾는다.
-        import sys  # noqa: PLC0415
-        roots = [Path(getattr(sys, "_MEIPASS", "")), Path(sys.executable).resolve().parent, Path(__file__).resolve().parents[2],
-                 Path(os.environ.get("ProgramData", "C:/ProgramData")) / "DisciplineAssistant"]
-        for r in roots:
-            cand = r / "models" / "ax4" / "model-manifest.json"
-            if str(r) and cand.exists():
-                manifest = str(cand)
-                break
-    return Settings(profile=profile, data_dir=data_dir, model_manifest=Path(manifest) if manifest else None,
+        search = model_candidates()
+        found = find_model_manifest(search)
+        manifest = str(found) if found else None
+    return Settings(profile=profile, data_dir=data_dir, model_manifest=Path(manifest) if manifest else None, model_search=search,
                     operator_flag=os.environ.get("DA_OPERATOR") == "1", interpret=_interpret_mode(os.environ.get("DA_INTERPRET")))
+
+
+def model_candidates() -> tuple[Path, ...]:
+    """(2026-12-01 사용자 결정) AI 모델은 A.X 4.0 Light 하나. 설치 파일(NSIS 2GB 한도)에 넣지 못해 별도 모델 묶음으로 배포하며
+    설치 폴더의 models/ax4 또는 C:/ProgramData/DisciplineAssistant/models/ax4에서 찾는다.
+    데스크톱(Electron)이 설치 폴더 기준 위치를 DA_MODEL_CANDIDATES(경로 구분자로 이음)로 넘긴다 — 백엔드 실행 파일 위치로는
+    설치 폴더를 알 수 없다(resources/backend 아래에 있음)."""
+    import sys  # noqa: PLC0415
+    out: list[Path] = [Path(p) for p in (os.environ.get("DA_MODEL_CANDIDATES") or "").split(os.pathsep) if p.strip()]
+    roots = [Path(getattr(sys, "_MEIPASS", "")), Path(sys.executable).resolve().parent, Path(__file__).resolve().parents[2],
+             Path(os.environ.get("ProgramData", "C:/ProgramData")) / "DisciplineAssistant"]
+    out += [r / "models" / "ax4" / "model-manifest.json" for r in roots if str(r) not in ("", ".")]
+    seen: list[Path] = []
+    for p in out:
+        if p not in seen:
+            seen.append(p)
+    return tuple(seen)
+
+
+def find_model_manifest(candidates: tuple[Path, ...]) -> Path | None:
+    for cand in candidates:
+        try:
+            if cand.is_file():
+                return cand
+        except OSError:
+            continue
+    return None

@@ -10,6 +10,7 @@ import hashlib
 import hmac
 import json
 import secrets
+import threading
 import time
 from pathlib import Path
 from typing import Any, Callable
@@ -45,7 +46,28 @@ def select_adapter(settings: Settings) -> InferenceAdapter:
         return kanana
     if settings.is_development:
         return MockInferenceAdapter()
+    if settings.model_manifest is None and settings.model_search:
+        return UnavailableAdapter(model_missing_reason(settings))
     return UnavailableAdapter(kanana.status().reason or "AI 모델이 없습니다.")
+
+
+def _start_warmup(adapter) -> None:
+    """첫 질문 지연을 줄이기 위해 1단계 질문의 지시문을 시작 직후 미리 처리(백그라운드)."""
+    from ..inference import extract as _X  # noqa: PLC0415
+    from ..services import guide as _G  # noqa: PLC0415
+    texts = {it.id: it.text for it in _G.GUIDE[1]["items"]}
+    adapter.start_warmup([(_X.prompt_for(_X.SPECS[i], texts.get(i, i)), _X.llm_schema(_X.SPECS[i]))
+                          for i in ("s01_subject", "s01_acts")])
+
+
+def model_missing_reason(settings: Settings) -> str:
+    """모델을 찾지 못했을 때 화면(설정 › AI·PC 사양)에 보이는 이유: 찾은 곳과 할 일(내부 용어 'manifest'를 쓰지 않음)."""
+    import sys  # noqa: PLC0415
+    inner = Path(sys.executable).resolve().parent  # 백엔드 실행 파일 폴더(설치본은 resources\backend) 안쪽은 사용자가 손대는 곳이 아니다
+    shown = [p.parent for p in settings.model_search if inner not in p.resolve().parents] or [p.parent for p in settings.model_search]
+    places = ", ".join(dict.fromkeys(str(p) for p in shown))
+    return (f"AI 모델을 찾지 못했습니다(찾는 곳: {places}). 모델 묶음을 설치하면(install_model.cmd) "
+            "프로그램을 다시 켜지 않아도 이 화면을 다시 열 때 찾아 씁니다.")
 
 
 def _ok(data: Any, request_id: str, revision: int | None = None, status: int = 200) -> JSONResponse:
@@ -65,7 +87,52 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
                adapter: InferenceAdapter | None = None) -> FastAPI:
     app = FastAPI(title="DisciplineAssistant local API", version="0.1.0", docs_url=None, redoc_url=None, openapi_url="/v1/openapi.json")
     state = AppState(settings, kdf_overrides)
+    # 시작할 때 모델이 없었으면(설치 마지막 화면이 프로그램을 먼저 켜고 모델은 그 뒤에 설치되는 경우 등, 2026-12-07 사용자 보고)
+    # 요청이 올 때 찾을 곳을 다시 보고, 찾으면 뒤에서 확인값을 검사한 뒤 바로 쓴다(프로그램을 다시 켜지 않아도 됨).
+    rediscover = adapter is None and settings.model_manifest is None and bool(settings.model_search) and not settings.is_development
     adapter = adapter or select_adapter(settings)
+    late = {"loading": False, "tried": None}
+
+    def _stamp(manifest: Path):
+        try:
+            m = json.loads(manifest.read_text("utf-8"))
+            g = manifest.parent / str(m.get("file", ""))
+            return (str(manifest), manifest.stat().st_mtime_ns, g.stat().st_size, g.stat().st_mtime_ns)
+        except (OSError, ValueError, AttributeError):
+            return (str(manifest), None)
+
+    def find_late_model() -> None:
+        """찾을 곳에 모델이 생겼으면 한 번 불러 본다. 확인값이 맞지 않으면 파일이 바뀌기 전까지 다시 계산하지 않는다(4.4GB)."""
+        nonlocal adapter
+        if not rediscover or late["loading"] or adapter.status().available:
+            return
+        from ..config import find_model_manifest  # noqa: PLC0415
+        found = find_model_manifest(settings.model_search)
+        if found is None:
+            return
+        stamp = _stamp(found)
+        if stamp == late["tried"]:
+            return
+        late["loading"], late["tried"] = True, stamp
+        adapter = UnavailableAdapter("AI 모델을 찾아 확인하는 중입니다(처음 한 번, 몇 분 걸릴 수 있음). 잠시 뒤 이 화면을 다시 열어 주세요.")
+
+        def load() -> None:
+            nonlocal adapter
+            try:
+                k = KananaAdapter(found, verify_cache=settings.data_dir / "model-verified.json")
+                st = k.status()
+                if st.available:
+                    _explainer.share(k)
+                    adapter = k
+                    _start_warmup(k)
+                else:
+                    adapter = UnavailableAdapter(st.reason or "AI 모델을 불러오지 못했습니다.")
+            except Exception as exc:  # noqa: BLE001 — 뒤에서 도는 확인이 앱을 멈추게 하지 않는다
+                adapter = UnavailableAdapter(f"AI 모델을 불러오지 못했습니다: {type(exc).__name__}")
+            finally:
+                late["loading"] = False
+
+        threading.Thread(target=load, name="model-late-load", daemon=True).start()
     from ..inference import explainer as _explainer  # noqa: PLC0415
     from ..retrieval import semantic as _semantic  # noqa: PLC0415
     # 모델 확인값은 한 번만 계산해 데이터 폴더에 적어 둔다(시작마다 다시 읽지 않음, 2026-12-02 e5·별도 설명 모델에도 적용)
@@ -73,12 +140,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
     _semantic.VERIFY_CACHE = settings.data_dir / "embed-verified.json"
     _explainer.share(adapter)  # 주 모델이 A.X면 AI 설명도 같은 모델로(통합 구성)
     if isinstance(adapter, KananaAdapter):
-        # 첫 질문 지연을 줄이기 위해 1단계 질문의 지시문을 시작 직후 미리 처리(백그라운드)
-        from ..inference import extract as _X  # noqa: PLC0415
-        from ..services import guide as _G  # noqa: PLC0415
-        texts = {it.id: it.text for it in _G.GUIDE[1]["items"]}
-        adapter.start_warmup([(_X.prompt_for(_X.SPECS[i], texts.get(i, i)), _X.llm_schema(_X.SPECS[i]))
-                              for i in ("s01_subject", "s01_acts")])
+        _start_warmup(adapter)
     capabilities: dict[str, dict] = {}  # main이 OS 대화상자로 고른 경로에 발급한 만료형 ID
     restore_tokens: dict[str, dict] = {}
     app.state.da = state
@@ -96,6 +158,8 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             return _err(ApiError(401, "BAD_PROCESS_TOKEN", "허용되지 않은 요청입니다."), rid)
         if request.headers.get("origin"):
             return _err(ApiError(403, "ORIGIN_NOT_ALLOWED", "허용되지 않은 요청입니다."), rid)
+        if rediscover:
+            find_late_model()  # 파일 몇 개의 존재만 본다(찾으면 확인은 뒤에서)
         try:
             return await call_next(request)
         except ApiError as e:
