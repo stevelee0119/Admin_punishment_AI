@@ -238,18 +238,14 @@ def _content_of(clause: str) -> str:
     return close_connective(t)
 
 
-_GAP_FILLER = re.compile(r"[\s,.]|과|와|및|그리고|또는|이나|에는|에도|에|부터|까지|사이")
-
-
 def _split_by_dates(text: str) -> list[str]:
     """날짜를 기준으로 여러 일을 나눈다(2026-12-05 사용자 점검: '12. 1. …하지 않고, 12. 3.에는 …했어').
-    두 번째 이후 날짜 앞에 실제 내용(한글 4자 이상)이 있을 때만 나눈다. '12월 1일과 12월 3일에 두 번 …'처럼
-    날짜만 나열한 경우는 같은 일을 여러 번 한 것으로 보고 나누지 않는다."""
+    두 번째 이후 날짜 앞에 실제 내용(한글 4자 이상)이 있고 문장 속 일시(when.inner_date)가 아닐 때만 나눈다.
+    '12월 1일과 12월 3일에 두 번 …'처럼 날짜만 나열한 경우는 같은 일을 여러 번 한 것으로 보고 나누지 않는다."""
     hits = X.find_dates(text, known_only=False)
     cuts = []
     for prev, h in zip(hits, hits[1:]):
-        gap = _GAP_FILLER.sub("", text[prev.end:h.start])
-        if len(re.findall(r"[가-힣]", gap)) >= 4:
+        if when.has_content(text[prev.end:h.start]) and not when.inner_date(text, prev.end, h.start, h.end):
             cuts.append(h.start)
     if not cuts:
         return [text]
@@ -674,7 +670,7 @@ def _facts_from_sentence(act_id: str, text: str, include_specific: bool) -> list
     w = when.parse(text)
     if w.dates:
         items += _when_items(act_id, w)
-    ts = when._times(text)  # noqa: SLF001
+    ts = when._times(text[: when.head_end(text)])  # noqa: SLF001
     if len(ts) >= 2 and concrete.kind(text) == "absence" and not _LATE.search(text):
         # 근무지 이탈: '새벽 2시에 … 갔다가 2시 30분쯤 돌아왔어요' → 이탈 시작·종료(다시 묻지 않음)
         items += [_it(_ap(act_id, "leave_from"), ts[0]), _it(_ap(act_id, "leave_to"), ts[-1])]
@@ -761,6 +757,9 @@ _DONE_ADN = re.compile(r"(?:끝난|마친|끝마친|지난|종료된|마치고 �
 
 def _strip_when(text: str, times: bool = True) -> str:
     """행위 문장에서 날짜(·시각) 구절을 뺀다(혐의사실 앞머리에 일시를 따로 쓰므로 두 번 쓰지 않음)."""
+    k = when.head_end(text)  # 문장 속 일시('…에게 12. 2. 아침 출근길에 …')는 행위 내용이라 남긴다(2026-12-07)
+    if k < len(text):
+        return (_strip_when(text[:k], times) + " " + text[k:].strip()).strip(" ,")
     spans = [(h.start, h.end) for h in X.find_dates(text, known_only=False)]
     if times:  # 인용한 말 속 시각('…밤 12시까지 근무해야 한다고 …')은 행위 시각이 아니므로 남긴다(2026-12-07)
         quoted = when.quoted_spans(text)

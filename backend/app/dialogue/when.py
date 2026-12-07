@@ -122,9 +122,72 @@ def _times(text: str) -> list[str]:
     return [t for _, t in sorted(out)]
 
 
+
+_GAP_FILLER = re.compile(r"[\s,.]|과|와|및|그리고|또는|이나|에는|에도|에|부터|까지|사이")
+
+
+def has_content(between: str) -> bool:
+    """두 날짜 사이에 실제 내용(이음말·조사 말고 한글 4자 이상)이 있는가. '12월 1일과 12월 3일에'는 날짜 나열."""
+    return len(re.findall(r"[가-힣]", _GAP_FILLER.sub("", between))) >= 4
+
+
+# 서술어를 기다리는 말(받는 사람·목적어·곳·수단·'…의')로 끝난 마디: 아직 끝나지 않은 문장이다
+_OPEN_WORD = re.compile(r"(?:에게|한테|께|더러|[을를]|에서|에게서|한테서|로부터|[가-힣]의|[가-힣](?<!므)로)$")
+# 주어·주제('상급자가', '후임이', '본인은'): 이음 어미와 꼴이 같은 끝('했다가', '하고는', '가서는')은 뺀다
+_SUBJECT_WORD = re.compile(r"[가-힣](?:(?<!다)가|이|은|(?<![고서])는)$")
+_PLACE_WORD = re.compile(r"[가-힣]에$")
+
+
+def _broken(words: list[str]) -> bool:
+    """날짜 앞의 말 안에서 이미 한 마디가 끝났는가(쉼표·마침표, 또는 지난 일을 말한 서술어 — 받침 ㅆ 글자가 든 낱말:
+    '요구했고, 위원회는 (날짜)', '때렸는데 후임이 (날짜)'). 그러면 뒤 날짜는 새 마디의 일시라 예전처럼 따로 읽는다."""
+    return any(re.search(r"[,.;]$", w) or any("가" <= c <= "힣" and (ord(c) - 0xAC00) % 28 == 20 for c in w) for w in words)
+
+
+def unfinished(before: str) -> bool:
+    """날짜 앞의 말이 아직 끝나지 않은 마디인가 — 마지막 낱말이 조사로 끝나 뒤의 서술어를 기다리는 꼴
+    ('김검사에게 12. 2. …태워달라고 부탁', '명령을 12. 2.까지 이행하지 않음'). 이런 날짜는 같은 문장 안의 일시다
+    (2026-12-07 사용자 점검: 하나의 비위사실에 일시가 둘 이상 들어갈 수 있다).
+    '…에'는 앞말이 꾸미는 꼴·'-기'면 마디를 잇는 말('때린 뒤에', '마셨기 때문에')이라 끝난 마디로 본다.
+    주어·주제(이/가/은/는)도 같다. 다만 이음 어미와 꼴이 같은 끝('했다가·하고는·가서는')은 끝난 마디로 본다."""
+    words = before.strip(" ,").split()
+    if not words or _broken(words[:-1]):
+        return False
+    last = words[-1]
+    if _OPEN_WORD.search(last) or _SUBJECT_WORD.search(last):
+        return True
+    if _PLACE_WORD.search(last):
+        prev = words[-2] if len(words) > 1 else ""
+        linked = bool(prev) and "가" <= prev[-1] <= "힣" and (prev[-1] == "기" or (ord(prev[-1]) - 0xAC00) % 28 in (4, 8))
+        return not linked
+    return False
+
+
+# 날짜가 서술어인 꼴('진술서는 11. 10.이고', '…는 26/11/12 임다', 문장 끝의 날짜): 문장 속 일시가 아니라 그 말의 답이다
+_DATE_PREDICATE = re.compile(r"\s*(?:자|일자|작성|부)?\s*(?:이[고며에야었]|입니다|임|였|예요|이다|야\b|[,.;]|$)")
+
+
+def inner_date(text: str, prev_end: int, start: int, end: int) -> bool:
+    """앞 날짜(prev_end) 뒤, 이 날짜(start~end)가 같은 문장 안의 일시(행위 내용)인가:
+    사이에 내용이 있고, 그 말이 끝나지 않은 마디이며, 이 날짜 뒤에 서술이 이어진다."""
+    between = text[prev_end:start]
+    return has_content(between) and unfinished(between) and not _DATE_PREDICATE.match(text[end:])
+
+
+def head_end(text: str) -> int:
+    """행위 일시를 읽을 앞머리의 끝. 문장 속 일시(inner_date)부터는 행위 내용이라
+    행위 일시로 읽지 않고 문장에서도 빼지 않는다. 그런 날짜가 없으면 문장 끝."""
+    hits = X.find_dates(text, known_only=False)
+    for prev, h in zip(hits, hits[1:]):
+        if inner_date(text, prev.end, h.start, h.end):
+            return h.start
+    return len(text)
+
+
 def parse(text: str, prev_year: int | None = None) -> When:
     """prev_year: 이미 기록된 같은 행위의 연도(4단계 정정 등). 주면 연도 없는 날짜에 그 연도를 쓴다."""
     w = When(quote=text)
+    text = text[: head_end(text)]   # 문장 속 일시(끝나지 않은 마디 뒤의 날짜·시각)는 행위 일시가 아니다
     hits = X.find_dates(text, known_only=False, default_year=prev_year)
     yearless = any(h.value is None for h in hits)
     last_end, last = None, None

@@ -91,6 +91,8 @@ _ADNOMINAL = re.compile(r"(?:의|는|던)$|[가-힣]{2,}[한된]$")  # 꾸미는
 # '고·지·면·서'로 끝나는 두 글자 낱말은 이음 어미('먹고·가면')와 명사('신고·금지·수면')를 꼴로 가를 수 없어 그대로 둔다(잘못 붙이지 않는 쪽).
 _ENDING_LIKE = re.compile(r"(?:다|음|함|됨|임|고|며|서|지|데|면|니|까|야|어|아|해|줘|봐|와|워|져|네|죠|게|라|중|때|후|등|들)$|[해어아에예세이죠네데래대까]요$")
 _HANGUL_WORD = re.compile(r"[가-힣]{2,}")
+_MODIFIER = re.compile(r"[가-힣]+(?:한|된|적인)$")   # 마지막 낱말을 바로 앞에서 꾸미는 꼴
+_SAY_TO = re.compile(r"(?:에게|한테|께|[다라자냐]고)$")  # 받는 사람·전하는 말: 뒤에 말·요구의 서술어가 온다
 
 
 def _reported_end(word: str) -> bool:
@@ -110,11 +112,19 @@ def bare_predicate(text: str, end: str) -> str:
     last = words[-1]
     if not _HANGUL_WORD.fullmatch(last) or _ENDING_LIKE.search(last) or _reported_end(last) or (ord(last[-1]) - 0xAC00) % 28 == 16:
         return text
+    # 바로 앞 낱말이 꾸미는 꼴('부적절한 부탁', '심한 욕설', '사적인 요구')이면 마지막 낱말은 명사로 남아야 하므로
+    # '…을/를 하였다'로 맺는다('부적절한 부탁하였다'는 틀린 말). 꾸미는 꼴이 동사일 수도 있어('행정반에서 근무한 후임')
+    # 받는 사람·전하는 말('…에게', '…라고')이 앞에 있을 때만 서술어로 본다 — 곳·때만으로는 붙이지 않는다.
+    modified = bool(_MODIFIER.search(words[-2]))
+    strict = modified and bool(_ADNOMINAL.search(words[-2]))
+    closed = t + (_josa(last, "을") + " " + end if modified else end)
     for k, w in enumerate(reversed(words[:-1])):
-        if k > 2:
+        if k > (3 if modified else 2):
             break
-        if _ARG_END.search(w) or (k == 0 and _WITH_END.search(w)):
-            return t + end
+        if k == 0 and modified:
+            continue
+        if (_SAY_TO.search(w) if strict else _ARG_END.search(w)) or (k == 0 and _WITH_END.search(w)):
+            return closed
         if _ADNOMINAL.search(w):
             break
     return text

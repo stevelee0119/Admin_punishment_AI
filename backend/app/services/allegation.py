@@ -17,6 +17,7 @@ from functools import lru_cache
 
 from ..resources import content_root
 from ..dialogue import style as ST
+from ..dialogue import when as _when
 from ..dialogue.concrete import kind as ST_kind
 
 DUTY_PLACEHOLDER = "[확인 필요: 의무 근거(관련 법령·조문과 의무 내용)]"
@@ -161,10 +162,20 @@ def act_facts(act: dict) -> dict:
             "location": _v(f.get("location")), "content": _v(f.get("content")) or _v(f.get("title"))}
 
 
+def _has_act_date(body: str) -> bool:
+    """본문에 행위 일시가 이미 적혀 있는가. 끝나지 않은 마디 뒤의 날짜('…김검사에게 12. 2. 아침 출근길에 …')는
+    문장 속 일시(행위 내용)라 행위 일시가 아니다 — 앞머리에 행위 일자를 따로 쓴다(2026-12-07)."""
+    m = _HAS_DATE.search(body)
+    if not m:
+        return False
+    before = body[: m.start()]
+    return not (_when.has_content(before) and _when.unfinished(before))
+
+
 def _start_phrase(facts: dict) -> str:
     body = facts["content"] or ""
     parts = ["징계혐의자는"]
-    if facts["date"] and not _HAS_DATE.search(body):
+    if facts["date"] and not _has_act_date(body):
         parts.append(facts["date"])
     if facts["location"] and facts["location"] not in body:
         parts.append(facts["location"] if facts["location"].endswith("에서") else facts["location"] + "에서")
@@ -177,9 +188,9 @@ def template_act(facts: dict, has_duty: bool) -> tuple[str, list[str]]:
     if not body:
         return "[확인 필요: 1단계 행위 내용]", ["행위 내용이 없습니다. 1단계에서 행위 내용을 입력해 주세요."]
     parts = []
-    if facts["date"] and not _HAS_DATE.search(body):
+    if facts["date"] and not _has_act_date(body):
         parts.append(facts["date"])
-    elif not facts["date"] and not _HAS_DATE.search(body):
+    elif not facts["date"] and not _has_act_date(body):
         parts.append("[확인 필요: 일시]")
         warn.append("행위 일시가 없어 '[확인 필요: 일시]'로 두었어요.")
     loc = facts["location"]
