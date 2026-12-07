@@ -132,26 +132,23 @@ def _votes(api, c, spec):
     return c
 
 
-def test_vote_calculation_follows_article14_and_needs_acceptance(api):
+def test_vote_calculation_follows_article14(api):
+    from app.services import committee  # noqa: PLC0415
+    from tests.test_dialogue_engine import _db  # noqa: PLC0415
     _, _, c = _to_step6(api)
     c = _members(api, c, [("위원장", "장교", "출석"), ("위원", "장교", "출석"), ("위원", "부사관", "출석"), ("위원", "장교", "출석"), ("위원", "부사관", "출석")])
     # 5명 출석, 과반 3: 강등 1, 군기교육 10일 1, 근신 7일 2, 견책 1 → 누적 1,2,4 → 근신 7일
     c = _votes(api, c, [("견책", None, 1), ("군기교육", "10일", 1), ("강등", None, 1), ("근신", "7일", 2)])
-    calc = api.post(f"/v1/cases/{c['id']}/vote-calculations", {}).json()["data"]
+    calc = committee.calculate(_db(api), c["id"])  # 대화 엔진(6단계 표결)이 쓰는 계산
     assert calc["status"] == "needs_confirmation" and calc["majority"] == 3
     assert calc["result"] == {"disposition": "근신", "period": "7일"}
     assert [r["disposition"] for r in calc["table"]] == ["강등", "군기교육", "근신", "견책"]
     # 계산만으로는 의결값이 바뀌지 않음
     c2 = api.get(f"/v1/cases/{c['id']}").json()["data"]
     assert "decision_disposition" not in c2["case_fields"] and c2["revision"] == c["revision"]
-    # 입력이 바뀌면 채택 거절(최신성)
-    c3 = _patch(api, c2, [{"path": "/case/main_qa", "value": "가상 문답"}])
-    r = api.post(f"/v1/cases/{c['id']}/vote-calculations/{calc['id']}/accept", {"expected_revision": c3["revision"]})
-    assert r.status_code == 409
-    calc = api.post(f"/v1/cases/{c['id']}/vote-calculations", {}).json()["data"]
-    r = api.post(f"/v1/cases/{c['id']}/vote-calculations/{calc['id']}/accept", {"expected_revision": c3["revision"]})
-    assert r.status_code == 200, r.text
-    c = r.json()["data"]
+    # 의결 결과는 사용자가 확인한 값으로 저장한다(계산은 제안)
+    c = _patch(api, c2, [{"path": "/case/main_qa", "value": "가상 문답"}, {"path": "/case/decision_disposition", "value": calc["result"]["disposition"]},
+                         {"path": "/case/decision_period", "value": calc["result"]["period"]}])
     assert c["case_fields"]["decision_disposition"]["value"] == "근신" and c["case_fields"]["decision_period"]["value"] == "7일"
     ev = api.post(f"/v1/cases/{c['id']}/evaluate", {"purpose": "transition"}, mutate=False).json()["data"]
     st = {r["rule_id"]: r for r in ev["results"]}
@@ -193,11 +190,7 @@ def test_step6_decision_document_and_step7_blocked(api):
     assert r.status_code == 422 and r.json()["error"]["code"] == "TRANSITION_BLOCKED"
     # 승인 필요 → D19 사용 가능, 회신 없으면 차단(예외 가능)
     c = _patch(api, c, [{"path": "/case/final_disposition", "value": "강등"}, {"path": "/case/approval_needed", "value": "yes"}])
-    routes = api.get("/v1/recipient-routes", purpose="approval").json()["data"]
-    assert routes["status"] == "needs_confirmation" and routes["routes"] == []
-    r = api.post(f"/v1/cases/{c['id']}/recipients/confirm", {"purpose": "approval", "destination": "가상 상급부대 인사과", "expected_revision": c["revision"]})
-    assert r.status_code == 200, r.text
-    c = r.json()["data"]
+    c = _patch(api, c, [{"path": "/case/recipient_approval", "value": "가상 상급부대 인사과"}])
     assert c["case_fields"]["recipient_approval"]["value"] == "가상 상급부대 인사과"
     ev = api.post(f"/v1/cases/{c['id']}/evaluate", {"purpose": "transition"}, mutate=False).json()["data"]
     st = {r["rule_id"]: r for r in ev["results"]}

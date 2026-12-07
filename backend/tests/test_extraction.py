@@ -38,12 +38,13 @@ def test_question_flow_via_chat_creates_two_parties(api):
     card = next(m for m in msgs if m["type"] == "candidate_review")
     assert card["payload"]["guide_item"] == "s02_parties"
     assert api.get(f"/v1/cases/{c['id']}").json()["data"]["parties"] == []  # 확인 전 반영 없음
+    got = {f["path"]: f["proposed_value"] for f in card["payload"]["fields"]}
+    pairs = sorted((got[f"/parties/+{n}/alias"], got[f"/parties/+{n}/relation"]) for n in (1, 2))
+    assert pairs == [("목격자 B", "목격자"), ("피해자 A", "피해자")]
     c = api.get(f"/v1/cases/{c['id']}").json()["data"]
-    r = api.post(f"/v1/cases/{c['id']}/candidates/{card['payload']['candidate_set_id']}/confirm",
-                 {"expected_revision": c["revision"], "accepted_field_ids": [f["id"] for f in card["payload"]["fields"]]})
-    assert r.status_code == 200, r.text
-    parties = r.json()["data"]["case"]["parties"]
-    assert sorted((p["fields"]["alias"]["value"], p["fields"]["relation"]["value"]) for p in parties) == [("목격자 B", "목격자"), ("피해자 A", "피해자")]
+    for alias, relation in pairs:  # 읽은 값을 사건 정보에 넣는다(관련자 둘)
+        pid, c = _add(api, c, "related_party")
+        c = _patch(api, c, [{"path": f"/parties/{pid}/alias", "value": alias}, {"path": f"/parties/{pid}/relation", "value": relation}])
     g = api.get(f"/v1/cases/{c['id']}/steps/2").json()["data"]["guide"]
     item = next(i for i in g["items"] if i["id"] == "s02_parties")
     assert item["status"] != "done" and item["ready"]  # 입력은 있으나 "모두 입력했어요" 전에는 완료로 보지 않음

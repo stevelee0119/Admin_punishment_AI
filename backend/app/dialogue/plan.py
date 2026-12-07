@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from . import charges as CH
 from . import concrete
@@ -22,7 +22,6 @@ class Question:
     text: str
     why: str | None = None
     act_id: str | None = None
-    expects: list[str] = field(default_factory=list)
 
 
 def _cell(d: dict, k: str) -> dict:

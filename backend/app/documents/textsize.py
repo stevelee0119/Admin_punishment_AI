@@ -46,7 +46,7 @@ def apply_section(section: str, header: str, spec: dict) -> tuple[str, str]:
     keep = {re.sub(r"\s+", "", x) for x in spec.get("except", [])}
     cache: dict[str, str] = {}
     out, last = [], 0
-    depth, dpos = 0, 0
+    depth = 0
     tcs = [(m.start(), m.group(0)) for m in _TC.finditer(section)]
     ti = 0
     for m in _INNER_P.finditer(section):

@@ -9,6 +9,11 @@ import re
 from dataclasses import dataclass, field
 
 from ..inference import extract as X
+import contextvars
+
+# 구조 해석(dialogue/structure)이 한 행위로 정한 조각을 읽는 동안 켠다
+# AI가 한 행위로 묶은 조각을 읽는 동안: 그 조각의 날짜별 역할('행위'·'내용'·'이어짐', dialogue/structure). 없으면 None(규칙으로 판별)
+ROLES: "contextvars.ContextVar[list[str] | None]" = contextvars.ContextVar("date_roles", default=None)
 
 _TIME = re.compile(r"(오전|오후|새벽|아침|낮|저녁|밤)?\s*(\d{1,2})\s*시(?!간)\s*(?:(\d{1,2})\s*분|(반))?")
 _CLOCK = re.compile(r"(?<![\d.])(\d{1,2}):(\d{2})(?!\d)")
@@ -176,8 +181,16 @@ def inner_date(text: str, prev_end: int, start: int, end: int) -> bool:
 
 def head_end(text: str) -> int:
     """행위 일시를 읽을 앞머리의 끝. 문장 속 일시(inner_date)부터는 행위 내용이라
-    행위 일시로 읽지 않고 문장에서도 빼지 않는다. 그런 날짜가 없으면 문장 끝."""
+    행위 일시로 읽지 않고 문장에서도 빼지 않는다. 그런 날짜가 없으면 문장 끝.
+    AI가 날짜 역할을 정한 조각(ROLES)은 그 역할을 따른다: '내용'은 문장 속 일시, '이어짐'은 사이에 내용이 있으면
+    문장 속 일시(적발·복귀한 날), 내용 없이 이어지면('…부터 …까지', '11. 3., 11. 7.') 예전처럼 기간·나열로 읽는다."""
     hits = X.find_dates(text, known_only=False)
+    roles = ROLES.get()
+    if roles is not None and len(hits) <= len(roles):
+        for i in range(1, len(hits)):
+            if roles[i] == "내용" or has_content(text[hits[i - 1].end:hits[i].start]):
+                return hits[i].start
+        return len(text)
     for prev, h in zip(hits, hits[1:]):
         if inner_date(text, prev.end, h.start, h.end):
             return h.start

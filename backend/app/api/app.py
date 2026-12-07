@@ -31,7 +31,7 @@ from ..retrieval import knowledge, precedents
 from ..rules import engine
 from ..services import cases as case_svc
 from ..services import conversation as conv
-from ..services import advice, allegation, committee, deletion, guide, investigation, procedure, system
+from ..services import advice, committee, deletion, guide, procedure, system
 from ..updates import service as update_svc
 from ..services.state import AppState, OpenVault
 from ..workflow import transitions
@@ -400,68 +400,6 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             return res, res["case_revision"]
         return idem(request, ov, "cases.event", b, run, status=201)
 
-    @app.post("/v1/cases/{case_id}/vote-calculations")
-    async def vote_calc(request: Request, case_id: str):
-        ov = session(request)
-        b = await body_of(request)
-
-        def run():
-            return committee.calculate(ov.db, case_id), None
-        return idem(request, ov, "votes.calculate", b, run, status=201)
-
-    @app.get("/v1/allegation-categories")
-    async def allegation_categories(request: Request):
-        session(request)
-        return _ok({"categories": allegation.categories(), "structure": allegation.examples().get("structure", [])}, request.state.rid)
-
-    @app.post("/v1/cases/{case_id}/acts/{act_id}/allegation-draft")
-    async def allegation_draft(request: Request, case_id: str, act_id: str):
-        """문안 초안 계산(저장하지 않음). 사용자가 고쳐서 /facts로 저장해야 사건 자료가 된다."""
-        ov = session(request)
-        b = await body_of(request)
-        c = case_svc.get_case(ov.db, case_id)
-        try:
-            d = allegation.draft(c, act_id, b.get("category"), b.get("duty_basis"), adapter if b.get("use_ai", True) else None)
-        except KeyError:
-            raise not_found() from None
-        return _ok(d, request.state.rid, c["revision"])
-
-    @app.post("/v1/cases/{case_id}/vote-calculations/{calc_id}/accept")
-    async def vote_accept(request: Request, case_id: str, calc_id: str):
-        ov = session(request)
-        b = await body_of(request)
-
-        def run():
-            rev = committee.accept(ov.db, case_id, calc_id, b.get("expected_revision"))
-            return case_svc.get_case(ov.db, case_id), rev
-        return idem(request, ov, "votes.accept", b, run)
-
-    @app.get("/v1/recipient-routes")
-    async def recipient_routes(request: Request):
-        ov = session(request)
-        return _ok(committee.routes(ov.db, request.query_params.get("purpose", "")), request.state.rid)
-
-    @app.post("/v1/cases/{case_id}/recipients/confirm")
-    async def recipients_confirm(request: Request, case_id: str):
-        ov = session(request)
-        b = await body_of(request)
-        keys = {"approval": "recipient_approval", "order": "recipient_order", "edu": "recipient_edu", "report": "recipient_report"}
-
-        def run():
-            purpose = b.get("purpose")
-            if purpose not in keys:
-                raise ApiError(400, "BAD_PURPOSE", "지원하지 않는 목적입니다.")
-            dest = b.get("destination")
-            if b.get("route_id"):
-                hit = next((r for r in committee.routes(ov.db, purpose)["routes"] if r["id"] == b["route_id"]), None)
-                if hit is None:
-                    raise not_found("수신처 후보")
-                dest = hit["destination"]
-            rev = case_svc.patch_facts(ov.db, case_id, b.get("expected_revision"),
-                                       [{"path": "/case/" + keys[purpose], "value": dest, "knowledge_state": "known"}])
-            return case_svc.get_case(ov.db, case_id), rev
-        return idem(request, ov, "recipients.confirm", b, run)
-
     @app.post("/v1/cases/{case_id}/steps/{step}/acknowledge")
     async def step_ack(request: Request, case_id: str, step: int):
         ov = session(request)
@@ -471,12 +409,6 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             rev = case_svc.acknowledge_review(ov.db, case_id, step, b.get("expected_revision"))
             return {"acknowledged": True}, rev
         return idem(request, ov, "steps.acknowledge", b, run)
-
-    @app.post("/v1/cases/{case_id}/investigation-suggestions")
-    async def suggestions(request: Request, case_id: str):
-        ov = session(request)
-        c = case_svc.get_case(ov.db, case_id)
-        return _ok(investigation.suggest(c), request.state.rid, c["revision"])  # 확정 데이터 변경 없음
 
     @app.post("/v1/cases/{case_id}/public-forms/{form_id}/export")
     async def public_form_export(request: Request, case_id: str, form_id: str):
@@ -494,23 +426,6 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         else:
             raise ApiError(400, "CAPABILITY_REQUIRED", "저장 위치를 먼저 선택해 주세요.")
         return _ok(doc_svc.export_public_form(ov.db, form_id, dest, c["internal_number"]), request.state.rid)
-
-    @app.get("/v1/cases/{case_id}/draft-inputs")
-    async def drafts_get(request: Request, case_id: str):
-        ov = session(request)
-        step = int(request.query_params.get("step", "1"))
-        return _ok(case_svc.get_drafts(ov.db, case_id, step), request.state.rid)
-
-    @app.patch("/v1/cases/{case_id}/draft-inputs/{widget}")
-    async def drafts_put(request: Request, case_id: str, widget: str):
-        ov = session(request)
-        b = await body_of(request)
-        if not widget.replace("-", "").replace("_", "").isalnum() or len(widget) > 64:
-            raise ApiError(400, "BAD_WIDGET", "입력 위치가 올바르지 않습니다.")
-        if len(dumps(b.get("content"))) > 64_000:
-            raise ApiError(422, "DRAFT_TOO_LARGE", "임시 입력이 너무 큽니다.")
-        ts = case_svc.save_draft(ov.db, case_id, int(b.get("step", 1)), widget, b.get("content"))
-        return _ok({"saved_at": ts}, request.state.rid)  # 확정 revision은 바뀌지 않는다.
 
     @app.get("/v1/cases/{case_id}/steps/{step}")
     async def step_get(request: Request, case_id: str, step: int):
@@ -604,6 +519,15 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
 
         return lambda text, question, keys: place.ask_with(adapter.complete_json, text, question, keys)
 
+    def _structurer():
+        """행위 답의 구조 해석(dialogue/structure): 실제 AI 모델이 있을 때만. 검사는 structure.apply(코드)."""
+        st = adapter.status()
+        if not settings.structure or not (st.available and st.kind == "kanana" and hasattr(adapter, "complete_json")):
+            return None
+        from ..dialogue import structure  # noqa: PLC0415
+
+        return lambda text: structure.ask_with(adapter.complete_json, text)
+
     def _reader():
         """말 해석기(dialogue/interpret, P3): 한 번의 호출로 말을 조각으로 나눠 표시만 한다. 검증·판정은 엔진(코드).
         실제 AI 모델이 있을 때만, 설정 interpret가 'off'가 아닐 때만."""
@@ -647,7 +571,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
                               lambda text, case, slot: _extractor(case, text, slot), request.state.rid,
                               can_summarize=adapter.status().available and hasattr(adapter, "complete_json"),
                               router=_router(), placer=_placer(), reader=_reader(),
-                              read_all=settings.interpret == "always")
+                              read_all=settings.interpret == "always", structurer=_structurer())
             return msgs, case_svc.get_case(ov.db, case_id)["revision"]
         # 추출에 Kanana를 쓰면 다른 요청(문장 강조)이 모델을 쓰는 동안 기다릴 수 있다. 이벤트 루프를 막지 않게 작업 스레드에서 처리한다.
         from starlette.concurrency import run_in_threadpool  # noqa: PLC0415
@@ -826,22 +750,6 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             return {"id": note_id, "active": bool(b.get("active"))}, None
         return idem(request, ov, "aiReview.noteActive", b, run)
 
-    @app.post("/v1/cases/{case_id}/candidates/{cs_id}/confirm")
-    async def cand_confirm(request: Request, case_id: str, cs_id: str):
-        ov = session(request)
-        b = await body_of(request)
-
-        def run():
-            res = conv.confirm(ov.db, case_id, cs_id, b)
-            return {**res, "case": case_svc.get_case(ov.db, case_id)}, res["case_revision"]
-        return idem(request, ov, "candidates.confirm", b, run)
-
-    @app.post("/v1/cases/{case_id}/candidates/{cs_id}/reject")
-    async def cand_reject(request: Request, case_id: str, cs_id: str):
-        ov = session(request)
-        b = await body_of(request)
-        return idem(request, ov, "candidates.reject", b, lambda: (conv.reject(ov.db, case_id, cs_id), None))
-
     # ---------- 문서 ----------
     @app.post("/v1/cases/{case_id}/documents")
     async def doc_create(request: Request, case_id: str):
@@ -854,12 +762,6 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
                                  settings.is_development)
             return v, c["revision"]
         return idem(request, ov, "documents.create", b, run, status=201)
-
-    @app.get("/v1/cases/{case_id}/documents/{type_id}/live-preview")
-    async def doc_live(request: Request, case_id: str, type_id: str):
-        ov = session(request)
-        c = case_svc.get_case(ov.db, case_id)
-        return _ok(doc_svc.live_preview(ov.db, c, type_id, settings.is_development), request.state.rid, c["revision"])
 
     @app.get("/v1/cases/{case_id}/documents/{type_id}/layout")
     async def doc_layout(request: Request, case_id: str, type_id: str):

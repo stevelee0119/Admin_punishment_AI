@@ -47,18 +47,6 @@ def test_procedure_question_gets_guided_answer_not_withheld(api):
     assert [m for m in ms if m["type"] == "answer"][0]["payload"]["status"] == "withheld"
 
 
-def test_live_preview_reflects_current_input_without_saving(api):
-    _, c = _case_with_act(api)
-    c = _patch(api, c, [{"path": "/case/referral_decision", "value": "request"}])
-    d = api.get(f"/v1/cases/{c['id']}/documents/D09/live-preview").json()["data"]
-    vals = {i["label"]: i["value"] for i in d["items"]}
-    assert vals["건의"] == "징계의결요구"
-    assert vals["정상자료"] == ["상벌발췌확인서"]
-    d = api.get(f"/v1/cases/{c['id']}/documents/D09A/live-preview").json()["data"]
-    assert "노트북 무단 사용" in str(d["items"][0]["value"])
-    assert api.get(f"/v1/cases/{c['id']}").json()["data"]["revision"] == c["revision"]
-
-
 def test_briefing_names_only_existing_documents(api):
     from app.documents.service import CATALOG
     _, c = _case_with_act(api)

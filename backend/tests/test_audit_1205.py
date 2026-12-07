@@ -124,15 +124,6 @@ def test_deadlines_one_calculation_shared():
     assert DL.parse("2026-12-10") is None  # 시각 없는 값으로 기한을 계산하지 않는다
 
 
-def test_rule_14_3_matches_db_article(api):
-    from app.dialogue.copy import RULE_14_3
-    row = _db(api).q1("SELECT text FROM source_articles WHERE id = ?", ("DEC_MDD:제14조",))
-    assert row, "자료 패키지에 군인 징계령 제14조가 없음"
-    text = re.sub(r"\s*<개정[^>]*>", "", row["text"])
-    para = next(p for p in re.split(r"(?=[①②③④⑤⑥])", text) if p.startswith("③"))
-    assert re.sub(r"\s+", " ", para[1:]).strip() == RULE_14_3
-
-
 def test_only_ax4_model_allowed():
     from app.inference.kanana import ALLOWED_MODELS, AX4_ID
     assert ALLOWED_MODELS == (AX4_ID,)

@@ -9,16 +9,8 @@ from __future__ import annotations
 import re
 
 from ..domain.fields import VIOLATION_TYPES
-from .catalog_b2 import Missing, _fmt_date, authority, v
+from .catalog_b2 import Missing, _cf, _fmt_date, _set, authority, v
 from .catalog_c import _snapshot_rows
-
-
-def _cf(case, k):
-    return v(case["case_fields"].get(k))
-
-
-def _set(case, k):
-    return case.get("settings", {}).get(k)
 
 
 def writer(case) -> dict:

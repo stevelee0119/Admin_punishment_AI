@@ -29,6 +29,7 @@ from . import interpret as R
 from . import shape as SH
 from . import copy as C
 from . import style as ST
+from . import structure as SU
 from ..services import allegation as A_
 
 Extractor = Callable[[str, dict, str | None], list[Candidate]]
@@ -236,6 +237,31 @@ def _content_of(clause: str) -> str:
     t = clause.strip().rstrip(",. ")
     t = re.sub(r"(했|였|었|았)(?:고|어요|습니다|다)$", r"\1음", t)
     return close_connective(t)
+
+
+import contextvars as _cv  # noqa: E402
+
+# 이번 턴에 쓸 구조 해석기(실제 AI 모델이 있을 때만 handle이 넣는다)
+_STRUCTURER: "_cv.ContextVar[SU.Asker | None]" = _cv.ContextVar("structurer", default=None)
+
+
+def _structured(text: str) -> "list[SU.Part] | None":
+    """행위 답을 AI가 나누고 끝맺은 조각들. 단순한 말(SU.simple)·AI 없음·검사 실패는 None."""
+    ask = _STRUCTURER.get()
+    if ask is None or SU.simple(text):
+        return None
+    return SU.apply(text, ask(text))
+
+
+def _says_act(text: str) -> bool | None:
+    """행위 질문에서 이 말이 비위사실을 말한 것인가(2026-12-07 'AI 적극 활용').
+    겉모양이 뚜렷이 단순한 지난 일 서술은 규칙으로 '그렇다', 그 밖은 구조 해석 AI의 판단. AI가 없거나 읽지 못했으면 None(예전 길)."""
+    ask = _STRUCTURER.get()
+    if ask is None or not text.strip():
+        return None
+    if SU.simple(text):
+        return None if I.likely_question(text) else True
+    return SU.is_act(ask(text))
 
 
 def _split_by_dates(text: str) -> list[str]:
@@ -911,18 +937,26 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
         items += _at_act_items(case, text)
     elif slot == "acts":
         clauses = _split_acts(text) or [text]
+        parts = _structured(text)  # AI 구조 해석(나누기·끝맺음). 없거나 검사에 걸리면 규칙 결과
+        if parts:
+            clauses = [p.text for p in parts]
         if len(clauses) == 1 and concrete.kind(text) in ("violence", "drunk_driving", "security"):
             cands = extractor(text, case, "s01_act_detail")  # 부위·도구·농도(원문 구절 검증 후 반영)
         victims: dict[str, list[str]] = {}  # 행위 문장에 함께 말한 가명('피해자 A') → 그 행위들(2026-12-06, 상대방 질문 답과 같게 관련자 등록)
         for i, clause in enumerate(clauses, start=1):
-            got, need_year = _act_items(clause)
+            roles = list(parts[i - 1].roles) if parts else None  # AI가 정한 날짜 역할(내용 속 날짜는 행위 일시로 읽지 않는다)
+            tok = when.ROLES.set(roles)
+            try:
+                got, need_year = _act_items(clause)
+            finally:
+                when.ROLES.reset(tok)
             items += [{**it, "path": it["path"].replace("/acts/@/", f"/acts/+{i}/")} for it in got]
             al = _ALIAS.search(clause)
             if al and any(it["path"].endswith("/target") for it in got):
                 victims.setdefault(al.group(0), []).append(f"/acts/+{i}/")
             if need_year and not (st.get("pending") or {}).get("need"):
                 # 월·일·시간은 적어 두고 연도만 묻는다(연도를 짐작하지 않음, 사용자 결정 2026-11-30)
-                st["pending"] = {"need": "year", "act_pos": i, "text": clause}
+                st["pending"] = {"need": "year", "act_pos": i, "text": clause, **({"roles": roles} if roles else {})}
                 follow = C.YEAR_OF.format(md=need_year, eun=A_.josa(need_year, "은/는")[len(need_year):])
         for n, (alias, act_keys) in enumerate(victims.items(), start=1):
             if any(plan.val(p["fields"], "alias") == alias for p in case["parties"]):
@@ -967,9 +1001,14 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
             if y:
                 year = int(y.group(1)) if y.group(1) else 2000 + int(y.group(2))
                 said = when.parse(text, prev_year=year)  # 답에 날짜·시간까지 다시 말했으면 그 값을 쓴다('2026. 12. 1. 13:00경')
-                w = said if said.dates else when.parse(pend["text"], prev_year=year)
+                tok = when.ROLES.set(pend.get("roles"))  # 처음 말한 문장은 AI가 정한 날짜 역할대로 다시 읽는다
+                try:
+                    first = when.parse(pend["text"], prev_year=year)
+                finally:
+                    when.ROLES.reset(tok)
+                w = said if said.dates else first
                 if not w.time_text:  # 시간은 답 → 처음 말한 문장 → 먼저 들은 시간 순서로
-                    w.time_text = said.time_text or when.parse(pend["text"], prev_year=year).time_text or pend.get("time")
+                    w.time_text = said.time_text or first.time_text or pend.get("time")
                 items += _when_items(aid, w)
                 st.pop("pending", None)
                 if not w.time_text:
@@ -3347,13 +3386,24 @@ def _member_resize(case: dict, step: int, text: str) -> bool:
 
 def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor, rid, can_summarize: bool = False,
            router: "I.Router | None" = None, placer: "P.Placer | None" = None,
-           reader: "R.Reader | None" = None, read_all: bool = False) -> list[dict]:
+           reader: "R.Reader | None" = None, read_all: bool = False,
+           structurer: "SU.Asker | None" = None) -> list[dict]:
     """reader(말 해석기, P3)가 있으면 의도 판별(router)·자리 고르기(placer) 대신 한 번의 해석을 함께 쓴다.
     read_all: 규칙이 확신하는 말도 모두 AI에게 먼저 보인다('AI 먼저' 방식, 비교 측정용)."""
     if not isinstance(text, str) or not text.strip():
         raise ApiError(422, "EMPTY_MESSAGE", "내용을 입력해 주세요.")
     if len(text) > MAX_TEXT:
         raise ApiError(422, "MESSAGE_TOO_LONG", f"한 번에 {MAX_TEXT:,}자까지 입력할 수 있어요. 나누어 입력해 주세요.")
+    if structurer is not None:  # 한 턴에 같은 말을 여러 번 읽어도(미리 보기 등) AI는 한 번만 부른다
+        seen: dict[str, dict | None] = {}
+
+        def _once(t: str, _ask=structurer, _seen=seen):
+            if t not in _seen:
+                _seen[t] = _ask(t)
+            return _seen[t]
+        _STRUCTURER.set(_once)
+    else:
+        _STRUCTURER.set(None)
     st = _state(db, case["id"], step)
     u = _msg(db, case, step, "user", "user_text", {"text": text}, rid)
     text = normalize_input(text)  # 화면에는 원문, 해석에는 정규화한 글자
@@ -3582,6 +3632,13 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
         # 행위(acts) 질문은 어떤 말이든 행위로 받으므로, 짧은 말은 AI에 한 번 확인한다(인적사항·질문이 행위로 저장되는 것 방지).
         free = router is not None and ((cur.slot in _FREE_SLOTS and len(_bare(ftext).strip()) <= _FREE_MAX)
                                        or (cur.slot in _VERBATIM_SLOTS and _SUSPECT.search(ftext)))
+        # 행위 질문: 비위사실을 말했는지는 그 질문의 해석기(구조 해석 AI)가 본다. 범용 의도 판별은 행위 문장 속
+        # 장소·이름을 '다른 항목 정보'로 읽어 행위 답을 버렸다(실제 모델 실측 2026-12-07: 명사로 끝난 말·전해 들은 말).
+        says_act = _says_act(ftext) if cur.slot == "acts" and not (st.get("pending") or {}).get("need") else None
+        if says_act is True:
+            uncertain = free = False
+        elif says_act is False:
+            uncertain = True
         if uncertain or (cur.slot == "done" and router) or free:
             r = router(ftext, "" if cur.slot == "done" else cur.text, step, ROUTE_FIELDS) if router else None
             used_router = router is not None

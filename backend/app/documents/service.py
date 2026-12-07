@@ -344,20 +344,6 @@ def list_for_case(db: Database, case: dict, step: int, development: bool) -> lis
     return out
 
 
-def live_preview(db: Database, case: dict, type_id: str, development: bool) -> dict:
-    """현재 사건 정보로 만든 초안 미리보기(저장하지 않음). 대화 중 입력이 바뀔 때마다 다시 계산한다."""
-    t = CATALOG.get(type_id)
-    if t is None or t not in templates_for_step(t.step, development):
-        raise ApiError(404, "TEMPLATE_UNAVAILABLE", "사용할 수 있는 서식이 없습니다.")
-    case = _with_context(db, case)
-    available, why = t.availability(case)
-    if not available:
-        return {"type_id": type_id, "title": t.title, "available": False, "reason": why, "items": [], "missing": []}
-    values, missing = t.build_values(case)
-    return {"type_id": type_id, "title": t.title, "available": True, "case_revision": case["revision"], "origin": t.origin,
-            "items": [{"label": label, "value": values.get(key)} for label, key in t.lines], "missing": missing}
-
-
 def _version_dto(v) -> dict:
     return {"id": v["id"], "version_no": v["version_no"], "status": v["status"], "case_revision": v["case_revision"],
             "missing": loads(v["missing_json"]), "review_required": bool(v["review_required"]), "created_at": v["created_at"],

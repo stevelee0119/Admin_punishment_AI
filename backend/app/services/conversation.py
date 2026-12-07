@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 
 from ..domain import fields as F
-from ..domain.errors import ApiError, not_found, revision_conflict
+from ..domain.errors import ApiError
 from ..domain.util import dumps, loads, new_id, now_utc
 from ..inference import extract as X
 from ..inference.base import Candidate, InferenceAdapter
@@ -323,69 +323,3 @@ def _label(path: str) -> str:
         return prefix + ref.spec.label
     except ApiError:
         return path
-
-
-def confirm(db: Database, case_id: str, cs_id: str, body: dict) -> dict:
-    accepted = body.get("accepted_field_ids") or []
-    edited = body.get("edited_values") or {}
-    if not isinstance(accepted, list) or not accepted:
-        raise ApiError(422, "NO_FIELDS", "반영할 값을 하나 이상 선택해 주세요.")
-    with db.tx():
-        case_svc.assert_revision(db, case_id, body.get("expected_revision"))
-        cs = db.q1("SELECT * FROM candidate_sets WHERE id = ? AND case_id = ?", (cs_id, case_id))
-        if cs is None:
-            raise not_found("후보")
-        if cs["status"] != "pending":
-            raise ApiError(409, "CANDIDATE_NOT_PENDING", "이미 처리된 후보입니다.")
-        case = case_svc.get_case(db, case_id)
-        rows = {r["id"]: r for r in db.q("SELECT * FROM candidate_fields WHERE candidate_set_id = ?", (cs_id,))}
-        if any(fid not in rows for fid in accepted):
-            raise ApiError(400, "UNKNOWN_FIELD", "알 수 없는 후보 항목입니다.")
-        # 후보 생성 이후 같은 필드가 바뀌었으면 오래된 카드로 보고 새 확인을 요청한다.
-        for fid in accepted:
-            r = rows[fid]
-            if _NEW.match(r["field_path"]):
-                continue
-            cur = case_svc.get_value(case, r["field_path"])
-            if (cur["value"] if cur else None) != loads(r["old_value_json"]):
-                db.x("UPDATE candidate_sets SET status = 'stale' WHERE id = ?", (cs_id,))
-                raise ApiError(409, "CANDIDATE_STALE", "후보를 만든 뒤 사건정보가 바뀌었습니다. 다시 입력해 주세요.")
-        created: dict[str, str] = {}  # '/parties/+2' → 새 엔티티 ID (같은 번호는 같은 새 객체)
-        kinds = {"acts": "act", "parties": "related_party", "materials": "material", "awards": "award"}
-        changes = []
-        for fid in accepted:
-            r = rows[fid]
-            path = r["field_path"]
-            m = _NEW.match(path)
-            if m:
-                key = m.group(0)
-                if key not in created:
-                    created[key] = case_svc._insert_entity(db, case_id, kinds[m.group(1)])  # noqa: SLF001 — 같은 트랜잭션
-                path = path.replace(key, f"/{m.group(1)}/{created[key]}/")
-            value = edited.get(fid, loads(r["proposed_value_json"]))
-            changes.append({"path": path, "value": value, "knowledge_state": "known"})
-        steps = case_svc.apply_changes(db, case_id, changes, source_message_id=cs["message_id"])
-        rev = case_svc.bump_revision(db, case_id)
-        case_svc._mark_steps_review(db, case_id, steps)  # noqa: SLF001
-        case_svc._mark_documents_review(db, case_id)  # noqa: SLF001
-        for fid, r in rows.items():
-            disp = ("edited" if fid in edited else "accepted") if fid in accepted else "rejected"
-            db.x("UPDATE candidate_fields SET disposition = ? WHERE id = ?", (disp, fid))
-        db.x("UPDATE candidate_sets SET status = 'accepted' WHERE id = ?", (cs_id,))
-        msg = db.q1("SELECT step, payload_json FROM chat_messages WHERE id = ?", (cs["message_id"],))
-        tag = {k: v for k, v in (loads(msg["payload_json"]) or {}).items() if k == "guide_item"} if msg else {}
-        _add_message(db, case_id, msg["step"] if msg else case["current_step"], "system", "system_notice",
-                     {"level": "success", "code": "CANDIDATE_APPLIED", "text": f"선택한 값 {len(accepted)}개를 사건 정보에 반영했습니다.", **tag}, None)
-    return {"case_revision": rev}
-
-
-def reject(db: Database, case_id: str, cs_id: str) -> dict:
-    with db.tx():
-        cs = db.q1("SELECT * FROM candidate_sets WHERE id = ? AND case_id = ?", (cs_id, case_id))
-        if cs is None:
-            raise not_found("후보")
-        if cs["status"] != "pending":
-            raise ApiError(409, "CANDIDATE_NOT_PENDING", "이미 처리된 후보입니다.")
-        db.x("UPDATE candidate_sets SET status = 'rejected' WHERE id = ?", (cs_id,))
-        db.x("UPDATE candidate_fields SET disposition = 'rejected' WHERE candidate_set_id = ?", (cs_id,))
-    return {"status": "rejected"}

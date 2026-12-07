@@ -85,9 +85,6 @@ def likely_question(text: str) -> bool:
                 or (_WH.search(last) and not _DECL.search(last) and _OPEN_END.search(last)))
 
 
-maybe_question = is_ambiguous  # 옛 이름(호환)
-
-
 # ---- 혼잣말로 묻는 말(2026-12-06): '…해야 하는 건지 모르겠네' ----
 # 간접 물음절('…지') + 모르겠다·궁금하다·헷갈리다로 끝나는 문장은 두 가지다.
 #  · 지난 사실을 모른다는 답('왜 그랬는지 모르겠어요', '언제 줬는지 모르겠어요') → '모름'으로 받는다.

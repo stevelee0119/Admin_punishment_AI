@@ -55,14 +55,6 @@ def examples() -> dict:
     return json.loads(p.read_text("utf-8"))
 
 
-def categories() -> list[dict]:
-    """기재례의 비위 유형 목록(입력 카드의 선택지). 사용자는 목록에 없는 유형도 직접 적을 수 있다."""
-    seen: dict[str, list[str]] = {}
-    for c in examples().get("cases", []):
-        seen.setdefault(c["category"], []).append(c["id"])
-    return [{"category": k, "example_ids": v} for k, v in sorted(seen.items())]
-
-
 def _main_duty(cat: str) -> str | None:
     m = _CAT.match(cat or "")
     return m.group(1).replace(" ", "") if m else None
@@ -163,13 +155,13 @@ def act_facts(act: dict) -> dict:
 
 
 def _has_act_date(body: str) -> bool:
-    """본문에 행위 일시가 이미 적혀 있는가. 끝나지 않은 마디 뒤의 날짜('…김검사에게 12. 2. 아침 출근길에 …')는
-    문장 속 일시(행위 내용)라 행위 일시가 아니다 — 앞머리에 행위 일자를 따로 쓴다(2026-12-07)."""
+    """본문에 행위 일시가 이미 적혀 있는가. 본문 첫머리의 날짜만 행위 일시로 본다 — 내용 뒤에 나온 날짜
+    ('…김검사에게 12. 2. 아침 출근길에 …')는 문장 속 일시(행위 내용)라 앞머리에 행위 일자를 따로 쓴다(2026-12-07).
+    (행위 일자는 입력 때 본문에서 빼 따로 적으므로, 본문 가운데의 날짜는 행위 일자가 아니다.)"""
     m = _HAS_DATE.search(body)
     if not m:
         return False
-    before = body[: m.start()]
-    return not (_when.has_content(before) and _when.unfinished(before))
+    return not _when.has_content(body[: m.start()])
 
 
 def _start_phrase(facts: dict) -> str:

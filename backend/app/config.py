@@ -23,6 +23,9 @@ class Settings:
     # 기본은 'off'(예전 방식): 처음 보는 말(봉인 세트)에서 해석기가 예전 방식보다 낫지 않았고 AI 호출만 2~3배 늘었다.
     # 켜려면 환경 변수 DA_INTERPRET=rules. 기록: docs/eval/2026-12-06-P2-P4-말해석기/README.md
     interpret: str = "off"
+    # 행위 답의 AI 구조 해석(dialogue/structure, 2026-12-07 'AI 적극 활용'): 나누기·일시 역할·끝맺음·비위사실 여부.
+    # 실제 모델 평가(scripts/eval_acts.py) 뒤 기본으로 켰다. 끄려면 DA_STRUCTURE=0. AI 모델이 없으면 규칙 결과를 쓴다.
+    structure: bool = True
 
     @property
     def is_development(self) -> bool:
@@ -78,7 +81,8 @@ def load_settings() -> Settings:
         found = find_model_manifest(search)
         manifest = str(found) if found else None
     return Settings(profile=profile, data_dir=data_dir, model_manifest=Path(manifest) if manifest else None, model_search=search,
-                    operator_flag=os.environ.get("DA_OPERATOR") == "1", interpret=_interpret_mode(os.environ.get("DA_INTERPRET")))
+                    operator_flag=os.environ.get("DA_OPERATOR") == "1", interpret=_interpret_mode(os.environ.get("DA_INTERPRET")),
+                    structure=os.environ.get("DA_STRUCTURE", "1" if Settings.structure else "0") == "1")
 
 
 def model_candidates() -> tuple[Path, ...]:

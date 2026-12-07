@@ -48,11 +48,6 @@ _ORG_STOP = {"사무실", "화장실", "회의실", "휴게실", "강의실", "�
              "우체국", "약국", "결국", "시국", "당국", "전국", "본국", "외국", "천국", "정국", "연구실적"}
 
 
-def _unit_word(tok: str) -> str | None:
-    w, _org = _unit_word_kind(tok)
-    return w
-
-
 def _unit_word_kind(tok: str) -> tuple[str | None, bool]:
     """(부대·부서 이름, 목록 밖 부서 이름인지). 목록 밖 부서(_ORG)는 묶음 조건을 따로 본다(find_unit)."""
     w = _UNIT_TAIL.sub("", tok.strip(" ,.()"))

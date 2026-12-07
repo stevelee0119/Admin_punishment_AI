@@ -450,8 +450,7 @@ _MAT_CASE = "을를은는이가도만"
 _MAT_ITS = re.compile(r"(?:(?:것|거)(?:입니다|이에요|예요|이고요?|고요?|인데요?)|겁니다|거죠)" + _END)
 
 
-def _jong(ch: str) -> int:
-    return (ord(ch) - 0xAC00) % 28 if "가" <= ch <= "힣" else -1
+_jong = SH._jong  # noqa: SLF001 — 받침 번호(같은 함수를 한 곳에)
 
 
 def _mat_clauses(sent: str) -> list[str]:

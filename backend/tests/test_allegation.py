@@ -23,12 +23,9 @@ class FakeAdapter:
 
 
 def test_examples_package_and_categories(api):
-    cats = A.categories()
     assert len(A.examples()["cases"]) == 16
-    names = {c["category"] for c in cats}
+    names = {c["category"] for c in A.examples()["cases"]}
     assert "품위유지의무위반(음주운전)" in names and "성실의무위반(지휘감독소홀)" in names
-    r = api.get("/v1/allegation-categories")
-    assert r.status_code == 200 and len(r.json()["data"]["categories"]) == len(cats)
     # 같은 유형이 없으면 같은 의무의 기재례를 고른다
     assert all(e["category"].startswith("품위유지의무") for e in A.find_examples("품위유지의무위반(성희롱)"))
 
@@ -66,8 +63,8 @@ def test_guard_rejects_new_facts():
 
 def test_draft_template_without_ai_and_placeholders(api):
     act, c = _case_with_act(api)
-    d = api.post(f"/v1/cases/{c['id']}/acts/{act}/allegation-draft", {"category": "성실의무위반(직무태만)"}, mutate=False).json()["data"]
-    assert d["method"] == "template"  # Mock 어댑터는 문안을 다시 쓰지 않는다
+    d = A.draft(c, act, "성실의무위반(직무태만)", None)
+    assert d["method"] == "template"  # AI 없이는 문안을 다시 쓰지 않는다
     assert d["parts"]["duty"] == A.DUTY_PLACEHOLDER  # 의무 근거는 만들지 않는다
     assert d["parts"]["act"] == "징계혐의자는 2026. 11. 10. 부대 내 PX에서 노트북 무단 사용."
     assert "[확인 필요: 직책]" in d["position_text"]
@@ -75,8 +72,9 @@ def test_draft_template_without_ai_and_placeholders(api):
     assert d["references"] and d["references"][0]["category"] == "성실의무위반(직무태만)"
     # 초안 계산은 사건을 바꾸지 않는다
     assert api.get(f"/v1/cases/{c['id']}").json()["data"]["revision"] == c["revision"]
-    r = api.post(f"/v1/cases/{c['id']}/acts/00000000-0000-4000-8000-000000000000/allegation-draft", {}, mutate=False)
-    assert r.status_code == 404
+    import pytest  # noqa: PLC0415
+    with pytest.raises(KeyError):
+        A.draft(c, "00000000-0000-4000-8000-000000000000", None, None)
 
 
 def test_draft_with_ai_guarded(api):

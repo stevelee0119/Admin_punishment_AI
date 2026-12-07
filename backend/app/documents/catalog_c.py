@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 
-from .catalog_b2 import Missing, _fmt_date, _join, _set, authority, v
+from .catalog_b2 import Missing, _cf, _fmt_date, _join, _set, authority, v
 
 
 def _dt(s: str | None) -> str | None:
@@ -16,10 +16,6 @@ def _dt(s: str | None) -> str | None:
         return None
     d, t = s.split(" ")
     return f"{_fmt_date(d)} {t}"
-
-
-def _cf(case, k):
-    return v(case["case_fields"].get(k))
 
 
 def _subj(case, m: Missing, sn_required: bool = True) -> dict:
