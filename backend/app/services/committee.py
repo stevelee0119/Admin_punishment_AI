@@ -45,6 +45,18 @@ def _inputs(case: dict) -> dict:
     return {"votes": votes, "members": members}
 
 
+def ordered_votes(case: dict) -> list[dict]:
+    """기록된 표결을 불리한 의견(무거운 처분·긴 기간)부터 늘어놓는다(징계령 제14조제3항의 더하는 순서, calculate와 같은 기준).
+    처분이나 표 수가 빠진 의견은 뺀다."""
+    rows = []
+    for v in _inputs(case)["votes"]:
+        if not v["disposition"] or v["count"] in (None, "") or v["disposition"] not in DISPOSITIONS:
+            continue
+        rows.append({**v, "count": int(v["count"]), "severity": DISPOSITIONS.index(v["disposition"]), "days": _period_days(v["period"]) or 0.0})
+    rows.sort(key=lambda r: (r["severity"], -r["days"]))
+    return rows
+
+
 def calculate(db: Database, case_id: str) -> dict:
     case = case_svc.get_case(db, case_id)
     inp = _inputs(case)

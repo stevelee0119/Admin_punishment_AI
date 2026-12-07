@@ -76,8 +76,53 @@ def _noun_end(t: str) -> str:
     return t[: m.start()] + stem + ("았다" if vowel in (0, 8) else "었다")
 
 
+# 맨 명사로 끝난 행위(개조식 끝맺음, 2026-12-07 사용자 점검: '…저녁 식사 비용을 결제하도록 요구'가 '요구.'로 끝남).
+# 우리말은 서술어가 맨 끝에 오므로, 격조사·이음말이 붙은 말(…을/를·…에게·…에서·…(으)로·…에·…도록·…다고/라고·… 중·… 후)이 앞에 있고
+# 마지막 낱말이 끝맺음 없는 한글 낱말이면 그 낱말이 서술어 자리의 동작 명사다 → '…하다'를 붙인다('요구' → '요구하였다').
+# 어떤 낱말인지는 보지 않는다(낱말 목록 없음). 보는 것은 꼴뿐이다:
+#  - 마지막 낱말: 한글 두 글자 이상, 어미 꼴('…했다·…해요·…하며')이 아니고 ㅁ 받침으로 끝나지 않음('때림·다툼'처럼 이미 명사형일 수 있어 그대로 둠)
+#  - 앞 말: 마지막 낱말 앞 세 낱말 안에 조사·이음말이 붙은 말이 있고, 그 사이는 꾸밈 낱말뿐('무단 이탈', '출장비 청구')
+#  - 사이에 꾸미는 꼴('근무한 병장 김가상'의 '근무한', '…의·…는·…던')이 있으면 마지막 낱말은 서술어가 아니라 이름이다
+# 조사가 하나도 없는 이름·목록('저녁 식사', '근신 10일', '피해자 A')은 그대로 둔다.
+_ARG_END = re.compile(r"(?:[을를]|에게|한테|께|에서|[가-힣]로|\S에|도록|[가-힣]게|[다라자냐]고|하고|하며|해서|함께|같이)$|^(?:중|후|뒤|때|중에|후에|뒤에|때에)$")
+_WITH_END = re.compile(r"[가-힣][와과]$")   # '후임과 도박': 바로 앞 낱말일 때만('인사과 ○○ 대위'의 부서 이름과 가르려고)
+_ADNOMINAL = re.compile(r"(?:의|는|던)$|[가-힣]{2,}[한된]$")  # 꾸미는 꼴이 뚜렷한 것만('사진·시간·군인' 같은 명사와 겹치는 한 글자 끝은 보지 않음)
+# 마지막 낱말이 이미 끝맺은 꼴(어미)인지. '대·래'는 전하는 말끝('했대·간대·할래')일 때만 — 앞 글자 받침(ㅆ·ㄴ·ㄹ)으로 가른다('학대·접대·거래'는 명사).
+# '고·지·면·서'로 끝나는 두 글자 낱말은 이음 어미('먹고·가면')와 명사('신고·금지·수면')를 꼴로 가를 수 없어 그대로 둔다(잘못 붙이지 않는 쪽).
+_ENDING_LIKE = re.compile(r"(?:다|음|함|됨|임|고|며|서|지|데|면|니|까|야|어|아|해|줘|봐|와|워|져|네|죠|게|라|중|때|후|등|들)$|[해어아에예세이죠네데래대까]요$")
+_HANGUL_WORD = re.compile(r"[가-힣]{2,}")
+
+
+def _reported_end(word: str) -> bool:
+    if word[-1] not in "대래":
+        return False
+    prev = word[-2]
+    jong = (ord(prev) - 0xAC00) % 28
+    return jong in (4, 8, 20) or prev in "하이되"
+
+
+def bare_predicate(text: str, end: str) -> str:
+    """맨 명사 서술어로 끝나면 end('함'·'하였다')를 붙인다. 아니면 그대로."""
+    t = (text or "").rstrip()
+    words = t.split()
+    if len(words) < 2:
+        return text
+    last = words[-1]
+    if not _HANGUL_WORD.fullmatch(last) or _ENDING_LIKE.search(last) or _reported_end(last) or (ord(last[-1]) - 0xAC00) % 28 == 16:
+        return text
+    for k, w in enumerate(reversed(words[:-1])):
+        if k > 2:
+            break
+        if _ARG_END.search(w) or (k == 0 and _WITH_END.search(w)):
+            return t + end
+        if _ADNOMINAL.search(w):
+            break
+    return text
+
+
 def past(text: str) -> str:
     t = re.sub(r"\s+", " ", (text or "").strip()).rstrip(".!~ ")
+    t = bare_predicate(t, "하였다")
     t = _PAST_END.sub(r"\1다", t)
     t = re.sub(r"했다$", "하였다", t)
     t = _noun_end(t)

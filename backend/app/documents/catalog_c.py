@@ -181,6 +181,20 @@ VOTE_METHOD = ("위원장은 심의대상자의 최종 진술 후 징계등 심�
                "무기명 투표로 의결하였다.")
 
 
+def conclusion_text(case) -> str | None:
+    """의결서 '바. 의결내용 및 결론'(2026-12-07 사용자 지정): 표결을 불리한 의견부터 적고 최종 의결을 함께 적는다 —
+    '정직 1월 2표, 근신 10일 1표로 최종 정직 1월로 의결함.' 표결 기록이 없으면 의결 결과만 적는다(없는 표결을 만들지 않음)."""
+    dec = _disp(case, "decision_disposition", "decision_period")
+    if not dec:
+        return None
+    from ..services.committee import ordered_votes  # noqa: PLC0415
+    from ..services.allegation import josa  # noqa: PLC0415
+    votes = [f"{' '.join(x for x in (r['disposition'], r['period']) if x)} {r['count']}표" for r in ordered_votes(case)]
+    if not votes:
+        return dec
+    return f"{josa(', '.join(votes), '으로/로')} 최종 {josa(dec, '으로/로')} 의결함."
+
+
 def resolution(case):
     """징계등 의결서(징계령 제14조·제17조). 위원회 기록은 사용자 입력이다."""
     m = Missing()
@@ -201,7 +215,7 @@ def resolution(case):
               "charge": [charge] if charge else [], "facts": facts, "participation": [part] if part else [],
               "statement": statement, "evidence": [", ".join(evidence)] if evidence else [], "mitigation": [mitig] if mitig else [],
               "method": [VOTE_METHOD],  # 모든 사건에 같은 문구(2026-12-05 사용자 지정)
-              "conclusion": [dec] if dec else [], "committee_unit": _record_unit(case)}
+              "conclusion": [conclusion_text(case)] if dec else [], "committee_unit": _record_unit(case)}
               # 뒤쪽 '징계등 의결기록'은 5단계 별도 문서(resolution_record, 2026-12-06 사용자 요청)
     return {"subject": _join(s["unit"], s["rank"], s["name"]), "decision": dec, "charge": charge, "facts": facts,
             "record": statement, "notice": "의결서 내용은 사용자가 입력한 위원회 기록이며 프로그램이 증거에서 도출하지 않았습니다."}, fields, m.items

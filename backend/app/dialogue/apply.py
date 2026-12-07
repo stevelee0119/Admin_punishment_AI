@@ -72,6 +72,11 @@ def apply_values(db: Database, case: dict, items: list[dict], message_id: str) -
         changes, report = [], []
         for it in items:
             path = it["path"]
+            if it.get("archive"):  # 항목 빼기('/members/<id>': 위원 수를 줄여 말함, 2026-12-07) — 되돌리기로 다시 살린다
+                db.x("UPDATE case_entities SET archived_at = ? WHERE id = ? AND case_id = ?", (now_utc(), path.rsplit("/", 1)[1], case_id))
+                _history(db, case_id, path, None, "active", None, "archived", message_id)
+                report.append({"path": path, "label": "위원", "old": None, "new": None, "archived": True, "total": it.get("total")})
+                continue
             m = _NEW.match(path)
             old = None
             if m:
@@ -92,7 +97,7 @@ def apply_values(db: Database, case: dict, items: list[dict], message_id: str) -
             changes.append({"path": path, "value": it.get("value") if ks == "known" else None, "knowledge_state": ks})
             report.append({"path": path, "label": _label(path), "old": old,
                            "new": it.get("value") if ks == "known" else {"unknown": "모름", "explicitly_none": "없음", "not_applicable": "해당 없음"}[ks]})
-        steps = case_svc.apply_changes(db, case_id, changes, source_message_id=message_id)
+        steps = case_svc.apply_changes(db, case_id, changes, source_message_id=message_id) if changes else {5}  # 위원만 뺀 경우: 위원은 5단계 항목
         out.revision = case_svc.bump_revision(db, case_id)
         case_svc._mark_steps_review(db, case_id, steps)  # noqa: SLF001
         case_svc._mark_documents_review(db, case_id)  # noqa: SLF001

@@ -175,7 +175,7 @@ def close_connective(t: str) -> str:
     for rx, rep in _CONNECTIVE_END:
         if rx.search(t):
             return rx.sub(rep, t)
-    return t
+    return ST.bare_predicate(t, "함")  # '…결제하도록 요구' → '…요구함'(2026-12-07)
 
 
 def formal(text: str) -> str:
@@ -762,8 +762,10 @@ _DONE_ADN = re.compile(r"(?:끝난|마친|끝마친|지난|종료된|마치고 �
 def _strip_when(text: str, times: bool = True) -> str:
     """행위 문장에서 날짜(·시각) 구절을 뺀다(혐의사실 앞머리에 일시를 따로 쓰므로 두 번 쓰지 않음)."""
     spans = [(h.start, h.end) for h in X.find_dates(text, known_only=False)]
-    if times:
-        spans += [m.span() for m in re.finditer(rf"(?:{_HM})\s*(?:쯤|경|께)?\s*(?:부터|까지)?\s*(?:에는|에|)(?![가-힣\d])", text)]
+    if times:  # 인용한 말 속 시각('…밤 12시까지 근무해야 한다고 …')은 행위 시각이 아니므로 남긴다(2026-12-07)
+        quoted = when.quoted_spans(text)
+        spans += [m.span() for m in re.finditer(rf"(?:{_HM})\s*(?:쯤|경|께)?\s*(?:부터|까지)?\s*(?:에는|에|)(?![가-힣\d])", text)
+                  if not any(a <= m.start() < b for a, b in quoted)]
     out = text
     for a, b in sorted(spans, reverse=True):
         tail = re.match(r"\s*(?:경|쯤|께)?\s*(?:에는|에도|에|엔|은|는)?(?![가-힣])\s*,?", out[b:])
@@ -1080,8 +1082,7 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
         got, follow_c = _charge_items(case, act, text, st)
         items += got
         if follow_c:
-            follow = follow_c
-            st["charge_near"] = {"act": aid, "names": CH.check_said(text, CH.subject_class(case))[1]}
+            follow = follow_c  # 안내한 후보(가까운 공식 건명·낱말로 찾은 건명)는 _charge_items가 st["charge_near"]에 적는다
         elif got:
             st.pop("charge_near", None)
     elif slot == "victim_prefs":
@@ -1427,7 +1428,9 @@ def _charge_items(case: dict, act: dict, text: str, st: dict | None = None) -> t
     cls = CH.subject_class(case)
     near = (st or {}).get("charge_near") or {}
     m = re.search(r"^\s*([①②③]|\d)\s*번", text) or _BARE_NUM.fullmatch(text)
-    first = _first_pick(text)
+    # 숫자만 말해도('3') 방금 안내한 목록에서 고른다(2026-12-07 사용자 점검: '1번'은 되고 '1'은 다시 묻거나 추천 목록의 건명이 들어감)
+    bare = _BARE_NUM.fullmatch(text)
+    first = _first_pick(text) or (_ORD.get(bare.group(1)) if bare else None)
     if m and first and act and near.get("act") == act["id"] and 1 <= first <= len(near.get("names") or []):
         (st or {}).pop("charge_near", None)  # 방금 안내한 공식 건명 후보에서 고름
         return [_it(_ap(act["id"], "charge_category"), near["names"][first - 1])], None
@@ -1449,10 +1452,18 @@ def _charge_items(case: dict, act: dict, text: str, st: dict | None = None) -> t
     if hit:
         return [_it(_ap(act["id"], "charge_category"), hit)], None
     said = CH.said_category(text)
+    table = {"officer": "별표 7", "enlisted": "별표 8"}.get(cls or "", "별표 7·8")
+
+    def offer(names: list[str]) -> str:
+        if st is not None and act:
+            st["charge_near"] = {"act": act["id"], "names": names}
+        return " / ".join(f"{i}. {n}" for i, n in enumerate(names, start=1))
     if said:
-        table = {"officer": "별표 7", "enlisted": "별표 8"}.get(cls or "", "별표 7·8")
         lead = C.CHARGE_NOT_OFFICIAL.format(said=said, table=table)
-        return [], lead + (C.CHARGE_NEAREST.format(options=" / ".join(f"{i}. {n}" for i, n in enumerate(near, start=1))) if near else C.CHARGE_PICK)
+        return [], lead + (C.CHARGE_NEAREST.format(options=offer(near)) if near else C.CHARGE_PICK)
+    found = CH.search(text, cls)  # 건명 꼴이 아닌 낱말('직권남용') → 괄호 속 세부까지 보고 맞는 공식 건명 후보(2026-12-07)
+    if found:
+        return [], C.CHARGE_SEARCH.format(table=table, options=offer(found))
     return [], None
 
 
@@ -1720,6 +1731,8 @@ def _group_ack(vis: list[dict]) -> tuple[list[str], list[dict]]:
     """6단계 표결·위원 명단: 칸 이름을 나열하지 않고 '근신 10일 3표, 견책 1표'처럼 묶는다. (문장들, 나머지 변경)"""
     ents: dict[str, dict[str, dict]] = {}
     rest = []
+    gone = [c for c in vis if c.get("archived")]
+    vis = [c for c in vis if not c.get("archived")]
     for c in vis:
         m = re.match(r"^/(votes|members)/([^/]+)/(\w+)$", c["path"])
         if m and c["new"] not in (None, "모름"):
@@ -1744,6 +1757,8 @@ def _group_ack(vis: list[dict]) -> tuple[list[str], list[dict]]:
             if who:
                 members.append(who)
     out = []
+    if gone:
+        out.append(C.ACK_MEMBERS_FEWER.format(k=len(gone), n=gone[0].get("total")))
     if votes:
         out.append(C.ACK_VOTES.format(items=", ".join(votes)))
     if members:
@@ -3326,6 +3341,11 @@ _AGREE = re.compile(r"^(?:네|넵|넹|예|응|어|ㅇㅇ|ㅇㅋ)(?:$|[\s,.!~]|�
 _AGREE_MAX = 15
 
 
+def _member_resize(case: dict, step: int, text: str) -> bool:
+    """위원이 적힌 사건의 5·6단계에서 위원 수를 다시 말한 말인가(칸 고치기·'고쳐 주세요' 되묻기보다 먼저 읽는다)."""
+    return step in (5, 6) and bool(case.get("members")) and late.resize_count(text) is not None
+
+
 def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor, rid, can_summarize: bool = False,
            router: "I.Router | None" = None, placer: "P.Placer | None" = None,
            reader: "R.Reader | None" = None, read_all: bool = False) -> list[dict]:
@@ -3346,6 +3366,8 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
         cmd = ED.parse(text, step) or cmd  # 따옴표 속 문장이 곧 새 값인 경우(따옴표를 지우고 읽으면 값이 빈다)
     if cmd and cmd.kind == "set" and not cmd.value.strip():
         cmd = None
+    if cmd and _member_resize(case, step, text):
+        cmd = None  # '위원을 3명으로 바꿔 줘'는 칸 고치기가 아니라 위원 수를 다시 말한 것(late.answer가 더하거나 뺀다, 2026-12-07)
     if cmd:
         res = _edit(db, case, step, st, cmd, text, extractor, u, rid)
         if res is not None:
@@ -3640,7 +3662,7 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
                 handled = True
         if handled:
             pass
-        elif A.is_correction_request(ftext) and not (lab_field or fix_items) and not chg:
+        elif A.is_correction_request(ftext) and not (lab_field or fix_items) and not chg and not _member_resize(case, step, ftext):
             st["correcting"] = True
             _save(db, case["id"], step, st)
             out.append(_msg(db, case, step, "assistant", "question", {"slot": "correction", "text": C.ASK["correction"]}, rid))

@@ -159,6 +159,57 @@ def nearest_official(text: str, cls: str | None = None, n: int = 3) -> list[str]
     return out
 
 
+# ── 낱말로 찾기(2026-12-07 사용자 요청) ─────────────────────────────────────────────────────
+# 추천에 원하는 건명이 없을 때 사용자가 낱말('직권남용')을 말하면 그 표의 공식 건명 전체에서 가장 맞는 것을 1~3개 고른다.
+# 의무 이름뿐 아니라 괄호 속 세부 항목과 별표 원문 구절('기타(불륜 등)')까지 본다. 건명은 넣지 않고 후보로만 보인다.
+# 견주는 법(낱말 목록 없음): 말의 낱말마다 앞에서부터 가장 긴 조각(2자 이상)이 건명 글에 들어 있으면 그 길이가 점수다
+# ('도박으로' → '도박', '직권남용했대요' → '직권남용'). 세부 항목에 맞은 것이 있으면 그 점수가 가장 높은 것의 절반을 넘는 건명만,
+# 의무 이름만 맞았으면 그 의무의 건명을 앞에서부터 보인다.
+SEARCH_MAX = 3
+_COMMON = re.compile(r"의무|위반")   # 어느 건명에나 있는 낱말
+# 낱말 뒤에 붙는 말의 꼴: 조사('도박으로'), '하다' 활용('직권남용했대요', '남용한'), 계사('도박이에요', '도박인데요'). 그 밖의 글자가
+# 남으면 다른 낱말이다('비행사실'의 '비행'만 맞은 것은 치지 않는다).
+_TAIL_OK = re.compile(r"(?:(?:으로|로|을|를|이|가|은|는|의|에|도|만|과|와|랑|이나|나)(?:요|는|도)?|요|(?:하|했|한|할|해|됐|된|되)[가-힣]*|(?:이|인|입|일|예|라)[가-힣]*)?")
+
+
+def _hit_len(word: str, hay: str) -> int:
+    for n in range(len(word), 1, -1):
+        if word[:n] in hay and _TAIL_OK.fullmatch(word[n:]):
+            return n
+    return 0
+
+
+def search(text: str, cls: str | None = None, n: int = SEARCH_MAX) -> list[str]:
+    """말 속 낱말에 가장 맞는 공식 건명(최대 n개). 맞는 것이 없으면 빈 목록."""
+    from . import early as EY  # noqa: PLC0415
+    if EY.neg_end(text or ""):  # '해당하는 게 없어요'처럼 없다고 맺은 말은 찾는 낱말이 아니다
+        return []
+    words = [w for w in (_COMMON.sub("", _key(x)) for x in re.findall(r"[가-힣A-Za-z0-9·ㆍ]+", text or "")) if len(w) >= 2]
+    if not words:
+        return []
+    items = OFFICER if cls == "officer" else ENLISTED if cls == "enlisted" else OFFICER + ENLISTED
+    scored = []
+    for pos, it in enumerate(items):
+        main = _COMMON.sub("", _key(it[0]))
+        detail = _key((it[1] or "") + (it[2] or ""))
+        scored.append((sum(_hit_len(w, detail) for w in words), sum(_hit_len(w, main) for w in words), pos, it))
+    top = max(s[0] for s in scored)
+    if top >= 2:
+        keep = [s for s in scored if s[0] * 2 > top]
+        main_top = max(s[1] for s in keep)
+        if main_top >= 2:  # 의무 이름도 함께 말했으면('품위유지 쪽 기타') 그 의무의 건명만
+            keep = [s for s in keep if s[1] == main_top]
+        keep.sort(key=lambda s: (-s[0], s[2]))
+    else:
+        keep = sorted((s for s in scored if s[1] >= 2), key=lambda s: (-s[1], s[2]))
+    out = list(dict.fromkeys(name_of(s[3]) for s in keep))[:n]
+    if len(words) <= 3:  # 짧은 말(낱말을 말한 것)은 추천 규칙의 단서로도 찾아 보탠다('욕설'처럼 건명 글에 없는 낱말)
+        for pat, officer, enlisted, _reason, _ex in RULES:
+            if re.search(pat, text):
+                out += [nm for nm, _ in _names(officer, enlisted, cls) if nm not in out]
+    return out[:n]
+
+
 # ── 추천 규칙: 단서가 맞으면 표(병/간부)에 따른 공식 건명을 후보로 ──────────────────────────
 # (단서 정규식, 간부(별표 7) 건명, 병(별표 8) 건명, 이유 문구, 기재례 번호)
 # 돈·물건을 받은 일(빌린 돈을 갚지 않은 일은 제외): '정민영으로부터 현금 30만원을 받은 다음'(2026-12-05 사용자 점검).

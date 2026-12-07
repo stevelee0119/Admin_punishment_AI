@@ -97,7 +97,8 @@ ASK = {
     "notice_special": "통지와 관련해 특별한 사정이 있었나요? 예: 대상자가 수령을 거부함. 없으면 ‘없어요’라고 해 주세요.",
     # 구성 대신 위원 수(2026-12-05 사용자 요청). 의결기록 위원 표 줄 수를 이 수에 맞춘다.
     "members": "징계위원회 위원은 위원장을 포함해 몇 명인가요?",
-    "members_fewer": "지금 위원은 {have}명으로 적혀 있어요. {n}명으로 줄이는 것은 대화로 하지 않아요. 불참한 위원이면 표결 결과를 알려 주실 때 출석 인원을 함께 말씀해 주세요.",
+    "members_fewer": "지금 위원은 {have}명으로 적혀 있어요. 직위·성별·제척 사유처럼 위원마다 적은 내용이 있어 어느 위원을 뺄지 제가 정할 수 없어 {n}명으로 줄이지 못했어요. 불참한 위원이면 표결 결과를 알려 주실 때 출석 인원을 함께 말씀해 주세요.",
+    "members_same": "지금도 위원은 {n}명으로 적혀 있어요.",
     "members_count": "위원 수를 숫자로 알려 주시겠어요? 위원장을 포함한 인원이에요. 예: ‘5명’",
     "members_range": "위원은 위원장을 포함해 3명 이상 7명 이하로 구성해요(군인 징계령 제5조제1항, 훈령 제18조제1항). ‘{n}명’이 맞는지 확인하고 다시 알려 주시겠어요?",
     "members_no_name": "위원 이름은 적지 않아요. 이름 대신 직위로 알려 주시겠어요? 예: ‘위원장은 부대대장 중령’",
@@ -166,6 +167,7 @@ DUTY_MORE = "그 밖의 의무 규정(제20조 {first} ~ {last_loc} {last})은 �
 DUTY_ITEM = "{loc}{title}는 항·호마다 금지하는 행위가 달라 조 번호만으로는 문장을 만들 수 없어요. 해당하는 것을 번호로 골라 주세요. {options}"
 ACK_VOTES = "표결은 {items}로 정리했어요."
 ACK_MEMBERS = "위원 {n}명을 {items} 순서로 적었어요."
+ACK_MEMBERS_FEWER = "위원 {k}명을 명단에서 빼 위원 수를 {n}명으로 고쳤어요."
 ACK_ACT = "말씀하신 일을 혐의사실 문체로 정리했어요."
 CLEARED = "{label} 지웠어요. 잘못 지웠으면 ‘취소해 주세요’라고 말해 주세요."
 DROPPED = "{nth} 일을 삭제했어요(기록은 남아 있어 ‘취소해 주세요’로 되살릴 수 있어요)."
@@ -194,6 +196,7 @@ CHANGE_KEPT = ("징계혐의사실 문장은 바꾸지 않고 ‘변경 있음�
 CHARGE_NOT_OFFICIAL = "‘{said}’은(는) 훈령 {table}에 없는 건명이라 넣지 않았어요."
 CHARGE_NEAREST = " 가까운 공식 건명은 {options} 이에요. 번호나 건명으로 골라 주세요."
 CHARGE_PICK = " 추천 목록에서 번호로 고르거나 별표에 있는 건명을 말해 주세요."
+CHARGE_SEARCH = "말씀하신 낱말로 훈령 {table}에서 찾은 건명은 {options} 이에요. 번호나 건명으로 골라 주세요. 맞는 것이 없으면 다른 낱말로 말해 주세요."
 SKIPPED = "괜찮아요. 나중에 알려 주셔도 돼요."
 WITHHELD = "이 부분은 법무 검토를 마친 기준이 없어 제가 판단하지 않아요. 관련 조문 원문을 함께 보여 드릴게요."
 GUIDED = "지금 할 일을 정리했어요."
@@ -333,7 +336,7 @@ EXAMPLE = {
 
 DUTY_NO_OPTIONS = "이 일에는 번호로 고를 추천 조항이 없어요. 조문 번호(예: ‘제21조’)나 의무 내용을 문장으로 알려 주세요. 아래 목록에서 조문을 눌러 볼 수 있어요."
 
-ALL: list[str] = [*INTRO.values(), *ACKS, ACK_UNKNOWN, ACK_FIX, ACK_VOTES, ACK_MEMBERS, DUTY_RECOMMEND, DUTY_REFERENCE, DUTY_MORE, VIOLATION_CRIMINAL, VIOLATION_TYPES_ONLY, DUTY_ITEM, DUTY_NO_OPTIONS, ACK_ACT, PREVIEW, YEAR_OF, FROM_SETTINGS, TALLY_PROPOSE, REVIEW_GUIDE, DEFERRAL_LIMIT, GENDER_SHORT, GENDER_OK, GENDER_MEMBER_UNKNOWN, GENDER_VICTIM_UNKNOWN, TALLY_BASE_PRESENT, TALLY_BASE_VOTES, CLEARED, DROPPED, EDIT_WHICH, EDIT_EMPTY, EDIT_DATE, BACK_TO, SUBJECT_MORE, TASKS_HEAD, DOC_NOTE, *ASK.values(), APPLIED, FIXED, SNAPSHOT_STALE, NOTHING, SKIPPED,
+ALL: list[str] = [*INTRO.values(), *ACKS, ACK_UNKNOWN, ACK_FIX, ACK_VOTES, ACK_MEMBERS, ACK_MEMBERS_FEWER, DUTY_RECOMMEND, DUTY_REFERENCE, DUTY_MORE, VIOLATION_CRIMINAL, VIOLATION_TYPES_ONLY, DUTY_ITEM, DUTY_NO_OPTIONS, ACK_ACT, PREVIEW, YEAR_OF, FROM_SETTINGS, TALLY_PROPOSE, REVIEW_GUIDE, DEFERRAL_LIMIT, GENDER_SHORT, GENDER_OK, GENDER_MEMBER_UNKNOWN, GENDER_VICTIM_UNKNOWN, TALLY_BASE_PRESENT, TALLY_BASE_VOTES, CLEARED, DROPPED, CHARGE_SEARCH, EDIT_WHICH, EDIT_EMPTY, EDIT_DATE, BACK_TO, SUBJECT_MORE, TASKS_HEAD, DOC_NOTE, *ASK.values(), APPLIED, FIXED, SNAPSHOT_STALE, NOTHING, SKIPPED,
                   WITHHELD, GUIDED, STEP_DONE, ACTS_SORTED, SNAPSHOT_DONE, ACT_PREFIX, CONCRETE_LEAD,
                   WHICH_DROPPED, AFTER_DONE, Q_OR_A, PLACE_CONFIRM, PLACE_DROPPED, UNDONE, NOTHING_TO_UNDO, TALLY_NONE, TALLY_DIFF, VICTIM_KEPT, ACK_MEMBER_ATTR, CLOSE_BY_BUTTON, CITED, FACTS_HEAD, *EXAMPLE.values()]
 

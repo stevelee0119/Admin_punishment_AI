@@ -162,7 +162,7 @@ MEMBER_MIN, MEMBER_MAX = 3, 7
 MEMBER_SOURCES = ["DEC_MDD:제5조", "ADM_3084:제18조"]
 _KNUM = {"한": 1, "하나": 1, "두": 2, "둘": 2, "세": 3, "셋": 3, "석": 3, "네": 4, "넷": 4, "다섯": 5, "여섯": 6, "일곱": 7,
          "여덟": 8, "아홉": 9, "열": 10}
-_COUNT = re.compile(r"(\d+|" + "|".join(sorted(_KNUM, key=len, reverse=True)) + r")\s*(?:명|분|사람)")
+_COUNT = re.compile(r"(\d+|" + "|".join(sorted(_KNUM, key=len, reverse=True)) + r")\s*(?:명|분|사람|인(?=(?:이요|요|입니다|이에요|으로|로)?(?:[\s,.!~]|$)))")
 _KN = "|".join(sorted(_KNUM, key=len, reverse=True))
 # 기권: '나머지 한 명은 기권', '1명 기권', '기권 1표'(2026-12-06 사용자 점검: '한명'을 출석 1명으로 읽던 오류)
 _ABSTAIN = re.compile(r"(\d+|" + _KN + r")\s*(?:명|표|분|사람)?\s*(?:은|는|이|가|도)?\s*기권|기권\s*(?:이|은|는|가)?\s*(\d+|" + _KN + r")\s*(?:명|표)?|(나머지|남은)\s*(?:위원|분|사람)?\s*(?:은|는|이|가)?\s*기권")
@@ -184,9 +184,19 @@ _ABSENT_WORD = re.compile(r"불참|결석|참석\s*(?:못|안|하지\s*않)|안\
 _STEP6_LATER = ("gender", "recusal", "notice_special", "held_at", "participation", "admission", "record", "vote", "decision_result")
 
 
+_BARE_COUNT = re.compile(r"\s*(\d)\s*(?:이요|요)?[\s.!~]*")
+_WHOLE_BEFORE = re.compile(r"(?:총|모두|합계|합쳐서?|전체|전부|포함\S*)\s*$")
+_PART_LABEL = re.compile(r"(?:위원장|위원|" + _RANK_ALT + r")\s*(?:은|는|이|가)?\s*$")
+
+
 def member_count(text: str) -> tuple[int, int, bool] | None:
-    """'5명, 1명 불참' → (5, 1, False). (전체 위원 수, 불참 수, 위원장 불참). 위원 수를 말하지 않았으면 None."""
-    total, absent = None, 0
+    """'5명, 1명 불참' → (5, 1, False). (전체 위원 수, 불참 수, 위원장 불참). 위원 수를 말하지 않았으면 None.
+    숫자만 말해도('3') 인원이다. 나눠 말한 인원('위원장 1명, 위원 2명')은 더하고, '총·모두 N명'이 있으면 그 수다(2026-12-07)."""
+    bare = _BARE_COUNT.fullmatch(text or "")
+    if bare:
+        return int(bare.group(1)), 0, False
+    absent = 0
+    parts: list[tuple[int, str]] = []  # 불참이 아닌 인원 (수, 그 앞말)
     hits = list(_COUNT.finditer(text))
     for k, m in enumerate(hits):
         n = int(m.group(1)) if m.group(1).isdigit() else _KNUM[m.group(1)]
@@ -196,12 +206,46 @@ def member_count(text: str) -> tuple[int, int, bool] | None:
         before = re.split(r"[,.;]", text[(hits[k - 1].end() if k else 0): m.start()])[-1]
         if _ABSENT_WORD.search(after) or re.search(r"(?:불참|결석)\S*\s*$", before):
             absent += n
-        elif total is None:
-            total = n
-    if total is None:
+        else:
+            parts.append((n, before))
+    if not parts:
         return None
+    whole = next((n for n, b in parts if _WHOLE_BEFORE.search(b)), None)
+    if whole is not None:
+        total = whole
+    elif len(parts) >= 2 and all(_PART_LABEL.search(b) for _n, b in parts):
+        total = sum(n for n, _b in parts)  # 자리·계급별로 나눠 말한 인원
+    else:
+        total = parts[0][0]
     chair_absent = bool(re.search(r"위원장\S*\s*(?:은|는|이|가)?\s*(?:" + _ABSENT_WORD.pattern + ")", text))
     return total, absent, chair_absent
+
+
+# 위원 수를 다시 말한 꼴(2026-12-07 사용자 점검: 5명으로 적힌 뒤 3명이라고 고쳐 말해도 5명 그대로):
+# '위원 수는 3명', '위원을 3명으로 바꿔 줘', '위원은 3명이야', '위원장 포함 3명으로 고쳐 주세요'. 인원 뒤에 다른 서술이 이어지는 말
+# ('위원 2명은 여성', '위원 1명이 피해자의 친척')은 위원 수를 말한 것이 아니다.
+_RESIZE = re.compile(r"위원(?:장\s*포함\S*)?\s*(?:수|인원)?\s*(?:은|는|을|를|이|가|도)?\s*(?:위원장\s*(?:을|를)?\s*포함\S*\s*)?(?:총|모두|전체)?\s*" + _COUNT.pattern
+                     + r"\s*(?:으로|로)?\s*(?:이에요|예요|이야|입니다|이다|임|이요|요|(?:바꿔|고쳐|고칠|수정|정정|변경|줄여|늘려|해)[가-힣]*(?:\s*(?:줘|주세요|줄래요?))?)?[\s.!~]*$")
+_RESIZE_OLD = re.compile(r"위원\s*(?:수|인원)\S*\s*" + _COUNT.pattern)
+
+
+def resize_count(text: str) -> int | None:
+    """위원 수를 다시 말한 말이면 그 수."""
+    m = _RESIZE.search(text or "") or _RESIZE_OLD.search(text or "")
+    if not m or _ABSENT_WORD.search(text):
+        return None
+    g = m.group(1)
+    return int(g) if g.isdigit() else _KNUM[g]
+
+
+def _plain_member(mb: dict) -> bool:
+    """자리만 있는 위원인가(직위·계급·성별·제척 사유처럼 그 사람에 대해 적은 것이 없음). 이런 위원만 수를 줄일 때 뺀다."""
+    f = mb["fields"]
+
+    def v(k):
+        c = f.get(k) or {}
+        return c.get("value") if c.get("knowledge_state") == "known" else None
+    return v("role") == "위원" and not any(v(k) for k in ("position", "rank", "gender")) and v("recusal") in (None, "해당 없음", "확인 필요")
 
 
 def _members(text: str) -> tuple[list[dict], str | None]:
@@ -481,15 +525,21 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
     items: list[dict] = []
     follow = None
     flags: list[str] = []
-    resize = re.search(r"위원\s*(?:수|인원)\S*\s*" + _COUNT.pattern, text)
-    if resize and slot in _STEP6_LATER and case.get("members"):
-        # 6단계 위원 수 질문 뒤에 '위원 수는 4명'(제척 등으로 위원을 추가 임명한 경우): 위원을 더해 의결기록 위원 표도 맞춘다(2026-12-05)
-        g = resize.group(1)
-        n, have = (int(g) if g.isdigit() else _KNUM[g]), len(case["members"])
+    n = resize_count(text)
+    if n is not None and slot in _STEP6_LATER and case.get("members"):
+        # 위원 수 질문 뒤에 위원 수를 다시 말함('위원 수는 4명' — 제척 등으로 추가 임명, '위원을 3명으로 바꿔 줘' — 잘못 말한 수를 고침):
+        # 위원을 더하거나 빼 의결기록 위원 표도 맞춘다(2026-12-05 더하기, 2026-12-07 빼기)
+        have = len(case["members"])
         if not MEMBER_MIN <= n <= MEMBER_MAX:
             return [], [], C.ASK["members_range"].format(n=n), flags
+        if n == have:
+            return [], [], C.ASK["members_same"].format(n=n), flags
         if n < have:
-            return [], [], C.ASK["members_fewer"].format(n=n, have=have), flags
+            # 뒤에서부터, 자리만 있는 위원을 뺀다. 그 사람에 대해 적은 것(직위·성별·제척)이 있는 위원은 짐작해서 빼지 않는다
+            plain = [mb for mb in reversed(case["members"]) if _plain_member(mb)][: have - n]
+            if len(plain) < have - n:
+                return [], [], C.ASK["members_fewer"].format(n=n, have=have), flags
+            return [{"path": f"/members/{mb['id']}", "archive": True, "total": n} for mb in plain], [], None, flags
         for k in range(n - have):
             items += [it(f"/members/+{k + 1}/role", "위원"), it(f"/members/+{k + 1}/attendance", "출석"),
                       it(f"/members/+{k + 1}/recusal", "해당 없음")]

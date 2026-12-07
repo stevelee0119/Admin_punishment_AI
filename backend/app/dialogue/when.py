@@ -32,9 +32,35 @@ class When:
 def _hour(period: str | None, h: int) -> int:
     if period in ("오후", "저녁", "밤") and h < 12:
         return h + 12
-    if period in ("오전", "새벽", "아침") and h == 12:
+    if period in ("오전", "새벽", "아침", "밤") and h == 12:  # '밤 12시'는 자정(0시), '오후 12시'는 정오
         return 0
     return h
+
+
+# 안긴 인용·생각 마디(2026-12-07 사용자 점검: '김덕기에게 앞으로 한달간 밤 12시까지 근무해야 한다고 부적절한 발언을 하고'의
+# '밤 12시'를 행위 시각으로 읽고 문장에서 지움). '…다고·라고·냐고·자고·래고' 뒤에 다른 말이 이어지면 그 마디 속 시각은 말한
+# 내용이지 행위가 일어난 때가 아니다. 인용 마디는 앞의 받는 사람('…에게·한테·께·더러'), 쉼표, 행위 시각('3시경·3시에') 뒤에서 시작한다.
+# 말 전체를 전해 들은 꼴('…돌아왔다고 했어요')은 받는 사람이 없고 뒤에 말하다 동사만 있으므로 인용 마디로 보지 않는다.
+_QUOTE_END = re.compile(r"[가-힣](?:다|라|냐|자|래)고(?=\s)")
+_QUOTE_FROM = re.compile(r"(?:에게|한테|께|더러)\s|,\s*|(?:시|분|반)\s*(?:경|쯤|께)?\s*(?:에는|에|경|쯤)\s")
+_RECIPIENT = re.compile(r"(?:에게|한테|께|더러)\s")
+_SPEECH_ONLY = re.compile(r"^\s*(?:(?:말|얘기|이야기)\s*(?:을|를)?\s*)?(?:하|했|그랬|그러|그래|말하|말했|들었|합니다|함|해)[가-힣]*\s*[.!?~]*\s*$")
+
+
+def quoted_spans(text: str) -> list[tuple[int, int]]:
+    """행위 문장 속 안긴 인용 마디의 위치들(시작, 끝)."""
+    out: list[tuple[int, int]] = []
+    for m in _QUOTE_END.finditer(text):
+        start = max((b.end() for b in _QUOTE_FROM.finditer(text, 0, m.start())), default=0)
+        tail = text[m.end():].split(",", 1)[0]
+        if _SPEECH_ONLY.match(tail) and not _RECIPIENT.search(text, 0, m.start()):
+            continue
+        out.append((max(start, out[-1][1] if out else 0), m.end()))
+    return out
+
+
+def _quoted(pos: int, spans: list[tuple[int, int]]) -> bool:
+    return any(a <= pos < b for a, b in spans)
 
 
 # 말로 한 시각(2026-12-05 사용자 점검: '오후 두시'를 알아듣지 못함). 시는 고유어('두 시', '열한 시')와
@@ -73,9 +99,12 @@ def spoken_to_digits(text: str) -> str:
 
 def _times(text: str) -> list[str]:
     text = spoken_to_digits(text)
+    quoted = quoted_spans(text)
     out: list[tuple[int, str]] = []
     period = None
     for m in _TIME.finditer(text):
+        if _quoted(m.start(), quoted):
+            continue
         h = int(m.group(2))
         if h > 24:
             continue
@@ -85,6 +114,8 @@ def _times(text: str) -> list[str]:
             continue
         out.append((m.start(), f"{_hour(period, h) % 24:02d}:{mi:02d}"))
     for m in _CLOCK.finditer(text):
+        if _quoted(m.start(), quoted):
+            continue
         h, mi = int(m.group(1)), int(m.group(2))
         if h < 24 and mi < 60:
             out.append((m.start(), f"{h:02d}:{mi:02d}"))
