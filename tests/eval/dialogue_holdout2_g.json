@@ -1,0 +1,935 @@
+{
+ "description": "봉인. 이 세트에 맞춰 규칙·지시문을 고치지 않고 문장을 열어 보지 않는다. 독립 작성 대화 평가 세트(가상 데이터, 작성자 G: 프로그램 코드를 보지 않고 작성 지시문만 보고 씀 — docs/eval/2026-12-06-새개발세트-2-4단계/). expect: 정확한 문자열 / \"*a|b\" / \"~\" / 목록(그중 하나) / \"?\"(바뀌어도 되고 아니어도 됨) / null / {} / 칸 이름 \"a|b\"(둘 중 한 칸).",
+ "divided": "칸마다 id 해시 순으로 세워 3건 중 1건을 봉인으로 나눔(scripts/split_eval_set.py)",
+ "cases": [
+  {
+   "id": "G2-003",
+   "split": "holdout",
+   "dim": "T",
+   "variant": "base",
+   "step": 2,
+   "slot": "duty",
+   "nth": 1,
+   "text": "1번사적제재금지조항으로할께요",
+   "expect": {
+    "act1/duty_basis": "*제26조"
+   },
+   "note": "띄어쓰기 생략과 맞춤법 오타가 섞인 채로 1번(제26조)을 선택함"
+  },
+  {
+   "id": "G2-007",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 2,
+   "slot": "duty",
+   "nth": 1,
+   "text": "후임 뺨 때린 사건에서 제26조 사적 제재 금지랑 제27조 군기문란 중에 실무상 어느 조문을 더 많이 쓰는지 궁금합니다",
+   "expect": {},
+   "note": "물음표 없이 두 추천 조항 중 어느 쪽을 실무에서 주로 쓰는지 묻는 질문임"
+  },
+  {
+   "id": "G2-009",
+   "split": "holdout",
+   "dim": "N",
+   "variant": "officer",
+   "step": 2,
+   "slot": "duty",
+   "nth": 1,
+   "text": "직장 내 신체 접촉 사안이니까 '군인은 직무 안팎을 불문하고 부적절한 신체 접촉 등으로 상대방에게 성적 굴욕감이나 혐오감을 주어서는 아니 된다.'라는 문장으로 넣겠습니다.",
+   "expect": {
+    "act1/duty_basis": "*신체 접촉|굴욕감"
+   },
+   "note": "의무 근거로 들어갈 문장을 직접 작성하여 알려 줌"
+  },
+  {
+   "id": "G2-013",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "officer",
+   "step": 2,
+   "slot": "duty",
+   "nth": 1,
+   "text": "기본법 제20조부터 제34조 사이에 성희롱이나 품위유지 관련 조문이 몇 조에 있는지 먼저 좀 알려 주세요",
+   "expect": {},
+   "note": "물음표 없이 기본법 내 관련 조문 번호가 무엇인지 프로그램에 묻는 말임"
+  },
+  {
+   "id": "G2-015",
+   "split": "holdout",
+   "dim": "T",
+   "variant": "multi",
+   "step": 2,
+   "slot": "duty",
+   "nth": 1,
+   "text": "제 21 조 성실의의무로 넣을께요",
+   "expect": {
+    "act1/duty_basis": "*제21조"
+   },
+   "note": "띄어쓰기 오류와 맞춤법 오타가 섞인 채로 제21조를 지정함"
+  },
+  {
+   "id": "G2-016",
+   "split": "holdout",
+   "dim": "M",
+   "variant": "multi",
+   "step": 2,
+   "slot": "duty",
+   "nth": 1,
+   "text": "첫 번째 위병소 이탈 건은 기본법 제21조로 하고, 두 번째 온라인 도박 건 의무 조항도 미리 말씀드리면 제27조 제1항 제4호로 넣겠습니다.",
+   "expect": {
+    "act1/duty_basis": "*제21조",
+    "act2/duty_basis": "*제27조 제1항 제4호"
+   },
+   "note": "첫 번째 행위와 두 번째 행위의 의무 조항을 한꺼번에 지정함"
+  },
+  {
+   "id": "G2-019",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "multi",
+   "step": 2,
+   "slot": "duty",
+   "nth": 1,
+   "text": "초병 근무지 이탈이면 성실의 의무인 제21조랑 복종의 의무인 제25조 중에 뭘 거는 게 맞는지 알려 주세요",
+   "expect": {},
+   "note": "물음표 없이 근무지 이탈에 제21조와 제25조 중 무엇이 적절한지 묻는 말임"
+  },
+  {
+   "id": "G2-022",
+   "split": "holdout",
+   "dim": "U",
+   "variant": "multi",
+   "step": 2,
+   "slot": "duty",
+   "nth": 2,
+   "text": "도박 건은 군기문란으로 갈지 법령준수 쪽 문안을 따로 쓸지 아직 결정을 못 내렸습니다.",
+   "expect": {
+    "act2/duty_basis": "<모름>"
+   },
+   "note": "두 번째 행위의 의무 조항을 아직 정하지 못했다고 답함"
+  },
+  {
+   "id": "G2-023",
+   "split": "holdout",
+   "dim": "H",
+   "variant": "multi",
+   "step": 2,
+   "slot": "duty",
+   "nth": 2,
+   "text": "만약 두 번째 일도 첫 번째 일처럼 제21조 성실의 의무로 똑같이 넣으면 혐의사실 문안이 어색해지려나요",
+   "expect": {},
+   "note": "두 번째 행위에도 제21조를 넣는 경우를 가정해 물어보는 발화임"
+  },
+  {
+   "id": "G2-024",
+   "split": "holdout",
+   "dim": "N",
+   "variant": "money",
+   "step": 2,
+   "slot": "duty",
+   "nth": 1,
+   "text": "제23조 제1항 청렴의 의무 원문으로 넣어 주세요.",
+   "expect": {
+    "act1/duty_basis": "*제23조 제1항"
+   },
+   "note": "추천된 제23조 제1항(청렴의 의무)을 선택함"
+  },
+  {
+   "id": "G2-029",
+   "split": "holdout",
+   "dim": "N",
+   "variant": "base",
+   "step": 2,
+   "slot": "charge",
+   "nth": 1,
+   "text": "품위유지의무위반(영내 폭행·가혹행위)로 정하겠습니다.",
+   "expect": {
+    "act1/charge_category": "품위유지의무위반(영내 폭행·가혹행위)",
+    "case/surcharge_applicable": "no"
+   },
+   "note": "1번 건명인 품위유지의무위반(영내 폭행·가혹행위)를 정확히 고름"
+  },
+  {
+   "id": "G2-030",
+   "split": "holdout",
+   "dim": "V",
+   "variant": "base",
+   "step": 2,
+   "slot": "charge",
+   "nth": 1,
+   "text": "생활관에서 후임 때린 거니까 딴 거 볼 필요 없이 1번이네",
+   "expect": {
+    "act1/charge_category": "품위유지의무위반(영내 폭행·가혹행위)",
+    "case/surcharge_applicable": "no"
+   },
+   "note": "구어체 반말로 1번 건명을 선택함"
+  },
+  {
+   "id": "G2-032",
+   "split": "holdout",
+   "dim": "R",
+   "variant": "base",
+   "step": 2,
+   "slot": "charge",
+   "nth": 1,
+   "text": "잠깐만요, 앞에서 고른 의무 조항을 제26조 말고 2번이었던 제27조 제1항 제4호로 바꾸고, 건명도 그에 맞춰서 2번 품위유지의무위반(그 밖의 비행사실)로 할게요.",
+   "expect": {
+    "act1/duty_basis": "*제27조 제1항 제4호",
+    "act1/charge_category": "품위유지의무위반(그 밖의 비행사실)",
+    "case/surcharge_applicable": "no"
+   },
+   "note": "직전에 선택한 의무 조항을 제27조 제1항 제4호로 고치면서 2번 건명을 선택함"
+  },
+  {
+   "id": "G2-035",
+   "split": "holdout",
+   "dim": "C",
+   "variant": "base",
+   "step": 2,
+   "slot": "charge",
+   "nth": 1,
+   "text": "아 훈령 별표 4 강화된 양정기준 표를 어디다 뒀더라 잠깐 서랍 좀 뒤져 볼게요",
+   "expect": {},
+   "note": "양정기준 자료를 찾겠다며 잠시 기다려 달라는 혼잣말임"
+  },
+  {
+   "id": "G2-037",
+   "split": "holdout",
+   "dim": "M",
+   "variant": "officer",
+   "step": 2,
+   "slot": "charge",
+   "nth": 1,
+   "text": "건명은 2번 품위유지의무위반(기타)로 하고요, 수사 개시 통보 공문 번호도 확인됐는데 제2026-809호예요.",
+   "expect": {
+    "act1/charge_category": "품위유지의무위반(기타)",
+    "case/surcharge_applicable": "no",
+    "case/official_number": "*2026-809"
+   },
+   "note": "2번 징계건명을 고르면서 미상이던 공문 번호를 함께 알려 줌"
+  },
+  {
+   "id": "G2-045",
+   "split": "holdout",
+   "dim": "R",
+   "variant": "multi",
+   "step": 2,
+   "slot": "charge",
+   "nth": 2,
+   "text": "방금 첫 번째 위병소 건을 근무지이탈금지의무위반으로 골랐는데 품위유지의무위반(그 밖의 비행사실)로 바꾸고요, 이번 도박 건도 1번 품위유지의무위반(그 밖의 비행사실)로 통일하겠습니다.",
+   "expect": {
+    "act1/charge_category": "품위유지의무위반(그 밖의 비행사실)",
+    "act2/charge_category": "품위유지의무위반(그 밖의 비행사실)",
+    "case/surcharge_applicable": "no"
+   },
+   "note": "직전에 정한 첫 번째 행위 건명을 고치면서 두 번째 행위 건명도 1번으로 지정함"
+  },
+  {
+   "id": "G2-047",
+   "split": "holdout",
+   "dim": "N",
+   "variant": "money",
+   "step": 2,
+   "slot": "charge",
+   "nth": 1,
+   "text": "금품 수수니까 1번 청렴의무위반(법 제56조의2제1항제1호에 해당하는 비위)로 선택합니다.",
+   "expect": {
+    "act1/charge_category": "청렴의무위반(법 제56조의2제1항제1호에 해당하는 비위)",
+    "case/surcharge_applicable": "yes"
+   },
+   "note": "1번 건명을 골라 징계부가금 대상(yes)도 함께 설정됨"
+  },
+  {
+   "id": "G2-048",
+   "split": "holdout",
+   "dim": "U",
+   "variant": "money",
+   "step": 2,
+   "slot": "charge",
+   "nth": 1,
+   "text": "직무 관련성이 인정돼서 1번 부가금 대상 건명으로 갈지 아니면 2번으로 갈지 아직 검토 중이라 못 정했습니다.",
+   "expect": {
+    "act1/charge_category": "<모름>"
+   },
+   "note": "직무 관련성 검토 중이라 징계건명을 아직 못 정했다고 답함"
+  },
+  {
+   "id": "G3-003",
+   "split": "holdout",
+   "dim": "T",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_prefs",
+   "nth": 1,
+   "text": "권리고지했구여 진술안함 일정안내도안받음 결과통보만희망함",
+   "expect": {
+    "party1/rights_notified": "yes",
+    "party1/statement_intent": "no",
+    "party1/schedule_notice": "no",
+    "party1/result_notice": "yes"
+   },
+   "note": "띄어쓰기 생략과 오타·메모투로 권리 고지(yes), 진술(no), 일정 안내(no), 결과 통보(yes)를 답함"
+  },
+  {
+   "id": "G3-013",
+   "split": "holdout",
+   "dim": "V",
+   "variant": "officer",
+   "step": 3,
+   "slot": "victim_prefs",
+   "nth": 1,
+   "text": "고충상담관 통해서 물어봤는데 권리 설명은 들었고 굳이 진술하러 나오긴 싫대. 일정 안내도 필요 없고 나중에 징계 결과 어떻게 나왔는지만 알려 달래요",
+   "expect": {
+    "party1/rights_notified": "yes",
+    "party1/statement_intent": "no",
+    "party1/schedule_notice": "no",
+    "party1/result_notice": "yes"
+   },
+   "note": "고충상담관을 통해 전해 들은 구어체로 권리 고지(yes), 진술·일정안내 거부(no), 결과 통보 희망(yes)을 답함"
+  },
+  {
+   "id": "G3-014",
+   "split": "holdout",
+   "dim": "P",
+   "variant": "officer",
+   "step": 3,
+   "slot": "victim_prefs",
+   "nth": 1,
+   "text": "피해자 주무관님이 징계 결과 통보는 꼭 해 달라고 요청하셨고 진술도 직접 하시겠대요.",
+   "expect": {
+    "party1/statement_intent": "yes",
+    "party1/result_notice": "yes"
+   },
+   "note": "질문 항목 중 진술 의사와 결과 통보 희망 두 가지만 답함"
+  },
+  {
+   "id": "G3-015",
+   "split": "holdout",
+   "dim": "M",
+   "variant": "officer",
+   "step": 3,
+   "slot": "victim_prefs",
+   "nth": 1,
+   "text": "권리 알렸고 진술이랑 일정 안내, 결과 통보 다 원해요. 신청은 2026년 11월 29일에 이메일로 받았고요, 증거자료는 피해자 B 진술서 한 개만 넣겠습니다.",
+   "expect": {
+    "party1/rights_notified": "yes",
+    "party1/statement_intent": "yes",
+    "party1/schedule_notice": "yes",
+    "party1/schedule_request_date": "2026-11-29",
+    "party1/schedule_request_method": "*이메일",
+    "party1/result_notice": "yes",
+    "material/count": "1",
+    "material1/name": "*피해자 B|진술서"
+   },
+   "note": "피해자 의사·신청 내역 전체와 함께 증거요지 핵심 자료 1건까지 함께 답함"
+  },
+  {
+   "id": "G3-017",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "officer",
+   "step": 3,
+   "slot": "victim_prefs",
+   "nth": 1,
+   "text": "개최일 3일 전 안내 기간을 부득이하게 단축하려면 누구 승인을 받아야 하는 건지 절차가 궁금합니다",
+   "expect": {},
+   "note": "물음표 없이 개최일시 안내 기간 단축 절차를 묻는 말임"
+  },
+  {
+   "id": "G3-018",
+   "split": "holdout",
+   "dim": "H",
+   "variant": "officer",
+   "step": 3,
+   "slot": "victim_prefs",
+   "nth": 1,
+   "text": "만약 피해자 B가 지금은 진술 안 한다고 했다가 위원회 열리기 하루 전에 갑자기 진술하겠다고 오면 받아 줘야 하나요",
+   "expect": {},
+   "note": "피해자가 뒤늦게 진술 의사를 번복하는 상황을 가정해 묻는 말임"
+  },
+  {
+   "id": "G3-019",
+   "split": "holdout",
+   "dim": "N",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_request",
+   "nth": 1,
+   "text": "2026년 11월 25일에 전화 통화로 신청받았습니다.",
+   "expect": {
+    "party1/schedule_request_date": "2026-11-25",
+    "party1/schedule_request_method": "*전화"
+   },
+   "note": "신청 일자(2026-11-25)와 신청 방법(전화)을 명확히 답함"
+  },
+  {
+   "id": "G3-020",
+   "split": "holdout",
+   "dim": "N",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_request",
+   "nth": 1,
+   "text": "신청 일자는 2026년 11월 30일이고 카톡 문자 메시지로 접수했어요.",
+   "expect": {
+    "party1/schedule_request_date": "2026-11-30",
+    "party1/schedule_request_method": "*문자"
+   },
+   "note": "신청일(2026-11-30)과 문자 메시지 신청 방법을 답함"
+  },
+  {
+   "id": "G3-025",
+   "split": "holdout",
+   "dim": "O",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_request",
+   "nth": 1,
+   "text": "증거요지 핵심 자료는 피해자 A 진술서하고 생활관 목격자 상병 조가상 진술서 두 건으로 넣을게요.",
+   "expect": {
+    "material/count": "2",
+    "material1/name": "*피해자 A|진술서",
+    "material2/name": "*조가상|진술서"
+   },
+   "note": "신청 일자·방법 대신 곧 물을 증거요지 핵심 자료만 먼저 답함"
+  },
+  {
+   "id": "G3-026",
+   "split": "holdout",
+   "dim": "R",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_request",
+   "nth": 1,
+   "text": "아까 피해자가 위원회 진술하겠다고 했다고 잘못 말씀드렸네요. 진술은 안 하겠다고 했고, 일정 안내 신청은 2026년 12월 2일에 문자로 했습니다.",
+   "expect": {
+    "party1/statement_intent": "no",
+    "party1/schedule_request_date": "2026-12-02",
+    "party1/schedule_request_method": "*문자"
+   },
+   "note": "직전 질문에서 yes로 들어간 피해자 진술 의사를 no로 고치면서 일정 안내 신청일과 방법을 답함"
+  },
+  {
+   "id": "G3-034",
+   "split": "holdout",
+   "dim": "R",
+   "variant": "base",
+   "step": 3,
+   "slot": "materials",
+   "nth": 1,
+   "text": "방금 피해자 개최일시 안내 신청 방법을 서면이라고 했는데 확인해 보니 전화 신청이었어요. 그거 전화로 고쳐 주시고, 자료는 피해자 A 진술서 한 건만 넣겠습니다.",
+   "expect": {
+    "party1/schedule_request_method": "*전화",
+    "material/count": "1",
+    "material1/name": "*피해자 A|진술서"
+   },
+   "note": "직전 질문의 신청 방법을 서면에서 전화로 정정하면서 핵심 자료 1건을 답함"
+  },
+  {
+   "id": "G3-038",
+   "split": "holdout",
+   "dim": "U",
+   "variant": "officer",
+   "step": 3,
+   "slot": "materials",
+   "nth": 1,
+   "text": "수사기관 기록 사본이 아직 안 넘어와서 어떤 자료를 증거요지에 올릴지 아직 못 정했어요.",
+   "expect": {},
+   "note": "증거요지에 포함할 핵심 자료를 아직 정하지 못했다고 답해 비워 둠"
+  },
+  {
+   "id": "G3-040",
+   "split": "holdout",
+   "dim": "M",
+   "variant": "multi",
+   "step": 3,
+   "slot": "materials",
+   "nth": 1,
+   "text": "자료는 정가상 일병 자술서 하나만 넣고요, 작성일은 2026년 11월 16일입니다.",
+   "expect": {
+    "material/count": "1",
+    "material1/name": "*정가상|자술서",
+    "material1/made_date": "2026-11-16"
+   },
+   "note": "핵심 자료 1건의 이름과 그 작성일을 한꺼번에 알려 줌"
+  },
+  {
+   "id": "G3-044",
+   "split": "holdout",
+   "dim": "T",
+   "variant": "money",
+   "step": 3,
+   "slot": "materials",
+   "nth": 1,
+   "text": "납품업체대리장가상진술서랑 현금봉투사진 2개넣을께요",
+   "expect": {
+    "material/count": "2",
+    "material1/name": "*장가상|진술서",
+    "material2/name": "*현금|사진"
+   },
+   "note": "띄어쓰기 생략과 오타가 섞인 표현으로 자료 2건을 답함"
+  },
+  {
+   "id": "G3-045",
+   "split": "holdout",
+   "dim": "M",
+   "variant": "money",
+   "step": 3,
+   "slot": "materials",
+   "nth": 1,
+   "text": "2026년 10월 28일 자 한가상 상사 경위서랑 2026년 10월 30일 자 납품업체 직원 강가상 확인서 두 건 넣겠습니다.",
+   "expect": {
+    "material/count": "2",
+    "material1/name": "*한가상|경위서",
+    "material1/made_date": "2026-10-28",
+    "material2/name": "*강가상|확인서",
+    "material2/made_date": "2026-10-30"
+   },
+   "note": "자료 2건의 이름과 각각의 작성일을 한꺼번에 답함"
+  },
+  {
+   "id": "G3-046",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "money",
+   "step": 3,
+   "slot": "materials",
+   "nth": 1,
+   "text": "증거요지 핵심 자료를 2가지 가량 적으라고 하셨는데 4가지 이상 적으면 보고서 칸이 넘치는지 알고 싶어요",
+   "expect": {},
+   "note": "물음표 없이 핵심 자료 개수를 늘려 적어도 되는지 묻는 말임"
+  },
+  {
+   "id": "G3-049",
+   "split": "holdout",
+   "dim": "P",
+   "variant": "base",
+   "step": 3,
+   "slot": "material_dates",
+   "nth": 1,
+   "text": "피해자 A 진술서 작성일만 확인됐는데 2026년 11월 6일이에요.",
+   "expect": {
+    "material1/made_date": "2026-11-06"
+   },
+   "note": "두 진술서 중 피해자 A 진술서의 작성일 한 가지만 답함"
+  },
+  {
+   "id": "G3-054",
+   "split": "holdout",
+   "dim": "U",
+   "variant": "officer",
+   "step": 3,
+   "slot": "material_dates",
+   "nth": 1,
+   "text": "미상임",
+   "expect": {},
+   "note": "작성일 미상이라고 세 글자 메모투로 답해 칸이 바뀌지 않음"
+  },
+  {
+   "id": "G3-055",
+   "split": "holdout",
+   "dim": "N",
+   "variant": "multi",
+   "step": 3,
+   "slot": "material_dates",
+   "nth": 1,
+   "text": "오가상 일병 진술서는 2026년 11월 14일에 작성되었습니다.",
+   "expect": {
+    "material2/made_date": "2026-11-14"
+   },
+   "note": "질문받은 오가상 일병 진술서의 작성일(2026-11-14)을 정확히 답함"
+  },
+  {
+   "id": "G3-059",
+   "split": "holdout",
+   "dim": "M",
+   "variant": "money",
+   "step": 3,
+   "slot": "material_dates",
+   "nth": 1,
+   "text": "납품업체 직원 진술서는 2026년 10월 27일에 작성됐고요, 아까 못 적었던 사건 공문 번호도 방금 채번돼서 알려 드리면 제2026-77호입니다.",
+   "expect": {
+    "material1/made_date": "2026-10-27",
+    "case/official_number": "*2026-77"
+   },
+   "note": "납품업체 직원 진술서 작성일과 함께 미상이던 공문 번호를 보충하여 알려 줌"
+  },
+  {
+   "id": "G3-060",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "money",
+   "step": 3,
+   "slot": "material_dates",
+   "nth": 1,
+   "text": "두 번째 자료로 넣은 계좌 거래 내역은 은행 발급일을 따로 안 적어도 되는 건지 확인 부탁드립니다",
+   "expect": {},
+   "note": "물음표 없이 계좌 거래 내역의 발급일 기재 필요 여부를 묻는 말임"
+  },
+  {
+   "id": "G4-001",
+   "split": "holdout",
+   "dim": "N",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "text": "네, 조사해 보니까 발생 장소가 2생활관이 아니라 복도 끝 세면장이었어요.",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/location": "*세면장",
+    "act1/content": "?",
+    "act1/specific": "?",
+    "act1/title": "?"
+   },
+   "note": "조사 결과 달라진 점(changed)으로 행위 장소가 세면장임을 답함"
+  },
+  {
+   "id": "G4-007",
+   "split": "holdout",
+   "dim": "N",
+   "variant": "officer",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "text": "조사 결과 처음 보고된 사실관계와 다른 부분 전혀 없습니다.",
+   "expect": {
+    "case/allegation_change": "none"
+   },
+   "note": "조사 결과 달라진 점이 없음(none)을 또박또박 답함"
+  },
+  {
+   "id": "G4-008",
+   "split": "holdout",
+   "dim": "M",
+   "variant": "officer",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "text": "시각이 16시경이 아니라 17시 20분경으로 확인됐어요. 그리고 담당자 건의는 징계의결요구로 하겠습니다.",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/time_text": "17:20",
+    "act1/content": "?",
+    "act1/specific": "?",
+    "act1/title": "?",
+    "case/referral_decision": "request"
+   },
+   "note": "조사 결과 달라진 행위 시각(17:20)과 건의 의견(징계의결요구)을 함께 답함"
+  },
+  {
+   "id": "G4-009",
+   "split": "holdout",
+   "dim": "R",
+   "variant": "officer",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "text": "혐의 내용 자체는 달라진 게 없고요, 아까 피해자 B 진술서 작성일을 2026년 12월 2일이라고 했는데 11월 26일로 수정할게요.",
+   "expect": {
+    "case/allegation_change": "none",
+    "material1/made_date": "2026-11-26"
+   },
+   "note": "달라진 점 없음(none)을 답하면서 3단계에서 넣은 진술서 작성일을 수정함"
+  },
+  {
+   "id": "G4-010",
+   "split": "holdout",
+   "dim": "N",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "text": "두 번째 온라인 도박 한 일에서 도박 판돈이 30만 원이 아니라 80만 원이었던 걸로 조사에서 밝혀졌어요.",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act2/amount": "*80만",
+    "act2/content": "?",
+    "act2/specific": "?",
+    "act2/title": "?"
+   },
+   "note": "두 행위 중 두 번째 도박 행위를 콕 집어 금액이 80만 원으로 달라졌음을 답함"
+  },
+  {
+   "id": "G4-011",
+   "split": "holdout",
+   "dim": "V",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "text": "첫 번째 위병소 건은 그대로인데 두 번째 토토 한 장소가 3생활관이 아니라 사이버지식정보방이었대요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act2/location": "*사이버지식정보방",
+    "act2/content": "?",
+    "act2/specific": "?",
+    "act2/title": "?"
+   },
+   "note": "전해 들은 구어체로 두 번째 행위의 장소가 사이버지식정보방으로 달라졌음을 말함"
+  },
+  {
+   "id": "G4-020",
+   "split": "holdout",
+   "dim": "T",
+   "variant": "base",
+   "step": 4,
+   "slot": "decision",
+   "nth": 1,
+   "text": "징계의결요구루건의함",
+   "expect": {
+    "case/referral_decision": "request"
+   },
+   "note": "붙여쓰기와 구어 오타가 섞인 메모투로 징계의결요구를 고름"
+  },
+  {
+   "id": "G4-022",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 4,
+   "slot": "decision",
+   "nth": 1,
+   "text": "영내 폭행 사안인데 담당자 건의란에 징계의결불요구(서면경고)를 적어도 규정상 가능한 건지 궁금합니다",
+   "expect": {},
+   "note": "물음표 없이 영내 폭행 사건에서 불요구 건의가 규정상 가능한지 묻는 말임"
+  },
+  {
+   "id": "G4-024",
+   "split": "holdout",
+   "dim": "V",
+   "variant": "officer",
+   "step": 4,
+   "slot": "decision",
+   "nth": 1,
+   "text": "수사 개시까지 된 건이라 빼박 징계의결요구로 올려야죠",
+   "expect": {
+    "case/referral_decision": "request"
+   },
+   "note": "구어·속어가 섞인 말투로 징계의결요구를 선택함"
+  },
+  {
+   "id": "G4-025",
+   "split": "holdout",
+   "dim": "O",
+   "variant": "officer",
+   "step": 4,
+   "slot": "decision",
+   "nth": 1,
+   "text": "확인서 비위 유형은 성희롱에 해당하고 형사 건은 현재 군사경찰에서 수사 진행 중입니다.",
+   "expect": {
+    "case/violation_types": "[\"harassment\"]",
+    "case/criminal_status": "*수사"
+   },
+   "note": "건의 의견에는 답하지 않고 곧 물을 확인서 비위 유형과 형사 진행 상황만 먼저 말함"
+  },
+  {
+   "id": "G4-030",
+   "split": "holdout",
+   "dim": "T",
+   "variant": "money",
+   "step": 4,
+   "slot": "decision",
+   "nth": 1,
+   "text": "징계의결불요구(서면경고)로건의할께요",
+   "expect": {
+    "case/referral_decision": "not_required",
+    "case/warning_planned": "yes"
+   },
+   "note": "띄어쓰기 생략과 오타가 섞인 채로 징계의결불요구(서면경고)를 선택함"
+  },
+  {
+   "id": "G4-033",
+   "split": "holdout",
+   "dim": "N",
+   "variant": "notreq",
+   "step": 4,
+   "slot": "not_required_reason",
+   "nth": 1,
+   "text": "평소 복무 태도가 성실한 초범이고 우발적인 실수였던 데다 본인 잘못을 깊이 뉘우치고 있기 때문입니다.",
+   "expect": {
+    "case/not_required_reason": "*초범|뉘우치"
+   },
+   "note": "징계의결불요구 건의 사유를 구체적인 문장으로 답함"
+  },
+  {
+   "id": "G4-037",
+   "split": "holdout",
+   "dim": "O",
+   "variant": "notreq",
+   "step": 4,
+   "slot": "not_required_reason",
+   "nth": 1,
+   "text": "확인서에 체크할 9대 비위 유형은 갑질에 해당하고 형사 입건이나 변상 건은 없습니다.",
+   "expect": {
+    "case/violation_types": "[\"abuse_of_power\"]",
+    "case/criminal_status": "없음"
+   },
+   "note": "불요구 사유에는 답하지 않고 다음 질문인 확인서 비위 유형(갑질)과 형사·변상 없음만 먼저 말함"
+  },
+  {
+   "id": "G4-038",
+   "split": "holdout",
+   "dim": "R",
+   "variant": "notreq",
+   "step": 4,
+   "slot": "not_required_reason",
+   "nth": 1,
+   "text": "아까 단순 불요구로 골랐는데 서면경고는 남기는 징계의결불요구(서면경고)로 변경할게요. 사유는 전입 초기 적응 미숙으로 인한 우발적 행위이고 재발 방지를 다짐하고 있어서입니다.",
+   "expect": {
+    "case/warning_planned": "yes",
+    "case/not_required_reason": "*우발적|재발"
+   },
+   "note": "직전 질문에서 no였던 서면경고 여부를 yes로 고치면서 불요구 사유를 답함"
+  },
+  {
+   "id": "G4-043",
+   "split": "holdout",
+   "dim": "P",
+   "variant": "base",
+   "step": 4,
+   "slot": "violation",
+   "nth": 1,
+   "text": "선임병 지위를 이용한 행위라 갑질 항목에 해당합니다.",
+   "expect": {
+    "case/violation_types": "[\"abuse_of_power\"]"
+   },
+   "note": "두 가지 질문 중 비위 유형(갑질) 한 가지만 답함"
+  },
+  {
+   "id": "G4-044",
+   "split": "holdout",
+   "dim": "O",
+   "variant": "base",
+   "step": 4,
+   "slot": "violation",
+   "nth": 1,
+   "text": "김가상 상병이 2026년 12월 28일 만기 전역 예정이라 처분 집행을 서둘러야 하는 사정이 있습니다.",
+   "expect": {
+    "case/execution_check": "issue",
+    "case/leave_note|case/schedule_note": "*전역"
+   },
+   "note": "확인서 질문에는 답하지 않고 다음 질문인 처분 집행 여건(전역 임박)만 먼저 말함"
+  },
+  {
+   "id": "G4-045",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 4,
+   "slot": "violation",
+   "nth": 1,
+   "text": "생활관에서 후임 뺨 때린 단순 폭행도 확인서상 갑질 항목으로 체크해야 하는 건지 기준이 궁금합니다",
+   "expect": {},
+   "note": "물음표 없이 후임 폭행의 갑질 해당 기준을 묻는 말임"
+  },
+  {
+   "id": "G4-047",
+   "split": "holdout",
+   "dim": "P",
+   "variant": "officer",
+   "step": 4,
+   "slot": "violation",
+   "nth": 1,
+   "text": "형사 건은 군사경찰 조사 마치고 기소유예 처분 나왔다고 통보받았어요.",
+   "expect": {
+    "case/criminal_status": "*기소유예"
+   },
+   "note": "비위 유형은 언급하지 않고 형사처벌 진행 결과(기소유예)만 답함"
+  },
+  {
+   "id": "G4-054",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "money",
+   "step": 4,
+   "slot": "violation",
+   "nth": 1,
+   "text": "납품업체한테 현금 받았다가 돌려준 것도 확인서의 변상 진행 내역에 적어야 하는 대상인지 알고 싶습니다",
+   "expect": {},
+   "note": "물음표 없이 사후 금품 반환이 변상 기재 대상인지 묻는 말임"
+  },
+  {
+   "id": "G4-057",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 4,
+   "slot": "execution",
+   "nth": 1,
+   "text": "군기교육 처분이 나왔을 때 예정된 정기휴가를 미루고 먼저 집행할 수 있는 건지 규정을 좀 알려 주세요",
+   "expect": {},
+   "note": "물음표 없이 휴가 일정과 군기교육 집행 순서를 묻는 말임"
+  },
+  {
+   "id": "G4-059",
+   "split": "holdout",
+   "dim": "V",
+   "variant": "officer",
+   "step": 4,
+   "slot": "execution",
+   "nth": 1,
+   "text": "인사계에 물어보니까 당분간 휴가나 파견 잡힌 거 하나도 없대요 깔끔함",
+   "expect": {
+    "case/execution_check": "ok"
+   },
+   "note": "전해 들은 구어·메모투로 집행에 지장 될 사정이 없음(ok)을 답함"
+  },
+  {
+   "id": "G4-061",
+   "split": "holdout",
+   "dim": "M",
+   "variant": "multi",
+   "step": 4,
+   "slot": "execution",
+   "nth": 1,
+   "text": "2026년 12월 15일에 발목 수술로 국군수도병원 입원 예정이고요, 아까 오가상 일병 진술서랑 같이 냈던 위병소 근무일지 작성일도 적어 두자면 2026년 11월 10일입니다.",
+   "expect": {
+    "case/execution_check": "issue",
+    "case/leave_note|case/schedule_note": "*입원",
+    "material1/made_date": "2026-11-10"
+   },
+   "note": "병원 입원 예정 사정(issue)과 함께 미기재 상태이던 첫 번째 자료 작성일을 보충함"
+  },
+  {
+   "id": "G4-063",
+   "split": "holdout",
+   "dim": "M",
+   "variant": "money",
+   "step": 4,
+   "slot": "execution",
+   "nth": 1,
+   "text": "집행에 지장 될 만한 일정은 전혀 없고요, 비워 뒀던 사건 공문 번호는 제2026-305호로 채번됐습니다.",
+   "expect": {
+    "case/execution_check": "ok",
+    "case/official_number": "*2026-305"
+   },
+   "note": "집행 지장 없음(ok)을 답하면서 미상이던 공문 번호를 함께 보충함"
+  },
+  {
+   "id": "G4-065",
+   "split": "holdout",
+   "dim": "N",
+   "variant": "base",
+   "step": 4,
+   "slot": "confirm_snapshot",
+   "nth": 1,
+   "text": "네, 지금까지 정리된 내용으로 혐의사실 확정하겠습니다.",
+   "expect": {},
+   "note": "혐의사실 확정에 동의하는 정상 답으로 사건 정보 칸은 바뀌지 않음"
+  },
+  {
+   "id": "G4-070",
+   "split": "holdout",
+   "dim": "C",
+   "variant": "money",
+   "step": 4,
+   "slot": "confirm_snapshot",
+   "nth": 1,
+   "text": "휴 드디어 4단계 혐의사실 확정까지 다 왔네 고생 많으셨습니다 잠깐 물 한 잔만 마시고 할게요",
+   "expect": {},
+   "note": "4단계 마무리 소감과 함께 잠시 쉬겠다는 말임"
+  }
+ ]
+}

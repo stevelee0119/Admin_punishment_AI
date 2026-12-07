@@ -265,6 +265,19 @@ _HAS_DOCUMENT = re.compile(r"증|일지|문서|대장|보고서|명부|서류|�
 _CONTACT = re.compile(r"만졌|만지|접촉|껴안|안았|주물|쓰다듬|입맞|뽀뽀|비볐|엉덩이|가슴")
 
 
+# 행위 칸 가운데 어느 비위에나 쓰는 요소와 비위 유형마다 쓰는 요소(아래 _frame_question이 묻는 칸과 같다)
+_COMMON_KEYS = {"location", "target", "circumstance", "count_text", "time_text", "on_duty", "result", "means", "body_part", "amount"}
+_KIND_KEYS = {"absence": {"leave_from", "leave_to", "late_arrival"}, "drunk_driving": {"bac", "distance"},
+              "security": {"classified"}, "forgery": {"document", "doc_author", "doc_permission", "before_text", "after_text", "used_for"}}
+
+
+def frame_keys(act: dict) -> set[str]:
+    """이 일의 혐의사실에 쓰는 요소 칸: 공통 요소 + 비위 유형별 요소(폭행 사건에 '이동 거리'는 없다)."""
+    f = act["fields"]
+    k = concrete.kind(" ".join(x for x in (val(f, "content"), val(f, "specific")) if x))
+    return _COMMON_KEYS | _KIND_KEYS.get(k or "", set())
+
+
 def _frame_question(act: dict, pre: str) -> Question | None:
     """비위 유형별 기재례 빈칸(사용자 결정 2026-12-01).
     폭행: 신체 부위·유형력의 행사·동기 / 근무지 이탈: 근무 장소·이탈 시작·종료 시간·동기 / 음주운전: 혈중알코올농도·이동 거리 /

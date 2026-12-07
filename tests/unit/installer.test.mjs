@@ -46,3 +46,75 @@ test('makensis로 컴파일된다(있을 때만)', (t) => {
   execFileSync('makensis', ['-V2', '-WX', nsi], { stdio: 'pipe' });
   assert.ok(existsSync(path.join(dir, 't.exe')));
 });
+
+// 설치 창 그림(2026-12-06 사용자 요청): 설치·제거 창의 아이콘·머리 그림·왼쪽 그림은 금색 휘장, 프로그램 아이콘(win.icon)은 그대로.
+const desktop = path.join(root, 'apps/desktop');
+const build = JSON.parse(readFileSync(path.join(desktop, 'package.json'), 'utf8')).build;
+const image = (key) => path.join(desktop, build.nsis[key]);
+
+function bmpInfo(file) {
+  const b = readFileSync(file);
+  return { sig: b.toString('latin1', 0, 2), header: b.readUInt32LE(14), width: b.readInt32LE(18), height: Math.abs(b.readInt32LE(22)),
+    bits: b.readUInt16LE(28), compression: b.readUInt32LE(30), size: b.length };
+}
+
+function icoSizes(file) {
+  const b = readFileSync(file);
+  assert.equal(b.readUInt16LE(0), 0);
+  assert.equal(b.readUInt16LE(2), 1, '아이콘 파일(ICO) 꼴');
+  const out = [];
+  for (let i = 0; i < b.readUInt16LE(4); i += 1) {
+    const at = 6 + i * 16;
+    out.push({ size: b[at] || 256, bits: b.readUInt16LE(at + 6), bytes: b.readUInt32LE(at + 8), offset: b.readUInt32LE(at + 12) });
+  }
+  for (const e of out) assert.ok(e.offset + e.bytes <= b.length, '아이콘 항목이 파일 안에 있다');
+  return out;
+}
+
+test('설치·제거 창 그림 설정은 휘장 파일을 가리키고 파일이 있다', () => {
+  for (const key of ['installerIcon', 'uninstallerIcon', 'installerHeaderIcon']) assert.equal(build.nsis[key], 'build/installerIcon.ico');
+  assert.equal(build.nsis.installerHeader, 'build/installerHeader.bmp');
+  assert.equal(build.nsis.installerSidebar, 'build/installerSidebar.bmp');
+  assert.equal(build.nsis.uninstallerSidebar, 'build/installerSidebar.bmp');
+  for (const key of ['installerIcon', 'installerHeader', 'installerSidebar']) assert.ok(existsSync(image(key)), key);
+  assert.equal(build.nsis.oneClick, false, '머리 그림·왼쪽 그림은 단계형 설치 창에서만 쓰인다');
+});
+
+test('프로그램 아이콘(바탕 화면·작업 표시줄)은 바꾸지 않았다', () => {
+  assert.equal(build.win.icon, 'build/icon.ico');
+  assert.ok(!readFileSync(path.join(desktop, build.win.icon)).equals(readFileSync(image('installerIcon'))));
+});
+
+test('머리 그림 150×57·왼쪽 그림 164×314, 24비트 비압축 BMP(알파 없음)', () => {
+  const head = bmpInfo(image('installerHeader'));
+  const side = bmpInfo(image('installerSidebar'));
+  for (const [info, w, h] of [[head, 150, 57], [side, 164, 314]]) {
+    assert.deepEqual({ sig: info.sig, header: info.header, width: info.width, height: info.height, bits: info.bits, compression: info.compression },
+      { sig: 'BM', header: 40, width: w, height: h, bits: 24, compression: 0 });
+    assert.equal(info.size, 54 + Math.ceil((w * 3) / 4) * 4 * h, '머리 54바이트 + 줄마다 4바이트 맞춤');
+  }
+});
+
+test('설치 아이콘은 16~256 크기를 모두 담은 32비트 아이콘', () => {
+  const entries = icoSizes(image('installerIcon'));
+  assert.deepEqual(entries.map((e) => e.size).sort((a, b) => a - b), [16, 24, 32, 48, 64, 128, 256]);
+  assert.ok(entries.every((e) => e.bits === 32));
+});
+
+test('휘장 그림으로 설치·제거 창(MUI2)이 컴파일된다(makensis가 있을 때만)', (t) => {
+  let ok = true;
+  try { execFileSync('makensis', ['-VERSION'], { stdio: 'ignore' }); } catch { ok = false; }
+  if (!ok) { t.skip('makensis 없음'); return; }
+  const dir = mkdtempSync(path.join(tmpdir(), 'nsis-img-'));
+  const nsi = path.join(dir, 't.nsi');
+  // electron-builder(NsisTarget.configureDefines)가 단계형 설치 창에 넘기는 정의와 같은 이름.
+  writeFileSync(nsi, ['Unicode true', '!include MUI2.nsh', 'Name "t"', `OutFile "${path.join(dir, 't.exe')}"`, 'RequestExecutionLevel user',
+    `!define MUI_ICON "${image('installerIcon')}"`, `!define MUI_UNICON "${image('uninstallerIcon')}"`,
+    '!define MUI_HEADERIMAGE', '!define MUI_HEADERIMAGE_RIGHT', `!define MUI_HEADERIMAGE_BITMAP "${image('installerHeader')}"`,
+    `!define MUI_WELCOMEFINISHPAGE_BITMAP "${image('installerSidebar')}"`, `!define MUI_UNWELCOMEFINISHPAGE_BITMAP "${image('uninstallerSidebar')}"`,
+    '!insertmacro MUI_PAGE_DIRECTORY', '!insertmacro MUI_PAGE_INSTFILES', '!insertmacro MUI_PAGE_FINISH',
+    '!insertmacro MUI_UNPAGE_WELCOME', '!insertmacro MUI_UNPAGE_INSTFILES', '!insertmacro MUI_UNPAGE_FINISH',
+    '!insertmacro MUI_LANGUAGE "Korean"', 'Section', '  WriteUninstaller "$EXEDIR\\u.exe"', 'SectionEnd', 'Section "Uninstall"', 'SectionEnd'].join('\n'));
+  execFileSync('makensis', ['-V2', '-WX', nsi], { stdio: 'pipe' });
+  assert.ok(existsSync(path.join(dir, 't.exe')));
+});

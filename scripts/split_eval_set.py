@@ -8,7 +8,8 @@
       → tests/eval/dialogue_dev2_g.json(개발) · tests/eval/dialogue_holdout2_g.json(봉인)
 
 받은 파일을 tests/eval/dialogue_dev2_g.json에 그대로 두었어도 된다(읽은 뒤 개발 묶음으로 덮어쓴다).
-이미 나눈 파일(사례에 split 표시가 있음)은 다시 나누지 않는다.
+이미 나눈 파일(이 도구가 붙인 `divided` 표시가 있거나 봉인 사례가 든 파일)은 다시 나누지 않는다.
+작성 지시문의 형식대로 모든 사례에 split "dev"가 적혀 온 것은 아직 나누지 않은 파일이다(나눌 때 다시 매긴다).
 작성 지시문·받는 절차: docs/eval/2026-12-06-새개발세트-2-4단계/
 """
 from __future__ import annotations
@@ -30,16 +31,27 @@ NEED = {"id", "dim", "variant", "step", "slot", "text", "expect"}
 # 기대값의 칸 이름 꼴(평가 도구가 사건을 펼쳐 보는 이름). "a|b"는 둘 중 한 칸.
 KEY = re.compile(r"^(case|subject|act\d*|party\d*|material\d*|member\d*|hearing|notice|vote\d*|disposition)/[a-z_0-9]+$")
 SEALED_EVERY = 3
+DIVIDED = "칸마다 id 해시 순으로 세워 3건 중 1건을 봉인으로 나눔(scripts/split_eval_set.py)"
 
 
-def load_cases(path: Path) -> list:
+def load(path: Path):
     """작성 도구가 코드 울타리(```)로 싸거나 목록만 낸 경우도 읽는다."""
     raw = path.read_text(encoding="utf-8").strip()
     raw = re.sub(r"^```[a-z]*\s*", "", raw)
     raw = re.sub(r"\s*```$", "", raw)
     starts = [i for i in (raw.find("{"), raw.find("[")) if i >= 0]
-    data = json.loads(raw[min(starts):max(raw.rfind("}"), raw.rfind("]")) + 1])
+    return json.loads(raw[min(starts):max(raw.rfind("}"), raw.rfind("]")) + 1])
+
+
+def load_cases(path: Path) -> list:
+    data = load(path)
     return data["cases"] if isinstance(data, dict) else data
+
+
+def already_divided(data) -> bool:
+    """이 도구가 나눈 파일(표시가 있음)이거나 봉인 사례가 든 파일."""
+    rows = data["cases"] if isinstance(data, dict) else data
+    return (isinstance(data, dict) and "divided" in data) or any(isinstance(c, dict) and c.get("split") == "holdout" for c in rows)
 
 
 def asked_questions(reference: Path | None) -> set:
@@ -125,10 +137,11 @@ def main() -> int:
     dev_path = Path(a.dev or EVAL / f"dialogue_dev2_{tag.lower()}.json")
     sealed_path = Path(a.sealed or EVAL / f"dialogue_holdout2_{tag.lower()}.json")
 
-    rows = load_cases(src)
-    if any(isinstance(c, dict) and "split" in c for c in rows):
-        print("이미 나눈 파일입니다(사례에 split 표시가 있음). 다시 나누지 않습니다.")
+    data = load(src)
+    if already_divided(data):
+        print("이미 나눈 파일입니다(나눔 표시가 있거나 봉인 사례가 들어 있음). 다시 나누지 않습니다.")
         return 2
+    rows = data["cases"] if isinstance(data, dict) else data
     if sealed_path.exists():
         print(f"봉인 묶음이 이미 있습니다: {sealed_path} — 지우고 다시 실행하거나 --sealed로 다른 이름을 주세요.")
         return 2
@@ -170,9 +183,10 @@ def main() -> int:
     dev, sealed = split(good)
     note = (f"독립 작성 대화 평가 세트(가상 데이터, 작성자 {tag}: 프로그램 코드를 보지 않고 작성 지시문만 보고 씀 — {a.brief}). "
             'expect: 정확한 문자열 / "*a|b" / "~" / 목록(그중 하나) / "?"(바뀌어도 되고 아니어도 됨) / null / {} / 칸 이름 "a|b"(둘 중 한 칸).')
-    dev_path.write_text(json.dumps({"description": "개발용. " + note, "cases": dev}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    dev_path.write_text(json.dumps({"description": "개발용. " + note, "divided": DIVIDED, "cases": dev}, ensure_ascii=False, indent=1) + "\n",
+                        encoding="utf-8")
     sealed_path.write_text(json.dumps({"description": "봉인. 이 세트에 맞춰 규칙·지시문을 고치지 않고 문장을 열어 보지 않는다. " + note,
-                                       "cases": sealed}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+                                       "divided": DIVIDED, "cases": sealed}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     table(dev, f"개발 {dev_path.name}")
     table(sealed, f"봉인 {sealed_path.name}")
     if src.resolve() not in (dev_path.resolve(), sealed_path.resolve()):

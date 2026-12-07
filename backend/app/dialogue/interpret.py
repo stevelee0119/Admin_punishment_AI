@@ -202,29 +202,95 @@ def slot_items(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:
 
 
 def upcoming(case: dict, step: int, st: dict, cur, limit: int = 5) -> list:
-    """지금 질문 다음에 이 단계에서 물을 질문들. 사건 사본에서 지금 질문의 칸을 답한 것으로 표시하고 계획(plan)을 다시 돌린다."""
-    from . import plan  # noqa: PLC0415
+    """지금 질문 다음에 이 단계에서 물을 질문들. 사건 사본에서 지금 질문의 칸을 답한 것으로 표시하고 계획(plan)을 다시 돌린다.
+    다음 질문이 그 칸의 값에 달린 갈림길이면(건의: 요구 → 확인서·집행 여건 / 불요구 → 사유·서면경고 → …) 칸 정의의 선택지마다
+    따라가 본다(2026-12-07: '징계의결요구로 건의합니다. 참고로 집행 여건은 …'의 뒤 질문을 미리 보지 못하던 결함).
+    한쪽 갈래에서만 묻는 질문에는 q.cond = ((칸 경로, 그 선택지들), …)를 붙인다(모두 맞을 때만 쓴다). 모든 갈래에서 묻는 질문은 None."""
     c = copy.deepcopy({k: case.get(k) for k in ("subject", "case_fields", "acts", "parties", "materials", "awards", "members", "votes",
                                                 "allegation_snapshot")})
     s = {"flags": list(st.get("flags", [])), "asked_acts": list(st.get("asked_acts", []))}
-    out, seen, q = [], {(cur.slot, cur.act_id)}, cur
+    out: list = []
+    _walk(c, s, cur, step, {(cur.slot, cur.act_id)}, out, limit, _BRANCH_DEPTH)
+    return out
+
+
+_BRANCH_DEPTH = 2  # 갈림길을 몇 겹까지 따라가 볼지(건의 → 서면경고)
+_BRANCH_EXTRA = 6  # 갈래마다 더 따라가 볼 수(갈래 앞쪽 질문이 길어도 두 갈래에 공통인 질문을 찾도록)
+
+
+def _choices(items: list[dict]) -> tuple[str, tuple[str, ...]] | None:
+    """미리 보기에서 '답했음'으로 표시한 칸 가운데 선택지가 정해진 사건·인적사항 칸 하나(경로, 선택지)."""
+    from ..domain.fields import FIELDS as SPEC  # noqa: PLC0415
+    for it in items:
+        parts = it["path"].strip("/").split("/")
+        if len(parts) == 2 and parts[0] in ("case", "subject"):
+            spec = SPEC.get(f"{parts[0]}/{parts[1]}")
+            if spec and spec.type == "enum" and spec.choices:
+                return it["path"], spec.choices
+    return None
+
+
+def _branches(before: tuple, items: list[dict], flags: list, ch: tuple, step: int, seen: set, out: list, limit: int,
+              depth: int) -> None:
+    """선택지마다 다음 질문들을 모은다. 모든 선택지에서 (더 깊은 조건 없이) 묻는 질문은 조건 없음(cond=None),
+    그 밖의 질문은 cond=((칸 경로, 닿은 선택지들),) + 더 깊은 갈림길의 조건."""
+    from . import plan  # noqa: PLC0415
+    path, opts = ch
+    reach: dict = {}
+    order: list = []
+    for o in opts:
+        cb, sb = copy.deepcopy(before[0]), copy.deepcopy(before[1])
+        _mark(cb, [i for i in items if i["path"] != path] + [{"path": path, "value": o, "knowledge_state": "known"}])
+        sb["flags"] = sorted(set(sb["flags"]) | set(flags))
+        bq = plan.next_question(cb, step, sb)
+        if bq is None or (bq.slot, bq.act_id) in seen:
+            continue
+        sub = [bq]
+        _walk(cb, sb, bq, step, seen | {(bq.slot, bq.act_id)}, sub, limit + _BRANCH_EXTRA, depth - 1)
+        for x in sub:
+            k = (x.slot, x.act_id)
+            if k not in reach:
+                reach[k] = [x, set(), []]
+                order.append(k)
+            reach[k][1].add(o)
+            reach[k][2].append(getattr(x, "cond", None))
+    for k in order:
+        x, vals, inner = reach[k]
+        deeper = inner[0] if all(c == inner[0] for c in inner) else None
+        if vals == set(opts) and all(c is None for c in inner):
+            x.cond = None
+        else:
+            own = () if vals == set(opts) else ((path, tuple(v for v in opts if v in vals)),)
+            x.cond = (own + (deeper or ())) or None
+        seen.add(k)
+        out.append(x)
+        if len(out) >= limit:
+            return
+
+
+def _walk(c: dict, s: dict, q, step: int, seen: set, out: list, limit: int, depth: int) -> None:
+    from . import plan  # noqa: PLC0415
     for _ in range(limit + 4):
         try:
             items, flags = slot_items(q, c, s)
         except Exception:  # noqa: BLE001 — 미리 보기는 실패해도 대화를 막지 않는다
-            break
+            return
         if not items and not flags:
-            break
+            return
+        before = (copy.deepcopy(c), copy.deepcopy(s)) if depth > 0 else None
         _mark(c, items)
         s["flags"] = sorted(set(s["flags"]) | set(flags))
-        q = plan.next_question(c, step, s)
-        if q is None or (q.slot, q.act_id) in seen:
-            break
-        seen.add((q.slot, q.act_id))
-        out.append(q)
+        nq = plan.next_question(c, step, s)
+        if nq is None or (nq.slot, nq.act_id) in seen:
+            ch = _choices(items) if before else None
+            if ch:  # 갈림길: 선택지마다 따라가 본다
+                _branches(before, items, flags, ch, step, seen, out, limit, depth)
+            return
+        seen.add((nq.slot, nq.act_id))
+        out.append(nq)
         if len(out) >= limit:
-            break
-    return out
+            return
+        q = nq
 
 
 def field_labels(paths: list[str]) -> list[str]:
@@ -306,6 +372,8 @@ def targets_for(case: dict, step: int, st: dict, cur) -> list[Target]:
                 add("label", lab, lab)
     n = 0
     for q in upcoming(case, step, st, cur, NEXT_MAX + 3):
+        if getattr(q, "cond", None) is not None:  # 갈림길 너머 질문(지금 답에 달림)은 AI 자리로 보이지 않는다(예전 목록 그대로)
+            continue
         paths = {i["path"] for i in slot_items(q, case, st)[0]}
         if (paths and paths <= shown) or (P.asked(q.slot) & covered):
             continue

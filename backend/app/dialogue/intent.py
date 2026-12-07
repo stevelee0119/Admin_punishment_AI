@@ -37,8 +37,14 @@ _OPEN_END = re.compile(
 )
 # 부탁·설명 요청 표현(끝맺음과 무관하게 모호함으로 본다). '알려 드릴게요'는 답이므로 '알려 줘/주세요'만.
 # 남이 부탁한 것을 전하는 말('알려달래요', '알려 달라고 했어요', '알려 달랍니다')은 프로그램에 하는 부탁이 아니다(2026-12-06).
-_ASKING = re.compile(r"알고\s*싶|궁금|확인\s*(?:부탁|좀|해\s*주)|설명\s*(?:해\s*)?(?:주|줘|부탁)|여쭤|여쭙|"
-                     r"알려\s*(?:줘|주|달(?!래|랍니다|라네|라던|라는|라고\s*(?:해|했|합|하[던는였]|함)))")
+_ASKING = re.compile(r"알고\s*싶|궁금|확인\s*(?:부탁|좀|해\s*주)|설명\s*(?:해\s*)?(?:주|줘|부탁)|"
+                     r"(?<!못\s)(?<!못)(?<!안\s)여쭤(?!\s*(?:봤|봐서|본|보지|봐야|보고\s*(?:나서|올|오))|\s*드렸)|여쭙|"
+                     r"보여\s*(?:줘(?![서야])|주(?:세요|십시오|실래요|실\s*수|시겠|시고|라)|줄\s*수)|"
+                     r"알려\s*(?:줘|주|달(?!래|랍니다|라네|라던|라는|라셨|라시|라세|라고\s*(?:하|했|합|함|말|요청|부탁|그러|그랬|그래)))")
+# ↑ '알려 달라고 하셨어요·말했어요·요청했습니다', '알려 달라셨어요'는 남의 말을 전하는 답이다(2026-12-07: 높임 '하셨'이 빠져 있었음)
+# '여쭤'는 프로그램에 묻겠다는 말('여쭤볼게요', '여쭙고 싶어요')일 때만: 지난 일·못 한 일('지휘관께 아직 못 여쭤봐서', '여쭤봤는데')은
+# 사건 사정을 말하는 답이다. '보여 주세요·예시 좀 보여 줘'는 '알려 주세요'와 같은 부탁이다 — 부탁 끝맺음일 때만
+# ('위병소 근무자에게 보여 주고 나갔어요'는 행위 서술, 2026-12-07)
 # 간접 물음 끝맺음('…남는지', '…가능한지요'): 사건 정보가 없으면 답이 아니라 묻는 말로 본다
 # '건지'는 '것인지'의 준말('쓰는 건지', '하는 건지요')
 _INDIRECT_END = re.compile(r"(?:는지|은지|인지|건지|ㄴ지|을지|할지|될지|한지|던지)(?:요)?\s*[.?!~]?\s*$")
@@ -300,11 +306,77 @@ def is_known(quote: str, known: list[str]) -> bool:
     return any(q in _norm(v) or (len(_norm(v)) >= 2 and _norm(v) in q) for v in known)
 
 
-def decide(r: Route | None, known: list[str], text: str, fields: list[str]) -> Decision:
+_TOKEN = re.compile(r"\S+")
+
+
+def echoed(quote: str, text: str, question: str) -> bool:
+    """사용자가 프로그램의 질문·보기 글을 되풀이한 구절 속 낱말인가(2026-12-07).
+    말에서 그 구절이 든 낱말에 앞이나 뒤 낱말 하나를 붙인 구절이 질문 글에도 있으면 되풀이다
+    ('영내 폭행·가혹행위 건명으로 하면 …'의 '영내' — 보기 '품위유지의무위반(영내 폭행·가혹행위)'). 같은 낱말이라도
+    말에서 다른 구절로 쓰였으면('영내에서 있었던 일인데') 되풀이가 아니다. 문장 목록 없이 글자 비교만 한다."""
+    q, nq = (quote or "").strip(), _norm(question)
+    if len(_norm(q)) < 2 or not nq:
+        return False
+    toks = [(m.start(), m.end()) for m in _TOKEN.finditer(text or "")]
+    for m in re.finditer(re.escape(q), text or ""):
+        inside = [i for i, (s, e) in enumerate(toks) if s < m.end() and e > m.start()]
+        if not inside:
+            continue
+        a, b = inside[0], inside[-1]
+        spans = [text[toks[a][0]:toks[b][1]]]  # 그 낱말 자체가 더 긴 구절('폭행·가혹행위는'의 '폭행')
+        if a > 0:
+            spans.append(text[toks[a - 1][0]:toks[b][1]])
+        if b + 1 < len(toks):
+            spans.append(text[toks[a][0]:toks[b + 1][1]])
+        need, nquote = len(_norm(q)) + 2, _norm(q)
+        for sp in spans:
+            # 끝 낱말에 붙은 조사·어미는 질문 글에 없을 수 있다: 끝을 한 글자씩 줄여 가며 견준다(구절보다 두 글자 이상 길 때까지)
+            ns = _norm(sp)
+            while len(ns) >= need and nquote in ns:
+                if ns in nq:
+                    return True
+                ns = ns[:-1]
+    return False
+
+
+# 안긴 물음: '…는지·인지·을지·할지' + 묻는 서술어('알고 싶다·궁금하다·모르겠다·확인·알려·설명·여쭙')
+_EMBED = re.compile(r"(?:[는은인던]|[가-힣])지\s*(?:를|가|도|는|에\s*대해서?|여부(?:를|가)?)?\s*(?:좀|조금|한번|한\s*번)?\s*"
+                    r"(?:알고\s*싶|궁금|모르겠|헷갈|여쭙|여쭤|확인|알려|설명|문의|답(?:해|변))")
+# 마디 경계: 이음 어미·쉼표·문장 끝 뒤(안긴 물음은 그 뒤 마디부터 시작한다)
+_CLAUSE_EDGE = re.compile(r"(?:는데|은데|인데|던데|지만|니까|으니|어서|아서|해서|[,.?!])(?:요)?\s+")
+
+
+def _rieul(ch: str) -> bool:
+    return "가" <= ch <= "힣" and (ord(ch) - 0xAC00) % 28 == 8
+
+
+def embedded_only(quote: str, text: str) -> bool:
+    """그 구절이 안긴 물음('피해자가 구두로 … 인정되는지 알고 싶습니다'의 '구두') 안에만 있는가(2026-12-07).
+    묻는 내용은 주장한 사실이 아니다. 안긴 물음은 그 '…지' 앞의 마지막 마디 경계(이음 어미·쉼표·문장 끝)부터 센다
+    ('피해자가 일병인데 진술권이 있는지 궁금해요'의 '일병'은 앞 마디에서 말한 사실)."""
+    q, t = (quote or "").strip(), text or ""
+    if len(_norm(q)) < 2:
+        return False
+    spans = []
+    for m in _EMBED.finditer(t):
+        ji = t.find("지", m.start())
+        if t[ji - 1] not in "는은인던" and not _rieul(t[ji - 1]):  # '…ㄹ지'(할지·될지)가 아닌 '…지'는 안긴 물음이 아니다
+            continue
+        start = max((e.end() for e in _CLAUSE_EDGE.finditer(t, 0, ji)), default=0)
+        spans.append((start, ji + 1))
+    occ = [(m.start(), m.end()) for m in re.finditer(re.escape(q), t)]
+    return bool(spans and occ) and all(any(s <= a and b <= e for s, e in spans) for a, b in occ)
+
+
+def decide(r: Route | None, known: list[str], text: str, fields: list[str], question: str = "",
+           fits: Callable[[str, str], bool] | None = None) -> Decision:
     if r is None or r.intent == "unclear":
         return Decision("ask")
     values = list(r.values) or ([(r.field, r.quote)] if r.field and r.quote else [])
-    new = [(f, q) for f, q in values if not is_known(q, known)]
+    if fits is not None:  # 그 항목의 꼴이 아닌 값('신체 접촉'을 계급으로)은 AI가 골랐어도 버린다(2026-12-07)
+        values = [(f, q) for f, q in values if fits(f, q)]
+    # 새 사실이 아닌 것: 이미 입력된 값, 프로그램의 질문·보기 글을 되풀이한 구절 속 낱말, 안긴 물음('…인지 알고 싶다') 속 낱말
+    new = [(f, q) for f, q in values if not is_known(q, known) and not echoed(q, text, question) and not embedded_only(q, text)]
     query = " ".join(r.keywords)
     if r.intent == "answer":  # 지금 질문에 대한 직접 답 → 지금 칸의 답으로 읽는다(다른 사람 이름이 혐의자 칸으로 가지 않게)
         if not new and (_ASKING.search(text or "") or _INDIRECT_END.search(last_sentence(text))):

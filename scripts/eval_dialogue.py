@@ -219,9 +219,14 @@ def _match(e, v) -> bool:
     return str(e) == str(v)
 
 
-def judge(before: dict, after: dict, expect: dict, text: str = "") -> tuple[str, list[str]]:
+_VICTIM_INTENT = re.compile(r"^party\d+/(?:statement_intent|schedule_notice|result_notice)$")
+
+
+def judge(before: dict, after: dict, expect: dict, text: str = "", slot: str = "") -> tuple[str, list[str]]:
     """기대값: 정확한 문자열 / "*a|b"(모든 조각 포함) / "~"(바뀌기만 하면 됨) / 목록(그중 하나) / "?"(바뀌어도 되고 안 바뀌어도 됨) / null(바뀌면 안 됨).
-    칸 이름을 "a|b"로 적으면 그중 한 칸(프로그램이 사정에 따라 둘 중 한 칸에 적는 메모 칸 등). null이면 둘 다 바뀌면 안 된다."""
+    칸 이름을 "a|b"로 적으면 그중 한 칸(프로그램이 사정에 따라 둘 중 한 칸에 적는 메모 칸 등). null이면 둘 다 바뀌면 안 된다.
+    slot: 피해자 의사 질문(victim_prefs)에서는 기대값에 없는 의사가 '모름'이 된 것을 틀림으로 세지 않는다
+    (사용자 결정 2026-12-06: 피해자의 의사를 따로 말하지 않으면 '모름'으로 남긴다). 기대값이 null이면 예전처럼 틀림."""
     diff = {k: v for k, v in after.items() if before.get(k) != v}
     diff.update({k: None for k in before if k not in after})
     flat = {}
@@ -238,6 +243,8 @@ def judge(before: dict, after: dict, expect: dict, text: str = "") -> tuple[str,
         if e == "?":
             continue
         if e == "__absent__" and v and _DETAIL.match(k) and _squash(v) in _squash(text):
+            continue
+        if e == "__absent__" and slot == "victim_prefs" and v == "<모름>" and _VICTIM_INTENT.match(k):
             continue
         if e == "__absent__" or e is None:
             wrong.append(f"{k}={v!r}")
@@ -375,7 +382,7 @@ def main() -> int:
             secs = time.perf_counter() - t0
             sw.target = mock
             after = flatten(api.get(f"/v1/cases/{cid}"))
-            res, why = judge(before, after, c.get("expect") or {}, c["text"])
+            res, why = judge(before, after, c.get("expect") or {}, c["text"], c.get("slot", ""))
             reply = next((m["payload"].get("text", "") for m in reversed(msgs) if m.get("role") == "assistant"), "")
             rows.append({**c, "result": res, "why": why, "secs": round(secs, 2), "reply": reply[:200], "readings": list(readings)})
             if not sealed[0] and (not a.quiet or res != "ok"):

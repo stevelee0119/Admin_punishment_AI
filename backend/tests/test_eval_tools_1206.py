@@ -51,6 +51,16 @@ def test_judge_list_and_optional_and_pieces():
     assert E.judge({}, {}, {"case/a": "~"})[0] == "missed"
 
 
+def test_judge_victim_intent_left_unknown():
+    """피해자 의사 질문: 따로 말하지 않은 의사가 '모름'이 된 것은 틀림이 아니다(사용자 결정 2026-12-06). 다른 질문·다른 칸·null 기대는 예전대로."""
+    after = {"party1/result_notice": "yes", "party1/statement_intent": "<모름>", "party1/schedule_notice": "<모름>"}
+    assert E.judge({}, after, {"party1/result_notice": "yes"}, slot="victim_prefs") == ("ok", [])
+    assert E.judge({}, after, {"party1/result_notice": "yes"})[0] == "wrong"                       # 다른 질문
+    assert E.judge({}, after, {"party1/result_notice": "yes", "party1/statement_intent": None}, slot="victim_prefs")[0] == "wrong"
+    assert E.judge({}, {**after, "party1/statement_intent": "no"}, {"party1/result_notice": "yes"}, slot="victim_prefs")[0] == "wrong"
+    assert E.judge({}, {"party1/relation": "<모름>"}, {}, slot="victim_prefs")[0] == "wrong"      # 의사가 아닌 칸
+
+
 def test_judge_key_alternatives_either_field():
     """칸 이름 "a|b": 둘 중 한 칸에 적히면 된다. null이면 둘 다 바뀌면 안 된다."""
     key = "case/leave_note|case/schedule_note"
@@ -181,7 +191,8 @@ def test_split_cli_refuses_resplit_and_existing_sealed(tmp_path, monkeypatch, ca
     ref = tmp_path / "ref.json"
     ref.write_text(json.dumps({"base": [{"step": 2, "slot": "duty", "nth": 1}]}), encoding="utf-8")
     src = tmp_path / "in.json"
-    rows = [_case(i) for i in range(1, 7)] + [_case(50, text="가상 문장 1"), _case(51, slot="없는칸")]
+    # 작성 지시문의 형식대로 모든 사례에 split "dev"가 적혀 온다 — 아직 나누지 않은 파일이다(2026-12-06 G 세트에서 잘못 거부한 결함)
+    rows = [_case(i, split="dev") for i in range(1, 7)] + [_case(50, text="가상 문장 1"), _case(51, slot="없는칸")]
     src.write_text(json.dumps({"description": "x", "cases": rows}, ensure_ascii=False), encoding="utf-8")
     dev, sealed = tmp_path / "dev.json", tmp_path / "sealed.json"
     args = ["split_eval_set.py", str(src), "--author", "Z", "--dev", str(dev), "--sealed", str(sealed), "--reference", str(ref)]
@@ -193,9 +204,19 @@ def test_split_cli_refuses_resplit_and_existing_sealed(tmp_path, monkeypatch, ca
     assert "가상 문장" not in out                               # 문장은 화면에 내지 않는다
     d, s = (json.loads(p.read_text(encoding="utf-8")) for p in (dev, sealed))
     assert len(d["cases"]) == 4 and len(s["cases"]) == 2
-    assert s["description"].startswith("봉인.")
+    assert s["description"].startswith("봉인.") and "divided" in d and "divided" in s
+    assert all(c["split"] == "holdout" for c in s["cases"]) and all(c["split"] == "dev" for c in d["cases"])
     assert S.main() == 2                                        # 봉인 묶음이 이미 있으면 거부
     monkeypatch.setattr("sys.argv", ["split_eval_set.py", str(dev), "--author", "Z", "--dev", str(tmp_path / "d2.json"),
                                      "--sealed", str(tmp_path / "s2.json"), "--reference", str(ref)])
-    assert S.main() == 2                                        # 이미 나눈 파일은 다시 나누지 않는다
+    assert S.main() == 2                                        # 이미 나눈 파일(나눔 표시)은 다시 나누지 않는다
     assert not (tmp_path / "s2.json").exists()
+
+
+def test_already_divided_detection():
+    assert not S.already_divided({"cases": [_case(1, split="dev")]})          # 지시문 형식 그대로 받은 파일
+    assert not S.already_divided([_case(1)])
+    assert S.already_divided({"divided": "x", "cases": [_case(1, split="dev")]})
+    assert S.already_divided({"cases": [_case(1, split="dev"), _case(2, split="holdout")]})
+    sealed = json.loads((ROOT / "tests/eval/dialogue_holdout2.json").read_text(encoding="utf-8"))
+    assert S.already_divided({"cases": [{"split": c["split"]} for c in sealed["cases"]]})
