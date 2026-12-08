@@ -349,11 +349,12 @@ def test_answer_mark_still_accepts_an_ending_only_question_shape(api):
     assert bad and not keep
 
 
-# ---- 기본 방식(2026-12-06 실측 뒤): 말 해석기는 기본으로 쓰지 않는다 ----
-def test_interpreter_is_off_by_default_and_opt_in_by_setting():
-    """봉인 세트(처음 보는 말)에서 해석기가 예전 방식보다 낫지 않았고 응답만 느려 기본은 'off'다.
-    `DA_INTERPRET=rules`·`always`로 켤 수 있고, 모르는 값은 기본으로 돌아간다."""
+# ---- 기본 방식(2026-12-08 사용자 결정): 넓게 읽기('wide') ----
+def test_interpreter_default_is_wide_and_can_be_turned_off_by_setting():
+    """2026-12-06에는 'off'가 기본이었다. 2026-12-08 실제 모델 실측(규칙만 대비 나빠진 사례 0건) 뒤 사용자 결정으로
+    기본을 'wide'로 바꿨다. `DA_INTERPRET=off`·`rules`·`always`로 바꿀 수 있고, 모르는 값은 기본으로 돌아간다."""
     from app import config as CF
-    assert CF.Settings.interpret == "off"
-    assert CF._interpret_mode(None) == "off" and CF._interpret_mode("") == "off" and CF._interpret_mode("bogus") == "off"  # noqa: SLF001
+    assert CF.Settings.interpret == "wide"
+    assert CF._interpret_mode(None) == "wide" and CF._interpret_mode("") == "wide" and CF._interpret_mode("bogus") == "wide"  # noqa: SLF001
+    assert CF._interpret_mode("off") == "off" and CF._interpret_mode("wide") == "wide"  # noqa: SLF001
     assert CF._interpret_mode("rules") == "rules" and CF._interpret_mode("always") == "always"  # noqa: SLF001

@@ -114,7 +114,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--cases", default=str(ROOT / "tests/eval/unexpected_cases.json"))
     ap.add_argument("--no-llm", action="store_true")
-    ap.add_argument("--interpret", default="", choices=["", "off", "rules", "always"],
+    ap.add_argument("--interpret", default="", choices=["", "off", "rules", "wide", "always"],
                     help="말 해석기 사용 방식(비우면 프로그램 기본값). off 예전 방식 · rules 규칙이 확신하지 못하는 말만 · always 모든 말")
     ap.add_argument("--quiet", action="store_true")
     a = ap.parse_args()

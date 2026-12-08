@@ -19,10 +19,11 @@ class Settings:
     # (2026-12-07: 설치 마지막 화면이 프로그램을 먼저 켜고 모델은 그 뒤에 설치되는 경우). 직접 만든 설정(시험)·직접 지정·개발 Mock은 빈 값.
     model_search: tuple[Path, ...] = ()
     operator_flag: bool = False
-    # 말 해석기(dialogue/interpret, 2026-12-06 P3): 'off' 쓰지 않음 · 'rules' 규칙이 확신하지 못하는 말만 · 'always' 모든 말.
-    # 기본은 'off'(예전 방식): 처음 보는 말(봉인 세트)에서 해석기가 예전 방식보다 낫지 않았고 AI 호출만 2~3배 늘었다.
-    # 켜려면 환경 변수 DA_INTERPRET=rules. 기록: docs/eval/2026-12-06-P2-P4-말해석기/README.md
-    interpret: str = "off"
+    # 말 해석기(dialogue/interpret): 'off' 쓰지 않음 · 'rules' 규칙이 확신하지 못하는 말만 · 'wide' 겉모양이 단순하지 않은 말은 모두
+    # (규칙 결과에 더하기만 함) · 'always' 모든 말.
+    # 기본은 'wide'(2026-12-08 사용자 결정, 실제 모델 실측 뒤): 규칙만보다 나빠진 사례 없이 놓침·잘못 저장이 줄었다.
+    # 예전 방식으로 돌리려면 환경 변수 DA_INTERPRET=off. 기록: docs/eval/2026-12-08-넓게읽기/README.md
+    interpret: str = "wide"
     # 행위 답의 AI 구조 해석(dialogue/structure, 2026-12-07 'AI 적극 활용'): 나누기·일시 역할·끝맺음·비위사실 여부.
     # 실제 모델 평가(scripts/eval_acts.py) 뒤 기본으로 켰다. 끄려면 DA_STRUCTURE=0. AI 모델이 없으면 규칙 결과를 쓴다.
     structure: bool = True
