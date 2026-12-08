@@ -90,3 +90,30 @@ def test_range_end_and_bare_date_pieces_are_not_new_acts():
     t = "김가상 하사 11월 2일, 11월 9일, 11월 16일 세 차례 당직근무 중 무단 취침"
     assert SU.apply(t, _raw(["행위", "행위", "행위"], [])) is None
     assert len(SU.apply(t, _raw(["행위", "이어짐", "이어짐"], []))) == 1
+
+
+def _clauses(text, raw):
+    """엔진이 행위 답을 나눈 결과(AI 답을 정해 준 채로)."""
+    from app.dialogue import engine as E
+    tok = E._STRUCTURER.set(lambda _t: raw)  # noqa: SLF001
+    try:
+        return E._act_clauses(text)  # noqa: SLF001
+    finally:
+        E._STRUCTURER.reset(tok)  # noqa: SLF001
+
+
+def test_one_date_two_acts_keeps_the_rule_split():
+    """AI는 날짜에서만 자를 수 있다. 날짜가 하나뿐인 말을 규칙이 이음말로 둘로 나눴으면 AI 결과가 그것을 하나로 합치지 않는다
+    (2026-12-08 외부 검토 지적: 규칙이 나누던 것을 AI 결과가 덮어씀). 끝맺음은 마지막 조각에 그대로 쓴다."""
+    t = "12. 1. 창고에서 담배를 피웠고, 생활관에서 후임병을 때렸어요"
+    got = _clauses(t, _raw(["행위"], ["때렸다"]))
+    assert [c for c, _r in got] == ["12. 1. 창고에서 담배를 피웠고", "생활관에서 후임병을 때렸다"]
+    assert got[0][1] == ["행위"] and got[1][1] is None
+    assert [c for c, _r in _clauses(t, None)] == ["12. 1. 창고에서 담배를 피웠고", "생활관에서 후임병을 때렸어요"]  # AI 없음: 예전 그대로
+
+
+def test_ai_pieces_are_kept_when_dates_decide_the_split():
+    got = _clauses(USER, _raw(["행위", "내용", "행위"], ["부탁을 하였다", "요청하였다"]))
+    assert len(got) == 2 and got[0][1] == ["행위", "내용"] and got[1][1] == ["행위"]
+    t = "11. 15. 술을 마시고 운전을 했다가 11. 18. 부대 자체 조사에서 적발됨"   # 뒤 조각에 날짜가 있으면 AI가 본 한 행위 그대로
+    assert len(_clauses(t, _raw(["행위", "이어짐"], ["적발되었다"]))) == 1

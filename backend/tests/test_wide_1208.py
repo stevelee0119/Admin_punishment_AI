@@ -200,3 +200,24 @@ def test_old_placement_is_used_when_the_reading_places_nothing_else(flow):  # no
     old = run(None, False)
     new = run(reader_of([("now", text), (("asked", ""), "2026년 12월 18일")]), True)
     assert old.get("case/delivered_at") and old == new
+
+
+def test_same_date_in_date_slot_and_datetime_slot_keeps_only_the_datetime(flow):  # noqa: F811
+    """날짜만 받는 칸에 시각까지 말한 답: AI가 같은 날짜를 지금 칸(날짜)과 다른 칸(일시)에 함께 고르면 일시 칸만 남긴다
+    (2026-12-05 규칙 place._drop_shadowed — 해석기 길에서도 같아야 한다). 2026-12-08 회귀 평가 U-26: 해석기 길은 두 칸에 다 넣었다."""
+    from app.dialogue import place as P
+    text = "2026년 12월 15일 9시에 직접 줬어요"
+    d, dt = P.FIELDS["disposition_date"][0], P.FIELDS["delivered_at"][0]
+    placer = lambda t, q, keys: {"values": [{"field": d, "quote": "2026년 12월 15일"}, {"field": dt, "quote": "2026년 12월 15일 9시"}]}  # noqa: E731
+    db = flow.api.c.app.state.da.require(flow.api.session).db
+
+    def run(reader, wide):
+        cid, _q = flow.at("base", 8, "disposition_date")
+        before = EV.flatten(flow.case(cid))
+        E.handle(db, flow.case(cid), 8, text, fake_extractor, None, placer=placer, reader=reader, read_wide=wide)
+        after = EV.flatten(flow.case(cid))
+        return {k: v for k, v in after.items() if before.get(k) != v}
+    old = run(None, False)
+    new = run(reader_of([("now", text), (("asked", ""), "2026년 12월 15일"), (("open", dt), "2026년 12월 15일 9시")]), True)
+    assert old.get("case/delivered_at") and "case/disposition_date" not in old
+    assert new == old

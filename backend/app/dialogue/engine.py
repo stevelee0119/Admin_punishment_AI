@@ -253,6 +253,22 @@ def _structured(text: str) -> "list[SU.Part] | None":
     return SU.apply(text, ask(text))
 
 
+def _act_clauses(text: str) -> "list[tuple[str, list | None]]":
+    """행위 답을 나눈 조각과 조각마다의 날짜 역할(AI가 정하지 않았으면 None).
+    AI는 날짜에서만 자를 수 있다. 날짜로 나뉘지 않는 말을 규칙이 이음말로 나눴는데 AI가 한 조각으로 돌려주면 규칙의 나눔을 살린다
+    (2026-12-08 외부 검토: 날짜 하나에 두 행위를 말하면 AI 결과가 규칙 분할을 덮어씀). 끝맺음은 AI가 다듬은 글에서 그대로 따른다.
+    뒤 조각에 날짜가 있으면 그 날짜의 역할을 AI가 정한 것이므로 AI가 본 한 조각을 둔다."""
+    rule = _split_acts(text) or [text]
+    parts = _structured(text)
+    if not parts:
+        return [(c, None) for c in rule]
+    if len(parts) == 1 and len(rule) > 1 and len(_split_by_dates(text)) == 1:
+        sub = _split_conj(parts[0].text)
+        if len(sub) == len(rule) and not any(X.find_dates(c, known_only=False) for c in sub[1:]):
+            return [(sub[0], list(parts[0].roles)), *[(c, None) for c in sub[1:]]]
+    return [(p.text, list(p.roles)) for p in parts]
+
+
 def _says_act(text: str) -> bool | None:
     """행위 질문에서 이 말이 비위사실을 말한 것인가(2026-12-07 'AI 적극 활용').
     겉모양이 뚜렷이 단순한 지난 일 서술은 규칙으로 '그렇다', 그 밖은 구조 해석 AI의 판단. AI가 없거나 읽지 못했으면 None(예전 길)."""
@@ -936,15 +952,13 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
     elif slot == "at_act":
         items += _at_act_items(case, text)
     elif slot == "acts":
-        clauses = _split_acts(text) or [text]
-        parts = _structured(text)  # AI 구조 해석(나누기·끝맺음). 없거나 검사에 걸리면 규칙 결과
-        if parts:
-            clauses = [p.text for p in parts]
+        split = _act_clauses(text)  # AI 구조 해석(나누기·끝맺음). 없거나 검사에 걸리면 규칙 결과
+        clauses = [c for c, _r in split]
         if len(clauses) == 1 and concrete.kind(text) in ("violence", "drunk_driving", "security"):
             cands = extractor(text, case, "s01_act_detail")  # 부위·도구·농도(원문 구절 검증 후 반영)
         victims: dict[str, list[str]] = {}  # 행위 문장에 함께 말한 가명('피해자 A') → 그 행위들(2026-12-06, 상대방 질문 답과 같게 관련자 등록)
         for i, clause in enumerate(clauses, start=1):
-            roles = list(parts[i - 1].roles) if parts else None  # AI가 정한 날짜 역할(내용 속 날짜는 행위 일시로 읽지 않는다)
+            roles = split[i - 1][1]  # AI가 정한 날짜 역할(내용 속 날짜는 행위 일시로 읽지 않는다)
             tok = when.ROLES.set(roles)
             try:
                 got, need_year = _act_items(clause)
@@ -2191,6 +2205,21 @@ def _place_dt(st: dict, pend: dict, ftext: str):
 _DATE_ONLY_SLOTS = {"referral_date": "referral_date", "disposition_date": "disposition_date", "action_date": "action_date",
                     "order_date": "order_date", "report_date": "report_date"}
 _HOUR = re.compile(r"\d{1,2}\s*시(?!간)|\d{1,2}:\d{2}")
+
+
+def _drop_shadowed_date(cur, items: list[dict], placed: list) -> list[dict]:
+    """날짜만 받는 칸의 규칙 값과 같은 날짜를 해석기가 시각까지 든 구절로 다른 일시 칸에 넣었으면 일시 칸만 남긴다
+    (place._drop_shadowed와 같은 규칙을 해석기 길에도: '12월 15일 9시에 줬어요' → 처분일이 아니라 처분서 전달 일시.
+    2026-12-08 회귀 평가 U-26). 지금 질문은 답을 받지 못한 것이라 다시 묻는다."""
+    own = _DATE_ONLY_SLOTS.get(cur.slot)
+    mine = next((i for i in items if own and i["path"] == f"/case/{own}" and i.get("value")), None)
+    if not mine:
+        return items
+    kinds = {f[0]: f[1] for f in P.FIELDS.values()}
+    for lab, q in placed or []:
+        if kinds.get(lab) in ("datetime", "delivery") and _HOUR.search(q) and when.parse(q).dates[:1] == [mine["value"]]:
+            return [i for i in items if i is not mine]
+    return items
 
 
 def _place_step(case, step, cur, ftext, items, misfit, follow, qtext, placer, nothing: bool, st: dict | None = None,
@@ -3986,6 +4015,7 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
         have = {i["path"] for i in items}
         more = [i for i in more if i["path"] not in have]
         items += more
+        items = _drop_shadowed_date(cur, items, placed)
         if placed and more:
             pre_note = P.note(P.Placement(placed=placed))
         if held is not None and not rule_read and not st.get("pending"):  # 규칙이 지금 칸의 답으로 읽었으면 되묻지 않는다
