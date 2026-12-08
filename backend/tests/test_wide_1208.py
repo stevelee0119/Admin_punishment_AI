@@ -86,11 +86,51 @@ def test_unknown_mark_does_not_override_a_value_the_rule_reads(flow):  # noqa: F
     assert diff.get("case/referral_decision") == "request"
 
 
-def test_prev_targets_list_answered_questions(flow):  # noqa: F811
+def test_prev_targets_are_listed_only_when_the_utterance_corrects_something(flow):  # noqa: F811
+    """앞서 답한 질문 자리는 고쳐 말하는 표지가 있을 때만 칸 목록에 넣는다(표지가 없으면 코드가 그 조각을 받지 않는다)."""
     rd = reader_of([])
-    turn(flow, "base", 2, "charge", "건명은 1번이고요, 인사과에서 그렇게 하라네요", rd)
+    turn(flow, "base", 2, "charge", "건명은 1번이고요, 의무 조항은 아까 고른 26조 말고 제27조 제1항 제4호로 다시 바꿔 주세요. 인사과에서 그렇게 하라네요.", rd)
     prev = [t for t in rd.calls[0] if t.kind == "prev"]
     assert any("의무" in t.label for t in prev) and all(t.hint for t in prev)
+    rd2 = reader_of([])
+    turn(flow, "base", 2, "charge", "건명은 1번이고요, 인사과에서 그렇게 하라네요", rd2)
+    assert not [t for t in rd2.calls[0] if t.kind == "prev"]
+
+
+def test_parse_keeps_a_lone_unknown_mark_whose_quote_is_not_verbatim():
+    ts = [R.Target(1, "now", "무엇을 건의할까요?", "decision")]
+    text = "아직 결정을 못 했습니다. 보고 뒤에 정하겠습니다"
+    rd = R.parse({"parts": [{"to": "U", "quote": "아직 결정 못함"}]}, text, ts)
+    assert rd and R.only_unknown(rd) and rd.parts[0].quote == text
+    # 칸 번호 표시는 예전처럼 원문에 없는 구절이면 버린다
+    assert not R.parse({"parts": [{"to": "1", "quote": "징계의결요구"}]}, text, ts).parts
+
+
+def test_blank_reading_behaves_like_no_ai(flow):  # noqa: F811
+    """넓게 읽기로 부른 AI가 쓸 조각을 내지 못하면 AI가 없을 때와 같은 결과여야 한다(되묻기로 빠지지 않는다)."""
+    for step, slot, text in [(4, "decision", "징계의결요구로 건의하려고 하는데 중대장님과 얘기 끝났습니다"),
+                             (3, "materials", "피해자 A 진술서랑 CCTV 영상 넣는 걸로 해"),
+                             (2, "charge", "2번으로 하는 게 맞다고 봐")]:
+        a, _m = turn(flow, "base", step, slot, text, None, wide=False)
+        b, _m = turn(flow, "base", step, slot, text, reader_of([]), wide=True)
+        assert a == b, (text, a, b)
+
+
+def test_unplaced_remainder_stays_with_the_current_question(flow):  # noqa: F811
+    """답으로 표시한 부분 밖의 말을 어느 자리에도 넣지 못하면 통째로 지금 질문의 규칙이 읽는다(AI가 없을 때보다 덜 읽지 않게)."""
+    text = "둘 다 같은 날 받았대요. 2026년 11월 6일이요"
+    a, _m = turn(flow, "base", 3, "material_dates", text, None, wide=False)
+    spec = [("now", "2026년 11월 6일"), (("next", ""), "2026년 11월 6일")]
+    b, _m = turn(flow, "base", 3, "material_dates", text, reader_of(spec), wide=True)
+    assert a and a == b
+
+
+def test_unknown_mark_does_not_drop_a_value_said_in_another_sentence(flow):  # noqa: F811
+    """값을 말한 문장과 '나머지는 나중에 정하겠다'는 문장이 함께 있으면, AI가 통째로 '모름'이라 해도 규칙이 읽는 값은 남는다."""
+    text = "피해자 A 진술서는 넣겠습니다. 나머지는 조사 끝나고 정할게요."
+    a, _m = turn(flow, "base", 3, "materials", text, None, wide=False)
+    b, _m = turn(flow, "base", 3, "materials", text, reader_of([("U", text)]), wide=True)
+    assert a == b and any("진술서" in str(v) for v in b.values())
 
 
 def test_prev_piece_fixes_an_earlier_answer_only_with_a_correction_cue(flow):  # noqa: F811

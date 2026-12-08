@@ -2626,6 +2626,14 @@ def _decides_later(text: str) -> bool:
     return any(SH.inquires(c) and SH.intends(c) for x in SH.sentences(b) or [b] for c in SH.clauses(x) or [x])
 
 
+def _decided_rest(text: str) -> str:
+    """모른다·앞으로 정하겠다는 마디를 뺀 나머지 말(그 나머지에서 값이 읽히면 값을 말한 답이다)."""
+    b = _bare(text)
+    keep = [c for x in SH.sentences(b) or [b] for c in SH.clauses(x) or [x]
+            if not (SH.undecided(c) or _is_unknown(c) or (SH.inquires(c) and SH.intends(c)))]
+    return " ".join(keep)
+
+
 def _fix_split(text: str) -> list[str]:
     """문장 → 마디. 고쳐 달라는 말 뒤에 이어진 말('…고쳐 주시고 의무 조항은 …')과 쉼표 뒤는 따로."""
     out: list[str] = []
@@ -3593,7 +3601,7 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
 
     def _read(_t: str = ""):
         if "rd" not in read:
-            ts = R.targets_for(case, step, st, cur)
+            ts = R.targets_for(case, step, st, cur, said)
             from ..services.conversation import list_messages  # noqa: PLC0415
             turns = R.turns_of([m for m in list_messages(db, case["id"], step, 6) if m["id"] != u["id"]])
             read["rd"] = _vet(reader(said, ts, turns), ts)
@@ -3607,6 +3615,7 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
     structural = (pend0.get("need") in _READ_SKIP or cur.slot in _READ_SKIP_SLOTS or confirm is not None or force_answer
                   or bool(st.get("pending")) or not ftext or len(_bare(ftext).strip()) < R.QUOTE_MIN)
     ai_unknown = False   # 해석기가 '아직 모른다'로 읽은 말(꼴로 확인됨)
+    blank = False        # 넓게 읽기로 AI를 불렀는데 쓸 조각이 없었다: 이 말은 AI가 없을 때와 똑같이 처리한다(되묻기로 빠지지 않게)
     topical = False      # 주제어 규칙으로 다른 질문의 답을 떼어 냈다(이 말은 AI 해석기에 다시 보이지 않는다)
 
     def _by_topic() -> bool:
@@ -3675,8 +3684,10 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
         router = lambda t, question, step_, fields: R.route_of(_read(t), fields)  # noqa: E731
         placer = lambda t, question, keys: R.raw_placement(_read(t))  # noqa: E731
         wide = read_wide and cur.slot not in _FREE_SLOTS and cur.slot != "done" and not _plain_answer(ftext)
-        if not structural and not topical and (read_all or wide or _read_wanted(case, step, st, cur, ftext)):
+        wanted = not structural and not topical and (read_all or _read_wanted(case, step, st, cur, ftext))
+        if not structural and not topical and (wanted or wide):
             rd = _read()
+            blank = not wanted and (rd is None or not rd.parts)
             if read_all and (rd is None or not rd.parts):
                 topical = _by_topic()
             if topical:
@@ -3684,15 +3695,20 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
             elif rd is not None and rd.parts:
                 asks = [p.quote for p in rd.asks]
                 if R.only_unknown(rd) and cur.slot != "acts" and (
-                        not (reads0 := _rule_reads(case, st, cur, ftext)) or _decides_later(ftext)):
-                    # AI가 '아직 모름·미정'으로 읽었고 지금 질문의 규칙도 값을 읽지 못한 말: 모른다는 꼴이 확인되면 그 칸을 '모름'으로,
-                    # 아니면('조사 끝나고 정할게요') 저장하지 않고 기다린다(말을 그대로 받는 칸에 그 말이 값으로 들어가지 않게).
-                    # 규칙이 값을 읽었어도 앞으로 정하겠다는 꼴이 확인되면('어떤 자료를 넣을지는 … 정할게요' → '어떤 자료') 넣지 않고 기다린다.
+                        (known0 := _says_unknown(ftext)) or _decides_later(ftext)) and (
+                        not _rule_reads(case, st, cur, ftext) or not _rule_reads(case, st, cur, _decided_rest(ftext))):
+                    # AI의 '아직 모름·미정' 표시는 꼴로 확인될 때만 쓴다: 모른다는 마디가 있으면 그 칸을 '모름'으로,
+                    # 앞으로 정하겠다는 마디만 있으면('…는 조사 끝나고 정할게요') 저장하지 않고 기다린다.
+                    # 규칙이 값을 읽는 말은, 모른다·정하겠다는 마디를 뺀 나머지에서 값이 읽히지 않을 때만
+                    # ('어떤 자료를 넣을지는 … 정할게요' → '어떤 자료'). 나머지에서 값이 읽히면('진술서는 넣을 건데 나머지는 …') 규칙에 맡긴다.
+                    # 꼴로 확인되지 않는 표시는 쓰지 않는다(AI가 없을 때와 같게).
                     settled = True
-                    if _says_unknown(ftext):
+                    if known0:
                         ai_unknown = True
                     else:
                         hold, ftext = True, ""
+                elif R.only_unknown(rd):
+                    pass
                 elif R.only_chat(rd) and _rule_reads(case, st, cur, ftext):
                     pass  # 딴말로 표시됐지만 지금 질문의 규칙이 값을 읽는 답('요구로 갈게요'): 아래에서 그 규칙이 읽는다
                 elif R.only_chat(rd):
@@ -3718,6 +3734,10 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
                             search_q = " ".join(rd.keywords)
                         qtext = " ".join(x for x in (qtext, *asks) if x)
                     mine = R.in_order([p.quote for p in rd.answers], said)
+                    if mine and not (extra[0] or asks or rd.chats or rd.unknowns) and not _reads_nothing(case, st, cur, ftext):
+                        # 답으로 표시한 부분 밖의 말을 어느 자리에도 넣지 못했다('피해자A 26.11.5 / 이가상 26.11.7'의 뒤쪽):
+                        # 남은 말을 버리지 않고 통째로 지금 질문의 규칙이 읽는다(AI가 없을 때보다 덜 읽지 않게)
+                        mine = ftext
                     if mine or not (extra[2] is not None or extra[3]):
                         ftext, answered = mine, bool(mine)
                     elif asks:
@@ -3731,6 +3751,8 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
     elif ftext and confirm is None and not force_answer and not _LABEL.match(ftext) and not _FIX.match(_bare(ftext)):
         # '확인할 점'(points) 답은 원래 '…는지' 꼴이다('교대자가 있었는지, 근무일지에 어떻게 적혀 있는지요').
         # AI가 있으면 끝맺음이 모호한 말을 모두 AI에게, 없으면 묻는 꼴이 뚜렷한 말만 되묻는다.
+        if blank:
+            router = None
         uncertain = ((I.is_ambiguous if router else I.likely_question)(ftext)
                      and not _is_unknown(ftext) and cur.slot not in _INDIRECT_SLOTS)
         if uncertain and cur.slot == "change" and RV.read(case, ftext, _nth(ftext)).items:
