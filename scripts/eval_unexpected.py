@@ -125,6 +125,8 @@ def main() -> int:
         from app.inference.kanana import KananaAdapter  # noqa: PLC0415
         adapter = KananaAdapter(Path(os.environ.get("DA_EVAL_MANIFEST") or ROOT / "models/ax4/model-manifest.json"))  # 모델 파일 비교용
         adapter.status()
+    # 봉인 세트(파일 이름에 holdout)는 문장·저장된 값·응답을 화면에 내지 않는다(판정과 칸 이름만) — 봉인 문장에 맞춰 고치지 않기 위해
+    sealed = "holdout" in Path(a.cases).name
     by_type: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0])  # 바르게, 잘못 저장, 건수
     times = []
     with tempfile.TemporaryDirectory() as tmp:
@@ -142,7 +144,11 @@ def main() -> int:
             t[0] += ok
             t[1] += wrong
             t[2] += 1
-            if not a.quiet or not ok:
+            if sealed:
+                if not ok:
+                    print(f"X {c['id']} {c['type']} [{c['setup']}] (봉인) {'잘못 저장' if wrong else '놓침'}: "
+                          f"{', '.join(sorted({w.split('=')[0].split()[0] for w in why}))}")
+            elif not a.quiet or not ok:
                 last = next((m["payload"].get("text", "") for m in reversed(msgs) if m["role"] == "assistant"), "")
                 print(f"{'O' if ok else 'X'} {c['id']} {c['type']} [{c['setup']}] {c['text']}\n    {'; '.join(why) or '-'} | {last[:70]}")
     n = sum(t[2] for t in by_type.values())

@@ -9,6 +9,8 @@
 """
 from __future__ import annotations
 
+import pytest
+
 from app.dialogue import engine as E
 from app.dialogue import interpret as R
 from tests.flow24 import EV, flow  # noqa: F401
@@ -221,3 +223,25 @@ def test_same_date_in_date_slot_and_datetime_slot_keeps_only_the_datetime(flow):
     new = run(reader_of([("now", text), (("asked", ""), "2026년 12월 15일"), (("open", dt), "2026년 12월 15일 9시")]), True)
     assert old.get("case/delivered_at") and "case/disposition_date" not in old
     assert new == old
+
+
+# ---- 의무·허용을 묻는 끝맺음('…여야 하나', '…어도 되나')은 AI가 답이라 표시해도 값으로 넣지 않는다 ----
+@pytest.mark.parametrize("slot,said", [
+    ("hearing_place", "시간은 평일 일과 중이어야 하나"),
+    ("hearing_place", "출석 장소는 부대 안이어야 되나"),
+    ("committee_name", "위원회 이름은 정식 명칭이어야 하나"),
+    ("hearing_directions", "약도는 꼭 붙여야 하나"),
+    ("hearing_place", "날짜는 주말이어도 되나요"),
+    ("hearing_place", "회의실이 없으면 식당에서 열어도 될까"),
+])
+def test_obligation_question_endings_are_not_values_even_when_ai_says_answer(slot, said):
+    from app.dialogue import place as P
+    keep, bad = P.drop_misfits([{"path": f"/case/{slot}", "value": said}], True, said)
+    assert keep == [] and bad and bad[0][2] == "question"
+
+
+def test_answer_marked_endings_that_only_look_open_are_still_kept():
+    from app.dialogue import place as P
+    said = "정문에서 왼쪽 건물 2층으로 오시면 돼요"
+    keep, _bad = P.drop_misfits([{"path": "/case/hearing_directions", "value": said}], True, said)
+    assert keep

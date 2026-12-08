@@ -66,6 +66,9 @@ _DT = re.compile(r"\d{2,4}\s*년|\d{1,2}\s*월\s*\d{1,2}\s*일|(?<![\d.])\d{1,2}
 _CHATTER = re.compile(r"^(?:잠깐|잠시|음+|아+\s|어+\s|저기|글쎄)|잠깐만|잠시만|기다려\s*주|확인\s*(?:중|해\s*보고|해\s*볼)|"
                       r"생각해\s*볼|찾아\s*볼|이따|나중에|먼저\s*할게|다시\s*볼게|안\s*정했|아직\s*(?:안|모르|몰라|미정)")
 _QWORD = re.compile(r"어떻게|언제|며칠|무엇|무슨|뭐|뭘|왜|어디|누가|누구|어느|얼마|\?|하나요|되나요|해야\s*(?:돼|되|하)|궁금|알려\s*주")
+# 의무·허용을 묻는 끝맺음('…여야 하나', '…어도 되나', '…면 될까'): '-나·-ㄹ까'는 묻는 어미라 서술로 읽을 수 없다
+# ('…로 오시면 돼요'의 '돼요'는 서술일 수 있어 넣지 않는다). AI가 답이라 표시해도 값으로 받지 않는다(2026-12-08).
+_Q_END = re.compile(r"(?:야|면|도)\s*(?:하나|되나|할까|될까)(?:요)?\s*[.!~]?\s*$")
 _PRED = re.compile(r"(?:했|었|았|였|열려|열립|열렸|요구|줬|주었|전했|입니다|해요|합니다|할게|볼게)")
 _DIRECTION = re.compile(r"정문|후문|왼쪽|오른쪽|좌측|우측|들어와|들어오|방향|맞은편|건너편|옆\s*건물|번째|지나서|내비|네비|주차")
 _PLACE_NOUN = re.compile(r"회의실|강당|사무실|본부|청사|교육장|대기실|연병장|실$|관$|동$")
@@ -181,7 +184,8 @@ def drop_misfits(items: list[dict], answered: bool = False, said: str = "") -> t
         v = it.get("value")
         live = bool(k) and it.get("knowledge_state", "known") == "known"
         reason = why_not(k, v) if live else None
-        if reason == "question" and answered and not _QWORD.search(strip_reported(str(v or ""))):
+        if (reason == "question" and answered and not _QWORD.search(strip_reported(str(v or "")))
+                and not _Q_END.search(strip_reported(str(v or "")))):
             reason = None
         if (not reason and live and said and k in FIELDS and isinstance(v, str) and v.strip()
                 and FIELDS[k][1] not in ("date", "datetime", "delivery") and _asked_about(v.strip(), said)):
