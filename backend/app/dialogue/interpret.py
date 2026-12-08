@@ -18,10 +18,12 @@
 from __future__ import annotations
 
 import copy
+import os
 import re
 from dataclasses import dataclass, field as dc_field
 from typing import Callable
 
+PREV_TARGETS = os.environ.get("DA_INTERPRET_PREV", "1") != "0"  # 평가용: 0이면 '앞서 답한 질문' 자리를 칸 목록에서 뺀다(작은 모델 비교)
 ASK, CHAT, UNK = "Q", "X", "U"
 QUOTE_MIN = 2
 _SQUEEZE = re.compile(r"\s+")
@@ -388,7 +390,7 @@ def targets_for(case: dict, step: int, st: dict, cur) -> list[Target]:
         n += 1
         if n >= NEXT_MAX:
             break
-    if 2 <= step <= 4:  # 앞에서 이미 답한 질문(고쳐 말할 때만): 그 질문의 규칙으로 다시 읽는다
+    if PREV_TARGETS and 2 <= step <= 4:  # 앞에서 이미 답한 질문(고쳐 말할 때만): 그 질문의 규칙으로 다시 읽는다
         for lab, slot, hint, act_id, text in E._prev_targets(case, step, st, cur):  # noqa: SLF001
             add("prev", lab, slot, hint, act_id, text)
     if step >= 5:  # 이 단계에서 이미 입력된 값(고쳐 말할 때만)
