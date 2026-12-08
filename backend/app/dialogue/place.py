@@ -337,6 +337,8 @@ def verify(raw, text: str, keys: list[str]) -> Placement:
                 val = _place(val) or ""
             if len(val) < 2 or not fits(k, val) or has_dt(val):
                 continue
+            if _asked_about(q, text):  # 값이 나온 마디가 묻는 말이면 AI가 골라도 넣지 않는다(규칙 경로 drop_misfits와 같게, 2026-12-08)
+                continue
         seen.add(k)
         out.items.append((k, val))
         out.placed.append((FIELDS[k][0], q))

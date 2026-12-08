@@ -264,3 +264,12 @@ def test_value_from_a_plain_clause_is_kept_when_another_clause_asks():
     said = "장소는 대대 본부 회의실이에요, 시간은 일과 중이어야 하나"
     keep, _ = P.drop_misfits([{"path": "/case/hearing_place", "value": "대대 본부 회의실"}], False, said)
     assert keep
+
+
+def test_ai_placement_of_a_value_from_a_question_clause_is_not_stored():
+    from app.dialogue import place as P
+    raw = {"values": [{"field": "위원회 장소", "quote": "부대 안"}]}
+    assert P.verify(raw, "출석 장소는 부대 안이어야 되나", ["hearing_place"]).items == []
+    assert P.verify(raw, "장소는 어디든 부대 안이면 되는 건가요?", ["hearing_place"]).items == []
+    ok = P.verify({"values": [{"field": "위원회 장소", "quote": "대대 본부 회의실"}]}, "대대 본부 회의실에서 엽니다", ["hearing_place"])
+    assert ok.items == [("hearing_place", "대대 본부 회의실")]
