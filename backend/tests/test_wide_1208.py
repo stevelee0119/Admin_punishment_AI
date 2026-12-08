@@ -273,3 +273,15 @@ def test_ai_placement_of_a_value_from_a_question_clause_is_not_stored():
     assert P.verify(raw, "장소는 어디든 부대 안이면 되는 건가요?", ["hearing_place"]).items == []
     ok = P.verify({"values": [{"field": "위원회 장소", "quote": "대대 본부 회의실"}]}, "대대 본부 회의실에서 엽니다", ["hearing_place"])
     assert ok.items == [("hearing_place", "대대 본부 회의실")]
+
+
+@pytest.mark.parametrize("text", ["장소는 실내여야 되나", "장소는 꼭 회의실이어야 하나"])
+def test_label_statement_that_ends_as_a_question_is_not_stored(flow, text):  # noqa: F811
+    """'장소는 …여야 되나'는 '항목은 값' 꼴이 아니라 묻는 말이다. AI가 다른 칸 조각으로 표시해도 넣지 않는다(AI가 없을 때와 같게)."""
+    from app.dialogue import place as P
+    db = flow.api.c.app.state.da.require(flow.api.session).db
+    for reader in (None, reader_of([(("asked", P.FIELDS["hearing_datetime"][0]), text)])):
+        cid, _q = flow.at("base", 5, "hearing")
+        before = EV.flatten(flow.case(cid))
+        E.handle(db, flow.case(cid), 5, text, fake_extractor, None, placer=lambda t, q, keys: {}, reader=reader, read_wide=reader is not None)
+        assert EV.flatten(flow.case(cid)) == before

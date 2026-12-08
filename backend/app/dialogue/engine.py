@@ -2141,6 +2141,14 @@ def _route_fits(field: str, quote: str) -> bool:
     return True
 
 
+def _label(text: str):
+    """'항목은 값' 꼴인가. 값 자리가 묻는 어미로 끝나면('장소는 실내여야 되나') 항목을 밝힌 값이 아니라 묻는 말이다(2026-12-08)."""
+    m = _LABEL.match(text or "")
+    if m and P._Q_END.search(m.group(2).strip()):  # noqa: SLF001
+        return None
+    return m
+
+
 def _label_items(case, cur, ftext, lab_field, lab_value, st) -> tuple[list[dict], str | None, str | None]:
     """'소속은 …'처럼 항목을 밝힌 값(또는 AI가 고른 항목·원문 구절)을 반영할 항목으로 만든다."""
     field = _LABEL_PATH[lab_field]
@@ -2329,7 +2337,7 @@ def _read_wanted(case: dict, step: int, st: dict, cur: plan.Question, ftext: str
     딴말·스스로 할 일을 말하는 끝맺음 / 답 속의 고쳐 말하기 / 다른 자리 이름표 낱말 / 날짜를 받지 않는 질문에 날짜.
     (끝맺음이 모호한 말·행위 질문의 짧은 답·단계가 끝난 뒤의 말은 예전 조건 그대로 아래에서 부른다.)"""
     bare = _bare(ftext)
-    if len(bare.strip()) > I._MAX_CHARS or _LABEL.match(ftext) or _FIX.match(bare):  # noqa: SLF001
+    if len(bare.strip()) > I._MAX_CHARS or _label(ftext) or _FIX.match(bare):  # noqa: SLF001
         return False
     if P.is_chatter(bare) or _intends(bare):
         return True
@@ -3611,7 +3619,7 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
     if (ftext and confirm is None and not force_answer and not st.get("pending") and cur.slot not in _READ_SKIP_SLOTS
             and cur.slot not in ("changes", "change") and _NOT_BUT.search(ftext) and not _FIX.match(_bare(ftext))
             # '항목은 값' 한 문장은 항목 고치기 규칙이 읽는다. 문장이 더 있으면 뒤 문장의 고쳐 말하기를 떼어 읽는다
-            and (not _LABEL.match(ftext) or len([x for x in I._SENT.split(ftext.strip()) if x.strip()]) > 1)):  # noqa: SLF001
+            and (not _label(ftext) or len([x for x in I._SENT.split(ftext.strip()) if x.strip()]) > 1)):  # noqa: SLF001
         ftext, fix_extra = _inline_fixes(case, step, st, cur, ftext)
     if (ftext and confirm is None and not force_answer and not st.get("pending")
             and (cur.slot not in _READ_SKIP_SLOTS or cur.slot == "confirm_snapshot")  # 확정 전에 앞 답을 고쳐 말한 말도(2026-12-07)
@@ -3657,7 +3665,7 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
     def _by_topic() -> bool:
         """주제어로 다른 질문을 가리킨 문장을 그 질문의 규칙으로 읽는다. 남김없이 읽힌 문장만 옮기고 나머지는 지금 질문의 답으로 둔다."""
         nonlocal extra, ftext
-        if structural or fix_extra or _LABEL.match(ftext) or _FIX.match(_bare(ftext)):
+        if structural or fix_extra or _label(ftext) or _FIX.match(_bare(ftext)):
             return False
         import copy as _copy  # noqa: PLC0415
         got: list[dict] = []
@@ -3785,7 +3793,7 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
         extra = (fix_extra + (extra[0] if extra else []), extra[1] if extra else [], extra[2] if extra else None, extra[3] if extra else 0)
     if settled:
         used_router = True
-    elif ftext and confirm is None and not force_answer and not _LABEL.match(ftext) and not _FIX.match(_bare(ftext)):
+    elif ftext and confirm is None and not force_answer and not _label(ftext) and not _FIX.match(_bare(ftext)):
         # '확인할 점'(points) 답은 원래 '…는지' 꼴이다('교대자가 있었는지, 근무일지에 어떻게 적혀 있는지요').
         # AI가 있으면 끝맺음이 모호한 말을 모두 AI에게, 없으면 묻는 꼴이 뚜렷한 말만 되묻는다.
         if blank:
@@ -3847,7 +3855,7 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
                 sur_aside = _it("/case/surcharge_applicable", "no" if sm.group(1) else "yes")
                 ftext, bare, sm = rest0, _bare(rest0), None
         fx = _FIX.match(bare)
-        lab = _LABEL.match(ftext)
+        lab = _label(ftext)
         # 달라진 점 질문: 행위 내용을 고쳐 말한 것은 혐의사실 해석기가 읽는다(값을 통째로 바꾸지 않고 문장 속 낱말을 고침)
         chg = cur.slot == "change" and confirm is None and not pend.get("need")
         if chg and fx and (fx.group(1) in ("장소", "상대방") or RV.read(case, ftext, _nth(ftext)).said):
