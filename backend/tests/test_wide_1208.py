@@ -170,3 +170,33 @@ def test_without_reader_wide_changes_nothing(flow):  # noqa: F811
     a, _m = turn(flow, "base", 4, "decision", text, None, wide=True)
     b, _m = turn(flow, "base", 4, "decision", text, None, wide=False)
     assert a == b
+
+
+def test_unconfirmed_unknown_mark_behaves_like_no_ai(flow):  # noqa: F811
+    """AI가 값을 말한 답을 통째로 '모름'으로 표시했는데 모른다는 꼴이 없으면 AI가 없을 때와 같아야 한다
+    (2026-12-08 회귀 평가 K3-043: 규칙은 자료 두 건을 읽는데 AI 표시 때문에 되물었다)."""
+    text = "계좌 거래 내역, 한가상 상사 문답서 두 가지요."
+    a, _m = turn(flow, "money", 3, "materials", text, None, wide=False)
+    b, _m = turn(flow, "money", 3, "materials", text, reader_of([("U", text)]), wide=True)
+    assert a and a == b
+
+
+def test_old_placement_is_used_when_the_reading_places_nothing_else(flow):  # noqa: F811
+    """넓게 읽기에서 해석기가 다른 칸 값을 얻지 못하면 예전 자리 고르기를 한 번 더 쓴다(예전 방식보다 덜 읽지 않게).
+    2026-12-08 회귀 평가 D141: 처분일 질문에 전달 일시를 함께 말한 답 — 해석기는 통째로 지금 질문의 답으로만 표시했다."""
+    from app.dialogue import place as P
+    text = "2026년 12월 18일이고 같은 날 오전 9시에 처분서 직접 줬어요"
+    lab = P.FIELDS["delivered_at"][0]
+    placer = lambda t, q, keys: {"values": [{"field": lab, "quote": "같은 날 오전 9시"}]}  # noqa: E731
+    cid, _q = flow.at("base", 8, "disposition_date")
+    db = flow.api.c.app.state.da.require(flow.api.session).db
+
+    def run(reader, wide):
+        cid, _q = flow.at("base", 8, "disposition_date")
+        before = EV.flatten(flow.case(cid))
+        E.handle(db, flow.case(cid), 8, text, fake_extractor, None, placer=placer, reader=reader, read_wide=wide)
+        after = EV.flatten(flow.case(cid))
+        return {k: v for k, v in after.items() if before.get(k) != v}
+    old = run(None, False)
+    new = run(reader_of([("now", text), (("asked", ""), "2026년 12월 18일")]), True)
+    assert old.get("case/delivered_at") and old == new

@@ -2193,13 +2193,16 @@ _DATE_ONLY_SLOTS = {"referral_date": "referral_date", "disposition_date": "dispo
 _HOUR = re.compile(r"\d{1,2}\s*시(?!간)|\d{1,2}:\d{2}")
 
 
-def _place_step(case, step, cur, ftext, items, misfit, follow, qtext, placer, nothing: bool, st: dict | None = None):
+def _place_step(case, step, cur, ftext, items, misfit, follow, qtext, placer, nothing: bool, st: dict | None = None,
+                fallback=None):
     """5~10단계 자리 고르기(place). 반환: (알림 문장, follow, qtext, items).
     - 모양 검사에 걸린 말: 질문 꼴이면 질문으로 답하고, 딴말이면 기다린다고 하고, 아니면 AI가 이 단계 빈 칸 중 자리를 고른다.
     - 규칙이 아무것도 읽지 못한 말, 날짜만 받는 칸에 시각까지 말한 답(다른 칸의 일시일 수 있음)도 AI가 자리를 고른다.
     - 규칙이 지금 칸에 값을 넣었는데 말에 다른 빈 칸의 이름표 낱말이 있으면(다른 칸 정보일 수 있음) AI에게 자리를 확인한다(P2).
     AI가 고른 값은 코드가 원문·날짜 재해석·모양으로 검증한 것만 넣는다. AI가 없거나 못 고르면 저장하지 않는다.
-    지금 묻지 않은 칸은 근거(place.grounds)가 있어야 바로 넣고, 없으면 저장하지 않고 되묻는다(st['pending'] = confirm_place)."""
+    지금 묻지 않은 칸은 근거(place.grounds)가 있어야 바로 넣고, 없으면 저장하지 않고 되묻는다(st['pending'] = confirm_place).
+    fallback(넓게 읽기): 말 해석기의 읽기에서 다른 칸 값을 얻지 못했을 때 예전 자리 고르기를 한 번 더 부른다
+    (해석기를 쓸 때가 예전 방식보다 덜 읽지 않게, 2026-12-08 회귀 평가 D141)."""
     if misfit and P.is_chatter(ftext):
         return None, C.HOLD + " " + cur.text, qtext, items
     if misfit and P.looks_like_question(ftext):
@@ -2208,11 +2211,14 @@ def _place_step(case, step, cur, ftext, items, misfit, follow, qtext, placer, no
     suspect = bool(own and _HOUR.search(ftext) and any(i["path"] == f"/case/{own}" for i in items))
     rule_keys = {i["path"][6:] for i in items if i["path"].startswith("/case/")}
     mine = P.asked(cur.slot) | rule_keys
-    cued = bool(placer and rule_keys and not suspect and not misfit and P.other_cue(ftext, cur.text, case, step, mine))
+    cued = bool((placer or fallback) and rule_keys and not suspect and not misfit and P.other_cue(ftext, cur.text, case, step, mine))
     if not (misfit or nothing or suspect or cued):
         return None, follow, qtext, items
     pl = P.placements(placer, ftext, cur.text, case, step)
     keep, held = P.sift(pl, ftext, step, mine)
+    if fallback and not P.without(keep, mine).items and not held.items:
+        pl = P.placements(fallback, ftext, cur.text, case, step)
+        keep, held = P.sift(pl, ftext, step, mine)
     if suspect or cued:
         others = P.without(keep, mine)
         if not others.items:
@@ -3607,6 +3613,7 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
             read["rd"] = _vet(reader(said, ts, turns), ts)
         return read["rd"]
 
+    placer_fb = None
     extra = None         # 지금 질문 밖의 자리(다른 빈 칸·곧 물을 질문·이미 입력된 값)로 간 조각: (항목, 알림, 되물을 것, 버린 수)
     settled = False      # 해석기 결과로 이 말의 처리를 정했다(옛 의도 판별·자리 고르기를 다시 부르지 않는다)
     answered = False     # 해석기가 지금 질문의 답으로 표시한 부분을 읽는 중(묻는 꼴만으로는 빼지 않는다)
@@ -3682,6 +3689,7 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
         topical = _by_topic()
     if reader is not None:
         router = lambda t, question, step_, fields: R.route_of(_read(t), fields)  # noqa: E731
+        placer_fb = placer if read_wide else None  # 넓게 읽기: 해석기가 다른 칸 값을 얻지 못하면 예전 자리 고르기를 쓴다
         placer = lambda t, question, keys: R.raw_placement(_read(t))  # noqa: E731
         wide = read_wide and cur.slot not in _FREE_SLOTS and cur.slot != "done" and not _plain_answer(ftext)
         wanted = not structural and not topical and (read_all or _read_wanted(case, step, st, cur, ftext))
@@ -3708,7 +3716,7 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
                     else:
                         hold, ftext = True, ""
                 elif R.only_unknown(rd):
-                    pass
+                    blank = True  # 꼴로 확인되지 않은 '모름' 표시: AI가 읽지 못한 것과 같게 다룬다(AI 판정으로 되묻지 않는다)
                 elif R.only_chat(rd) and _rule_reads(case, st, cur, ftext):
                     pass  # 딴말로 표시됐지만 지금 질문의 규칙이 값을 읽는 답('요구로 갈게요'): 아래에서 그 규칙이 읽는다
                 elif R.only_chat(rd):
@@ -3987,7 +3995,8 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
     if step >= 5 and ftext and not qtext and confirm is None and cur.slot in late.SLOTS and not (st.get("pending") or {}).get("need") == "confirm_place":
         place_note, follow, qtext, items = _place_step(case, step, cur, ftext, items, misfit, follow, qtext, None if settled else placer,
                                                         nothing=not items and not cands and not follow and not flagged
-                                                        and not any(m["type"] == "notice" for m in out), st=st)
+                                                        and not any(m["type"] == "notice" for m in out), st=st,
+                                                        fallback=None if (extra and extra[0]) else placer_fb)
         if (st.get("pending") or {}).get("need") == "confirm_place":  # 근거 없이 고른 칸은 넣지 않고 되묻는다(P2)
             follow, slot = P.confirm_text(st["pending"]["placed"]), "confirm_place"
     place_note = place_note or pre_note
