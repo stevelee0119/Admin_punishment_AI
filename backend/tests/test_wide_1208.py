@@ -245,3 +245,22 @@ def test_answer_marked_endings_that_only_look_open_are_still_kept():
     said = "정문에서 왼쪽 건물 2층으로 오시면 돼요"
     keep, _bad = P.drop_misfits([{"path": "/case/hearing_directions", "value": said}], True, said)
     assert keep
+
+
+@pytest.mark.parametrize("slot,value,said", [
+    ("hearing_place", "부대 안", "출석 장소는 부대 안이어야 되나"),
+    ("hearing_place", "부대 안이어야 되나", "출석 장소는 부대 안이어야 되나"),
+    ("committee_name", "연대 징계위원회", "연대 징계위원회로 해도 될까요"),
+])
+def test_value_taken_from_a_clause_that_ends_as_a_question_is_dropped(slot, value, said):
+    from app.dialogue import place as P
+    for answered in (False, True):
+        keep, bad = P.drop_misfits([{"path": f"/case/{slot}", "value": value}], answered, said)
+        assert keep == [] and bad[0][2] == "question"
+
+
+def test_value_from_a_plain_clause_is_kept_when_another_clause_asks():
+    from app.dialogue import place as P
+    said = "장소는 대대 본부 회의실이에요, 시간은 일과 중이어야 하나"
+    keep, _ = P.drop_misfits([{"path": "/case/hearing_place", "value": "대대 본부 회의실"}], False, said)
+    assert keep

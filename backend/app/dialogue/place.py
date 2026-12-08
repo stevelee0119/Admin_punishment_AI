@@ -168,7 +168,8 @@ def _asked_about(value: str, said: str) -> bool:
     cuts = [0, len(s)] + [x.end() for x in _CLAUSE_CUT.finditer(s)]
     a = max(c for c in cuts if c <= m.start())
     b = min(c for c in cuts if c >= m.end())
-    return bool(_WHWORD.search(s[a:m.start()] + " " + s[m.end():b]))
+    # 그 마디가 묻는 어미('…여야 되나', '…해도 될까요')로 끝나도 값을 두고 묻는 말이다(2026-12-08)
+    return bool(_WHWORD.search(s[a:m.start()] + " " + s[m.end():b]) or _Q_END.search(s[a:b].rstrip(" ,")))
 
 
 def drop_misfits(items: list[dict], answered: bool = False, said: str = "") -> tuple[list[dict], list[tuple[str, str, str]]]:
