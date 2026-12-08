@@ -22,7 +22,8 @@ from .base import AdapterStatus, Candidate, Extraction, INTENTS
 # (2026-12-01 사용자 결정) AI 모델을 A.X 4.0 Light 하나로 합쳤다: 추출·문장 고르기·AI 설명을 한 모델이 맡는다.
 # 이 어댑터는 llama.cpp 채팅 모델 공용이며, 아래 목록의 모델만 연다(kind는 내부 호환을 위해 'kanana'로 둔다 = 로컬 LLM).
 AX4_ID = "skt/A.X-4.0-Light"
-ALLOWED_MODELS = (AX4_ID,)  # 삭제한 Kanana 모델은 열지 않는다(2026-12-05 점검)
+# 삭제한 Kanana 모델은 열지 않는다(2026-12-05 점검). 모델 비교 평가(스크립트)에서만 DA_EVAL_MODELS(쉼표로 구분한 model_id)로 더 연다.
+ALLOWED_MODELS = (AX4_ID, *(x.strip() for x in os.environ.get("DA_EVAL_MODELS", "").split(",") if x.strip()))
 
 SYSTEM_PROMPT = (
     "당신은 징계업무 보조 프로그램의 입력 정리기입니다. 사용자 문장에서 사건정보 후보만 JSON으로 추출합니다.\n"

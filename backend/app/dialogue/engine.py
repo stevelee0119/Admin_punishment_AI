@@ -2552,6 +2552,80 @@ _REREAD_SLOTS = ("service_number", "position", "at_act", "notice", "decision", "
                  "number", "violation", "duty", "charge")
 
 
+PREV_MAX = 8  # 지시문에 보일 '앞에서 답한 질문' 수(가까운 것부터)
+
+
+def _prev_targets(case: dict, step: int, st: dict, cur: plan.Question) -> list[tuple]:
+    """말 해석기(AI)에 보일 '앞에서 이미 답한 질문'(이름표, 질문 칸, 현재 값, 일, 질문 글). 고쳐 말한 조각을 그 질문의 규칙으로 다시 읽는다."""
+    acts = case.get("acts") or []
+    out: list[tuple] = []
+    for slot in reversed(_REREAD_SLOTS):
+        for act in (acts if slot in ("duty", "charge") else [None]):
+            if slot == cur.slot and (act["id"] if act else None) == cur.act_id:
+                continue
+            q = plan.Question(slot, C.ASK.get(slot, ""), None, act["id"] if act else None)
+            try:
+                fields = [i["path"] for i in _unknown_items(q, case)[0]]
+            except Exception:  # noqa: BLE001
+                continue
+            if not fields or not all(_known_path(case, pth) for pth in fields if not pth.endswith("criminal_status")):
+                continue
+            labs = _slot_labels(q, case, st)
+            if not labs:
+                continue
+            lab = "·".join(labs[:2]) + (f"({C.NTH[act['position']]} 일)" if act and len(acts) > 1 and act["position"] in C.NTH else "")
+            v = _path_value(case, fields[0])
+            out.append((lab, slot, f"현재 값: {R._show(v)}" if v not in (None, "") else "이미 답함", q.act_id, q.text))  # noqa: SLF001
+            if len(out) >= PREV_MAX:
+                return out
+    return out
+
+
+def _path_value(case: dict, path: str):
+    parts = path.strip("/").split("/")
+    try:
+        if parts[0] == "subject":
+            return plan.val(case["subject"], parts[1])
+        if parts[0] == "case":
+            return plan.val(case["case_fields"], parts[1])
+        if parts[0] == "acts":
+            return plan.val(_act(case, parts[1])["fields"], parts[2])
+    except Exception:  # noqa: BLE001
+        return None
+    return None
+
+
+def _prev_items(db, case: dict, st: dict, t: "R.Target", quote: str) -> list[dict]:
+    """앞에서 답한 질문(prev)을 고쳐 말한 조각 → 그 질문의 규칙이 읽은 항목(읽지 못하면 넣지 않는다)."""
+    import copy as _copy  # noqa: PLC0415
+    q = plan.Question(t.key, t.text, None, t.act_id)
+    if t.key == "duty":
+        tm = _TOPIC.match(quote)
+        v = _duty_read(db, case, t.act_id, tm.group("rest") if tm else quote) if t.act_id else None
+        return [_it(_ap(t.act_id, "duty_basis"), v)] if v else []
+    try:
+        fields = [i["path"] for i in _unknown_items(q, case)[0]]
+        its, _c, fol, _fl = _answer(t.key, q, case, quote, _copy.deepcopy(st), lambda *_a, **_k: [])
+    except Exception:  # noqa: BLE001
+        return []
+    its = [i for i in its if i["path"] in fields or i["path"].startswith(("/case/", "/subject/"))]
+    if fol or not its or not all(_route_fits(_SHAPE_OF.get(i["path"].rsplit("/", 1)[-1], ""), str(i["value"])) for i in its):
+        return []
+    return its
+
+
+def _says_unknown(text: str) -> bool:
+    """모른다·아직 정하지 못했다는 마디가 있는가(AI의 '모름' 표시를 꼴로 확인)."""
+    b = _bare(text)
+    return any(SH.undecided(c) or _is_unknown(c) for x in SH.sentences(b) or [b] for c in SH.clauses(x) or [x])
+
+
+def _decides_later(text: str) -> bool:
+    """앞으로 정하겠다·확인하겠다는 마디가 있는가('…는 조사 끝나고 정할게요'): 지금은 값이 없다는 말(AI의 '모름' 표시를 꼴로 확인)."""
+    b = _bare(text)
+    return any(SH.inquires(c) and SH.intends(c) for x in SH.sentences(b) or [b] for c in SH.clauses(x) or [x])
+
+
 def _fix_split(text: str) -> list[str]:
     """문장 → 마디. 고쳐 달라는 말 뒤에 이어진 말('…고쳐 주시고 의무 조항은 …')과 쉼표 뒤는 따로."""
     out: list[str] = []
@@ -3358,6 +3432,13 @@ def _extra_items(db, case: dict, step: int, st: dict, cur: plan.Question, parts:
             its, fol, _s = _label_items(case, cur, said, t.label, p.quote, _copy.deepcopy(st))
             if fol:
                 continue
+        elif t.kind == "prev":
+            # 앞 답 고치기는 고쳐 말하는 표지가 말에 있고, 같은 조각을 다른 자리에도 배정하지 않았을 때만(AI 표시를 꼴로 확인)
+            dup = any(o is not p and o.quote == p.quote for o in parts)
+            its = [] if dup or not (_FIX_CUE.search(_bare(said)) or _CHANGE_REQ.search(_bare(said))) else _prev_items(db, case, st, t, p.quote)
+            if not its:
+                loose += 1
+                continue
         elif t.kind == "filled":
             if not (_CORRECTS.search(said) and _cued([t.label], said, own)):
                 loose += 1
@@ -3379,6 +3460,14 @@ _AGREE = re.compile(r"^(?:네|넵|넹|예|응|어|ㅇㅇ|ㅇㅋ)(?:$|[\s,.!~]|�
 _AGREE_MAX = 15
 
 
+def _plain_answer(text: str) -> bool:
+    """겉모양이 뚜렷이 단순한 답인가(짧은 긍정·부정, 번호 고르기, 낱말 하나): 이런 말만 AI 없이 규칙으로 바로 읽는다(2026-12-07 'AI 적극 활용')."""
+    b = _bare(text).strip(" .,!~")
+    if len(b) <= _AGREE_MAX and (_short_no(b) or _AGREE.match(b) or _ITEM_PICK.match(b)):
+        return True
+    return len(b.split()) <= 1 and len(b) <= _AGREE_MAX
+
+
 def _member_resize(case: dict, step: int, text: str) -> bool:
     """위원이 적힌 사건의 5·6단계에서 위원 수를 다시 말한 말인가(칸 고치기·'고쳐 주세요' 되묻기보다 먼저 읽는다)."""
     return step in (5, 6) and bool(case.get("members")) and late.resize_count(text) is not None
@@ -3386,7 +3475,7 @@ def _member_resize(case: dict, step: int, text: str) -> bool:
 
 def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor, rid, can_summarize: bool = False,
            router: "I.Router | None" = None, placer: "P.Placer | None" = None,
-           reader: "R.Reader | None" = None, read_all: bool = False,
+           reader: "R.Reader | None" = None, read_all: bool = False, read_wide: bool = False,
            structurer: "SU.Asker | None" = None) -> list[dict]:
     """reader(말 해석기, P3)가 있으면 의도 판별(router)·자리 고르기(placer) 대신 한 번의 해석을 함께 쓴다.
     read_all: 규칙이 확신하는 말도 모두 AI에게 먼저 보인다('AI 먼저' 방식, 비교 측정용)."""
@@ -3517,6 +3606,7 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
     lost = False         # 다른 자리 조각만 있었는데 넣을 수 있는 것이 없었다
     structural = (pend0.get("need") in _READ_SKIP or cur.slot in _READ_SKIP_SLOTS or confirm is not None or force_answer
                   or bool(st.get("pending")) or not ftext or len(_bare(ftext).strip()) < R.QUOTE_MIN)
+    ai_unknown = False   # 해석기가 '아직 모른다'로 읽은 말(꼴로 확인됨)
     topical = False      # 주제어 규칙으로 다른 질문의 답을 떼어 냈다(이 말은 AI 해석기에 다시 보이지 않는다)
 
     def _by_topic() -> bool:
@@ -3584,7 +3674,8 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
     if reader is not None:
         router = lambda t, question, step_, fields: R.route_of(_read(t), fields)  # noqa: E731
         placer = lambda t, question, keys: R.raw_placement(_read(t))  # noqa: E731
-        if not structural and not topical and (read_all or _read_wanted(case, step, st, cur, ftext)):
+        wide = read_wide and cur.slot not in _FREE_SLOTS and cur.slot != "done" and not _plain_answer(ftext)
+        if not structural and not topical and (read_all or wide or _read_wanted(case, step, st, cur, ftext)):
             rd = _read()
             if read_all and (rd is None or not rd.parts):
                 topical = _by_topic()
@@ -3592,7 +3683,17 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
                 pass
             elif rd is not None and rd.parts:
                 asks = [p.quote for p in rd.asks]
-                if R.only_chat(rd) and _rule_reads(case, st, cur, ftext):
+                if R.only_unknown(rd) and cur.slot != "acts" and (
+                        not (reads0 := _rule_reads(case, st, cur, ftext)) or _decides_later(ftext)):
+                    # AI가 '아직 모름·미정'으로 읽었고 지금 질문의 규칙도 값을 읽지 못한 말: 모른다는 꼴이 확인되면 그 칸을 '모름'으로,
+                    # 아니면('조사 끝나고 정할게요') 저장하지 않고 기다린다(말을 그대로 받는 칸에 그 말이 값으로 들어가지 않게).
+                    # 규칙이 값을 읽었어도 앞으로 정하겠다는 꼴이 확인되면('어떤 자료를 넣을지는 … 정할게요' → '어떤 자료') 넣지 않고 기다린다.
+                    settled = True
+                    if _says_unknown(ftext) and not reads0:
+                        ai_unknown = True
+                    else:
+                        hold, ftext = True, ""
+                elif R.only_chat(rd) and _rule_reads(case, st, cur, ftext):
                     pass  # 딴말로 표시됐지만 지금 질문의 규칙이 값을 읽는 답('요구로 갈게요'): 아래에서 그 규칙이 읽는다
                 elif R.only_chat(rd):
                     settled, hold, ftext = True, True, ""
@@ -3601,6 +3702,11 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
                     qtext, ftext = " ".join(x for x in (qtext, ftext) if x), ""
                 elif cur.slot in _FREE_SLOTS and rd.answers and not asks:
                     pass  # 행위 서술은 날짜·장소·상대방을 함께 말하는 답이다: 나누지 않고 그 질문의 규칙이 통째로 읽는다
+                elif (rd.answers and not (rd.others or rd.fixes or asks or rd.chats or rd.unknowns)
+                      and (mine0 := R.in_order([p.quote for p in rd.answers], said)) and mine0 != said.strip()
+                      and _reads_nothing(case, st, cur, ftext) and not _reads_nothing(case, st, cur, mine0)):
+                    # AI가 답으로 고른 부분만 읽으면 지금 질문의 규칙이 읽는 말('2번으로 할게요. (덧붙인 말)'): 그 부분으로 읽는다
+                    ftext, answered = mine0, True
                 elif rd.others or rd.fixes or asks or rd.chats:
                     # 한 말에 여러 내용: 지금 질문의 답이 되는 부분만 지금 칸의 규칙으로 읽고, 나머지는 각자 자리로 보낸다.
                     # 다른 자리 조각은 근거(이름표 낱말·값 모양)가 있어야 넣는다. 근거 없는 조각이 있고 지금 질문의 답으로
@@ -3671,6 +3777,16 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
         pend = st.get("pending") or {}
         lab_field = lab_value = None
         fix_items: list[dict] = []
+        sm = _SURCHARGE_SAY.search(bare)
+        sur_aside = None
+        if sm and "?" not in bare and confirm is None:
+            # 지금 질문의 답에 덧붙인 징계부가금 말('2번으로 할게요. 징계부가금은 해당 없는 건입니다'): 그 문장만 떼어 고치고
+            # 나머지는 지금 질문의 답으로 읽는다(전에는 말 전체가 고치기로 처리되어 답이 버려지고 같은 질문을 다시 물었다, 2026-12-08)
+            sents0 = SH.sentences(ftext)
+            rest0 = " ".join(x for x in sents0 if not _SURCHARGE_SAY.search(_bare(x)))
+            if rest0 and len(sents0) > 1 and not _reads_nothing(case, st, cur, rest0):
+                sur_aside = _it("/case/surcharge_applicable", "no" if sm.group(1) else "yes")
+                ftext, bare, sm = rest0, _bare(rest0), None
         fx = _FIX.match(bare)
         lab = _LABEL.match(ftext)
         # 달라진 점 질문: 행위 내용을 고쳐 말한 것은 혐의사실 해석기가 읽는다(값을 통째로 바꾸지 않고 문장 속 낱말을 고침)
@@ -3687,9 +3803,10 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
             lab_field, lab_value = lab.group(1), lab.group(2)
         elif routed:
             lab_field, lab_value = routed
-        sm = _SURCHARGE_SAY.search(bare)
         if sm and not fix_items and "?" not in bare:  # 자동으로 정한 징계부가금 대상 여부를 말로 고친다(2026-12-05)
             fix_items.append(_it("/case/surcharge_applicable", "no" if sm.group(1) else "yes"))
+        if sur_aside:
+            items.append(sur_aside)
         handled = False
         if confirm is not None:
             if confirm:  # 되물은 값을 넣는다(알림·되돌리기는 바로 넣을 때와 같다)
@@ -3746,7 +3863,7 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
         elif cur.slot == "done":
             close_req = step == 10 and _CLOSE_REQ.search(bare)  # 종결은 말로 하지 않고 버튼으로(되돌리기 어려운 동작)
             out.append(_msg(db, case, step, "assistant", "notice", {"text": C.CLOSE_BY_BUTTON if close_req else C.AFTER_DONE}, rid))
-        elif (_is_unknown(ftext) or _undecided_all(step, cur.slot, ftext, lambda c: not _reads_nothing(case, st, cur, c))) and cur.slot != "acts" and (
+        elif (ai_unknown or _is_unknown(ftext) or _undecided_all(step, cur.slot, ftext, lambda c: not _reads_nothing(case, st, cur, c))) and cur.slot != "acts" and (
                 cur.slot != "subject" or any(plan.rec(case["subject"], k) for k in ("unit", "rank", "name"))):
             ua = _act(case, cur.act_id) if cur.act_id else None
             if cur.slot == "when" and cur.act_id and (pend.get("need") == "time" or (ua and plan.needs_time(ua["fields"]))):

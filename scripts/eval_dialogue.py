@@ -280,7 +280,7 @@ def main() -> int:
     ap.add_argument("--cases", default=str(ROOT / "tests/eval/dialogue_dev.json"))
     ap.add_argument("--canon", default=str(ROOT / "tests/eval/dialogue_canon.json"))
     ap.add_argument("--no-llm", action="store_true")
-    ap.add_argument("--interpret", default="", choices=["", "off", "rules", "always"],
+    ap.add_argument("--interpret", default="", choices=["", "off", "rules", "wide", "always"],
                     help="말 해석기 사용 방식(비우면 프로그램 기본값). off 예전 방식 · rules 규칙이 확신하지 못하는 말만 · always 모든 말")
     ap.add_argument("--examples", default="", help="말 해석기 지시문에 덧붙일 '비슷한 말의 보기' 파일(P4 측정용, tests/eval/interpret_examples.json)")
     ap.add_argument("--examples-k", type=int, default=3, help="덧붙일 보기 수")

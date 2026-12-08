@@ -571,7 +571,8 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
                               lambda text, case, slot: _extractor(case, text, slot), request.state.rid,
                               can_summarize=adapter.status().available and hasattr(adapter, "complete_json"),
                               router=_router(), placer=_placer(), reader=_reader(),
-                              read_all=settings.interpret == "always", structurer=_structurer())
+                              read_all=settings.interpret == "always", read_wide=settings.interpret == "wide",
+                              structurer=_structurer())
             return msgs, case_svc.get_case(ov.db, case_id)["revision"]
         # 추출에 Kanana를 쓰면 다른 요청(문장 강조)이 모델을 쓰는 동안 기다릴 수 있다. 이벤트 루프를 막지 않게 작업 스레드에서 처리한다.
         from starlette.concurrency import run_in_threadpool  # noqa: PLC0415

@@ -1,0 +1,129 @@
+"""AI가 규칙에 더해 읽는 방식('wide', 2026-12-08 'AI 적극 활용' 구조 변경).
+
+- 겉모양이 뚜렷이 단순한 답(짧은 긍정·부정, 번호 고르기, 낱말 하나)만 AI 없이 규칙으로 읽고, 그 밖의 말은 AI 해석기도 함께 읽는다.
+- AI는 규칙을 대신하지 않는다: 주제어 규칙·고쳐 말하기 규칙이 먼저 읽고, AI는 규칙이 읽지 못한 것을 더한다.
+- 새 표시 'U'(지금 질문에 대해 아직 모름·미정): 지금 질문의 규칙이 값을 읽지 못하고 모른다는 꼴이 확인되면 '모름',
+  꼴이 확인되지 않으면 저장하지 않고 기다린다.
+- 새 자리 'prev'(앞에서 이미 답한 질문): 고쳐 말하는 표지가 있고 그 질문의 규칙이 읽을 때만 고친다.
+가상 값만. 실제 모델 품질은 scripts/eval_dialogue.py --interpret wide 로 잰다.
+"""
+from __future__ import annotations
+
+from app.dialogue import engine as E
+from app.dialogue import interpret as R
+from tests.flow24 import EV, flow  # noqa: F401
+from tests.test_dialogue_engine import fake_extractor
+
+
+def reader_of(spec):
+    """spec: [(자리, 구절)] — 'Q'·'X'·'U'·'now' 또는 (종류, 이름표 일부) 꼴의 자리."""
+    calls = []
+
+    def f(text, targets, turns):
+        calls.append(targets)
+        parts = []
+        for to, quote in spec:
+            if to in ("Q", "X", "U"):
+                no = to
+            elif to == "now":
+                no = next((str(t.no) for t in targets if t.kind == "now"), None)
+            else:
+                kind, lab = to
+                no = next((str(t.no) for t in targets if t.kind == kind and lab in t.label), None)
+            if no:
+                parts.append({"to": no, "quote": quote})
+        return R.parse({"parts": parts, "keywords": []}, text, targets)
+    f.calls = calls
+    return f
+
+
+def turn(flow, variant, step, slot, text, reader, wide=True):  # noqa: F811
+    cid, _q = flow.at(variant, step, slot)
+    db = flow.api.c.app.state.da.require(flow.api.session).db
+    before = EV.flatten(flow.case(cid))
+    msgs = E.handle(db, flow.case(cid), step, text, fake_extractor, None, reader=reader, read_wide=wide)
+    after = EV.flatten(flow.case(cid))
+    return {k: v for k, v in after.items() if before.get(k) != v}, msgs
+
+
+def test_plain_answers_skip_the_reader():
+    assert E._plain_answer("네") and E._plain_answer("아니요") and E._plain_answer("1번이요") and E._plain_answer("징계의결요구")
+    assert not E._plain_answer("1번이요. 그런데 건명은 아직 못 정했습니다")
+    assert not E._plain_answer("과장님 보고 드린 뒤에 정하겠습니다")
+
+
+def test_parse_accepts_unknown_mark():
+    ts = [R.Target(1, "now", "무엇을 건의할까요?", "decision")]
+    rd = R.parse({"parts": [{"to": "U", "quote": "아직 결정을 못 했습니다"}]}, "아직 결정을 못 했습니다. 보고 뒤에 정하겠습니다", ts)
+    assert rd and [p.to for p in rd.unknowns] == ["U"] and R.only_unknown(rd)
+
+
+def test_wide_calls_reader_for_non_simple_answers_only(flow):  # noqa: F811
+    rd = reader_of([])
+    turn(flow, "base", 4, "decision", "징계의결요구", rd)
+    assert not rd.calls
+    turn(flow, "base", 4, "decision", "징계의결요구로 건의하려고 하는데 중대장님과 얘기 끝났습니다", rd)
+    assert len(rd.calls) == 1
+
+
+def test_unknown_mark_with_unknown_form_stores_unknown(flow):  # noqa: F811
+    text = "아직 조문을 못 골랐습니다. 감찰 쪽 의견을 받아야 해서 지금은 모르겠어요"
+    diff, _m = turn(flow, "base", 2, "duty", text, reader_of([("U", text)]))
+    assert diff.get("act1/duty_basis") == "<모름>"
+
+
+def test_unknown_mark_without_unknown_form_is_held_not_stored(flow):  # noqa: F811
+    text = "어떤 자료를 넣을지는 조사 끝나고 정할게요."
+    diff, msgs = turn(flow, "base", 3, "materials", text, reader_of([("U", text)]))
+    assert not diff
+    q = EV._last_question(msgs)  # noqa: SLF001
+    assert q and q["slot"] == "materials"
+
+
+def test_unknown_mark_does_not_override_a_value_the_rule_reads(flow):  # noqa: F811
+    text = "징계의결요구로 건의하겠습니다"
+    diff, _m = turn(flow, "base", 4, "decision", text, reader_of([("U", text)]))
+    assert diff.get("case/referral_decision") == "request"
+
+
+def test_prev_targets_list_answered_questions(flow):  # noqa: F811
+    rd = reader_of([])
+    turn(flow, "base", 2, "charge", "건명은 1번이고요, 인사과에서 그렇게 하라네요", rd)
+    prev = [t for t in rd.calls[0] if t.kind == "prev"]
+    assert any("의무" in t.label for t in prev) and all(t.hint for t in prev)
+
+
+def test_prev_piece_fixes_an_earlier_answer_only_with_a_correction_cue(flow):  # noqa: F811
+    text = "건명은 1번이고요, 의무 조항은 아까 고른 26조 말고 제27조 제1항 제4호로 다시 바꿔 주세요. 인사과에서 그렇게 하라네요."
+    spec = [("now", "건명은 1번이고요"), (("prev", "의무"), "의무 조항은 아까 고른 26조 말고 제27조 제1항 제4호로 다시 바꿔 주세요")]
+    diff, _m = turn(flow, "base", 2, "charge", text, reader_of(spec))
+    assert "제27조" in (diff.get("act1/duty_basis") or "") and diff.get("act1/charge_category")
+    # 고쳐 말하는 표지가 없으면 AI가 앞 질문으로 표시해도 고치지 않는다
+    text2 = "건명은 1번이고요, 제27조 제1항 제4호가 맞다고 봅니다."
+    diff2, _m = turn(flow, "base", 2, "charge", text2, reader_of([("now", "건명은 1번이고요"), (("prev", "의무"), "제27조 제1항 제4호가 맞다고 봅니다")]))
+    assert "act1/duty_basis" not in diff2
+
+
+def test_surcharge_aside_does_not_swallow_the_answer(flow):  # noqa: F811
+    """답에 덧붙인 징계부가금 말은 그 문장만 떼어 고치고, 나머지는 지금 질문의 답으로 읽는다(AI 없이)."""
+    diff, _m = turn(flow, "base", 2, "charge", "2번으로 할게요. 징계부가금은 해당 없는 건입니다.", None, wide=False)
+    assert diff.get("act1/charge_category") == "품위유지의무위반(그 밖의 비행사실)"
+    assert diff.get("case/surcharge_applicable") == "no"
+    # 징계부가금만 말하면 예전처럼 그 값만 고치고 지금 질문을 다시 묻는다
+    diff2, msgs = turn(flow, "base", 2, "charge", "징계부가금은 해당 없는 건입니다.", None, wide=False)
+    assert diff2 == {"case/surcharge_applicable": "no"} and EV._last_question(msgs)["slot"] == "charge"  # noqa: SLF001
+
+
+def test_unknown_mark_holds_a_decide_later_answer_even_if_the_rule_reads_a_value(flow):  # noqa: F811
+    text = "어떤 자료를 넣을지는 조사 끝나고 정할게요."
+    diff, _m = turn(flow, "base", 3, "materials", text, reader_of([("U", text)]))
+    assert not diff
+    # AI 표시가 없으면(규칙만) 예전 동작 그대로다
+    assert E._decides_later(text) and not E._decides_later("징계의결요구로 건의하겠습니다")
+
+
+def test_without_reader_wide_changes_nothing(flow):  # noqa: F811
+    text = "징계의결요구로 건의하겠습니다"
+    a, _m = turn(flow, "base", 4, "decision", text, None, wide=True)
+    b, _m = turn(flow, "base", 4, "decision", text, None, wide=False)
+    assert a == b

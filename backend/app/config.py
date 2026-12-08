@@ -60,7 +60,7 @@ class Settings:
         return self.data_dir / "hangul-open"
 
 
-INTERPRET_MODES = ("off", "rules", "always")
+INTERPRET_MODES = ("off", "rules", "wide", "always")
 
 
 def _interpret_mode(v: str | None) -> str:
