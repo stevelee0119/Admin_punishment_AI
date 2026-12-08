@@ -3689,7 +3689,7 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
                     # 아니면('조사 끝나고 정할게요') 저장하지 않고 기다린다(말을 그대로 받는 칸에 그 말이 값으로 들어가지 않게).
                     # 규칙이 값을 읽었어도 앞으로 정하겠다는 꼴이 확인되면('어떤 자료를 넣을지는 … 정할게요' → '어떤 자료') 넣지 않고 기다린다.
                     settled = True
-                    if _says_unknown(ftext) and not reads0:
+                    if _says_unknown(ftext):
                         ai_unknown = True
                     else:
                         hold, ftext = True, ""

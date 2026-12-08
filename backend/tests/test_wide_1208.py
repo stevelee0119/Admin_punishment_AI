@@ -118,7 +118,10 @@ def test_unknown_mark_holds_a_decide_later_answer_even_if_the_rule_reads_a_value
     text = "어떤 자료를 넣을지는 조사 끝나고 정할게요."
     diff, _m = turn(flow, "base", 3, "materials", text, reader_of([("U", text)]))
     assert not diff
-    # AI 표시가 없으면(규칙만) 예전 동작 그대로다
+    # 모른다는 꼴이 함께 있으면 기다리지 않고 '모름'으로 적는다(규칙이 뒤 문장에서 값을 읽어도)
+    text2 = "어떤 자료를 넣을지 아직 못 정했습니다. 조사 끝나고 정할게요."
+    diff2, _m = turn(flow, "base", 3, "materials", text2, reader_of([("U", text2)]))
+    assert not any(k.endswith("/name") for k in diff2)
     assert E._decides_later(text) and not E._decides_later("징계의결요구로 건의하겠습니다")
 
 
