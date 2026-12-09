@@ -28,7 +28,6 @@ DOC_KIND = "참고자료(국가공무원 대상·법적 효력 없음)"
 RETRIEVED_AT = "2026-11-29"
 MAX_CHARS = 2400
 
-MAJOR = re.compile(r"^(\d{2})\.\s+(\S.{1,60})$")
 MINOR = re.compile(r"^([가-하])\.\s+(\S.{1,60})$")
 NOISE = re.compile(r"^(2022\s*징계업무\s*편람|2022\s*징계업무처리요령|MINISTRY OF PERSONNEL|MANAGEMENT|[ivxlc]+|\d{1,3})$", re.I)
 

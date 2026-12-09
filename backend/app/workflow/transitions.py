@@ -6,7 +6,7 @@
 """
 from __future__ import annotations
 
-from ..domain.errors import ApiError, revision_conflict
+from ..domain.errors import ApiError
 from ..domain.util import dumps, new_id, now_utc
 from ..repositories.db import Database
 from ..rules import engine

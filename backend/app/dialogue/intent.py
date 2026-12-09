@@ -105,7 +105,6 @@ _WONDER_MODAL = re.compile(
     + r"|(?:해당하는|맞는|옳은|적절한|적당한|필요한|불필요한|괜찮은|상관없는|가능한|불가능한|유효한|적법한|위법한)" + _NMZ
 )
 _COND = re.compile(r"[가-힣](?:면|려면)\s")  # 조건절('보내면 ', '휴가 중이면 ')
-_CLAUSE_END = re.compile(r"(?P<stem>[가-힣])(?:는|은|던)?" + _NMZ)
 
 
 def _past_before(clause: str) -> bool:

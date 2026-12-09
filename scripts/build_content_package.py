@@ -59,10 +59,6 @@ def clean(line: str) -> str:
     return line.strip()
 
 
-def is_noise(line: str) -> bool:
-    return (not line) or line.startswith("- ") and not line[2:].strip() or line in ("-",)
-
-
 def parse(src: dict) -> tuple[dict, list[dict], list[dict]]:
     text = (RAW / src["file"]).read_text("utf-8")
     raw_lines = text.splitlines()

@@ -495,9 +495,6 @@ def _acts_lines(case: dict) -> str:
 _ORD_KO = {1: "첫 번째", 2: "두 번째", 3: "세 번째", 4: "네 번째", 5: "다섯 번째"}
 
 
-_CONTRAST_SPLIT = re.compile(r"(?:이|가|은|는)?\s*(?:아니라|아니고|말고)")
-
-
 def _listed_date_items(case: dict, own: str, text: str, n: int | None, st: dict, flags: list[str], strict: bool) -> list[dict]:
     """달라진 점에서 한 일의 날짜를 여럿 말한 꼴 → 그 일의 기간(첫 날~끝 날)·횟수. 시각이 적혀 있던 일은 나머지 때의 시각을 묻는다.
     strict: 새 값 쪽(‘…이 아니라’ 뒤)에 날짜를 늘어놓은 말만(‘부터·까지’ 기간 정정은 해석기가 읽는다)."""

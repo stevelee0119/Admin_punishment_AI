@@ -248,7 +248,6 @@ GUIDE: dict[int, dict] = {
 
 # ---- S05~S10: 일반 필드 질문 ----
 from ..domain import fields as F  # noqa: E402
-from ..domain.fields import DISPOSITIONS  # noqa: E402,F401
 
 DELIV = {"delivered": "교부함", "not_yet": "아직", "undeliverable": "교부불능"}
 ENUM_LABELS = {
