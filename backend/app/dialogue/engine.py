@@ -2498,7 +2498,9 @@ def _rule_reads(case: dict, st: dict, cur: plan.Question, text: str) -> bool:
         return False
     m = _LAST_WORD.search(b.strip())
     tail = m.group(1) if m else ""
-    return bool(tail) and not any(isinstance(i["value"], str) and tail in i["value"] for i in its)
+    # 말을 그대로 받는 칸은 끝의 '요'를 떼고 적기도 한다('적을게요' → '적을게'): 마지막 어절이 그대로 남았는지만 보면
+    # 그대로 받은 값을 '풀어 읽은 값'으로 잘못 본다. 어간까지 견주는 검사(_verbatim_items)도 함께 본다(2026-12-09)
+    return bool(tail) and not any(isinstance(i["value"], str) and tail in i["value"] for i in its) and not _verbatim_items(its, text)
 
 
 # ---- 답 속의 고쳐 말하기(2026-12-06): '한 번이요. 근데 장소가 2생활관이 아니라 3생활관이에요.' ----
@@ -3323,7 +3325,8 @@ def _topic_clauses(text: str) -> list[str]:
 # ---- 일을 가리키는 말(2026-12-07): 일이 둘 이상인 사건에서 '두 번째 (도박) 건은 …', '도박 건부터 말하면 …' ----
 _NTH_ACT = re.compile(r"(?<![가-힣0-9])(첫|둘|두|셋|세|넷|네|다섯|[1-9])\s*(?:번\s*)?째(?P<tail>[가-힣]*)")
 _NTH_NUM = {"첫": 1, "1": 1, "둘": 2, "두": 2, "2": 2, "셋": 3, "세": 3, "3": 3, "넷": 4, "네": 4, "4": 4, "다섯": 5, "5": 5}
-_GEON = re.compile(r"^(?:건|일|행위)(?:은|는|도|이|을|를|만|부터|의|에|에서|으로|로|이요|요)?[,.]?$")
+# 일을 가리키는 말 뒤의 풀이 괄호('두 번째 일(도박) …', '두 번째 건(온라인 도박)은')는 건너뛴다(2026-12-09)
+_GEON = re.compile(r"^(?:건|일|행위)(?:\([^()]*\))?(?:은|는|도|이|을|를|만|부터|의|에|에서|으로|로|이요|요)?[,.]?$")
 
 
 def _act_words(case: dict) -> dict[int, set[str]]:
@@ -3344,6 +3347,8 @@ def _act_mentions(case: dict, text: str) -> list[tuple[int, int]]:
     나란히 나올 때('첫 번째는 1번, 두 번째 …')만 일로 본다 — '두 번째 걸로'는 추천 목록의 번호다."""
     positions = {a["position"] for a in case.get("acts") or []}
     words = _act_words(case)
+    # 풀이 괄호는 같은 길이의 빈칸으로 가리고 본다(글자 위치는 그대로): '두 번째 건(온라인 도박)은'의 '건'·'은'이 이어지게
+    text = re.sub(r"\([^()]*\)", lambda g: " " * len(g.group()), text)
     toks = [(m.start(), m.group()) for m in re.finditer(r"\S+", text)]
     nth = list(_NTH_ACT.finditer(text))
     out: list[tuple[int, int]] = []
