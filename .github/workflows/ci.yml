@@ -351,4 +351,4 @@ jobs:
           Add-Content docs\설치_안내.md "`n`n## 설치본 확인값`n$name.zip SHA-256: $hash"
           # 저장소에는 최신 시범 설치본 하나만 남긴다(2026-12-02·12-04 사용자 결정): 앞선 v0.1.0-pilot.* 릴리스·태그 삭제
           gh release list --limit 100 --json tagName --jq '.[].tagName' | Where-Object { $_ -like 'v0.1.0-pilot.*' -and $_ -ne $tag } | ForEach-Object { gh release delete $_ --yes --cleanup-tag }
-          gh release create "$tag" $zip --target "${{ github.sha }}" --prerelease --title "징계업무 보조 AI $tag (시범 설치본)" --notes-file docs\설치_안내.md
+          gh release create "$tag" $zip --target "${{ github.sha }}" --latest --title "징계업무 보조 AI $tag (시범 설치본)" --notes-file docs\설치_안내.md
