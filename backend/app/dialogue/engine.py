@@ -4468,9 +4468,12 @@ def _answer_msg(db, case, step, qtext, rid, can_summarize: bool = False, search_
         precs = precedents.for_question(f"{query} {qtext}", sources)
         if precs:
             extra["precedents"] = {"label": precedents.LABEL, "items": precs}
-        return _msg(db, case, step, "assistant", "answer", {"status": "cited", "question": qtext, **extra, "text": C.CITED, "sources": sources,
-                                                            "term_hints": terms.hints(qtext),
-                                                            "highlight": "pending" if can_summarize else "unavailable"}, rid)
+        # 법령 조문 없이 참고자료(교재)만 찾았으면 그렇게 밝히고, AI 강조·설명은 만들지 않는다(조문 원문 위에서만 잰 기능, 2026-12-09).
+        legal = any(not s.get("reference") for s in sources)
+        return _msg(db, case, step, "assistant", "answer", {"status": "cited", "question": qtext, **extra,
+                                                            "text": C.CITED if legal else C.REFERENCE_ONLY, "sources": sources,
+                                                            "term_hints": terms.hints(qtext), **({} if legal else {"reference_only": True}),
+                                                            "highlight": "pending" if can_summarize and legal else "unavailable"}, rid)
     if procedure.is_procedure_question(qtext):  # 절차를 묻는 꼴인데 근거를 못 찾았으면 보류 대신 단계 할 일을 보여 준다
         return guided()
     return _msg(db, case, step, "assistant", "answer", {"status": "withheld", "question": qtext, **extra, "text": C.WITHHELD,

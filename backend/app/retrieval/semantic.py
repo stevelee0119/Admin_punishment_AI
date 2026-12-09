@@ -88,6 +88,25 @@ class SemanticSearch:
                 v = np.array([self._llm.embed(t, truncate=True) for t in texts], dtype="float32")
         return v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-9)
 
+    def score_texts(self, question: str, texts: list[str]) -> list[float]:
+        """질문과 글들의 유사도(글 순서대로). 색인에 없는 글은 MISSING_MAX개까지만 새로 계산하고 나머지는 -1.
+        참고자료(교재) 검색용 — 조각이 수천 개여도 한 번의 행렬 곱으로 계산한다(2026-12-09)."""
+        import numpy as np  # noqa: PLC0415
+        keys = [text_key(t) for t in texts]
+        missing = [(k, t) for k, t in dict(zip(keys, texts)).items() if k not in self.vectors][:MISSING_MAX]
+        if missing:
+            for (k, _t), v in zip(missing, self._vecs([self.pp + t for _k, t in missing])):
+                self.vectors[k] = v
+        q = self._vecs([self.qp + (question or "")[:300]])[0]
+        have = [i for i, k in enumerate(keys) if k in self.vectors]
+        out = [-1.0] * len(texts)
+        if have:
+            m = np.stack([self.vectors[keys[i]] for i in have]).astype("float32")
+            m /= np.maximum(np.linalg.norm(m, axis=1, keepdims=True), 1e-9)
+            for i, s in zip(have, (m @ q).tolist()):
+                out[i] = float(s)
+        return out
+
     def __call__(self, question: str, rows) -> dict[str, float]:
         import numpy as np  # noqa: PLC0415
         cs = chunks(rows)

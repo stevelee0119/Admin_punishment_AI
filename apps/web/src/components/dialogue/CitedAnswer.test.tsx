@@ -42,3 +42,15 @@ test('함께 볼 항이 없으면 예전 그대로다', () => {
   expect(host.querySelector('.quote-lead')).toBeNull();
   expect([...host.querySelector('details')!.children].map((x) => x.className)).toEqual(['nt', 'quote']);
 });
+
+test('참고자료(교재)는 이름표와 쪽 번호를 보인다(HWPX 교재의 쪽은 추정값이라 약을 붙인다)', () => {
+  const guide = { id: 'g1', doc_id: 'REF_GUIDE', document_name: '가상 교재', document_kind: '참고자료', article_locator: '제2장 징계위원회 > 가. 제척과 기피', title: '',
+    quotes: ['피해자와 친족 관계에 있는 위원은 그 사건의 심의에서 제척된다.'], reference: true, reference_label: '참고자료 · 가상 교재(근거 법령 아님)', page: '12', page_estimated: true };
+  const m = answer([guide]);
+  const host = render(m, [m]);
+  const head = host.querySelector('summary')!.textContent!;
+  expect(head).toContain('제척과 기피 · 약 12쪽');
+  expect(head).toContain('근거 법령 아님');
+  const law = answer([src({})]);
+  expect(render(law, [law]).querySelector('summary')!.textContent).not.toContain('쪽');
+});

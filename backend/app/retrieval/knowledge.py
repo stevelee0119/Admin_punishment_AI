@@ -24,7 +24,8 @@ from ..resources import content_root  # noqa: E402
 _CONTENT = content_root()
 # development 프로필에서 설치하는 패키지: 공개 법령 원문, 인사혁신처 편람(참고), 사용자 제공 통계(참고)
 DEV_PACKAGE_DIRS = [_CONTENT / "dev-package", _CONTENT / "dev-package-forms", _CONTENT / "dev-package-yegyu",
-                    _CONTENT / "dev-package-manual", _CONTENT / "dev-package-stats"]
+                    _CONTENT / "dev-package-manual", _CONTENT / "dev-package-stats",
+                    _CONTENT / "dev-package-guide"]  # 교재(scripts/build_guide_package.py)는 받은 뒤에 생긴다 — 없으면 건너뛴다
 FORM_CANDIDATES = _CONTENT / "form-candidates.json"
 _LOCATOR = re.compile(r"제\s*(\d+)\s*조(?:\s*의\s*(\d+))?")
 # 별지·별표 번호: '별지 제1호서식', '별지1', '별지 16의2' — DB 위치값은 '별지 1'과 '별지 제1호서식' 두 형식이 섞여 있다.

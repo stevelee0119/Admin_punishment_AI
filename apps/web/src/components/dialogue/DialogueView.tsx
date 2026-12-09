@@ -89,7 +89,7 @@ export function CitedAnswer({ c, m, messages, failed, exFailed }: { c: Case; m: 
         const open = picked.size ? mine.some((x) => picked.has(x.label)) : i === 0;
         return (
           <details key={s.id} open={open} style={{ marginTop: 6 }} data-source={`${s.doc_id}:${s.article_locator}`}>
-            <summary className="nt" style={{ cursor: 'pointer' }}><span className="src-no">{i + 1}</span><b>{s.document_name} {s.article_locator}{s.title ? `(${s.title})` : ''}</b> {s.note ? <Chip tone="ok">사용자 확인 해석 · 조문 원문 아님</Chip> : s.reference ? <Chip tone="w">{s.reference_label || '참고자료 · 근거 법령 아님'}</Chip> : <Chip>{String(s.document_kind || '법령 원문').replace(/\s*\(.*\)\s*$/, '')}</Chip>}</summary>
+            <summary className="nt" style={{ cursor: 'pointer' }}><span className="src-no">{i + 1}</span><b>{s.document_name} {s.article_locator}{s.title ? `(${s.title})` : ''}{s.reference && s.page ? ` · ${s.page_estimated ? '약 ' : ''}${s.page}쪽` : ''}</b> {s.note ? <Chip tone="ok">사용자 확인 해석 · 조문 원문 아님</Chip> : s.reference ? <Chip tone="w">{s.reference_label || '참고자료 · 근거 법령 아님'}</Chip> : <Chip>{String(s.document_kind || '법령 원문').replace(/\s*\(.*\)\s*$/, '')}</Chip>}</summary>
             {/* 함께 보는 제1항(2026-12-06): 고른 항이 '제1항에 따라 …'로 가리키는 제1항 본문. 발췌와 따로 두어 강조 번호·AI 입력에 들지 않는다. */}
             {s.lead && <div className="quote quote-lead"><span className="lead-tag">함께 보는 제1항</span>{s.lead}</div>}
             <div className="quote" style={{ fontSize: 13 }}>
