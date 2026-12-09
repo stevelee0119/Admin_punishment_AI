@@ -71,6 +71,7 @@ def run_canon(api, sw, canon_all) -> list[dict]:
                 break
             msgs = api.post(f"/v1/cases/{cid}/dialogue/start", {"step": st})
             answers, seen = canon["steps"][str(st)], {}
+            stuck = False
             for _ in range(E.MAX_TURNS):
                 q = E._last_question(msgs)  # noqa: SLF001
                 if q is None or any(m.get("type") == "step_done" for m in msgs):
@@ -87,11 +88,9 @@ def run_canon(api, sw, canon_all) -> list[dict]:
                         and not any(m.get("type") == "step_done" for m in msgs)):
                     rows[-1]["stuck"] = True  # 정상 답이 처리되지 않고 같은 질문이 되풀이됨: 이 경로는 여기서 멈춘다
                     print(f"  ! {name} {st}단계 {q['slot']}: 정상 답이 처리되지 않음", flush=True)
-                    return_flag = True
+                    stuck = True
                     break
-            else:
-                return_flag = False
-            if return_flag:
+            if stuck:
                 break
     return rows
 
