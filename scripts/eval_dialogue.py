@@ -327,6 +327,7 @@ def main() -> int:
             print(f"    읽지 못함: {json.dumps(raws, ensure_ascii=False)[:900]}", flush=True)
         readings.append({"read": rd is not None, "secs": round(time.perf_counter() - t0, 1), "keywords": rd.keywords if rd else [],
                          "raw": None if rd is not None else list(raws),
+                         "targets": [f"{t.no}.{t.kind}:{t.label[:24]}" for t in targets],
                          "parts": [{"to": p.to, "kind": p.target.kind if p.target else p.to,
                                     "label": (p.target.label if p.target else "")[:30], "quote": p.quote} for p in (rd.parts if rd else [])]})
         return rd

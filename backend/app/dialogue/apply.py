@@ -141,7 +141,8 @@ def archive_act(db: Database, case: dict, act_id: str, message_id: str) -> int:
 def last_undoable(db: Database, case_id: str, step: int) -> str | None:
     """이 단계에서 반영 이력이 있고 아직 되돌리지 않은 마지막 사용자 메시지(말로 '취소해 주세요')."""
     r = db.q1("SELECT h.message_id AS mid FROM fact_history h JOIN chat_messages m ON m.id = h.message_id "
-              "WHERE h.case_id = ? AND m.step = ? AND m.role = 'user' "
+              "WHERE h.case_id = ? AND m.step = ? "  # 사용자 답, 또는 AI가 다듬어 넣은 알림(dialogue/polish)
+              
               "AND NOT EXISTS (SELECT 1 FROM fact_history u WHERE u.case_id = h.case_id AND u.message_id = 'undo:' || h.message_id) "
               "ORDER BY h.seq DESC LIMIT 1", (case_id, step))
     return r["mid"] if r else None

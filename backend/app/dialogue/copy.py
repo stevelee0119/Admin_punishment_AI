@@ -206,6 +206,9 @@ ACTS_SORTED = "일자가 빠른 순서로 징계혐의사실 항 번호를 다�
 SNAPSHOT_DONE = "혐의사실 v{v}을 확정했어요."
 GUESS_SKIPPED = "‘{t}’ 부분은 짐작으로 말씀하셔서 넣지 않았어요. 확인되면 다시 알려 주세요."
 WHICH_DROPPED = "어느 일의 내용인지 알 수 없어 반영하지 않았어요. 필요하면 ‘두 번째 일 장소는 …’처럼 다시 말해 주세요."
+POLISHED = "혐의사실 문장을 AI가 다듬었어요(날짜·숫자·이름·인용한 말은 그대로인지 프로그램이 확인했어요).\n{lines}\n원래 문장으로 되돌리려면 ‘취소해 주세요’라고 해 주세요."
+ANSWER_CONFIRM = "말씀하신 ‘{text}’ — 지금 질문의 답으로 그대로 적을까요? 맞으면 ‘네’, 아니면 ‘아니요’라고 해 주세요. 다른 말을 하시면 새로 하신 말로 받을게요."
+ANSWER_DROPPED = "네, 그 말은 적지 않았어요."
 Q_OR_A = "‘{text}’ — 규정·절차를 물어보신 건가요, 아니면 지금 질문에 대한 답인가요? ‘질문’ 또는 ‘답’이라고 알려 주세요. 다른 말을 하시면 새로 하신 말로 받을게요."
 AFTER_DONE = "이 단계 질문은 다 했어요. 고칠 내용이 있으면 ‘장소는 …’처럼 항목을 밝혀 말해 주세요."
 
@@ -336,7 +339,7 @@ DUTY_NO_OPTIONS = "이 일에는 번호로 고를 추천 조항이 없어요. �
 
 ALL: list[str] = [*INTRO.values(), *ACKS, ACK_UNKNOWN, ACK_FIX, ACK_VOTES, ACK_MEMBERS, ACK_MEMBERS_FEWER, DUTY_RECOMMEND, DUTY_REFERENCE, DUTY_MORE, VIOLATION_CRIMINAL, VIOLATION_TYPES_ONLY, DUTY_ITEM, DUTY_NO_OPTIONS, ACK_ACT, PREVIEW, YEAR_OF, FROM_SETTINGS, TALLY_PROPOSE, REVIEW_GUIDE, DEFERRAL_LIMIT, GENDER_SHORT, GENDER_OK, GENDER_MEMBER_UNKNOWN, GENDER_VICTIM_UNKNOWN, TALLY_BASE_PRESENT, TALLY_BASE_VOTES, CLEARED, DROPPED, CHARGE_SEARCH, EDIT_WHICH, EDIT_EMPTY, EDIT_DATE, BACK_TO, SUBJECT_MORE, TASKS_HEAD, DOC_NOTE, *ASK.values(), APPLIED, FIXED, SNAPSHOT_STALE, NOTHING, SKIPPED,
                   WITHHELD, GUIDED, STEP_DONE, ACTS_SORTED, SNAPSHOT_DONE, ACT_PREFIX, CONCRETE_LEAD,
-                  WHICH_DROPPED, AFTER_DONE, Q_OR_A, PLACE_CONFIRM, PLACE_DROPPED, UNDONE, NOTHING_TO_UNDO, TALLY_NONE, TALLY_DIFF, VICTIM_KEPT, ACK_MEMBER_ATTR, CLOSE_BY_BUTTON, CITED, FACTS_HEAD, *EXAMPLE.values()]
+                  WHICH_DROPPED, AFTER_DONE, Q_OR_A, ANSWER_CONFIRM, ANSWER_DROPPED, POLISHED, PLACE_CONFIRM, PLACE_DROPPED, UNDONE, NOTHING_TO_UNDO, TALLY_NONE, TALLY_DIFF, VICTIM_KEPT, ACK_MEMBER_ATTR, CLOSE_BY_BUTTON, CITED, FACTS_HEAD, *EXAMPLE.values()]
 
 
 def lint(text: str) -> list[str]:

@@ -402,7 +402,18 @@ def _same_person_in(target: str, sentence: str) -> bool:
     return False
 
 
-def compose_act(case: dict, act: dict) -> str:
+SOFT_LEAD = "그럼에도 불구하고 "
+
+
+def rule_sentence(case: dict, act: dict) -> str | None:
+    """규칙이 만든 의무위반행위 문장 한 줄('징계혐의자는 …', 의무 문장·결론·앞 이음말 제외). 사용자가 직접 고친 문장이 있으면 None."""
+    if _v(act["fields"].get("act_sentence")):
+        return None
+    lines = [x for x in compose_act(case, act, polished=False).split("\n") if x.startswith(("징계혐의자는 ", SOFT_LEAD + "징계혐의자는 "))]
+    return lines[0].removeprefix(SOFT_LEAD) if lines else None
+
+
+def compose_act(case: dict, act: dict, polished: bool = True) -> str:
     """기재례 순서(일시 → 장소 → 경위 → 상대방 → 실제 말·행동 → 횟수)로 의무위반행위 문장을 엮고, 의무 문장·결론을 붙인다.
     사용자가 말한 사실만 쓴다(새 사실을 만들지 않음)."""
     f = act["fields"]
@@ -483,6 +494,10 @@ def compose_act(case: dict, act: dict) -> str:
     sentence = lead + " ".join(p for p in parts if p) + " " + body
     if _v(f.get("result")):
         sentence += f" 이로 인해 {to_past(_v(f.get('result')))}"
+    pol, src = _v(f.get("polished")), _v(f.get("polished_from"))
+    if polished and pol and src and src == sentence.removeprefix(SOFT_LEAD):
+        # AI가 다듬고 코드가 검사한 글(dialogue/polish): 다듬은 뒤 사실이 바뀌어 규칙 문장이 달라졌으면 쓰지 않는다
+        sentence = (SOFT_LEAD if duty else "") + pol
     concl, _ = conclusion_text(_v(f.get("charge_category")))
     return "\n".join(x for x in (duty, sentence, concl) if x)
 

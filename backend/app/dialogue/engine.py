@@ -243,6 +243,7 @@ import contextvars as _cv  # noqa: E402
 
 # 이번 턴에 쓸 구조 해석기(실제 AI 모델이 있을 때만 handle이 넣는다)
 _STRUCTURER: "_cv.ContextVar[SU.Asker | None]" = _cv.ContextVar("structurer", default=None)
+_POLISHER: "_cv.ContextVar" = _cv.ContextVar("polisher", default=None)  # 혐의사실 문장 다듬기(dialogue/polish)
 
 
 def _structured(text: str) -> "list[SU.Part] | None":
@@ -1935,7 +1936,31 @@ def sort_acts_by_date(db, case: dict) -> list[dict] | None:
     return [acts[i] for i in order]
 
 
-def _finish(db, case, step, rid) -> list[dict]:
+def _polish_acts(db, case, step, rid) -> tuple[list[dict], dict]:
+    """1단계 마무리: 규칙이 만든 행위 문장을 AI가 다듬고 코드가 원문과 대조해(polish.check) 통과한 글만 넣는다(2026-12-09 사용자 요청).
+    걸리면 규칙 문장 그대로. 다듬은 글은 알림으로 보이고 '취소해 주세요'로 되돌린다. 사용자가 직접 고친 문장은 건드리지 않는다."""
+    ask = _POLISHER.get()
+    if ask is None:
+        return [], case
+    from ..services import allegation as AL  # noqa: PLC0415
+    from . import polish as PL  # noqa: PLC0415
+    items, lines = [], []
+    for n, a in enumerate(case["acts"], 1):
+        rule = AL.rule_sentence(case, a)
+        if not rule or plan.val(a["fields"], "polished_from") == rule:
+            continue
+        new, why = PL.polish(rule, ask, AL.STYLE_TEXT)
+        if why is None:
+            items += [_it(f"/acts/{a['id']}/polished", new), _it(f"/acts/{a['id']}/polished_from", rule)]
+            lines.append(f"{n}항: {new}")
+    if not items:
+        return [], case
+    note = _msg(db, case, step, "assistant", "applied", {"text": C.POLISHED.format(lines="\n".join(lines)), "changes": []}, rid)
+    A.apply_values(db, case, items, note["id"])
+    return [note], _fresh(db, case["id"])
+
+
+def _finish(db, case, step, rid, polish: bool = False) -> list[dict]:
     """단계 마무리. 10단계는 종결(보관)을 버튼으로 하도록 안내한다(대본 5~10 §7 마무리, 종결은 말로 실행하지 않음).
     1단계는 마무리 안내 전에 행위를 일자 순으로 다시 번호 매긴다(sort_acts_by_date)."""
     out = []
@@ -1945,6 +1970,9 @@ def _finish(db, case, step, rid) -> list[dict]:
             case = _fresh(db, case["id"])
             order = ", ".join(f"{n}항 {_dot_date(_act_day(a))}" for n, a in enumerate(moved, 1))
             out.append(_msg(db, case, step, "assistant", "notice", {"text": C.ACTS_SORTED.format(order=order)}, rid))
+        if polish:
+            more, case = _polish_acts(db, case, step, rid)
+            out += more
     out.append(_step_done(db, case, step, rid))
     if step == 10 and case.get("lifecycle", "active") == "active":
         out.append(_msg(db, case, step, "assistant", "notice", {"text": C.CLOSE_BY_BUTTON}, rid))
@@ -2287,7 +2315,7 @@ def _place_step(case, step, cur, ftext, items, misfit, follow, qtext, placer, no
 
 # ---------- 말 해석기(P3, 2026-12-06) 연결 ----------
 # 되묻기의 답은 그 되묻기 규칙으로 받는다(해석기를 부르지 않는다)
-_READ_SKIP = {"q_or_a", "confirm_place", "place_dt", "which_act", "year", "time", "dt_year", "dt_time", "recusal_check"}
+_READ_SKIP = {"q_or_a", "confirm_answer", "confirm_place", "place_dt", "which_act", "year", "time", "dt_year", "dt_time", "recusal_check"}
 _READ_SKIP_SLOTS = {"which_act", "correction", "confirm_place", "confirm_snapshot"}
 # 고쳐 말하는 표지('A가 아니라 B', '잘못 말했네요', '…로 바꿔 주세요')
 _CORRECTS = re.compile(r"아니라|아니고|말고|잘못\s*(?:말|적|입력|알)|정정|바꿔|바꾸어|고쳐|수정해|변경해")
@@ -2417,6 +2445,35 @@ def _vet(rd: "R.Reading | None", targets: list) -> "R.Reading | None":
 
 
 _LAST_WORD = re.compile(r"(\S+?)[\s.!~…?]*$")
+
+
+_SEEK_END = re.compile(r"(?:죠|지요|잖아요|잖습니까)[\s.!~…?]*$")  # 확인을 구하는 끝맺음('…는 건 아니죠', '…하잖아요')
+
+
+def _ai_dissents(raw: "R.Reading | None", text: str = "") -> bool:
+    """AI 해석기가 이 말에 지금 질문의 답이 없다고 읽었는가: 조각이 있고 모두 질문·딴말·모름·다른 칸이다(꼴 확인 전의 표시 그대로).
+    질문 표시뿐이면 확인을 구하는 끝맺음일 때만 따른다 — 이 모델은 평범한 답('…이렇게 넣어 주세요')도 질문으로 표시한다(개발 세트 실측)."""
+    if raw is None or not raw.parts or any(p.target is not None and p.target.kind in ("now", "asked") for p in raw.parts):
+        return False
+    kinds = {p.target.kind if p.target is not None else p.to for p in raw.parts}
+    return kinds != {"Q"} or bool(_SEEK_END.search(_bare(text)))
+
+
+def _verbatim_items(items: list[dict], text: str) -> bool:
+    """규칙이 말을 풀어 읽지 않고 그대로 값으로 받았는가: 글 값이 말 속에 글자 그대로 있고 말의 마지막 서술어까지 들어 있다.
+    조문 번호·선택지·날짜처럼 풀어 읽은 값, 말의 일부만 떼어 낸 값(이름·장소)은 아니다."""
+    sq = lambda x: re.sub(r"[\s.,!~…?‘’'\"“”]", "", x)  # noqa: E731
+    m = _LAST_WORD.search(_bare(text).strip())
+    tail = sq(m.group(1)) if m else ""
+    stem = tail[: max(2, len(tail) - 2)] if len(tail) >= 3 else ""
+    if not stem:
+        return False
+    whole = sq(text)
+    for i in items:
+        v = i.get("value")
+        if i.get("knowledge_state", "known") == "known" and isinstance(v, str) and len(sq(v)) >= 4 and sq(v) in whole and stem in sq(v):
+            return True
+    return False
 
 
 def _rule_reads(case: dict, st: dict, cur: plan.Question, text: str) -> bool:
@@ -3527,13 +3584,14 @@ def _member_resize(case: dict, step: int, text: str) -> bool:
 def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor, rid, can_summarize: bool = False,
            router: "I.Router | None" = None, placer: "P.Placer | None" = None,
            reader: "R.Reader | None" = None, read_all: bool = False, read_wide: bool = False,
-           structurer: "SU.Asker | None" = None) -> list[dict]:
+           structurer: "SU.Asker | None" = None, polisher=None) -> list[dict]:
     """reader(말 해석기, P3)가 있으면 의도 판별(router)·자리 고르기(placer) 대신 한 번의 해석을 함께 쓴다.
     read_all: 규칙이 확신하는 말도 모두 AI에게 먼저 보인다('AI 먼저' 방식, 비교 측정용)."""
     if not isinstance(text, str) or not text.strip():
         raise ApiError(422, "EMPTY_MESSAGE", "내용을 입력해 주세요.")
     if len(text) > MAX_TEXT:
         raise ApiError(422, "MESSAGE_TOO_LONG", f"한 번에 {MAX_TEXT:,}자까지 입력할 수 있어요. 나누어 입력해 주세요.")
+    _POLISHER.set(polisher)
     if structurer is not None:  # 한 턴에 같은 말을 여러 번 읽어도(미리 보기 등) AI는 한 번만 부른다
         seen: dict[str, dict | None] = {}
 
@@ -3581,6 +3639,18 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
         b0 = _bare(text).strip(" .,!~")
         if len(b0) <= _AGREE_MAX:
             confirm = False if _short_no(b0) else True if _AGREE.match(b0) else None
+    if pend0.get("need") == "confirm_answer":  # 'AI는 답이 아니라고 읽은 말을 그대로 적을까요?' 되물음에 대한 대답(2026-12-09)
+        st.pop("pending", None)
+        b0 = _bare(text).strip(" .,!~")
+        if len(b0) <= _AGREE_MAX and _short_no(b0):
+            out.append(_msg(db, case, step, "assistant", "notice", {"text": C.ANSWER_DROPPED}, rid))
+            nq = _current(case, step, st)
+            if nq:
+                out.append(_question_msg(db, case, step, nq, rid))
+            _save(db, case["id"], step, st)
+            return out
+        if len(b0) <= _AGREE_MAX and _AGREE.match(b0):
+            text, force_answer = pend0["text"], True
     if pend0.get("need") == "q_or_a":  # '질문인가요, 답인가요?' 되물음에 대한 대답
         st.pop("pending", None)
         b0 = _bare(text).strip()
@@ -3647,7 +3717,8 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
             ts = R.targets_for(case, step, st, cur, said)
             from ..services.conversation import list_messages  # noqa: PLC0415
             turns = R.turns_of([m for m in list_messages(db, case["id"], step, 6) if m["id"] != u["id"]])
-            read["rd"] = _vet(reader(said, ts, turns), ts)
+            read["raw"] = reader(said, ts, turns)
+            read["rd"] = _vet(read["raw"], ts)
         return read["rd"]
 
     placer_fb = None
@@ -4009,6 +4080,13 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
                         items, misfit = P.drop_misfits(items0, True, ftext)
     flagged = set(st.get("flags", [])) - flags_before  # 답으로 단계 상태가 바뀌었으면 못 알아들은 것이 아님
     place_note = None
+    if (items and not cands and not follow and confirm is None and not force_answer and not fix_extra and not (extra and extra[0])
+            and cur.slot not in _FREE_SLOTS and cur.slot not in ("done", "confirm_snapshot") and not st.get("pending")
+            and _ai_dissents(read.get("raw"), ftext) and _verbatim_items(items, ftext)):
+        # 규칙이 말을 그대로 값으로 넣으려는데 AI는 이 말에 지금 질문의 답이 없다고 읽었다: 넣기 전에 되묻는다(2026-12-09)
+        st["flags"] = sorted(flags_before)
+        st["pending"] = {"need": "confirm_answer", "text": text}
+        items, follow, slot = [], C.ANSWER_CONFIRM.format(text=ftext.strip()), "confirm_answer"
     if extra is not None:  # 해석기가 다른 자리로 고른 조각: 검증(원문·날짜·모양·근거)을 통과한 것만 넣고 알린다
         more, placed, held, _loose = extra
         rule_read = bool(items or cands or follow or flagged)
@@ -4162,7 +4240,7 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
         elif not st.get("done"):
             st["done"] = True
             out += _advice_msgs(db, case, step, "", st, rid, only_any=True)
-            out += _finish(db, case, step, rid)
+            out += _finish(db, case, step, rid, polish=True)
     _save(db, case["id"], step, st)
     return out
 

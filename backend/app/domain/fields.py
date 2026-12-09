@@ -91,6 +91,8 @@ FIELDS: dict[str, FieldSpec] = {
         _f("act", "body_part", "신체 부위", "text", 1, 100),          # 폭행 기재례: '피해자의 왼쪽 뺨을'
         _f("act", "bac", "혈중알코올농도", "text", 1, 20),            # 음주운전 기재례: '혈중알코올농도 0.080%의'
         _f("act", "act_sentence", "의무위반행위 문장", "text", 1, 2000),
+        _f("act", "polished", "AI가 다듬은 행위 문장", "text", 1, 2000),          # dialogue/polish: 검사를 통과한 글만(2026-12-09)
+        _f("act", "polished_from", "다듬기 전 행위 문장", "text", 1, 2000),       # 이 문장이 지금 규칙 문장과 같을 때만 다듬은 글을 쓴다
         _f("act", "leave_from", "이탈 시작 시간", "text", 1, 20),     # 근무지 이탈: '14:00경부터'
         _f("act", "leave_to", "이탈 종료 시간", "text", 1, 20),
         _f("act", "late_arrival", "늦은 출근·복귀", "text", 1, 10),     # 근무지 이탈(지각): '출근'·'복귀'(사용자 의견 2026-12-02)
