@@ -663,7 +663,9 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             res = None
             if _highlight_of(ov, case_id, message_id, r["step"]) is None:
                 q_text, prev, srcs, red = _qa_inputs(ov, case_id, p)
-                if adapter.status().available and hasattr(adapter, "complete_json"):
+                if p.get("reference_only"):  # 교재만 찾은 답: 문장 강조 없이 AI 설명만 만든다(2026-12-09)
+                    res = {"state": "skipped", "picks": []}
+                elif adapter.status().available and hasattr(adapter, "complete_json"):
                     res = await run_in_threadpool(qa.select, adapter, q_text, srcs, red, prev)
                 else:
                     res = {"state": "failed", "picks": [], "reason": "AI를 쓸 수 없음"}

@@ -104,7 +104,7 @@ def test_find_sources_appends_one_reference_after_law(db):
     assert A.find_sources(db, "징계위원회는 몇 명으로 구성되나요?", reference=False) == legal
 
 
-def test_engine_says_reference_only_and_skips_ai(api, db, monkeypatch):
+def test_engine_says_reference_only(api, db, monkeypatch):
     from app.dialogue import engine  # noqa: PLC0415
 
     ref = G.find(db, "위원이 피해자와 친족이면 제척되나요?", alone=True)
@@ -115,7 +115,7 @@ def test_engine_says_reference_only_and_skips_ai(api, db, monkeypatch):
     monkeypatch.setattr(engine, "_prev_question", lambda *_a: None)
     engine._answer_msg(db, case, 5, "위원 친족 제척?", "r1", can_summarize=True)  # noqa: SLF001
     assert sent["status"] == "cited" and sent["text"] == C.REFERENCE_ONLY and sent["reference_only"] is True
-    assert sent["highlight"] == "unavailable"  # 교재 글에는 AI 강조·설명을 만들지 않는다
+    assert sent["highlight"] == "pending"  # 교재 글로도 AI 설명을 만든다(2026-12-09 사용자 결정, test_guide_explain_1209)
 
 
 def test_handbook_is_dropped_once_a_guide_is_installed(api, db):

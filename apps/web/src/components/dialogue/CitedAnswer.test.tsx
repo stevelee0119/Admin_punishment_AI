@@ -2,6 +2,7 @@
 import { afterEach, beforeAll, expect, test } from 'vitest';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { CitedAnswer } from './DialogueView';
 import type { Case, Message } from '../../lib/types';
 
@@ -17,7 +18,7 @@ const hl = { id: 'h1', type: 'answer_highlight', payload: { for: 'a1', state: 'o
 function render(m: Message, msgs: Message[]) {
   const host = document.createElement('div');
   document.body.appendChild(host);
-  act(() => { createRoot(host).render(<CitedAnswer c={{ id: 'c1' } as Case} m={m} messages={msgs} failed={false} />); });
+  act(() => { createRoot(host).render(<QueryClientProvider client={new QueryClient()}><CitedAnswer c={{ id: 'c1' } as Case} m={m} messages={msgs} failed={false} /></QueryClientProvider>); });
   return host;
 }
 
@@ -53,4 +54,30 @@ test('참고자료(교재)는 이름표와 쪽 번호를 보인다(HWPX 교재�
   expect(head).toContain('근거 법령 아님');
   const law = answer([src({})]);
   expect(render(law, [law]).querySelector('summary')!.textContent).not.toContain('쪽');
+});
+
+test('교재만으로 만든 AI 설명은 법령이 아님을 밝히고, 섞인 답은 교재인 근거 번호를 알린다', () => {
+  const guide = { id: 'g1', doc_id: 'REF_GUIDE', document_name: '가상 교재', document_kind: '참고자료', article_locator: '제2장 > 가. 제척', title: '',
+    quotes: ['피해자와 친족 관계에 있는 위원은 그 사건의 심의에서 제척된다.'], reference: true, reference_label: '참고자료 · 가상 교재(근거 법령 아님)' };
+  const only = { id: 'a1', type: 'answer', payload: { status: 'cited', question: '친족이면?', text: '교재에서 찾았어요.', sources: [guide], reference_only: true, highlight: 'pending' } } as unknown as Message;
+  // 준비 중: 문장 고르기 문구가 아니라 교재 설명 준비 문구
+  expect(render(only, [only]).textContent).toContain('교재 대목으로 설명을 준비하는 중');
+  const done = { id: 'h1', type: 'answer_highlight', payload: { for: 'a1', state: 'skipped', picks: [],
+    explanation: { state: 'ok', text: '참고자료에 따르면 해당 위원은 제척됩니다. [1]', reference_nos: [1], reference_only: true } } } as unknown as Message;
+  const host = render(only, [only, done]);
+  expect(host.querySelector('.ax-head')!.textContent).toContain('참고자료 기반 · 근거 법령 아님');
+  expect(host.querySelector('.ax-ref')!.textContent).toContain('법령 조문이 아니라 참고자료(교재) 대목만으로');
+  expect(host.querySelector('mark')).toBeNull();
+  expect(host.textContent).not.toContain('답이 되는 문장을 표시했어요');
+
+  const mixed = answer([src({}), guide]);
+  const hl2 = { id: 'h2', type: 'answer_highlight', payload: { for: 'a1', state: 'ok', picks: [{ label: '1-1' }], notice: '원문 확인 필요',
+    explanation: { state: 'ok', text: '경고장을 줄 수 있습니다. [1] 참고자료에 따르면 제척됩니다. [2]', reference_nos: [2] } } } as unknown as Message;
+  const h2 = render(mixed, [mixed, hl2]);
+  expect(h2.querySelector('.ax-ref')!.getAttribute('data-ref-nos')).toBe('2');
+  expect(h2.querySelector('.ax-ref')!.textContent).toContain('근거 2번은 참고자료(교재)');
+  expect(h2.querySelector('.ax-head')!.textContent).not.toContain('참고자료 기반');
+  // 법령만 인용한 설명에는 교재 안내가 없다
+  const hl3 = { ...hl2, payload: { ...(hl2 as any).payload, explanation: { state: 'ok', text: '경고장을 줄 수 있습니다. [1]', reference_nos: [] } } } as unknown as Message;
+  expect(render(mixed, [mixed, hl3]).querySelector('.ax-ref')).toBeNull();
 });

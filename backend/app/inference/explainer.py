@@ -27,6 +27,24 @@ NOTICE = "AI 설명 · 원문 확인 필요"
 MAX_TOKENS = _qa.EXPLAIN_TOKENS
 MAX_CHARS = 900
 SYSTEM = _qa.SYSTEM  # 평가에 쓴 지시문(scripts/eval_answer.py와 같음)
+# 교재(참고자료) 대목이 근거에 있을 때만 덧붙인다(2026-12-09 사용자 결정: 교재 글로도 설명을 만든다).
+# 법령만 있는 질문은 지시문·입력이 평가한 그대로다.
+REF_RULE = ("\n5. '참고자료(법령 아님)'로 표시된 근거는 법령이 아니라 업무 해설 자료입니다. 그 내용을 쓸 때는 '참고자료에 따르면'이라고 밝히고, "
+            "법령 조문에 적힌 것처럼 말하지 않습니다. 참고자료에 없는 조문 번호를 붙이지 않습니다.")
+REF_HEAD = "참고자료(법령 아님)"
+
+
+def system_for(sources: list[dict]) -> str:
+    return SYSTEM + REF_RULE if any(s.get("reference") for s in sources) else SYSTEM
+
+
+def reference_nos(text: str, sources: list[dict]) -> list[int]:
+    """설명이 인용한 근거 번호 중 교재(참고자료)인 것. 법령 근거가 하나도 없으면 교재 번호 모두 — 화면이 '법령 아님'을 밝힌다."""
+    refs = [i for i, s in enumerate(sources, 1) if s.get("reference")]
+    if len(refs) == len(sources):
+        return refs
+    cited = {int(n) for n in re.findall(r"\[(\d+)\]", text or "")}
+    return [i for i in refs if i in cited]
 ABSTAIN = re.compile(r"찾지 못|찾을 수 없|근거에(?:는)? (?:없|나와 있지 않|명시되어 있지 않|포함되어 있지 않)|확인되지 않|확인할 수 없|알 수 없")
 # 숫자+단위(+범위 말). 앞이 숫자·소수점이면 다른 수의 일부이므로 따로 세지 않는다('11년' 안의 '1년').
 NUM = re.compile(r"(?<![\d.])(\d+(?:\.\d+)?)\s*(퍼센트|%|개월|년|일|명|시간|분|배|회|계급|단계|주)(?:\s*(이상|이하|이내|미만|초과))?")
@@ -43,8 +61,11 @@ def build_user(question: str, sources: list[dict], redact: list[str] | None = No
             if w and len(w) >= 2:
                 t = t.replace(w, "○○")
         return t.strip()[:300]
-    parts = [f"[{i}] {s['document_name']} {s['article_locator']}({s.get('title') or ''})\n" + "\n".join(s.get("quotes") or [])
-             for i, s in enumerate(sources, 1)]
+    def head(s: dict) -> str:
+        if s.get("reference"):  # 교재: 법령과 섞이지 않게 표시한다(목차 경로가 곧 자리, 제목 괄호 없음)
+            return f"{REF_HEAD} {s['document_name']} {s['article_locator']}"
+        return f"{s['document_name']} {s['article_locator']}({s.get('title') or ''})"
+    parts = [f"[{i}] {head(s)}\n" + "\n".join(s.get("quotes") or []) for i, s in enumerate(sources, 1)]
     tail = (f"\n\n[앞 질문]\n{mask(prev)}" if prev else "") + f"\n\n[질문]\n{mask(question or '')}"
     return "[근거]\n" + "\n\n".join(parts) + tail
 
@@ -162,10 +183,15 @@ class Explainer:
         if not sources:
             return {"state": "not_found", "text": "", "outside_numbers": []}
         try:
-            raw = self._run(SYSTEM, build_user(question, sources, redact, prev))
+            raw = self._run(system_for(sources), build_user(question, sources, redact, prev))
         except Exception:  # noqa: BLE001 — 모델 오류: 설명 없이 원문만(내용은 로그에 남기지 않음)
             return {"state": "failed", "text": "", "outside_numbers": []}
-        return check(raw, sources)
+        out = check(raw, sources)
+        if any(s.get("reference") for s in sources):  # 교재가 든 답: 어느 근거가 법령이 아닌지 코드가 밝힌다
+            out["reference_nos"] = reference_nos(out.get("text") or "", sources)
+            if all(s.get("reference") for s in sources):
+                out["reference_only"] = True
+        return out
 
 
 _INSTANCE: Explainer | None = None

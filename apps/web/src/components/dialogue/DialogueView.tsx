@@ -48,19 +48,31 @@ export function CitedAnswer({ c, m, messages, failed, exFailed }: { c: Case; m: 
   const sents = sentenceList(p.sources ?? []);
   const pending = p.highlight === 'pending' && !hl && !failed;
   const ex = hl?.explanation;
+  // 교재(참고자료) 대목으로 만든 설명(2026-12-09): 어느 근거가 법령이 아닌지는 서버가 번호로 알려 준다(모델 말에 기대지 않음).
+  const refOnly = p.reference_only === true;
+  const refNos: number[] = ex?.reference_nos ?? [];
+  const refNote = refNos.length > 0 && (
+    <p className="ax-ref" data-ref-nos={refNos.join(',')}>
+      {refOnly ? '이 설명은 법령 조문이 아니라 참고자료(교재) 대목만으로 정리했어요. 근거 법령이 아니니 관련 조문을 따로 확인하세요.'
+        : `근거 ${refNos.join('·')}번은 참고자료(교재)예요. 법령 조문이 아니니 그 부분은 조문으로 다시 확인하세요.`}
+    </p>
+  );
   return (
     <div>
       <p style={{ margin: 0 }}>{p.text}</p>
       {p.on_date?.date && <p className="nt" style={{ margin: '2px 0 0' }}>{pillValue(p.on_date.date)} {p.on_date.basis ?? ''}에 시행 중인 조문으로 찾았어요.</p>}
-      {pending && <p className="nt" role="status" style={{ margin: '4px 0 0' }}>답이 되는 문장을 고르는 중이에요… (잠시 걸릴 수 있어요)</p>}
-      {ex?.state === 'pending' && !exFailed && <p className="nt" role="status" style={{ margin: '4px 0 0' }}>설명 정리 중… (아래 원문과 강조 문장은 먼저 볼 수 있어요)</p>}
+      {pending && !refOnly && <p className="nt" role="status" style={{ margin: '4px 0 0' }}>답이 되는 문장을 고르는 중이에요… (잠시 걸릴 수 있어요)</p>}
+      {pending && refOnly && <p className="nt" role="status" style={{ margin: '4px 0 0' }}>교재 대목으로 설명을 준비하는 중이에요… (아래 교재 원문은 먼저 볼 수 있어요)</p>}
+      {ex?.state === 'pending' && !exFailed && <p className="nt" role="status" style={{ margin: '4px 0 0' }}>{refOnly ? '설명 정리 중… (아래 교재 원문은 먼저 볼 수 있어요)' : '설명 정리 중… (아래 원문과 강조 문장은 먼저 볼 수 있어요)'}</p>}
       {ex?.state === 'pending' && exFailed && <p className="nt" style={{ margin: '4px 0 0' }}>AI 설명을 만들지 못했어요. 아래 원문을 확인해 주세요.</p>}
       {ex?.state === 'failed' && <p className="nt" style={{ margin: '4px 0 0' }}>AI 설명을 만들지 못했어요. 아래 원문을 확인해 주세요.</p>}
       {ex?.state === 'ok' && (
         <div className="ai-explain" aria-label="AI 설명">
-          <div className="ax-head"><SparkIcon /><b>AI 설명</b><Chip tone="w">원문 확인 필요</Chip></div>
+          <div className="ax-head"><SparkIcon /><b>AI 설명</b><Chip tone="w">원문 확인 필요</Chip>{refOnly && <Chip tone="w">참고자료 기반 · 근거 법령 아님</Chip>}</div>
           <p className="ax-text">{withCites(ex.text)}</p>
-          <p className="ax-foot">AI가 아래 원문을 바탕으로 정리한 글이에요. 틀릴 수 있으니 반드시 아래 원문과 강조된 문장을 확인하세요.</p>
+          {refNote}
+          <p className="ax-foot">{refOnly ? 'AI가 아래 교재 대목을 바탕으로 정리한 글이에요. 틀릴 수 있으니 반드시 아래 원문을 확인하세요.'
+            : 'AI가 아래 원문을 바탕으로 정리한 글이에요. 틀릴 수 있으니 반드시 아래 원문과 강조된 문장을 확인하세요.'}</p>
           <ExplainReview c={c} answer={m} feedback={ex.feedback} />
         </div>
       )}
@@ -74,13 +86,14 @@ export function CitedAnswer({ c, m, messages, failed, exFailed }: { c: Case; m: 
               {(ex.unsupported ?? []).some((f: string) => f.startsWith('검토된 해석과 다름')) && (
                 <p className="nt" style={{ margin: '4px 0 0' }}>검토된 해석(사용자 확인)과 다르게 읽은 부분이 있어요. 아래 ‘사용자 확인 해석’을 함께 확인하세요.</p>
               )}
+              {refNote}
               <p className="ax-foot">노란 부분이 원문으로 확인되지 않은 내용이에요. 원문과 대조해 맞는지 판단해 주세요.</p>
               <ExplainReview c={c} answer={m} feedback={ex.feedback} />
             </details>
           )}
         </div>
       )}
-      {ex?.state === 'not_found' && <p className="nt" style={{ margin: '4px 0 0' }}>AI가 찾은 원문에서 질문에 대한 답을 찾지 못했어요. 아래 원문을 확인해 주세요.</p>}
+      {ex?.state === 'not_found' && <p className="nt" style={{ margin: '4px 0 0' }}>{refOnly ? 'AI가 찾은 교재 대목에서 질문에 대한 답을 찾지 못했어요. 아래 대목이 질문과 맞는지 확인해 주세요.' : 'AI가 찾은 원문에서 질문에 대한 답을 찾지 못했어요. 아래 원문을 확인해 주세요.'}</p>}
       {hl?.state === 'ok' && <p className="nt" style={{ margin: '4px 0 0' }}>답이 되는 문장을 표시했어요. <Chip tone="w">{hl.notice}</Chip></p>}
       {hl?.state === 'not_found' && <p className="nt" style={{ margin: '4px 0 0' }}>찾은 규정에서 질문에 딱 맞는 문장을 고르지 못했어요. 원문을 확인해 주세요.</p>}
       {(p.sources ?? []).map((s: any, i: number) => {
