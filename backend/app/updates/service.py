@@ -129,10 +129,14 @@ def inspect(db: Database, path: Path, development: bool) -> dict:
 
 
 def _diff(db: Database, package_id: str, articles: list[dict]) -> dict:
+    """추가·삭제·수정 수. 글로 견준다 — 교재처럼 순서 번호가 id인 자료는 한 절을 넣거나 빼면 뒤 id가 모두 밀려,
+    id만 견주면 그대로인 대목까지 '수정'으로 센다. 같은 id에서 옛 글·새 글이 모두 다른 판에 없을 때만 수정."""
     old = {r["id"]: r["text"] for r in db.q("SELECT id, text FROM source_articles WHERE package_id = ?", (package_id,))}
     new = {a["id"]: a.get("text") for a in articles}
-    return {"added": len(set(new) - set(old)), "removed": len(set(old) - set(new)),
-            "changed": sum(1 for k in set(new) & set(old) if new[k] != old[k])}
+    old_texts, new_texts = set(old.values()), set(new.values())
+    gone, came = old_texts - new_texts, new_texts - old_texts
+    changed = sum(1 for k in set(new) & set(old) if old[k] in gone and new[k] in came)
+    return {"added": len(came) - changed, "removed": len(gone) - changed, "changed": changed}
 
 
 def commit(db: Database, token: str, before_install) -> dict:

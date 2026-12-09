@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import os
 import secrets
 import threading
 import time
@@ -138,6 +139,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
     # 모델 확인값은 한 번만 계산해 데이터 폴더에 적어 둔다(시작마다 다시 읽지 않음, 2026-12-02 e5·별도 설명 모델에도 적용)
     _explainer.VERIFY_CACHE = settings.data_dir / "explain-verified.json"
     _semantic.VERIFY_CACHE = settings.data_dir / "embed-verified.json"
+    _semantic.EXTRA_INDEX = settings.data_dir / "semantic-extra"  # 자료 업데이트 뒤 이 PC에서 보충한 색인
     _explainer.share(adapter)  # 주 모델이 A.X면 AI 설명도 같은 모델로(통합 구성)
     if isinstance(adapter, KananaAdapter):
         _start_warmup(adapter)
@@ -214,12 +216,21 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         r = ov.db.q1("SELECT value_json FROM settings WHERE key = 'dev.demo_block_step'")
         return {"dev_demo_block_step": loads(r["value_json"])} if r else {}
 
+    def _sync_index(db) -> dict | None:
+        if not os.environ.get("DA_EMBED_MANIFEST") or os.environ.get("DA_USE_MOCK") == "1":
+            return None  # 의미 검색을 쓰지 않는 구성
+        try:
+            return _semantic.sync(db)
+        except Exception:  # noqa: BLE001 — 색인 보충 실패가 잠금 해제·업데이트를 막지 않게
+            return None
+
     def after_unlock(ov_session: str) -> None:
         ov = state.require(ov_session)
         # 설치본에 포함된 초기 자료 패키지(공개 법령·훈령 원문, 법무 검토 전)를 설치한다(§13.1). 같은 내용이면 건너뛴다.
         for d in knowledge.DEV_PACKAGE_DIRS:
             if d.exists():
                 knowledge.install_package(ov.db, d)
+        _sync_index(ov.db)  # 색인에 없는 조각(자료 업데이트 뒤 등)이 있으면 뒤에서 보충한다. 없으면 모델을 열지 않는다.
         deletion.cleanup_blobs(ov.db, settings.data_dir, settings.blobs_dir)  # 중단된 삭제 정리
         # 자동 백업은 잠금 해제 때 하지 않고, 잠금되지 않은 채 30분 넘게 쓰면 한 번씩 한다(/v1/backups/auto, 2026-12-04 사용자 결정).
 
@@ -1087,8 +1098,10 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         b = await body_of(request)
 
         def run():
-            return update_svc.commit(ov.db, str(b.get("inspect_token", "")),
-                                     lambda: backup_svc.backup_and_prune(ov.db, state.header, ov.keys, settings.blobs_dir, settings.backups_dir, "pre_update")), None
+            res = update_svc.commit(ov.db, str(b.get("inspect_token", "")),
+                                    lambda: backup_svc.backup_and_prune(ov.db, state.header, ov.keys, settings.blobs_dir, settings.backups_dir, "pre_update"))
+            st = _sync_index(ov.db)  # 바뀐 조문·교재의 검색 색인을 뒤에서 보충한다
+            return {**res, "index_sync": bool(st)}, None
         return idem(request, ov, "updates.commit", b, run)
 
     # ---------- 사건 삭제(종결과 분리, §12.6) ----------
@@ -1134,7 +1147,9 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             {"key": "explain", "label": "AI 설명(A.X 4.0 Light)", "available": ex is not None,
              "note": None if ex is not None else "모델 묶음이 없거나 확인값이 맞지 않아요. 규정 질문에 원문과 강조만 보여요."},
             {"key": "semantic", "label": "의미 검색(e5)", "available": sem is not None,
-             "note": None if sem is not None else "낱말 검색만 써요."},
+             "note": ("낱말 검색만 써요." if sem is None else
+                      f"바뀐 자료의 검색 색인을 보충하고 있어요(남은 조각 {_semantic.sync_state()['pending']}개). 끝날 때까지 새 내용은 낱말로만 찾아요."
+                      if _semantic.sync_state()["running"] and _semantic.sync_state()["pending"] else None)},
         ]
         return _ok(d, request.state.rid)
 

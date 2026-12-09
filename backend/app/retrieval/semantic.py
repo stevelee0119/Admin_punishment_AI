@@ -4,6 +4,8 @@
 - model-manifest.json의 sha256이 맞는 파일만 쓴다. 실행 중 내려받지 않는다.
 - 조문 조각 벡터는 미리 만들어 둔 색인(packages/content/semantic-index/)을 쓴다. 색인에 없는 조각(자료 갱신 등)은
   질문 때 최대 MISSING_MAX개까지만 새로 계산하고, 나머지는 빼고 찾는다(낱말 검색은 그대로).
+- 색인 보충(2026-12-09): 자료 업데이트로 조문·교재가 바뀌면 색인에 없는 조각을 이 PC의 e5로 뒤에서 계산해
+  데이터 폴더(EXTRA_INDEX)에 저장한다(`sync`). 업데이트 파일에 색인을 실어 보내지 않아도 된다. 지워진 조각의 벡터는 버린다.
 - 모델·색인·llama-cpp가 없으면 None을 돌려 낱말 검색만 쓴다(개발 Mock 포함).
 - 질문 문장은 벡터 계산에만 쓰고 저장하지 않는다.
 """
@@ -44,12 +46,26 @@ def _cores() -> int:
     return physical_cores()
 
 
+def index_texts(db) -> dict[str, str]:
+    """색인할 글 전부 {열쇠: 글} — 근거 조문 조각(시행예정·실효 판 포함)과 교재 문단 단위. 색인 만들기 스크립트와 보충이 같이 쓴다."""
+    rows = [r for r in db.q("SELECT * FROM source_articles WHERE doc_id IN (%s)" % ",".join("?" * len(A.LEGAL_DOCS)), tuple(A.LEGAL_DOCS))
+            if (r["chapter"] or "") not in A.EXCLUDED_CHAPTERS]
+    out: dict[str, str] = {}
+    for _aid, t in chunks(rows):
+        out.setdefault(text_key(t), t)
+    from . import guide as G  # noqa: PLC0415
+    for r, _a, _b, t in G.all_units(G.rows(db)):
+        ct = G.chunk_text(r, t)
+        out.setdefault(text_key(ct), ct)
+    return out
+
+
 def text_key(t: str) -> str:
     return hashlib.sha256(t.encode("utf-8")).hexdigest()[:24]
 
 
 class SemanticSearch:
-    def __init__(self, manifest: Path | None, index_dir: Path | None = None, embed=None, n_batch: int = 128):
+    def __init__(self, manifest: Path | None, index_dir: Path | None = None, embed=None, n_batch: int = 128, extra_dir: Path | None = None):
         """embed(글자 목록) → 벡터 목록. 주어지지 않으면 manifest의 GGUF를 llama-cpp로 연다(시험에서는 가짜 embed를 넣는다)."""
         self.manifest = json.loads(Path(manifest).read_text("utf-8")) if manifest else {}
         self.model_path = Path(manifest).parent / self.manifest["file"] if manifest else None
@@ -72,6 +88,67 @@ class SemanticSearch:
                 import numpy as np  # noqa: PLC0415
                 arr = np.load(index_dir / "vectors.npy").astype("float32")
                 self.vectors = {k: arr[i] for i, k in enumerate(m["keys"])}
+        self.base_keys = set(self.vectors)  # 설치본에 든 색인
+        self.extra_dir = extra_dir
+        self._load_extra()
+
+    def _ident(self) -> dict:
+        return {k: self.manifest.get(k) for k in ("model_id", "source_revision", "quantization")}
+
+    def _load_extra(self) -> None:
+        """이 PC에서 보충한 벡터(데이터 폴더). 다른 모델로 만든 것이거나 깨졌으면 쓰지 않는다(다시 계산)."""
+        d = self.extra_dir
+        if not d or not (d / "index.json").exists():
+            return
+        try:
+            import numpy as np  # noqa: PLC0415
+            m = json.loads((d / "index.json").read_text("utf-8"))
+            arr = np.load(d / "vectors.npy").astype("float32")
+            if m.get("model") == self._ident() and len(m["keys"]) == len(arr):
+                for i, k in enumerate(m["keys"]):
+                    self.vectors.setdefault(k, arr[i])
+        except Exception:  # noqa: BLE001
+            return
+
+    def _save_extra(self, keep: set[str]) -> None:
+        import numpy as np  # noqa: PLC0415
+        d = self.extra_dir
+        if not d:
+            return
+        keys = sorted(k for k in keep if k in self.vectors and k not in self.base_keys)
+        d.mkdir(parents=True, exist_ok=True)
+        if not keys:
+            for n in ("index.json", "vectors.npy"):
+                (d / n).unlink(missing_ok=True)
+            return
+        tmp = d / "vectors.tmp.npy"
+        np.save(tmp, np.stack([self.vectors[k] for k in keys]).astype("float16"))
+        os.replace(tmp, d / "vectors.npy")
+        t2 = d / "index.tmp.json"
+        t2.write_text(json.dumps({"model": self._ident(), "keys": keys}), "utf-8")
+        os.replace(t2, d / "index.json")
+
+    def missing(self, texts: dict[str, str]) -> list[str]:
+        return [k for k in texts if k not in self.vectors]
+
+    def fill(self, texts: dict[str, str], batch: int = 8, progress=None) -> int:
+        """색인에 없는 글의 벡터를 계산해 보충 색인에 저장한다. 질문이 끼어들 수 있게 조금씩 계산한다. 돌려주는 값: 새로 계산한 수."""
+        todo = self.missing(texts)
+        done = 0
+        for i in range(0, len(todo), batch):
+            part = todo[i:i + batch]
+            for k, v in zip(part, self._vecs([self.pp + texts[k] for k in part])):
+                self.vectors[k] = v
+            done += len(part)
+            if progress:
+                progress(len(todo) - done)
+            if done % (batch * 25) == 0:  # 중간 저장(도중에 꺼도 이어서)
+                self._save_extra(set(texts))
+        have = set(json.loads((self.extra_dir / "index.json").read_text("utf-8"))["keys"]) if self.extra_dir and (self.extra_dir / "index.json").exists() else set()
+        want = {k for k in texts if k in self.vectors and k not in self.base_keys}
+        if done or have != want:  # 새로 계산했거나, 지워진 조각의 벡터가 남아 있으면 다시 쓴다
+            self._save_extra(set(texts))
+        return done
 
     def _vecs(self, texts: list[str]):
         import numpy as np  # noqa: PLC0415
@@ -131,6 +208,49 @@ _INSTANCE: SemanticSearch | None = None
 _CHECKED = False
 
 
+EXTRA_INDEX: Path | None = None   # 색인 보충을 저장할 폴더(create_app이 데이터 폴더의 semantic-extra로 정한다)
+_SYNC = {"running": False, "pending": 0, "again": None, "last": None}
+_SYNC_LOCK = threading.Lock()
+
+
+def sync_state() -> dict:
+    """색인 보충 상태: running(계산 중), pending(남은 조각 수), last(마지막 결과: 계산한 수 또는 오류)."""
+    return {"running": _SYNC["running"], "pending": _SYNC["pending"], "last": _SYNC["last"]}
+
+
+def sync(db, background: bool = True, instance: "SemanticSearch | None" = None) -> dict:
+    """자료(조문·교재)가 바뀐 뒤 부른다: 색인에 없는 조각을 뒤 스레드에서 계산해 저장한다. 의미 검색 모델이 없으면 아무것도 하지 않는다.
+    글 모으기(DB 읽기)는 부른 쪽 스레드에서 하고, 벡터 계산만 뒤에서 한다. 계산 중에 다시 부르면 끝난 뒤 한 번 더 돈다."""
+    texts = index_texts(db)
+
+    def work(t):
+        while t is not None:
+            try:
+                s = instance or get()
+                if s is None:
+                    _SYNC["last"] = "no_model"
+                else:
+                    _SYNC["pending"] = len(s.missing(t))
+                    _SYNC["last"] = s.fill(t, progress=lambda left: _SYNC.__setitem__("pending", left))
+            except Exception as exc:  # noqa: BLE001 — 보충이 실패해도 검색은 있는 색인·낱말로 동작한다
+                _SYNC["last"] = f"error: {type(exc).__name__}"
+            with _SYNC_LOCK:
+                t, _SYNC["again"] = _SYNC["again"], None
+                if t is None:
+                    _SYNC["running"], _SYNC["pending"] = False, 0
+
+    with _SYNC_LOCK:
+        if _SYNC["running"]:
+            _SYNC["again"] = texts
+            return sync_state()
+        _SYNC["running"] = True
+    if background:
+        threading.Thread(target=work, args=(texts,), daemon=True, name="semantic-sync").start()
+    else:
+        work(texts)
+    return sync_state()
+
+
 VERIFY_CACHE: Path | None = None  # 모델 확인값 기록 파일(create_app이 데이터 폴더의 embed-verified.json으로 정한다)
 
 
@@ -159,7 +279,7 @@ def get() -> SemanticSearch | None:
         import llama_cpp  # noqa: F401, PLC0415
         if manifest.exists() and _verify(manifest):
             idx = os.environ.get("DA_SEMANTIC_INDEX")
-            _INSTANCE = SemanticSearch(manifest, Path(idx) if idx else None)
+            _INSTANCE = SemanticSearch(manifest, Path(idx) if idx else None, extra_dir=EXTRA_INDEX)
     except Exception:  # noqa: BLE001 — 의미 검색이 없어도 낱말 검색으로 동작
         _INSTANCE = None
     return _INSTANCE

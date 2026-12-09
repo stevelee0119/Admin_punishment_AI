@@ -160,6 +160,10 @@ def byeolpyo_articles(src: dict) -> list[dict]:
 
 
 def main() -> int:
+    import argparse  # noqa: PLC0415
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--version", default="0.1.0-dev", help="패키지 버전. 법령 개정을 업데이트(.daup)로 보낼 때마다 올린다(앱은 더 높은 버전만 받는다)")
+    version = ap.parse_args().version
     OUT.mkdir(parents=True, exist_ok=True)
     docs, arts, atts = [], [], []
     for s in SOURCES:
@@ -169,7 +173,7 @@ def main() -> int:
         arts += a
         atts += t
     pkg = {
-        "package_id": "dev-public-law-2026-11-29", "version": "0.1.0-dev", "profile": "development",
+        "package_id": "dev-public-law-2026-11-29", "version": version, "profile": "development",
         "review_state": "under_review",
         "notice": "공개 법령 원문을 수집한 개발용 패키지다. 조문 분리·시행일 표시는 자동 처리 결과이며 법무 검토 전이다. "
                   "육군 규정 등 비공개 내부 규정은 포함하지 않는다.",

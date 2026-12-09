@@ -3578,6 +3578,16 @@ def _plain_answer(text: str) -> bool:
     return len(b.split()) <= 1 and len(b) <= _AGREE_MAX
 
 
+def _fully_read(cur: plan.Question, text: str) -> bool:
+    """대상자·직책 질문의 답을 규칙이 남김없이 읽었는가(X.covered): 계급·성명·소속·직책 구절과 맺음뿐인 말.
+    이런 말은 해석기(AI)도 추출 AI도 더 읽을 것이 없어 부르지 않는다(2026-12-09 사용자 요청: 1단계 AI 이중 호출 줄이기).
+    남는 낱말이 하나라도 있으면(읽지 못한 이름·딴말·묻는 말·행위) 예전처럼 AI가 본다."""
+    if cur.slot not in ("subject", "position") or not text.strip():
+        return False
+    spec = X.SPECS["s01_subject"]
+    return X.covered(text, spec, X.rule_extract(text, spec, {}))
+
+
 def _member_resize(case: dict, step: int, text: str) -> bool:
     """위원이 적힌 사건의 5·6단계에서 위원 수를 다시 말한 말인가(칸 고치기·'고쳐 주세요' 되묻기보다 먼저 읽는다)."""
     return step in (5, 6) and bool(case.get("members")) and late.resize_count(text) is not None
@@ -3801,7 +3811,8 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
         router = lambda t, question, step_, fields: R.route_of(_read(t), fields)  # noqa: E731
         placer_fb = placer if read_wide else None  # 넓게 읽기: 해석기가 다른 칸 값을 얻지 못하면 예전 자리 고르기를 쓴다
         placer = lambda t, question, keys: R.raw_placement(_read(t))  # noqa: E731
-        wide = read_wide and cur.slot not in _FREE_SLOTS and cur.slot != "done" and not _plain_answer(ftext)
+        full = _fully_read(cur, ftext)
+        wide = read_wide and cur.slot not in _FREE_SLOTS and cur.slot != "done" and not _plain_answer(ftext) and not full
         wanted = not structural and not topical and (read_all or _read_wanted(case, step, st, cur, ftext))
         if not structural and not topical and (wanted or wide):
             rd = _read()
@@ -3872,7 +3883,7 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
         if blank:
             router = None
         uncertain = ((I.is_ambiguous if router else I.likely_question)(ftext)
-                     and not _is_unknown(ftext) and cur.slot not in _INDIRECT_SLOTS)
+                     and not _is_unknown(ftext) and cur.slot not in _INDIRECT_SLOTS and not _fully_read(cur, ftext))
         if uncertain and cur.slot == "change" and RV.read(case, ftext, _nth(ftext)).items:
             uncertain = False  # 달라진 점: 해석기가 고칠 곳을 읽은 말('…에서 11월 5일로 바꿔야 해요')은 답이다(2026-12-07 감사)
         # 행위(acts) 질문은 어떤 말이든 행위로 받으므로, 짧은 말은 AI에 한 번 확인한다(인적사항·질문이 행위로 저장되는 것 방지).

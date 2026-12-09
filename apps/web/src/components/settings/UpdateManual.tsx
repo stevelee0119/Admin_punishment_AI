@@ -11,7 +11,7 @@ export function UpdateManual() {
   return (
     <section className="card" aria-labelledby="upm-title" style={{ fontSize: 13, lineHeight: 1.65 }}>
       <b id="upm-title">운영자용 · 자료 업데이트판 만드는 방법</b>
-      <p className="nt">법령·서식 원문이 바뀌었을 때 운영자가 발행 담당 PC에서 업데이트 파일(.daup)을 만들어 사용자에게 나눠 주는 절차예요.
+      <p className="nt">법령이 개정되거나 교재 내용이 바뀌었을 때 운영자가 발행 담당 PC에서 업데이트 파일(.daup)을 만들어 사용자에게 나눠 주는 절차예요.
         사용자는 위 <b>[파일 선택]</b>으로 받은 파일을 골라 적용해요. 명령은 프로그램 소스 폴더(저장소)에서 Python 3로 실행해요.</p>
 
       <h4 style={{ margin: '10px 0 2px' }}>1. 서명 키 만들기 — 처음 한 번</h4>
@@ -24,11 +24,18 @@ export function UpdateManual() {
       </ul>
 
       <h4 style={{ margin: '10px 0 2px' }}>2. 자료 패키지 폴더 준비</h4>
-      <p style={{ margin: 0 }}>바뀐 원문을 <code>packages/content/raw/</code>에 넣고 자료 패키지를 다시 만들어요(법령 원문 예시).</p>
-      <code style={code}>python3 -I scripts/build_content_package.py</code>
+      <p style={{ margin: 0 }}><b>법령이 개정되었을 때</b> — 바뀐 원문을 <code>packages/content/raw/</code>에 넣고 버전을 올려 자료 패키지를 다시 만들어요.</p>
+      <code style={code}>python3 -I scripts/build_content_package.py --version 0.2.0</code>
+      <p style={{ margin: 0 }}><b>교재 내용이 바뀌었을 때</b>(추가·삭제·수정) — 고친 교재 HWPX 파일 전체로 버전을 올려 다시 만들어요. 문서 이름(<code>--name</code>)은 처음과 같게 둬요.</p>
+      <code style={code}>python3 -I scripts/build_guide_package.py D:\교재\징계업무_보충교재_2판.hwpx --name "징계업무 보충교재" --version 0.2.0</code>
+      <ul style={{ margin: '2px 0', paddingLeft: 18 }}>
+        <li>업데이트는 그 자료를 <b>통째로 바꿔요</b>. 새 파일에 없는 조문·대목은 사용자 PC에서도 지워지고, 새로 넣은 것은 더해지고, 고친 것은 바뀌어요. 바뀐 부분만 따로 보낼 필요가 없어요.</li>
+        <li>법령과 교재는 서로 다른 자료라서 .daup도 따로 만들어요(바뀐 쪽만).</li>
+        <li>검색 색인은 업데이트 파일에 넣지 않아요. 적용한 PC가 바뀐 대목만 스스로 다시 계산해요(백그라운드, 대목 100개에 수십 초 수준). 계산이 끝나기 전에도 낱말 검색은 바로 되고, 진행 상황은 <b>환경 확인</b>에 보여요.</li>
+      </ul>
       <ul style={{ margin: '2px 0', paddingLeft: 18 }}>
         <li>결과 폴더(예: <code>packages/content/dev-package</code>)에 <code>package.json</code>·<code>articles.json</code>(필수), <code>attachments.json</code>(선택)이 있어야 해요. 이 세 파일 밖의 파일은 넣을 수 없어요.</li>
-        <li><code>package.json</code>의 <code>package_id</code>는 설치된 자료와 같게 두고, <code>version</code>은 설치된 버전보다 높여요(예: 0.1.0 → 0.2.0). 같거나 낮으면 사용자 PC에서 거절돼요.</li>
+        <li><code>package.json</code>의 <code>package_id</code>는 설치된 자료와 같게 두고, <code>version</code>은 설치된 버전보다 높여요(위 <code>--version</code>, 예: 0.1.0 → 0.2.0). 같거나 낮으면 사용자 PC에서 거절돼요.</li>
         <li><code>review_state</code>는 draft·under_review·reviewed 중 하나예요. 이미 ‘reviewed’인 자료를 검토 전 자료로 덮어쓸 수는 없어요.</li>
         <li>조문마다 id·doc_id·document_name·document_kind·article_locator·text·source_url·source_origin·retrieved_at·review_state가 비어 있으면 안 돼요.</li>
       </ul>
@@ -43,7 +50,7 @@ export function UpdateManual() {
       <h4 style={{ margin: '10px 0 2px' }}>4. 배포·적용 확인</h4>
       <ul style={{ margin: '2px 0', paddingLeft: 18 }}>
         <li>만든 .daup 파일을 반입 절차에 따라 사용자 PC로 옮겨요. 파일을 고치면 서명 검사에서 거절돼요.</li>
-        <li>먼저 시험 PC에서 <b>설정 › 자료 업데이트 › [파일 선택]</b>으로 골라 검사 결과(버전, 조문 추가·변경·삭제 수)를 확인하고 <b>[업데이트 적용]</b>해 보세요.</li>
+        <li>먼저 시험 PC에서 <b>설정 › 자료 업데이트 › [파일 선택]</b>으로 골라 검사 결과(버전, 조문·대목 추가·변경·삭제 수)를 확인하고 <b>[업데이트 적용]</b>해 보세요.</li>
         <li>적용하면 자동으로 안전 백업(업데이트 전)을 만들고, 이미 만든 문서와 사건별 수신처는 바뀌지 않아요.</li>
       </ul>
 

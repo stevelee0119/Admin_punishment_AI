@@ -8,6 +8,8 @@
 다음: `backend/.venv/bin/python -I scripts/build_semantic_index.py`(의미 색인에 교재 조각을 더한다) →
       `scripts/eval_guide.py`(교재 검색 평가).
 
+- 교재가 바뀌면(추가·삭제·수정) 고친 HWPX로 --version을 올려 다시 만들고 scripts/sign_update.py로 서명해 .daup으로 보낸다.
+  앱은 패키지를 통째로 바꾸고(없어진 대목은 지워짐) 바뀐 문단의 검색 색인을 그 PC에서 스스로 보충한다(retrieval/semantic.sync).
 - 문서 id는 'REF_GUIDE'로 시작해야 한다(교재 검색 `retrieval/guide.py`가 이 머리의 자료를 찾는다; 여러 권이면 REF_GUIDE2 …).
 - 끝에 나오는 보고(제목 방식·절 수·쪽 추정·앞부분 글자 수)를 보고 목차가 제대로 잡혔는지 확인한다.
   절이 지나치게 적거나 '(앞부분)'이 크면 원고가 개요·번호 꼴 제목을 쓰지 않은 것이다(scripts/guide_hwpx.py 머리말 참고).
@@ -40,6 +42,7 @@ def main() -> int:
     ap.add_argument("--kind", default=KIND)
     ap.add_argument("--notice", default="")
     ap.add_argument("--page-offset", type=int, default=0)
+    ap.add_argument("--version", default="0.1.0", help="패키지 버전. 교재를 고쳐 업데이트(.daup)로 보낼 때마다 올린다(앱은 더 높은 버전만 받는다)")
     ap.add_argument("--out", default=str(OUT))
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
@@ -58,7 +61,7 @@ def main() -> int:
             print("-", x["article_locator"], "|", x["text"][:60].replace("\n", " / "))
         return 0
     pkg = {
-        "package_id": "dev-reference-guide-" + a.doc_id.lower().removeprefix("ref_"), "version": "0.1.0-dev", "profile": "development",
+        "package_id": "dev-reference-guide-" + a.doc_id.lower().removeprefix("ref_"), "version": a.version, "profile": "development",
         "review_state": "under_review",
         "notice": a.notice or f"「{a.name}」은 업무 참고 자료이며 근거 법령이 아니다. 법령과 다르면 법령 원문을 따른다. 쪽 번호는 원고 파일에서 추정한 값이다.",
         "documents": [{"doc_id": a.doc_id, "name": a.name, "kind": a.kind, "issuer": a.issuer, "url": "사용자 제공 HWPX",

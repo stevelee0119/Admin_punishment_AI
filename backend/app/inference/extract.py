@@ -761,6 +761,35 @@ def from_llm_items(text: str, spec: QuestionSpec, items: list[dict], context: di
     return out
 
 
+_COVER_TAIL = re.compile(r"(?:입니다|이에요|예요|이요|요|이고요?|이며|이구요|임|이야|야|이다)$")  # 값 바로 뒤의 맺음(묻는 맺음은 없다)
+_COVER_PARTICLE = re.compile(r"(?:은|는|이|가)$")
+
+
+def covered(text: str, spec: QuestionSpec, cands: list[Candidate]) -> bool:
+    """규칙이 말의 모든 낱말을 읽었는가(2026-12-09 1단계 AI 이중 호출 줄이기).
+    규칙이 읽은 구절을 빼고 남는 것이 값 바로 뒤의 맺음('…입니다')·이 질문 칸 이름('소속은')·문장부호뿐이면
+    AI가 더 읽을 말이 없다. 낱말 하나라도 남으면(읽지 못한 이름·딴말·묻는 말·다른 사실) False — 예전처럼 AI가 본다."""
+    spans = sorted((c.source_start, c.source_end) for c in cands if c.source_start >= 0 and c.source_end > c.source_start)
+    if not spans or "?" in text:
+        return False
+    labels = {w for f in spec.fields for w in re.findall(r"[가-힣]+", f.label.split("(")[0])}
+    pos, pieces = 0, []
+    for a, b in spans:
+        if a > pos:
+            pieces.append((text[pos:a], pos > 0))
+        pos = max(pos, b)
+    pieces.append((text[pos:], True))
+    for piece, after_value in pieces:
+        glued = after_value and piece[:1].strip() != ""  # 값에 붙여 쓴 말(맺음)
+        for k, word in enumerate(re.findall(r"[^\s.,!~]+", piece)):
+            if k == 0 and glued and _COVER_TAIL.fullmatch(word):
+                continue
+            if _COVER_PARTICLE.sub("", word) in labels:
+                continue
+            return False
+    return True
+
+
 def merge(rule: list[Candidate], llm: list[Candidate]) -> list[Candidate]:
     """같은 경로는 규칙 결과를 우선한다(정형 값의 결정론). LLM은 규칙이 못 찾은 항목을 채운다."""
     seen = {c.path for c in rule}

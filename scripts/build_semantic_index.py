@@ -36,18 +36,7 @@ def main() -> int:
     api = make_api(Path(tempfile.mkdtemp(prefix="da-semidx-")))
     api.session = api.post("/v1/auth/setup", {"password": PASSWORD}, mutate=False).json()["data"]["session"]
     db = api.c.app.state.da.require(api.session).db
-    rows = [r for r in db.q("SELECT * FROM source_articles WHERE doc_id IN (%s)" % ",".join("?" * len(A.LEGAL_DOCS)), A.LEGAL_DOCS)
-            if (r["chapter"] or "") not in A.EXCLUDED_CHAPTERS]  # 시행예정·실효 판 모두(날짜가 바뀌어도 쓰게)
-    cs = S.chunks(rows)
-    uniq = {}
-    for _aid, t in cs:
-        uniq.setdefault(S.text_key(t), t)
-    n_legal = len(uniq)
-    # 교재(REF_GUIDE…)·편람의 문단 단위도 넣는다(2026-12-09: 법령과 따로 도는 참고자료 검색 retrieval/guide.py)
-    from app.retrieval import guide as G  # noqa: PLC0415
-    for r, _a, _b, t in G.all_units(G.rows(db)):
-        ct = G.chunk_text(r, t)
-        uniq.setdefault(S.text_key(ct), ct)
+    uniq = S.index_texts(db)  # 근거 조문 조각 + 교재(REF_GUIDE…, 없으면 편람) 문단 단위 — 프로그램의 색인 보충과 같은 목록
     s = S.SemanticSearch(manifest, index_dir=Path(tempfile.mkdtemp()), n_batch=512)  # 색인은 조각 전체(최대 400자)를 쓴다
     t0 = time.time()
     keys = list(uniq)
@@ -61,7 +50,7 @@ def main() -> int:
     new = [k for k in keys if k not in old]
     fresh = dict(zip(new, s._vecs([s.pp + uniq[k] for k in new]).astype("float16"))) if new else {}  # noqa: SLF001
     vecs = np.stack([old[k] if k in old else fresh[k] for k in keys])
-    print(f"법령 조각 {n_legal}개, 참고자료 조각 {len(keys) - n_legal}개, 새로 계산 {len(new)}개")
+    print(f"조각 {len(keys)}개(법령 + 참고자료), 새로 계산 {len(new)}개")
     out.mkdir(parents=True, exist_ok=True)
     np.save(out / "vectors.npy", vecs.astype("float16"))
     m = json.loads(manifest.read_text("utf-8"))
