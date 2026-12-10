@@ -79,4 +79,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # Windows 콘솔(cp1252 등)에서 한글 출력 오류가 나지 않게(-I는 PYTHONIOENCODING을 무시한다)
+    for _s in (sys.stdout, sys.stderr):
+        if hasattr(_s, "reconfigure"):
+            _s.reconfigure(encoding="utf-8", errors="replace")
     raise SystemExit(main())
