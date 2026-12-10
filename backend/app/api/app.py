@@ -557,7 +557,11 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             return None
         from ..dialogue import clause, interpret  # noqa: PLC0415
 
-        if settings.slot_contract and 2 <= step <= 4:
+        if settings.slot_contract == "targets" and 2 <= step <= 4:
+            fn = lambda text, targets, turns: interpret.read_with(adapter.complete_json, text, targets, turns)  # noqa: E731
+            fn.contract = True  # 말 해석기 그대로, 칸 목록만 넓힘
+            return fn
+        if settings.slot_contract == "clause" and 2 <= step <= 4:
             fn = lambda text, targets, turns: clause.read_with(adapter.complete_json, text, targets, turns)  # noqa: E731
             fn.contract = True  # 엔진: 칸 목록을 넓히고(갈림길 너머·앞 질문) 그 조각을 조건·이름표·규칙으로 확인한다
             return fn

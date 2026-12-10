@@ -74,7 +74,7 @@ class Api:
             raise RuntimeError(r.text[:300])
 
 
-def make(adapter, tmp: Path, interpret: str | None = None, contract: bool = False) -> Api:
+def make(adapter, tmp: Path, interpret: str | None = None, contract: str = "") -> Api:
     app = create_app(Settings(profile="development", data_dir=tmp, interpret=interpret or Settings.interpret, slot_contract=contract), TOKEN,
                      kdf_overrides={"memory_kib": 8 * 1024, "time_cost": 1}, adapter=adapter)
     a = Api(TestClient(app, base_url="http://127.0.0.1", raise_server_exceptions=False))  # 서버 오류는 그 사례의 결과로 기록
@@ -285,7 +285,8 @@ def main() -> int:
     ap.add_argument("--examples", default="", help="말 해석기 지시문에 덧붙일 '비슷한 말의 보기' 파일(P4 측정용, tests/eval/interpret_examples.json)")
     ap.add_argument("--examples-k", type=int, default=3, help="덧붙일 보기 수")
     ap.add_argument("--quiet", action="store_true")
-    ap.add_argument("--contract", action="store_true", help="칸 계약 1단계(2~4단계 마디 해석기, DA_SLOT_CONTRACT)를 켠다")
+    ap.add_argument("--contract", nargs="?", const="clause", default="", choices=["", "clause", "targets"],
+                    help="칸 계약 1단계(2~4단계, DA_SLOT_CONTRACT): clause 마디 해석기(기본) · targets 말 해석기 + 넓힌 칸 목록")
     ap.add_argument("--only", default="", help="쉼표로 구분한 case id만")
     ap.add_argument("--catalog", default="", help="정상 답으로 끝까지 진행하며 나온 질문 목록을 이 파일에 쓴다(평가 문장 작성용)")
     ap.add_argument("--manifest", default=str(ROOT / "models/ax4/model-manifest.json"), help="AI 모델 manifest(모델 파일 비교용)")

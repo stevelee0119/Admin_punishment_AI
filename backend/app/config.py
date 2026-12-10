@@ -31,8 +31,9 @@ class Settings:
     # 검사에 걸리면 규칙 문장 그대로. 끄려면 DA_POLISH=0.
     polish: bool = True
     # 칸 계약 1단계(dialogue/clause, 2026-12-10): 2~4단계에서 말을 코드가 마디로 나누고 AI는 마디마다 칸 번호만 고른다
-    # (말 해석기 대신). 실측 전이라 기본은 끔. 켜려면 DA_SLOT_CONTRACT=1. 기록: docs/eval/2026-12-10-AI호출실측-구조분석/README.md
-    slot_contract: bool = False
+    # (말 해석기 대신). 'targets'는 말 해석기를 그대로 쓰고 칸 목록만 넓힌다(갈림길 너머 질문·앞 질문). 기본은 끔('').
+    # 켜려면 DA_SLOT_CONTRACT=clause|targets('1'은 clause). 기록: docs/eval/2026-12-10-AI호출실측-구조분석/README.md
+    slot_contract: str = ""
 
     @property
     def is_development(self) -> bool:
@@ -91,7 +92,8 @@ def load_settings() -> Settings:
                     operator_flag=os.environ.get("DA_OPERATOR") == "1", interpret=_interpret_mode(os.environ.get("DA_INTERPRET")),
                     structure=os.environ.get("DA_STRUCTURE", "1" if Settings.structure else "0") == "1",
                     polish=os.environ.get("DA_POLISH", "1" if Settings.polish else "0") == "1",
-                    slot_contract=os.environ.get("DA_SLOT_CONTRACT", "1" if Settings.slot_contract else "0") == "1")
+                    slot_contract={"1": "clause", "0": ""}.get(os.environ.get("DA_SLOT_CONTRACT", Settings.slot_contract),
+                                                                os.environ.get("DA_SLOT_CONTRACT", Settings.slot_contract)))
 
 
 def model_candidates() -> tuple[Path, ...]:
