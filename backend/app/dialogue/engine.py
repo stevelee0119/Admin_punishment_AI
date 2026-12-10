@@ -1157,7 +1157,10 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
             # 말머리('증거요지에는')·끝 서술어('넣으려고요', '하나만 올릴 예정입니다')는 자료 이름이 아니다(2026-12-07)
             # 서류 낱말이 없고 서술어로 끝나는 문장('그리고 사건번호 2026-52로 부여받았어요')·고쳐 달라는 문장은 자료 목록이 아니다.
             # 자료를 말한 문장이 하나도 없으면 저장하지 않고 다시 묻는다(못 읽은 말은 저장하지 않는다, 2026-12-07 감사)
-            kept = [x for x in SH.sentences(text) if not _not_material_sentence(x)]
+            sents = SH.sentences(text)
+            kept = sents if st.get("as_answer") else [x for x in sents if not _not_material_sentence(x)]
+            if sents and not kept and all(_material_asks(x) for x in sents):
+                st["asked_shape"] = True  # 묻는 꼴뿐인 말: 저장하지 않고 답으로 적을지 되묻는다(2026-12-10 D4)
             src = EY.material_tidy(" ".join(kept)) if kept else None
             if src == "":
                 flags.append("materials")  # 모든 마디가 '아직 못 받았다·없다': 받은 자료가 아직 없다는 답
@@ -1194,7 +1197,7 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
             flags.append("duty_all")
             for a, qt in zip(todo, quotes):
                 items.append(_it(_ap(a["id"], "duty_basis"), qt.strip()))
-        elif re.fullmatch(r"\s*\d{1,2}\s*(?:번|번째)?\s*(?:이요|요|으로|로)?\s*[.!]?\s*", text):
+        elif _BARE_NUMBER.fullmatch(text):
             follow = C.DUTY_NO_OPTIONS  # 고를 추천 조항이 없는데 번호만 말하면 '1'을 의무 근거로 적지 않는다(2026-12-06 점검)
         else:
             items.append(_it(_ap(aid, "duty_basis"), (quotes[0] if quotes else clean(text)).strip()))
@@ -1261,7 +1264,8 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
         elif "확정" in text or _YES.search(text):
             st["do_snapshot"] = True
     elif slot == "not_required_reason":
-        items.append(_it("/case/not_required_reason", formal(text)))
+        if not SH.trails_off(text):  # 말끝을 흐린 혼잣말('이유라..')은 사유가 아니다(2026-12-10 D4)
+            items.append(_it("/case/not_required_reason", formal(text)))
     elif slot == "warning":
         items.append(_it("/case/warning_planned", "no" if _is_no(text) else "yes"))
     elif slot == "subject_duty":
@@ -1317,11 +1321,19 @@ _PRED_END = re.compile(r"(?:[았었였했됐겠]|받았|드렸|왔|났)(?:어요
                        r"|(?:합니다|됩니다|입니다만|이었어요|였어요)\s*[.!~]?\s*$")
 
 
+def _material_asks(sent: str) -> bool:
+    """자료 목록 칸에서 묻는 말인가: 물음 끝맺음, 또는 확인을 구하는 끝맺음 + 조건 뒤 제 주어·가능·허용(2026-12-10 D4)."""
+    n = SH.norm(sent).strip()
+    return bool(_MATERIAL_ASK.search(n) or (_MATERIAL_SEEK.search(n) and _MATERIAL_SEEK_ABOUT.search(n)))
+
+
 def _not_material_sentence(sent: str) -> bool:
     """자료 목록 답 속 문장 가운데 자료를 말하지 않은 문장인가: 서류·증거 낱말이 없고(끝이 '…서·…록·…영상' 등인 낱말 없음)
     정리한 뒤에도 서술어(지난 일·사정)로 끝난다('사건번호 2026-52로 부여받았어요'). 자료 이름은 명사구라 서술어로 끝나지 않는다."""
     if _CHANGE_REQ.search(SH.norm(sent)):
         return True  # '피해자 A의 진술서는 진술조서로 바꿔 주세요': 고쳐 달라는 말이다(자료 이름이 아님, 2026-12-07 감사)
+    if _material_asks(sent):
+        return True  # 확인을 구하거나 묻는 끝맺음('…넣으면 실명이 나가는 건 아니죠', '…넣어야 하나요?'): 자료 이름이 아니다(2026-12-10 D4)
     t = EY.material_strip(sent) or sent   # 받았다·넣겠다는 서술어만 뗀 글(그 밖의 서술어가 남으면 자료를 말한 문장이 아니다)
     if re.search(_DOC, t) or re.search(r"[가-힣A-Za-z]" + _DOC_END + r"(?:을|를|은|는|이|가|도|만|와|과|랑|이랑|하고|의)?(?![가-힣])", t):
         return False
@@ -1329,6 +1341,11 @@ def _not_material_sentence(sent: str) -> bool:
     return bool(_PRED_END.search(t)) or SH.hedged(t) or _will_end(t)
 
 
+_MATERIAL_ASK = re.compile(r"(?:[?？]|나요|까요|는지요?|(?:는|은|인|던|된|한|건)가요|니까)[\s.!~…]*$")
+# 확인을 구하는 끝맺음은 목록을 내밀며 맞는지 묻는 말('진술서, 계좌 내역 이 정도 넣으면 되겠죠')일 수 있다 — 조건 뒤 마디에 제 주어가 있거나
+# ('…넣으면 피해자 실명이 그대로 나가는 건 아니죠') 가능·허용을 물을 때('…쓸 수 있는 거죠')만 자료 목록이 아니다
+_MATERIAL_SEEK = re.compile(r"(?:죠|지요|잖아요|잖습니까)[\s.!~…]*$")
+_MATERIAL_SEEK_ABOUT = re.compile(r"(?:면|으면)\s+(?:\S+\s+)*?\S+[이가]\s|수\s*있|(?:해|어|아|여)도\s")
 _WILL_TAIL = re.compile(r"([가-힣])(?:게요?|께요?|래요?)[\s.!~…]*$")
 
 
@@ -1660,8 +1677,10 @@ def _duty_cite_any(db, case, act_id, text: str) -> str | None:
 
 
 # 규범 문장의 꼴(의무·금지를 말하는 서술): 끝맺음이 '-다'든 '-함'이든 같다
-_DUTY_NORM = re.compile(r"(?:서는|면)\s*(?:아니|안)\s*(?:된다|됨|되며|되고)|(?:여야|어야|아야|해야)\s*(?:한다|함|하며|하고)|수\s*없(?:다|음|으며)|"
+_DUTY_NORM = re.compile(r"(?:서는|면)\s*(?:아니|안)\s*(?:된다|됨|되며|되고|됩니다)|(?:여야|어야|아야|해야)\s*(?:한다|함|하며|하고|합니다)|수\s*없(?:다|음|으며|습니다)|"
                         r"의무(?:가\s*있다|를\s*진다)|따르면|금지(?:된다|한다|됨|함)")
+_BARE_NUMBER = re.compile(r"\s*\d{1,2}\s*(?:번|번째)?\s*(?:이요|요|으로|로)?\s*[.!]?\s*")  # 번호만 말한 답('1', '2번이요')
+_DUTY_REF = re.compile(r"의무|법|[가-힣]령|규정|규칙|훈령|예규|지침|제?\s*\d+\s*조|위반")
 _PARTICLE_END = re.compile(r"[가-힣0-9](?:으로|로)(?:요|여)[\s.!~…]*$")  # '그걸로요': 서술어 없이 조사로 끝난 고르는 말
 
 
@@ -1670,6 +1689,10 @@ def _duty_statement(text: str) -> bool:
     t = SH.norm(_bare(text)).strip()
     if _DUTY_NORM.search(t) or _DUTY_NORM.search(SH.norm(text or "")):  # 따옴표로 묶어 말한 규범 문장('‘…아니 된다.’로 해 주세요')도
         return True
+    # 규범 문장이 아니면 의무·법령을 말한 글만 받는다(적극 수용 조건, 2026-12-10 칸 계약 D4): 지난 일 서술('…이었습니다'),
+    # 말하는 사람이 할 일('발생일부터 고쳐야 돼요'), 맨 명사('직권남용')는 의무 근거가 아니다
+    if not _DUTY_REF.search(t):
+        return False
     last = (SH.sentences(t) or [t])[-1]
     return not (SH.intends(last) or SH.requests(last) or SH.permits(last) or SH.hearsay(last) or SH.undecided(last)
                 or SH.defers(last) or SH.hedged(last) or _PARTICLE_END.search(last))
@@ -3671,6 +3694,7 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
             out.append(_question_msg(db, case, step, nq, rid))
         return out
     force_answer = force_q = False
+    st.pop("asked_shape", None)
     pend0 = st.get("pending") or {}
     confirm: bool | None = None  # '…인가요?' 되묻기의 답: True 넣는다 / False 넣지 않는다 / None 다른 말(새 말로 받는다)
     if pend0.get("need") == "confirm_place":
@@ -3690,6 +3714,7 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
             return out
         if len(b0) <= _AGREE_MAX and _AGREE.match(b0):
             text, force_answer = pend0["text"], True
+            st["as_answer"] = True  # 사용자가 답이라고 확인했다: 묻는 꼴 검사 없이 읽는다(한 턴만)
     if pend0.get("need") == "q_or_a":  # '질문인가요, 답인가요?' 되물음에 대한 대답
         st.pop("pending", None)
         b0 = _bare(text).strip()
@@ -4101,7 +4126,8 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
         elif cur.slot == "duty" and cur.act_id and not _DUTY_NORM.search(ftext) and _duty_cite_any(db, case, cur.act_id, ftext):
             # 문장 속 조문 번호('…26조로 가라고 하시네요. 그걸로 해주세요')
             items.append(_it(_ap(cur.act_id, "duty_basis"), _duty_cite_any(db, case, cur.act_id, ftext)))
-        elif cur.slot == "duty" and cur.act_id and not re.search(r"[‘'“\"][^’'”\"]{6,}[’'”\"]", ftext) and not _duty_statement(ftext):
+        elif (cur.slot == "duty" and cur.act_id and not re.search(r"[‘'“\"][^’'”\"]{6,}[’'”\"]", ftext) and not _duty_statement(ftext)
+              and not _BARE_NUMBER.fullmatch(ftext)):  # 번호만 말한 답은 칸 읽기가 '추천 조항 없음'을 안내한다
             pass  # 고르는 말·딴말인데 번호도 조문도 읽지 못했다: 그대로 적지 않고 다시 묻는다
         else:
             from ..documents.service import settings_values, with_settings  # noqa: PLC0415
@@ -4120,6 +4146,12 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
                         items, misfit = P.drop_misfits(items0, True, ftext)
     flagged = set(st.get("flags", [])) - flags_before  # 답으로 단계 상태가 바뀌었으면 못 알아들은 것이 아님
     place_note = None
+    st.pop("as_answer", None)
+    if (st.pop("asked_shape", False) and not items and not cands and not follow and confirm is None and not force_answer
+            and not (extra and extra[0]) and not st.get("pending")):
+        # 자료 목록 칸에서 묻는 꼴뿐인 말('…넣으면 이름이 그대로 실리는 건 아니죠'): 저장하지 않고 답으로 적을지 되묻는다(2026-12-10 D4)
+        st["pending"] = {"need": "confirm_answer", "text": text}
+        follow, slot = C.ANSWER_CONFIRM.format(text=ftext.strip()), "confirm_answer"
     if (items and not cands and not follow and confirm is None and not force_answer and not fix_extra and not (extra and extra[0])
             and cur.slot not in _FREE_SLOTS and cur.slot not in ("done", "confirm_snapshot") and not st.get("pending")
             and _ai_dissents(read.get("raw"), ftext) and _verbatim_items(items, ftext)):
