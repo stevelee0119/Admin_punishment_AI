@@ -548,14 +548,19 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
 
         return lambda sentence: polish.ask_with(adapter.complete_json, sentence)
 
-    def _reader():
+    def _reader(step: int = 0):
         """말 해석기(dialogue/interpret, P3): 한 번의 호출로 말을 조각으로 나눠 표시만 한다. 검증·판정은 엔진(코드).
-        실제 AI 모델이 있을 때만, 설정 interpret가 'off'가 아닐 때만."""
+        실제 AI 모델이 있을 때만, 설정 interpret가 'off'가 아닐 때만.
+        칸 계약(settings.slot_contract)을 켜면 2~4단계는 마디 해석기(dialogue/clause): 코드가 마디로 나누고 AI는 칸 번호만 고른다."""
         st = adapter.status()
         if settings.interpret == "off" or not (st.available and st.kind == "kanana" and hasattr(adapter, "complete_json")):
             return None
-        from ..dialogue import interpret  # noqa: PLC0415
+        from ..dialogue import clause, interpret  # noqa: PLC0415
 
+        if settings.slot_contract and 2 <= step <= 4:
+            fn = lambda text, targets, turns: clause.read_with(adapter.complete_json, text, targets, turns)  # noqa: E731
+            fn.contract = True  # 엔진: 칸 목록을 넓히고(갈림길 너머·앞 질문) 그 조각을 조건·이름표·규칙으로 확인한다
+            return fn
         return lambda text, targets, turns: interpret.read_with(adapter.complete_json, text, targets, turns)
 
     def _dialogue_step(b: dict, c: dict) -> int:
@@ -590,7 +595,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             msgs = dlg.handle(ov.db, c, step, b.get("text", ""),
                               lambda text, case, slot: _extractor(case, text, slot), request.state.rid,
                               can_summarize=adapter.status().available and hasattr(adapter, "complete_json"),
-                              router=_router(), placer=_placer(), reader=_reader(),
+                              router=_router(), placer=_placer(), reader=_reader(step),
                               read_all=settings.interpret == "always", read_wide=settings.interpret == "wide",
                               structurer=_structurer(), polisher=_polisher())
             return msgs, case_svc.get_case(ov.db, case_id)["revision"]

@@ -30,6 +30,9 @@ class Settings:
     # 혐의사실 문장 다듬기(dialogue/polish, 2026-12-09): 1단계 마무리 때 규칙 문장을 AI가 다듬고 코드가 원문과 대조한다.
     # 검사에 걸리면 규칙 문장 그대로. 끄려면 DA_POLISH=0.
     polish: bool = True
+    # 칸 계약 1단계(dialogue/clause, 2026-12-10): 2~4단계에서 말을 코드가 마디로 나누고 AI는 마디마다 칸 번호만 고른다
+    # (말 해석기 대신). 실측 전이라 기본은 끔. 켜려면 DA_SLOT_CONTRACT=1. 기록: docs/eval/2026-12-10-AI호출실측-구조분석/README.md
+    slot_contract: bool = False
 
     @property
     def is_development(self) -> bool:
@@ -87,7 +90,8 @@ def load_settings() -> Settings:
     return Settings(profile=profile, data_dir=data_dir, model_manifest=Path(manifest) if manifest else None, model_search=search,
                     operator_flag=os.environ.get("DA_OPERATOR") == "1", interpret=_interpret_mode(os.environ.get("DA_INTERPRET")),
                     structure=os.environ.get("DA_STRUCTURE", "1" if Settings.structure else "0") == "1",
-                    polish=os.environ.get("DA_POLISH", "1" if Settings.polish else "0") == "1")
+                    polish=os.environ.get("DA_POLISH", "1" if Settings.polish else "0") == "1",
+                    slot_contract=os.environ.get("DA_SLOT_CONTRACT", "1" if Settings.slot_contract else "0") == "1")
 
 
 def model_candidates() -> tuple[Path, ...]:

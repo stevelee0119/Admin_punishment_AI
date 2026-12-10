@@ -74,8 +74,8 @@ class Api:
             raise RuntimeError(r.text[:300])
 
 
-def make(adapter, tmp: Path, interpret: str | None = None) -> Api:
-    app = create_app(Settings(profile="development", data_dir=tmp, interpret=interpret or Settings.interpret), TOKEN,
+def make(adapter, tmp: Path, interpret: str | None = None, contract: bool = False) -> Api:
+    app = create_app(Settings(profile="development", data_dir=tmp, interpret=interpret or Settings.interpret, slot_contract=contract), TOKEN,
                      kdf_overrides={"memory_kib": 8 * 1024, "time_cost": 1}, adapter=adapter)
     a = Api(TestClient(app, base_url="http://127.0.0.1", raise_server_exceptions=False))  # 서버 오류는 그 사례의 결과로 기록
     a.session = a.post("/v1/auth/setup", {"password": PASSWORD}, mutate=False)["session"]
@@ -285,6 +285,7 @@ def main() -> int:
     ap.add_argument("--examples", default="", help="말 해석기 지시문에 덧붙일 '비슷한 말의 보기' 파일(P4 측정용, tests/eval/interpret_examples.json)")
     ap.add_argument("--examples-k", type=int, default=3, help="덧붙일 보기 수")
     ap.add_argument("--quiet", action="store_true")
+    ap.add_argument("--contract", action="store_true", help="칸 계약 1단계(2~4단계 마디 해석기, DA_SLOT_CONTRACT)를 켠다")
     ap.add_argument("--only", default="", help="쉼표로 구분한 case id만")
     ap.add_argument("--catalog", default="", help="정상 답으로 끝까지 진행하며 나온 질문 목록을 이 파일에 쓴다(평가 문장 작성용)")
     ap.add_argument("--manifest", default=str(ROOT / "models/ax4/model-manifest.json"), help="AI 모델 manifest(모델 파일 비교용)")
@@ -304,8 +305,8 @@ def main() -> int:
     sw = Switch(mock, test_adapter)
     readings: list[dict] = []   # 말 해석기가 낸 조각(평가 도구에서만 본다. 프로그램은 기록하지 않는다)
     sealed = [False]            # 봉인 사례를 재는 중이면 문장·모델 출력을 화면에 내지 않는다(합계만 본다)
-    from app.dialogue import interpret as R  # noqa: PLC0415
-    _read = R.read_with
+    from app.dialogue import clause as CL, interpret as R  # noqa: PLC0415
+    _reads = {"interpret": R.read_with, "clause": CL.read_with}
 
     pick = picker(a.examples, a.examples_k) if a.examples else None
     raws: list[dict] = []       # 모델이 낸 글(읽지 못한 까닭을 보려고 평가 도구에서만 본다)
@@ -319,13 +320,13 @@ def main() -> int:
             return ch
         K._chat = chat_spy  # noqa: SLF001
 
-    def spy(complete_json, text, targets, turns=None, examples=None):
+    def spy(complete_json, text, targets, turns=None, examples=None, _kind="interpret"):
         t0 = time.perf_counter()
         del raws[:]
-        rd = _read(complete_json, text, targets, turns, pick(text) if pick else examples)
+        rd = _reads[_kind](complete_json, text, targets, turns, pick(text) if pick and _kind == "interpret" else examples)
         if rd is None and not sealed[0]:
             print(f"    읽지 못함: {json.dumps(raws, ensure_ascii=False)[:900]}", flush=True)
-        readings.append({"read": rd is not None, "secs": round(time.perf_counter() - t0, 1), "keywords": rd.keywords if rd else [],
+        readings.append({"reader": _kind, "read": rd is not None, "secs": round(time.perf_counter() - t0, 1), "keywords": rd.keywords if rd else [],
                          "raw": None if rd is not None else list(raws),
                          "targets": [f"{t.no}.{t.kind}:{t.label[:24]}" for t in targets],
                          "parts": [{"to": p.to, "kind": p.target.kind if p.target else p.to,
@@ -333,8 +334,9 @@ def main() -> int:
         return rd
 
     R.read_with = spy
+    CL.read_with = lambda *x, **k: spy(*x, **k, _kind="clause")
     with tempfile.TemporaryDirectory() as tmp:
-        api = make(sw, Path(tmp), a.interpret)
+        api = make(sw, Path(tmp), a.interpret, a.contract)
         if a.reference:
             ref = {name: reference(api, canon) for name, canon in canon_all.items()}
             Path(a.reference).write_text(json.dumps(ref, ensure_ascii=False, indent=1), encoding="utf-8")

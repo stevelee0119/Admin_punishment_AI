@@ -2654,27 +2654,43 @@ _REREAD_SLOTS = ("service_number", "position", "at_act", "notice", "decision", "
 PREV_MAX = 8  # 지시문에 보일 '앞에서 답한 질문' 수(가까운 것부터)
 
 
-def _prev_targets(case: dict, step: int, st: dict, cur: plan.Question) -> list[tuple]:
-    """말 해석기(AI)에 보일 '앞에서 이미 답한 질문'(이름표, 질문 칸, 현재 값, 일, 질문 글). 고쳐 말한 조각을 그 질문의 규칙으로 다시 읽는다."""
+_CONTRACT_REREAD = ("victim_prefs", "victim_request")  # 칸 계약 모드에서 더 보이는 앞 질문(3단계 피해자 의사·신청: 답한 뒤 바뀌었다고 덧붙이는 말)
+
+
+def _slot_paths(q: plan.Question, case: dict) -> list[str]:
+    """그 질문이 채우는 칸 경로(이미 답한 칸 포함). 피해자 질문은 _unknown_items가 빈 칸만 돌려주므로 칸 전체를 적는다."""
+    if q.slot in ("victim_prefs", "victim_request"):
+        v = next((p for p in case["parties"] if plan.val(p["fields"], "relation") == "피해자"), None)
+        keys = list(_V_KEYS.values()) if q.slot == "victim_prefs" else ["schedule_request_date", "schedule_request_method"]
+        return [f"/parties/{v['id']}/{k}" for k in keys] if v else []
+    return [i["path"] for i in _unknown_items(q, case)[0]]
+
+
+def _prev_targets(case: dict, step: int, st: dict, cur: plan.Question, contract: bool = False) -> list[tuple]:
+    """말 해석기(AI)에 보일 '앞에서 이미 답한 질문'(이름표, 질문 칸, 현재 값, 일, 질문 글). 고쳐 말한 조각을 그 질문의 규칙으로 다시 읽는다.
+    contract(마디 해석기): 이름표를 칸 이름 대신 질문 글로 적고, 피해자 의사·신청 질문도 보인다."""
     acts = case.get("acts") or []
     out: list[tuple] = []
-    for slot in reversed(_REREAD_SLOTS):
+    for slot in reversed(_REREAD_SLOTS + (_CONTRACT_REREAD if contract else ())):
         for act in (acts if slot in ("duty", "charge") else [None]):
             if slot == cur.slot and (act["id"] if act else None) == cur.act_id:
                 continue
             q = plan.Question(slot, C.ASK.get(slot, ""), None, act["id"] if act else None)
             try:
-                fields = [i["path"] for i in _unknown_items(q, case)[0]]
+                fields = _slot_paths(q, case)
             except Exception:  # noqa: BLE001
                 continue
-            if not fields or not all(_known_path(case, pth) for pth in fields if not pth.endswith("criminal_status")):
+            if not fields or not (any if slot in _CONTRACT_REREAD else all)(
+                    _known_path(case, pth) for pth in fields if not pth.endswith("criminal_status")):
                 continue
             labs = _slot_labels(q, case, st)
             if not labs:
                 continue
-            lab = "·".join(labs[:2]) + (f"({C.NTH[act['position']]} 일)" if act and len(acts) > 1 and act["position"] in C.NTH else "")
+            head = R.first_sentence(C.ASK.get(slot, "")) if contract and C.ASK.get(slot) else "·".join(labs[:2])
+            lab = head + (f"({C.NTH[act['position']]} 일)" if act and len(acts) > 1 and act["position"] in C.NTH else "")
             v = _path_value(case, fields[0])
-            out.append((lab, slot, f"현재 값: {R._show(v)}" if v not in (None, "") else "이미 답함", q.act_id, q.text))  # noqa: SLF001
+            now_v = f"현재 값: {R._show(v)}" if v not in (None, "") else "이미 답함"  # noqa: SLF001
+            out.append((lab, slot, (f"칸: {'·'.join(labs[:3])} · " if contract else "") + now_v, q.act_id, q.text))
             if len(out) >= PREV_MAX:
                 return out
     return out
@@ -2703,7 +2719,7 @@ def _prev_items(db, case: dict, st: dict, t: "R.Target", quote: str) -> list[dic
         v = _duty_read(db, case, t.act_id, tm.group("rest") if tm else quote) if t.act_id else None
         return [_it(_ap(t.act_id, "duty_basis"), v)] if v else []
     try:
-        fields = [i["path"] for i in _unknown_items(q, case)[0]]
+        fields = _slot_paths(q, case)
         its, _c, fol, _fl = _answer(t.key, q, case, quote, _copy.deepcopy(st), lambda *_a, **_k: [])
     except Exception:  # noqa: BLE001
         return []
@@ -2982,6 +2998,9 @@ def _known_path(case: dict, path: str) -> bool:
         if parts[0] == "acts":
             a = _act(case, parts[1])
             return bool(a) and plan.rec(a["fields"], parts[2])
+        if parts[0] in ("parties", "materials") and len(parts) == 3:  # 피해자 의사·자료(칸 계약 모드의 앞 질문)
+            e = next((x for x in case.get(parts[0]) or [] if x["id"] == parts[1]), None)
+            return bool(e) and plan.rec(e["fields"], parts[2])
     except Exception:  # noqa: BLE001
         return False
     return False
@@ -3471,12 +3490,14 @@ def _topic_reading(case: dict, step: int, st: dict, cur: plan.Question, ftext: s
 
 
 def _extra_items(db, case: dict, step: int, st: dict, cur: plan.Question, parts: list, said: str, extractor: Extractor,
-                 cued: bool = False):
+                 cued: bool = False, contract: bool = False):
     """말 해석기가 지금 질문 밖의 자리로 고른 조각을 반영할 항목으로 만든다. 판정·검증은 코드가 한다.
     - 이 단계의 다른 빈 칸(open): 원문·날짜 재해석·모양 검사(place.verify) + 근거 검사(place.sift)
     - 곧 물을 질문(next): 그 질문의 규칙(_answer)으로 읽는다. 다 읽히지 않으면 넣지 않는다(곧 묻는다)
     - 항목 이름으로 받는 칸(label)·이미 입력된 값(filled): 말에 그 이름표 낱말이 있어야 하고, 고칠 때는 고쳐 말하는 표지도 있어야 한다
     cued: 주제어 규칙이 가리킨 조각 — 주제어가 곧 그 질문을 가리킨 단서라 이름표 낱말 검사(_cued)를 다시 하지 않는다.
+    contract(칸 계약, 마디 해석기): 갈림길 너머 질문은 조건(_cond_holds)이 맞을 때만, 앞 질문은 고쳐 말하는 표지가 없어도
+    그 마디에 앞 질문 칸 이름의 낱말이 있고 그 질문의 규칙이 다 읽으면 받는다(AI 표시 + 이름표 낱말 + 규칙, 세 가지가 맞을 때).
     반환: (항목, 알림에 쓸 (자리 이름, 구절), 근거가 없어 되물을 배정 | None, 근거가 없어 버린 조각 수)"""
     import copy as _copy  # noqa: PLC0415
     items: list[dict] = []
@@ -3497,6 +3518,9 @@ def _extra_items(db, case: dict, step: int, st: dict, cur: plan.Question, parts:
         its: list[dict] = []
         lab = t.label
         if t.kind == "next":
+            if t.cond is not None and not _cond_holds(case, st, cur, said, t.cond):
+                loose += 1
+                continue
             st2 = _copy.deepcopy(st)
             q2 = plan.Question(t.key, t.text, None, t.act_id)
             quote = p.quote
@@ -3545,7 +3569,9 @@ def _extra_items(db, case: dict, step: int, st: dict, cur: plan.Question, parts:
         elif t.kind == "prev":
             # 앞 답 고치기는 고쳐 말하는 표지가 말에 있고, 같은 조각을 다른 자리에도 배정하지 않았을 때만(AI 표시를 꼴로 확인)
             dup = any(o is not p and o.quote == p.quote for o in parts)
-            its = [] if dup or not (_FIX_CUE.search(_bare(said)) or _CHANGE_REQ.search(_bare(said))) else _prev_items(db, case, st, t, p.quote)
+            cue = _FIX_CUE.search(_bare(said)) or _CHANGE_REQ.search(_bare(said)) or (
+                contract and _cued(_slot_labels(plan.Question(t.key, t.text, None, t.act_id), case, st) + [t.label], p.quote, own))
+            its = [] if dup or not cue else _prev_items(db, case, st, t, p.quote)
             if not its:
                 loose += 1
                 continue
@@ -3604,6 +3630,7 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
     if len(text) > MAX_TEXT:
         raise ApiError(422, "MESSAGE_TOO_LONG", f"한 번에 {MAX_TEXT:,}자까지 입력할 수 있어요. 나누어 입력해 주세요.")
     _POLISHER.set(polisher)
+    contract = bool(getattr(reader, "contract", False))  # 칸 계약 1단계(마디 해석기, 2~4단계)
     if structurer is not None:  # 한 턴에 같은 말을 여러 번 읽어도(미리 보기 등) AI는 한 번만 부른다
         seen: dict[str, dict | None] = {}
 
@@ -3726,7 +3753,7 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
 
     def _read(_t: str = ""):
         if "rd" not in read:
-            ts = R.targets_for(case, step, st, cur, said)
+            ts = R.targets_for(case, step, st, cur, said, contract=contract)
             from ..services.conversation import list_messages  # noqa: PLC0415
             turns = R.turns_of([m for m in list_messages(db, case["id"], step, 6) if m["id"] != u["id"]])
             read["raw"] = reader(said, ts, turns)
@@ -3857,7 +3884,7 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
                     # 다른 자리 조각은 근거(이름표 낱말·값 모양)가 있어야 넣는다. 근거 없는 조각이 있고 지금 질문의 답으로
                     # 표시된 부분이 없으면 말을 통째로 지금 칸의 규칙에 맡긴다(규칙이 읽으면 그 값, 못 읽으면 되묻는다).
                     settled = True
-                    extra = _extra_items(db, case, step, st, cur, rd.others + rd.fixes, said, extractor)
+                    extra = _extra_items(db, case, step, st, cur, rd.others + rd.fixes, said, extractor, contract=contract)
                     if asks:
                         if not qtext:
                             search_q = " ".join(rd.keywords)
