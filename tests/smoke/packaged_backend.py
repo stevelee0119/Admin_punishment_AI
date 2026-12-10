@@ -82,9 +82,10 @@ def main() -> int:
             assert r["data"]["ai"]["available"] and r["data"]["ai"]["kind"] == "kanana", r["data"]["ai"]  # 모델을 지정했으면 반드시 로딩
         if r["data"]["ai"]["available"] and os.environ.get("SMOKE_EXTRACT", "1") == "1":
             t1 = time.time()
-            st, r = call("POST", f"/v1/cases/{cid}/messages", {"text": "제3보병대대 병장 홍가상입니다.", "mode": "auto", "step": 1,
+            st, r = call("POST", f"/v1/cases/{cid}/messages", {"text": "제3보병대대 병장 홍가상인데 평소에는 성실하다는 평을 들었습니다.", "mode": "auto", "step": 1,
                                                               "guide_item": "s01_subject"}, idem=True)
             assert st == 201, r
+            # 규칙이 모든 낱말을 읽은 답은 AI를 부르지 않으므로(2026-12-09) 규칙이 다 읽지 못하는 문장으로 AI 추출을 확인한다
             cand = next(m for m in r["data"] if m["type"] == "candidate_review")["payload"]
             assert cand["model_kind"] == "kanana" and cand["fields"], cand
             print(f"kanana extraction {time.time() - t1:.1f}s:", cand["model_kind"], [(f["path"], f["proposed_value"]) for f in cand["fields"]])
