@@ -49,7 +49,7 @@ jobs:
     runs-on: windows-latest
     # 설치본 빌드는 요청할 때만(2026-12-02 사용자 결정): 수동 실행(workflow_dispatch), 버전 태그, 커밋 메시지에 [build] 또는 [release]
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[build]') || contains(github.event.head_commit.message, '[release]')
-    timeout-minutes: 40
+    timeout-minutes: 60  # 백엔드 시험만 약 32~40분(2026-12-10)
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
