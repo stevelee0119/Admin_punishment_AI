@@ -97,14 +97,11 @@ def test_contract_branch_answer_is_kept_only_when_its_condition_holds(flow):  # 
     assert "case/not_required_reason" not in diff, diff
 
 
-def test_contract_lists_answered_questions_without_a_fix_cue(flow):  # noqa: F811
+def test_contract_shows_answered_questions_only_with_a_fix_cue(flow):  # noqa: F811
+    """표지 없이 앞 질문을 보이면 '모름'·묻는 말을 지금 질문 답으로 고르는 오류가 늘었다(2026-12-10 실측) — 예전 조건 그대로."""
     rd = _contract([])
     turn(flow, "base", 3, "victim_prefs", "그건 잘 모르겠고 나중에 다시 말씀드릴게요 아무튼", rd)
+    assert not any(t.kind == "prev" for t in rd.seen[0])
+    rd = _contract([])
+    turn(flow, "base", 3, "victim_prefs", "아 그리고 아까 군번 잘못 말했어요, 25-71234568이 아니라 다른 번호예요", rd)
     assert any(t.kind == "prev" for t in rd.seen[0])
-    plain = []
-
-    def f(text, targets, turns):
-        plain.append(targets)
-        return R.Reading()
-    turn(flow, "base", 3, "victim_prefs", "그건 잘 모르겠고 나중에 다시 말씀드릴게요 아무튼", f)
-    assert not any(t.kind == "prev" for t in plain[0])  # 예전 방식은 고쳐 말하는 표지가 있을 때만

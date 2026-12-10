@@ -348,7 +348,7 @@ def _show(v) -> str:
 def targets_for(case: dict, step: int, st: dict, cur, said: str | None = None, contract: bool = False) -> list[Target]:
     """이 턴에 조각을 보낼 수 있는 자리. 칸 이름·종류·질문 글은 모두 이미 있는 자료(place.FIELDS·plan·domain.fields)에서 읽는다.
     contract(칸 계약 1단계, 마디 해석기): 갈림길 너머 질문도 조건과 함께 보이고(엔진이 조건을 확인), 앞서 답한 질문은
-    고쳐 말하는 표지가 없어도 보이며(마디를 코드가 나누므로 칸 이름을 베낄 일이 적다), 앞 질문의 이름은 질문 글로 적는다
+    예전처럼 고쳐 말하는 표지가 있을 때만 보이고(표지 없이 보이면 오류가 늘었음, 2026-12-10 실측), 앞 질문의 이름은 질문 글로 적는다
     (칸 이름 '비위 유형'이 징계건명과 확인서 비위 유형에 함께 쓰여 모델이 헷갈림, 2026-12-10 실측)."""
     from . import engine as E, place as P, plan  # noqa: PLC0415
     from .copy import EXAMPLE  # noqa: PLC0415
@@ -413,7 +413,9 @@ def targets_for(case: dict, step: int, st: dict, cur, said: str | None = None, c
     # 이미 답한 자리는 고쳐 말하는 표지가 말에 있을 때만 보인다: 표지가 없으면 코드가 그 조각을 어차피 받지 않으므로
     # 목록만 길어져 작은 모델이 칸 이름을 베끼게 한다(2026-12-08 외부 검토·실측). said를 주지 않으면 예전처럼 모두 보인다.
     b = E._bare(said) if said is not None else None  # noqa: SLF001
-    fixing = contract or b is None or bool(E._FIX_CUE.search(b) or E._CHANGE_REQ.search(b))  # noqa: SLF001
+    # 칸 계약 모드도 앞 질문은 표지가 있을 때만: 표지 없이 보이면 '모름'·묻는 말을 지금 질문의 답으로 고르는 오류가 늘었다
+    # (2026-12-10 실측, 마디 해석기·말 해석기 모두 W2-007·W3-036·W4-039·W4-040).
+    fixing = b is None or bool(E._FIX_CUE.search(b) or E._CHANGE_REQ.search(b))  # noqa: SLF001
     if PREV_TARGETS and fixing and 2 <= step <= 4:  # 앞에서 이미 답한 질문(고쳐 말할 때만): 그 질문의 규칙으로 다시 읽는다
         for lab, slot, hint, act_id, text in E._prev_targets(case, step, st, cur, contract):  # noqa: SLF001
             add("prev", lab, slot, hint, act_id, text)
