@@ -76,6 +76,17 @@ try {
   await input().waitFor();
   await settle();
 
+  // 가운데 챗봇 창만 나눔스퀘어 라운드, 그 밖은 강한육군체(2026-12-12 사용자 지정): 글꼴을 실제로 불러왔고 창마다 맞게 쓰이는지
+  const chatFont = await page.evaluate(async () => {
+    await document.fonts.ready;
+    const fam = (sel) => getComputedStyle(document.querySelector(sel)).fontFamily.split(',')[0].replace(/"/g, '').trim();
+    const ok = await document.fonts.load('15px "NanumSquareRound"', '가');
+    return { chat: fam('section.ch'), input: fam('#dialogue-input'), body: fam('body'), loaded: ok.length > 0 };
+  });
+  if (chatFont.chat !== 'NanumSquareRound' || chatFont.input !== 'NanumSquareRound' || chatFont.body !== 'ROKA' || !chatFont.loaded) {
+    throw new Error('챗봇 창 글꼴이 맞지 않음: ' + JSON.stringify(chatFont));
+  }
+
   // ---- 1단계 ----
   if (await page.getByLabel('이 단계에서 할 일').count() !== 1) throw new Error('시작 안내가 1개가 아님');
   if (!(await input().getAttribute('placeholder')).includes('예:')) throw new Error('입력창 예시 없음');

@@ -248,6 +248,14 @@ def participation_parts(text: str) -> tuple[bool | None, bool, str | None]:
     return attended, counsel, (counsel_name(text) if counsel else None)
 
 
+def participation_other(text: str) -> bool:
+    """출석·변호인 말고 다른 내용을 말한 마디가 있나('중대장이 도움을 줬습니다', '소대장이 같이 왔어요').
+    있으면 정해진 문장으로 바꾸지 않고 말한 내용을 기록체로 남긴다(2026-12-12: 12-11 출석란 문장에서 도움 준 사람이 빠지던 퇴보)."""
+    clauses = [c for c in re.split(r"(?<=[고며서])\s+|[,.]\s*|그리고\s*", text or "") if c.strip()]
+    return any(re.search(r"[가-힣]{2}", c) and not re.search(r"\d", c) and not (_COUNSEL.search(c) or _ATTEND.search(c) or _NOT_ATTEND.search(c) or _SELF.search(c))
+               for c in clauses)
+
+
 def participation_text(attended: bool, name: str | None) -> str:
     if not attended:
         return "징계심의대상자는 출석하지 않았음."
@@ -804,7 +812,8 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
                 st["pending"] = {"slot": slot, "need": "counsel_name", "text": text}
                 follow = C.ASK["counsel_name"]
             else:
-                items.append(it("/case/participation", participation_text(attended, name) if attended is not None and not (counsel and not attended)
+                items.append(it("/case/participation", participation_text(attended, name)
+                                if attended is not None and not (counsel and not attended) and not participation_other(text)
                                 else E.formal(text)))
     elif slot == "admission":
         items.append(it("/case/fact_admission", admission_object(E.record_sentence(text, "징계심의대상자", _subject_names(case)))))

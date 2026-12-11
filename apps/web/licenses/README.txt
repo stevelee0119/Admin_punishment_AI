@@ -8,6 +8,14 @@
   호환 처리: 화면 엔진(Chromium)의 글꼴 검사기가 원본 파일을 거부해, 글자 모양은 그대로 두고 내부 표 순서를 규격대로 다시 저장하고 규격에 맞지 않는 옛 글자 간격표(kern)와 비표준 표(sfct)를 뺌(2026-12-01).
   참고: 육군 업무용 프로그램에서 육군 전용서체를 사용함.
 
+- 나눔스퀘어 라운드 (NanumSquareRound Regular, Bold), Version 1.000
+  저작권: Copyright (c) 2017 NAVER Corporation. All rights reserved. Font designed by Sandoll Communications Inc.
+  지식재산권: 모든 나눔스퀘어 서체의 지식재산권은 (주)네이버에 있음. 폰트 파일은 유료로 판매할 수 없음.
+  라이선스: SIL Open Font License 1.1 (네이버 나눔글꼴 라이선스). 개인·기업 모두 영리·비영리 목적으로 자유롭게 사용 가능.
+  라이선스 전문: licenses\fonts\NanumSquareRound_OFL.txt
+  출처: 네이버 나눔스퀘어 시리즈 https://campaign.naver.com/nanumsquare_neo/ (제작·파트너: 네이버 · 산돌)
+  사용 방식: 가운데 챗봇 대화 창의 화면 표시용으로만 동봉(사용자 지정 2026-12-12). 원본 TTF를 수정 없이 넣음. 글꼴 파일을 따로 배포·판매하지 않음.
+
 이 프로그램에 함께 들어 있는 그림
 
 - 상징물 그림(저울·횃불·법전·의사봉과 별 방패), 금색 휘장 그림

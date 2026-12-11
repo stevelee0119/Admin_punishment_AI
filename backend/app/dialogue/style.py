@@ -132,6 +132,8 @@ def bare_predicate(text: str, end: str) -> str:
 
 def past(text: str) -> str:
     t = re.sub(r"\s+", " ", (text or "").strip()).rstrip(".!~ ")
+    if t.endswith("다가") and len(t) > 2 and "가" <= t[-3] <= "힣" and (ord(t[-3]) - 0xAC00) % 28 == 20:
+        t = t[:-1]  # 날짜에서 나눈 앞 일이 '…갔다가'(이음 어미)로 끝나면 '…갔다'로 맺는다('갔다가하였다' 방지, 2026-12-12)
     t = bare_predicate(t, "하였다")
     t = _PAST_END.sub(r"\1다", t)
     t = re.sub(r"했다$", "하였다", t)

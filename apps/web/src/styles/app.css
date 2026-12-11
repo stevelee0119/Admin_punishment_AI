@@ -1,6 +1,9 @@
 /* 화면 글꼴: 강한육군체(대한민국 육군 전용서체, 지식재산권 육군). 본문형 Medium(400), 제목형 Bold(700). 파일은 수정 없이 동봉. */
 @font-face { font-family: "ROKA"; src: url("../assets/fonts/roka/RokaMedium.ttf") format("truetype"); font-weight: 100 599; font-style: normal; font-display: swap; }
 @font-face { font-family: "ROKA"; src: url("../assets/fonts/roka/RokaB.ttf") format("truetype"); font-weight: 600 900; font-style: normal; font-display: swap; }
+/* 나눔스퀘어 라운드(네이버, SIL OFL 1.1, 고지 licenses/README.txt): 가운데 챗봇 대화 창에만 쓴다(사용자 지정 2026-12-12). 원본 TTF 그대로. */
+@font-face { font-family: "NanumSquareRound"; src: url("../assets/fonts/nanum-square-round/NanumSquareRoundR.ttf") format("truetype"); font-weight: 100 549; font-style: normal; font-display: swap; }
+@font-face { font-family: "NanumSquareRound"; src: url("../assets/fonts/nanum-square-round/NanumSquareRoundB.ttf") format("truetype"); font-weight: 550 900; font-style: normal; font-display: swap; }
 /* 디자인 시안(징계업무 보조 AI — 작업 화면 개선안)의 공용 스타일을 이식. 토큰 값은 PRD §3.2. */
 :root {
   /* 진행 궤도(2026-12-01 디자인 개편): 따뜻한 바탕(2026-12-02 사용자 선택 A안) + 흰 작업면 + 청람 신호색 하나. */
@@ -204,6 +207,7 @@ button, input, select, textarea { font: inherit; }
 /* 대화 화면 — 말풍선 대신 문서처럼 읽히는 대화(사용자 요청 2026-11-30, 일반 AI 채팅 화면 구성 참고).
    챗봇 말은 배경 없이 본문으로, 사용자 말은 오른쪽의 옅은 알약 모양, 입력창은 둥근 떠 있는 막대. */
 .ch { background: #fff; border: 1px solid var(--line); border-radius: var(--radius-card); padding: 0 0 12px; overflow: hidden; }
+.ch { font-family: "NanumSquareRound", var(--sans); } /* 챗봇 창(머리·대화·입력창)만 나눔스퀘어 라운드, 글자 크기는 그대로(2026-12-12) */
 .ch .tl { gap: 6px; padding: 20px 16px 8px; align-items: center; }
 .ch .tl > * { width: 100%; max-width: 760px; }
 .ch .bot-row { max-width: 760px; gap: 0; }

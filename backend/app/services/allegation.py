@@ -279,6 +279,15 @@ def rule_sentence(case: dict, act: dict) -> str | None:
     return lines[0].removeprefix(SOFT_LEAD) if lines else None
 
 
+# '3. 5톤'·'10. 2km'처럼 소수점 뒤를 띄어 말한 수(날짜 꼴로 적은 입말)는 붙여 쓴다(2026-12-12).
+# 뒤 수에 단위가 바로 붙고 그 단위가 날짜·시각 낱말(일·월·시·분)이 아닐 때만 — '12. 3.'(날짜)·'12. 3일'은 그대로.
+_DECIMAL = re.compile(r"(?<![\d.])(\d+)\.\s(\d+)(?=[A-Za-z%가-힣])(?![일월시분])")
+
+
+def join_decimal(text: str) -> str:
+    return _DECIMAL.sub(r"\1.\2", text or "")
+
+
 def compose_act(case: dict, act: dict, polished: bool = True) -> str:
     """기재례 순서(일시 → 장소 → 경위 → 상대방 → 실제 말·행동 → 횟수)로 의무위반행위 문장을 엮고, 의무 문장·결론을 붙인다.
     사용자가 말한 사실만 쓴다(새 사실을 만들지 않음)."""
@@ -324,6 +333,7 @@ def compose_act(case: dict, act: dict, polished: bool = True) -> str:
     if absence:
         parts.append(f"근무지인 {josa(loc, '을/를')} 이탈하여")
     specific = ST.written(to_past(raw), ST.label_of(_v(f.get("content")))) if raw else "[확인 필요: 실제 말·행동]"  # 구어 → 기재례 문체
+    specific = join_decimal(specific)
     if re.search(r"\d{2}:\d{2}경|시간불상경", start):
         specific = DAYPART_HEAD.sub("", specific, count=1)  # 일시에 시각·때를 썼으면 행위 문장 앞의 '오후에'는 다시 쓰지 않는다
     specific = ST.frame(specific, raw or "", {k: _v(f.get(k)) for k in ("bac", "means", "body_part", "distance", "classified",

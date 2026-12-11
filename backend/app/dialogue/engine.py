@@ -173,6 +173,8 @@ def close_connective(t: str) -> str:
         done = _adnominal_past(m.group(1))
         if done:
             return t[: m.start()] + done
+    if t.endswith("다가") and len(t) > 2 and "가" <= t[-3] <= "힣" and (ord(t[-3]) - 0xAC00) % 28 == 20:
+        return t[:-2] + "음"  # '…갔다가'(지난 일 + 이음 어미) → '…갔음'('갔다가함' 방지, 2026-12-12)
     for rx, rep in _CONNECTIVE_END:
         if rx.search(t):
             return rx.sub(rep, t)
@@ -328,8 +330,18 @@ def _split_acts(text: str) -> list[str]:
     날짜로 나뉘지 않으면 이음말(…했고, 그리고)로 나눈다."""
     segs = _split_by_dates(text)
     if len(segs) > 1:
+        for i in range(len(segs) - 1):
+            # '…훔쳤고 이 사실이 | 11. 25. 신고로 드러났다' — 끝난 마디 뒤에 남은 주어는 다음 일의 주어다(2026-12-12)
+            m = _TAIL_SUBJECT.search(segs[i])
+            d = _DT_PHRASE.match(segs[i + 1])
+            if m and d:
+                segs[i], tail = segs[i][: m.start(1)].rstrip(" ,"), m.group(1)
+                segs[i + 1] = segs[i + 1][: d.end()].rstrip() + " " + tail + " " + segs[i + 1][d.end():].lstrip()
         return [_comma_conj(seg) for seg in segs]
     return _split_conj(text)
+
+
+_TAIL_SUBJECT = re.compile(r"(?:[았었였했갔왔쳤겼렸졌됐]고|,)\s+((?:[가-힣]+\s+){0,2}[가-힣]*[^에서로\s](?:이|가|은|는))\s*$")
 
 
 _CONJ_END = r"(?<=했고|였고|었고|았고|하고|웠고|졌고|렸고|쳤고|겼고|켰고|냈고|섰고|갔고|봤고|줬고|됐고|찼고)"
@@ -411,12 +423,31 @@ def _short_no(text: str) -> bool:
     return len(b) <= 12 and _is_no(b)
 
 
+_PLACE_STOP = r"(?:을|를|이|가|은|는|에게|한테|께|로|와|과|고|며|서|게|도|만|에|하여|해서|없이)$"
+_LOC_DATE = re.compile(r"(?<![\d.])\d{1,2}\s*\.\s*\d{1,2}\s*\.(?!\s*\d+\s*(?:[a-zA-Z가-힣%]))|\d{1,2}\s*월\s*\d{1,2}\s*일")
+
+
 def _loc(text: str) -> str | None:
     """'어제 생활관에서' → '생활관'(때를 나타내는 말은 장소가 아님)."""
+    dates = list(_LOC_DATE.finditer(text))
+    if len(dates) > 1:  # 둘째 날짜 뒤 마디('… 11. 18. 부대 자체 조사에서 적발됨')는 행위 장소가 아니다(2026-12-12)
+        text = text[: dates[1].start()]
     m = re.search(r"(\S+(?:\s\S+)?)에서\s", text)
     if not m:
         return None
-    toks = [t for t in m.group(1).split() if not _TIMEWORD.match(t)]
+    toks = [t for t in m.group(1).split() if not _TIMEWORD.match(t) and not re.fullmatch(r"[\d.\-/:~]+", t)]
+    while len(toks) > 1 and re.search(r"(?:을|를|이|가|은|는|에게|한테|께|로|으로)$", toks[0]):  # 와·과는 부서 이름 끝(인사기획과)과 겹쳐 보지 않는다
+        toks = toks[1:]  # '트럭을 영내에서' → '영내'(조사가 붙은 앞 낱말은 장소를 꾸미는 말이 아님)
+    if len(toks) == 2 and toks == m.group(1).split():
+        # '부대 자체 조사에서' — 조사 없이 이어진 앞 이름도 장소 이름의 일부다(두 낱말만 떼면 '부대'가 홀로 남음, 2026-12-12).
+        # 앞 이름 바로 앞이 문장 첫머리·날짜·때 낱말·조사가 붙은 말일 때만(이름 묶음의 시작이 뚜렷할 때만) 넓힌다.
+        before = text[: m.start()].split()
+        edge = lambda w: bool(re.fullmatch(r"[\d.\-/:~]+", w) or _TIMEWORD.match(w) or re.search(_PLACE_STOP, w))  # noqa: E731
+        for k in (1, 2):
+            if len(before) >= k and all(re.fullmatch(r"[가-힣A-Za-z0-9]+", w) and not edge(w) and not re.match(r"\d+[A-Za-z%]", w) for w in before[-k:]) \
+                    and (len(before) == k or edge(before[-k - 1])):
+                toks = before[-k:] + toks
+                break
     return " ".join(toks) or None
 
 
@@ -752,7 +783,8 @@ def _facts_from_sentence(act_id: str, text: str, include_specific: bool) -> list
         place = _loc(text)
         if place:
             items.append(_it(_ap(act_id, "location"), place))
-            rest = rest.replace(loc.group(0), " ")
+            if place + "에서" in rest:  # 장소로 읽은 낱말만 뺀다('트럭을 영내에서' → '트럭을'은 남김, 2026-12-12)
+                rest = rest.replace(place + "에서", " ", 1)
     if include_specific:
         al = _ALIAS_CTX.search(rest)
         if al:  # '후임 일병 피해자 A의 …' — 상대방도 함께 말했으면 다시 묻지 않는다
@@ -889,9 +921,8 @@ def _act_items(clause: str) -> tuple[list[dict], str | None]:
     body = _strip_when(body)  # 일시를 먼저 뺀다('오후 2시에 생활관에서'의 '오후'가 남지 않게)
     loc = next((i["value"] for i in items if i["path"].endswith("/location")), None)
     if loc:
-        m = re.search(r"(\S+(?:\s\S+)?)에서\s", body)
-        if m and loc in m.group(0):
-            body = body.replace(m.group(0), " ").strip()
+        if re.search(re.escape(loc) + r"에서\s", body):  # 장소로 읽은 낱말만 뺀다('트럭을 영내에서' → '트럭을'은 남김, 2026-12-12)
+            body = re.sub(re.escape(loc) + r"에서\s", " ", body, count=1).strip()
     content = _content_of(_strip_when(clause, times=False)) or _content_of(clause)
     items += [_it(_ap("@", "content"), content), _it(_ap("@", "title"), content[:40])]
     if not late and body and not concrete.category(body):
@@ -1851,7 +1882,7 @@ def _question_msg(db, case, step, q: plan.Question, rid, lead: str = "") -> dict
 
 _WORD = {"unknown": "모름", "exact": "하루", "range": "기간", "free_text": "원문 그대로", "yes": "예", "no": "아니요", "none": "없음",
          "changed": "바뀜", "request": "징계의결요구", "not_required": "징계의결불요구", "not_proceed": "진행하지 않음", "proceed": "진행",
-         "exists": "있음", "ok": "이상 없음", "issue": "확인할 사정 있음", "delivered": "교부함", "not_yet": "아직 교부 안 함", "undeliverable": "교부하지 못함"}
+         "exists": "있음", "ok": "이상 없음", "issue": "확인할 사정 있음", "applicable": "해당", "not_applicable": "해당 없음", "reduced": "감경", "delivered": "교부함", "not_yet": "아직 교부 안 함", "undeliverable": "교부하지 못함"}
 
 
 _HIDE = ("/title", "/linked_act_ids", "/date_mode", "/late_arrival")

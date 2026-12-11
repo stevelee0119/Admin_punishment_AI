@@ -197,6 +197,8 @@ def ask_with(complete_json: Callable[..., dict], sentence: str) -> str | None:
             m = re.search(re.escape(v) + r"(\S)", sentence)
             if m and not m.group(1).isspace():
                 out = out.replace(v + " " + m.group(1), v + m.group(1))
+        # 기재례의 날짜는 조사 없이 쓴다: AI가 붙인 '11. 9.에'의 '에'는 원문에 없으면 뗀다(2026-12-12 실측 5/80)
+        out = re.sub(r"(\d{1,2}\.)에(?=\s)", lambda m: m.group(0) if m.group(0) in sentence else m.group(1), out)
     return out
 
 
