@@ -122,6 +122,11 @@ def test_stored_baselines_cover_their_sets():
     for path in sorted((ROOT / "tests/eval/baselines").glob("*.json")):
         name = path.name.split(".")[0]
         ids = {c["id"] for c in json.loads((ROOT / "tests/eval" / f"{name}.json").read_text(encoding="utf-8"))["cases"]}
+        if name.startswith("recommend_"):  # 추천 평가(scripts/eval_recommend.py): 사례마다 [의무 조항 판정, 건명 판정]
+            base = json.loads(path.read_text(encoding="utf-8"))
+            assert set(base) == ids, path.name
+            assert all(d in {"적중", "무관", "없음"} and ch in {"첫째", "3개 안", "무관"} for d, ch in base.values()), path.name
+            continue
         base = E.load_baseline(path)
         assert set(base) == ids, path.name
         assert set(base.values()) <= {"ok", "missed", "wrong"}, path.name

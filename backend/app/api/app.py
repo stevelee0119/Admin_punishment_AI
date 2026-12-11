@@ -539,6 +539,13 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
 
         return lambda text: structure.ask_with(adapter.complete_json, text)
 
+    def _recommender():
+        """의무 조항·건명 AI 추천(dialogue/recommend): 실제 AI 모델이 있을 때만. 목록 밖 답은 코드가 버린다."""
+        st = adapter.status()
+        if not settings.recommend or not (st.available and st.kind == "kanana" and hasattr(adapter, "complete_json")):
+            return None
+        return adapter
+
     def _polisher():
         """혐의사실 문장 다듬기(dialogue/polish): 실제 AI 모델이 있을 때만. 검사는 polish.check(코드)."""
         st = adapter.status()
@@ -582,7 +589,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         def run():
             from ..dialogue import engine as dlg  # noqa: PLC0415
             c = case_svc.get_case(ov.db, case_id)
-            return dlg.start_step(ov.db, c, _dialogue_step(b, c), request.state.rid), c["revision"]
+            return dlg.start_step(ov.db, c, _dialogue_step(b, c), request.state.rid, recommender=_recommender()), c["revision"]
         return idem(request, ov, "dialogue.start", b, run, status=201)
 
     @app.post("/v1/cases/{case_id}/dialogue/messages")
@@ -601,7 +608,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
                               can_summarize=adapter.status().available and hasattr(adapter, "complete_json"),
                               router=_router(), placer=_placer(), reader=_reader(step),
                               read_all=settings.interpret == "always", read_wide=settings.interpret == "wide",
-                              structurer=_structurer(), polisher=_polisher())
+                              structurer=_structurer(), polisher=_polisher(), recommender=_recommender())
             return msgs, case_svc.get_case(ov.db, case_id)["revision"]
         # 추출에 Kanana를 쓰면 다른 요청(문장 강조)이 모델을 쓰는 동안 기다릴 수 있다. 이벤트 루프를 막지 않게 작업 스레드에서 처리한다.
         from starlette.concurrency import run_in_threadpool  # noqa: PLC0415
@@ -618,7 +625,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             c = case_svc.get_case(ov.db, case_id)
             if b.get("step") is not None:  # 대화 화면에서 되돌리면 비게 된 칸을 다시 묻는다
                 from ..dialogue import engine as dlg  # noqa: PLC0415
-                dlg.reask(ov.db, c, _dialogue_step(b, c), request.state.rid)
+                dlg.reask(ov.db, c, _dialogue_step(b, c), request.state.rid, recommender=_recommender())
             return c, rev
         return idem(request, ov, "messages.undo", b, run)
 

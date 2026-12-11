@@ -78,7 +78,8 @@ def main() -> int:
     ap.add_argument("--cases", default=str(ROOT / "tests/eval/recommend_dev.json"))
     ap.add_argument("--manifest", default=str(ROOT / "models/ax4/model-manifest.json"))
     ap.add_argument("--no-llm", action="store_true")
-    ap.add_argument("--mode", default="merge", choices=["ai", "merge"], help="ai: AI가 고른 것만 · merge: AI + 규칙")
+    ap.add_argument("--mode", default="merge", choices=["ai", "merge", "program"],
+                    help="ai: AI가 고른 것만 · merge: AI + 규칙(시제품) · program: 프로그램 질문이 쓰는 함수 그대로(--no-llm이면 규칙 + 마지막 후보)")
     ap.add_argument("--with-duty", action="store_true", help="건명을 고를 때 AI가 고른 의무 조항을 함께 보인다")
     ap.add_argument("--reference", default="")
     ap.add_argument("--only", default="")
@@ -102,12 +103,19 @@ def main() -> int:
         sealed = "holdout" in Path(a.cases).name
         cases = [c for c in data["cases"] if not a.only or c["id"] in a.only.split(",")]
         from app.dialogue import recommend as RC  # noqa: PLC0415
-        mode = "rule" if ai is None else a.mode
+        mode = "rule" if ai is None and a.mode != "program" else a.mode
+        first_text = {}
 
         def f_duty(c):
+            if mode == "program":  # 2단계 질문(engine._duty_options)과 같은 함수. 사용자가 1번을 고른다고 보고 그 문장을 건명 추천에 넘긴다
+                opts = RC.duty_options(db, c["act"], ACT_DATE, None, ai)
+                first_text[c["id"]] = opts[0]["text"] if opts else None
+                return list(dict.fromkeys(x for o in opts for x in sorted(RC._arts_of(o))))  # noqa: SLF001
             return RC.rule_duty(db, c["act"], ACT_DATE) if mode == "rule" else RC.duty_articles(db, c["act"], ACT_DATE, ai, mode)
 
         def f_charges(c, duty):
+            if mode == "program":
+                return [o["category"] for o in RC.charge_options(act_of(c["act"]), c["cls"], first_text.get(c["id"]), ai)]
             if mode == "rule":
                 return RC.rule_charges(act_of(c["act"]), c["cls"], None)
             return RC.charge_names(db, act_of(c["act"]), c["cls"], None, ai, mode, duty_label=(duty[0] if duty and a.with_duty else None))

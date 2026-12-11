@@ -239,7 +239,9 @@ def test_work_shirk_recommends_21_and_29(api):
     msgs = _talk(api, c, 2, [])
     q = _last_q(msgs)
     assert q["slot"] == "duty" and q["duty_options"][0]["label"].startswith("제21조(성실의 의무)·제29조(직무이탈 금지)")
-    assert [o["label"].split("(")[0] for o in q["duty_options"][1:]] == ["제21조", "제29조"]
+    assert [o["label"].split("(")[0] for o in q["duty_options"][1:3]] == ["제21조", "제29조"]
+    # 2026-12-11 사용자 결정: 특정 유형에 해당하지 않는 행위의 조항(제27조 제1항 제4호)을 마지막 후보로 항상 보인다
+    assert q["duty_options"][-1]["label"] == "제27조 제1항 제4호(군기문란 행위 등의 금지)" and len(q["duty_options"]) == 4
 
 
 def test_no_match_lists_articles_and_citation_builds_sentence(api):
@@ -247,10 +249,11 @@ def test_no_match_lists_articles_and_citation_builds_sentence(api):
     c = _to_step2_b(api)
     msgs = _talk(api, c, 2, ["1"])  # 첫 번째 일은 추천 1번
     q = _last_q(msgs)
-    assert q["slot"] == "duty" and not q.get("duty_options")
+    # 2026-12-11 사용자 결정: 맞는 조문을 찾지 못한 일에는 제27조 제1항 제4호만 후보로 보이고, 다른 의무 규정은 눌러 볼 수 있게 붙인다
+    assert q["slot"] == "duty" and [o["label"] for o in q["duty_options"]] == ["제27조 제1항 제4호(군기문란 행위 등의 금지)"]
     locs = [r["article_locator"] for r in q["refs"]]
     assert locs[0] == "제20조" and "제29조" in locs and locs[-1] == "제34조"  # 2026. 11. 15. 시행 조문(제34조의2는 12. 10. 시행)
-    assert "제20조(충성의 의무)부터 제34조(전쟁법 준수의 의무)까지" in q["text"]
+    assert "제20조 충성의 의무 ~ 제34조 전쟁법 준수의 의무" in q["text"]
     _talk(api, c, 2, ["군인복무기본법 제21조"])
     cs = _case(api, c)
     duty = cs["acts"][1]["fields"]["duty_basis"]["value"]
@@ -497,8 +500,9 @@ def test_bare_number_without_options_and_no_place_are_not_stored(api):
     _talk(api, c, 1, ["없어", "없어", "없어", "없어"])
     _advance(api, c)
     _talk(api, c, 2, [])
-    q = _last_q(_talk(api, c, 2, ["1"]))  # 첫째 일: 추천 1번 → 둘째 일 의무 근거(추천 없음)
-    assert q["slot"] == "duty" and not q.get("duty_options")
-    m = _talk(api, c, 2, ["1"])
-    assert any(x["payload"].get("text") == __import__("app.dialogue.copy", fromlist=["x"]).DUTY_NO_OPTIONS for x in m)
-    assert not (_case(api, c)["acts"][1]["fields"].get("duty_basis") or {}).get("value")
+    q = _last_q(_talk(api, c, 2, ["1"]))  # 첫째 일: 추천 1번 → 둘째 일 의무 근거(규칙 추천 없음)
+    # 2026-12-11 사용자 결정: 규칙 추천이 없어도 제27조 제1항 제4호가 1번 후보 — '1'은 그 조문 원문 문장으로 들어가고 '1' 글자로 적지 않는다
+    assert q["slot"] == "duty" and len(q["duty_options"]) == 1
+    _talk(api, c, 2, ["1"])
+    duty = _case(api, c)["acts"][1]["fields"]["duty_basis"]["value"]
+    assert duty != "1" and "제27조 제1항 제4호에 따르면" in duty

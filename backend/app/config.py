@@ -30,6 +30,9 @@ class Settings:
     # 혐의사실 문장 다듬기(dialogue/polish, 2026-12-09): 1단계 마무리 때 규칙 문장을 AI가 다듬고 코드가 원문과 대조한다.
     # 검사에 걸리면 규칙 문장 그대로. 끄려면 DA_POLISH=0.
     polish: bool = True
+    # 의무 조항·징계건명 AI 추천(dialogue/recommend, 2026-12-11 사용자 결정 '연결'): 2단계 질문에서 규칙 추천에 AI 추천을 합친다
+    # (규칙 첫째 후보는 항상 남김, AI만 고른 후보는 'AI 추천 · 확인 필요'). 끄려면 DA_RECOMMEND=0(제27조 제1항 제4호 마지막 후보는 그대로).
+    recommend: bool = True
     # 칸 계약 1단계(dialogue/clause, 2026-12-10): 2~4단계에서 말을 코드가 마디로 나누고 AI는 마디마다 칸 번호만 고른다
     # (말 해석기 대신). 'targets'는 말 해석기를 그대로 쓰고 칸 목록만 넓힌다(갈림길 너머 질문·앞 질문). 기본은 끔('').
     # 켜려면 DA_SLOT_CONTRACT=clause|targets('1'은 clause). 기록: docs/eval/2026-12-10-AI호출실측-구조분석/README.md
@@ -92,6 +95,7 @@ def load_settings() -> Settings:
                     operator_flag=os.environ.get("DA_OPERATOR") == "1", interpret=_interpret_mode(os.environ.get("DA_INTERPRET")),
                     structure=os.environ.get("DA_STRUCTURE", "1" if Settings.structure else "0") == "1",
                     polish=os.environ.get("DA_POLISH", "1" if Settings.polish else "0") == "1",
+                    recommend=os.environ.get("DA_RECOMMEND", "1" if Settings.recommend else "0") == "1",
                     slot_contract={"1": "clause", "0": ""}.get(os.environ.get("DA_SLOT_CONTRACT", Settings.slot_contract),
                                                                 os.environ.get("DA_SLOT_CONTRACT", Settings.slot_contract)))
 

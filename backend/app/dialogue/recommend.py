@@ -1,6 +1,6 @@
-"""AI 추천(2026-12-11, 시제품 — 프로그램에 아직 연결하지 않음): 행위 문장 전체를 보고 의무 조항·징계건명 후보를 고른다.
+"""AI 추천(2026-12-11, 2단계 의무 조항·건명 질문에 연결): 행위 문장 전체를 보고 의무 조항·징계건명 후보를 고른다.
 
-AI는 **번호만** 고른다. 목록은 코드가 만든다(의무 조항: 군인복무기본법 제20~34조 원문 + 도로교통법 제44조, 건명: 별표 7·8 공식 건명).
+AI는 목록의 조문 이름·건명 글만 고른다(번호로 답하게 하면 줄 번호와 조 번호를 섞음, 실측). 목록은 코드가 만든다(의무 조항: 군인복무기본법 제20~34조 원문 + 도로교통법 제44조, 건명: 별표 7·8 공식 건명).
 목록에 없는 번호는 버리고, 문장은 예전처럼 코드가 조문 원문으로 만든다. AI가 없거나 답을 못 읽으면 규칙 결과(dialogue/duty·charges) 그대로.
 """
 from __future__ import annotations
@@ -150,3 +150,96 @@ def charge_names(db, act: dict, cls: str | None, duty_text: str | None, ai, mode
     if not got:
         return rule
     return got if mode == "ai" else _merge(got, rule, MAX_CHARGES)
+
+
+# ---------- 프로그램 연결(2026-12-11 사용자 결정 '연결') ----------
+# 2단계 의무 조항·건명 질문: 규칙 추천에 AI 추천을 합쳐 보인다. 규칙의 첫째 후보는 항상 남기고, AI만 고른 후보는
+# 'AI 추천 · 확인 필요'로 표시한다. 제27조 제1항 제4호는 마지막 후보로 항상(AI가 없어도). 문장은 코드가 조문 원문으로 만든다.
+AI_REASON = "AI 추천 · 확인 필요"
+FALLBACK_REASON = "특정한 의무 유형에 해당하지 않는 부적절한 행위에 쓰는 조항이에요."
+
+
+def _arts_of(o: dict) -> set[str]:
+    if "도로교통법" in o.get("label", ""):
+        return {RTA}
+    return set(re.findall(r"제\d+조(?:의\d+)?", o.get("label", "")))
+
+
+def _ai_duty_option(db, art: str, act_date: str | None) -> dict | None:
+    """AI가 고른 조문 하나 → 후보. 호를 골라야 문장이 되는 조문(제31·33조)은 짐작하지 않고 버린다.
+    제27조는 특정 유형이 없는 행위의 조항(제1항 제4호)으로 쓴다(사용자 결정 2026-12-11)."""
+    if art == RTA:
+        pat, aid, text = DU.FIXED[0]
+        return {"label": "도로교통법 제44조 제1항", "reason": AI_REASON, "text": text, "articles": [aid], "ai": True}
+    if art == FALLBACK_DUTY:
+        return None  # 마지막 후보(제1항 제4호)로 덧붙인다
+    refs = DU._cited_refs(db, art, act_date)  # noqa: SLF001
+    if not refs or any(isinstance(r, dict) for r in refs):
+        return None
+    b = DU._build(db, refs, act_date)  # noqa: SLF001
+    return {**b, "reason": AI_REASON, "ai": True} if b else None
+
+
+def fallback_duty(db, act_date: str | None) -> dict | None:
+    b = DU._build(db, [(FALLBACK_DUTY, 1, 4)], act_date)  # noqa: SLF001
+    return {**b, "reason": FALLBACK_REASON, "fallback": True} if b else None
+
+
+def merge_options(ai_opts: list[dict], rule_opts: list[dict], limit: int, key) -> list[dict]:
+    """_merge와 같은 차례(둘 다 고른 것 → AI만 → 나머지 규칙), 규칙 첫째 후보는 반드시 남긴다."""
+    rk = [key(o) for o in rule_opts]
+    both = [o for o in ai_opts if key(o) in rk]
+    rest = [o for o in ai_opts if key(o) not in rk]
+    out, seen = [], set()
+    for o in both + rest + rule_opts:
+        k = key(o)
+        if k in seen:
+            continue
+        seen.add(k)
+        out.append(next((r for r in rule_opts if key(r) == k), o))  # 규칙 후보는 규칙의 이유·문장 그대로
+    out = out[:limit]
+    if rule_opts and rk[0] not in [key(o) for o in out]:
+        out[-1] = rule_opts[0]
+    return out
+
+
+def duty_options(db, act_text: str | None, act_date: str | None, category: str | None, ai=None) -> list[dict]:
+    """화면에 보일 의무 조항 후보(번호 순). ai는 complete_json을 가진 모델(없으면 규칙 + 마지막 후보)."""
+    rule = DU.recommend(db, category, act_date, act_text)
+    picked = ai_duty(db, act_text, act_date, ai) if ai is not None and act_text else None
+    out = rule
+    if picked:
+        ai_opts = []
+        for art in picked:
+            o = next((r for r in rule if art in _arts_of(r)), None) or _ai_duty_option(db, art, act_date)
+            if o is not None and o not in ai_opts:
+                ai_opts.append(o)
+        out = merge_options(ai_opts, rule, 3, lambda o: o["label"]) if ai_opts else rule
+    if not any(FALLBACK_DUTY in _arts_of(o) for o in out):
+        fb = fallback_duty(db, act_date)
+        if fb:
+            out = [*out, fb]
+    return out
+
+
+def charge_options(act: dict, cls: str | None, duty_text: str | None, ai=None) -> list[dict]:
+    """화면에 보일 징계건명 후보(최대 3개, 별표 7·8 공식 건명만)."""
+    rule = CH.recommend(act, cls, duty_text)
+    if ai is None:
+        return rule
+    f = act["fields"]
+    text = " ".join(str((f.get(k) or {}).get("value")) for k in ("content", "specific") if (f.get(k) or {}).get("value"))
+    names = ai_charges(text, cls, None, ai) if text else None
+    if not names:
+        return rule
+    ai_opts = []
+    for n in names:
+        o = next((r for r in rule if r["category"] == n), None)
+        if o is None:
+            table = "별표 7" if n in CH.official_names("officer") else "별표 8"
+            if cls is None and n in CH.official_names("officer") and n in CH.official_names("enlisted"):
+                table = "별표 7·8"
+            o = {"category": n, "reason": AI_REASON, "example_id": None, "basis": f"훈령 제3조 · {table}", "ai": True,
+                 **({"ref": r} if (r := CH.handbook_ref(n)) else {})}
+        ai_opts.append(o)
+    return merge_options(ai_opts, rule, MAX_CHARGES, lambda o: o["category"])  # 규칙 첫째 후보(경고 포함)는 항상 남는다

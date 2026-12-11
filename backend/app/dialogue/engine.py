@@ -244,6 +244,30 @@ import contextvars as _cv  # noqa: E402
 # 이번 턴에 쓸 구조 해석기(실제 AI 모델이 있을 때만 handle이 넣는다)
 _STRUCTURER: "_cv.ContextVar[SU.Asker | None]" = _cv.ContextVar("structurer", default=None)
 _POLISHER: "_cv.ContextVar" = _cv.ContextVar("polisher", default=None)  # 혐의사실 문장 다듬기(dialogue/polish)
+_RECOMMENDER: "_cv.ContextVar" = _cv.ContextVar("recommender", default=None)  # 의무 조항·건명 AI 추천(dialogue/recommend)
+_DB: "_cv.ContextVar" = _cv.ContextVar("db", default=None)  # 이번 턴의 DB(보인 추천 목록을 읽는 곳에서 씀)
+
+
+# ---------- 보인 추천 목록(2026-12-11): AI 추천은 부를 때마다 다를 수 있어, 화면에 보인 목록을 저장해 번호 고르기에 쓴다 ----------
+_REC_WIDGET = "recommend"
+
+
+def _rec_sig(*parts) -> str:
+    import hashlib  # noqa: PLC0415
+    return hashlib.sha1("\x1f".join(str(p or "") for p in parts).encode()).hexdigest()
+
+
+def _rec_shown(db, case_id: str, act_id: str, kind: str, sig: str) -> list[dict] | None:
+    d = case_svc.get_drafts(db, case_id, 2).get(_REC_WIDGET)
+    got = ((d or {}).get("content") or {}).get(act_id, {}).get(kind) if d else None
+    return got["recs"] if got and got.get("sig") == sig else None
+
+
+def _rec_keep(db, case_id: str, act_id: str, kind: str, sig: str, recs: list[dict]) -> None:
+    d = case_svc.get_drafts(db, case_id, 2).get(_REC_WIDGET)
+    cont = dict((d or {}).get("content") or {})
+    cont[act_id] = {**cont.get(act_id, {}), kind: {"sig": sig, "recs": recs}}
+    case_svc.save_draft(db, case_id, 2, _REC_WIDGET, cont)
 
 
 def _structured(text: str) -> "list[SU.Part] | None":
@@ -1510,7 +1534,7 @@ def _charge_items(case: dict, act: dict, text: str, st: dict | None = None) -> t
             # 'A 말고 B'·'A가 아니라 B'의 A는 뺀 번호다: 빼지 않은 첫 번호(2026-12-07)
             targets = [(act, _first_pick(text) or (_ORD[m.group(1)] if _BARE_NUM.fullmatch(text) else 0))]
     for a, idx in targets:
-        recs = CH.recommend(a, cls, plan.val(a["fields"], "duty_basis"))  # 화면에 보인 순서와 같게
+        recs = _charge_options(_DB.get(), case, a)  # 화면에 보인 순서와 같게(보인 목록을 그대로)
         if 1 <= idx <= len(recs):
             out.append(_it(_ap(a["id"], "charge_category"), recs[idx - 1]["category"]))
     if out:
@@ -1575,14 +1599,41 @@ def _unknown_items(q: plan.Question, case: dict) -> tuple[list[dict], list[str]]
 
 
 # ---------- 메시지 ----------
-def _duty_options(db, case, act_id) -> list[dict]:
-    from . import duty as DU  # noqa: PLC0415
+def _duty_options(db, case, act_id, ask: bool = False) -> list[dict]:
+    """의무 조항 후보(번호 순): 규칙 추천 + AI 추천 + 마지막 후보 제27조 제1항 제4호(dialogue/recommend, 2026-12-11).
+    ask: 질문을 보일 때만 AI를 부르고 그 목록을 저장한다. 답을 읽을 때는 보인 목록을 그대로 쓴다(번호가 화면과 같게)."""
+    from . import recommend as RC  # noqa: PLC0415
     a = _act(case, act_id)
     if not a:
         return []
     f = a["fields"]
-    return DU.recommend(db, plan.val(f, "charge_category"), plan.val(f, "date_exact") or plan.val(f, "date_start"),
-                       plan.val(f, "specific") or plan.val(f, "content"))
+    cat, day, hint = plan.val(f, "charge_category"), plan.val(f, "date_exact") or plan.val(f, "date_start"), plan.val(f, "specific") or plan.val(f, "content")
+    sig = _rec_sig(cat, day, hint)
+    shown = _rec_shown(db, case["id"], act_id, "duty", sig)
+    if shown is not None:
+        return shown
+    recs = RC.duty_options(db, hint, day, cat, _RECOMMENDER.get() if ask else None)
+    if ask:
+        _rec_keep(db, case["id"], act_id, "duty", sig, recs)
+    return recs
+
+
+def _charge_options(db, case, a: dict | None, ask: bool = False) -> list[dict]:
+    """징계건명 후보(최대 3개): 규칙 추천 + AI 추천(dialogue/recommend, 2026-12-11). 저장·재사용은 _duty_options와 같다."""
+    from . import recommend as RC  # noqa: PLC0415
+    if not a:
+        return []
+    f, cls = a["fields"], CH.subject_class(case)
+    duty = plan.val(f, "duty_basis")
+    sig = _rec_sig(*(plan.val(f, k) for k in ("content", "specific", "title", "on_duty", "location")), cls, duty)
+    if db is not None:
+        shown = _rec_shown(db, case["id"], a["id"], "charge", sig)
+        if shown is not None:
+            return shown
+    recs = RC.charge_options(a, cls, duty, _RECOMMENDER.get() if ask else None)
+    if ask and db is not None:
+        _rec_keep(db, case["id"], a["id"], "charge", sig, recs)
+    return recs
 
 
 _PICK = re.compile(r"^\s*(?:추천\s*)?([①②③④]|\d)\s*(?:번|안)?(?:[\s,.]|으로|로|이요|요|$)")
@@ -1718,7 +1769,7 @@ def _duty_pick(db, case, act_id, text: str) -> str | None:
 def _question_msg(db, case, step, q: plan.Question, rid, lead: str = "") -> dict:
     payload = {"slot": q.slot, "text": lead + q.text, "why": q.why, "act_id": q.act_id, "example": C.EXAMPLE.get(q.slot, "")}
     if q.slot == "duty" and q.act_id:  # 군인복무기본법 의무 조문 원문으로 만든 후보(번호로 고름, 2026-12-03 사용자 요청)
-        recs = _duty_options(db, case, q.act_id)
+        recs = _duty_options(db, case, q.act_id, ask=True)
         if recs:
             listing = " / ".join(f"{i}. {r['label']} — {r['reason']}" for i, r in enumerate(recs, start=1))
             # 여러 일이면 어떤 일의 의무 조항인지 앞머리('첫 번째 일(12. 1. 오후 3시경 행정반에서 발생)에 대해 여쭤볼게요.')를 남긴다
@@ -1747,11 +1798,12 @@ def _question_msg(db, case, step, q: plan.Question, rid, lead: str = "") -> dict
                 payload["text"] += " " + C.DUTY_REFERENCE.format(first=arts[0]["title"], last=arts[-1]["title"], last_loc=arts[-1]["article_locator"])
     if q.slot == "charge" and q.act_id:
         a = _act(case, q.act_id)
-        recs = CH.recommend(a, CH.subject_class(case), plan.val(a["fields"], "duty_basis") if a else None)
+        recs = _charge_options(db, case, a, ask=True)
         payload["recommendations"] = recs
         payload["text"] += " " + " / ".join(f"{i}. {r['category']} — {r['reason']}" for i, r in enumerate(recs, start=1))
-        if recs and recs[0].get("warning"):
-            payload["warning"] = recs[0]["warning"]
+        warn = next((r["warning"] for r in recs if r.get("warning")), None)  # 규칙 첫째 후보의 경고(AI 후보가 앞에 와도)
+        if warn:
+            payload["warning"] = warn
     return _msg(db, case, step, "assistant", "question", payload, rid)
 
 
@@ -2049,7 +2101,9 @@ def _tally_diff(db, case, step, rid) -> list[dict]:
 
 
 # ---------- 공개 함수 ----------
-def start_step(db: Database, case: dict, step: int, rid) -> list[dict]:
+def start_step(db: Database, case: dict, step: int, rid, recommender=None) -> list[dict]:
+    _RECOMMENDER.set(recommender)
+    _DB.set(db)
     from ..services import procedure  # noqa: PLC0415
     st = _state(db, case["id"], step)
     if st.get("started"):
@@ -3645,7 +3699,7 @@ def _member_resize(case: dict, step: int, text: str) -> bool:
 def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor, rid, can_summarize: bool = False,
            router: "I.Router | None" = None, placer: "P.Placer | None" = None,
            reader: "R.Reader | None" = None, read_all: bool = False, read_wide: bool = False,
-           structurer: "SU.Asker | None" = None, polisher=None) -> list[dict]:
+           structurer: "SU.Asker | None" = None, polisher=None, recommender=None) -> list[dict]:
     """reader(말 해석기, P3)가 있으면 의도 판별(router)·자리 고르기(placer) 대신 한 번의 해석을 함께 쓴다.
     read_all: 규칙이 확신하는 말도 모두 AI에게 먼저 보인다('AI 먼저' 방식, 비교 측정용)."""
     if not isinstance(text, str) or not text.strip():
@@ -3653,6 +3707,8 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
     if len(text) > MAX_TEXT:
         raise ApiError(422, "MESSAGE_TOO_LONG", f"한 번에 {MAX_TEXT:,}자까지 입력할 수 있어요. 나누어 입력해 주세요.")
     _POLISHER.set(polisher)
+    _RECOMMENDER.set(recommender)
+    _DB.set(db)
     contract = bool(getattr(reader, "contract", False))  # 칸 계약 1단계(마디 해석기, 2~4단계)
     if structurer is not None:  # 한 턴에 같은 말을 여러 번 읽어도(미리 보기 등) AI는 한 번만 부른다
         seen: dict[str, dict | None] = {}
@@ -4431,8 +4487,10 @@ def _cancel(db: Database, case: dict, step: int, rid) -> list[dict]:
     return out + reask(db, _fresh(db, case["id"]), step, rid)
 
 
-def reask(db: Database, case: dict, step: int, rid) -> list[dict]:
+def reask(db: Database, case: dict, step: int, rid, recommender=None) -> list[dict]:
     """되돌리기 뒤 지금 물을 것을 다시 묻는다(되돌린 칸이 비면 그 질문이 다시 나온다)."""
+    _RECOMMENDER.set(recommender)
+    _DB.set(db)
     st = _state(db, case["id"], step)
     st.pop("pending", None)
     st.pop("correcting", None)
