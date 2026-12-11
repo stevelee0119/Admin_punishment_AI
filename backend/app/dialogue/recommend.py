@@ -17,9 +17,6 @@ DUTY_SYSTEM = (
     "당신은 군 징계업무 담당자를 돕습니다. 징계혐의자의 [행위]가 위반한 의무 조문을 [조문 목록]에서 고르세요.\n"
     "- 행위의 실제 내용(누가 누구에게 무엇을 했는지)을 보고 고르세요. 낱말이 비슷하다고 고르지 마세요.\n"
     "- 가장 알맞은 조문 1개, 함께 볼 만한 조문이 있으면 1개 더(최대 2개). 알맞은 순서로.\n"
-    # 사용자 결정(2026-12-11): 특정한 행위 유형에 해당하지 않는 부적절한 행위는 제27조 제1항 제4호로 추천한다.
-    "- 다른 조문의 특정한 행위 유형에 해당하지 않으면서 부적절한 행위는 "
-    "'제27조'(제1항 제4호 그 밖에 군기를 문란하게 하는 행위)를 고릅니다.\n"
     "- 목록에 있는 조문 이름만 그대로 씁니다. 형식: {\"조문\": [\"제21조\"]} 또는 {\"조문\": [\"제26조\", \"제27조\"]}"
 )
 CHARGE_SYSTEM = (
@@ -101,12 +98,21 @@ def ai_duty(db, act_text: str, act_date: str | None, ai) -> list[str] | None:
     return out[:MAX_DUTY]
 
 
+FALLBACK_DUTY = "제27조"  # 제1항 제4호 '그 밖에 군기를 문란하게 하는 행위'
+
+
+def with_fallback(picked: list[str]) -> list[str]:
+    """사용자 결정(2026-12-11): 특정한 행위 유형에 해당하지 않는 부적절한 행위는 제27조 제1항 제4호로 추천한다.
+    AI 지시문에 넣으면 다른 유형(음주운전 등)의 판단이 흔들려(실측: 적중 83 → 78) 코드가 마지막 후보로 덧붙인다."""
+    return picked[:3] if FALLBACK_DUTY in picked else (picked[:2] + [FALLBACK_DUTY])
+
+
 def duty_articles(db, act_text: str, act_date: str | None, ai, mode: str = "merge") -> list[str]:
     rule = rule_duty(db, act_text, act_date)
     got = ai_duty(db, act_text, act_date, ai) if ai is not None else None
     if not got:
-        return rule
-    return got if mode == "ai" else _merge(got, rule, 3)
+        return with_fallback(rule)
+    return got if mode == "ai" else with_fallback(_merge(got, rule, 2))
 
 
 def rule_charges(act: dict, cls: str | None, duty_text: str | None) -> list[str]:
