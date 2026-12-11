@@ -31,9 +31,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
-        with: { python-version: "3.11" }
+        with: { python-version: "3.14" }
       - uses: actions/setup-node@v7
-        with: { node-version: "22" }
+        with: { node-version: "26" }
       - name: backend tests
         working-directory: backend
         run: |
@@ -53,9 +53,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
-        with: { python-version: "3.11" }
+        with: { python-version: "3.14" }
       - uses: actions/setup-node@v7
-        with: { node-version: "22" }
+        with: { node-version: "26" }
       - name: backend tests (Windows)
         working-directory: backend
         shell: pwsh
@@ -86,11 +86,15 @@ jobs:
           enableCrossOsArchive: true
       - uses: actions/setup-python@v7
         if: steps.cache.outputs.cache-hit != 'true'
-        with: { python-version: "3.11" }
+        # 3.14: 백엔드 venv(양자화 엔진), 3.11: 변환 도구 venv(prepare_llama_tools.sh — 모델 묶음 재현성, numpy<2.3·transformers 4.48.3)
+        with:
+          python-version: |
+            3.11
+            3.14
       - name: convert (cache miss only)
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
-          python3.11 -m venv backend/.venv
+          python3.14 -m venv backend/.venv
           backend/.venv/bin/pip install -q -r backend/requirements.lock.txt
           # 양자화(llama_model_quantize)에 쓰는 엔진: prepare_llama_tools.sh --with-engine과 같은 CPU 빌드
           CMAKE_ARGS="-DGGML_NATIVE=OFF -DGGML_AVX2=ON -DGGML_BLAS=OFF" backend/.venv/bin/pip install -q --no-cache-dir "llama-cpp-python==0.3.38"
@@ -143,11 +147,15 @@ jobs:
           enableCrossOsArchive: true
       - uses: actions/setup-python@v7
         if: steps.cache.outputs.cache-hit != 'true'
-        with: { python-version: "3.11" }
+        # 3.14: 백엔드 venv(양자화 엔진), 3.11: 변환 도구 venv(prepare_llama_tools.sh — 모델 묶음 재현성, numpy<2.3·transformers 4.48.3)
+        with:
+          python-version: |
+            3.11
+            3.14
       - name: convert (cache miss only)
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
-          python3.11 -m venv backend/.venv
+          python3.14 -m venv backend/.venv
           backend/.venv/bin/pip install -q -r backend/requirements.lock.txt
           # 양자화(llama_model_quantize)에 쓰는 엔진: prepare_llama_tools.sh --with-engine과 같은 CPU 빌드
           CMAKE_ARGS="-DGGML_NATIVE=OFF -DGGML_AVX2=ON -DGGML_BLAS=OFF" backend/.venv/bin/pip install -q --no-cache-dir "llama-cpp-python==0.3.38"
@@ -167,9 +175,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
-        with: { python-version: "3.11" }
+        with: { python-version: "3.14" }
       - uses: actions/setup-node@v7
-        with: { node-version: "22" }
+        with: { node-version: "26" }
       - name: backend packages
         working-directory: backend
         shell: pwsh

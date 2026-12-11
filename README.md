@@ -4,7 +4,7 @@
 
 ## 실행
 ```bash
-cd backend && python3.11 -m venv .venv && .venv/bin/pip install -r requirements.lock.txt
+cd backend && python3.14 -m venv .venv && .venv/bin/pip install -r requirements.lock.txt
 cd ../apps/web && npm install && DA_USE_MOCK=1 npx vite          # http://127.0.0.1:5173 (개발 bridge 포함)
 cd ../desktop && npm install && npx electron .                    # 데스크톱 셸(먼저 apps/web에서 vite build)
 ```
