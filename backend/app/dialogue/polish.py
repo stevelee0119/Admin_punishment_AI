@@ -3,14 +3,15 @@
 규칙(services/allegation.compose_act)이 엮은 의무위반행위 문장을 AI가 한 번 다듬는다 — 어색한 조사·어순·이음말·겹친 표현·끝맺음.
 사실은 AI가 바꾸지 못한다: 코드가 다듬은 문장을 규칙 문장과 대조하고(check), 하나라도 걸리면 규칙 문장을 그대로 쓴다.
 
-대조 항목(모두 꼴로, 낱말 목록 없음)
-- 숫자: 숫자 토막(날짜·시각·횟수·금액)의 종류와 개수가 같다
+막는 유형(사용자가 승인한 것만, 2026-12-11 사용자 결정 — 원칙은 AI 수정을 막지 않음; 모두 꼴로, 낱말 목록 없음)
+- 앞머리: '징계혐의자는'으로 시작한다
+- 끝맺음: 지난 일 서술('…하였다.')로 끝난다
+- 숫자: 숫자 토막(날짜·시각·횟수·금액)의 종류·개수·표기가 같다
 - 인용: 따옴표 안의 말이 글자 그대로 있다
-- 체언: 조사가 붙은 낱말의 몸통(사람·장소·물건·때)이 모두 그대로 있고, 주어·목적어·받는 사람의 격이 서로 바뀌지 않았다
 - 부정: 부정 표현(않·안·못·없·아니·말)의 수가 같다
-- 새 낱말: 규칙 문장과 문체 표현에 없는 글자 조각(2글자)이 NOVEL_MAX개를 넘지 않는다
-- 빠진 내용: 규칙 문장의 글자 조각 가운데 사라진 것이 LOST_MAX개를 넘지 않는다(끝맺음 글자는 세지 않음)
-- 틀: 앞머리('징계혐의자는')·지난 일 끝맺음·문장 수·길이
+- 누가 누구에게: 주어·목적어·받는 사람의 격이 서로 바뀌지 않고, 원문에 없는 받음·당함('강요받았다')이 없다
+- 새 내용: 원문·기재례 문체에 없는 내용 낱말이 NEW_WORDS_MAX개를 넘지 않는다
+막지 않는 것: 원문 낱말이 빠짐·원문에 없는 동사로 끝맺음·길이·문장 수(사용자 결정)
 """
 from __future__ import annotations
 
@@ -21,8 +22,6 @@ from typing import Callable
 Polisher = Callable[[str], "str | None"]
 
 LEAD = "징계혐의자는 "
-NOVEL_MAX = 8  # 2026-12-11: AI가 적극적으로 고치도록 문체 제한을 풂(사실 검사는 그대로)
-LOST_MAX = 6
 MAX_TOKENS = 320
 
 SYSTEM = (
@@ -82,21 +81,14 @@ _QUOTED = re.compile(r"'([^']+)'|\"([^\"]+)\"|‘([^’]+)’|“([^”]+)”")
 # 격을 나타내는 조사(낱말 끝). 몸통 = 낱말에서 이 조사를 뗀 것.
 _JOSA = re.compile(r"(에게서|으로부터|로부터|에게|한테|에서|으로|까지|부터|을|를|이|가|은|는|의|와|과|로|에|도)$")
 _ROLE = {"이": "S", "가": "S", "은": "S", "는": "S", "을": "O", "를": "O", "에게": "D", "한테": "D"}
+_QCH = "'\"‘’“”"
 _NEG = re.compile(r"않|(?<![가-힣])안\s|(?<![가-힣])못\s|없|아니|(?:지|치)\s*말")
-_SENT_END = re.compile(r"다\.(?=\s|$)")
-_END_SKIP = "음함됨임다"
 
 
 def _jong(ch: str) -> int:
     return (ord(ch) - 0xAC00) % 28 if "가" <= ch <= "힣" else -1
 
 
-def _bigrams(text: str) -> Counter:
-    c: Counter = Counter()
-    for w in _HANGUL.findall(text):
-        for i in range(len(w) - 1):
-            c[w[i:i + 2]] += 1
-    return c
 
 
 def _stems(text: str) -> list[tuple[str, str]]:
@@ -113,13 +105,6 @@ def _stems(text: str) -> list[tuple[str, str]]:
     return out
 
 
-def _bare_words(text: str) -> list[str]:
-    """조사 없이 쓰인 낱말(이름·계급·꾸밈말·이음 꼴 서술어). 두 글자 이상, 문장의 마지막 낱말은 뺀다(끝맺음은 고칠 수 있다)."""
-    out = []
-    for sent in re.split(r"(?<=다\.)\s", _QUOTED.sub(" ", text)):
-        ws = re.findall(r"[가-힣]+", sent)
-        out += [w for w in ws[:-1] if len(w) >= 2 and not _JOSA.search(w)]
-    return out
 
 
 def _roles(text: str) -> dict[str, set[str]]:
@@ -136,45 +121,6 @@ def _past_end(text: str) -> bool:
 
 
 _PASSIVE = re.compile(r"받았|받은|되었|됐|당했|당하였")
-_DID = ("하였다", "했다")
-
-
-def _finish_why(rule: str, cand: str) -> str | None:
-    """끝맺지 않은 규칙 문장에 AI가 붙인 끝맺음 검사(2026-12-11). 통과하면 None.
-    받는 꼴: ① 원문의 명사 + 하였다('폭행' → '폭행하였다', '발언' → '발언을 하였다') ② 원문에 있던 동사를 끝맺음('때렸고' → '때렸다')."""
-    b = cand.strip()
-    if not _past_end(b):
-        return "끝맺음"
-    words = b.rstrip(".").split()
-    last = words[-1]
-    if _PASSIVE.search(last) and not _PASSIVE.search(rule):
-        return "서술어(피동·받음)"
-    if last.endswith("이다"):
-        return "서술어(…이다)"
-    flat = re.sub(r"\s", "", rule)
-    if last in _DID:
-        if re.search(r"했|하였|하고|해서|하며", rule):
-            return None  # 원문이 이미 '하다'로 말한 행위('비하하는 말을 했고' → '말을 하였다')
-        obj = re.sub(r"(?:을|를)$", "", words[-2]) if len(words) >= 2 else ""
-        if not obj or not _HANGUL.fullmatch(obj) or obj not in flat:
-            return "서술어(원문에 없는 말)"
-        return None
-    for suf in _DID:
-        if last.endswith(suf):
-            stem = last[: -len(suf)]
-            return None if len(stem) >= 2 and stem in flat else "서술어(원문에 없는 말)"
-    stem = last[:-1]  # '때렸다' → '때렸'
-    if stem and stem in flat:
-        return None
-    if len(stem) == 1 and any(_cj(stem) == _cj(ch) for ch in flat if "가" <= ch <= "힣"):
-        return None  # 한 글자 동사의 다른 활용꼴('발로 참' → '발로 찼다'): 첫소리·가운뎃소리가 같은 글자가 원문에 있음
-    return "서술어(원문에 없는 말)"
-
-
-def _cj(ch: str) -> int:
-    return (ord(ch) - 0xAC00) // 28
-
-
 NEW_WORDS_MAX = 2
 _ENDING_WORDS = re.compile(r"^(?:하였|했|하여|해|하고|하며|있|없|되었|됐)")
 
@@ -201,16 +147,10 @@ def check(rule: str, cand: str, style: str = "") -> str | None:
     head = a[: a.find(LEAD) + len(LEAD)] if LEAD in a else ""
     if head and not b.startswith(head):
         return "앞머리"
-    if not 0.6 * len(a) <= len(b) <= 1.6 * len(a) + 8:
-        return "길이"
-    if not _past_end(a):
-        # 규칙 문장이 끝맺지 않은 글('…김가상 병장 폭행.', '…때렸고.'): AI가 붙인 서술어가 원문에 있던 말에서 나왔을 때만 받는다
-        # (2026-12-11 사용자 요청 — 예전에는 모두 막음). 피동·받음('강요받았다', '지시를 받았다')·'…이다'·원문에 없는 동사는 막는다.
-        why = _finish_why(a, b)
-        if why:
-            return why
+    # 막는 유형은 사용자가 승인한 것만(2026-12-11 사용자 결정): 앞머리·지난 일 끝맺음·숫자·날짜·시각·인용·부정·누가 누구에게·원문에 없는 내용.
+    # 원문 낱말이 빠지는 것·원문에 없는 동사로 끝맺는 것·길이 변화는 막지 않는다(AI가 적극적으로 고치도록).
     if not _past_end(b):
-        return "끝맺음"
+        return "끝맺음"  # 지난 일로 끝맺지 않음('…한다.', '…이다.', '…신고하면.')
     if Counter(_NUM.findall(a)) != Counter(_NUM.findall(b)):
         return "숫자"
     for run in _NUMRUN.findall(a):
@@ -222,33 +162,22 @@ def check(rule: str, cand: str, style: str = "") -> str | None:
             return f"인용({q})"
     if len(_QUOTED.findall(a)) != len(_QUOTED.findall(b)):
         return "인용 수"
-    for stem, _j in _stems(a):
-        if stem not in b:
-            return f"빠진 말({stem})"
-    flat = re.sub(r"\s", "", b)
-    for w in _bare_words(a):
-        # 이음 어미는 고칠 수 있다('때려서' → '때려'): 세 글자 이상은 끝 글자를 뺀 몸통, 두 글자는 이음 어미로 끝나지 않을 때 통째로
-        # 두 글자 이음 꼴('닦아'·'때려서'의 줄임)은 첫 글자만 본다 — '닦아 놓으라고' → '닦도록'처럼 고칠 수 있다(2026-12-11)
-        core = w[:-1] if len(w) >= 3 else (w[0] if w[-1] in "서고며면아어한" else w)
-        if core and core not in flat and core.replace("했", "하였") not in flat:
-            return f"빠진 말({w})"
+    if sum(map(a.count, _QCH)) != sum(map(b.count, _QCH)):
+        return "인용 부호"  # 짝 없는 따옴표를 지우면 어디까지가 한 말인지 사라짐('죽는다"라고' → '죽는다라고')
     ra, rb = _roles(a), _roles(b)
+    bare = set(re.findall(r"[가-힣]{2,}", _QUOTED.sub(" ", a))) - set(ra)
     for stem, roles in rb.items():
         if stem in ra and not roles <= ra[stem]:
             return f"격 바뀜({stem})"
+        if stem not in ra and stem in bare and "S" in roles and stem != LEAD.strip()[:-1]:
+            return f"주어 생김({stem})"  # 조사 없던 사람·낱말을 주어로 세움('김가상 중위 소대원들에게' → '김가상 중위가 …') — 누가 했는지 바뀜
+    if _PASSIVE.search(_QUOTED.sub(" ", b)) and not _PASSIVE.search(a):
+        return "받음·당함"  # 행위를 뒤집음('강요.' → '강요받았다', '집합 지시' → '지시를 받았다')
     if len(_NEG.findall(a)) != len(_NEG.findall(b)):
         return "부정 표현"
     fresh = _new_words(a, b, style)
     if len(fresh) > NEW_WORDS_MAX:
-        return "새 표현(낱말: " + ",".join(fresh[:6]) + ")"
-    ga, gb = _bigrams(a), _bigrams(b)
-    allowed = set(ga) | set(_bigrams(style))
-    novel = [g for g in gb if g not in allowed]
-    if len(novel) > NOVEL_MAX:
-        return "새 표현(" + ",".join(sorted(novel)[:6]) + ")"
-    lost = [g for g, n in ga.items() if gb[g] < n and g[1] not in _END_SKIP]
-    if len(lost) > LOST_MAX:
-        return "빠진 내용(" + ",".join(sorted(lost)[:6]) + ")"
+        return "새 내용(" + ",".join(fresh[:6]) + ")"  # 원문에 없는 내용('세게 때려 전치 상해를 입혀')
     return None
 
 
