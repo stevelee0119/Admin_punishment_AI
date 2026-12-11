@@ -157,7 +157,7 @@ def main() -> int:
     sw = E.Switch(MockInferenceAdapter(), real)
     canon_all = json.loads((ROOT / "tests/eval/dialogue_canon.json").read_text("utf-8"))["variants"]
     rows: list[dict] = []
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         api = E.make(sw, Path(tmp))
         if a.canon:
             want = [v for v in a.variants.split(",") if v] or list(canon_all)

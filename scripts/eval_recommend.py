@@ -94,7 +94,7 @@ def main() -> int:
         from app.inference.llm import LlamaAdapter  # noqa: PLC0415
         ai = LlamaAdapter(Path(a.manifest))
         ai.status()
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         db = open_db(tmp, mock)
         if a.reference:
             Path(a.reference).write_text(reference(db), encoding="utf-8")

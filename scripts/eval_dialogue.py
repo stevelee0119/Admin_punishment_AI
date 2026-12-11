@@ -123,7 +123,11 @@ def _last_question(msgs: list[dict]):
 
 def _say(api: Api, cid: str, step: int, text: str) -> list[dict]:
     case = api.get(f"/v1/cases/{cid}")
-    return api.post(f"/v1/cases/{cid}/dialogue/messages", {"step": step, "text": text, "expected_revision": case["revision"]})
+    msgs = api.post(f"/v1/cases/{cid}/dialogue/messages", {"step": step, "text": text, "expected_revision": case["revision"]})
+    for m in [m for m in msgs if (m.get("payload") or {}).get("polish") == "pending"]:
+        # 1단계 끝 문장 정리는 두 단계다(2026-12-11): 화면(useDialogue)처럼 정리 중 알림을 받으면 정리를 요청해 다음 질문까지 진행한다
+        msgs = msgs + api.post(f"/v1/cases/{cid}/messages/{m['id']}/polish", {})
+    return msgs
 
 
 def _canon_answer(answers: dict, slot: str, seen: dict) -> str | None:
@@ -336,7 +340,7 @@ def main() -> int:
 
     R.read_with = spy
     CL.read_with = lambda *x, **k: spy(*x, **k, _kind="clause")
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         api = make(sw, Path(tmp), a.interpret, a.contract)
         if a.reference:
             ref = {name: reference(api, canon) for name, canon in canon_all.items()}

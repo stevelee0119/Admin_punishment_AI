@@ -103,7 +103,7 @@ def main() -> int:
         real.status()
     sw = E.Switch(mock, real)
     rows = []
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         app = create_app(Settings(profile="development", data_dir=Path(tmp), structure=not a.no_structure and not a.no_llm), E.TOKEN,
                          kdf_overrides={"memory_kib": 8 * 1024, "time_cost": 1}, adapter=sw)
         api = E.Api(TestClient(app, base_url="http://127.0.0.1", raise_server_exceptions=False))

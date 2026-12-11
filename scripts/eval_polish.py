@@ -53,7 +53,7 @@ def main() -> int:
     asker = lambda s: PL.ask_with(real.complete_json, s)  # noqa: E731
     mock = MockInferenceAdapter()
     rows, tally, secs_all = [], Counter(), []
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         app = create_app(Settings(profile="development", data_dir=Path(tmp), structure=False), E.TOKEN,
                          kdf_overrides={"memory_kib": 8 * 1024, "time_cost": 1}, adapter=mock)
         api = E.Api(TestClient(app, base_url="http://127.0.0.1", raise_server_exceptions=False))

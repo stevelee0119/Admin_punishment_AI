@@ -69,7 +69,7 @@ def main() -> int:
     only = set(filter(None, a.only.split(",")))
     dims = set(filter(None, a.dims.split(",")))
     rows = []
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         api = ED.make(MockInferenceAdapter(), Path(tmp))
         for c in json.loads(Path(a.cases).read_text(encoding="utf-8"))["cases"]:
             if (only and c["id"] not in only) or (dims and c["dim"] not in dims):

@@ -129,7 +129,7 @@ def main() -> int:
     sealed = "holdout" in Path(a.cases).name
     by_type: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0])  # 바르게, 잘못 저장, 건수
     times = []
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         api = make(adapter, Path(tmp), a.interpret)
         for c in data["cases"]:
             cid = prepare(api, data["setups"][c["setup"]], c["step"])

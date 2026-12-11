@@ -57,7 +57,7 @@ def already_divided(data) -> bool:
 def asked_questions(reference: Path | None) -> set:
     """정상 경로에서 실제로 묻는 (경로, 단계, 질문 칸, 몇 번째) 조합. 기준 자료가 없으면 평가 도구로 만든다."""
     if reference is None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             out = Path(tmp) / "reference.json"
             subprocess.run([sys.executable, "-I", str(ROOT / "scripts/eval_dialogue.py"), "--reference", str(out)],
                            check=True, stdout=subprocess.DEVNULL)
