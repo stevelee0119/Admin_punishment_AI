@@ -21,25 +21,31 @@ from typing import Callable
 Polisher = Callable[[str], "str | None"]
 
 LEAD = "징계혐의자는 "
-NOVEL_MAX = 2
-LOST_MAX = 3
+NOVEL_MAX = 8  # 2026-12-11: AI가 적극적으로 고치도록 문체 제한을 풂(사실 검사는 그대로)
+LOST_MAX = 6
 MAX_TOKENS = 320
 
 SYSTEM = (
-    "너는 군 징계 문서의 문장을 교정한다. 주어진 글을 뜻과 사실을 바꾸지 않고 자연스러운 문어체로 다듬는다.\n"
-    "고쳐도 되는 것: 어색한 조사, 어순, 이음말, 겹쳐 쓴 표현, 끝맺음(지난 일은 '…하였다.').\n"
-    "바꾸면 안 되는 것: 사람·장소·물건의 이름, 누가 누구에게 무엇을 했는지. "
-    "없는 내용을 더하지 않고 있는 내용을 빼지 않는다. 낱말을 다른 낱말로 바꾸지 않는다. 문장 수를 바꾸지 않는다.\n"
+    "너는 군 징계 문서의 징계혐의사실 문장을 교정한다. 주어진 글을 적극적으로 검토해 문법적으로 완성된 한 문장 이상의 문어체로 고친다.\n"
+    "반드시 고칠 것: 끝맺지 않았거나 서술어가 어색한 글은 내용에 맞는 서술어를 넣어 '…하였다.'처럼 지난 일로 끝맺는다"
+    "(명사로 끝난 글은 그 명사를 서술어로: '폭행' → '폭행하였다', '부적절한 발언' → '부적절한 발언을 하였다'). "
+    "'…했다고 합니다' 같은 전해 들은 말끝은 떼고 사실로 쓴다. 같은 말이 겹치면 하나만 남긴다. "
+    "빠진 조사를 넣고, 어순·이음말을 자연스럽게 고친다. 행위가 둘이면 두 문장으로 나누어도 된다.\n"
+    "바꾸면 안 되는 것: 사람·장소·물건의 이름, 누가 누구에게 무엇을 했는지(행위한 사람은 징계혐의자다. '…받았다·…당했다'로 뒤집지 않는다), "
+    "원문에 없는 행위·사실. 원문에 있는 내용은 빼지 않는다.\n"
     "<1>, <2> 같은 번호표는 날짜·시각·숫자·인용한 말을 가린 것이다. 번호표는 하나도 빼거나 더하지 말고 그대로 한 번씩 쓴다.\n"
     "고칠 곳이 없으면 글을 그대로 돌려준다.\n"
-    'JSON 한 줄로만 답한다. 형식: {"text":"다듬은 글"}\n'
+    'JSON 한 줄로만 답한다. 형식: {"text":"고친 글"}\n'
     "보기 1\n"
     "글: 담당자는 <1>경 회의실에서 참석자 김보기에게 자료를 나눠 주지 않고도 나눠 주었다고 보고를 하였다.\n"
     '답: {"text":"담당자는 <1>경 회의실에서 자료를 나눠 주지 않고도 참석자 김보기에게 나눠 주었다고 보고하였다."}\n'
     "보기 2\n"
-    "글: 담당자는 <1>경 창고에서 상자 <2>개를 옮기던 중 상자를 떨어뜨려서 파손을 하였다.\n"
-    '답: {"text":"담당자는 <1>경 창고에서 상자 <2>개를 옮기던 중 상자를 떨어뜨려 파손하였다."}\n'
+    "글: 담당자는 <1>경 창고 창고에서 상자 <2>개 무단 반출.\n"
+    '답: {"text":"담당자는 <1>경 창고에서 상자 <2>개를 무단으로 반출하였다."}\n'
     "보기 3\n"
+    "글: 담당자는 <1>경 사무실에서 이보기에게 서류 정리를 떠넘기는 부당한 지시, 그리고.\n"
+    '답: {"text":"담당자는 <1>경 사무실에서 이보기에게 서류 정리를 떠넘기는 부당한 지시를 하였다."}\n'
+    "보기 4\n"
     "글: 담당자는 <1>경 사무실에서 이보기에게 <2>고 말하였다.\n"
     '답: {"text":"담당자는 <1>경 사무실에서 이보기에게 <2>고 말하였다."}'
 )
@@ -129,6 +135,62 @@ def _past_end(text: str) -> bool:
     return len(t) >= 3 and t.endswith("다.") and _jong(t[-3]) == 20
 
 
+_PASSIVE = re.compile(r"받았|받은|되었|됐|당했|당하였")
+_DID = ("하였다", "했다")
+
+
+def _finish_why(rule: str, cand: str) -> str | None:
+    """끝맺지 않은 규칙 문장에 AI가 붙인 끝맺음 검사(2026-12-11). 통과하면 None.
+    받는 꼴: ① 원문의 명사 + 하였다('폭행' → '폭행하였다', '발언' → '발언을 하였다') ② 원문에 있던 동사를 끝맺음('때렸고' → '때렸다')."""
+    b = cand.strip()
+    if not _past_end(b):
+        return "끝맺음"
+    words = b.rstrip(".").split()
+    last = words[-1]
+    if _PASSIVE.search(last) and not _PASSIVE.search(rule):
+        return "서술어(피동·받음)"
+    if last.endswith("이다"):
+        return "서술어(…이다)"
+    flat = re.sub(r"\s", "", rule)
+    if last in _DID:
+        if re.search(r"했|하였|하고|해서|하며", rule):
+            return None  # 원문이 이미 '하다'로 말한 행위('비하하는 말을 했고' → '말을 하였다')
+        obj = re.sub(r"(?:을|를)$", "", words[-2]) if len(words) >= 2 else ""
+        if not obj or not _HANGUL.fullmatch(obj) or obj not in flat:
+            return "서술어(원문에 없는 말)"
+        return None
+    for suf in _DID:
+        if last.endswith(suf):
+            stem = last[: -len(suf)]
+            return None if len(stem) >= 2 and stem in flat else "서술어(원문에 없는 말)"
+    stem = last[:-1]  # '때렸다' → '때렸'
+    if stem and stem in flat:
+        return None
+    if len(stem) == 1 and any(_cj(stem) == _cj(ch) for ch in flat if "가" <= ch <= "힣"):
+        return None  # 한 글자 동사의 다른 활용꼴('발로 참' → '발로 찼다'): 첫소리·가운뎃소리가 같은 글자가 원문에 있음
+    return "서술어(원문에 없는 말)"
+
+
+def _cj(ch: str) -> int:
+    return (ord(ch) - 0xAC00) // 28
+
+
+NEW_WORDS_MAX = 2
+_ENDING_WORDS = re.compile(r"^(?:하였|했|하여|해|하고|하며|있|없|되었|됐)")
+
+
+def _new_words(rule: str, cand: str, style: str) -> list[str]:
+    """고친 글에 새로 생긴 내용 낱말(원문·기재례 문체에 없는 몸통). 문체를 고치는 것은 막지 않고, 새 사실('세게', '전치 상해')만 센다(2026-12-11)."""
+    known = re.sub(r"\s", "", rule + _QUOTED.sub(" ", style))
+    out = []
+    for w in _HANGUL.findall(_QUOTED.sub(" ", cand)):
+        stem = _JOSA.sub("", w) or w
+        if len(stem) < 2 or _ENDING_WORDS.match(stem) or stem[:2] in known:
+            continue
+        out.append(stem)
+    return out
+
+
 def check(rule: str, cand: str, style: str = "") -> str | None:
     """다듬은 글(cand)이 규칙 문장(rule)의 사실을 그대로 담았는가. 문제가 있으면 사유, 통과하면 None."""
     a, b = rule.strip(), (cand or "").strip()
@@ -139,14 +201,16 @@ def check(rule: str, cand: str, style: str = "") -> str | None:
     head = a[: a.find(LEAD) + len(LEAD)] if LEAD in a else ""
     if head and not b.startswith(head):
         return "앞머리"
-    if not 0.7 * len(a) <= len(b) <= 1.3 * len(a) + 4:
+    if not 0.6 * len(a) <= len(b) <= 1.6 * len(a) + 8:
         return "길이"
     if not _past_end(a):
-        return "끝맺지 않은 글"  # 규칙 문장이 지난 일 서술로 끝나지 않으면 AI가 서술어를 지어낸다('집합 지시' → '지시를 받았다')
+        # 규칙 문장이 끝맺지 않은 글('…김가상 병장 폭행.', '…때렸고.'): AI가 붙인 서술어가 원문에 있던 말에서 나왔을 때만 받는다
+        # (2026-12-11 사용자 요청 — 예전에는 모두 막음). 피동·받음('강요받았다', '지시를 받았다')·'…이다'·원문에 없는 동사는 막는다.
+        why = _finish_why(a, b)
+        if why:
+            return why
     if not _past_end(b):
         return "끝맺음"
-    if len(_SENT_END.findall(a)) != len(_SENT_END.findall(b)):
-        return "문장 수"
     if Counter(_NUM.findall(a)) != Counter(_NUM.findall(b)):
         return "숫자"
     for run in _NUMRUN.findall(a):
@@ -164,8 +228,9 @@ def check(rule: str, cand: str, style: str = "") -> str | None:
     flat = re.sub(r"\s", "", b)
     for w in _bare_words(a):
         # 이음 어미는 고칠 수 있다('때려서' → '때려'): 세 글자 이상은 끝 글자를 뺀 몸통, 두 글자는 이음 어미로 끝나지 않을 때 통째로
-        core = w[:-1] if len(w) >= 3 else ("" if w[-1] in "서고며면" else w)
-        if core and core not in flat:
+        # 두 글자 이음 꼴('닦아'·'때려서'의 줄임)은 첫 글자만 본다 — '닦아 놓으라고' → '닦도록'처럼 고칠 수 있다(2026-12-11)
+        core = w[:-1] if len(w) >= 3 else (w[0] if w[-1] in "서고며면아어한" else w)
+        if core and core not in flat and core.replace("했", "하였") not in flat:
             return f"빠진 말({w})"
     ra, rb = _roles(a), _roles(b)
     for stem, roles in rb.items():
@@ -173,6 +238,9 @@ def check(rule: str, cand: str, style: str = "") -> str | None:
             return f"격 바뀜({stem})"
     if len(_NEG.findall(a)) != len(_NEG.findall(b)):
         return "부정 표현"
+    fresh = _new_words(a, b, style)
+    if len(fresh) > NEW_WORDS_MAX:
+        return "새 표현(낱말: " + ",".join(fresh[:6]) + ")"
     ga, gb = _bigrams(a), _bigrams(b)
     allowed = set(ga) | set(_bigrams(style))
     novel = [g for g in gb if g not in allowed]
@@ -194,7 +262,13 @@ def ask_with(complete_json: Callable[..., dict], sentence: str) -> str | None:
     t = raw.get("text") if isinstance(raw, dict) else None
     if not (isinstance(t, str) and t.strip()):
         return None
-    return unmask(" ".join(t.split()), kept)
+    out = unmask(" ".join(t.split()), kept)
+    if out:  # 가린 값 뒤에 붙어 있던 글자를 AI가 띄웠으면('1인당' → '1 인당') 원래대로 붙인다
+        for v in kept:
+            m = re.search(re.escape(v) + r"(\S)", sentence)
+            if m and not m.group(1).isspace():
+                out = out.replace(v + " " + m.group(1), v + m.group(1))
+    return out
 
 
 def polish(sentence: str, asker: Polisher | None, style: str = "") -> tuple[str, str | None]:

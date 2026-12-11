@@ -108,6 +108,13 @@ def test_bare_name_dropped_is_rejected():
     assert "이가상" in (PL.check(rule, "징계혐의자는 2026. 12. 4. 행군 중 물병을 이병의 등에 집어던져 폭행하였다.") or "")
 
 
-def test_unfinished_rule_sentence_is_not_polished():
+def test_unfinished_rule_sentence_is_finished_only_with_its_own_words():
+    """끝맺지 않은 규칙 문장도 AI가 끝맺는다(2026-12-11 사용자 요청). 행위를 뒤집거나(받았다) 원문에 없는 동사는 막는다."""
     rule = "징계혐의자는 12. 4. 05:00경 집합 지시(사적 이사 도움 목적)."
-    assert PL.check(rule, "징계혐의자는 12. 4. 05:00경 집합 지시를 받았다(사적 이사 도움 목적).") == "끝맺지 않은 글"
+    assert PL.check(rule, "징계혐의자는 12. 4. 05:00경 집합 지시를 받았다(사적 이사 도움 목적).") is not None
+    assert PL.check("징계혐의자는 11. 13. 김가상 병장 폭행.", "징계혐의자는 11. 13. 김가상 병장을 폭행하였다.") is None
+    assert PL.check("징계혐의자는 2026. 12. 1. 생활관에서 박가상 일병의 가슴을 주먹으로 때렸고.",
+                    "징계혐의자는 2026. 12. 1. 생활관에서 박가상 일병의 가슴을 주먹으로 때렸다.") is None
+    assert PL.check("징계혐의자는 12. 3. 불침번 대신 서라 강요.", "징계혐의자는 12. 3. 불침번 대신 서라 강요받았다.") is not None
+    assert PL.check("징계혐의자는 2026. 11. 14. 훈련 불참하고, PC방 감 /.",
+                    "징계혐의자는 2026. 11. 14. 훈련에 불참하고, PC방에서 시간을 보냈다.") is not None
