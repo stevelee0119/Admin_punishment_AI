@@ -23,7 +23,7 @@ CHARGE_SYSTEM = (
     "당신은 군 징계업무 담당자를 돕습니다. 징계혐의자의 [행위]에 붙일 징계건명을 [건명 목록]에서 고르세요.\n"
     "- 행위의 실제 내용을 보고 고르세요. 괄호 안 세부 항목이 행위와 맞는 건명이 먼저입니다.\n"
     "- 딱 맞는 세부 항목이 없으면 같은 의무의 '기타'·'그 밖의 비행사실'을 고르세요.\n"
-    "- 알맞은 순서로 1~3개. 목록의 번호만 씁니다. 형식: {\"번호\": [12, 4]}"
+    "- 알맞은 순서로 1~3개. 목록의 건명을 글자 그대로 옮겨 씁니다. 형식: {\"건명\": [\"(목록의 건명)\", \"(목록의 건명)\"]}"
 )
 
 
@@ -111,13 +111,23 @@ def rule_charges(act: dict, cls: str | None, duty_text: str | None) -> list[str]
 
 
 def ai_charges(act_text: str, cls: str | None, duty_label: str | None, ai) -> list[str] | None:
+    """건명도 번호가 아니라 건명 글로 답하게 한다: 번호로 답하게 하면 지시문의 보기 번호를 그대로 따라 쓴다(2026-12-11 실측).
+    목록에 글자 그대로(띄어쓰기·가운뎃점 차이만 허용) 있는 건명만 받는다."""
     names = CH.official_names(cls)
-    user = ("[건명 목록]\n" + "\n".join(f"{i}. {n}" for i, n in enumerate(names, 1)) + f"\n\n[행위]\n{act_text}\n"
+    user = ("[건명 목록]\n" + "\n".join(f"- {n}" for n in names) + f"\n\n[행위]\n{act_text}\n"
             + (f"\n[고른 의무 조항]\n{duty_label}\n" if duty_label else "") + "\n답:")
-    raw = _ask(ai, CHARGE_SYSTEM, user)
-    if raw is None:
+    try:
+        raw = ai.complete_json(CHARGE_SYSTEM, user, {"required": ["건명"]}, 200)
+    except Exception:  # noqa: BLE001 — 실패하면 규칙 결과를 쓴다
         return None
-    return [names[i - 1] for i in _picks(raw, len(names), MAX_CHARGES)]
+    v = raw.get("건명") if isinstance(raw, dict) else None
+    v = [v] if isinstance(v, str) else v if isinstance(v, list) else []
+    out = []
+    for x in v:
+        k = CH.match_official(str(x), cls)
+        if k and k in names and k not in out:
+            out.append(k)
+    return out[:MAX_CHARGES]
 
 
 def charge_names(db, act: dict, cls: str | None, duty_text: str | None, ai, mode: str = "merge", duty_label: str | None = None) -> list[str]:
