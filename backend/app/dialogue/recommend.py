@@ -17,7 +17,7 @@ DUTY_SYSTEM = (
     "당신은 군 징계업무 담당자를 돕습니다. 징계혐의자의 [행위]가 위반한 의무 조문을 [조문 목록]에서 고르세요.\n"
     "- 행위의 실제 내용(누가 누구에게 무엇을 했는지)을 보고 고르세요. 낱말이 비슷하다고 고르지 마세요.\n"
     "- 가장 알맞은 조문 1개, 함께 볼 만한 조문이 있으면 1개 더(최대 2개). 알맞은 순서로.\n"
-    "- 목록의 번호만 씁니다. 형식: {\"번호\": [3]} 또는 {\"번호\": [7, 2]}"
+    "- 목록에 있는 조문 이름만 그대로 씁니다. 형식: {\"조문\": [\"제21조\"]} 또는 {\"조문\": [\"제26조\", \"제27조\"]}"
 )
 CHARGE_SYSTEM = (
     "당신은 군 징계업무 담당자를 돕습니다. 징계혐의자의 [행위]에 붙일 징계건명을 [건명 목록]에서 고르세요.\n"
@@ -79,12 +79,23 @@ def rule_duty(db, act_text: str, act_date: str | None) -> list[str]:
 
 
 def ai_duty(db, act_text: str, act_date: str | None, ai) -> list[str] | None:
+    """조문은 목록 번호가 아니라 조문 이름으로 답하게 한다: 줄 번호와 조 번호가 한 줄에 함께 있으면 모델이 둘을 섞는다(2026-12-11 실측)."""
     cat = duty_catalog(db, act_date)
-    user = "[조문 목록]\n" + "\n".join(f"{i}. {line}" for i, (_, line) in enumerate(cat, 1)) + f"\n\n[행위]\n{act_text}\n\n답:"
-    raw = _ask(ai, DUTY_SYSTEM, user)
-    if raw is None:
+    user = "[조문 목록]\n" + "\n".join(f"- {line}" for _, line in cat) + f"\n\n[행위]\n{act_text}\n\n답:"
+    try:
+        raw = ai.complete_json(DUTY_SYSTEM, user, {"required": ["조문"]}, 60)
+    except Exception:  # noqa: BLE001 — 실패하면 규칙 결과를 쓴다
         return None
-    return [cat[i - 1][0] for i in _picks(raw, len(cat), MAX_DUTY)]
+    v = raw.get("조문") if isinstance(raw, dict) else None
+    v = [v] if isinstance(v, str) else v if isinstance(v, list) else []
+    keys = [k for k, _ in cat]
+    out = []
+    for x in v:
+        t = re.sub(r"\s+", "", str(x))
+        k = RTA if "도로교통법" in t else next((k for k in keys if re.match(re.escape(k) + r"(?!\d|의)", t)), None)
+        if k and k not in out:
+            out.append(k)
+    return out[:MAX_DUTY]
 
 
 def duty_articles(db, act_text: str, act_date: str | None, ai, mode: str = "merge") -> list[str]:
