@@ -79,7 +79,7 @@ def main() -> int:
         assert st == 200, r
         print("system:", json.dumps({i["key"]: i["value"] for i in r["data"]["items"]}), "ai:", r["data"]["ai"]["available"], r["data"]["ai"]["reason"])
         if os.environ.get("DA_MODEL_MANIFEST"):
-            assert r["data"]["ai"]["available"] and r["data"]["ai"]["kind"] == "kanana", r["data"]["ai"]  # 모델을 지정했으면 반드시 로딩
+            assert r["data"]["ai"]["available"] and r["data"]["ai"]["kind"] == "llm", r["data"]["ai"]  # 모델을 지정했으면 반드시 로딩
         if r["data"]["ai"]["available"] and os.environ.get("SMOKE_EXTRACT", "1") == "1":
             t1 = time.time()
             st, r = call("POST", f"/v1/cases/{cid}/messages", {"text": "제3보병대대 병장 홍가상인데 평소에는 성실하다는 평을 들었습니다.", "mode": "auto", "step": 1,
@@ -87,8 +87,8 @@ def main() -> int:
             assert st == 201, r
             # 규칙이 모든 낱말을 읽은 답은 AI를 부르지 않으므로(2026-12-09) 규칙이 다 읽지 못하는 문장으로 AI 추출을 확인한다
             cand = next(m for m in r["data"] if m["type"] == "candidate_review")["payload"]
-            assert cand["model_kind"] == "kanana" and cand["fields"], cand
-            print(f"kanana extraction {time.time() - t1:.1f}s:", cand["model_kind"], [(f["path"], f["proposed_value"]) for f in cand["fields"]])
+            assert cand["model_kind"] == "llm" and cand["fields"], cand
+            print(f"llm extraction {time.time() - t1:.1f}s:", cand["model_kind"], [(f["path"], f["proposed_value"]) for f in cand["fields"]])
             times = []
             for txt in ("이름은 최가상이고 계급은 이병입니다.", "대상자는 김가상 상병이고 소속은 제12보병대대입니다.", "일병 박가상, 제7포병대대 통신병입니다."):
                 cs = call("POST", "/v1/cases", {}, idem=True)[1]["data"]["id"]
@@ -96,13 +96,13 @@ def main() -> int:
                 st, _ = call("POST", f"/v1/cases/{cs}/messages", {"text": txt, "mode": "auto", "step": 1, "guide_item": "s01_subject"}, idem=True)
                 assert st == 201
                 times.append(time.time() - t2)
-            print("kanana timings(s):", [round(x, 1) for x in times])
+            print("llm timings(s):", [round(x, 1) for x in times])
         st, r = call("GET", "/v1/system/check")
         models = {m["key"]: m["available"] for m in r["data"].get("models", [])}
         print("models:", models)
         if os.environ.get("DA_EMBED_MANIFEST"):
             assert models.get("semantic"), r["data"]["models"]  # 의미 검색 모델을 지정했으면 반드시 사용
-        if os.environ.get("DA_EXPLAIN_MANIFEST") or os.environ.get("SMOKE_EXPLAIN") == "1":
+        if os.environ.get("SMOKE_EXPLAIN") == "1":
             assert models.get("explain"), r["data"]["models"]  # AI 설명(A.X 4.0 Light, 주 모델과 같은 인스턴스)을 반드시 사용
             # 규정 질문 → 근거 인용 답변 → 문장 강조·AI 설명(실제 모델, Windows)
             cs = call("POST", "/v1/cases", {}, idem=True)[1]["data"]

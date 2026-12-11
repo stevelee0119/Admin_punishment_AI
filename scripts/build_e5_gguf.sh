@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 의미 검색 모델 intfloat/multilingual-e5-base(MIT) → GGUF Q8_0 (RAG 개선안 C, 2026-12-01).
 # - 공식 원본 리비전을 고정해 내려받는다. 커뮤니티 GGUF를 쓰지 않는다.
-# - 변환기: Kanana와 같은 llama-cpp-python 0.3.38 소스의 convert_hf_to_gguf.py(build_kanana_gguf.sh가 준비한 models/kanana/tools).
+# - 변환기: llama-cpp-python 0.3.38 소스의 convert_hf_to_gguf.py(prepare_llama_tools.sh가 준비한 models/tools).
 # - 결과: models/e5/{multilingual-e5-base-Q8_0.gguf, model-manifest.json, SOURCE_README.md, NOTICE}
 # - 개발용 Linux 변환이다. Windows 운영 PC 속도·메모리는 실PC 시험 대상(미실시).
 set -euo pipefail
@@ -10,11 +10,11 @@ REV=d128750597153bb5987e10b1c3493a34e5a4502a
 REPO=intfloat/multilingual-e5-base
 OUT="$ROOT/models/e5"
 SRC="$OUT/hf-$REV"
-TOOLS="$ROOT/models/kanana/tools"
+TOOLS="$ROOT/models/tools"
 CONV="$TOOLS/llama_cpp_python-0.3.38/vendor/llama.cpp/convert_hf_to_gguf.py"
 PY="$TOOLS/venv/bin/python"
 mkdir -p "$SRC"
-[ -f "$CONV" ] || { echo "변환기 없음: scripts/build_kanana_gguf.sh를 먼저 실행하세요"; exit 1; }
+[ -f "$CONV" ] || { echo "변환기 없음: scripts/prepare_llama_tools.sh --with-engine을 먼저 실행하세요"; exit 1; }
 
 echo "[1/4] 원본 내려받기 ($REPO@$REV)"
 for f in config.json tokenizer.json tokenizer_config.json special_tokens_map.json sentencepiece.bpe.model README.md model.safetensors; do

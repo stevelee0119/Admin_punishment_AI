@@ -91,8 +91,8 @@ def main() -> int:
     mock = MockInferenceAdapter()
     ai = None
     if not a.no_llm and not a.reference:
-        from app.inference.kanana import KananaAdapter  # noqa: PLC0415
-        ai = KananaAdapter(Path(a.manifest))
+        from app.inference.llm import LlamaAdapter  # noqa: PLC0415
+        ai = LlamaAdapter(Path(a.manifest))
         ai.status()
     with tempfile.TemporaryDirectory() as tmp:
         db = open_db(tmp, mock)

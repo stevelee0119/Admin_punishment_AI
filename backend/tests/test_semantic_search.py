@@ -112,7 +112,7 @@ def test_verify_uses_cache(tmp_path, monkeypatch):
     man = tmp_path / "model-manifest.json"
     man.write_text(json.dumps({"file": "e5.gguf", "sha256": hashlib.sha256(b"e5").hexdigest()}), "utf-8")
     monkeypatch.setattr(S, "VERIFY_CACHE", tmp_path / "embed-verified.json")
-    from app.inference import kanana as K
+    from app.inference import llm as K
     calls = []
     real = hashlib.sha256
     monkeypatch.setattr(K.hashlib, "sha256", lambda *a: calls.append(1) or real(*a))

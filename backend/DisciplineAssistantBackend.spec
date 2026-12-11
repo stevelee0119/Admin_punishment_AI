@@ -41,7 +41,7 @@ a = Analysis(
         ('../packages/content/raw/forms', 'content/raw/forms'),
         ('../packages/content/semantic-index', 'content/semantic-index'),
     ],
-    # numpy 2.x 내부 모듈(_core)과 llama_cpp는 동적으로 불러오므로 명시적으로 모은다(Kanana 로딩).
+    # numpy 2.x 내부 모듈(_core)과 llama_cpp는 동적으로 불러오므로 명시적으로 모은다(AI 모델 로딩).
     hiddenimports=collect_submodules('numpy') + collect_submodules('llama_cpp') + ['sqlcipher3', 'tzdata', 'argon2', 'uvicorn.logging', 'uvicorn.loops.auto', 'uvicorn.protocols.http.auto'],
     excludes=['pkg_resources', 'setuptools', 'tkinter', 'pytest'],
 )

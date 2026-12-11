@@ -224,7 +224,7 @@ def _context_for(case: dict, text: str) -> dict:
 
 
 def _run_extraction(text: str, case: dict, guide_item: str | None, adapter: InferenceAdapter, st):
-    """질문별 추출: 1차 규칙 + 2차 Kanana. (Extraction, 표시용 종류, build_id, 후속 질문, 알림)"""
+    """질문별 추출: 1차 규칙 + 2차 AI. (Extraction, 표시용 종류, build_id, 후속 질문, 알림)"""
     from ..inference import extract as X  # noqa: PLC0415
     from ..inference.base import Extraction  # noqa: PLC0415
 
@@ -246,9 +246,9 @@ def _run_extraction(text: str, case: dict, guide_item: str | None, adapter: Infe
     note = None
     used_llm = False
     # 규칙이 말의 모든 낱말을 읽었으면 AI가 더 고를 구절이 없다(같은 칸은 규칙 값이 우선) — 부르지 않는다(2026-12-09)
-    if (spec.id not in X.WHOLE_TEXT and st.kind == "kanana" and st.available and hasattr(adapter, "_llm")
+    if (spec.id not in X.WHOLE_TEXT and st.kind == "llm" and st.available and hasattr(adapter, "_llm")
             and not X.covered(text, spec, rule)):
-        from ..inference.kanana import extract_items  # noqa: PLC0415
+        from ..inference.llm import extract_items  # noqa: PLC0415
         guide_text = next((it["text"] for it in _guide_texts(case, spec.id)), spec.id)
         try:
             items = extract_items(adapter, X.prompt_for(spec, guide_text), X.llm_schema(spec), text)
@@ -268,7 +268,7 @@ def _run_extraction(text: str, case: dict, guide_item: str | None, adapter: Infe
     follow = spec.follow_up.format(missing="·".join(missing)) if (missing and spec.follow_up and cands) else None
     is_question = bool(q) and not cands
     intent = "question" if is_question else ("mixed" if q else "facts")
-    kind = ("kanana" if used_llm else "rule") if cands else st.kind
+    kind = ("llm" if used_llm else "rule") if cands else st.kind
     build = st.build_id if used_llm else "rules-1"
     if not st.available and spec.id not in X.WHOLE_TEXT and not note:
         note = None  # 규칙 추출만으로 계속(알림은 후보 카드의 표시로 대신)

@@ -32,15 +32,15 @@ def main() -> int:
     from tests.conftest import PASSWORD, make_api  # noqa: PLC0415
     from app.dialogue import qa  # noqa: PLC0415
     from app.inference import explainer as X  # noqa: PLC0415
-    from app.inference.kanana import KananaAdapter  # noqa: PLC0415
+    from app.inference.llm import LlamaAdapter  # noqa: PLC0415
     from app.retrieval import answer as A, semantic as S  # noqa: PLC0415
     api = make_api(Path(tempfile.mkdtemp(prefix="da-guide-explain-")))
     api.session = api.post("/v1/auth/setup", {"password": PASSWORD}, mutate=False).json()["data"]["session"]
     db = api.c.app.state.da.require(api.session).db
     sem = S.SemanticSearch(ROOT / "models/e5/model-manifest.json")
-    adapter = KananaAdapter(Path(os.environ.get("DA_EVAL_MANIFEST") or ROOT / "models/ax4/model-manifest.json"))
+    adapter = LlamaAdapter(Path(os.environ.get("DA_EVAL_MANIFEST") or ROOT / "models/ax4/model-manifest.json"))
     print("AI:", adapter.status())
-    ex = X.Explainer(None, complete=lambda s, u: adapter.complete_text(s, u, X.MAX_TOKENS))
+    ex = X.Explainer(complete=lambda s, u: adapter.complete_text(s, u, X.MAX_TOKENS))
     sealed = "holdout" in Path(a.cases).name
     cases = json.loads(Path(a.cases).read_text("utf-8"))
     rows = []

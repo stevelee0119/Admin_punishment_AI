@@ -28,8 +28,8 @@ def main() -> int:
     fields = data["fields"]
     adapter = None
     if not a.no_llm:
-        from app.inference.kanana import KananaAdapter  # noqa: PLC0415
-        adapter = KananaAdapter(Path(os.environ.get("DA_EVAL_MANIFEST") or ROOT / "models/ax4/model-manifest.json"))  # 모델 파일 비교용
+        from app.inference.llm import LlamaAdapter  # noqa: PLC0415
+        adapter = LlamaAdapter(Path(os.environ.get("DA_EVAL_MANIFEST") or ROOT / "models/ax4/model-manifest.json"))  # 모델 파일 비교용
         adapter.status()
     if a.compare:
         return compare(data, fields, adapter)

@@ -1,11 +1,10 @@
-"""Kanana 로컬 CPU 추론 어댑터 (PRD §9.1).
+"""로컬 CPU AI 추론 어댑터(llama.cpp) (PRD §9.1).
 
-지정 모델: skt/A.X-4.0-Light (GGUF Q4_K_M). 2026-12-01 사용자 결정으로 Kanana에서 A.X 하나로 합쳤고 Kanana 모델 파일은 삭제했다.
+지정 모델: skt/A.X-4.0-Light (GGUF Q4_K_M). 2026-12-01 사용자 결정으로 예전 Kanana에서 A.X 하나로 합쳤다(모듈 이름은 2026-12-11 kanana → llm).
 - model-manifest.json의 sha256이 일치하는 파일만 로딩한다. 실행 중 다운로드하지 않는다.
 - llama-cpp-python CPU 빌드(n_gpu_layers=0, n_ctx=2048), 공식 채팅 템플릿 사용.
 - 스키마 실패 시 1회만 재시도하고 이후 직접 입력으로 전환한다.
 
-상태: 이 컨테이너에는 모델·llama-cpp-python이 없어 실행 검증을 하지 못했다(미실시).
 """
 from __future__ import annotations
 
@@ -20,10 +19,9 @@ from pathlib import Path
 from .base import AdapterStatus, Candidate, Extraction, INTENTS
 
 # (2026-12-01 사용자 결정) AI 모델을 A.X 4.0 Light 하나로 합쳤다: 추출·문장 고르기·AI 설명을 한 모델이 맡는다.
-# 이 어댑터는 llama.cpp 채팅 모델 공용이며, 아래 목록의 모델만 연다(kind는 내부 호환을 위해 'kanana'로 둔다 = 로컬 LLM).
+# 이 어댑터는 llama.cpp 채팅 모델 공용이며, 아래 목록의 모델만 연다(kind는 내부 호환을 위해 'llm'로 둔다 = 로컬 LLM).
 AX4_ID = "skt/A.X-4.0-Light"
-# 삭제한 Kanana 모델은 열지 않는다(2026-12-05 점검). 모델 비교 평가(스크립트)에서만 DA_EVAL_MODELS(쉼표로 구분한 model_id)로 더 연다.
-ALLOWED_MODELS = (AX4_ID, *(x.strip() for x in os.environ.get("DA_EVAL_MODELS", "").split(",") if x.strip()))
+ALLOWED_MODELS = (AX4_ID,)
 
 SYSTEM_PROMPT = (
     "당신은 징계업무 보조 프로그램의 입력 정리기입니다. 사용자 문장에서 사건정보 후보만 JSON으로 추출합니다.\n"
@@ -238,7 +236,7 @@ def _retrying(adapter, system: str, user: str, max_tokens: int, parse):
     raise ValueError(f"schema failure: {last}")
 
 
-class KananaAdapter:
+class LlamaAdapter:
     def __init__(self, manifest_path: Path | None, verify_cache: Path | None = None):
         """verify_cache: 확인값(sha256)을 한 번 계산한 뒤 파일 크기·수정 시각과 함께 적어 두는 파일(사건 정보 없음).
         A.X 모델(4.4GB)은 시작마다 전체를 다시 읽으면 처음 실행 때 수십 초~2분이 더 걸려, 파일이 바뀌지 않았으면 다시 계산하지 않는다."""
@@ -246,20 +244,20 @@ class KananaAdapter:
         self.lock = threading.Lock()  # llama.cpp 인스턴스는 동시에 한 요청만 처리한다(예열 스레드와 요청 직렬화)
         self.warm = False
         self.waiting = 0  # 실제 요청이 기다리는 중이면 예열을 멈춘다
-        self._status = AdapterStatus(False, "none", "kanana", "모델 manifest가 지정되지 않았습니다.")
+        self._status = AdapterStatus(False, "none", "llm", "모델 manifest가 지정되지 않았습니다.")
         if manifest_path is None:
             return
         try:
             m = json.loads(manifest_path.read_text("utf-8"))
             if m.get("model_id") not in ALLOWED_MODELS:
-                self._status = AdapterStatus(False, "none", "kanana", "지정 모델이 아닙니다.")
+                self._status = AdapterStatus(False, "none", "llm", "지정 모델이 아닙니다.")
                 return
             gguf = manifest_path.parent / m["file"]
             if not verify_file(gguf, m["sha256"], verify_cache):
-                self._status = AdapterStatus(False, "none", "kanana", "모델 파일 해시가 manifest와 다릅니다.")
+                self._status = AdapterStatus(False, "none", "llm", "모델 파일 해시가 manifest와 다릅니다.")
                 return
             # CPU 세대에 맞는 엔진 선택: 설치본에는 CPU 명령어 수준별 엔진(ggml-cpu-*: AVX512·AVX2·AVX·SSE 등)이 함께 들어 있고,
-            # llama.cpp가 이 PC에서 실행 가능한 것 중 가장 빠른 엔진을 고른다. AVX2가 없는 PC에서도 Kanana를 쓴다(느릴 수 있음).
+            # llama.cpp가 이 PC에서 실행 가능한 것 중 가장 빠른 엔진을 고른다. AVX2가 없는 PC에서도 AI를 쓴다(느릴 수 있음).
             _load_cpu_backends()
             from llama_cpp import Llama  # noqa: PLC0415 — 선택 의존성
 
@@ -274,14 +272,14 @@ class KananaAdapter:
                     f"이 PC는 {level} 엔진으로 실행합니다. 권장 사양 PC보다 응답이 느릴 수 있습니다." if level.startswith("AVX") else
                     f"최소 사양 미달(AVX 미지원) — {level} 엔진으로 실행하며 AI 응답이 매우 느릴 수 있습니다.")
             self.model_id = m["model_id"]
-            self._status = AdapterStatus(True, f"{m['model_id']}@{m.get('source_revision')}:{m.get('quantization')} [{level}]", "kanana", note)
+            self._status = AdapterStatus(True, f"{m['model_id']}@{m.get('source_revision')}:{m.get('quantization')} [{level}]", "llm", note)
         except ModuleNotFoundError:
-            self._status = AdapterStatus(False, "none", "kanana", "llama-cpp-python이 설치되지 않았습니다.")
+            self._status = AdapterStatus(False, "none", "llm", "llama-cpp-python이 설치되지 않았습니다.")
         except (OSError, KeyError, ValueError) as exc:
             # 원인 파악용 상세(경로·오류 문구, 사건 정보 없음)를 상태와 표준오류에 남긴다.
             detail = str(exc).replace("\n", " ")[:300]
-            print(f"DA_KANANA_LOAD_ERROR {type(exc).__name__}: {detail}", file=sys.stderr, flush=True)
-            self._status = AdapterStatus(False, "none", "kanana", f"모델을 불러오지 못했습니다: {type(exc).__name__}: {detail}")
+            print(f"DA_LLM_LOAD_ERROR {type(exc).__name__}: {detail}", file=sys.stderr, flush=True)
+            self._status = AdapterStatus(False, "none", "llm", f"모델을 불러오지 못했습니다: {type(exc).__name__}: {detail}")
 
     def status(self) -> AdapterStatus:
         return self._status
@@ -318,11 +316,7 @@ class KananaAdapter:
 
     def start_warmup(self, prompts: list[tuple[str, dict]] | None = None) -> None:
         if self._llm is not None:
-            threading.Thread(target=self.warmup, args=(prompts,), name="kanana-warmup", daemon=True).start()
-
-    def rewrite(self, system_prompt: str, user: str, schema: dict, max_tokens: int = 320) -> str:
-        """문안 다시 쓰기(혐의사실 초안). 결과 사실성은 호출한 쪽의 fact guard가 원문과 대조한다."""
-        return str(self.complete_json(system_prompt, user, {"required": ["text"]}, max_tokens)["text"])
+            threading.Thread(target=self.warmup, args=(prompts,), name="llm-warmup", daemon=True).start()
 
     def token_counter(self):
         """입력 길이 맞추기용(dialogue/qa.fit_sources): n_ctx와 실제 토큰 수."""
@@ -383,7 +377,7 @@ def _parse(raw: str, text: str) -> Extraction:
     return Extraction(intent, cands, list(d.get("unanswered_fields") or []), d.get("clarification"))
 
 
-def extract_items(adapter: "KananaAdapter", system_prompt: str, schema: dict, text: str, max_tokens: int = 256) -> list[dict]:
+def extract_items(adapter: "LlamaAdapter", system_prompt: str, schema: dict, text: str, max_tokens: int = 256) -> list[dict]:
     """질문별 구절 선택(2차 LLM 추출). 모델은 항목 이름·원문 구절만 낸다. 1회만 재시도한다."""
     if adapter._llm is None:  # noqa: SLF001
         raise RuntimeError("model not loaded")

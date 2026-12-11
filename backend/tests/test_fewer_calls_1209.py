@@ -54,11 +54,11 @@ class _Counting:
 
 
 class _St:
-    kind, available, build_id = "kanana", True, "t"
+    kind, available, build_id = "llm", True, "t"
 
 
 def test_extraction_skips_the_model_when_rules_read_everything(monkeypatch):
-    from app.inference import kanana as K
+    from app.inference import llm as K
     calls = []
     monkeypatch.setattr(K, "extract_items", lambda adapter, prompt, schema, text, max_tokens=256: calls.append(text) or [])
     monkeypatch.setattr(conv, "_guide_texts", lambda case, sid: [])

@@ -1,7 +1,7 @@
-"""Kanana 로컬 추론 실측 (PRD §13.4). 개발 컨테이너 결과는 운영 PC 사양을 대표하지 않는다.
+"""AI 모델(A.X 4.0 Light) 로컬 추론 실측 (PRD §13.4). 개발 컨테이너 결과는 운영 PC 사양을 대표하지 않는다.
 
 측정: 모델 로딩 시간, 추출 1건당 전체 응답 시간(중앙값·p95), 최대 RSS, 원문 범위 검증 통과율, 후보 경로.
-사용: backend/.venv/bin/python -I scripts/bench_kanana.py [--runs N]
+사용: backend/.venv/bin/python -I scripts/bench_llm.py [--runs N]
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
-from app.inference.kanana import KananaAdapter  # noqa: E402
+from app.inference.llm import LlamaAdapter  # noqa: E402
 from app.services.conversation import _valid_candidate  # noqa: E402
 
 # 가상 사례(실제 인물·사건 아님). 정상·정정·질문 혼합·가정 문장을 섞는다.
@@ -36,7 +36,7 @@ def main() -> int:
     ap.add_argument("--runs", type=int, default=1)
     args = ap.parse_args()
     t0 = time.perf_counter()
-    a = KananaAdapter(ROOT / "models/ax4/model-manifest.json")
+    a = LlamaAdapter(ROOT / "models/ax4/model-manifest.json")
     load_s = time.perf_counter() - t0
     st = a.status()
     if not st.available:

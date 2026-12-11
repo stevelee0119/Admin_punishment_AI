@@ -26,7 +26,7 @@ from ..domain.errors import ApiError, not_found
 from ..domain.steps import IMPLEMENTED_STEPS, STEP_MILESTONE, STEPS
 from ..domain.util import dumps, is_uuid, loads, new_id, now_utc
 from ..inference.base import InferenceAdapter, UnavailableAdapter
-from ..inference.kanana import KananaAdapter
+from ..inference.llm import LlamaAdapter
 from ..inference.mock import MockInferenceAdapter
 from ..retrieval import knowledge, precedents
 from ..rules import engine
@@ -41,15 +41,15 @@ LOOPBACK = ("127.0.0.1", "localhost")
 
 
 def select_adapter(settings: Settings) -> InferenceAdapter:
-    """지정 Kanana만 운영에 사용. 개발 프로필에서 모델이 없으면 Mock을 명확히 구분해 사용한다."""
-    kanana = KananaAdapter(settings.model_manifest, verify_cache=settings.data_dir / "model-verified.json")
-    if kanana.status().available:
-        return kanana
+    """지정 AI 모델(A.X 4.0 Light)만 운영에 사용. 개발 프로필에서 모델이 없으면 Mock을 명확히 구분해 사용한다."""
+    llm = LlamaAdapter(settings.model_manifest, verify_cache=settings.data_dir / "model-verified.json")
+    if llm.status().available:
+        return llm
     if settings.is_development:
         return MockInferenceAdapter()
     if settings.model_manifest is None and settings.model_search:
         return UnavailableAdapter(model_missing_reason(settings))
-    return UnavailableAdapter(kanana.status().reason or "AI 모델이 없습니다.")
+    return UnavailableAdapter(llm.status().reason or "AI 모델이 없습니다.")
 
 
 def _start_warmup(adapter) -> None:
@@ -120,7 +120,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         def load() -> None:
             nonlocal adapter
             try:
-                k = KananaAdapter(found, verify_cache=settings.data_dir / "model-verified.json")
+                k = LlamaAdapter(found, verify_cache=settings.data_dir / "model-verified.json")
                 st = k.status()
                 if st.available:
                     _explainer.share(k)
@@ -137,11 +137,10 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
     from ..inference import explainer as _explainer  # noqa: PLC0415
     from ..retrieval import semantic as _semantic  # noqa: PLC0415
     # 모델 확인값은 한 번만 계산해 데이터 폴더에 적어 둔다(시작마다 다시 읽지 않음, 2026-12-02 e5·별도 설명 모델에도 적용)
-    _explainer.VERIFY_CACHE = settings.data_dir / "explain-verified.json"
     _semantic.VERIFY_CACHE = settings.data_dir / "embed-verified.json"
     _semantic.EXTRA_INDEX = settings.data_dir / "semantic-extra"  # 자료 업데이트 뒤 이 PC에서 보충한 색인
     _explainer.share(adapter)  # 주 모델이 A.X면 AI 설명도 같은 모델로(통합 구성)
-    if isinstance(adapter, KananaAdapter):
+    if isinstance(adapter, LlamaAdapter):
         _start_warmup(adapter)
     capabilities: dict[str, dict] = {}  # main이 OS 대화상자로 고른 경로에 발급한 만료형 ID
     restore_tokens: dict[str, dict] = {}
@@ -509,13 +508,13 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
 
     def _extractor(case: dict, text: str, slot: str | None):
         st = adapter.status()
-        ex, *_ = conv._run_extraction(text, case, slot, adapter, st)  # noqa: SLF001 — 규칙 + Kanana 구절 선택
+        ex, *_ = conv._run_extraction(text, case, slot, adapter, st)  # noqa: SLF001 — 규칙 + AI 구절 선택
         return ex.candidates
 
     def _router():
         """말 의도 판별(dialogue/intent). 실제 AI 모델을 쓸 수 있을 때만(개발 Mock은 규칙 + 되묻기)."""
         st = adapter.status()
-        if not (st.available and st.kind == "kanana" and hasattr(adapter, "complete_json")):
+        if not (st.available and st.kind == "llm" and hasattr(adapter, "complete_json")):
             return None
         from ..dialogue import intent  # noqa: PLC0415
 
@@ -524,7 +523,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
     def _placer():
         """5~10단계 자리 고르기(dialogue/place): 실제 AI 모델이 있을 때만. 검증은 place.verify(코드)."""
         st = adapter.status()
-        if not (st.available and st.kind == "kanana" and hasattr(adapter, "complete_json")):
+        if not (st.available and st.kind == "llm" and hasattr(adapter, "complete_json")):
             return None
         from ..dialogue import place  # noqa: PLC0415
 
@@ -533,7 +532,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
     def _structurer():
         """행위 답의 구조 해석(dialogue/structure): 실제 AI 모델이 있을 때만. 검사는 structure.apply(코드)."""
         st = adapter.status()
-        if not settings.structure or not (st.available and st.kind == "kanana" and hasattr(adapter, "complete_json")):
+        if not settings.structure or not (st.available and st.kind == "llm" and hasattr(adapter, "complete_json")):
             return None
         from ..dialogue import structure  # noqa: PLC0415
 
@@ -542,14 +541,14 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
     def _recommender():
         """의무 조항·건명 AI 추천(dialogue/recommend): 실제 AI 모델이 있을 때만. 목록 밖 답은 코드가 버린다."""
         st = adapter.status()
-        if not settings.recommend or not (st.available and st.kind == "kanana" and hasattr(adapter, "complete_json")):
+        if not settings.recommend or not (st.available and st.kind == "llm" and hasattr(adapter, "complete_json")):
             return None
         return adapter
 
     def _polisher():
         """혐의사실 문장 다듬기(dialogue/polish): 실제 AI 모델이 있을 때만. 검사는 polish.check(코드)."""
         st = adapter.status()
-        if not settings.polish or not (st.available and st.kind == "kanana" and hasattr(adapter, "complete_json")):
+        if not settings.polish or not (st.available and st.kind == "llm" and hasattr(adapter, "complete_json")):
             return None
         from ..dialogue import polish  # noqa: PLC0415
 
@@ -560,7 +559,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         실제 AI 모델이 있을 때만, 설정 interpret가 'off'가 아닐 때만.
         칸 계약(settings.slot_contract)을 켜면 2~4단계는 마디 해석기(dialogue/clause): 코드가 마디로 나누고 AI는 칸 번호만 고른다."""
         st = adapter.status()
-        if settings.interpret == "off" or not (st.available and st.kind == "kanana" and hasattr(adapter, "complete_json")):
+        if settings.interpret == "off" or not (st.available and st.kind == "llm" and hasattr(adapter, "complete_json")):
             return None
         from ..dialogue import clause, interpret  # noqa: PLC0415
 
@@ -610,7 +609,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
                               read_all=settings.interpret == "always", read_wide=settings.interpret == "wide",
                               structurer=_structurer(), polisher=_polisher(), recommender=_recommender(), polish_later=True)
             return msgs, case_svc.get_case(ov.db, case_id)["revision"]
-        # 추출에 Kanana를 쓰면 다른 요청(문장 강조)이 모델을 쓰는 동안 기다릴 수 있다. 이벤트 루프를 막지 않게 작업 스레드에서 처리한다.
+        # 추출에 AI를 쓰면 다른 요청(문장 강조)이 모델을 쓰는 동안 기다릴 수 있다. 이벤트 루프를 막지 않게 작업 스레드에서 처리한다.
         from starlette.concurrency import run_in_threadpool  # noqa: PLC0415
         return await run_in_threadpool(idem, request, ov, "dialogue.message", b, run, 201)
 

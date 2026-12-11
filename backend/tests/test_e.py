@@ -236,7 +236,7 @@ def test_malformed_dev_key_is_ignored_not_500(api, tmp_path, monkeypatch):
     assert r.status_code == 422 and r.json()["error"]["code"] == "UPDATE_UNTRUSTED_KEY"
 
 
-def test_kanana_stays_on_without_avx2_in_compat_mode():
+def test_llm_stays_on_without_avx2_in_compat_mode():
     """AVX2가 없는 PC에서도 LLM을 끄지 않는다(사용자 결정). 호환 엔진으로 실행하고 느릴 수 있음을 안내한다."""
     import os
     from pathlib import Path as _P
@@ -245,12 +245,12 @@ def test_kanana_stays_on_without_avx2_in_compat_mode():
     import pytest as _pt
 
     import app.services.system as S
-    from app.inference.kanana import KananaAdapter
-    man = _P(os.environ.get("DA_MODEL_MANIFEST", "/home/user/discipline-ai/models/kanana/model-manifest.json"))
+    from app.inference.llm import LlamaAdapter
+    man = _P(os.environ.get("DA_MODEL_MANIFEST", str(_P(__file__).resolve().parents[2] / "models/ax4/model-manifest.json")))
     if not man.exists():
         _pt.skip("모델 파일이 없는 환경")
     with mock.patch.object(S, "_avx2", return_value=False), mock.patch.object(S, "_avx", return_value=True):
-        st = KananaAdapter(man).status()
+        st = LlamaAdapter(man).status()
     assert st.available and "호환" in (st.reason or "") and "[AVX(호환 모드)]" in st.build_id
 
 

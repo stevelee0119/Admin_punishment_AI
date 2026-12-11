@@ -3,7 +3,7 @@
 입력: packages/content/examples/allegation_examples_raw.txt
 출력: packages/content/examples/allegation_examples.json
 - 사례마다 비위 유형(category)과 구성 부분(section: 직책·의무·의무위반행위·결론·비고·소제목)을 나눈다.
-- Kanana가 문체를 참고하는 예시로만 쓴다. 의무 근거 조문은 사용자 확인 없이 문안에 넣지 않는다.
+- 기재례 찾기·문체 참고 예시로만 쓴다. 의무 근거 조문은 사용자 확인 없이 문안에 넣지 않는다.
 사용: python3 -I scripts/build_examples_package.py
 """
 from __future__ import annotations

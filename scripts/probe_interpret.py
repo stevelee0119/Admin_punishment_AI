@@ -50,8 +50,8 @@ def main() -> int:
     canon_all = json.loads(Path(a.canon).read_text(encoding="utf-8"))["variants"]
     llm = None
     if not a.dry:
-        from app.inference.kanana import KananaAdapter  # noqa: PLC0415
-        llm = KananaAdapter(Path(a.manifest))
+        from app.inference.llm import LlamaAdapter  # noqa: PLC0415
+        llm = LlamaAdapter(Path(a.manifest))
         llm.status()
     orig = E.handle
 

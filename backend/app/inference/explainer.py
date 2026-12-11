@@ -2,7 +2,7 @@
 
 평가: docs/eval/2026-12-01-답변생성비교 — 핵심 내용 31/34, 뜻이 틀린 답 39개 중 4개. 그래서 설명은 단독으로 쓰지 않고
 화면에서 항상 원문과 강조 문장을 함께 보여 준다. 지시문(SYSTEM)은 평가에 쓴 것과 같다(scripts/eval_answer.py).
-- 모델: models/ax4/model-manifest.json(DA_EXPLAIN_MANIFEST)의 sha256이 맞는 파일만 연다. 실행 중 내려받지 않는다.
+- 모델: 주 AI 모델(A.X 4.0 Light, inference/llm)의 인스턴스를 그대로 쓴다(share). 따로 모델을 열지 않는다.
 - 입력(2026-12-02): 문장 고르기(dialogue/qa)와 같은 지시문·같은 앞부분(번호 붙인 근거 문장 + 질문)을 쓴다.
   문장 고르기를 먼저 하면 llama.cpp가 같은 앞부분을 다시 계산하지 않아 설명이 근거를 다시 읽지 않는다.
   사건 사실은 넣지 않고, 질문 속 대상자 성명 등(redact)은 가린다.
@@ -15,11 +15,8 @@
 """
 from __future__ import annotations
 
-import json
 import os
 import re
-import threading
-from pathlib import Path
 
 from ..dialogue import qa as _qa
 
@@ -128,7 +125,7 @@ def unsupported_claims(text: str, sources: list[dict]) -> list[str]:
 
 def check(text: str, sources: list[dict]) -> dict:
     """보여 주기 전 검사. 반환 {state: ok|not_found|withheld, text, outside_numbers}."""
-    t = re.sub(r"<think>.*?</think>", "", text or "", flags=re.S).strip()
+    t = (text or "").strip()
     outside = outside_numbers(t, sources)
     t = re.sub(r"\[(\d+)-\d+\]", r"[\1]", t)  # 문장 번호 [1-2] → 근거 번호 [1]
     t = re.sub(r"\[(\d+)\]", lambda m: m.group(0) if 1 <= int(m.group(1)) <= len(sources) else "", t)  # 없는 근거 번호는 지움
@@ -155,27 +152,12 @@ def check(text: str, sources: list[dict]) -> dict:
 
 
 class Explainer:
-    def __init__(self, manifest: Path, complete=None):
-        """complete(system, user) → 글. 주어지지 않으면 manifest의 GGUF를 llama-cpp로 연다(시험에서는 가짜 complete를 넣는다)."""
-        self.manifest = json.loads(Path(manifest).read_text("utf-8")) if manifest else {}
-        self.model_path = Path(manifest).parent / self.manifest["file"] if manifest else None
+    def __init__(self, complete):
+        """complete(system, user) → 글. 주 모델 인스턴스(share) 또는 시험·개발용 가짜 함수."""
         self._complete = complete
-        self._llm = None
-        self._lock = threading.Lock()
 
     def _run(self, system: str, user: str) -> str:
-        if self._complete is not None:
-            return self._complete(system, user)
-        with self._lock:
-            if self._llm is None:
-                from llama_cpp import Llama  # noqa: PLC0415
-
-                from .kanana import n_threads  # noqa: PLC0415
-                self._llm = Llama(model_path=str(self.model_path), n_ctx=int(self.manifest.get("n_ctx", 4096)), n_gpu_layers=0,
-                                  n_threads=n_threads(self.manifest), verbose=False)
-            out = self._llm.create_chat_completion(messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
-                                                   temperature=0, max_tokens=MAX_TOKENS)
-            return out["choices"][0]["message"]["content"] or ""
+        return self._complete(system, user)
 
     def explain(self, question: str, sources: list[dict], redact: list[str] | None = None, prev: str | None = None) -> dict:
         """question: 사용자가 한 말 그대로. prev: 이어 묻기로 합쳐 찾았을 때만 앞 질문.
@@ -196,50 +178,28 @@ class Explainer:
 
 _INSTANCE: Explainer | None = None
 _CHECKED = False
-VERIFY_CACHE: Path | None = None  # 모델 확인값 기록 파일(create_app이 데이터 폴더의 explain-verified.json으로 정한다)
-
-
-def _verify(manifest: Path) -> bool:
-    from .kanana import verify_file  # noqa: PLC0415
-    m = json.loads(manifest.read_text("utf-8"))
-    p = manifest.parent / m["file"]
-    if not p.exists():
-        return False
-    return verify_file(p, m["sha256"], VERIFY_CACHE)
 
 
 def share(adapter) -> None:
     """(2026-12-01 사용자 결정: A.X 하나로 통합) 주 AI 모델이 A.X 4.0 Light면 그 인스턴스로 설명을 쓴다(모델을 두 번 올리지 않음).
     설명은 기다리는 다른 요청(대화 정보 추출 등)이 있으면 먼저 쓰게 하고 시작한다."""
     global _INSTANCE, _CHECKED
-    from .kanana import AX4_ID  # noqa: PLC0415
+    from .llm import AX4_ID  # noqa: PLC0415
     if getattr(adapter, "model_id", None) == AX4_ID and hasattr(adapter, "complete_text"):
-        _INSTANCE = Explainer(None, complete=lambda s, u: adapter.complete_text(s, u, MAX_TOKENS, yield_to_waiting=True))
+        _INSTANCE = Explainer(lambda s, u: adapter.complete_text(s, u, MAX_TOKENS, yield_to_waiting=True))
         _CHECKED = True
 
 
 def get() -> Explainer | None:
-    """DA_EXPLAIN_MANIFEST(데스크톱이 설정)의 모델을 검증해 한 번만 준비한다(모델은 첫 설명 때 연다).
-    설정 없음·개발 Mock(DA_USE_MOCK)·해시 불일치·llama-cpp 없음이면 None(설명 없이 원문·강조만)."""
+    """주 모델을 나눠 쓰는 설명(share)을 돌려준다. 주 모델이 없으면 None(설명 없이 원문·강조만).
+    개발 Mock(DA_USE_MOCK=1)에서 DA_MOCK_EXPLAIN=1이면 화면 점검용 가짜 설명."""
     global _INSTANCE, _CHECKED
     if _CHECKED:
         return _INSTANCE
     _CHECKED = True
-    path = os.environ.get("DA_EXPLAIN_MANIFEST")
-    if os.environ.get("DA_USE_MOCK") == "1":
-        if os.environ.get("DA_MOCK_EXPLAIN") == "1":  # 개발 화면 점검용 가짜 설명(근거 [1]의 첫 문장을 그대로 씀)
-            def mock(_s, u):
-                first = next((x.split("] ", 1)[1] for x in u.split("\n") if x.startswith("[1-1] ")), "")
-                return "(개발용 가짜 설명) " + re.split(r"(?<=다\.)\s", first)[0] + " [1]"
-            _INSTANCE = Explainer(None, complete=mock)
-            return _INSTANCE
-        return None
-    if not path:
-        return None
-    try:
-        import llama_cpp  # noqa: F401, PLC0415
-        if _verify(Path(path)):
-            _INSTANCE = Explainer(Path(path))
-    except Exception:  # noqa: BLE001
-        _INSTANCE = None
+    if os.environ.get("DA_USE_MOCK") == "1" and os.environ.get("DA_MOCK_EXPLAIN") == "1":
+        def mock(_s, u):  # 근거 [1]의 첫 문장을 그대로 씀
+            first = next((x.split("] ", 1)[1] for x in u.split("\n") if x.startswith("[1-1] ")), "")
+            return "(개발용 가짜 설명) " + re.split(r"(?<=다\.)\s", first)[0] + " [1]"
+        _INSTANCE = Explainer(mock)
     return _INSTANCE
