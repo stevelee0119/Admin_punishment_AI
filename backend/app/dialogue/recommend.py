@@ -65,11 +65,14 @@ def _ask(ai, system: str, user: str):
 
 
 def _merge(ai_list: list[str], rule_list: list[str], limit: int) -> list[str]:
-    """AI가 고른 순서를 따르되 규칙도 고른 것을 앞에 둔다. 남는 자리는 규칙 결과로."""
+    """AI가 고른 순서를 따르되 규칙도 고른 것을 앞에 둔다. 남는 자리는 규칙 결과로.
+    규칙의 첫째 후보는 반드시 남긴다(AI가 있을 때가 없을 때보다 나빠지지 않게 — 자리가 없으면 마지막 후보와 바꾼다)."""
     both = [x for x in ai_list if x in rule_list]
     rest = [x for x in ai_list if x not in both]
-    out = both + rest + [x for x in rule_list if x not in ai_list]
-    return out[:limit]
+    out = (both + rest + [x for x in rule_list if x not in ai_list])[:limit]
+    if rule_list and rule_list[0] not in out:
+        out[-1] = rule_list[0]
+    return out
 
 
 def rule_duty(db, act_text: str, act_date: str | None) -> list[str]:
@@ -104,7 +107,7 @@ FALLBACK_DUTY = "제27조"  # 제1항 제4호 '그 밖에 군기를 문란하게
 def with_fallback(picked: list[str]) -> list[str]:
     """사용자 결정(2026-12-11): 특정한 행위 유형에 해당하지 않는 부적절한 행위는 제27조 제1항 제4호로 추천한다.
     AI 지시문에 넣으면 다른 유형(음주운전 등)의 판단이 흔들려(실측: 적중 83 → 78) 코드가 마지막 후보로 덧붙인다."""
-    return picked[:3] if FALLBACK_DUTY in picked else (picked[:2] + [FALLBACK_DUTY])
+    return picked if FALLBACK_DUTY in picked else picked + [FALLBACK_DUTY]
 
 
 def duty_articles(db, act_text: str, act_date: str | None, ai, mode: str = "merge") -> list[str]:
@@ -112,7 +115,7 @@ def duty_articles(db, act_text: str, act_date: str | None, ai, mode: str = "merg
     got = ai_duty(db, act_text, act_date, ai) if ai is not None else None
     if not got:
         return with_fallback(rule)
-    return got if mode == "ai" else with_fallback(_merge(got, rule, 2))
+    return got if mode == "ai" else with_fallback(_merge(got, rule, 3))
 
 
 def rule_charges(act: dict, cls: str | None, duty_text: str | None) -> list[str]:
