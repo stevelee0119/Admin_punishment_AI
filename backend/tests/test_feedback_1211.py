@@ -1,6 +1,7 @@
 """2026-12-11 사용자 점검 반영(가상 문장, AI 없음)."""
 from __future__ import annotations
 
+import pytest
 from tests.flow24 import flow  # noqa: F401
 
 
@@ -160,3 +161,13 @@ def test_admission_names_what_was_admitted(flow):  # noqa: F811
     assert t.after["case/fact_admission"] == "징계심의대상자는 징계심의대상사실을 모두 인정함.", t.diff
     t = flow.turn("base", 6, "admission", "폭행 사실은 인정했어요")
     assert t.after["case/fact_admission"] == "징계심의대상자는 폭행 사실은 인정함.", t.diff     # 목적어(무엇을)를 말했으면 그대로
+
+
+@pytest.mark.parametrize("year", ["26", "2026", "26년이요", "2026년입니다"])
+def test_material_date_year_only_answer(flow, year):  # noqa: F811
+    """자료 작성일을 연도 없이 말해 연도를 되물은 뒤 숫자만 답해도 앞서 말한 월·일과 합친다(2026-12-11 사용자 요청)."""
+    t = flow.turn("base", 3, "material_dates", "11월 5일에 썼어요")
+    assert not any(k.endswith("made_date") for k in t.diff)
+    assert "연도까지" in t.text()
+    t2 = flow.say(t.cid, 3, year)
+    assert "2026-11-05" in [v for k, v in t2.diff.items() if k.endswith("made_date")]

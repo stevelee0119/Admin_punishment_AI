@@ -1202,10 +1202,17 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
         else:
             und = plan.undated_statements(case)
             others = [m for m in case["materials"] if m not in und and not plan.rec(m["fields"], "made_date")]
+            prev = st.get("material_yearless")
+            year = when.bare_year(text) if prev and not X.find_dates(text, known_only=False) else None
+            if year:  # 연도를 되물은 뒤 연도만 답함('26'·'2026년이요') → 앞서 말한 월·일에 붙여 읽는다(2026-12-11 사용자 요청)
+                text = f"{year}년 {prev}"
             got, yearless = _material_date_items(und, text, others)
             items += got
             if yearless and not got:
                 flags.append("material_year")
+                st["material_yearless"] = text  # 다음 답이 연도만이면 이 말의 월·일과 합친다
+            elif got:
+                st.pop("material_yearless", None)
     elif slot == "change":
         items, follow = _change_items(case, text, st, flags)
     elif slot == "more_times":
