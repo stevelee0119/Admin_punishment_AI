@@ -32,7 +32,7 @@ class Extraction:
 class AdapterStatus:
     available: bool
     build_id: str
-    kind: str  # kanana | mock | none
+    kind: str  # llm | mock | none
     reason: str | None = None
 
 

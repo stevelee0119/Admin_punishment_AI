@@ -98,8 +98,8 @@ def main() -> int:
     if a.no_llm:
         real = mock
     else:
-        from app.inference.kanana import KananaAdapter  # noqa: PLC0415
-        real = KananaAdapter(Path(a.manifest))
+        from app.inference.llm import LlamaAdapter  # noqa: PLC0415
+        real = LlamaAdapter(Path(a.manifest))
         real.status()
     sw = E.Switch(mock, real)
     rows = []

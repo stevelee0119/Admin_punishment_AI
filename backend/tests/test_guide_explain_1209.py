@@ -23,14 +23,14 @@ REF = {"id": "g1", "doc_id": "REF_GUIDE", "document_name": "징계업무 보충�
 
 def test_law_only_input_is_unchanged():
     seen = []
-    X.Explainer(None, complete=lambda s, u: seen.append((s, u)) or "3일 전입니다. [1]").explain("언제까지?", SRC)
+    X.Explainer(complete=lambda s, u: seen.append((s, u)) or "3일 전입니다. [1]").explain("언제까지?", SRC)
     s, u = seen[0]
     assert s == X.SYSTEM and "참고자료" not in u and X.system_for(SRC) == X.SYSTEM
 
 
 def test_reference_is_labelled_and_rule_added():
     seen = []
-    r = X.Explainer(None, complete=lambda s, u: seen.append((s, u)) or "3일 전입니다 [1]. 참고자료에 따르면 친족이면 관여하지 못합니다 [3].").explain(
+    r = X.Explainer(complete=lambda s, u: seen.append((s, u)) or "3일 전입니다 [1]. 참고자료에 따르면 친족이면 관여하지 못합니다 [3].").explain(
         "친족이면?", [*SRC, REF])
     s, u = seen[0]
     assert s.startswith(X.SYSTEM) and "참고자료" in s[len(X.SYSTEM):]
@@ -39,18 +39,18 @@ def test_reference_is_labelled_and_rule_added():
 
 
 def test_reference_nos_only_for_cited_reference():
-    r = X.Explainer(None, complete=lambda s, u: "3일 전입니다. [1]").explain("언제?", [*SRC, REF])
+    r = X.Explainer(complete=lambda s, u: "3일 전입니다. [1]").explain("언제?", [*SRC, REF])
     assert r["state"] == "ok" and r["reference_nos"] == []
 
 
 def test_reference_only_marks_every_source_and_keeps_checks():
-    ok = X.Explainer(None, complete=lambda s, u: "친족 관계이면 심의에 관여하지 못합니다. [1]").explain("친족이면?", [REF])
+    ok = X.Explainer(complete=lambda s, u: "친족 관계이면 심의에 관여하지 못합니다. [1]").explain("친족이면?", [REF])
     assert ok["state"] == "ok" and ok["reference_nos"] == [1] and ok["reference_only"] is True
-    bad = X.Explainer(None, complete=lambda s, u: "출석 7일 전까지 확인합니다. [1]").explain("언제?", [REF])
+    bad = X.Explainer(complete=lambda s, u: "출석 7일 전까지 확인합니다. [1]").explain("언제?", [REF])
     assert bad["state"] == "withheld" and bad["outside_numbers"] == ["7일"]
-    art = X.Explainer(None, complete=lambda s, u: "훈령 제30조에 따라 제척됩니다. [1]").explain("근거?", [REF])
+    art = X.Explainer(complete=lambda s, u: "훈령 제30조에 따라 제척됩니다. [1]").explain("근거?", [REF])
     assert art["state"] == "withheld"  # 교재 발췌에 없는 조문 번호
-    judge = X.Explainer(None, complete=lambda s, u: "그 의결은 위법입니다. [1]").explain("위법?", [REF])
+    judge = X.Explainer(complete=lambda s, u: "그 의결은 위법입니다. [1]").explain("위법?", [REF])
     assert judge["state"] == "withheld"
 
 
@@ -74,7 +74,7 @@ def test_reference_only_answer_gets_explanation_without_sentence_picking(api, db
     def complete(s, u):
         seen.append((s, u))
         return "참고자료에 따르면 해당 위원은 심의에서 빠집니다. [1]"
-    monkeypatch.setattr(X, "get", lambda: X.Explainer(None, complete=complete))
+    monkeypatch.setattr(X, "get", lambda: X.Explainer(complete=complete))
     c = _new(api)
     ans, ref = _reference_answer(api, c, monkeypatch, db)
     p = ans["payload"]

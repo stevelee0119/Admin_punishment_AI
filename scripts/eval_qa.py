@@ -1,7 +1,7 @@
 """근거 질의응답(RAG) 평가(계획 5). 개발 자료 패키지를 임시 암호화 DB에 설치하고 평가 세트를 돌린다.
 
 기본: 검색 — 정답 조문이 상위 3개 근거에 드는 비율(적중률). 14/15 미만이면 종료 코드 1.
---llm: 실제 Kanana(models/ax4/model-manifest.json)가 근거 문장 중 답하는 문장을 고르게 하고(원문 강조형),
+--llm: 실제 AI 모델(models/ax4/model-manifest.json)가 근거 문장 중 답하는 문장을 고르게 하고(원문 강조형),
        고른 문장에 핵심 표현(key)이 들어 있는 비율과 질문당 시간을 잰다.
 사용: backend/.venv/bin/python -I scripts/eval_qa.py [--llm] [--cases tests/eval/qa_paraphrase_cases.json --min 0.9 --quiet] [--semantic]
 """
@@ -39,9 +39,9 @@ def main() -> int:
     db = api.c.app.state.da.require(api.session).db
     adapter = None
     if a.llm:
-        from app.inference.kanana import KananaAdapter  # noqa: PLC0415
-        adapter = KananaAdapter(Path(os.environ.get("DA_EVAL_MANIFEST") or ROOT / "models/ax4/model-manifest.json"))  # 모델 파일 비교용
-        print("Kanana:", adapter.status())
+        from app.inference.llm import LlamaAdapter  # noqa: PLC0415
+        adapter = LlamaAdapter(Path(os.environ.get("DA_EVAL_MANIFEST") or ROOT / "models/ax4/model-manifest.json"))  # 모델 파일 비교용
+        print("AI:", adapter.status())
         from app.dialogue import qa  # noqa: PLC0415
     sem = None
     if a.semantic:
@@ -62,7 +62,7 @@ def main() -> int:
             if a.explain:
                 from app.inference import explainer as X  # noqa: PLC0415
                 t2 = time.time()
-                e = X.Explainer(None, complete=lambda s_, u_: adapter.complete_text(s_, u_, X.MAX_TOKENS)).explain(c["q"], qa.fit(adapter, c["q"], src))
+                e = X.Explainer(complete=lambda s_, u_: adapter.complete_text(s_, u_, X.MAX_TOKENS)).explain(c["q"], qa.fit(adapter, c["q"], src))
                 line_ex = {"explain_state": e["state"], "explain_seconds": round(time.time() - t2, 1), "explain": e["text"][:120]}
             else:
                 line_ex = {}

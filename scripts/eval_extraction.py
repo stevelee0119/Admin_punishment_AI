@@ -1,6 +1,6 @@
 """질문별 추출 평가 (PRD §16.2 AI 추출 기준: 필드별 정확도, 임의 사실 추가 0건 목표).
 
-비교: (1) 1차 규칙만 (2) 규칙 + Kanana. 최종 후보는 서버 검증(_valid_candidate)까지 통과한 것만 센다.
+비교: (1) 1차 규칙만 (2) 규칙 + AI(A.X 4.0 Light). 최종 후보는 서버 검증(_valid_candidate)까지 통과한 것만 센다.
 - 맞음: 기대 경로·값과 일치 / 틀린 값: 경로는 맞으나 값이 다름 / 놓침: 기대했으나 없음
 - 추가(오탐): 기대하지 않은 경로의 후보. forbid_paths에 있는 경로가 나오면 '금지 위반'.
 텍스트 값은 앞뒤 공백·마침표를 무시하고, 기대값이 후보값 안에 포함되거나 그 반대면 맞음으로 본다(구절 경계 차이 허용).
@@ -40,7 +40,7 @@ def run(cases, ctx, adapter=None):
         text = case["text"]
         cands = X.rule_extract(text, spec, ctx)
         if adapter is not None and spec.id not in X.WHOLE_TEXT:
-            from app.inference.kanana import extract_items  # noqa: PLC0415
+            from app.inference.llm import extract_items  # noqa: PLC0415
             t = time.perf_counter()
             try:
                 items = extract_items(adapter, X.prompt_for(spec, spec.id), X.llm_schema(spec), text)
@@ -88,14 +88,14 @@ def main() -> int:
     report = {"cases": len(data["cases"])}
     report["rules_only"], report["rules_only_by_item"], _ = run(data["cases"], ctx)
     if not a.no_llm:
-        from app.inference.kanana import KananaAdapter  # noqa: PLC0415
-        ad = KananaAdapter(Path(a.manifest))
+        from app.inference.llm import LlamaAdapter  # noqa: PLC0415
+        ad = LlamaAdapter(Path(a.manifest))
         if not ad.status().available:
-            report["kanana"] = {"available": False, "reason": ad.status().reason}
+            report["llm"] = {"available": False, "reason": ad.status().reason}
         else:
-            report["kanana_build"] = ad.status().build_id
-            report["rules_plus_kanana"], report["rules_plus_kanana_by_item"], rows = run(data["cases"], ctx, ad)
-            report["rules_plus_kanana_rows"] = rows
+            report["llm_build"] = ad.status().build_id
+            report["rules_plus_llm"], report["rules_plus_llm_by_item"], rows = run(data["cases"], ctx, ad)
+            report["rules_plus_llm_rows"] = rows
     print(json.dumps(report, ensure_ascii=False, indent=1))
     return 0
 

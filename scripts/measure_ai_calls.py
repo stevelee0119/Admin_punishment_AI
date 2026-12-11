@@ -31,7 +31,7 @@ ON = threading.Event()
 
 
 def install() -> None:
-    from app.inference import kanana as K  # noqa: PLC0415
+    from app.inference import llm as K  # noqa: PLC0415
     orig = K._chat  # noqa: SLF001
 
     def chat(*a, **kw):
@@ -148,10 +148,10 @@ def main() -> int:
     if any("holdout" in Path(p).name for p in a.cases):
         print("봉인 세트는 이 도구로 재지 않는다.")
         return 2
-    from app.inference.kanana import KananaAdapter  # noqa: PLC0415
+    from app.inference.llm import LlamaAdapter  # noqa: PLC0415
     from app.inference.mock import MockInferenceAdapter  # noqa: PLC0415
     install()
-    real = KananaAdapter(ROOT / "models/ax4/model-manifest.json")
+    real = LlamaAdapter(ROOT / "models/ax4/model-manifest.json")
     print("AI:", real.status())
     real.complete_text("예열", "예열", 1)  # 첫 호출의 모델 올리기 시간을 첫 턴에 넣지 않는다
     sw = E.Switch(MockInferenceAdapter(), real)

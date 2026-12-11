@@ -300,8 +300,8 @@ def main() -> int:
     if a.no_llm or a.catalog or a.reference:
         test_adapter = mock
     else:
-        from app.inference.kanana import KananaAdapter  # noqa: PLC0415
-        test_adapter = KananaAdapter(Path(a.manifest))
+        from app.inference.llm import LlamaAdapter  # noqa: PLC0415
+        test_adapter = LlamaAdapter(Path(a.manifest))
         test_adapter.status()
     sw = Switch(mock, test_adapter)
     readings: list[dict] = []   # 말 해석기가 낸 조각(평가 도구에서만 본다. 프로그램은 기록하지 않는다)
@@ -312,7 +312,7 @@ def main() -> int:
     pick = picker(a.examples, a.examples_k) if a.examples else None
     raws: list[dict] = []       # 모델이 낸 글(읽지 못한 까닭을 보려고 평가 도구에서만 본다)
     if not a.no_llm:
-        from app.inference import kanana as K  # noqa: PLC0415
+        from app.inference import llm as K  # noqa: PLC0415
         _chat0 = K._chat  # noqa: SLF001
 
         def chat_spy(*args, **kw):

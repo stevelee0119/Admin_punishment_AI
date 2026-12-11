@@ -1,6 +1,6 @@
 ﻿# llama-cpp-python을 'CPU 변형 엔진 동봉' 방식으로 설치한다(Windows, 빌드 PC에서 실행).
 # - 하나의 설치본에 CPU 명령어 수준별 엔진(ggml-cpu-x64·sse42·sandybridge(AVX)·haswell(AVX2)·skylakex(AVX512) 등)을 넣고,
-#   실행 PC에서 llama.cpp가 실행 가능한 가장 빠른 엔진을 고른다. AVX2가 없는 PC에서도 Kanana를 쓴다(사용자 결정).
+#   실행 PC에서 llama.cpp가 실행 가능한 가장 빠른 엔진을 고른다. AVX2가 없는 PC에서도 AI를 쓴다(사용자 결정).
 # - pip 설치는 변형 엔진 DLL을 패키지에 넣지 않으므로, 같은 버전 소스를 같은 옵션으로 빌드해 lib 폴더에 복사한다.
 param([string]$Venv = "backend\.venv", [string]$Version = "0.3.38")
 $ErrorActionPreference = "Stop"

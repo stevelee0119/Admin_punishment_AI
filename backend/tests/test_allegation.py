@@ -2,32 +2,8 @@
 from __future__ import annotations
 
 from app.documents import hwpx
-from app.inference.base import AdapterStatus
 from app.services import allegation as A
 from tests.test_b2 import _case_with_act, _patch
-
-
-class FakeAdapter:
-    """rewrite 결과를 고정한 가짜 Kanana."""
-
-    def __init__(self, text: str):
-        self.text = text
-        self.calls = []
-
-    def status(self):
-        return AdapterStatus(True, "fake", "kanana")
-
-    def rewrite(self, system, user, schema):
-        self.calls.append(user)
-        return self.text
-
-
-def test_examples_package_and_categories(api):
-    assert len(A.examples()["cases"]) == 16
-    names = {c["category"] for c in A.examples()["cases"]}
-    assert "품위유지의무위반(음주운전)" in names and "성실의무위반(지휘감독소홀)" in names
-    # 같은 유형이 없으면 같은 의무의 기재례를 고른다
-    assert all(e["category"].startswith("품위유지의무") for e in A.find_examples("품위유지의무위반(성희롱)"))
 
 
 def test_josa_and_conclusion():
@@ -59,40 +35,6 @@ def test_guard_rejects_new_facts():
     # 실측 사례: 날짜를 빠뜨리거나 원문 일부('위병 근무 중')를 뺀 문장은 거절
     assert "누락" in A.guard("징계혐의자는 위병소에서 근무지를 이탈하였다.", src, required=["2026. 11. 10.", "위병소"])
     assert "누락" in A.guard(ok.replace("위병 근무 중 ", ""), src, keep="위병 근무 중 근무지를 이탈함 위병소")
-
-
-def test_draft_template_without_ai_and_placeholders(api):
-    act, c = _case_with_act(api)
-    d = A.draft(c, act, "성실의무위반(직무태만)", None)
-    assert d["method"] == "template"  # AI 없이는 문안을 다시 쓰지 않는다
-    assert d["parts"]["duty"] == A.DUTY_PLACEHOLDER  # 의무 근거는 만들지 않는다
-    assert d["parts"]["act"] == "징계혐의자는 2026. 11. 10. 부대 내 PX에서 노트북 무단 사용."
-    assert "[확인 필요: 직책]" in d["position_text"]
-    assert d["parts"]["conclusion"].endswith("성실의무를 위반(직무태만)하였다.")
-    assert d["references"] and d["references"][0]["category"] == "성실의무위반(직무태만)"
-    # 초안 계산은 사건을 바꾸지 않는다
-    assert api.get(f"/v1/cases/{c['id']}").json()["data"]["revision"] == c["revision"]
-    import pytest  # noqa: PLC0415
-    with pytest.raises(KeyError):
-        A.draft(c, "00000000-0000-4000-8000-000000000000", None, None)
-
-
-def test_draft_with_ai_guarded(api):
-    act, c = _case_with_act(api)
-    c = _patch(api, c, [{"path": "/subject/position", "value": "행정병"},
-                        {"path": f"/acts/{act}/duty_basis", "value": "가상 규정 제1조에 따라 공용물품을 사적으로 사용하여서는 아니 된다."}])
-    full = api.get(f"/v1/cases/{c['id']}").json()["data"]
-    good = FakeAdapter("징계혐의자는 2026. 11. 10. 부대 내 PX에서 노트북을 무단 사용하였다.")
-    d = A.draft(full, act, "품위유지의무위반(기타)", None, good)
-    assert d["method"] == "kanana"
-    assert d["parts"]["act"].startswith("그럼에도 불구하고 징계혐의자는")
-    assert d["position_text"] == "징계혐의자는 제1대대 행정병으로 근무하는 자이다."
-    assert "가상 규정 제1조" in d["text"]
-    assert "문체 예시" in good.calls[0]  # 같은 의무 기재례를 문체 참고로 넘긴다
-    bad = FakeAdapter("징계혐의자는 2026. 11. 10. 23:40경 부대 내 PX에서 상병 김○○의 노트북을 훔쳤다.")
-    d = A.draft(full, act, "품위유지의무위반(기타)", None, bad)
-    assert d["method"] == "template" and any("기본 문안" in w for w in d["warnings"])
-    assert "23" not in d["parts"]["act"]
 
 
 def test_saved_text_flows_to_snapshot_and_official_form(api):

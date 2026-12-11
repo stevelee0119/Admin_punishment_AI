@@ -4,7 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 
-from app.inference import kanana as K
+from app.inference import llm as K
 
 
 def _setup(tmp_path, data: bytes, sha: str | None = None):
@@ -21,25 +21,25 @@ def test_hash_once_then_cached(tmp_path, monkeypatch):
     calls = []
     real = hashlib.sha256
     monkeypatch.setattr(K.hashlib, "sha256", lambda *a: calls.append(1) or real(*a))
-    K.KananaAdapter(man, verify_cache=cache)  # llama-cpp 로딩 실패 여부와 관계없이 확인 단계는 끝난다
+    K.LlamaAdapter(man, verify_cache=cache)  # llama-cpp 로딩 실패 여부와 관계없이 확인 단계는 끝난다
     assert cache.exists() and len(calls) == 1
-    K.KananaAdapter(man, verify_cache=cache)
+    K.LlamaAdapter(man, verify_cache=cache)
     assert len(calls) == 1  # 두 번째는 다시 계산하지 않음
 
 
 def test_changed_file_is_rechecked(tmp_path):
     g, man = _setup(tmp_path, b"model-bytes")
     cache = tmp_path / "model-verified.json"
-    K.KananaAdapter(man, verify_cache=cache)
+    K.LlamaAdapter(man, verify_cache=cache)
     g.write_bytes(b"tampered-bytes!")  # 크기가 바뀜 → 다시 계산 → 해시 불일치
-    a = K.KananaAdapter(man, verify_cache=cache)
+    a = K.LlamaAdapter(man, verify_cache=cache)
     assert not a.status().available and "해시" in (a.status().reason or "")
 
 
 def test_wrong_hash_not_cached(tmp_path):
     g, man = _setup(tmp_path, b"model-bytes", sha="0" * 64)
     cache = tmp_path / "model-verified.json"
-    a = K.KananaAdapter(man, verify_cache=cache)
+    a = K.LlamaAdapter(man, verify_cache=cache)
     assert not a.status().available and not cache.exists()
 
 

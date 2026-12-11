@@ -18,12 +18,12 @@ def test_check_withholds_numbers_not_in_sources():
 
 def test_check_not_found_and_empty():
     assert X.check("제시된 근거에서 답을 찾지 못했습니다.", SRC)["state"] == "not_found"
-    assert X.check("<think>…</think>", SRC)["state"] == "failed"
+    assert X.check("  ", SRC)["state"] == "failed"
 
 
 def test_prompt_masks_names_and_has_numbered_sources():
     seen = []
-    ex = X.Explainer(None, complete=lambda s, u: seen.append((s, u)) or "3일 전입니다. [1]")
+    ex = X.Explainer(complete=lambda s, u: seen.append((s, u)) or "3일 전입니다. [1]")
     r = ex.explain("김가상 사건 출석통지서는 언제까지?", SRC, redact=["김가상"])
     s, u = seen[0]
     assert r["state"] == "ok" and "김가상" not in u and "[1] 군인 징계령 제9조" in u and "[2] 훈령 제22조" in u and s == X.SYSTEM
@@ -32,18 +32,19 @@ def test_prompt_masks_names_and_has_numbered_sources():
 def test_model_error_is_failed():
     def boom(_s, _u):
         raise RuntimeError("x")
-    assert X.Explainer(None, complete=boom).explain("q", SRC)["state"] == "failed"
+    assert X.Explainer(complete=boom).explain("q", SRC)["state"] == "failed"
 
 
-def test_get_off_without_manifest(monkeypatch):
+def test_get_none_without_main_model(monkeypatch):
+    """주 모델(share)이 없으면 설명도 없다(설명 전용 모델을 따로 열지 않음)."""
     monkeypatch.setattr(X, "_CHECKED", False)
     monkeypatch.setattr(X, "_INSTANCE", None)
-    monkeypatch.delenv("DA_EXPLAIN_MANIFEST", raising=False)
+    monkeypatch.delenv("DA_USE_MOCK", raising=False)
     assert X.get() is None
 
 
 def test_highlight_endpoint_includes_explanation(api, monkeypatch):
-    ex = X.Explainer(None, complete=lambda s, u: "출석통지서는 개최일 3일 전에 도달해야 합니다. [1]")
+    ex = X.Explainer(complete=lambda s, u: "출석통지서는 개최일 3일 전에 도달해야 합니다. [1]")
     monkeypatch.setattr(X, "get", lambda: ex)
     c = _new(api)
     ans, _u = _cited(api, c)
@@ -63,7 +64,7 @@ def test_highlight_endpoint_includes_explanation(api, monkeypatch):
 
 
 def test_explain_requires_highlight_first(api, monkeypatch):
-    monkeypatch.setattr(X, "get", lambda: X.Explainer(None, complete=lambda s, u: "x [1]"))
+    monkeypatch.setattr(X, "get", lambda: X.Explainer(complete=lambda s, u: "x [1]"))
     c = _new(api)
     ans, _u = _cited(api, c)
     r = api.post(f"/v1/cases/{c['id']}/messages/{ans['id']}/explain", {})
@@ -84,7 +85,7 @@ def test_share_uses_main_ax4_adapter(monkeypatch):
     monkeypatch.setattr(X, "_INSTANCE", None)
 
     class Other:
-        model_id = "kakaocorp/kanana-1.5-2.1b-instruct-2505"
+        model_id = "other/unlisted-model"
 
         def complete_text(self, s, u, n):
             return "x"
@@ -150,7 +151,7 @@ def test_select_uses_verified_prompt_and_explain_uses_shared():
     AI 설명은 공용 지시문(설명 평가에 쓴 것)과 근거+질문 앞부분을 쓴다."""
     from app.dialogue import qa
     seen = []
-    X.Explainer(None, complete=lambda s, u: seen.append((s, u)) or "3일 전입니다. [1]").explain("출석통지서는 언제까지?", SRC)
+    X.Explainer(complete=lambda s, u: seen.append((s, u)) or "3일 전입니다. [1]").explain("출석통지서는 언제까지?", SRC)
     es, eu = seen[0]
     ss, su = qa.build_prompt("출석통지서는 언제까지?", SRC)
     assert ss == qa.SELECT_SYSTEM and su.startswith("[질문]\n출석통지서는 언제까지?") and "[근거 문장]" in su

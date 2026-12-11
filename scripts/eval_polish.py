@@ -47,8 +47,8 @@ def main() -> int:
     sealed = "holdout" in Path(a.cases).name
     cases = [c for c in data["cases"] if not a.only or c["id"] in a.only.split(",")]
     canon = json.loads((ROOT / "tests/eval/dialogue_canon.json").read_text(encoding="utf-8"))["variants"]["base"]
-    from app.inference.kanana import KananaAdapter  # noqa: PLC0415
-    real = KananaAdapter(Path(a.manifest))
+    from app.inference.llm import LlamaAdapter  # noqa: PLC0415
+    real = LlamaAdapter(Path(a.manifest))
     real.status()
     asker = lambda s: PL.ask_with(real.complete_json, s)  # noqa: E731
     mock = MockInferenceAdapter()

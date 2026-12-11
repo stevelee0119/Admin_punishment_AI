@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.inference import kanana as K
+from app.inference import llm as K
 
 
 class FakeLlm:
@@ -17,7 +17,7 @@ class FakeLlm:
 
 
 def _adapter(outputs):
-    a = K.KananaAdapter(None)
+    a = K.LlamaAdapter(None)
     a._llm = FakeLlm(outputs)  # noqa: SLF001
     return a
 
@@ -43,9 +43,7 @@ def test_missing_required_key_is_failure():
         a.complete_json("s", "u", {"required": ["found"]})
 
 
-def test_rewrite_and_extract_items_free():
-    a = _adapter(['{"text": "징계혐의자는 … 하였다."}'])
-    assert a.rewrite("s", "u", {"required": ["text"]}).startswith("징계혐의자는")
+def test_extract_items_free():
     a = _adapter(['결과: {"items": [{"name": "장소", "quote": "2생활관"}]} 끝'])
     assert K.extract_items(a, "s", {"required": ["items"]}, "2생활관이요") == [{"name": "장소", "quote": "2생활관"}]
     assert all("response_format" not in c for c in a._llm.calls)  # noqa: SLF001
@@ -62,7 +60,7 @@ class SeqLlm(FakeLlm):
 
 def test_retry_changes_input_on_format_error():
     """(2026-12-02) 온도 0에서는 같은 입력을 다시 넣으면 같은 답이 나온다. 재시도는 앞 답 뒤에 'JSON만 다시' 지시를 붙인다."""
-    a = K.KananaAdapter(None)
+    a = K.LlamaAdapter(None)
     a._llm = SeqLlm([("형식 없음", "stop"), ('{"found": true, "picks": []}', "stop")])  # noqa: SLF001
     assert a.complete_json("s", "u", {"required": ["found"]})["found"] is True
     first, second = a._llm.calls  # noqa: SLF001
@@ -73,7 +71,7 @@ def test_retry_changes_input_on_format_error():
 
 
 def test_retry_doubles_tokens_on_truncation():
-    a = K.KananaAdapter(None)
+    a = K.LlamaAdapter(None)
     a._llm = SeqLlm([('{"found": tr', "length"), ('{"found": true}', "stop")])  # noqa: SLF001
     assert a.complete_json("s", "u", {"required": ["found"]}, max_tokens=64)["found"] is True
     assert [c["max_tokens"] for c in a._llm.calls] == [64, 128]  # noqa: SLF001
@@ -84,7 +82,7 @@ def test_retry_doubles_tokens_on_truncation():
 
 
 def test_extract_retry_uses_fix_instruction():
-    a = K.KananaAdapter(None)
+    a = K.LlamaAdapter(None)
     good = '{"intent": "facts", "candidates": [], "unanswered_fields": [], "clarification": null}'
     a._llm = SeqLlm([("모르겠습니다", "stop"), (good, "stop")])  # noqa: SLF001
     assert a.extract("상병 김가상", {}).intent == "facts"

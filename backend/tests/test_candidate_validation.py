@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 
 from app.inference.base import Candidate
-from app.inference.kanana import _parse
+from app.inference.llm import _parse
 from app.services.conversation import _valid_candidate
 
 T = "병장 홍길동입니다. 2025년 3월 10일 부대 내 PX에서 노트북을 무단 사용했습니다."
@@ -37,7 +37,7 @@ def test_span_mismatch_rejected():
     assert not _valid_candidate(T, bad)
 
 
-def test_kanana_parse_computes_span_on_server():
+def test_llm_parse_computes_span_on_server():
     raw = json.dumps({"intent": "facts", "candidates": [{"path": "/subject/name", "value": "홍길동", "source_quote": "홍길동"},
                                                        {"path": "/subject/unit", "value": "제1대대", "source_quote": "제1대대"}],
                       "unanswered_fields": [], "clarification": None})

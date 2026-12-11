@@ -17,7 +17,7 @@ pytest.importorskip("llama_cpp")
 from llama_cpp import Llama  # noqa: E402
 from llama_cpp.llama import LlamaState  # noqa: E402
 
-from app.inference import kanana  # noqa: E402
+from app.inference import llm  # noqa: E402
 
 VOCAB = 1000
 
@@ -28,7 +28,7 @@ def _state(rows: int = 512, size: int = 1000, fill: float = 1.0) -> LlamaState:
 
 
 def test_stored_state_keeps_one_score_row_and_everything_else():
-    c = kanana.prompt_cache(10_000)
+    c = llm.prompt_cache(10_000)
     c[(1, 2, 3)] = _state()
     s = c[(1, 2, 3)]
     assert s.scores.shape == (1, VOCAB) and s.scores.dtype == np.single
@@ -40,7 +40,7 @@ def test_stored_state_keeps_one_score_row_and_everything_else():
 @pytest.mark.parametrize("n_tokens", [1, 300, 512, 2000])
 def test_restore_assignment_works_with_one_row(n_tokens):
     """Llama.load_state의 대입(self.scores[: n_tokens, :] = state.scores.copy())이 한 줄짜리 표로도 된다(토큰 수가 표 줄 수보다 커도)."""
-    c = kanana.prompt_cache(10_000_000)
+    c = llm.prompt_cache(10_000_000)
     c[(1,)] = _state(rows=min(n_tokens, 512))
     s = c[(1,)]
     table = np.zeros((512, VOCAB), dtype=np.single)  # logits_all=False일 때 표 줄 수는 n_batch
@@ -51,7 +51,7 @@ def test_restore_assignment_works_with_one_row(n_tokens):
 
 
 def test_capacity_now_matches_memory_and_old_entries_are_dropped():
-    c = kanana.prompt_cache(2500)
+    c = llm.prompt_cache(2500)
     for k in (1, 2, 3):
         c[(k,)] = _state(size=1000)
     assert list(c.cache_state) == [(2,), (3,)]  # 한도를 넘으면 오래된 것부터
@@ -60,7 +60,7 @@ def test_capacity_now_matches_memory_and_old_entries_are_dropped():
 
 
 def test_longest_prefix_lookup_still_works():
-    c = kanana.prompt_cache(10_000)
+    c = llm.prompt_cache(10_000)
     c[(1, 2, 3)] = _state(size=10)
     c[(1, 2, 9, 9)] = _state(size=20)
     assert c[(1, 2, 3, 4, 5)].llama_state_size == 10 and (7, 7) not in c
@@ -75,4 +75,4 @@ def test_library_assumptions_still_hold():
 
 
 def test_adapter_uses_this_cache():
-    assert "prompt_cache(" in inspect.getsource(kanana.KananaAdapter.__init__)
+    assert "prompt_cache(" in inspect.getsource(llm.LlamaAdapter.__init__)

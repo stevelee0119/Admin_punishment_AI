@@ -1,6 +1,6 @@
 """의미 검색(RAG 개선안 C, 2026-12-01).
 
-모델: intfloat/multilingual-e5-base(MIT), GGUF Q8_0(약 303MB). Kanana와 같은 llama-cpp-python으로 CPU에서 돌린다(새 실행 엔진 없음).
+모델: intfloat/multilingual-e5-base(MIT), GGUF Q8_0(약 303MB). 주 AI 모델과 같은 llama-cpp-python으로 CPU에서 돌린다(새 실행 엔진 없음).
 - model-manifest.json의 sha256이 맞는 파일만 쓴다. 실행 중 내려받지 않는다.
 - 조문 조각 벡터는 미리 만들어 둔 색인(packages/content/semantic-index/)을 쓴다. 색인에 없는 조각(자료 갱신 등)은
   질문 때 최대 MISSING_MAX개까지만 새로 계산하고, 나머지는 빼고 찾는다(낱말 검색은 그대로).
@@ -42,7 +42,7 @@ def chunks(rows) -> list[tuple[str, str]]:
 
 
 def _cores() -> int:
-    from ..inference.kanana import physical_cores  # noqa: PLC0415
+    from ..inference.llm import physical_cores  # noqa: PLC0415
     return physical_cores()
 
 
@@ -256,7 +256,7 @@ VERIFY_CACHE: Path | None = None  # 모델 확인값 기록 파일(create_app이
 
 def _verify(manifest: Path) -> bool:
     """확인값(sha256)은 한 번 맞은 뒤 파일 크기·수정 시각과 함께 적어 두고 다시 계산하지 않는다(A.X와 같은 방식, 시작마다 303MB를 읽지 않음)."""
-    from ..inference.kanana import verify_file  # noqa: PLC0415
+    from ..inference.llm import verify_file  # noqa: PLC0415
     m = json.loads(manifest.read_text("utf-8"))
     p = manifest.parent / m["file"]
     if not p.exists():

@@ -66,7 +66,7 @@ def test_narrative_whole_text_targets_single_act(api):
 
 
 def test_llm_quote_shape_guards():
-    """평가 세트에서 실측된 Kanana 오탐 유형: 부정 문장을 관련자 표기로, 시간을 장소로 읽음."""
+    """평가 세트에서 실측된 AI 오탐 유형(당시 Kanana): 부정 문장을 관련자 표기로, 시간을 장소로 읽음."""
     from app.inference import extract as X
     ctx = {}
     t = "현장에 있던 사람은 없었습니다."

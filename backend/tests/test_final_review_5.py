@@ -1,4 +1,4 @@
-"""계획 5 최종 검토 반영: 시행일·중복 조문, 정리 요청 변형, 관련 없는 근거, Kanana 사용 중 멈춤, 입력 길이. 가상 값만."""
+"""계획 5 최종 검토 반영: 시행일·중복 조문, 정리 요청 변형, 관련 없는 근거, AI 사용 중 멈춤, 입력 길이. 가상 값만."""
 from __future__ import annotations
 
 from app.dialogue import engine as E

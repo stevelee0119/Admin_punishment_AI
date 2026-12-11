@@ -125,7 +125,7 @@ def test_deadlines_one_calculation_shared():
 
 
 def test_only_ax4_model_allowed():
-    from app.inference.kanana import ALLOWED_MODELS, AX4_ID
+    from app.inference.llm import ALLOWED_MODELS, AX4_ID
     assert ALLOWED_MODELS == (AX4_ID,)
 
 

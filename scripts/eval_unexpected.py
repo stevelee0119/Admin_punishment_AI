@@ -122,8 +122,8 @@ def main() -> int:
     if a.no_llm:
         adapter = MockInferenceAdapter()
     else:
-        from app.inference.kanana import KananaAdapter  # noqa: PLC0415
-        adapter = KananaAdapter(Path(os.environ.get("DA_EVAL_MANIFEST") or ROOT / "models/ax4/model-manifest.json"))  # 모델 파일 비교용
+        from app.inference.llm import LlamaAdapter  # noqa: PLC0415
+        adapter = LlamaAdapter(Path(os.environ.get("DA_EVAL_MANIFEST") or ROOT / "models/ax4/model-manifest.json"))  # 모델 파일 비교용
         adapter.status()
     # 봉인 세트(파일 이름에 holdout)는 문장·저장된 값·응답을 화면에 내지 않는다(판정과 칸 이름만) — 봉인 문장에 맞춰 고치지 않기 위해
     sealed = "holdout" in Path(a.cases).name
