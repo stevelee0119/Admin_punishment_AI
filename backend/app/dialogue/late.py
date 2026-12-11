@@ -117,6 +117,8 @@ def _resolve_dt(slot: str, text: str, st: dict, need_time: bool) -> tuple[str | 
         if pend.get("date"):
             old["y"], old["md"] = old["y"] or int(pend["date"][:4]), old["md"] or pend["date"][5:]
         new = dt_parts(text)
+        if pend["need"] == "dt_year" and not new["y"] and when.bare_year(text):  # 연도만 답한 '26'(2026-12-11 사용자 점검)
+            new["y"] = when.bare_year(text)
         if not any(new.values()):  # 다시 묻는다(되물음 상태는 그대로 둔다)
             ask = "time" if pend["need"] == "dt_time" else pend.get("ask") or "year"
             return None, C.ASK[ask], pend.get("text") or text
@@ -187,6 +189,72 @@ _STEP6_LATER = ("gender", "recusal", "notice_special", "held_at", "participation
 _BARE_COUNT = re.compile(r"\s*(\d)\s*(?:이요|요)?[\s.!~]*")
 _WHOLE_BEFORE = re.compile(r"(?:총|모두|합계|합쳐서?|전체|전부|포함\S*)\s*$")
 _PART_LABEL = re.compile(r"(?:위원장|위원|" + _RANK_ALT + r")\s*(?:은|는|이|가)?\s*$")
+
+
+# ---- 6단계 출석·변호인(2026-12-11 사용자 점검) ----
+# 의결서 '당사자 및 본인 참여여부': 변호인이 없으면 '징계심의대상자 본인이 출석하였음.', 있으면 성명까지 '징계심의대상자 및 변호인 ○○○이 출석함.'
+_COUNSEL = re.compile(r"변호인|변호사|조력인|대리인")
+_NOT_ATTEND = re.compile(r"불\s*출석|불참|결석|(?:출석|참석)\s*(?:하지|안|않|못)|(?:안|못)\s*(?:나왔|나오|왔|와|출석|참석)|나오지\s*(?:않|못)")
+_ATTEND = re.compile(r"출석|참석|나왔|나와|참여")
+_SELF = re.compile(r"본인|대상자|당사자")
+_NAME_TAIL = r"(?:\s*(?:변호사|씨|님))?(?:(?:이었|였)(?:어요|습니다|음|다)?|이에요|예요|입니다|이고|이며|이|가|와|과|도|은|는)?(?=[\s,.!]|$)"
+_COUNSEL_NAME = re.compile(r"(?:변호인|조력인|대리인)\s*(?:은|는|이|으로|로|:)?\s*([가-힣]{2,4}?)" + _NAME_TAIL + r"|([가-힣]{2,4})\s*변호사")
+
+
+_ADMIT_VERB = re.compile(r"(?:인정|부인|시인|자백|부정)(?:함|하였음|했음|하지\s*않음|하지\s*않았음)")
+
+
+def admission_object(sentence: str) -> str:
+    """'징계심의대상자는 모두 인정함.' → '징계심의대상자는 징계심의대상사실을 모두 인정함.' — 무엇을 인정했는지 드러나게
+    (2026-12-11 사용자 점검). 첫 문장에 인정·부인 서술어가 있고 그 앞에 무엇을 가리키는 말(…을/를/은/는/이/가/도)이 없을 때만 넣는다
+    ('모두·일부만'처럼 정도만 말한 경우)."""
+    head = "징계심의대상자는 "
+    if not sentence.startswith(head):
+        return sentence
+    first, dot, rest = sentence[len(head):].partition(".")
+    m = _ADMIT_VERB.search(first)
+    if not m or re.search(r"[가-힣](?:을|를|은|는|이|가|도)(?:\s|$)", first[: m.start()]):  # '폭행 사실은 인정함'은 무엇을 말함
+        return sentence
+    return f"{head}징계심의대상사실을 {first}{dot}{rest}"
+
+
+def _ey():
+    from . import early  # noqa: PLC0415
+    return early
+
+
+def counsel_name(text: str) -> str | None:
+    """'변호인 김철수', '변호인은 김철수였어요', '김철수 변호사' → '김철수'. 서술어('없었어요')는 이름이 아니다."""
+    for m in _COUNSEL_NAME.finditer(text or ""):
+        name = m.group(1) or m.group(2)
+        if name and not re.search(r"[요다음함어았었였]$", name) and not _COUNSEL.search(name) and name not in ("본인", "대상자", "징계심의"):
+            return name
+    return None
+
+
+def participation_parts(text: str) -> tuple[bool | None, bool, str | None]:
+    """(대상자 출석 여부 또는 None, 변호인이 있었나, 변호인 성명). 마디마다 본다('본인이 출석했고 변호인은 없었어요')."""
+    clauses = [c for c in re.split(r"(?<=[고며서])\s+|[,.]\s*|그리고\s*", text or "") if c.strip()]
+    attended, counsel = None, False
+    for c in clauses:
+        if _COUNSEL.search(c):
+            counsel = counsel or not _ey().neg(c)
+            if _SELF.search(c) and _ATTEND.search(c):  # '대상자와 변호인 홍길동이 출석했어요' — 한 마디에 둘 다
+                attended = not _NOT_ATTEND.search(c)
+        elif _NOT_ATTEND.search(c):
+            attended = False
+        elif _ATTEND.search(c) and not _ey().neg(c):
+            attended = True
+    return attended, counsel, (counsel_name(text) if counsel else None)
+
+
+def participation_text(attended: bool, name: str | None) -> str:
+    if not attended:
+        return "징계심의대상자는 출석하지 않았음."
+    if name:
+        from ..services.allegation import josa  # noqa: PLC0415
+        return f"징계심의대상자 및 변호인 {josa(name, '이/가')} 출석함."
+    return "징계심의대상자 본인이 출석하였음."
 
 
 def member_count(text: str) -> tuple[int, int, bool] | None:
@@ -722,9 +790,24 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
         if v:
             items.append(it("/case/hearing_held_at", v))
     elif slot == "participation":
-        items.append(it("/case/participation", E.formal(text)))
+        pend = st.get("pending") or {}
+        if pend.get("need") == "counsel_name":  # 변호인이 있었다고 했고 이름을 되물은 뒤의 답
+            st.pop("pending", None)
+            name = counsel_name("변호인 " + text.strip())
+            if name:
+                items.append(it("/case/participation", participation_text(True, name)))
+            else:
+                items.append(it("/case/participation", E.formal(pend.get("text") or text)))
+        else:
+            attended, counsel, name = participation_parts(text)
+            if attended and counsel and not name:
+                st["pending"] = {"slot": slot, "need": "counsel_name", "text": text}
+                follow = C.ASK["counsel_name"]
+            else:
+                items.append(it("/case/participation", participation_text(attended, name) if attended is not None and not (counsel and not attended)
+                                else E.formal(text)))
     elif slot == "admission":
-        items.append(it("/case/fact_admission", E.record_sentence(text, "징계심의대상자", _subject_names(case))))
+        items.append(it("/case/fact_admission", admission_object(E.record_sentence(text, "징계심의대상자", _subject_names(case)))))
     elif slot == "record":
         flags.append("record")
         if not E._short_no(text):

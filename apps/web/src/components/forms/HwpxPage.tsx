@@ -173,7 +173,7 @@ function RunView({ r, hl }: { r: Run; hl: string[] }) {
   const segs = segments(r.text);
   const spW = segs.some((g) => g.kind === 'sp') ? spaceWidth(stack, sizePx, r.bold) : null;
   return (
-    <span className={[flash ? 'hwpx-flash' : '', marked ? 'hwpx-mark' : ''].join(' ').trim() || undefined} style={{
+    <span className={[flash ? 'hwpx-flash' : '', marked ? 'hwpx-mark' : '', r.ai ? 'hwpx-ai' : ''].join(' ').trim() || undefined} style={{
       fontFamily: stack, fontSize: `${r.size / 100}pt`, fontWeight: r.bold ? 700 : 400,
       fontStyle: r.italic ? 'italic' : 'normal', textDecoration: r.underline ? 'underline' : 'none',
       color: r.color || '#000', letterSpacing: 0, wordSpacing: 0,

@@ -756,7 +756,7 @@ def ops_from(anchors: dict, fields: dict) -> Ops:
             ops.after.append((a["after"], _str(val), a.get("tail", "  "), a.get("para", ""), a.get("within", ""), bool(a.get("newline")), int(a.get("lead", 0))))
         elif "token" in a:
             empty = val in (None, "")
-            ops.substr.append((a["token"], ("" if a.get("blank_if_empty") else None) if empty else _str(val),
+            ops.substr.append((a["token"], ("" if a.get("blank_if_empty") else None) if empty else _str(val) + a.get("suffix", ""),
                                a.get("para", ""), a.get("within", "")))
         elif "merge" in a:
             ops.merges.append((a["merge"], a["until"], _str(val) or ""))

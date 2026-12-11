@@ -68,7 +68,7 @@ ROLES: dict[str, Callable] = {
     "disposition": C.disposition, "disposition_attachment": C.disposition_attachment, "receipt": C.receipt,
     "result_notice": C.result_notice, "victim_schedule_notice": C.victim_schedule_notice,
     "victim_rights_notice": C.victim_rights_notice, "case_record": C.case_record,
-    "deferral_notice": C.deferral_notice, "deferral_cancel": C.deferral_cancel,
+    "deferral_notice": C.deferral_notice, "deferral_cancel": C.deferral_cancel, "ballot": C.ballot,
 }
 # 선언의 condition 키 → 사용 가능 조건
 CONDITIONS: dict[str, Callable] = {"always": B2.always, "not_proceed": B2.only_not_proceed, "request": F.only_request,
@@ -283,12 +283,28 @@ def layout_for(db: Database, case: dict, type_id: str, development: bool) -> dic
             for c in tbl["cells"]:
                 if (ti, c["col"], c["row"]) in blanks:
                     c["blank"] = True
+    # 1단계부터 보이는 문서(붙임 「징계혐의사실」): AI가 정리한 부분 노란 표시(화면만, 2026-12-11)
+    ai_marked = 1 in (t.step, *t.also_steps) and _mark_polished(lay, case)
     return {"type_id": type_id, "title": t.title, "available": available, "reason": why, "form_label": form_label(t),
-            "layout": lay, "missing": missing, "case_revision": case["revision"],
+            "layout": lay, "missing": missing, "case_revision": case["revision"], "ai_marked": ai_marked,
             # 초안에서 바로 고칠 수 있는 칸(작성자란, 대본 §3.2)과 지금 쓰는 작성자 정보
             "editable": ["writer"] if any(k == "writer" for _l, k in t.lines) else [], "writer": F.writer(case),
             # 직접 고칠 수 있는 칸: 칸 키·이름표·지금 값(자동으로 채운 값 또는 사용자가 고친 값)·고쳤는지
             "edit_fields": _edit_fields(t, case) if t.origin == "official_public" else []}
+
+
+def _mark_polished(lay: dict, case: dict) -> bool:
+    """지금 쓰이는 AI 다듬은 문장(규칙 문장이 다듬을 때와 같은 행위)만 표시한다(2026-12-11 사용자 요청)."""
+    from ..dialogue import polish as PL  # noqa: PLC0415
+    from ..services import allegation as AL  # noqa: PLC0415
+    from . import aimark  # noqa: PLC0415
+    pairs = []
+    for a in case.get("acts", []):
+        f = a["fields"]
+        pol, src = (f.get("polished") or {}).get("value"), (f.get("polished_from") or {}).get("value")
+        if pol and src and AL.rule_sentence(case, a) == src:
+            pairs.append((pol, PL.changed_spans(src, pol)))
+    return bool(pairs) and aimark.mark(lay, pairs)
 
 
 def _edit_fields(t: TemplateDef, case: dict) -> list[dict]:

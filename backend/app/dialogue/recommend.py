@@ -185,8 +185,12 @@ def fallback_duty(db, act_date: str | None) -> dict | None:
     return {**b, "reason": FALLBACK_REASON, "fallback": True} if b else None
 
 
+KEEP_RULE = 1  # 반드시 남기는 규칙 후보 수(2026-12-11 실측용: 2로 재 봄 — scripts/eval_recommend.py --keep-rule)
+
+
 def merge_options(ai_opts: list[dict], rule_opts: list[dict], limit: int, key) -> list[dict]:
-    """_merge와 같은 차례(둘 다 고른 것 → AI만 → 나머지 규칙), 규칙 첫째 후보는 반드시 남긴다."""
+    """_merge와 같은 차례(둘 다 고른 것 → AI만 → 나머지 규칙), 규칙 앞 KEEP_RULE개 후보는 반드시 남긴다
+    (빠졌으면 뒤에서부터 AI만 고른 후보와 바꾼다)."""
     rk = [key(o) for o in rule_opts]
     both = [o for o in ai_opts if key(o) in rk]
     rest = [o for o in ai_opts if key(o) not in rk]
@@ -198,8 +202,14 @@ def merge_options(ai_opts: list[dict], rule_opts: list[dict], limit: int, key) -
         seen.add(k)
         out.append(next((r for r in rule_opts if key(r) == k), o))  # 규칙 후보는 규칙의 이유·문장 그대로
     out = out[:limit]
-    if rule_opts and rk[0] not in [key(o) for o in out]:
-        out[-1] = rule_opts[0]
+    for r in rule_opts[:KEEP_RULE]:
+        if key(r) in [key(o) for o in out]:
+            continue
+        keep = {key(x) for x in rule_opts[:KEEP_RULE]}
+        i = next((j for j in range(len(out) - 1, -1, -1) if key(out[j]) not in keep), None)
+        if i is None:
+            break
+        out[i] = r
     return out
 
 

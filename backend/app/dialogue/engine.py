@@ -244,6 +244,8 @@ import contextvars as _cv  # noqa: E402
 # 이번 턴에 쓸 구조 해석기(실제 AI 모델이 있을 때만 handle이 넣는다)
 _STRUCTURER: "_cv.ContextVar[SU.Asker | None]" = _cv.ContextVar("structurer", default=None)
 _POLISHER: "_cv.ContextVar" = _cv.ContextVar("polisher", default=None)  # 혐의사실 문장 다듬기(dialogue/polish)
+# 다듬기를 별도 요청으로 미루는가(화면: '정리하고 있어요' 알림 → /polish 요청 → 결과·단계 정리, 2026-12-11 사용자 요청)
+_POLISH_LATER: "_cv.ContextVar" = _cv.ContextVar("polish_later", default=False)
 _RECOMMENDER: "_cv.ContextVar" = _cv.ContextVar("recommender", default=None)  # 의무 조항·건명 AI 추천(dialogue/recommend)
 _DB: "_cv.ContextVar" = _cv.ContextVar("db", default=None)  # 이번 턴의 DB(보인 추천 목록을 읽는 곳에서 씀)
 
@@ -1034,8 +1036,8 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
             pend = st["pending"] = {"need": "time", "act_id": aid}
         if pend.get("need") == "year":
             y = re.search(r"(?<!\d)(\d{4})(?!\d)|(?<!\d)(\d{2})\s*년", text)  # '10월 아니고 11월, 2025년' → 2025
-            if y:
-                year = int(y.group(1)) if y.group(1) else 2000 + int(y.group(2))
+            year = (int(y.group(1)) if y.group(1) else 2000 + int(y.group(2))) if y else when.bare_year(text)  # '26' → 2026
+            if year:
                 said = when.parse(text, prev_year=year)  # 답에 날짜·시간까지 다시 말했으면 그 값을 쓴다('2026. 12. 1. 13:00경')
                 tok = when.ROLES.set(pend.get("roles"))  # 처음 말한 문장은 AI가 정한 날짜 역할대로 다시 읽는다
                 try:
@@ -1766,8 +1768,41 @@ def _duty_pick(db, case, act_id, text: str) -> str | None:
     return recs[0]["text"] if _ACCEPT.match(text) else None
 
 
+# 뒤 단계에서 다시 묻는 값의 예시는 앞 단계에서 이미 들은 값으로 보인다(2026-12-11 사용자 점검: 6단계 '실제로 언제 열렸나요'의
+# 예시는 5단계 출석통지서의 개최 일시). 질문 칸 → (앞서 들은 칸, 예시 꼴). 값이 없으면 고정 예시(C.EXAMPLE).
+_PRIOR_EXAMPLE = {
+    "held_at": ("hearing_datetime", "{}에 열렸어요"),              # 5단계 개최 예정 일시
+    "attend_delivery": ("notice_received_at", "{}에 직접 줬어요"),  # 같은 날 함께 준 요구 고지서 받은 일시
+    "final_confirmed": ("decision_disposition", "{}이에요"),        # 6단계 의결 결과
+}
+
+
+def _spoken(value: str) -> str:
+    """저장 꼴 일시('2026-12-10 14:00')를 말하는 꼴('2026년 12월 10일 14시')로. 날짜 꼴이 아니면 그대로."""
+    m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?", value.strip())
+    if not m:
+        return value
+    out = f"{int(m.group(1))}년 {int(m.group(2))}월 {int(m.group(3))}일"
+    if m.group(4):
+        out += f" {int(m.group(4))}시" + (f" {int(m.group(5))}분" if int(m.group(5)) else "")
+    return out
+
+
+def _example(case: dict, slot: str) -> str:
+    prior = _PRIOR_EXAMPLE.get(slot)
+    if prior:
+        val = plan.val(case.get("case_fields", {}), prior[0])
+        if val:
+            if prior[0] == "decision_disposition":
+                per = plan.val(case.get("case_fields", {}), "decision_period")
+                val = f"{val} {per}" if per else val
+                return f"{val}{A_.josa(val, '이에요/예요')[len(val):]}"
+            return prior[1].format(_spoken(str(val)))
+    return C.EXAMPLE.get(slot, "")
+
+
 def _question_msg(db, case, step, q: plan.Question, rid, lead: str = "") -> dict:
-    payload = {"slot": q.slot, "text": lead + q.text, "why": q.why, "act_id": q.act_id, "example": C.EXAMPLE.get(q.slot, "")}
+    payload = {"slot": q.slot, "text": lead + q.text, "why": q.why, "act_id": q.act_id, "example": _example(case, q.slot)}
     if q.slot == "duty" and q.act_id:  # 군인복무기본법 의무 조문 원문으로 만든 후보(번호로 고름, 2026-12-03 사용자 요청)
         recs = _duty_options(db, case, q.act_id, ask=True)
         if recs:
@@ -2008,7 +2043,38 @@ def sort_acts_by_date(db, case: dict) -> list[dict] | None:
     return [acts[i] for i in order]
 
 
-def _polish_acts(db, case, step, rid) -> tuple[list[dict], dict]:
+def _polish_targets(case) -> list[tuple[int, dict, str]]:
+    """다듬을 행위: 규칙 문장이 있고(사용자가 직접 고친 문장 제외) 아직 그 문장으로 다듬지 않은 것."""
+    from ..services import allegation as AL  # noqa: PLC0415
+    out = []
+    for n, a in enumerate(case["acts"], 1):
+        rule = AL.rule_sentence(case, a)
+        if rule and plan.val(a["fields"], "polished_from") != rule:
+            out.append((n, a, rule))
+    return out
+
+
+def polish_now(db, case, step: int, notice_id: str, rid, polisher) -> list[dict]:
+    """'정리하고 있어요' 알림(notice_id) 뒤의 별도 요청: AI가 문장을 정리하고(검사 통과한 글만) 단계 정리 메시지를 붙인다.
+    같은 알림에 두 번 부르면 앞의 결과를 그대로 돌려준다. AI가 없거나 고칠 곳이 없어도 단계 정리는 마친다."""
+    from ..domain.util import loads  # noqa: PLC0415
+    rows = db.q("SELECT * FROM chat_messages WHERE case_id = ? AND step = ? ORDER BY rowid", (case["id"], step))
+    note = next((r for r in rows if r["id"] == notice_id), None)
+    if note is None or (loads(note["payload_json"]) or {}).get("polish") != "pending":
+        raise ApiError(422, "NOT_POLISH_NOTICE", "문장 정리를 기다리는 알림이 아니에요.")
+    if any((loads(r["payload_json"]) or {}).get("polish_for") == notice_id for r in rows):
+        return []  # 이미 정리함(화면은 메시지 목록을 다시 읽는다)
+    tok = _POLISHER.set(polisher)
+    try:
+        more, case = _polish_acts(db, case, step, rid, polish_for=notice_id)
+    finally:
+        _POLISHER.reset(tok)
+    if not more:
+        more = [_msg(db, case, step, "assistant", "notice", {"text": C.POLISH_NONE, "polish_for": notice_id}, rid)]
+    return more + [_step_done(db, case, step, rid)]
+
+
+def _polish_acts(db, case, step, rid, polish_for: str | None = None) -> tuple[list[dict], dict]:
     """1단계 마무리: 규칙이 만든 행위 문장을 AI가 다듬고 코드가 원문과 대조해(polish.check) 통과한 글만 넣는다(2026-12-09 사용자 요청).
     걸리면 규칙 문장 그대로. 다듬은 글은 알림으로 보이고 '취소해 주세요'로 되돌린다. 사용자가 직접 고친 문장은 건드리지 않는다."""
     ask = _POLISHER.get()
@@ -2027,7 +2093,8 @@ def _polish_acts(db, case, step, rid) -> tuple[list[dict], dict]:
             lines.append(f"{n}항: {new}")
     if not items:
         return [], case
-    note = _msg(db, case, step, "assistant", "applied", {"text": C.POLISHED.format(lines="\n".join(lines)), "changes": []}, rid)
+    note = _msg(db, case, step, "assistant", "applied", {"text": C.POLISHED.format(lines="\n".join(lines)), "changes": [],
+                                                          **({"polish_for": polish_for, "ai_marked": True} if polish_for else {})}, rid)
     A.apply_values(db, case, items, note["id"])
     return [note], _fresh(db, case["id"])
 
@@ -2042,6 +2109,10 @@ def _finish(db, case, step, rid, polish: bool = False) -> list[dict]:
             case = _fresh(db, case["id"])
             order = ", ".join(f"{n}항 {_dot_date(_act_day(a))}" for n, a in enumerate(moved, 1))
             out.append(_msg(db, case, step, "assistant", "notice", {"text": C.ACTS_SORTED.format(order=order)}, rid))
+        if polish and _POLISH_LATER.get() and _POLISHER.get() is not None and _polish_targets(case):
+            # 화면이 '정리하고 있어요'를 먼저 보이고 /polish 요청으로 정리 → 결과(우측 노란 표시) → 단계 정리(2026-12-11 사용자 요청)
+            out.append(_msg(db, case, step, "assistant", "notice", {"text": C.POLISHING, "polish": "pending"}, rid))
+            return out
         if polish:
             more, case = _polish_acts(db, case, step, rid)
             out += more
@@ -2288,10 +2359,20 @@ def _label_items(case, cur, ftext, lab_field, lab_value, st) -> tuple[list[dict]
     return [], None, None
 
 
+def _shown_changes(changes: list[dict], step: int) -> list[dict]:
+    """반영 알림에 보일 바뀐 칸. 6단계 전에는 위원 '출석'을 보이지 않는다 — 위원 수를 정할 때는 출석 여부를 알 수 없고
+    (위원회 당일 확정, 2026-12-11 사용자 점검), 저장된 '출석'은 6단계 표결 인원 계산의 기본값일 뿐이다."""
+    if step >= 6:
+        return changes
+    return [c for c in changes if not (c["path"].startswith("/members/") and c["path"].endswith("/attendance") and c["new"] == "출석")]
+
+
 def _place_dt(st: dict, pend: dict, ftext: str):
     """AI가 고른 다른 칸의 일시에 연도·시각이 빠져 되물은 뒤의 답: 들은 부분에 새 답을 합친다(겹치면 새 값).
     날짜·시각이 없는 말이면 되묻기를 끝내고 None(원래 질문의 답으로 읽는다)."""
     new = late.dt_parts(ftext)
+    if not new["y"] and when.bare_year(ftext):  # 연도만 답한 '26'(2026-12-11 사용자 점검)
+        new["y"] = when.bare_year(ftext)
     if not any(new.values()) or _is_unknown(ftext):
         st.pop("pending", None)
         return None
@@ -3699,7 +3780,7 @@ def _member_resize(case: dict, step: int, text: str) -> bool:
 def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor, rid, can_summarize: bool = False,
            router: "I.Router | None" = None, placer: "P.Placer | None" = None,
            reader: "R.Reader | None" = None, read_all: bool = False, read_wide: bool = False,
-           structurer: "SU.Asker | None" = None, polisher=None, recommender=None) -> list[dict]:
+           structurer: "SU.Asker | None" = None, polisher=None, recommender=None, polish_later: bool = False) -> list[dict]:
     """reader(말 해석기, P3)가 있으면 의도 판별(router)·자리 고르기(placer) 대신 한 번의 해석을 함께 쓴다.
     read_all: 규칙이 확신하는 말도 모두 AI에게 먼저 보인다('AI 먼저' 방식, 비교 측정용)."""
     if not isinstance(text, str) or not text.strip():
@@ -3707,6 +3788,7 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
     if len(text) > MAX_TEXT:
         raise ApiError(422, "MESSAGE_TOO_LONG", f"한 번에 {MAX_TEXT:,}자까지 입력할 수 있어요. 나누어 입력해 주세요.")
     _POLISHER.set(polisher)
+    _POLISH_LATER.set(polish_later)
     _RECOMMENDER.set(recommender)
     _DB.set(db)
     contract = bool(getattr(reader, "contract", False))  # 칸 계약 1단계(마디 해석기, 2~4단계)
@@ -4280,7 +4362,7 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
             new = [a for a in case["acts"] if a["id"] not in before_ids]
             if len(new) >= pend["act_pos"]:
                 pend["act_id"] = new[pend["act_pos"] - 1]["id"]
-        payload = {"text": _ack(res.changes, fixed, st), "changes": res.changes, "undo_message_id": u["id"]}
+        payload = {"text": _ack(res.changes, fixed, st), "changes": _shown_changes(res.changes, step), "undo_message_id": u["id"]}
         pv = _preview(case, res.changes) if step <= 4 else None
         if pv:
             payload.update(preview=pv, preview_head=C.PREVIEW)
@@ -4458,7 +4540,7 @@ def _edit(db, case, step, st, cmd, text, extractor, u, rid) -> list[dict] | None
         res = A.apply_values(db, case, items, u["id"])
         case = _fresh(db, case["id"])
         fixed = [c for c in res.changes if c["old"] not in (None, "") and c["old"] != c["new"]]
-        payload = {"text": _ack(res.changes, fixed, st), "changes": res.changes, "undo_message_id": u["id"]}
+        payload = {"text": _ack(res.changes, fixed, st), "changes": _shown_changes(res.changes, step), "undo_message_id": u["id"]}
         pv = _preview(case, res.changes) if step <= 4 else None
         if pv:
             payload.update(preview=pv, preview_head=C.PREVIEW)

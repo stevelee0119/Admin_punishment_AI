@@ -110,6 +110,7 @@ ASK = {
     "victim_result_confirm": "3단계에서 {who}{ga} 결과 통보를 원한다고 하셨어요. 그대로 결과 통보서(별지 제17호)를 준비할까요? 바뀌었으면 ‘원하지 않는대요’라고 해 주세요.",
     "held_at": "위원회는 실제로 언제 열렸나요? 연도·날짜·시간까지 알려 주세요.",
     "participation": "대상자는 출석했나요? 변호인이나 도움을 준 사람이 있었는지도 알려 주세요.",
+    "counsel_name": "변호인의 성명을 알려 주세요. 의결서에 ‘징계심의대상자 및 변호인 ○○○이 출석함’으로 적어요.",
     "admission": "대상자가 혐의사실을 인정했나요? 일부만 인정했다면 어느 부분인지 알려 주세요.",
     "record": "주요 문답이나 최후 진술, 위원회 논의 중 의결서에 남길 내용이 있나요? 없으면 ‘없어요’라고 해 주세요.",
     "vote": "표결 결과를 알려 주세요. 의견별 처분과 기간, 표 수로요.",
@@ -206,6 +207,8 @@ ACTS_SORTED = "일자가 빠른 순서로 징계혐의사실 항 번호를 다�
 SNAPSHOT_DONE = "혐의사실 v{v}을 확정했어요."
 GUESS_SKIPPED = "‘{t}’ 부분은 짐작으로 말씀하셔서 넣지 않았어요. 확인되면 다시 알려 주세요."
 WHICH_DROPPED = "어느 일의 내용인지 알 수 없어 반영하지 않았어요. 필요하면 ‘두 번째 일 장소는 …’처럼 다시 말해 주세요."
+POLISHING = "AI가 징계혐의사실 초안의 문장을 정리하고 있어요. 잠시만 기다려 주세요."
+POLISH_NONE = "AI가 문장을 살펴봤지만 고칠 곳이 없거나, 고친 글이 원래 사실과 맞는지 확인되지 않아 처음 문장을 그대로 두었어요."
 POLISHED = "혐의사실 문장을 AI가 다듬었어요(날짜·숫자·이름·인용한 말은 그대로인지 프로그램이 확인했어요).\n{lines}\n원래 문장으로 되돌리려면 ‘취소해 주세요’라고 해 주세요."
 ANSWER_CONFIRM = "말씀하신 ‘{text}’ — 지금 질문의 답으로 그대로 적을까요? 맞으면 ‘네’, 아니면 ‘아니요’라고 해 주세요. 다른 말을 하시면 새로 하신 말로 받을게요."
 ANSWER_DROPPED = "네, 그 말은 적지 않았어요."
@@ -340,7 +343,7 @@ DUTY_NO_OPTIONS = "이 일에는 번호로 고를 추천 조항이 없어요. �
 
 ALL: list[str] = [*INTRO.values(), *ACKS, ACK_UNKNOWN, ACK_FIX, ACK_VOTES, ACK_MEMBERS, ACK_MEMBERS_FEWER, DUTY_RECOMMEND, DUTY_REFERENCE, DUTY_MORE, VIOLATION_CRIMINAL, VIOLATION_TYPES_ONLY, DUTY_ITEM, DUTY_NO_OPTIONS, ACK_ACT, PREVIEW, YEAR_OF, FROM_SETTINGS, TALLY_PROPOSE, REVIEW_GUIDE, DEFERRAL_LIMIT, GENDER_SHORT, GENDER_OK, GENDER_MEMBER_UNKNOWN, GENDER_VICTIM_UNKNOWN, TALLY_BASE_PRESENT, TALLY_BASE_VOTES, CLEARED, DROPPED, CHARGE_SEARCH, EDIT_WHICH, EDIT_EMPTY, EDIT_DATE, BACK_TO, SUBJECT_MORE, TASKS_HEAD, DOC_NOTE, *ASK.values(), APPLIED, FIXED, SNAPSHOT_STALE, NOTHING, SKIPPED,
                   WITHHELD, GUIDED, STEP_DONE, ACTS_SORTED, SNAPSHOT_DONE, ACT_PREFIX, CONCRETE_LEAD,
-                  WHICH_DROPPED, AFTER_DONE, Q_OR_A, ANSWER_CONFIRM, ANSWER_DROPPED, POLISHED, PLACE_CONFIRM, PLACE_DROPPED, UNDONE, NOTHING_TO_UNDO, TALLY_NONE, TALLY_DIFF, VICTIM_KEPT, ACK_MEMBER_ATTR, CLOSE_BY_BUTTON, CITED, REFERENCE_ONLY, FACTS_HEAD, *EXAMPLE.values()]
+                  WHICH_DROPPED, AFTER_DONE, Q_OR_A, ANSWER_CONFIRM, ANSWER_DROPPED, POLISHED, POLISHING, POLISH_NONE, PLACE_CONFIRM, PLACE_DROPPED, UNDONE, NOTHING_TO_UNDO, TALLY_NONE, TALLY_DIFF, VICTIM_KEPT, ACK_MEMBER_ATTR, CLOSE_BY_BUTTON, CITED, REFERENCE_ONLY, FACTS_HEAD, *EXAMPLE.values()]
 
 
 def lint(text: str) -> list[str]:

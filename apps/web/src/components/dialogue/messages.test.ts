@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Message } from '../../lib/types';
-import { canUndo, highlightFor, kindOf, lastQuestion, needsHighlight, placeholderFor, questionLead, sentenceList } from './messages';
+import { canUndo, highlightFor, kindOf, lastQuestion, needsHighlight, placeholderFor, questionLead, questionsFinished, sentenceList } from './messages';
 
 const m = (type: string, payload: any = {}): Message => ({ id: type + Math.random(), step: 1, role: 'assistant', type, payload, created_at: '' });
 
@@ -49,4 +49,14 @@ test('questionLead: 날짜 속 " 1. "에서 자르지 않고 첫 추천 건명 �
   const text = `${lead} 1. 품위유지의무위반(그 밖의 비행사실) — 이유 / 2. 성실의무위반 — 이유`;
   expect(questionLead({ text, recommendations: [{ category: '품위유지의무위반(그 밖의 비행사실)' }] })).toBe(lead);
   expect(questionLead({ text: '그대로' })).toBe('그대로');
+});
+
+test('질문이 모두 끝난 뒤에는 마지막 질문의 예시 대신 도움 안내를 보인다(2026-12-11)', () => {
+  const q = { id: 'q', type: 'question', payload: { slot: 'notice', example: '없어요' } } as any;
+  const done = { id: 'd', type: 'step_done', payload: { text: '1단계 정리가 끝났어요' } } as any;
+  expect(questionsFinished([q])).toBe(false);
+  expect(questionsFinished([q, done])).toBe(true);
+  expect(questionsFinished([done, q])).toBe(false);
+  expect(placeholderFor(q.payload, questionsFinished([q, done]))).toBe('질문이나 도움이 필요하시면 말씀해 주세요');
+  expect(placeholderFor(q.payload, false)).toBe('답변 입력 (예: 없어요)');
 });

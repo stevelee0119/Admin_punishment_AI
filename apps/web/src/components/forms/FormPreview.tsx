@@ -11,7 +11,7 @@ import { DocEditDialog, type EditField } from './DocEditDialog';
 import { LawText } from '../knowledge/LawText';
 
 type LayoutRes = { type_id: string; title: string; available: boolean; reason: string | null; form_label: string; layout: Layout; missing: { path: string; label: string }[];
-  editable?: string[]; writer?: Writer; edit_fields?: EditField[] };
+  editable?: string[]; writer?: Writer; edit_fields?: EditField[]; ai_marked?: boolean };
 
 function texts(blocks: Block[], out: Set<string> = new Set()): Set<string> {
   for (const b of blocks) {
@@ -112,6 +112,7 @@ export function FormPreview({ c, docs }: { c: Case; docs: DocEntry[] }) {
               onClose={() => { setEditDoc(false); editBtn.current?.focus(); }} />
           )}
           {view?.caption && <p className="nt form-view-cap">{view.caption}</p>}
+          {q.data.ai_marked && <p className="ai-legend"><mark>노란 표시</mark> AI가 문장을 정리한 부분이에요. 사실이 바뀌지 않았는지 확인해 주세요. 되돌리려면 ‘취소해 주세요’.</p>}
           <HwpxPage layout={view ? sliceFrom(q.data.layout, view.from) : q.data.layout} width={w} highlight={guide ? [] : hl} mark={view?.mark ?? []} />
           {view && view.articles.length > 0 && (
             <section className="form-view-arts" aria-label={view.articles_title || '관련 조문'}>

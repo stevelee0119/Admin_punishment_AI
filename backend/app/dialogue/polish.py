@@ -208,3 +208,26 @@ def polish(sentence: str, asker: Polisher | None, style: str = "") -> tuple[str,
         return sentence, "그대로"
     why = check(sentence, cand, style)
     return (sentence, why) if why else (cand.strip(), None)
+
+
+def changed_spans(before: str, after: str) -> list[tuple[int, int]]:
+    """다듬은 글(after)에서 규칙 문장(before)과 달라진 곳의 글자 범위(우측 초안 노란 표시, 2026-12-11 사용자 요청).
+    낱말(띄어쓰기 단위)로 견준다: 바뀌거나 더해진 낱말을 표시하고, 지운 것만 있는 자리는 바로 앞 낱말을 표시한다."""
+    import difflib  # noqa: PLC0415
+    tok = lambda s: [(m.start(), m.end()) for m in re.finditer(r"\S+", s)]  # noqa: E731
+    ta, tb = tok(before), tok(after)
+    wa, wb = [before[s:e] for s, e in ta], [after[s:e] for s, e in tb]
+    spans: list[tuple[int, int]] = []
+    for op, _i1, _i2, j1, j2 in difflib.SequenceMatcher(a=wa, b=wb, autojunk=False).get_opcodes():
+        if op in ("replace", "insert") and j2 > j1:
+            spans.append((tb[j1][0], tb[j2 - 1][1]))
+        elif op == "delete" and tb:
+            k = max(0, j1 - 1)
+            spans.append(tb[k])
+    merged: list[tuple[int, int]] = []
+    for s, e in sorted(set(spans)):
+        if merged and s <= merged[-1][1] + 1:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], e))
+        else:
+            merged.append((s, e))
+    return merged

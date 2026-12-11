@@ -197,6 +197,18 @@ def head_end(text: str) -> int:
     return len(text)
 
 
+_BARE_YEAR = re.compile(r"^\s*(?:(\d{4})|(\d{2}))\s*(?:년\s*도?)?\s*(?:이었|였)?(?:이요|이에요|예요|입니다|습니다|어요|요)?\s*[.!]?\s*$")
+
+
+def bare_year(text: str) -> int | None:
+    """연도를 묻는 질문에 연도만 답한 말('26', '2026', '26년이요', '2025년도')의 연도. 두 자리는 2000년대로 읽는다
+    (연도 질문의 답이라는 자리에서만 쓴다 — 다른 말 속 두 자리 수를 연도로 짐작하지 않음, 2026-12-11 사용자 점검)."""
+    m = _BARE_YEAR.match(text or "")
+    if not m:
+        return None
+    return int(m.group(1)) if m.group(1) else 2000 + int(m.group(2))
+
+
 def parse(text: str, prev_year: int | None = None) -> When:
     """prev_year: 이미 기록된 같은 행위의 연도(4단계 정정 등). 주면 연도 없는 날짜에 그 연도를 쓴다."""
     w = When(quote=text)

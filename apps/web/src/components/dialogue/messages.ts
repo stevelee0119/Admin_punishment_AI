@@ -17,10 +17,22 @@ export function lastQuestion(msgs: Message[]): any | null {
   return null;
 }
 
-export const DEFAULT_PLACEHOLDER = '답변이나 궁금한 점을 입력하세요. Enter 전송, Shift+Enter 줄바꿈';
+/** 이 단계의 질문이 모두 끝났는가: 마지막 질문 뒤에 단계 정리(step_done)가 왔다. */
+export function questionsFinished(msgs: Message[]): boolean {
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    if (msgs[i].type === 'step_done') return true;
+    if (msgs[i].type === 'question') return false;
+  }
+  return false;
+}
 
-/** 입력창 안내 문구는 지금 질문의 예시로 바뀐다(대본 §1). */
-export function placeholderFor(q: any | null): string {
+export const DEFAULT_PLACEHOLDER = '답변이나 궁금한 점을 입력하세요. Enter 전송, Shift+Enter 줄바꿈';
+/** 정보 입력이 끝난 뒤의 입력창 안내(마지막 질문의 예시를 계속 보이지 않는다, 2026-12-11 사용자 점검). */
+export const FINISHED_PLACEHOLDER = '질문이나 도움이 필요하시면 말씀해 주세요';
+
+/** 입력창 안내 문구는 지금 질문의 예시로 바뀐다(대본 §1). 질문이 끝났으면 FINISHED_PLACEHOLDER. */
+export function placeholderFor(q: any | null, finished = false): string {
+  if (finished) return FINISHED_PLACEHOLDER;
   return q?.example ? `답변 입력 (예: ${q.example})` : DEFAULT_PLACEHOLDER;
 }
 

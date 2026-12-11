@@ -209,7 +209,7 @@ def resolution(case):
     mitig = _cf(case, "mitigation")
     fields = {"unit": s["unit"], "rank": s["rank"], "service_number": s["sn"], "name": s["name"], "decision": order_text(case),
               "charge": [charge] if charge else [], "facts": facts, "participation": [part] if part else [],
-              "statement": statement, "evidence": [", ".join(evidence)] if evidence else [], "mitigation": [mitig] if mitig else [],
+              "statement": statement, "evidence": [evidence_summary(evidence)] if evidence else [], "mitigation": [mitig] if mitig else [],
               "method": [VOTE_METHOD],  # 모든 사건에 같은 문구(2026-12-05 사용자 지정)
               "conclusion": [conclusion_text(case)] if dec else [], "committee_unit": _record_unit(case)}
               # 뒤쪽 '징계등 의결기록'은 5단계 별도 문서(resolution_record, 2026-12-06 사용자 요청)
@@ -406,6 +406,52 @@ def victim_schedule_notice(case):
         rows.append(f"  {alias}: 신청일 {d}  신청 방법 {how}".rstrip())
     if rows:
         lines += [BOLD_MARK + "안내 신청(3단계 기록)"] + rows
+    return {"body": lines}, {}, []
+
+
+_CIVILIAN = re.compile(r"군무원|주무관|사무관|서기관|[1-9]\s*급")
+
+
+def evidence_summary(names: list[str]) -> str:
+    """의결서 '증거의 요지': 핵심 증거만 적었다는 뜻으로 끝에 '등'(2026-12-11 사용자 점검). 이미 '등'으로 끝나면 그대로."""
+    text = ", ".join(names)
+    return text if re.search(r"(?:^|\s)등$", text) else f"{text} 등"
+
+
+def subject_class(rank: str | None) -> str | None:
+    """투표용지 견본을 고르는 대상 구분: 'enlisted'(병) · 'officer'(장교·준사관·부사관) · 'civilian'(군무원) · None(모름).
+    징계의 종류가 대상마다 다르다(군인사법 제57조제1항·제2항, 군무원은 군무원인사법). 계급을 짐작하지 않는다."""
+    from ..domain import ranks as _ranks  # noqa: PLC0415
+    r = (rank or "").strip()
+    if not r:
+        return None
+    if _CIVILIAN.search(r):
+        return "civilian"
+    if _ranks.is_enlisted(r):
+        return "enlisted"
+    return "officer" if _ranks.base(r) else None
+
+
+# 대상 구분 → (투표용지 견본 이름, 징계의 종류 안내). 군인은 군인사법 제57조 원문의 종류, 군무원은 자료에 원문이 없어 종류를 적지 않는다.
+BALLOT = {
+    "enlisted": ("병 투표용지", "강등, 군기교육, 감봉, 휴가단축, 근신, 견책(군인사법 제57조제2항)"),
+    "officer": ("장교·준사관·부사관 투표용지", "파면, 해임, 강등, 정직, 감봉, 근신, 견책(군인사법 제57조제1항)"),
+    "civilian": ("군무원 투표용지", "군무원인사법에 따른 징계의 종류(원문은 이 프로그램 자료에 없어 적지 않음)"),
+}
+
+
+def ballot(case):
+    """투표용지(육군규정 서식, 2026-12-11 사용자 요청: 5단계 '징계등 의결기록' 옆). 견본은 대상(병/장교·준사관·부사관/군무원)마다
+    징계의 종류가 달라 따로 있고, 징계심의대상자 계급으로 고른다. 서식 파일을 받기 전까지는 배치와 고른 견본 이름만 보여 준다(공식 서식 아님)."""
+    from .devtemplate import BOLD_MARK  # noqa: PLC0415
+    lines = ["", "※ 육군규정 서식 확인 시 반영 예정입니다. 지금은 문서 자리만 만들어 두었습니다.", ""]
+    cls = subject_class(v(case["subject"].get("rank")))
+    if cls:
+        name, kinds = BALLOT[cls]
+        lines += [BOLD_MARK + f"쓸 견본: {name}", f"  징계의 종류: {kinds}"]
+    else:
+        lines += [BOLD_MARK + "쓸 견본: 계급 확인 필요",
+                  "  징계심의대상자 계급을 입력하면 대상(병 / 장교·준사관·부사관 / 군무원)에 맞는 견본을 보여 줍니다."]
     return {"body": lines}, {}, []
 
 

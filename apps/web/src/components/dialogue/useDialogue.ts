@@ -55,6 +55,21 @@ export function useDialogue(c: Case, step: number) {
     }
   }, [msgs.data, c.id, step, qc]);
 
+  // 1단계 마무리: '문장을 정리하고 있어요' 알림이 오면 정리 요청을 한 번만 보낸다(2026-12-11). 결과(노란 표시)와 단계 정리 메시지가 뒤따른다.
+  const polishAsked = useRef<Set<string>>(new Set());
+  const list = msgs.data ?? [];
+  const polishing = list.some((m) => m.payload?.polish === 'pending' && !list.some((x) => x.payload?.polish_for === m.id) && !hlFailed.has(`polish:${m.id}`));
+  useEffect(() => {
+    const all = msgs.data ?? [];
+    for (const m of all) {
+      if (m.payload?.polish !== 'pending' || all.some((x) => x.payload?.polish_for === m.id) || polishAsked.current.has(m.id)) continue;
+      polishAsked.current.add(m.id);
+      invoke('messages.polish', { params: { caseId: c.id, messageId: m.id }, body: {}, idempotencyKey: newKey() })
+        .then(() => Promise.all([qc.invalidateQueries({ queryKey: ['messages', c.id, step] }), refresh(), qc.invalidateQueries({ queryKey: ['layout', c.id] })]))
+        .catch(() => { polishAsked.current.delete(m.id); setHlFailed((x) => new Set(x).add(`polish:${m.id}`)); });
+    }
+  }, [msgs.data, c.id, step, qc]);
+
   const send = useIdemMutation<string, unknown>('dialogue.message',
     (text) => ({ params: { caseId: c.id }, body: { step, text, expected_revision: c.revision } }), refresh);
   const [undoError, setUndoError] = useState<Record<string, unknown>>({});
@@ -68,6 +83,6 @@ export function useDialogue(c: Case, step: number) {
     messages: msgs.data ?? [], loading: msgs.isLoading, listError: msgs.error || startError,
     send: (text: string) => send.mutateAsync(text), sending: send.isPending, sendError: send.error,
     pendingText: send.isPending ? (send.variables as string | undefined) ?? null : null,  // 보내는 동안 내 말과 '답 정리 중'을 먼저 보여 줌
-    undo, undoing: undoM.isPending, undoError, hlFailed,
+    undo, undoing: undoM.isPending, undoError, hlFailed, polishing,
   };
 }

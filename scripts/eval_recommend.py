@@ -84,6 +84,7 @@ def main() -> int:
     ap.add_argument("--reference", default="")
     ap.add_argument("--only", default="")
     ap.add_argument("--dump", default="", help="사례별 추천 목록을 저장(합침 방식을 따로 계산할 때)")
+    ap.add_argument("--keep-rule", type=int, default=0, help="반드시 남기는 규칙 후보 수(0이면 프로그램 값)")
     ap.add_argument("--save", default="")
     ap.add_argument("--baseline", default="")
     a = ap.parse_args()
@@ -103,6 +104,8 @@ def main() -> int:
         sealed = "holdout" in Path(a.cases).name
         cases = [c for c in data["cases"] if not a.only or c["id"] in a.only.split(",")]
         from app.dialogue import recommend as RC  # noqa: PLC0415
+        if a.keep_rule:
+            RC.KEEP_RULE = a.keep_rule
         mode = "rule" if ai is None and a.mode != "program" else a.mode
         first_text = {}
 

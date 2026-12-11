@@ -828,6 +828,28 @@
    }
   },
   {
+   "doc": "D17B",
+   "role": "ballot",
+   "kind": "pending_form",
+   "label": "투표용지(육군규정 서식)",
+   "note": "육군규정 서식 확인 시 반영 예정 · 견본은 대상(병/장교·준사관·부사관/군무원)마다 징계의 종류가 달라 징계심의대상자 계급으로 고름(2026-12-11 사용자 요청, 공식 서식 아님)",
+   "title": "투표용지",
+   "file": null,
+   "sha256": null,
+   "steps": [
+    5
+   ],
+   "also_steps": [],
+   "condition": "always",
+   "preview": [
+    [
+     "",
+     "body"
+    ]
+   ],
+   "anchors": {}
+  },
+  {
    "doc": "D17",
    "role": "resolution",
    "kind": "official_public",
@@ -925,7 +947,9 @@
     },
     "committee_unit": {
      "token": "(부대/기관명)",
-     "para": "징계위원회"
+     "para": "징계위원회",
+     "suffix": " ",
+     "note": "부대명과 '징계위원회' 사이 띄어쓰기('12보병사단 징계위원회', 2026-12-11 사용자 점검)"
     }
    },
    "part": {

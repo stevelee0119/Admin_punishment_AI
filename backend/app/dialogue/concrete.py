@@ -25,11 +25,24 @@ _SPECIFIC = re.compile(r"[“”\"'‘’]|라고\s*(?:말|소리|했|하며)|�
                        r"(?:PX|매점|자판기|숙소|생활관|흡연장|외부|영외)\S*\s*(?:에|로)\s*(?:가|갔|다녀)|자리를\s*비웠|졸았|잠을\s*잤")
 
 
+# 평가 낱말 바로 앞에 그 내용을 담은 마디가 있으면 이미 구체적이다(2026-12-11 사용자 점검):
+# '…자료를 완성하라고 강요', '…똑바로 하라며 폭언', '…청소를 하도록 강요'.
+# 낱말 목록이 아니라 꼴: 전하는 말·시키는 말의 어미(-라고/-다고/-자고/-냐고/-라며/-다며/-도록; '-게'는 '심하게'·'선임답게' 같은 꾸밈말과 꼴로 갈리지 않아 뺌) 뒤 바로 또는 낱말 하나('계속') 건너.
+_CONTENT_BEFORE = re.compile(r"[가-힣](?:라고|다고|자고|냐고|라며|다며|자며|냐며|도록)\s+(?:\S*[^고며서면데\s]\s+)?$")  # 사이 낱말은 하나, 마디를 잇는 말이 아님
+
+
+def _has_content(text: str, word: str) -> bool:
+    """text 속 word가 나오는 곳마다 그 앞에 내용 마디가 있는가(하나라도 없으면 False)."""
+    spots = [m.start() for m in re.finditer(re.escape(word), text)]
+    return bool(spots) and all(_CONTENT_BEFORE.search(text[max(0, i - 40):i]) for i in spots)
+
+
 def category(text: str) -> str | None:
     if not text or _SPECIFIC.search(text):
         return None
     for cat, words in WORDS.items():
-        if any(w in text for w in words):
+        hit = [w for w in words if w in text]
+        if hit and not all(_has_content(text, w) for w in hit):
             return cat
     return None
 

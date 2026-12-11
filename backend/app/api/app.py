@@ -608,11 +608,30 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
                               can_summarize=adapter.status().available and hasattr(adapter, "complete_json"),
                               router=_router(), placer=_placer(), reader=_reader(step),
                               read_all=settings.interpret == "always", read_wide=settings.interpret == "wide",
-                              structurer=_structurer(), polisher=_polisher(), recommender=_recommender())
+                              structurer=_structurer(), polisher=_polisher(), recommender=_recommender(), polish_later=True)
             return msgs, case_svc.get_case(ov.db, case_id)["revision"]
         # 추출에 Kanana를 쓰면 다른 요청(문장 강조)이 모델을 쓰는 동안 기다릴 수 있다. 이벤트 루프를 막지 않게 작업 스레드에서 처리한다.
         from starlette.concurrency import run_in_threadpool  # noqa: PLC0415
         return await run_in_threadpool(idem, request, ov, "dialogue.message", b, run, 201)
+
+    @app.post("/v1/cases/{case_id}/messages/{message_id}/polish")
+    async def message_polish(request: Request, case_id: str, message_id: str):
+        """1단계 마무리의 혐의사실 문장 정리(2026-12-11 사용자 요청): 화면이 '정리하고 있어요' 알림을 보인 뒤 이 요청을 보낸다.
+        AI가 정리한 글(검사 통과분)을 반영하고 단계 정리 메시지를 붙인다. 같은 알림에 겹친 요청은 앞 요청 결과를 쓴다."""
+        from starlette.concurrency import run_in_threadpool  # noqa: PLC0415
+        ov = session(request)
+        b = await body_of(request)
+
+        def run():
+            from ..dialogue import engine as dlg  # noqa: PLC0415
+            r = ov.db.q1("SELECT * FROM chat_messages WHERE id = ? AND case_id = ?", (message_id, case_id))
+            if not r:
+                raise not_found("메시지")
+            c = case_svc.get_case(ov.db, case_id)
+            msgs = dlg.polish_now(ov.db, c, r["step"], message_id, request.state.rid, _polisher())
+            return msgs, case_svc.get_case(ov.db, case_id)["revision"]
+        async with _hl_lock("polish", case_id, message_id):
+            return await run_in_threadpool(idem, request, ov, "messages.polish", b, run, 201)
 
     @app.post("/v1/cases/{case_id}/messages/{message_id}/undo")
     async def message_undo(request: Request, case_id: str, message_id: str):
