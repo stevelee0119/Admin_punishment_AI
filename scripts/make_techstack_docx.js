@@ -43,7 +43,7 @@ const children = [
     ['화면', 'React 19 · TypeScript 7 · Vite 8', '가운데 대화, 오른쪽 공식 서식 초안·할 일·근거'],
     ['데스크톱 셸', 'Electron 45.6.1(Chromium 156, Node 24)', '창·보안 격리, 파일 대화상자, 한글로 열기, 백엔드 실행 관리'],
     ['중계(bridge)', 'Node.js 모듈(packages/bridge)', '화면 요청을 허용 작업 목록(operations.json)으로 검사해 백엔드에 전달'],
-    ['백엔드', 'Python 3.11 · FastAPI · Uvicorn', '사건·대화·단계·규칙·문서·백업·업데이트 API'],
+    ['백엔드', 'Python 3.14 · FastAPI · Uvicorn', '사건·대화·단계·규칙·문서·백업·업데이트 API'],
     ['대화 엔진', 'Python 규칙 엔진(app/dialogue)', '1~4단계 질문 계획, 답 바로 반영·고치기·되돌리기'],
     ['근거 검색', 'SQLite FTS5 trigram + 띄어쓰기 무시 색인', '법령·훈령 원문 검색, 질문별 근거 조문'],
     ['AI', 'A.X 4.0 Light(Q4_K_M) · llama.cpp', '정보 추출 보조, 근거 원문에서 답하는 문장 고르기, AI 설명'],

@@ -21,6 +21,8 @@ if [ ! -d "$TOOLS/llama_cpp_python-$LCP_VER" ]; then
 fi
 LLAMA="$TOOLS/llama_cpp_python-$LCP_VER/vendor/llama.cpp"
 if [ ! -x "$TOOLS/venv/bin/python" ]; then
+  # 변환 도구 venv는 Python 3.11 그대로(모델 묶음 재현성: numpy<2.3·transformers 4.48.3·torch CPU 휠).
+  # 백엔드 venv(Python 3.14, 2026-12-11 상향)와 별개다.
   python3.11 -m venv "$TOOLS/venv"
   "$TOOLS/venv/bin/pip" install -q torch --index-url https://download.pytorch.org/whl/cpu
   "$TOOLS/venv/bin/pip" install -q "numpy<2.3" sentencepiece "transformers==4.48.3" safetensors protobuf

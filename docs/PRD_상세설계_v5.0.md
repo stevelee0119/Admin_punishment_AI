@@ -334,7 +334,7 @@
 |---|---|---|
 | 데스크톱 | Electron + electron-builder, Windows x64 설치본 | 브라우저 런타임 포함으로 오프라인 설치 단순화. 메모리·실행 정책 검증 |
 | 프론트 | React + TypeScript + Vite + Tailwind | 챗봇·입력 카드·로컬 화면, 모든 정적 자원 번들 |
-| 백엔드 | Python 3.11 계열 + FastAPI + Pydantic 2 | 입력 스키마·업무 서비스·OpenAPI 계약 |
+| 백엔드 | Python 3.14 계열 + FastAPI + Pydantic 2 | 입력 스키마·업무 서비스·OpenAPI 계약 |
 | 패키징 | PyInstaller onedir | 실행 시 압축 해제 비용 감소, Python 설치 불필요 |
 | DB | SQLCipher 4 기반 SQLite, SQLAlchemy 2 + Alembic | 암호화 사건 DB. Windows 드라이버 빌드·배포를 초기 검증 |
 | 파일 보호 | Python cryptography의 AES-256-GCM, Argon2id 키 유도 | 자체 암호 알고리즘 구현 금지 |

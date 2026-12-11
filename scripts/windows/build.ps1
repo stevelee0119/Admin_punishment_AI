@@ -1,12 +1,12 @@
 ﻿# Windows x64 오프라인 설치본 빌드 (PRD §13.1). 반드시 Windows에서 실행한다. Linux 결과로 대체하지 않는다.
-# 준비: Python 3.11 x64, Node 22, Visual Studio Build Tools(C++), 인터넷이 허용된 빌드 PC(설치 대상 PC는 오프라인).
+# 준비: Python 3.14 x64, Node 26(LTS), Visual Studio Build Tools(C++), 인터넷이 허용된 빌드 PC(설치 대상 PC는 오프라인).
 # 상태: 작성만 했고 실행하지 않았다(미실시). A단계 실제 PC 시험에서 실행·결과 기록.
 $ErrorActionPreference = "Stop"
 $Root = Resolve-Path "$PSScriptRoot\..\.."
 Set-Location $Root
 
 Write-Host "[1/6] backend venv + 잠금된 의존성"
-py -3.11 -m venv backend\.venv-win
+py -3.14 -m venv backend\.venv-win
 # 현재 잠금 파일은 버전 고정만 한다. 해시 잠금(pip-compile --generate-hashes)은 F단계 배포 전 과제.
 backend\.venv-win\Scripts\pip install -r backend\requirements.lock.txt
 # llama-cpp-python: 대상 CPU 명령어(AVX2 등) 지원을 확인한 뒤 빌드 옵션을 고정한다.
