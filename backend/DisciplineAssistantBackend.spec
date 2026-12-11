@@ -31,6 +31,8 @@ a = Analysis(
         ('../packages/content/dev-package-yegyu', 'content/dev-package-yegyu'),
         ('../packages/content/dev-package-manual', 'content/dev-package-manual'),
         ('../packages/content/dev-package-stats', 'content/dev-package-stats'),
+        # 교재(scripts/build_guide_package.py로 만든 뒤에만 있다)
+        *([('../packages/content/dev-package-guide', 'content/dev-package-guide')] if os.path.isdir('../packages/content/dev-package-guide') else []),
         ('../packages/content/form-candidates.json', 'content'),
         ('../packages/content/form-sets', 'content/form-sets'),
         ('../packages/content/interpretations', 'content/interpretations'),
@@ -39,7 +41,7 @@ a = Analysis(
         ('../packages/content/raw/forms', 'content/raw/forms'),
         ('../packages/content/semantic-index', 'content/semantic-index'),
     ],
-    # numpy 2.x 내부 모듈(_core)과 llama_cpp는 동적으로 불러오므로 명시적으로 모은다(Kanana 로딩).
+    # numpy 2.x 내부 모듈(_core)과 llama_cpp는 동적으로 불러오므로 명시적으로 모은다(AI 모델 로딩).
     hiddenimports=collect_submodules('numpy') + collect_submodules('llama_cpp') + ['sqlcipher3', 'tzdata', 'argon2', 'uvicorn.logging', 'uvicorn.loops.auto', 'uvicorn.protocols.http.auto'],
     excludes=['pkg_resources', 'setuptools', 'tkinter', 'pytest'],
 )

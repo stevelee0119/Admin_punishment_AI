@@ -13,7 +13,7 @@ import { ErrorBanner, Skeleton } from '../components/ui';
 import { DialogueView } from '../components/dialogue/DialogueView';
 import { DialogueComposer } from '../components/dialogue/DialogueComposer';
 import { useDialogue } from '../components/dialogue/useDialogue';
-import { lastQuestion, placeholderFor } from '../components/dialogue/messages';
+import { lastQuestion, placeholderFor, questionsFinished } from '../components/dialogue/messages';
 import { STEP_TITLES, type AdviceItem, type Case, type Evaluation, type StepInfo } from '../lib/types';
 import { LegalOfficer } from '../components/illustrations';
 
@@ -44,7 +44,7 @@ function DialogueWorkspace({ cs, viewing, info, ev, stepLoading }: { cs: Case; v
             {viewing === 10 && cs.lifecycle === 'active' && d.messages.some((m) => m.type === 'step_done') && <div className="inline-form"><CloseCard c={cs} /></div>}
           </ChatTimeline>
         )}
-        <DialogueComposer disabled={cs.lifecycle !== 'active'} placeholder={placeholderFor(q)} onSend={d.send}
+        <DialogueComposer disabled={cs.lifecycle !== 'active' || d.polishing} placeholder={placeholderFor(q, questionsFinished(d.messages))} onSend={d.send}
           sending={d.sending} error={d.sendError} focusKey={q?.slot} />
       </section>
       <SidePanel c={cs} briefing={info?.briefing} precedents={info?.precedents} advice={shown} docs={info?.documents} docsLoading={stepLoading} ev={ev} tab={tab} setTab={setTab}

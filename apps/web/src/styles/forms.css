@@ -33,7 +33,8 @@ button.doc-fill { border: 0; cursor: pointer; font-family: inherit; }
 /* 쪽 나눔(2026-12-05): 측정용 사본은 보이지 않게, 쪽마다 본문 창을 잘라 보여 준다 */
 .hwpx-canvas .hwpx-measure { position: absolute; left: 0; top: 0; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
 .hwpx-canvas .hwpx-page { position: relative; }
-.hwpx-canvas .hwpx-slice { position: relative; overflow: hidden; }
+/* 쪽 조각은 위아래만 자른다: 서식 표가 본문 폭보다 조금 넓으면(별지 제9호 이면 서명표 등) 오른쪽 테두리가 잘리지 않게 */
+.hwpx-canvas .hwpx-slice { position: relative; display: flow-root; clip-path: inset(0 -40px 0 -40px); }  /* flow-root: 안쪽 음수 margin-top이 바깥으로 겹쳐 빠지지 않게(쪽이 앞 쪽 위로 겹쳐 보이던 문제) */
 .hwpx-canvas .hwpx-split { position: absolute; height: 0; border-top: max(var(--hx-hair, 1px), 0.45px) solid #000; }
 .hwpx-canvas .hwpx-pno { position: absolute; right: 8px; bottom: 6px; font: 11px/1 system-ui, sans-serif; color: #8a93a3; }
 .hwpx-pages { font-size: 12px; color: var(--muted, #667); margin-right: 8px; }

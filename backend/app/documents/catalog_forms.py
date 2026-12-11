@@ -9,16 +9,8 @@ from __future__ import annotations
 import re
 
 from ..domain.fields import VIOLATION_TYPES
-from .catalog_b2 import Missing, _fmt_date, authority, v
+from .catalog_b2 import Missing, _cf, _fmt_date, _set, authority, v
 from .catalog_c import _snapshot_rows
-
-
-def _cf(case, k):
-    return v(case["case_fields"].get(k))
-
-
-def _set(case, k):
-    return case.get("settings", {}).get(k)
 
 
 def writer(case) -> dict:
@@ -184,23 +176,19 @@ def only_warning(case):
 
 
 STATEMENT_RULE = "ADM_3084:제20조의2"
+REF_ARTICLES = (STATEMENT_RULE,)  # 서식에 참고로 싣는 조문(문서 서비스가 DB에서 읽어 case["articles"]로 넘김)
 
 
-def _article_text(article_id: str) -> tuple[str, str]:
-    """자료 패키지의 조문 원문(제목, 본문). 원문을 바꿔 쓰지 않는다."""
-    import json  # noqa: PLC0415
-    from ..resources import content_root  # noqa: PLC0415
-    for a in json.loads((content_root() / "dev-package" / "articles.json").read_text("utf-8")):
-        if a["id"] == article_id:
-            return a["title"], a["text"]
-    return "", ""
+def _article_text(case: dict, article_id: str) -> tuple[str, str]:
+    """설치된 자료 패키지(DB)의 조문 원문(제목, 본문). 원문을 바꿔 쓰지 않는다. 자료 업데이트를 따른다(2026-12-05 점검)."""
+    return (case.get("articles") or {}).get(article_id) or ("", "")
 
 
 def statement_form(case):
     """진술서·진술조서(2026-12-05 사용자 요청). 육군규정 서식이라 서식 파일을 받기 전까지는 배치만 보여 주고,
     징계조사 때 지킬 사항(징계업무처리 훈령 제20조의2) 원문을 참고로 함께 둔다(공식 서식 아님)."""
     from .devtemplate import BOLD_MARK  # noqa: PLC0415
-    title, text = _article_text(STATEMENT_RULE)
+    title, text = _article_text(case, STATEMENT_RULE)
     lines = ["", "※ 육군규정 서식 확인 시 반영 예정입니다. 지금은 문서 자리만 만들어 두었습니다.", ""]
     if text:
         lines += [BOLD_MARK + f"징계조사 시 준수사항 — 국방부 군인·군무원 징계업무처리 훈령 제20조의2({title})", ""]

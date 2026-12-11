@@ -1,0 +1,1380 @@
+{
+ "description": "봉인용(holdout): 규칙을 이 세트에 맞춰 고치지 않는다. 독립 작성 대화 평가 세트(가상 데이터). 하네스는 variant의 기준 답을 (step, slot) 질문 직전까지 재생한 뒤 text를 보낸다. expect: 정확한 문자열 / \"*a|b\"(모든 조각 포함) / \"~\"(바뀌기만 하면 됨) / null(바뀌면 안 됨), {}는 아무것도 바뀌면 안 됨. 나열하지 않은 키가 바뀌면 잘못 저장. dim: N 정상, V 말투, T 오타·형식, M 여러 정보, O 다른 칸 답, Q 질문, H 가정, U 모름, P 일부, C 딴말, R 고침.",
+ "cases": [
+  {
+   "id": "H001",
+   "split": "holdout",
+   "dim": "N",
+   "variant": "base",
+   "step": 1,
+   "slot": "at_act",
+   "text": "네, 비위 때도 1중대 운전병이었어요.",
+   "expect": {
+    "subject/position_at_act": "*운전병",
+    "subject/rank_at_act": "상등병",
+    "subject/unit_at_act": "*1중대"
+   }
+  },
+  {
+   "id": "H002",
+   "split": "holdout",
+   "dim": "T",
+   "variant": "base",
+   "step": 1,
+   "slot": "acts",
+   "text": "2026.11.3 21:30경 2생활관서 피해자 A(후임 일병)의 뺨을 손바닥으로 2회 때림",
+   "expect": {
+    "act/count": "1",
+    "act1/content": "~",
+    "act1/date_exact": "2026-11-03",
+    "act1/date_mode": "exact",
+    "act1/location": "*2생활관",
+    "act1/specific": "~",
+    "act1/target": "*피해자 A",
+    "act1/time_text": "21:30",
+    "act1/title": "~",
+    "party/count": "1",
+    "party1/alias": "*피해자 A",
+    "party1/linked_act_ids": "~",
+    "party1/relation": "피해자",
+    "party1/known_context": "일등병"
+   }
+  },
+  {
+   "id": "H003",
+   "split": "holdout",
+   "dim": "V",
+   "variant": "base",
+   "step": 1,
+   "slot": "acts",
+   "text": "26년 11월 3일 21시 반에 2생활관에서 피해자 A(후임 일병) 뺨 두 대 때렸대요",
+   "expect": {
+    "act/count": "1",
+    "act1/content": "~",
+    "act1/date_exact": "2026-11-03",
+    "act1/date_mode": "exact",
+    "act1/location": "*2생활관",
+    "act1/specific": "~",
+    "act1/target": "*피해자 A",
+    "act1/time_text": "21:30",
+    "act1/title": "~",
+    "party/count": "1",
+    "party1/alias": "*피해자 A",
+    "party1/linked_act_ids": "~",
+    "party1/relation": "피해자",
+    "party1/known_context": "일등병"
+   }
+  },
+  {
+   "id": "H004",
+   "split": "holdout",
+   "dim": "N",
+   "variant": "base",
+   "step": 1,
+   "slot": "acts",
+   "text": "2026년 11월 3일 21시 30분경 2생활관에서 피해자 A(후임 일병)의 뺨을 손바닥으로 2회 때렸고, 2026년 11월 5일 08시경 연병장에서 같은 피해자 A의 정강이를 전투화 신은 발로 1회 찼어요.",
+   "expect": {
+    "act/count": "2",
+    "act1/content": "~",
+    "act1/date_exact": "2026-11-03",
+    "act1/date_mode": "exact",
+    "act1/location": "*2생활관",
+    "act1/specific": "~",
+    "act1/target": "*피해자 A",
+    "act1/time_text": "21:30",
+    "act1/title": "~",
+    "act2/content": "~",
+    "act2/date_exact": "2026-11-05",
+    "act2/date_mode": "exact",
+    "act2/location": "*연병장",
+    "act2/specific": "~",
+    "act2/target": "*피해자 A",
+    "act2/time_text": "08:00",
+    "act2/title": "~",
+    "party/count": "1",
+    "party1/alias": "*피해자 A",
+    "party1/linked_act_ids": "~",
+    "party1/relation": "피해자",
+    "party1/known_context": "일등병"
+   }
+  },
+  {
+   "id": "H005",
+   "split": "holdout",
+   "dim": "V",
+   "variant": "base",
+   "step": 1,
+   "slot": "notice",
+   "text": "통보 받은 거 없음",
+   "expect": {
+    "case/investigation_notice": "<없음>"
+   }
+  },
+  {
+   "id": "H006",
+   "split": "holdout",
+   "dim": "N",
+   "variant": "officer",
+   "step": 1,
+   "slot": "subject",
+   "text": "국방정책실 기획총괄과 상사 정가상입니다.",
+   "expect": {
+    "subject/name": "정가상",
+    "subject/rank": "상사",
+    "subject/unit": "*기획총괄과"
+   }
+  },
+  {
+   "id": "H007",
+   "split": "holdout",
+   "dim": "N",
+   "variant": "defer",
+   "step": 1,
+   "slot": "service_number",
+   "text": "23-123456입니다.",
+   "expect": {
+    "subject/service_number": "23-123456"
+   }
+  },
+  {
+   "id": "H008",
+   "split": "holdout",
+   "dim": "V",
+   "variant": "notreq",
+   "step": 1,
+   "slot": "acts",
+   "text": "2026년 11월 3일 21시 반쯤 2생활관에서 일병 피해자 A 뺨을 손바닥으로 두 번 쳤어요",
+   "expect": {
+    "act/count": "1",
+    "act1/content": "~",
+    "act1/date_exact": "2026-11-03",
+    "act1/date_mode": "exact",
+    "act1/location": "*2생활관",
+    "act1/specific": "~",
+    "act1/target": "*피해자 A",
+    "act1/time_text": "21:30",
+    "act1/title": "~",
+    "party/count": "1",
+    "party1/alias": "*피해자 A",
+    "party1/linked_act_ids": "~",
+    "party1/relation": "피해자",
+    "party1/known_context": "일등병"
+   }
+  },
+  {
+   "id": "H009",
+   "split": "holdout",
+   "dim": "N",
+   "variant": "base",
+   "step": 2,
+   "slot": "charge",
+   "text": "품위유지의무위반(영내 폭행·가혹행위)로 하겠습니다.",
+   "expect": {
+    "act1/charge_category": "품위유지의무위반(영내 폭행·가혹행위)",
+    "case/surcharge_applicable": "no"
+   }
+  },
+  {
+   "id": "H010",
+   "split": "holdout",
+   "dim": "T",
+   "variant": "defer",
+   "step": 2,
+   "slot": "charge",
+   "text": "2번요",
+   "expect": {
+    "act1/charge_category": "품위유지의무위반(폭행·협박·상해·명예훼손·모욕)",
+    "case/surcharge_applicable": "no"
+   }
+  },
+  {
+   "id": "H011",
+   "split": "holdout",
+   "dim": "V",
+   "variant": "notreq",
+   "step": 2,
+   "slot": "duty",
+   "text": "1번으로 갈게요",
+   "expect": {
+    "act1/duty_basis": "*제26조|사적 제재"
+   }
+  },
+  {
+   "id": "H012",
+   "split": "holdout",
+   "dim": "N",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_prefs",
+   "text": "권리 알려줬고, 진술 희망하고 개최일시 안내랑 결과 통보 둘 다 원합니다.",
+   "expect": {
+    "party1/statement_intent": "yes",
+    "party1/schedule_notice": "yes",
+    "party1/result_notice": "yes"
+   }
+  },
+  {
+   "id": "H013",
+   "split": "holdout",
+   "dim": "T",
+   "variant": "defer",
+   "step": 3,
+   "slot": "victim_request",
+   "text": "12월 4일 2026년에 전화로요",
+   "expect": {
+    "party1/schedule_request_date": "2026-12-04",
+    "party1/schedule_request_method": "*전화"
+   }
+  },
+  {
+   "id": "H014",
+   "split": "holdout",
+   "dim": "N",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "text": "아니요, 처음 말씀드린 내용 그대로예요.",
+   "expect": {
+    "case/allegation_change": "none"
+   }
+  },
+  {
+   "id": "H015",
+   "split": "holdout",
+   "dim": "V",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "text": "달라진 거 없음",
+   "expect": {
+    "case/allegation_change": "none"
+   }
+  },
+  {
+   "id": "H016",
+   "split": "holdout",
+   "dim": "N",
+   "variant": "base",
+   "step": 4,
+   "slot": "violation",
+   "text": "둘 다 해당 없습니다.",
+   "expect": {
+    "case/criminal_status": "없음"
+   }
+  },
+  {
+   "id": "H017",
+   "split": "holdout",
+   "dim": "N",
+   "variant": "defer",
+   "step": 4,
+   "slot": "execution",
+   "text": "전역이나 휴가 예정은 없어요.",
+   "expect": {
+    "case/execution_check": "ok"
+   }
+  },
+  {
+   "id": "H018",
+   "split": "holdout",
+   "dim": "T",
+   "variant": "base",
+   "step": 5,
+   "slot": "referral_date",
+   "text": "2026.12.7",
+   "expect": {
+    "case/referral_date": "2026-12-07"
+   }
+  },
+  {
+   "id": "H019",
+   "split": "holdout",
+   "dim": "N",
+   "variant": "base",
+   "step": 5,
+   "slot": "directions",
+   "text": "위병소에서 본관 쪽으로 직진해서 2층이요",
+   "expect": {
+    "case/hearing_directions": "*2층"
+   }
+  },
+  {
+   "id": "H020",
+   "split": "holdout",
+   "dim": "V",
+   "variant": "base",
+   "step": 5,
+   "slot": "directions",
+   "text": "없어요",
+   "expect": {
+    "case/hearing_directions": "<없음>"
+   }
+  },
+  {
+   "id": "H021",
+   "split": "holdout",
+   "dim": "T",
+   "variant": "base",
+   "step": 5,
+   "slot": "notice_delivery",
+   "text": "12/8 10시 직접전달",
+   "expect": {
+    "case/notice_doc_status": "delivered"
+   }
+  },
+  {
+   "id": "H022",
+   "split": "holdout",
+   "dim": "T",
+   "variant": "base",
+   "step": 5,
+   "slot": "members",
+   "text": "7명",
+   "expect": {
+    "member/count": "7",
+    "member1/attendance": "출석",
+    "member1/role": "위원장",
+    "member2/attendance": "출석",
+    "member2/role": "위원",
+    "member3/attendance": "출석",
+    "member3/role": "위원",
+    "member4/attendance": "출석",
+    "member4/role": "위원",
+    "member5/attendance": "출석",
+    "member5/role": "위원",
+    "member6/attendance": "출석",
+    "member6/role": "위원",
+    "member7/attendance": "출석",
+    "member7/role": "위원"
+   }
+  },
+  {
+   "id": "H023",
+   "split": "holdout",
+   "dim": "N",
+   "variant": "base",
+   "step": 5,
+   "slot": "recusal",
+   "text": "제척, 기피, 회피 대상자는 없습니다.",
+   "expect": {
+    "member1/recusal": "해당 없음",
+    "member2/recusal": "해당 없음",
+    "member3/recusal": "해당 없음",
+    "member4/recusal": "해당 없음",
+    "member5/recusal": "해당 없음"
+   }
+  },
+  {
+   "id": "H024",
+   "split": "holdout",
+   "dim": "V",
+   "variant": "base",
+   "step": 5,
+   "slot": "notice_special",
+   "text": "특별한 건 없었음",
+   "expect": {
+    "case/notice_special": "<없음>"
+   }
+  },
+  {
+   "id": "H025",
+   "split": "holdout",
+   "dim": "N",
+   "variant": "base",
+   "step": 6,
+   "slot": "held_at",
+   "text": "예정대로 2026년 12월 15일 14시에 개최했습니다.",
+   "expect": {
+    "case/hearing_held_at": "2026-12-15 14:00"
+   }
+  },
+  {
+   "id": "H026",
+   "split": "holdout",
+   "dim": "T",
+   "variant": "base",
+   "step": 6,
+   "slot": "held_at",
+   "text": "2026.12.15 오후 3시",
+   "expect": {
+    "case/hearing_held_at": "2026-12-15 15:00"
+   }
+  },
+  {
+   "id": "H027",
+   "split": "holdout",
+   "dim": "N",
+   "variant": "base",
+   "step": 6,
+   "slot": "record",
+   "text": "남길 내용 없습니다.",
+   "expect": {}
+  },
+  {
+   "id": "H028",
+   "split": "holdout",
+   "dim": "V",
+   "variant": "base",
+   "step": 6,
+   "slot": "vote",
+   "text": "근신 15일 3표, 견책 2표요",
+   "expect": {
+    "vote/count": "2",
+    "vote1/disposition": "근신",
+    "vote1/count": "3",
+    "vote1/period": "15일",
+    "vote2/disposition": "견책",
+    "vote2/count": "2"
+   }
+  },
+  {
+   "id": "H029",
+   "split": "holdout",
+   "dim": "N",
+   "variant": "base",
+   "step": 6,
+   "slot": "decision_result",
+   "text": "아니요, 근신 10일로 의결됐어요",
+   "expect": {
+    "case/decision_disposition": "근신",
+    "case/decision_period": "10일"
+   }
+  },
+  {
+   "id": "H030",
+   "split": "holdout",
+   "dim": "N",
+   "variant": "base",
+   "step": 7,
+   "slot": "final",
+   "text": "2026년 12월 16일에 대대장님이 확인 조치했습니다.",
+   "expect": {
+    "case/authority_action": "확인",
+    "case/final_disposition": "군기교육",
+    "case/final_period": "10일",
+    "case/reduction": "none",
+    "case/action_date": "2026-12-16"
+   }
+  },
+  {
+   "id": "H031",
+   "split": "holdout",
+   "dim": "T",
+   "variant": "base",
+   "step": 7,
+   "slot": "final",
+   "text": "확인했어요 12/16",
+   "expect": {
+    "case/authority_action": "확인",
+    "case/final_disposition": "군기교육",
+    "case/final_period": "10일",
+    "case/reduction": "none"
+   }
+  },
+  {
+   "id": "H032",
+   "split": "holdout",
+   "dim": "V",
+   "variant": "defer",
+   "step": 7,
+   "slot": "deferral_reason",
+   "text": "초범이고 반성 많이 함",
+   "expect": {
+    "case/deferral_reason": "*반성"
+   }
+  },
+  {
+   "id": "H033",
+   "split": "holdout",
+   "dim": "N",
+   "variant": "base",
+   "step": 8,
+   "slot": "victim_result",
+   "text": "네, 그대로 준비해 주세요.",
+   "expect": {}
+  },
+  {
+   "id": "H034",
+   "split": "holdout",
+   "dim": "T",
+   "variant": "base",
+   "step": 9,
+   "slot": "edu",
+   "text": "26.12.21 입소 예정",
+   "expect": {
+    "case/edu_planned_date": "2026-12-21"
+   }
+  },
+  {
+   "id": "H035",
+   "split": "holdout",
+   "dim": "N",
+   "variant": "base",
+   "step": 9,
+   "slot": "edu_recipient",
+   "text": "사단 군기교육대로 보냅니다.",
+   "expect": {
+    "case/recipient_edu": "*군기교육대"
+   }
+  },
+  {
+   "id": "H036",
+   "split": "holdout",
+   "dim": "N",
+   "variant": "base",
+   "step": 10,
+   "slot": "remaining",
+   "text": "항고 기간이 아직 남아 있습니다.",
+   "expect": {
+    "case/remaining_procedures": "*항고"
+   }
+  },
+  {
+   "id": "H037",
+   "split": "holdout",
+   "dim": "V",
+   "variant": "base",
+   "step": 10,
+   "slot": "remaining",
+   "text": "남은 거 없음",
+   "expect": {
+    "case/remaining_procedures": "<없음>"
+   }
+  },
+  {
+   "id": "H038",
+   "split": "holdout",
+   "dim": "T",
+   "variant": "base",
+   "step": 10,
+   "slot": "report_date",
+   "text": "2026. 12. 22.",
+   "expect": {
+    "case/report_date": "2026-12-22"
+   }
+  },
+  {
+   "id": "H039",
+   "split": "holdout",
+   "dim": "N",
+   "variant": "base",
+   "step": 1,
+   "slot": "acts",
+   "text": "2026년 11월 3일 21시 30분경 2생활관에서 피해자 A(후임 일병)에게 플라스틱 옷걸이를 집어던져 어깨를 맞혔습니다.",
+   "expect": {
+    "act/count": "1",
+    "act1/content": "~",
+    "act1/date_exact": "2026-11-03",
+    "act1/date_mode": "exact",
+    "act1/location": "*2생활관",
+    "act1/specific": "~",
+    "act1/target": "*피해자 A",
+    "act1/time_text": "21:30",
+    "act1/title": "~",
+    "party/count": "1",
+    "party1/alias": "*피해자 A",
+    "party1/linked_act_ids": "~",
+    "party1/relation": "피해자",
+    "party1/known_context": "일등병"
+   }
+  },
+  {
+   "id": "H040",
+   "split": "holdout",
+   "dim": "N",
+   "variant": "officer",
+   "step": 1,
+   "slot": "proceed",
+   "text": "징계권자가 절차를 진행하기로 결정했습니다.",
+   "expect": {
+    "case/proceed_decision": "proceed"
+   }
+  },
+  {
+   "id": "H041",
+   "split": "holdout",
+   "dim": "V",
+   "variant": "base",
+   "step": 6,
+   "slot": "admission",
+   "text": "다 인정함",
+   "expect": {
+    "case/fact_admission": "*인정"
+   }
+  },
+  {
+   "id": "H042",
+   "split": "holdout",
+   "dim": "V",
+   "variant": "defer",
+   "step": 7,
+   "slot": "final",
+   "text": "유예함 2026년 12월 16일",
+   "expect": {
+    "case/authority_action": "유예",
+    "case/final_disposition": "<모름>",
+    "case/action_date": "2026-12-16"
+   }
+  },
+  {
+   "id": "H043",
+   "split": "holdout",
+   "dim": "T",
+   "variant": "base",
+   "step": 1,
+   "slot": "acts",
+   "text": "2026년11월3일 오후9시30분 2생활관 피해자 A(일병) 뺨 2회 가격",
+   "expect": {
+    "act/count": "1",
+    "act1/content": "~",
+    "act1/date_exact": "2026-11-03",
+    "act1/date_mode": "exact",
+    "act1/location": "*2생활관",
+    "act1/specific": "~",
+    "act1/target": "*피해자 A",
+    "act1/time_text": "21:30",
+    "act1/title": "~",
+    "party/count": "1",
+    "party1/alias": "*피해자 A",
+    "party1/linked_act_ids": "~",
+    "party1/relation": "피해자",
+    "party1/known_context": "일등병"
+   }
+  },
+  {
+   "id": "H044",
+   "split": "holdout",
+   "dim": "T",
+   "variant": "base",
+   "step": 6,
+   "slot": "vote",
+   "text": "군기교육10일 3표/근신10일 2표",
+   "expect": {
+    "vote/count": "2",
+    "vote1/disposition": "군기교육",
+    "vote1/count": "3",
+    "vote1/period": "10일",
+    "vote2/disposition": "근신",
+    "vote2/count": "2",
+    "vote2/period": "10일"
+   }
+  },
+  {
+   "id": "H045",
+   "split": "holdout",
+   "dim": "T",
+   "variant": "base",
+   "step": 7,
+   "slot": "final",
+   "text": "26.12.16 확인함",
+   "expect": {
+    "case/authority_action": "확인",
+    "case/final_disposition": "군기교육",
+    "case/final_period": "10일",
+    "case/reduction": "none",
+    "case/action_date": "2026-12-16"
+   }
+  },
+  {
+   "id": "H046",
+   "split": "holdout",
+   "dim": "T",
+   "variant": "base",
+   "step": 5,
+   "slot": "hearing",
+   "text": "15일 14시 회의실",
+   "expect": {
+    "case/hearing_place": "*회의실"
+   }
+  },
+  {
+   "id": "H047",
+   "split": "holdout",
+   "dim": "T",
+   "variant": "officer",
+   "step": 3,
+   "slot": "victim_prefs",
+   "text": "진술 x, 결과통보만 o",
+   "expect": {
+    "party1/statement_intent": "no",
+    "party1/result_notice": "yes"
+   }
+  },
+  {
+   "id": "H048",
+   "split": "holdout",
+   "dim": "M",
+   "variant": "base",
+   "step": 1,
+   "slot": "subject",
+   "text": "제3보병대대 1중대 상병 김가상이고 운전병, 군번은 25-71234567",
+   "expect": {
+    "subject/name": "김가상",
+    "subject/rank": "상등병",
+    "subject/unit": "*제3보병대대|1중대",
+    "subject/position": "*운전병",
+    "subject/service_number": "25-71234567"
+   }
+  },
+  {
+   "id": "H049",
+   "split": "holdout",
+   "dim": "M",
+   "variant": "base",
+   "step": 1,
+   "slot": "acts",
+   "text": "첫째 2026년 11월 3일 21시 30분경 2생활관에서 피해자 A(후임 일병)의 뺨을 2회 때렸고, 둘째 2026년 11월 10일 22시경 같은 생활관에서 피해자 A에게 “똑바로 안 하면 가만 안 둔다”고 말했어요",
+   "expect": {
+    "act/count": "2",
+    "act1/content": "~",
+    "act1/date_exact": "2026-11-03",
+    "act1/date_mode": "exact",
+    "act1/location": "*2생활관",
+    "act1/specific": "~",
+    "act1/target": "*피해자 A",
+    "act1/time_text": "21:30",
+    "act1/title": "~",
+    "act2/content": "~",
+    "act2/date_exact": "2026-11-10",
+    "act2/date_mode": "exact",
+    "act2/location": "*생활관",
+    "act2/specific": "~",
+    "act2/target": "*피해자 A",
+    "act2/time_text": "22:00",
+    "act2/title": "~",
+    "party/count": "1",
+    "party1/alias": "*피해자 A",
+    "party1/linked_act_ids": "~",
+    "party1/relation": "피해자",
+    "party1/known_context": "일등병"
+   }
+  },
+  {
+   "id": "H050",
+   "split": "holdout",
+   "dim": "M",
+   "variant": "base",
+   "step": 1,
+   "slot": "circumstance",
+   "text": "장난치다가 그랬다고 하고 한 번뿐이었대요",
+   "expect": {
+    "act1/circumstance": "*장난",
+    "act1/count_text": "1회"
+   }
+  },
+  {
+   "id": "H051",
+   "split": "holdout",
+   "dim": "M",
+   "variant": "base",
+   "step": 5,
+   "slot": "referral_date",
+   "text": "2026년 12월 7일에 요구했고 위원회는 2026년 12월 15일 14시에 대대 본부 회의실에서 해요",
+   "expect": {
+    "case/hearing_datetime": "2026-12-15 14:00",
+    "case/hearing_place": "*회의실",
+    "case/referral_date": "2026-12-07"
+   }
+  },
+  {
+   "id": "H052",
+   "split": "holdout",
+   "dim": "M",
+   "variant": "base",
+   "step": 6,
+   "slot": "held_at",
+   "text": "2026. 12. 15. 14:00 개최, 대상자 출석, 변호인 없음",
+   "expect": {
+    "case/hearing_held_at": "2026-12-15 14:00",
+    "case/participation": "*출석"
+   }
+  },
+  {
+   "id": "H053",
+   "split": "holdout",
+   "dim": "M",
+   "variant": "base",
+   "step": 8,
+   "slot": "disposition_date",
+   "text": "처분일 2026년 12월 18일, 처분서는 그날 09시에 본인 직접 수령",
+   "expect": {
+    "case/delivery_status": "delivered",
+    "case/delivered_at": "2026-12-18 09:00",
+    "case/disposition_date": "2026-12-18"
+   }
+  },
+  {
+   "id": "H054",
+   "split": "holdout",
+   "dim": "M",
+   "variant": "base",
+   "step": 9,
+   "slot": "order",
+   "text": "인사과로 통보하고요, 발령일은 2026년 12월 19일입니다",
+   "expect": {
+    "case/recipient_order": "*인사과",
+    "case/order_date": "2026-12-19"
+   }
+  },
+  {
+   "id": "H055",
+   "split": "holdout",
+   "dim": "M",
+   "variant": "officer",
+   "step": 1,
+   "slot": "subject",
+   "text": "정책실 인사기획과 중사 박가상, 인사담당관이에요",
+   "expect": {
+    "subject/name": "박가상",
+    "subject/rank": "중사",
+    "subject/unit": "*인사기획과",
+    "subject/position": "*인사담당관"
+   }
+  },
+  {
+   "id": "H056",
+   "split": "holdout",
+   "dim": "M",
+   "variant": "notreq",
+   "step": 4,
+   "slot": "decision",
+   "text": "징계의결불요구로 할게요. 사안이 경미하고 피해자가 처벌을 원하지 않아서요",
+   "expect": {
+    "case/referral_decision": "not_required",
+    "case/warning_planned": "no",
+    "case/not_required_reason": "*경미"
+   }
+  },
+  {
+   "id": "H057",
+   "split": "holdout",
+   "dim": "M",
+   "variant": "base",
+   "step": 10,
+   "slot": "recipient_report",
+   "text": "사단 법무실이고 보고는 2026년 12월 22일에 했어요",
+   "expect": {
+    "case/recipient_report": "*법무실",
+    "case/report_date": "2026-12-22"
+   }
+  },
+  {
+   "id": "H058",
+   "split": "holdout",
+   "dim": "O",
+   "variant": "base",
+   "step": 1,
+   "slot": "position",
+   "text": "군번은 25-71234567이요",
+   "expect": {
+    "subject/service_number": "25-71234567"
+   }
+  },
+  {
+   "id": "H059",
+   "split": "holdout",
+   "dim": "O",
+   "variant": "base",
+   "step": 1,
+   "slot": "count",
+   "text": "징계번호는 2026-07로 받았어요",
+   "expect": {
+    "case/official_number": "*2026-07"
+   }
+  },
+  {
+   "id": "H060",
+   "split": "holdout",
+   "dim": "O",
+   "variant": "base",
+   "step": 2,
+   "slot": "duty",
+   "text": "건명은 1번 영내 폭행으로 할게요",
+   "expect": {
+    "act1/charge_category": "품위유지의무위반(영내 폭행·가혹행위)",
+    "case/surcharge_applicable": "no"
+   }
+  },
+  {
+   "id": "H061",
+   "split": "holdout",
+   "dim": "O",
+   "variant": "base",
+   "step": 5,
+   "slot": "committee",
+   "text": "의결요구는 2026년 12월 7일에 했어요",
+   "expect": {
+    "case/referral_date": "2026-12-07"
+   }
+  },
+  {
+   "id": "H062",
+   "split": "holdout",
+   "dim": "O",
+   "variant": "base",
+   "step": 5,
+   "slot": "attend_delivery",
+   "text": "피해자한테는 2026년 12월 9일 10시에 전화로 일정 안내했어요",
+   "expect": {
+    "case/victim_notice_at": "2026-12-09 10:00"
+   }
+  },
+  {
+   "id": "H063",
+   "split": "holdout",
+   "dim": "O",
+   "variant": "base",
+   "step": 7,
+   "slot": "legality",
+   "text": "대대장이 2026년 12월 16일 확인 조치했습니다",
+   "expect": {
+    "case/authority_action": "확인",
+    "case/final_disposition": "군기교육",
+    "case/final_period": "10일",
+    "case/reduction": "none",
+    "case/action_date": "2026-12-16"
+   }
+  },
+  {
+   "id": "H064",
+   "split": "holdout",
+   "dim": "O",
+   "variant": "base",
+   "step": 10,
+   "slot": "result_summary",
+   "text": "남은 절차는 없어요",
+   "expect": {
+    "case/remaining_procedures": "<없음>"
+   }
+  },
+  {
+   "id": "H065",
+   "split": "holdout",
+   "dim": "O",
+   "variant": "base",
+   "step": 9,
+   "slot": "order",
+   "text": "군기교육 입소는 2026년 12월 21일 예정이에요",
+   "expect": {
+    "case/edu_planned_date": "2026-12-21"
+   }
+  },
+  {
+   "id": "H066",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 1,
+   "slot": "position",
+   "text": "직책을 보직명으로 적어야 하는지 모르겠네",
+   "expect": {}
+  },
+  {
+   "id": "H067",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 1,
+   "slot": "number",
+   "text": "징계번호는 누가 부여하는 건지 모르겠네",
+   "expect": {}
+  },
+  {
+   "id": "H068",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 3,
+   "slot": "materials",
+   "text": "진술서 말고 CCTV도 증거로 넣어도 되는지 궁금하네요",
+   "expect": {}
+  },
+  {
+   "id": "H069",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 4,
+   "slot": "decision",
+   "text": "불요구랑 서면경고 차이가 뭔지 모르겠네",
+   "expect": {}
+  },
+  {
+   "id": "H070",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 5,
+   "slot": "directions",
+   "text": "찾아오는 방법은 꼭 써야 되는 건가",
+   "expect": {}
+  },
+  {
+   "id": "H071",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 5,
+   "slot": "recusal",
+   "text": "피해자 중대장이 위원이면 제척인지 모르겠네",
+   "expect": {}
+  },
+  {
+   "id": "H072",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 6,
+   "slot": "record",
+   "text": "최후 진술도 의결서에 꼭 써야 하는지",
+   "expect": {}
+  },
+  {
+   "id": "H073",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "officer",
+   "step": 2,
+   "slot": "duty",
+   "text": "25조가 맞는지 확신이 없네",
+   "expect": {}
+  },
+  {
+   "id": "H074",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "defer",
+   "step": 7,
+   "slot": "final",
+   "text": "근신도 유예가 되는 건지 모르겠네",
+   "expect": {}
+  },
+  {
+   "id": "H075",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 9,
+   "slot": "edu_recipient",
+   "text": "입소 의뢰 공문은 보통 어디로 보내는지 알려줘",
+   "expect": {}
+  },
+  {
+   "id": "H076",
+   "split": "holdout",
+   "dim": "H",
+   "variant": "base",
+   "step": 1,
+   "slot": "acts",
+   "text": "만약 피해자가 두 명이면 따로 적어야 하나요",
+   "expect": {}
+  },
+  {
+   "id": "H077",
+   "split": "holdout",
+   "dim": "H",
+   "variant": "base",
+   "step": 2,
+   "slot": "charge",
+   "text": "가령 2번으로 하면 양정이 가벼워지나",
+   "expect": {}
+  },
+  {
+   "id": "H078",
+   "split": "holdout",
+   "dim": "H",
+   "variant": "base",
+   "step": 4,
+   "slot": "execution",
+   "text": "만약 다음 주에 휴가 나가면 근신 집행은 어떻게 돼",
+   "expect": {}
+  },
+  {
+   "id": "H079",
+   "split": "holdout",
+   "dim": "H",
+   "variant": "base",
+   "step": 5,
+   "slot": "members",
+   "text": "만약 한 명이 빠지면 4명으로 해도 되나",
+   "expect": {}
+  },
+  {
+   "id": "H080",
+   "split": "holdout",
+   "dim": "H",
+   "variant": "base",
+   "step": 8,
+   "slot": "disposition_date",
+   "text": "처분일을 주말로 잡는다면 문제가 되나",
+   "expect": {}
+  },
+  {
+   "id": "H081",
+   "split": "holdout",
+   "dim": "U",
+   "variant": "base",
+   "step": 1,
+   "slot": "service_number",
+   "text": "군번은 아직 몰라요",
+   "expect": {
+    "subject/service_number": "<모름>"
+   }
+  },
+  {
+   "id": "H082",
+   "split": "holdout",
+   "dim": "U",
+   "variant": "base",
+   "step": 1,
+   "slot": "circumstance",
+   "text": "동기는 모름",
+   "expect": {
+    "act1/circumstance": "<모름>"
+   }
+  },
+  {
+   "id": "H083",
+   "split": "holdout",
+   "dim": "U",
+   "variant": "base",
+   "step": 1,
+   "slot": "number",
+   "text": "아직 없음요",
+   "expect": {
+    "case/official_number": "<모름>"
+   }
+  },
+  {
+   "id": "H084",
+   "split": "holdout",
+   "dim": "U",
+   "variant": "base",
+   "step": 7,
+   "slot": "legality_reply",
+   "text": "회신 아직 안 왔음",
+   "expect": {
+    "case/legality_reply": "<모름>"
+   }
+  },
+  {
+   "id": "H085",
+   "split": "holdout",
+   "dim": "U",
+   "variant": "officer",
+   "step": 10,
+   "slot": "report_date",
+   "text": "아직이요, 날짜 안 정했어요",
+   "expect": {
+    "case/report_date": "<모름>"
+   }
+  },
+  {
+   "id": "H086",
+   "split": "holdout",
+   "dim": "U",
+   "variant": "base",
+   "step": 9,
+   "slot": "order_date",
+   "text": "발령일은 아직 확인 안 됐어요",
+   "expect": {
+    "case/order_date": "<모름>"
+   }
+  },
+  {
+   "id": "H087",
+   "split": "holdout",
+   "dim": "U",
+   "variant": "notreq",
+   "step": 5,
+   "slot": "victim_notice",
+   "text": "피해자 안내는 아직 못 했어요",
+   "expect": {
+    "case/victim_notice_at": "<모름>"
+   }
+  },
+  {
+   "id": "H088",
+   "split": "holdout",
+   "dim": "P",
+   "variant": "base",
+   "step": 5,
+   "slot": "committee",
+   "text": "제3보병대대 징계위원회요",
+   "expect": {
+    "case/committee_name": "*제3보병대대 징계위원회"
+   }
+  },
+  {
+   "id": "H089",
+   "split": "holdout",
+   "dim": "P",
+   "variant": "base",
+   "step": 5,
+   "slot": "hearing",
+   "text": "대대 본부 회의실에서 해요",
+   "expect": {
+    "case/hearing_place": "*대대 본부 회의실"
+   }
+  },
+  {
+   "id": "H090",
+   "split": "holdout",
+   "dim": "P",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_request",
+   "text": "12월4일에 문자로 했대요",
+   "expect": {
+    "party1/schedule_request_method": "*문자"
+   }
+  },
+  {
+   "id": "H091",
+   "split": "holdout",
+   "dim": "P",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_prefs",
+   "text": "진술은 하겠다고 했어요",
+   "expect": {
+    "party1/statement_intent": "yes"
+   }
+  },
+  {
+   "id": "H092",
+   "split": "holdout",
+   "dim": "P",
+   "variant": "base",
+   "step": 7,
+   "slot": "final",
+   "text": "확인으로 조치했습니다",
+   "expect": {
+    "case/authority_action": "확인",
+    "case/final_disposition": "군기교육",
+    "case/final_period": "10일",
+    "case/reduction": "none"
+   }
+  },
+  {
+   "id": "H093",
+   "split": "holdout",
+   "dim": "N",
+   "variant": "base",
+   "step": 4,
+   "slot": "violation",
+   "text": "해당 유형은 없고, 형사처벌이나 변상도 없습니다",
+   "expect": {
+    "case/criminal_status": "없음"
+   }
+  },
+  {
+   "id": "H094",
+   "split": "holdout",
+   "dim": "C",
+   "variant": "base",
+   "step": 1,
+   "slot": "acts",
+   "text": "아 잠시만요 조사보고서 열어볼게요",
+   "expect": {}
+  },
+  {
+   "id": "H095",
+   "split": "holdout",
+   "dim": "C",
+   "variant": "base",
+   "step": 6,
+   "slot": "held_at",
+   "text": "회의록 좀 보고 올게요",
+   "expect": {}
+  },
+  {
+   "id": "H096",
+   "split": "holdout",
+   "dim": "C",
+   "variant": "base",
+   "step": 9,
+   "slot": "order",
+   "text": "인사과에 먼저 확인하고 올게요",
+   "expect": {}
+  },
+  {
+   "id": "H097",
+   "split": "holdout",
+   "dim": "C",
+   "variant": "officer",
+   "step": 1,
+   "slot": "proceed",
+   "text": "ㅇㅋ 잠깐만",
+   "expect": {}
+  },
+  {
+   "id": "H098",
+   "split": "holdout",
+   "dim": "R",
+   "variant": "base",
+   "step": 1,
+   "slot": "at_act",
+   "text": "네 같았어요. 아 그리고 직책이 운전병 말고 정비병이에요",
+   "expect": {
+    "subject/position": "*정비병",
+    "subject/position_at_act": "*정비병",
+    "subject/rank_at_act": "상등병",
+    "subject/unit_at_act": "제3보병대대 1중대"
+   }
+  },
+  {
+   "id": "H099",
+   "split": "holdout",
+   "dim": "R",
+   "variant": "base",
+   "step": 5,
+   "slot": "hearing",
+   "text": "2026년 12월 15일 14시 대대 본부 회의실이요. 아 징계권자는 대대장 아니고 연대장이에요",
+   "expect": {
+    "case/hearing_datetime": "2026-12-15 14:00",
+    "case/hearing_place": "*회의실",
+    "case/authority_title": "*연대장"
+   }
+  },
+  {
+   "id": "H100",
+   "split": "holdout",
+   "dim": "R",
+   "variant": "base",
+   "step": 6,
+   "slot": "admission",
+   "text": "모두 인정했어요. 그리고 위원회 열린 시각은 14시가 아니라 15시였어요",
+   "expect": {
+    "case/fact_admission": "*인정",
+    "case/hearing_held_at": "2026-12-15 15:00"
+   }
+  },
+  {
+   "id": "H101",
+   "split": "holdout",
+   "dim": "R",
+   "variant": "base",
+   "step": 10,
+   "slot": "remaining",
+   "text": "없어요. 아 그리고 인사명령 발령일은 19일이 아니라 2026년 12월 20일이었어요",
+   "expect": {
+    "case/remaining_procedures": "<없음>",
+    "case/order_date": "2026-12-20"
+   }
+  },
+  {
+   "id": "H102",
+   "split": "holdout",
+   "dim": "R",
+   "variant": "base",
+   "step": 9,
+   "slot": "edu_recipient",
+   "text": "교육대로 보내요. 아 입소일 21일 아니고 2026년 12월 22일로 바뀌었어요",
+   "expect": {
+    "case/recipient_edu": "*교육대",
+    "case/edu_planned_date": "2026-12-22"
+   }
+  }
+ ]
+}

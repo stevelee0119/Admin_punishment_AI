@@ -10,8 +10,8 @@ py -3.11 -m venv backend\.venv-win
 # 현재 잠금 파일은 버전 고정만 한다. 해시 잠금(pip-compile --generate-hashes)은 F단계 배포 전 과제.
 backend\.venv-win\Scripts\pip install -r backend\requirements.lock.txt
 # llama-cpp-python: 대상 CPU 명령어(AVX2 등) 지원을 확인한 뒤 빌드 옵션을 고정한다.
-backend\.venv-win\Scripts\pip install pyinstaller==6.11.1
-# CPU 변형 엔진 동봉(AVX2가 없는 PC에서도 Kanana 사용)
+backend\.venv-win\Scripts\pip install pyinstaller==6.22.3
+# CPU 변형 엔진 동봉(AVX2가 없는 PC에서도 AI 사용)
 powershell -ExecutionPolicy Bypass -File scripts\windows\build_llama_variants.ps1 -Venv backend\.venv-win
 
 Write-Host "[2/6] 백엔드 PyInstaller onedir"

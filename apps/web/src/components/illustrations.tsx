@@ -1,45 +1,19 @@
 /**
- * 화면 그림(2026-12-01). 외부 이미지를 쓰지 않고 직접 그린 SVG만 쓴다(저작권·오프라인).
+ * 화면 그림(2026-12-01). 직접 그린 SVG를 쓴다(저작권·오프라인).
+ * 예외(2026-12-06 사용자 결정): 사용자가 제공한 상징물·금색 휘장 그림 두 장(assets/brand, 프로그램에 함께 넣어 외부에서 내려받지 않음).
  * 색은 화면 토큰(신호색 청람)을 따른다. 장식 그림은 aria-hidden으로 화면 낭독에서 뺀다.
  */
+import emblemUrl from '../assets/brand/emblem.png';
+import symbolUrl from '../assets/brand/symbol.webp';
 
-/** 로고: 저울(공정한 판단). */
-export function LogoMark({ size = 30 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-      <defs>
-        <linearGradient id="lg-logo" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#3559E0" /><stop offset="1" stopColor="#5BB4D8" /></linearGradient>
-      </defs>
-      <rect x="0" y="0" width="32" height="32" rx="9" fill="url(#lg-logo)" />
-      <g fill="none" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M16 7v17M11 24h10M8.5 10.5h15" />
-        <path d="M8.5 10.5l-3 6.5h6zM23.5 10.5l-3 6.5h6z" />
-        <circle cx="16" cy="7" r="1.4" fill="#fff" stroke="none" />
-      </g>
-    </svg>
-  );
+/** 표지: 금색 휘장(사이드바처럼 작은 자리, 2026-12-06 사용자 선택 시안 2). */
+export function LogoMark({ size = 38 }: { size?: number }) {
+  return <img className="logo-mark" src={emblemUrl} width={size} height={size} alt="" aria-hidden="true" draggable={false} />;
 }
 
-/** 챗봇 얼굴(단계 시작 안내 카드). */
-export function RobotFace({ size = 64 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
-      <defs>
-        <linearGradient id="rb-head" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#FFFFFF" /><stop offset="1" stopColor="#DDE5FF" /></linearGradient>
-        <linearGradient id="rb-visor" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#1B2A55" /><stop offset="1" stopColor="#3559E0" /></linearGradient>
-      </defs>
-      <ellipse cx="32" cy="58" rx="16" ry="3" fill="#3559E0" opacity=".12" />
-      <line x1="32" y1="6" x2="32" y2="13" stroke="#8EA4FF" strokeWidth="2" strokeLinecap="round" />
-      <circle cx="32" cy="5" r="3" fill="#5BB4D8" />
-      <rect x="9" y="25" width="6" height="14" rx="3" fill="#C3D0FF" />
-      <rect x="49" y="25" width="6" height="14" rx="3" fill="#C3D0FF" />
-      <rect x="12" y="12" width="40" height="40" rx="16" fill="url(#rb-head)" stroke="#C3D0FF" strokeWidth="1.5" />
-      <rect x="18" y="22" width="28" height="18" rx="9" fill="url(#rb-visor)" />
-      <circle cx="26" cy="31" r="3.2" fill="#7FE7FF" />
-      <circle cx="38" cy="31" r="3.2" fill="#7FE7FF" />
-      <path d="M27 45.5q5 3 10 0" fill="none" stroke="#8EA4FF" strokeWidth="2" strokeLinecap="round" />
-    </svg>
-  );
+/** 상징물: 저울·횃불·법전·의사봉과 별 방패(환영·로그인 화면처럼 큰 자리). 그림 비율 800:628. */
+export function SymbolArt({ width, className }: { width: number; className?: string }) {
+  return <img className={className} src={symbolUrl} width={width} height={Math.round(width * 628 / 800)} alt="" aria-hidden="true" draggable={false} />;
 }
 
 /** 점검표와 의사봉(단계 시작 안내 카드 오른쪽). */

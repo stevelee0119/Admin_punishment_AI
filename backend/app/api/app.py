@@ -9,7 +9,9 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import os
 import secrets
+import threading
 import time
 from pathlib import Path
 from typing import Any, Callable
@@ -24,13 +26,13 @@ from ..domain.errors import ApiError, not_found
 from ..domain.steps import IMPLEMENTED_STEPS, STEP_MILESTONE, STEPS
 from ..domain.util import dumps, is_uuid, loads, new_id, now_utc
 from ..inference.base import InferenceAdapter, UnavailableAdapter
-from ..inference.kanana import KananaAdapter
+from ..inference.llm import LlamaAdapter
 from ..inference.mock import MockInferenceAdapter
 from ..retrieval import knowledge, precedents
 from ..rules import engine
 from ..services import cases as case_svc
 from ..services import conversation as conv
-from ..services import advice, allegation, committee, deletion, guide, investigation, procedure, system
+from ..services import advice, committee, deletion, guide, procedure, system
 from ..updates import service as update_svc
 from ..services.state import AppState, OpenVault
 from ..workflow import transitions
@@ -39,13 +41,34 @@ LOOPBACK = ("127.0.0.1", "localhost")
 
 
 def select_adapter(settings: Settings) -> InferenceAdapter:
-    """지정 Kanana만 운영에 사용. 개발 프로필에서 모델이 없으면 Mock을 명확히 구분해 사용한다."""
-    kanana = KananaAdapter(settings.model_manifest, verify_cache=settings.data_dir / "model-verified.json")
-    if kanana.status().available:
-        return kanana
+    """지정 AI 모델(A.X 4.0 Light)만 운영에 사용. 개발 프로필에서 모델이 없으면 Mock을 명확히 구분해 사용한다."""
+    llm = LlamaAdapter(settings.model_manifest, verify_cache=settings.data_dir / "model-verified.json")
+    if llm.status().available:
+        return llm
     if settings.is_development:
         return MockInferenceAdapter()
-    return UnavailableAdapter(kanana.status().reason or "AI 모델이 없습니다.")
+    if settings.model_manifest is None and settings.model_search:
+        return UnavailableAdapter(model_missing_reason(settings))
+    return UnavailableAdapter(llm.status().reason or "AI 모델이 없습니다.")
+
+
+def _start_warmup(adapter) -> None:
+    """첫 질문 지연을 줄이기 위해 1단계 질문의 지시문을 시작 직후 미리 처리(백그라운드)."""
+    from ..inference import extract as _X  # noqa: PLC0415
+    from ..services import guide as _G  # noqa: PLC0415
+    texts = {it.id: it.text for it in _G.GUIDE[1]["items"]}
+    adapter.start_warmup([(_X.prompt_for(_X.SPECS[i], texts.get(i, i)), _X.llm_schema(_X.SPECS[i]))
+                          for i in ("s01_subject", "s01_acts")])
+
+
+def model_missing_reason(settings: Settings) -> str:
+    """모델을 찾지 못했을 때 화면(설정 › AI·PC 사양)에 보이는 이유: 찾은 곳과 할 일(내부 용어 'manifest'를 쓰지 않음)."""
+    import sys  # noqa: PLC0415
+    inner = Path(sys.executable).resolve().parent  # 백엔드 실행 파일 폴더(설치본은 resources\backend) 안쪽은 사용자가 손대는 곳이 아니다
+    shown = [p.parent for p in settings.model_search if inner not in p.resolve().parents] or [p.parent for p in settings.model_search]
+    places = ", ".join(dict.fromkeys(str(p) for p in shown))
+    return (f"AI 모델을 찾지 못했습니다(찾는 곳: {places}). 모델 묶음을 설치하면(install_model.cmd) "
+            "프로그램을 다시 켜지 않아도 이 화면을 다시 열 때 찾아 씁니다.")
 
 
 def _ok(data: Any, request_id: str, revision: int | None = None, status: int = 200) -> JSONResponse:
@@ -65,20 +88,60 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
                adapter: InferenceAdapter | None = None) -> FastAPI:
     app = FastAPI(title="DisciplineAssistant local API", version="0.1.0", docs_url=None, redoc_url=None, openapi_url="/v1/openapi.json")
     state = AppState(settings, kdf_overrides)
+    # 시작할 때 모델이 없었으면(설치 마지막 화면이 프로그램을 먼저 켜고 모델은 그 뒤에 설치되는 경우 등, 2026-12-07 사용자 보고)
+    # 요청이 올 때 찾을 곳을 다시 보고, 찾으면 뒤에서 확인값을 검사한 뒤 바로 쓴다(프로그램을 다시 켜지 않아도 됨).
+    rediscover = adapter is None and settings.model_manifest is None and bool(settings.model_search) and not settings.is_development
     adapter = adapter or select_adapter(settings)
+    late = {"loading": False, "tried": None}
+
+    def _stamp(manifest: Path):
+        try:
+            m = json.loads(manifest.read_text("utf-8"))
+            g = manifest.parent / str(m.get("file", ""))
+            return (str(manifest), manifest.stat().st_mtime_ns, g.stat().st_size, g.stat().st_mtime_ns)
+        except (OSError, ValueError, AttributeError):
+            return (str(manifest), None)
+
+    def find_late_model() -> None:
+        """찾을 곳에 모델이 생겼으면 한 번 불러 본다. 확인값이 맞지 않으면 파일이 바뀌기 전까지 다시 계산하지 않는다(4.4GB)."""
+        nonlocal adapter
+        if not rediscover or late["loading"] or adapter.status().available:
+            return
+        from ..config import find_model_manifest  # noqa: PLC0415
+        found = find_model_manifest(settings.model_search)
+        if found is None:
+            return
+        stamp = _stamp(found)
+        if stamp == late["tried"]:
+            return
+        late["loading"], late["tried"] = True, stamp
+        adapter = UnavailableAdapter("AI 모델을 찾아 확인하는 중입니다(처음 한 번, 몇 분 걸릴 수 있음). 잠시 뒤 이 화면을 다시 열어 주세요.")
+
+        def load() -> None:
+            nonlocal adapter
+            try:
+                k = LlamaAdapter(found, verify_cache=settings.data_dir / "model-verified.json")
+                st = k.status()
+                if st.available:
+                    _explainer.share(k)
+                    adapter = k
+                    _start_warmup(k)
+                else:
+                    adapter = UnavailableAdapter(st.reason or "AI 모델을 불러오지 못했습니다.")
+            except Exception as exc:  # noqa: BLE001 — 뒤에서 도는 확인이 앱을 멈추게 하지 않는다
+                adapter = UnavailableAdapter(f"AI 모델을 불러오지 못했습니다: {type(exc).__name__}")
+            finally:
+                late["loading"] = False
+
+        threading.Thread(target=load, name="model-late-load", daemon=True).start()
     from ..inference import explainer as _explainer  # noqa: PLC0415
     from ..retrieval import semantic as _semantic  # noqa: PLC0415
     # 모델 확인값은 한 번만 계산해 데이터 폴더에 적어 둔다(시작마다 다시 읽지 않음, 2026-12-02 e5·별도 설명 모델에도 적용)
-    _explainer.VERIFY_CACHE = settings.data_dir / "explain-verified.json"
     _semantic.VERIFY_CACHE = settings.data_dir / "embed-verified.json"
+    _semantic.EXTRA_INDEX = settings.data_dir / "semantic-extra"  # 자료 업데이트 뒤 이 PC에서 보충한 색인
     _explainer.share(adapter)  # 주 모델이 A.X면 AI 설명도 같은 모델로(통합 구성)
-    if isinstance(adapter, KananaAdapter):
-        # 첫 질문 지연을 줄이기 위해 1단계 질문의 지시문을 시작 직후 미리 처리(백그라운드)
-        from ..inference import extract as _X  # noqa: PLC0415
-        from ..services import guide as _G  # noqa: PLC0415
-        texts = {it.id: it.text for it in _G.GUIDE[1]["items"]}
-        adapter.start_warmup([(_X.prompt_for(_X.SPECS[i], texts.get(i, i)), _X.llm_schema(_X.SPECS[i]))
-                              for i in ("s01_subject", "s01_acts")])
+    if isinstance(adapter, LlamaAdapter):
+        _start_warmup(adapter)
     capabilities: dict[str, dict] = {}  # main이 OS 대화상자로 고른 경로에 발급한 만료형 ID
     restore_tokens: dict[str, dict] = {}
     app.state.da = state
@@ -96,6 +159,8 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             return _err(ApiError(401, "BAD_PROCESS_TOKEN", "허용되지 않은 요청입니다."), rid)
         if request.headers.get("origin"):
             return _err(ApiError(403, "ORIGIN_NOT_ALLOWED", "허용되지 않은 요청입니다."), rid)
+        if rediscover:
+            find_late_model()  # 파일 몇 개의 존재만 본다(찾으면 확인은 뒤에서)
         try:
             return await call_next(request)
         except ApiError as e:
@@ -150,12 +215,21 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         r = ov.db.q1("SELECT value_json FROM settings WHERE key = 'dev.demo_block_step'")
         return {"dev_demo_block_step": loads(r["value_json"])} if r else {}
 
+    def _sync_index(db) -> dict | None:
+        if not os.environ.get("DA_EMBED_MANIFEST") or os.environ.get("DA_USE_MOCK") == "1":
+            return None  # 의미 검색을 쓰지 않는 구성
+        try:
+            return _semantic.sync(db)
+        except Exception:  # noqa: BLE001 — 색인 보충 실패가 잠금 해제·업데이트를 막지 않게
+            return None
+
     def after_unlock(ov_session: str) -> None:
         ov = state.require(ov_session)
         # 설치본에 포함된 초기 자료 패키지(공개 법령·훈령 원문, 법무 검토 전)를 설치한다(§13.1). 같은 내용이면 건너뛴다.
         for d in knowledge.DEV_PACKAGE_DIRS:
             if d.exists():
                 knowledge.install_package(ov.db, d)
+        _sync_index(ov.db)  # 색인에 없는 조각(자료 업데이트 뒤 등)이 있으면 뒤에서 보충한다. 없으면 모델을 열지 않는다.
         deletion.cleanup_blobs(ov.db, settings.data_dir, settings.blobs_dir)  # 중단된 삭제 정리
         # 자동 백업은 잠금 해제 때 하지 않고, 잠금되지 않은 채 30분 넘게 쓰면 한 번씩 한다(/v1/backups/auto, 2026-12-04 사용자 결정).
 
@@ -240,6 +314,13 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         step = qp.get("step")
         return _ok(case_svc.list_cases(ov.db, qp.get("q"), qp.get("lifecycle"), int(step) if step and step.isdigit() else None),
                    request.state.rid)
+
+    @app.get("/v1/reminders")
+    async def reminders_overview(request: Request):
+        """기한·확인사항 표: 사건별 업무 일자를 처리 순서대로(기록한 값만, 2026-12-05)."""
+        from ..services import reminders  # noqa: PLC0415
+        ov = session(request)
+        return _ok(reminders.overview(ov.db), request.state.rid)
 
     @app.post("/v1/cases")
     async def cases_create(request: Request):
@@ -329,68 +410,6 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             return res, res["case_revision"]
         return idem(request, ov, "cases.event", b, run, status=201)
 
-    @app.post("/v1/cases/{case_id}/vote-calculations")
-    async def vote_calc(request: Request, case_id: str):
-        ov = session(request)
-        b = await body_of(request)
-
-        def run():
-            return committee.calculate(ov.db, case_id), None
-        return idem(request, ov, "votes.calculate", b, run, status=201)
-
-    @app.get("/v1/allegation-categories")
-    async def allegation_categories(request: Request):
-        session(request)
-        return _ok({"categories": allegation.categories(), "structure": allegation.examples().get("structure", [])}, request.state.rid)
-
-    @app.post("/v1/cases/{case_id}/acts/{act_id}/allegation-draft")
-    async def allegation_draft(request: Request, case_id: str, act_id: str):
-        """문안 초안 계산(저장하지 않음). 사용자가 고쳐서 /facts로 저장해야 사건 자료가 된다."""
-        ov = session(request)
-        b = await body_of(request)
-        c = case_svc.get_case(ov.db, case_id)
-        try:
-            d = allegation.draft(c, act_id, b.get("category"), b.get("duty_basis"), adapter if b.get("use_ai", True) else None)
-        except KeyError:
-            raise not_found() from None
-        return _ok(d, request.state.rid, c["revision"])
-
-    @app.post("/v1/cases/{case_id}/vote-calculations/{calc_id}/accept")
-    async def vote_accept(request: Request, case_id: str, calc_id: str):
-        ov = session(request)
-        b = await body_of(request)
-
-        def run():
-            rev = committee.accept(ov.db, case_id, calc_id, b.get("expected_revision"))
-            return case_svc.get_case(ov.db, case_id), rev
-        return idem(request, ov, "votes.accept", b, run)
-
-    @app.get("/v1/recipient-routes")
-    async def recipient_routes(request: Request):
-        ov = session(request)
-        return _ok(committee.routes(ov.db, request.query_params.get("purpose", "")), request.state.rid)
-
-    @app.post("/v1/cases/{case_id}/recipients/confirm")
-    async def recipients_confirm(request: Request, case_id: str):
-        ov = session(request)
-        b = await body_of(request)
-        keys = {"approval": "recipient_approval", "order": "recipient_order", "edu": "recipient_edu", "report": "recipient_report"}
-
-        def run():
-            purpose = b.get("purpose")
-            if purpose not in keys:
-                raise ApiError(400, "BAD_PURPOSE", "지원하지 않는 목적입니다.")
-            dest = b.get("destination")
-            if b.get("route_id"):
-                hit = next((r for r in committee.routes(ov.db, purpose)["routes"] if r["id"] == b["route_id"]), None)
-                if hit is None:
-                    raise not_found("수신처 후보")
-                dest = hit["destination"]
-            rev = case_svc.patch_facts(ov.db, case_id, b.get("expected_revision"),
-                                       [{"path": "/case/" + keys[purpose], "value": dest, "knowledge_state": "known"}])
-            return case_svc.get_case(ov.db, case_id), rev
-        return idem(request, ov, "recipients.confirm", b, run)
-
     @app.post("/v1/cases/{case_id}/steps/{step}/acknowledge")
     async def step_ack(request: Request, case_id: str, step: int):
         ov = session(request)
@@ -400,12 +419,6 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             rev = case_svc.acknowledge_review(ov.db, case_id, step, b.get("expected_revision"))
             return {"acknowledged": True}, rev
         return idem(request, ov, "steps.acknowledge", b, run)
-
-    @app.post("/v1/cases/{case_id}/investigation-suggestions")
-    async def suggestions(request: Request, case_id: str):
-        ov = session(request)
-        c = case_svc.get_case(ov.db, case_id)
-        return _ok(investigation.suggest(c), request.state.rid, c["revision"])  # 확정 데이터 변경 없음
 
     @app.post("/v1/cases/{case_id}/public-forms/{form_id}/export")
     async def public_form_export(request: Request, case_id: str, form_id: str):
@@ -423,23 +436,6 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         else:
             raise ApiError(400, "CAPABILITY_REQUIRED", "저장 위치를 먼저 선택해 주세요.")
         return _ok(doc_svc.export_public_form(ov.db, form_id, dest, c["internal_number"]), request.state.rid)
-
-    @app.get("/v1/cases/{case_id}/draft-inputs")
-    async def drafts_get(request: Request, case_id: str):
-        ov = session(request)
-        step = int(request.query_params.get("step", "1"))
-        return _ok(case_svc.get_drafts(ov.db, case_id, step), request.state.rid)
-
-    @app.patch("/v1/cases/{case_id}/draft-inputs/{widget}")
-    async def drafts_put(request: Request, case_id: str, widget: str):
-        ov = session(request)
-        b = await body_of(request)
-        if not widget.replace("-", "").replace("_", "").isalnum() or len(widget) > 64:
-            raise ApiError(400, "BAD_WIDGET", "입력 위치가 올바르지 않습니다.")
-        if len(dumps(b.get("content"))) > 64_000:
-            raise ApiError(422, "DRAFT_TOO_LARGE", "임시 입력이 너무 큽니다.")
-        ts = case_svc.save_draft(ov.db, case_id, int(b.get("step", 1)), widget, b.get("content"))
-        return _ok({"saved_at": ts}, request.state.rid)  # 확정 revision은 바뀌지 않는다.
 
     @app.get("/v1/cases/{case_id}/steps/{step}")
     async def step_get(request: Request, case_id: str, step: int):
@@ -512,13 +508,13 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
 
     def _extractor(case: dict, text: str, slot: str | None):
         st = adapter.status()
-        ex, *_ = conv._run_extraction(text, case, slot, adapter, st)  # noqa: SLF001 — 규칙 + Kanana 구절 선택
+        ex, *_ = conv._run_extraction(text, case, slot, adapter, st)  # noqa: SLF001 — 규칙 + AI 구절 선택
         return ex.candidates
 
     def _router():
         """말 의도 판별(dialogue/intent). 실제 AI 모델을 쓸 수 있을 때만(개발 Mock은 규칙 + 되묻기)."""
         st = adapter.status()
-        if not (st.available and st.kind == "kanana" and hasattr(adapter, "complete_json")):
+        if not (st.available and st.kind == "llm" and hasattr(adapter, "complete_json")):
             return None
         from ..dialogue import intent  # noqa: PLC0415
 
@@ -527,11 +523,55 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
     def _placer():
         """5~10단계 자리 고르기(dialogue/place): 실제 AI 모델이 있을 때만. 검증은 place.verify(코드)."""
         st = adapter.status()
-        if not (st.available and st.kind == "kanana" and hasattr(adapter, "complete_json")):
+        if not (st.available and st.kind == "llm" and hasattr(adapter, "complete_json")):
             return None
         from ..dialogue import place  # noqa: PLC0415
 
         return lambda text, question, keys: place.ask_with(adapter.complete_json, text, question, keys)
+
+    def _structurer():
+        """행위 답의 구조 해석(dialogue/structure): 실제 AI 모델이 있을 때만. 검사는 structure.apply(코드)."""
+        st = adapter.status()
+        if not settings.structure or not (st.available and st.kind == "llm" and hasattr(adapter, "complete_json")):
+            return None
+        from ..dialogue import structure  # noqa: PLC0415
+
+        return lambda text: structure.ask_with(adapter.complete_json, text)
+
+    def _recommender():
+        """의무 조항·건명 AI 추천(dialogue/recommend): 실제 AI 모델이 있을 때만. 목록 밖 답은 코드가 버린다."""
+        st = adapter.status()
+        if not settings.recommend or not (st.available and st.kind == "llm" and hasattr(adapter, "complete_json")):
+            return None
+        return adapter
+
+    def _polisher():
+        """혐의사실 문장 다듬기(dialogue/polish): 실제 AI 모델이 있을 때만. 검사는 polish.check(코드)."""
+        st = adapter.status()
+        if not settings.polish or not (st.available and st.kind == "llm" and hasattr(adapter, "complete_json")):
+            return None
+        from ..dialogue import polish  # noqa: PLC0415
+
+        return lambda sentence: polish.ask_with(adapter.complete_json, sentence)
+
+    def _reader(step: int = 0):
+        """말 해석기(dialogue/interpret, P3): 한 번의 호출로 말을 조각으로 나눠 표시만 한다. 검증·판정은 엔진(코드).
+        실제 AI 모델이 있을 때만, 설정 interpret가 'off'가 아닐 때만.
+        칸 계약(settings.slot_contract)을 켜면 2~4단계는 마디 해석기(dialogue/clause): 코드가 마디로 나누고 AI는 칸 번호만 고른다."""
+        st = adapter.status()
+        if settings.interpret == "off" or not (st.available and st.kind == "llm" and hasattr(adapter, "complete_json")):
+            return None
+        from ..dialogue import clause, interpret  # noqa: PLC0415
+
+        if settings.slot_contract == "targets" and 2 <= step <= 4:
+            fn = lambda text, targets, turns: interpret.read_with(adapter.complete_json, text, targets, turns)  # noqa: E731
+            fn.contract = True  # 말 해석기 그대로, 칸 목록만 넓힘
+            return fn
+        if settings.slot_contract == "clause" and 2 <= step <= 4:
+            fn = lambda text, targets, turns: clause.read_with(adapter.complete_json, text, targets, turns)  # noqa: E731
+            fn.contract = True  # 엔진: 칸 목록을 넓히고(갈림길 너머·앞 질문) 그 조각을 조건·이름표·규칙으로 확인한다
+            return fn
+        return lambda text, targets, turns: interpret.read_with(adapter.complete_json, text, targets, turns)
 
     def _dialogue_step(b: dict, c: dict) -> int:
         s = b.get("step", c["current_step"])
@@ -548,7 +588,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         def run():
             from ..dialogue import engine as dlg  # noqa: PLC0415
             c = case_svc.get_case(ov.db, case_id)
-            return dlg.start_step(ov.db, c, _dialogue_step(b, c), request.state.rid), c["revision"]
+            return dlg.start_step(ov.db, c, _dialogue_step(b, c), request.state.rid, recommender=_recommender()), c["revision"]
         return idem(request, ov, "dialogue.start", b, run, status=201)
 
     @app.post("/v1/cases/{case_id}/dialogue/messages")
@@ -565,11 +605,32 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             msgs = dlg.handle(ov.db, c, step, b.get("text", ""),
                               lambda text, case, slot: _extractor(case, text, slot), request.state.rid,
                               can_summarize=adapter.status().available and hasattr(adapter, "complete_json"),
-                              router=_router(), placer=_placer())
+                              router=_router(), placer=_placer(), reader=_reader(step),
+                              read_all=settings.interpret == "always", read_wide=settings.interpret == "wide",
+                              structurer=_structurer(), polisher=_polisher(), recommender=_recommender(), polish_later=True)
             return msgs, case_svc.get_case(ov.db, case_id)["revision"]
-        # 추출에 Kanana를 쓰면 다른 요청(문장 강조)이 모델을 쓰는 동안 기다릴 수 있다. 이벤트 루프를 막지 않게 작업 스레드에서 처리한다.
+        # 추출에 AI를 쓰면 다른 요청(문장 강조)이 모델을 쓰는 동안 기다릴 수 있다. 이벤트 루프를 막지 않게 작업 스레드에서 처리한다.
         from starlette.concurrency import run_in_threadpool  # noqa: PLC0415
         return await run_in_threadpool(idem, request, ov, "dialogue.message", b, run, 201)
+
+    @app.post("/v1/cases/{case_id}/messages/{message_id}/polish")
+    async def message_polish(request: Request, case_id: str, message_id: str):
+        """1단계 마무리의 혐의사실 문장 정리(2026-12-11 사용자 요청): 화면이 '정리하고 있어요' 알림을 보인 뒤 이 요청을 보낸다.
+        AI가 정리한 글(검사 통과분)을 반영하고 단계 정리 메시지를 붙인다. 같은 알림에 겹친 요청은 앞 요청 결과를 쓴다."""
+        from starlette.concurrency import run_in_threadpool  # noqa: PLC0415
+        ov = session(request)
+        b = await body_of(request)
+
+        def run():
+            from ..dialogue import engine as dlg  # noqa: PLC0415
+            r = ov.db.q1("SELECT * FROM chat_messages WHERE id = ? AND case_id = ?", (message_id, case_id))
+            if not r:
+                raise not_found("메시지")
+            c = case_svc.get_case(ov.db, case_id)
+            msgs = dlg.polish_now(ov.db, c, r["step"], message_id, request.state.rid, _polisher())
+            return msgs, case_svc.get_case(ov.db, case_id)["revision"]
+        async with _hl_lock("polish", case_id, message_id):
+            return await run_in_threadpool(idem, request, ov, "messages.polish", b, run, 201)
 
     @app.post("/v1/cases/{case_id}/messages/{message_id}/undo")
     async def message_undo(request: Request, case_id: str, message_id: str):
@@ -582,7 +643,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             c = case_svc.get_case(ov.db, case_id)
             if b.get("step") is not None:  # 대화 화면에서 되돌리면 비게 된 칸을 다시 묻는다
                 from ..dialogue import engine as dlg  # noqa: PLC0415
-                dlg.reask(ov.db, c, _dialogue_step(b, c), request.state.rid)
+                dlg.reask(ov.db, c, _dialogue_step(b, c), request.state.rid, recommender=_recommender())
             return c, rev
         return idem(request, ov, "messages.undo", b, run)
 
@@ -636,7 +697,9 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             res = None
             if _highlight_of(ov, case_id, message_id, r["step"]) is None:
                 q_text, prev, srcs, red = _qa_inputs(ov, case_id, p)
-                if adapter.status().available and hasattr(adapter, "complete_json"):
+                if p.get("reference_only"):  # 교재만 찾은 답: 문장 강조 없이 AI 설명만 만든다(2026-12-09)
+                    res = {"state": "skipped", "picks": []}
+                elif adapter.status().available and hasattr(adapter, "complete_json"):
                     res = await run_in_threadpool(qa.select, adapter, q_text, srcs, red, prev)
                 else:
                     res = {"state": "failed", "picks": [], "reason": "AI를 쓸 수 없음"}
@@ -744,22 +807,6 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             return {"id": note_id, "active": bool(b.get("active"))}, None
         return idem(request, ov, "aiReview.noteActive", b, run)
 
-    @app.post("/v1/cases/{case_id}/candidates/{cs_id}/confirm")
-    async def cand_confirm(request: Request, case_id: str, cs_id: str):
-        ov = session(request)
-        b = await body_of(request)
-
-        def run():
-            res = conv.confirm(ov.db, case_id, cs_id, b)
-            return {**res, "case": case_svc.get_case(ov.db, case_id)}, res["case_revision"]
-        return idem(request, ov, "candidates.confirm", b, run)
-
-    @app.post("/v1/cases/{case_id}/candidates/{cs_id}/reject")
-    async def cand_reject(request: Request, case_id: str, cs_id: str):
-        ov = session(request)
-        b = await body_of(request)
-        return idem(request, ov, "candidates.reject", b, lambda: (conv.reject(ov.db, case_id, cs_id), None))
-
     # ---------- 문서 ----------
     @app.post("/v1/cases/{case_id}/documents")
     async def doc_create(request: Request, case_id: str):
@@ -772,12 +819,6 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
                                  settings.is_development)
             return v, c["revision"]
         return idem(request, ov, "documents.create", b, run, status=201)
-
-    @app.get("/v1/cases/{case_id}/documents/{type_id}/live-preview")
-    async def doc_live(request: Request, case_id: str, type_id: str):
-        ov = session(request)
-        c = case_svc.get_case(ov.db, case_id)
-        return _ok(doc_svc.live_preview(ov.db, c, type_id, settings.is_development), request.state.rid, c["revision"])
 
     @app.get("/v1/cases/{case_id}/documents/{type_id}/layout")
     async def doc_layout(request: Request, case_id: str, type_id: str):
@@ -1093,8 +1134,10 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         b = await body_of(request)
 
         def run():
-            return update_svc.commit(ov.db, str(b.get("inspect_token", "")),
-                                     lambda: backup_svc.backup_and_prune(ov.db, state.header, ov.keys, settings.blobs_dir, settings.backups_dir, "pre_update")), None
+            res = update_svc.commit(ov.db, str(b.get("inspect_token", "")),
+                                    lambda: backup_svc.backup_and_prune(ov.db, state.header, ov.keys, settings.blobs_dir, settings.backups_dir, "pre_update"))
+            st = _sync_index(ov.db)  # 바뀐 조문·교재의 검색 색인을 뒤에서 보충한다
+            return {**res, "index_sync": bool(st)}, None
         return idem(request, ov, "updates.commit", b, run)
 
     # ---------- 사건 삭제(종결과 분리, §12.6) ----------
@@ -1140,7 +1183,9 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             {"key": "explain", "label": "AI 설명(A.X 4.0 Light)", "available": ex is not None,
              "note": None if ex is not None else "모델 묶음이 없거나 확인값이 맞지 않아요. 규정 질문에 원문과 강조만 보여요."},
             {"key": "semantic", "label": "의미 검색(e5)", "available": sem is not None,
-             "note": None if sem is not None else "낱말 검색만 써요."},
+             "note": ("낱말 검색만 써요." if sem is None else
+                      f"바뀐 자료의 검색 색인을 보충하고 있어요(남은 조각 {_semantic.sync_state()['pending']}개). 끝날 때까지 새 내용은 낱말로만 찾아요."
+                      if _semantic.sync_state()["running"] and _semantic.sync_state()["pending"] else None)},
         ]
         return _ok(d, request.state.rid)
 

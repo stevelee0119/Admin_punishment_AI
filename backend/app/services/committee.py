@@ -10,9 +10,9 @@ from __future__ import annotations
 
 import re
 
-from ..domain.errors import ApiError, not_found, revision_conflict
+from ..domain.errors import ApiError
 from ..domain.fields import DISPOSITIONS
-from ..domain.util import dumps, fingerprint, loads, new_id, now_utc
+from ..domain.util import dumps, fingerprint, new_id, now_utc
 from ..repositories.db import Database
 from . import cases as case_svc
 
@@ -43,6 +43,18 @@ def _inputs(case: dict) -> dict:
                 "member_type": _val(m["fields"].get("member_type")), "recusal": _val(m["fields"].get("recusal"))}
                for m in case.get("members", [])]
     return {"votes": votes, "members": members}
+
+
+def ordered_votes(case: dict) -> list[dict]:
+    """기록된 표결을 불리한 의견(무거운 처분·긴 기간)부터 늘어놓는다(징계령 제14조제3항의 더하는 순서, calculate와 같은 기준).
+    처분이나 표 수가 빠진 의견은 뺀다."""
+    rows = []
+    for v in _inputs(case)["votes"]:
+        if not v["disposition"] or v["count"] in (None, "") or v["disposition"] not in DISPOSITIONS:
+            continue
+        rows.append({**v, "count": int(v["count"]), "severity": DISPOSITIONS.index(v["disposition"]), "days": _period_days(v["period"]) or 0.0})
+    rows.sort(key=lambda r: (r["severity"], -r["days"]))
+    return rows
 
 
 def calculate(db: Database, case_id: str) -> dict:
@@ -95,44 +107,9 @@ def calculate(db: Database, case_id: str) -> dict:
     return {"id": cid, "case_revision": case["revision"], **out}
 
 
-def accept(db: Database, case_id: str, calc_id: str, expected_revision: int) -> int:
-    row = db.q1("SELECT * FROM vote_calculations WHERE id = ? AND case_id = ?", (calc_id, case_id))
-    if row is None:
-        raise not_found("표결 계산")
-    case = case_svc.get_case(db, case_id)
-    if case["revision"] != expected_revision:
-        raise revision_conflict()
-    if row["case_revision"] != case["revision"] or row["input_fingerprint"] != fingerprint(_inputs(case)):
-        raise ApiError(409, "CALCULATION_STALE", "표결 입력이 바뀌었습니다. 다시 계산해 주세요.")
-    res = loads(row["result_json"])["result"]
-    if not res:
-        raise ApiError(422, "NO_RESULT", "계산 결과가 없어 반영할 수 없습니다.")
-    changes = [{"path": "/case/decision_disposition", "value": res["disposition"], "knowledge_state": "known"}]
-    changes.append({"path": "/case/decision_period", "value": res["period"], "knowledge_state": "known"} if res.get("period")
-                   else {"path": "/case/decision_period", "value": None, "knowledge_state": "not_applicable"})
-    rev = case_svc.patch_facts(db, case_id, expected_revision, changes)
-    db.x("UPDATE vote_calculations SET accepted_at = ? WHERE id = ?", (now_utc(), calc_id))
-    return rev
-
-
 # ---------- 수신처 후보(§4.12) ----------
 PURPOSES = {"approval": "승인 건의", "order": "인사명령 통보", "edu": "입소 의뢰", "report": "결과보고",
             "numbering": "징계번호 부여", "appeal": "항고 접수"}
-
-
-def routes(db: Database, purpose: str) -> dict:
-    """검토된 부대 디렉터리는 아직 없다. 사용자가 설정에 등록한 경로(user_configured)만 후보로 보이며,
-    없으면 '수신처 확인 필요'를 돌려준다. 부대 이름에서 계층을 추론하지 않는다."""
-    if purpose not in PURPOSES:
-        raise ApiError(400, "BAD_PURPOSE", "지원하지 않는 목적입니다.")
-    r = db.q1("SELECT value_json FROM settings WHERE key = 'recipient.routes'")
-    configured = loads(r["value_json"]) if r else []
-    cands = [{"id": f"user:{i}", "destination": x["destination"], "verification_state": "user_configured",
-              "basis": "설정에서 사용자가 등록한 수신처(검증된 디렉터리 아님)"}
-             for i, x in enumerate(configured) if x.get("purpose") == purpose and x.get("destination")]
-    return {"purpose": purpose, "label": PURPOSES[purpose], "routes": cands,
-            "status": "candidates" if cands else "needs_confirmation",
-            "notice": "검토된 부대 매핑이 없어 수신처를 자동으로 정하지 않습니다. 확인한 수신처를 직접 입력하거나 설정에 등록한 후보에서 고르세요."}
 
 
 def validate_route_settings(value) -> list[dict]:

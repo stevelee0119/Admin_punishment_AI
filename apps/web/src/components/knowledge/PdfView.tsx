@@ -41,9 +41,9 @@ export function PdfView({ formId, width }: { formId: string; width: number }) {
     (async () => {
       try {
         const pdfjs = await loadPdfjs();
-        const task = pdfjs.getDocument({ data: b64ToBytes(pdf.data.data_base64), isEvalSupported: false, disableFontFace: false, useSystemFonts: true });
+        const task = pdfjs.getDocument({ data: b64ToBytes(pdf.data.data_base64), disableFontFace: false, useSystemFonts: true });
+        doc = task;
         const d = await task.promise;
-        doc = d;
         if (cancelled) return;
         el.replaceChildren();
         const ratio = Math.min(window.devicePixelRatio || 1, 2);
@@ -60,7 +60,7 @@ export function PdfView({ formId, width }: { formId: string; width: number }) {
           canvas.setAttribute('role', 'img');
           canvas.setAttribute('aria-label', `${n}쪽`);
           el.appendChild(canvas);
-          await page.render({ canvasContext: canvas.getContext('2d')!, viewport: vp }).promise;
+          await page.render({ canvas, viewport: vp }).promise;
         }
         if (!cancelled) setState({ pages: d.numPages });
       } catch (e) {

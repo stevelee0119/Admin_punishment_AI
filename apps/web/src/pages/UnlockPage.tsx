@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ApiError, invoke } from '../lib/api';
 import { useAuthStatus } from '../App';
 import { LockIcon, Warn } from '../components/icons';
-import { LegalOfficer, LogoMark } from '../components/illustrations';
+import { LegalOfficer, SymbolArt } from '../components/illustrations';
 
 const msg = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 
@@ -102,7 +102,7 @@ export function UnlockPage() {
       <main className="login-wrap">
         <div className="login-card">
           <section className="login-hero" aria-hidden="true">
-            <div className="login-brand"><LogoMark size={30} />징계업무보조 AI</div>
+            <div className="login-brand"><SymbolArt width={190} className="login-symbol" />징계업무보조 AI</div>
             <p className="login-date">군기강 확립과 장병 인권보호를 위해</p>
             <h2 className="login-title">따뜻하게, 정확하게</h2>
             <p className="login-sub">대화하듯 말씀하시면<br />절차별 문서 초안을 만들어드려요</p>

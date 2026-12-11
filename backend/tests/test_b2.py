@@ -47,8 +47,8 @@ def test_no_prohibited_fields_in_catalog():
     assert set(F.FIELDS["related_party/relation"].choices) == {"피해자", "목격자", "기타"}
 
 
-def test_parties_link_and_suggestions_only_for_entered(api):
-    """AT-13: 입력한 관련자·행위 연결로만 질문 추천, 인물 발명 없음."""
+def test_parties_link_only_to_entered_acts(api):
+    """AT-13: 관련자는 입력한 행위에만 연결된다(없는 행위 연결 거절, 행위 제외 시 연결 정리)."""
     act, c = _case_with_act(api)
     p1, c = _add(api, c, "related_party")
     c = _patch(api, c, [{"path": f"/parties/{p1}/relation", "value": "목격자"}, {"path": f"/parties/{p1}/alias", "value": "목격자 B"},
@@ -56,18 +56,13 @@ def test_parties_link_and_suggestions_only_for_entered(api):
     bad = api.patch(f"/v1/cases/{c['id']}/facts", {"expected_revision": c["revision"],
                                                      "changes": [{"path": f"/parties/{p1}/linked_act_ids", "value": ["00000000-0000-4000-8000-000000000999"]}]})
     assert bad.status_code == 422 and bad.json()["error"]["code"] == "UNKNOWN_ACT"
-    s = api.post(f"/v1/cases/{c['id']}/investigation-suggestions", {}, mutate=False).json()["data"]
-    assert len(s) == 1 and s[0]["alias"] == "목격자 B" and s[0]["linked_acts"][0]["id"] == act
-    assert [q["text"] for q in s[0]["questions"]][0] == "직접 본 행동은 무엇인가요?"
-    # 추천은 확정 데이터를 바꾸지 않는다
-    assert api.get(f"/v1/cases/{c['id']}").json()["data"]["revision"] == c["revision"]
-    # 채택·수정 저장
+    assert c["parties"][0]["fields"]["linked_act_ids"]["value"] == [act]
+    # 질문 목록 저장
     qs = [{"text": "직접 본 행동은 무엇인가요?", "adopted": True, "source": "basic"},
           {"text": "시간과 장소를 기억하는 만큼 알려 주세요.", "adopted": False, "source": "basic"},
           {"text": "당시 들은 말을 그대로 기억하나요?", "adopted": True, "source": "user"}]
     c = _patch(api, c, [{"path": f"/parties/{p1}/questions", "value": qs}])
-    s = api.post(f"/v1/cases/{c['id']}/investigation-suggestions", {}, mutate=False).json()["data"]
-    assert s[0]["saved"] and [q["adopted"] for q in s[0]["questions"][:3]] == [True, False, True]
+    assert [q["adopted"] for q in c["parties"][0]["fields"]["questions"]["value"]] == [True, False, True]
     # 행위 제외 시 연결도 정리
     c = api.post(f"/v1/cases/{c['id']}/entities/{act}/archive", {"expected_revision": c["revision"]}).json()["data"]
     assert c["parties"][0]["fields"]["linked_act_ids"]["value"] == []

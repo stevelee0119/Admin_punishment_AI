@@ -2,7 +2,7 @@
 
 챗봇이 지금 묻는 질문(guide_item)에 필요한 항목만 뽑는다. 작은 모델이 좁은 과제에서 더 정확하기 때문이다.
 - 1차 규칙 추출: 날짜·계급·관계어·예/아니오·있음/없음 같은 정형 값. 결정론적이며 AI가 없어도 동작한다.
-- 2차 LLM 추출(Kanana): 사람 표기·행위 내용·기관명 같은 자유 서술. 모델은 '항목 이름 + 원문 구절'만 돌려준다.
+- 2차 LLM 추출(A.X 4.0 Light): 사람 표기·행위 내용·기관명 같은 자유 서술. 모델은 '항목 이름 + 원문 구절'만 돌려준다.
 - 값은 서버가 원문 구절에서 만든다(날짜·선택지 정규화). 원문에 없는 구절, 정규화할 수 없는 값은 버린다.
 - 결과는 모두 후보이며 사용자가 확인해야 사건 정보에 반영된다.
 
@@ -13,9 +13,10 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from ..domain import ranks as _ranks
 from .base import Candidate
 
-RANKS = ("이병", "일병", "상병", "병장")
+RANKS = _ranks.ALL  # 병·부사관·준사관·장교 모두(2026-12-05 점검: 병만 받아 간부 사건의 계급·성명을 놓침)
 # 날짜 표기: '2026년 11월 3일', '2026. 11. 3.', '2026.11.3', '2026-11-03', '2026/11/3', '26. 11. 3.', '26년 11월 3일'
 # 세 번째 숫자 뒤에 '시'·':'가 오면 날짜가 아니라 '월. 일. 시각'이다('12. 2. 08시 30분' ≠ 2012-02-08).
 _DATE_FULL = re.compile(r"(?<!\d)(\d{4}|\d{2})\s*[년.\-/]\s*(\d{1,2})\s*[월.\-/]\s*(\d{1,2})(?!\d)(?!\s*(?:시|:\d))\s*(?:일|\.(?!\d))?")
@@ -36,48 +37,110 @@ _STAFF = re.compile(r"(?:인사|군수|작전|정보|교육|훈련|교육훈련|
 _UNIT_TAIL = re.compile(r"(?:이었(?:어요|어|습니다|고|으며|는데)?|였(?:어요|어|습니다|고|으며|는데)?|이에요|예요|이요|입니다|이고|이며|이다|소속(?:이고|이며|입니다|이에요)?|의|에서|에|은|는|이|가|요|,|\.)+$")
 
 
-def _unit_word(tok: str) -> str | None:
+# 업무 이름이 목록에 없는 부서(2026-12-06 사용자 점검: '정책실 인공지능정책과', '인사참모부 인사제도관리과').
+# '…과·처·실·팀·국·계'로 끝나는 세 글자 이상 낱말. 일반 낱말·장소(결과·사무실 등)는 뺀다.
+# 이런 낱말만으로 된 묶음은 바로 뒤에 계급·직책이 오거나('정책실 인공지능정책과 병장 …') '소속'이 붙을 때만 소속으로 읽는다.
+_ORG = re.compile(r"[가-힣○◯OXㅇ\d]{2,}(?:과|처|실|팀|국|계)$")
+_ORG_STOP = {"사무실", "화장실", "회의실", "휴게실", "강의실", "대기실", "진료실", "세탁실", "샤워실", "체력단련실", "미용실", "탈의실",
+             "취사실", "식기세척실", "창고실", "독서실", "숙직실", "당직실", "면회실", "상담실", "흡연실", "건조실", "보일러실", "전기실",
+             "결과적", "효과적", "통과", "성과", "경과", "초과", "부과", "일과", "교과", "사과", "결과", "효과", "그결과", "이결과",
+             "합계", "통계", "관계", "단계", "세계", "설계", "회계", "한계", "경계", "체계", "인계", "기계", "생계", "가계", "업계",
+             "우체국", "약국", "결국", "시국", "당국", "전국", "본국", "외국", "천국", "정국", "연구실적"}
+
+
+def _unit_word_kind(tok: str) -> tuple[str | None, bool]:
+    """(부대·부서 이름, 목록 밖 부서 이름인지). 목록 밖 부서(_ORG)는 묶음 조건을 따로 본다(find_unit)."""
     w = _UNIT_TAIL.sub("", tok.strip(" ,.()"))
-    if not w or w in _UNIT_STOP or w in RANKS:
-        return None
+    if not w or w in _UNIT_STOP or _ranks.is_rank(w):
+        return None, False
     if re.fullmatch(r"제?\d+[가-힣]*", w) and _UNIT_STRONG.search(w):
-        return w
+        return w, False
     if _UNIT_STRONG.search(w) and len(w) >= 2:
-        return w
+        return w, False
     if len(w) >= 3 and _UNIT_WEAK.fullmatch(w):
-        return w
+        return w, False
     if _STAFF.fullmatch(w):  # 참모부서: '군수과', '인사과', '작전처'(2026-12-05 사용자 점검: '군수과 보급병 상병 손희진')
-        return w
-    return None
+        return w, False
+    if len(w) >= 3 and _ORG.fullmatch(w) and w not in _ORG_STOP and not any(w.endswith(x) for x in _ORG_STOP if len(x) >= 3):
+        return w, True
+    return None, False
+
+
+def _starts_person(rest: str) -> bool:
+    """묶음 바로 뒤가 계급·직책·'소속'인지(목록 밖 부서 이름만으로 된 묶음을 소속으로 읽는 조건)."""
+    r = rest.lstrip(" ,")
+    if not r:
+        return False
+    if r.startswith("소속") or re.match(r"(?:에서|에)\s*근무", r):
+        return True
+    tok = r.split()[0]
+    if _ranks.find(tok, r"이|였|[\s,.]|$") or _ranks.is_rank(_UNIT_TAIL.sub("", tok)):
+        return True
+    m = _POSITION.match(r)
+    return bool(m and m.start(1) == 0)
 
 
 def find_unit(text: str, exclude: tuple[str, ...] = ()) -> str | None:
-    """소속 원문 구절. 부대 이름 낱말이 이어진 첫 묶음('제3보병대대 1중대', '○○사령부 본부대').
-    조사가 붙은 낱말('본부근무대이고')에서 묶음이 끝난다. 성명 등 exclude 낱말은 넣지 않는다."""
+    """소속 원문 구절. 부대 이름 낱말이 이어진 첫 묶음('제3보병대대 1중대', '○○사령부 본부대', '인사참모부 인사제도관리과').
+    조사가 붙은 낱말('본부근무대이고')에서 묶음이 끝난다. 성명 등 exclude 낱말은 넣지 않는다.
+    목록 밖 부서 이름(…과·…실 등)만으로 된 묶음은 뒤에 계급·직책·'소속'이 올 때만 받는다."""
     first = last_end = None
-    for m in re.finditer(r"\S+", text):
+    strong = False
+    toks = list(re.finditer(r"\S+", text))
+    i = 0
+    while i < len(toks):
+        m = toks[i]
         tok = m.group(0)
-        w = _unit_word(tok)
+        w, org = _unit_word_kind(tok)
         if w and not any(e and w.startswith(e) for e in exclude):
             if first is None:
                 first = m.start()
+            strong = strong or not org
             last_end = m.start() + tok.find(w) + len(w)
             if tok.strip(" ,.()") != w:  # 조사·쉼표가 붙어 있으면 여기서 끝
                 break
         elif first is not None:
             break
-    return text[first:last_end] if first is not None else None
+        i += 1
+    if first is None:
+        return None
+    if not strong and not _starts_person(text[last_end:]) and text[first:last_end].strip() != _UNIT_TAIL.sub("", text.strip(" ,.()")):
+        # 목록 밖 부서 이름만 있고 뒤에 계급·직책이 없으면 소속으로 단정하지 않는다(장소·일반 낱말 오탐 방지)
+        return None
+    return text[first:last_end]
+
+
+def widen_unit_quote(text: str, quote: str) -> str:
+    """AI가 고른 소속 구절이 낱말 중간에서 끝나면 그 낱말 끝까지 넓힌다(조사는 뺀다). 원문 밖 글자는 더하지 않는다.
+    예: 원문 '정책실 인공지능정책과 병장 …', AI 구절 '정책실 인공지능정책' → '정책실 인공지능정책과'('과'를 조사로 읽은 오류, 2026-12-06)."""
+    i = text.find(quote)
+    if i < 0 or not quote:
+        return quote
+    end = i + len(quote)
+    j = end
+    while j < len(text) and not text[j].isspace() and text[j] not in ",.()":
+        j += 1
+    if j == end:
+        return quote
+    tail = text[end:j]
+    word = text[text.rfind(" ", 0, end) + 1: j]
+    kept = _UNIT_TAIL.sub("", word)
+    if len(kept) <= len(word) - len(tail):  # 뒤에 붙은 것이 조사뿐('제3대대는')이면 그대로
+        return quote
+    return text[i: j - (len(word) - len(kept))]
 
 
 # 직책: '운전병', '분대장', '소총수', '행정병', '통신병', '취사병', '조장'. 계급(상병·병장)은 아님.
-_POSITION = re.compile(r"(?<![가-힣])([가-힣]{0,8}?(?:병|분대장|부분대장|조장|사수|부사수|소총수|기관총수|저격수|요원|담당|관리병|계원))"
+# 간부 직책: '…장교'(장교진급제도발전장교·인공지능정책장교), '…담당관', '…참모', '과장·실장·중대장' 등(2026-12-06 사용자 점검). 긴 직책 이름도 받는다.
+_POSITION = re.compile(r"(?<![가-힣])([가-힣]{0,16}?(?:병|분대장|부분대장|조장|사수|부사수|소총수|기관총수|저격수|요원|담당|관리병|계원|"
+                       r"장교|부사관|담당관|보좌관|행정관|참모|교관|과장|처장|실장|팀장|계장|국장|소대장|중대장|대대장|연대장|여단장|사단장|부대장|주임원사))"
                        r"(?=이에요|예요|이요|입니다|이고|이며|이다|인데|이었|였|요|으로|로|[\s,.)]|$)")
 
 
 def find_position(text: str, start: int = 0, skip: tuple[tuple[int, int], ...] = ()) -> re.Match | None:
     """직책 원문 구절. skip(소속·성명 위치)과 겹치는 낱말은 건너뛴다."""
     for m in _POSITION.finditer(text, start):
-        if m.group(1) in RANKS or m.group(1).endswith(("이병", "일병", "상병")):
+        if _ranks.is_rank(m.group(1)) or m.group(1).endswith(("이병", "일병", "상병", "등병")):
             continue
         if any(m.start(1) < e and s < m.end(1) for s, e in skip):
             continue
@@ -86,7 +149,7 @@ def find_position(text: str, start: int = 0, skip: tuple[tuple[int, int], ...] =
 
 
 # 계급과 성명 사이에 띄어쓰기를 요구한다('상병이고'·'이병입니다'의 조사를 성명으로 읽지 않음).
-_RANK_NAME = re.compile(r"(" + "|".join(RANKS) + r")\s+([가-힣]{2,4}?)(?=입니다|이고|이며|이다|[\s,.(]|은|는|이|가|$)")
+_RANK_NAME = re.compile(r"(" + _ranks.ALT + r")\s+([가-힣]{2,4}?)(?=입니다|이고|이며|이다|[\s,.(]|은|는|이|가|$)")
 # 날짜+시각: '2026년 12월 10일 14시', '2026-12-10 14:00', '12월 10일 오후 2시 30분'(연도 없으면 버림)
 _DT = re.compile(r"(\d{4})\s*[년.\-/]\s*(\d{1,2})\s*[월.\-/]\s*(\d{1,2})\s*(?:일|\.)?\s*(?:\(.\)\s*)?(오전|오후)?\s*(\d{1,2})\s*(?:시|:)\s*(?:(\d{1,2})\s*분?|(반))?")
 _NEG = re.compile(r"(없습니다|없어요|없음|없다|없었|아니|않|안\s*했|모릅니다|모름|미확인)")
@@ -118,12 +181,14 @@ def _valid_ymd(y: int, mo: int, d: int) -> bool:
         return False
 
 
-def find_dates(text: str, today=None, known_only: bool = True, default_year: int | None = None) -> list[DateHit]:
+# 월·일 바로 뒤에 붙여 말한 연도('11월 25일 2026년'). '2026년도'·'2020년대'처럼 날짜의 연도가 아닌 말은 읽지 않는다.
+_YEAR_AFTER = re.compile(r"\s*,?\s*(20\d{2})\s*년(?!\s*(?:도|대|간|째|차|생))")
+
+
+def find_dates(text: str, *, known_only: bool = True, default_year: int | None = None) -> list[DateHit]:
     """문장 속 날짜를 앞에서부터 찾는다. 연도를 생략하면 같은 문장 앞 날짜의 연도를 쓰고, 없으면 값을 만들지 않는다
     (known_only=False일 때만 value=None으로 돌려준다 — 대화에서 연도를 묻기 위함).
     default_year: 사용자가 따로 말한 연도(대화에서 되물어 들은 값). 추정한 연도가 아니다."""
-    import datetime as _d  # noqa: PLC0415
-    today = today or _d.date.today()
     hits: list[DateHit] = []
     for m in _DATE_FULL.finditer(text):
         y, mo, d = _year(m.group(1)), int(m.group(2)), int(m.group(3))
@@ -137,7 +202,13 @@ def find_dates(text: str, today=None, known_only: bool = True, default_year: int
         if not (1 <= mo <= 12 and 1 <= d <= 31):
             continue
         prev = [h for h in hits if h.end <= m.start() and h.value and not h.inferred_year]
-        if prev:  # 같은 답 안 앞 날짜의 연도를 이어 쓴다
+        ya = _YEAR_AFTER.match(text, m.end())
+        if ya and not any(h.start < ya.end() and ya.start(1) < h.end for h in hits):
+            # 연도를 월·일 바로 뒤에 말한 꼴('11월 25일 2026년에'): 짐작이 아니라 적힌 연도를 읽는다(다음 날짜의 연도면 쓰지 않는다)
+            y = int(ya.group(1))
+            if _valid_ymd(y, mo, d):
+                hits.append(DateHit(m.start(), ya.end(), text[m.start():ya.end()], f"{y:04d}-{mo:02d}-{d:02d}", False))
+        elif prev:  # 같은 답 안 앞 날짜의 연도를 이어 쓴다
             y = int(max(prev, key=lambda h: h.end).value[:4])
             if _valid_ymd(y, mo, d):
                 hits.append(DateHit(m.start(), m.end(), m.group(0), f"{y:04d}-{mo:02d}-{d:02d}", False))
@@ -185,7 +256,7 @@ YN = {"yes": ("원함", "원합니다", "원한다", "희망", "요청", "예", 
 SPECS: dict[str, QuestionSpec] = {s.id: s for s in [
     QuestionSpec("s01_subject", (
         FieldDef("name", "대상자 성명", "/subject/name"),
-        FieldDef("rank", "계급(이병·일병·상병·병장)", "/subject/rank", "enum", {r: (r,) for r in RANKS}),
+        FieldDef("rank", "계급(이병~병장·하사~원사·준위·소위~원수, 중령(진)·(임)중령·<임>대령 표기 포함)", "/subject/rank", "enum", {r: (r,) for r in RANKS}),
         FieldDef("unit", "소속 부대", "/subject/unit"),
         FieldDef("position", "직책", "/subject/position"),
     ), required=("name", "rank", "unit"), follow_up="{missing}도 알려주시겠어요?",
@@ -238,7 +309,7 @@ SPECS: dict[str, QuestionSpec] = {s.id: s for s in [
     )),
 ]}
 
-DISP = {d: (d,) for d in ("강등", "군기교육", "감봉", "휴가단축", "근신", "견책", "불문")}
+DISP = {d: (d,) for d in ("파면", "해임", "강등", "정직", "군기교육", "감봉", "휴가단축", "근신", "견책", "불문")}
 DISP["징계하지 않음"] = ("징계하지 않", "징계 안 함", "무혐의")
 DELIV = {"undeliverable": ("교부불능", "교부하지 못", "전달하지 못", "받지 않"), "not_yet": ("아직", "교부 전"),
          "delivered": ("교부했", "교부함", "전달했", "받았", "수령했", "줬", "주었")}
@@ -336,6 +407,10 @@ def normalize(fd: FieldDef, quote: str) -> str | None:
     if fd.kind == "int":
         m = re.search(r"(\d{1,3})\s*(?:명|장|표|개)?", q)
         return m.group(1) if m else None
+    if fd.path == "/subject/rank":  # 계급은 표기(진·임)까지 그대로(선택지 낱말로 줄이지 않음), 병 줄임말은 정식 명칭
+        return _ranks.find(q)
+    if fd.path.endswith("/rank"):  # 위원 계급 등: 계급이면 같은 방식, 아니면(군무원 직급 등) 말한 그대로
+        return _ranks.find(q) or q
     if fd.kind == "enum":
         neg = bool(_NEG.search(q))
         # 부정 표현이 있으면 부정 쪽 선택지를 먼저 본다(예: '원하지 않습니다' → no).
@@ -387,17 +462,17 @@ def rule_extract(text: str, spec: QuestionSpec, context: dict) -> list[Candidate
     if spec.id == "s01_subject":
         m = _RANK_NAME.search(text)
         if m:
-            out += [c for c in (_cand(text, "/subject/rank", m.group(1), m.group(1)), _cand(text, "/subject/name", m.group(2), m.group(2))) if c]
+            out += [c for c in (_cand(text, "/subject/rank", _ranks.canonical(m.group(1)), m.group(1)), _cand(text, "/subject/name", m.group(2), m.group(2))) if c]
         else:
-            r = re.search(r"(" + "|".join(RANKS) + r")(?=이고|이며|입니다|이다|이에요|예요|이요|요|[\s,.)]|$)", text)
+            r = _ranks.search(text, r"이고|이며|입니다|이다|이에요|예요|이요|요|[\s,.)]|$")
             if r:  # 성명 없이 계급만 말한 경우
-                c = _cand(text, "/subject/rank", r.group(1), r.group(1))
+                c = _cand(text, "/subject/rank", _ranks.canonical(r.group(1)), r.group(1))
                 if c:
                     out.append(c)
         name = m.group(2) if m else None
         if not name:  # '이름은 김가상', '성명: 김가상'
             nm = re.search(r"(?:이름|성명)\s*(?:은|는|이|:)?\s*([가-힣]{2,4}?)(?=이에요|예요|이요|입니다|이고|이며|요|[\s,.]|$)", text)
-            if nm and nm.group(1) not in RANKS:
+            if nm and not _ranks.is_rank(nm.group(1)):
                 name = nm.group(1)
                 c = _cand(text, "/subject/name", name, name)
                 if c:
@@ -412,7 +487,7 @@ def rule_extract(text: str, spec: QuestionSpec, context: dict) -> list[Candidate
         skip = tuple((i, i + len(x)) for x in (u, name) if x for i in [text.find(x)] if i >= 0)
         pm = None if lab else find_position(text, 0, skip)
         pos = lab.group(1) if lab else (pm.group(1) if pm else None)
-        if pos and pos not in RANKS:
+        if pos and not _ranks.is_rank(pos):
             c = _cand(text, "/subject/position", pos, pos)
             if c:
                 out.append(c)
@@ -539,7 +614,7 @@ def _clause_rule(text: str, spec_id: str, out: list[Candidate]) -> None:
                 out.append(c)
 
 
-_DISP_RE = re.compile(r"(강등|군기교육|감봉|휴가단축|근신|견책|불문)\s*(\d{1,3}\s*(?:일|개월))?(?:[^.,\d]{0,12}?(\d{1,3})\s*표)?")
+_DISP_RE = re.compile(r"(파면|해임|강등|정직|군기교육|감봉|휴가단축|근신|견책|불문)\s*(\d{1,3}\s*(?:일|개월))?(?:[^.,\d]{0,12}?(\d{1,3})\s*표)?")
 
 
 def _disp_rule(text: str, spec_id: str, out: list[Candidate]) -> None:
@@ -670,6 +745,8 @@ def from_llm_items(text: str, spec: QuestionSpec, items: list[dict], context: di
         quote = str(it.get("quote") or "")
         if fd is None or not quote or quote not in text or not plausible(spec.id, fd.key, quote):
             continue
+        if fd.path.endswith("/unit"):
+            quote = widen_unit_quote(text, quote)
         if fd.kind == "text" and not spec.multi:
             if quote in used_text_quotes:
                 continue  # 같은 구절을 여러 서술 항목에 동시에 넣지 않는다(항목 구분 실패)
@@ -682,6 +759,35 @@ def from_llm_items(text: str, spec: QuestionSpec, items: list[dict], context: di
         if c:
             out.append(c)
     return out
+
+
+_COVER_TAIL = re.compile(r"(?:입니다|이에요|예요|이요|요|이고요?|이며|이구요|임|이야|야|이다)$")  # 값 바로 뒤의 맺음(묻는 맺음은 없다)
+_COVER_PARTICLE = re.compile(r"(?:은|는|이|가)$")
+
+
+def covered(text: str, spec: QuestionSpec, cands: list[Candidate]) -> bool:
+    """규칙이 말의 모든 낱말을 읽었는가(2026-12-09 1단계 AI 이중 호출 줄이기).
+    규칙이 읽은 구절을 빼고 남는 것이 값 바로 뒤의 맺음('…입니다')·이 질문 칸 이름('소속은')·문장부호뿐이면
+    AI가 더 읽을 말이 없다. 낱말 하나라도 남으면(읽지 못한 이름·딴말·묻는 말·다른 사실) False — 예전처럼 AI가 본다."""
+    spans = sorted((c.source_start, c.source_end) for c in cands if c.source_start >= 0 and c.source_end > c.source_start)
+    if not spans or "?" in text:
+        return False
+    labels = {w for f in spec.fields for w in re.findall(r"[가-힣]+", f.label.split("(")[0])}
+    pos, pieces = 0, []
+    for a, b in spans:
+        if a > pos:
+            pieces.append((text[pos:a], pos > 0))
+        pos = max(pos, b)
+    pieces.append((text[pos:], True))
+    for piece, after_value in pieces:
+        glued = after_value and piece[:1].strip() != ""  # 값에 붙여 쓴 말(맺음)
+        for k, word in enumerate(re.findall(r"[^\s.,!~]+", piece)):
+            if k == 0 and glued and _COVER_TAIL.fullmatch(word):
+                continue
+            if _COVER_PARTICLE.sub("", word) in labels:
+                continue
+            return False
+    return True
 
 
 def merge(rule: list[Candidate], llm: list[Candidate]) -> list[Candidate]:

@@ -2,7 +2,7 @@
 # 근거 설명 모델 skt/A.X-4.0-Light(Apache-2.0) → GGUF Q4_K_M (사용자 결정 2026-12-01, 평가: docs/eval/2026-12-01-답변생성비교).
 # - 공식 원본 리비전을 고정해 내려받는다. 커뮤니티 GGUF를 쓰지 않는다.
 # - 디스크 여유 때문에 f16을 거치지 않고 Q8_0으로 변환한 뒤 Q4_K_M으로 다시 양자화한다(평가에 쓴 것과 같은 방식).
-# - 변환기: models/kanana/tools(build_kanana_gguf.sh가 준비)의 llama.cpp convert_hf_to_gguf.py.
+# - 변환기: models/tools(prepare_llama_tools.sh가 준비)의 llama.cpp convert_hf_to_gguf.py.
 # - 결과: models/ax4/{A.X-4.0-Light-Q4_K_M.gguf, model-manifest.json, SOURCE_LICENSE, SOURCE_README.md, NOTICE}
 # - MANIFEST_ONLY=1 이면 이미 있는 GGUF로 manifest·고지만 다시 쓴다.
 set -euo pipefail
@@ -11,13 +11,13 @@ REV=ba21c20ea1b31ded1ec3e2fb432335077dc4be98
 REPO=skt/A.X-4.0-Light
 OUT="$ROOT/models/ax4"
 SRC="$OUT/hf-$REV"
-TOOLS="$ROOT/models/kanana/tools"
+TOOLS="$ROOT/models/tools"
 CONV="$TOOLS/llama_cpp_python-0.3.38/vendor/llama.cpp/convert_hf_to_gguf.py"
 GGUF="$OUT/A.X-4.0-Light-Q4_K_M.gguf"
 mkdir -p "$OUT"
 
 if [ "${MANIFEST_ONLY:-0}" != "1" ]; then
-  [ -f "$CONV" ] || { echo "변환기 없음: scripts/build_kanana_gguf.sh를 먼저 실행하세요"; exit 1; }
+  [ -f "$CONV" ] || { echo "변환기 없음: scripts/prepare_llama_tools.sh --with-engine을 먼저 실행하세요"; exit 1; }
   mkdir -p "$SRC"
   echo "[1/3] 원본 내려받기 ($REPO@$REV)"
   files=$(curl -sfL "https://huggingface.co/api/models/$REPO/revision/$REV" | python3 -c "

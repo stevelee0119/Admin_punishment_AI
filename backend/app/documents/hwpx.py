@@ -151,14 +151,3 @@ def render(template: bytes, values: dict) -> bytes:
     return out
 
 
-def placeholders(template: bytes) -> set[str]:
-    entries = read_package(template)
-    keys: set[str] = set()
-    for name, data in entries.items():
-        if _SECTION.match(name):
-            root = DET.fromstring(data)
-            for t in root.iter(f"{{{HP}}}t"):
-                m = _PLACEHOLDER.match((t.text or "").strip())
-                if m:
-                    keys.add(m.group(1))
-    return keys

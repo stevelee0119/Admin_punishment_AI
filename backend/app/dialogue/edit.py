@@ -11,6 +11,7 @@ import re
 from dataclasses import dataclass
 
 from ..domain import fields as F
+from . import shape as SH
 
 _END = r"\s*(?:좀\s*)?(?:줘요?|주세요|줄래요?|주실래요?|주시겠어요|주십시오)?\s*[.!?~]?\s*$"
 _NTH = r"(?:(첫|두|세|네|다섯|\d)\s*번째\s*(?:일|행위)\s*(?:의|에서)?\s*)?"
@@ -74,6 +75,8 @@ def parse(text: str, step: int) -> Command | None:
     if m:
         return Command("drop_act", "act", nth=_nth(m.group(1)), label="일")
     m = _SET.match(t)
+    if m and len(SH.sentences(t)) > 1:  # 문장이 둘 이상이면 고치기 한 마디가 아니다('건명은 1번이요. 그런데 …로 바꿔 주세요').
+        return None                      # 날짜의 마침표('2026. 11. 4.')는 문장 끝이 아니다(shape.sentences)
     if m:
         f = find_field(m.group(2), step)
         if f:

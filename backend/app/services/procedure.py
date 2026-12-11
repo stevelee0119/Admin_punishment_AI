@@ -8,6 +8,8 @@
 """
 from __future__ import annotations
 
+import re
+
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -58,16 +60,19 @@ PROCEDURE: dict[int, dict] = {
             Task("t01_number", "공식 징계번호는 번호 부여기관에서 받습니다. 아직 없으면 ‘아직 없음’으로 두고 다음 단계로 진행할 수 있습니다.", (), (),
                  lambda c: _known(c["case_fields"].get("official_number"))),
         ]},
-    2: {"purpose": "행위마다 무엇을 확인해야 하는지, 누구에게 물어볼지 정합니다.",
+    # 2단계는 행위마다 의무 조항 → 징계건명(2026-12-05 사용자 요청). 조사할 점·목격자 질문은 삭제(2026-12-06 감사로 할 일 문구 정리)
+    2: {"purpose": "행위마다 위반한 의무 조항과 징계건명을 정합니다.",
         "tasks": [
-            Task("t02_points", "행위별로 확인해야 할 내용을 정리합니다(같은 행위로 이미 처분받은 적이 있는지도 확인).",
-                 (), ("DEC_MDD:제3조",)),
-            Task("t02_people", "당시 현장에 있던 사람·목격자·피해자를 ‘피해자 A’처럼 비식별로 적어 둡니다.", (), (), lambda c: bool(c["parties"])),
-            Task("t02_surcharge", "금품·공금 관련 행위라면 징계부가금 대상인지 검토합니다.", (), ("LAW_MPA:제56조의2",)),
+            Task("t02_duty", "행위마다 위반한 의무 조항을 정합니다(추천 조항은 참고이며 결정은 담당자가 합니다).", (), (),
+                 lambda c: bool(c["acts"]) and all(_known(a["fields"].get("duty_basis")) for a in c["acts"])),
+            Task("t02_charge", "행위마다 징계건명을 정합니다(훈령 별표 7·8의 비행 유형). 같은 행위로 이미 처분받은 적이 있는지도 확인합니다.",
+                 (), ("DEC_MDD:제3조",),
+                 lambda c: bool(c["acts"]) and all(_known(a["fields"].get("charge_category")) for a in c["acts"])),
+            Task("t02_surcharge", "징계부가금 대상 여부는 혐의사실·건명 낱말로 자동 표시합니다. 금품·공금 관련 행위라면 맞는지 확인합니다.", (), ("LAW_MPA:제56조의2",)),
         ]},
     3: {"purpose": "관련자를 조사하고 필요한 자료를 모읍니다. 조사 내용을 프로그램에 다시 입력하거나 판정하지는 않습니다.",
         "tasks": [
-            Task("t03_interview", "징계혐의자·참고인을 조사합니다. 관련자별 추천 질문을 참고하고, 조사시간·휴식 기준을 지킵니다.",
+            Task("t03_interview", "징계혐의자·참고인을 조사합니다. 조사시간·휴식 기준을 지킵니다.",
                  (), ("ADM_3084:제20조", "ADM_3084:제20조의2")),
             Task("t03_statement", "관련자에게 진술서를 받습니다(진술서 공식 양식은 원본을 받으면 추가합니다)."),
             Task("t03_award", "대상자의 상벌 유무를 확인합니다(확인서에 적습니다)."),
@@ -97,12 +102,13 @@ PROCEDURE: dict[int, dict] = {
                  lambda c: _cf(c, "notice_doc_status") == "delivered" and _cf(c, "attend_doc_status") == "delivered"),
             Task("t05_victim", "피해자가 일정 안내를 원했다면 개최 안내문을 보냅니다.", (), ("ADM_3084:제27조",),
                  when=lambda c: any(_known(p["fields"].get("schedule_notice")) == "yes" for p in c["parties"])),
-            Task("t05_ballot", "위원회에서 쓸 무기명 투표용지를 준비합니다.", (), (), lambda c: bool(_cf(c, "ballot_members"))),
+            Task("t05_ballot", "위원회에서 쓸 무기명 투표용지를 준비합니다.", (), ()),  # 묻는 질문이 없어 완료 조건 대신 안내로(2026-12-06 감사)
+            # 의결기록은 의결서보다 먼저 작성(2026-12-06 사용자 요청): 위원 수만큼 위원 표를 만들고, 불참은 위원회 때 위원장이 직접 적는다
+            Task("t06_members", "징계위원회 위원 수와 제척·기피·회피 해당 여부를 확인하고 징계등 의결기록을 준비합니다(구성 인원 기준 확인).",
+                 ("D17R",), ("DEC_MDD:제5조",), lambda c: bool(c.get("members"))),
         ]},
     6: {"purpose": "위원회 심의 내용과 표결 결과를 기록하고 의결서를 작성합니다. 결과는 위원회가 정합니다.",
         "tasks": [
-            Task("t06_members", "위원 구성과 출석 여부를 확인합니다(구성 인원·정족수·부사관 위원 기준 확인).", (), ("DEC_MDD:제5조", "DEC_MDD:제14조"),
-                 lambda c: bool(c.get("members"))),
             Task("t06_record", "심의 기록(당사자 참여, 심의대상사실 인정 여부, 주요 문답)을 남깁니다.", ("D17",), (),
                  lambda c: _rec(c, "hearing_held_at") and _rec(c, "participation") and _rec(c, "fact_admission")),
             Task("t06_vote", "표결 결과를 입력하고 집계 결과를 확인해 의결서에 반영합니다.", ("D17",), ("DEC_MDD:제14조",),
@@ -113,10 +119,13 @@ PROCEDURE: dict[int, dict] = {
         "tasks": [
             Task("t07_legality", "군기교육으로 의결했으면 군인권지키미에서 적법성심사를 요청하고 회신 내용을 기록합니다.", (), ("DEC_MDD:제18조", "LAW_MPA:제59조의2", "ADM_3084:제42조"),
                  lambda c: _rec(c, "legality_review"), when=lambda c: _final_kind(c) == "군기교육"),
-            Task("t07_final", "징계권자가 조치(확인·감경·심사청구)를 정합니다. 감경했다면 사유를 남깁니다.", (), ("DEC_MDD:제19조", "DEC_MDD:제20조"),
-                 lambda c: bool(_cf(c, "final_disposition"))),
+            Task("t07_final", "징계권자가 조치(확인·감경·유예·심사청구)와 조치 일자를 정합니다. 의결기록 ‘(1) 조치’란은 징계권자가 직접 적습니다.", (), ("DEC_MDD:제19조", "DEC_MDD:제20조", "DEC_MDD:제21조"),
+                 lambda c: _s07_final_done(c)),
+            Task("t07_deferral", "유예했으면 징계유예 통지서(별지 제14호)를 교부합니다. 유예기간(6개월) 중 다시 징계사유에 해당하는 행위를 하면 유예를 취소하고 징계유예 취소 결정서(별지 제15호)를 통보합니다.",
+                 ("D19Y", "D19C"), ("DEC_MDD:제21조",),
+                 lambda c: _rec(c, "deferral_reason"), when=lambda c: _cf(c, "authority_action") == "유예"),
             Task("t07_approval", "강등이면 승인을 건의합니다(병: 연대장, 함정장 및 전대장 — 대령급 지휘관). 건의 공문은 프로그램이 만들지 않으며, 건의일·수신처·회신만 기록합니다.", (), ("LAW_MPA:제58조",),
-                 lambda c: _rec(c, "approval_needed"), when=lambda c: _final_kind(c) == "강등"),
+                 lambda c: _rec(c, "approval_needed") and (_cf(c, "approval_needed") != "yes" or _rec(c, "approval_reply")), when=lambda c: _final_kind(c) == "강등"),
         ]},
     8: {"purpose": "처분서를 대상자에게 교부하고, 요청한 피해자에게 결과를 통보합니다.",
         "tasks": [
@@ -139,6 +148,11 @@ PROCEDURE: dict[int, dict] = {
                   lambda c: c.get("lifecycle") == "closed"),
          ]},
 }
+
+def _s07_final_done(c) -> bool:
+    from .guide import _s07_final_done as done  # noqa: PLC0415  (대화 안내와 같은 기준: 조치 일자 + 규칙 P07_FINAL)
+    return done(c)
+
 
 def _final_kind(c) -> str | None:
     return _cf(c, "final_disposition") or _cf(c, "decision_disposition")
@@ -166,13 +180,13 @@ WHY: dict[str, str] = {
     "s05_delivery": "실제로 받은 일시가 있어야 출석통지 기간을 확인할 수 있어요.",
     "s05_special": "통지 기간에 문제가 있을 때 그 사정을 기록으로 남겨요.",
     "s05_ballot": "투표용지를 몇 장 준비할지 정해요.",
-    "s06_members": "위원 구성과 출석을 확인하고 의결서에 넣어요.",
+    "s06_members": "위원 수만큼 징계등 의결기록의 위원 표를 만들어요. 불참 위원은 위원회 때 위원장이 직접 적어요.",
     "s06_gender": "위원 성별은 의결서에 적지 않고 구성 확인에만 써요(선택).",
     "s06_record": "의결서의 심의 기록란에 들어가요.",
     "s06_qa": "의결서의 주요 문답·최후 진술란에 들어가요(선택).",
     "s06_vote": "표결 결과를 집계해 의결서의 의결 주문에 들어가요.",
     "s07_legality": "적법성심사 대상이면 요청·회신 내용을 기록해 둬요.",
-    "s07_final": "의결서의 ‘징계권자 조치’란과 징계처분서의 처분 내용에 들어가요.",
+    "s07_final": "징계사건 기록상 징계권자 조치 내용 및 일자 내용에 들어가요.",
     "s07_approval": "승인이 필요한 처분이면 건의일·수신처·회신을 기록해 둬요. 건의 공문은 프로그램이 만들지 않아요.",
     "s08_delivery": "처분서·수령증의 처분일·교부 일시에 들어가요.",
     "s08_victim": "피해자 결과 통보서(별지 제17호)를 준비할지 정해요.",
@@ -201,3 +215,30 @@ _PROC_Q = ("뭘 해야", "뭐 해야", "무엇을 해야", "뭘 하", "어떻게
 def is_procedure_question(text: str) -> bool:
     t = text.replace(" ", "")
     return any(k.replace(" ", "") in t for k in _PROC_Q)
+
+
+def _cue_words() -> set[str]:
+    """절차를 묻는 말 자체에 든 낱말('단계'·'서류'·'절차' 등, _PROC_Q에서 뽑는다). 이 낱말들은 질문의 주제가 아니다."""
+    from ..retrieval.answer import keywords  # noqa: PLC0415
+    return {k for phrase in _PROC_Q for k in keywords(phrase)}
+
+
+def is_overview_question(db, text: str) -> bool:
+    """지금 단계에서 할 일만 묻는 말인가(2026-12-06 수정).
+
+    전에는 '어떻게 해야'·'절차'·'무슨 서류' 같은 말만 있으면 법령·실무 질문('출석을 거부하면 어떻게 해야 하나요')도
+    근거 검색 없이 단계 할 일 목록으로 답했다. 절차를 묻는 꼴이어도 **법령 자료에 나오는 주제 낱말**이 있으면 근거를 찾는다.
+    주제 낱말: 절차 단서 낱말·'N단계'가 아니고, 법령 조문에 나오되 조문 절반 넘게 두루 나오는 낱말('징계')은 아닌 것.
+    """
+    if not is_procedure_question(text):
+        return False
+    from ..retrieval import answer  # noqa: PLC0415
+    rows = answer.legal_rows(db)
+    cue = _cue_words()
+    for kw in answer.keywords(text):
+        if kw in cue or re.fullmatch(r"\d+단계", kw):
+            continue
+        df = sum(1 for r in rows if kw in r["title"] or kw in r["text"])
+        if 0 < df <= len(rows) * 0.5:
+            return False
+    return True

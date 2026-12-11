@@ -51,10 +51,29 @@ def approval_line(case) -> list[str] | None:
     return parts or None
 
 
+# 각 군 참모총장 → 그 군 본부(2026-12-06 사용자 요청: '참모총장' → '육군본부'). 군 이름이 없으면 육군.
+_CHIEF = re.compile(r"^(육군|해군|공군)?\s*참모총장$")
+_STAFF = re.compile(r"(?:차장|(?<!본)부장|과장|실장|처장|국장|참모장|계장|팀장)$")
+
+
+def unit_of(case) -> str | None:
+    """문서 하단·위원회 이름에 쓸 부대 이름(2026-12-06 사용자 결정): 설정 › 부대 정보의 부대명이 기준.
+    부대명이 없을 때만 징계권자 직위에서 만든다(command_unit, 지휘관 직위만)."""
+    return _set(case, "unit.name") or command_unit(_cf(case, "authority_title") or authority(case)["title"])
+
+
 def command_unit(title: str | None) -> str | None:
-    """징계권자 직위 → 지휘하는 부대 이름(문서 하단 중앙, 2026-12-03 사용자 요청).
-    '본부근무대장' → '본부근무대', '3대대 8중대장' → '3대대 8중대'. 끝이 '장'이 아니면 추정하지 않는다."""
-    t = (title or "").strip()
+    """징계권자 직위 → 지휘하는 부대 이름(문서 하단 중앙, 2026-12-03·12-06 사용자 요청).
+    '본부근무대장' → '본부근무대', '3대대 8중대장' → '3대대 8중대', '참모총장' → '육군본부'('해군참모총장' → '해군본부'),
+    '○○사령관' → '○○사령부'. 그 밖의 직위(끝이 '장'·'사령관'이 아닌 것)는 추정하지 않는다."""
+    t = re.sub(r"\s+", " ", (title or "").strip())
+    if _STAFF.search(t):
+        return None  # 지휘관이 아닌 직위('참모차장' → '참모차'가 되던 오류, 2026-12-06): 짐작하지 않고 부대 정보를 쓴다
+    m = _CHIEF.match(t)
+    if m:
+        return (m.group(1) or "육군") + "본부"
+    if len(t) > 3 and t.endswith("사령관"):
+        return t[:-1] + "부"
     if len(t) < 2 or not t.endswith("장"):
         return None
     return t[:-1].rstrip() or None
@@ -78,7 +97,7 @@ def duty_word(case) -> str | None:
 # ---- 별지: 징계혐의 사실조사결과 보고 ----
 def fact_report(case):
     """사실조사결과 보고(훈령 제20조④). 사실은 본문 '※ 붙임 : 「징계혐의사실」 참조'(서식 고정 문구)대로 붙임에만 둔다(사용자 결정 2026-12-02)."""
-    from .catalog_c import _charges, _snapshot_rows  # noqa: PLC0415
+    from .catalog_c import _charge_names, _charges, _snapshot_rows  # noqa: PLC0415
 
     m = Missing()
     s = case["subject"]
@@ -105,9 +124,9 @@ def fact_report(case):
         m.items.append({"path": "/case/referral_decision", "label": "건의(징계의결요구·불요구)"})
         suggestion = None
     # 증거요지: '강한솔 소령 진술서(2026. 11. 5.)'처럼 작성일이 있으면 괄호로 붙인다(2026-12-03 사용자 점검).
-    unit_name = command_unit(_cf(case, "authority_title") or authority(case)["title"])
+    unit_name = unit_of(case)
     if not unit_name:
-        m.items.append({"path": "settings.authority", "label": "징계권자 직위(문서 하단 부대 이름, 예: 본부근무대장)"})
+        m.items.append({"path": "settings.authority", "label": "부대명(설정 › 부대 정보, 문서 하단 부대 이름)"})
     materials = [f"{v(x['fields'].get('name'))}({_fmt_date(v(x['fields'].get('made_date')))})" if v(x["fields"].get("made_date"))
                  else v(x["fields"].get("name")) for x in case["materials"] if v(x["fields"].get("name"))]
     if not materials:
@@ -115,7 +134,7 @@ def fact_report(case):
     # 정상자료는 '상벌발췌확인서'로 고정(사용자 결정 2026-12-02). 상벌 내역은 상벌발췌확인서에 있다.
     mitigation = ["상벌발췌확인서"]
     fields = {"official_number": _cf(case, "official_number"), "unit": unit, "position": position,
-              "rank_sn": f"{rank}({sn})" if rank and sn else rank, "name": name, "charge": charge,
+              "rank_sn": f"{rank}({sn})" if rank and sn else rank, "name": name, "charge": table_charge(_charge_names(case)) if charge else None,
               "duty": duty, "subject_ref": f" {rank} {name}" if rank and name else None,
               "evidence": materials, "mitigation": mitigation, "suggestion": suggestion,
               "authority_action": None, "approval": approval_line(case), "authority_unit": unit_name,
@@ -151,3 +170,13 @@ def always(case):
 def only_not_proceed(case):
     ok = _cf(case, "notice_kind") == "수사기관" and _cf(case, "proceed_decision") == "not_proceed"
     return ok, None if ok else "수사 개시 통보를 받고 ‘진행하지 않기로 결정’한 경우에 만듭니다(훈령 제23조④)."
+
+
+def table_charge(names: list[str]) -> str | None:
+    """별지 제1호 표의 '징계 건명' 칸(2026-12-05 사용자 요청): 2건이면 '1. …'·'2. …' 항마다 한 줄,
+    3건 이상이면 첫 건명 뒤에 ' 등'. 1건은 그대로."""
+    if len(names) <= 1:
+        return names[0] if names else None
+    if len(names) == 2:
+        return "\n".join(f"{i}. {n}" for i, n in enumerate(names, start=1))
+    return f"{names[0]} 등"

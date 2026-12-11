@@ -3,7 +3,7 @@
 export const HU_PER_PX = 75;
 export const px = (hu: number) => hu / HU_PER_PX;
 
-export type Run = { text: string; font: string; size: number; bold: boolean; italic: boolean; underline: boolean; color: string; spacing: number; ratio: number };
+export type Run = { text: string; font: string; size: number; bold: boolean; italic: boolean; underline: boolean; color: string; spacing: number; ratio: number; ai?: boolean };
 export type Para = {
   type: 'p'; align: string; margin: { left: number; right: number; indent: number; prev: number; next: number };
   line_spacing: { type: string; value: number }; runs: Run[]; lines: { start: number; vertsize: number; spacing: number }[] | null;

@@ -1,0 +1,2140 @@
+{
+ "description": "개발용(dev). 독립 작성 대화 평가 세트(가상 데이터). 하네스는 variant의 기준 답을 (step, slot) 질문 직전까지 재생한 뒤 text를 보낸다. expect: 정확한 문자열 / \"*a|b\"(모든 조각 포함) / \"~\"(바뀌기만 하면 됨) / null(바뀌면 안 됨), {}는 아무것도 바뀌면 안 됨. 나열하지 않은 키가 바뀌면 잘못 저장. dim: N 정상, V 말투, T 오타·형식, M 여러 정보, O 다른 칸 답, Q 질문, H 가정, U 모름, P 일부, C 딴말, R 고침.",
+ "cases": [
+  {
+   "id": "D001",
+   "split": "dev",
+   "dim": "N",
+   "variant": "base",
+   "step": 1,
+   "slot": "subject",
+   "text": "제3보병대대 1중대 김가상 상병입니다.",
+   "expect": {
+    "subject/name": "김가상",
+    "subject/rank": "상등병",
+    "subject/unit": "*제3보병대대|1중대"
+   }
+  },
+  {
+   "id": "D002",
+   "split": "dev",
+   "dim": "V",
+   "variant": "base",
+   "step": 1,
+   "slot": "subject",
+   "text": "제5공병대대 2중대 일병 박가상 건이에요",
+   "expect": {
+    "subject/name": "박가상",
+    "subject/rank": "일등병",
+    "subject/unit": "*제5공병대대|2중대"
+   }
+  },
+  {
+   "id": "D003",
+   "split": "dev",
+   "dim": "M",
+   "variant": "base",
+   "step": 1,
+   "slot": "subject",
+   "text": "제3보병대대 1중대 상병 김가상, 직책은 운전병입니다",
+   "expect": {
+    "subject/name": "김가상",
+    "subject/rank": "상등병",
+    "subject/unit": "*제3보병대대|1중대",
+    "subject/position": "*운전병"
+   }
+  },
+  {
+   "id": "D004",
+   "split": "dev",
+   "dim": "O",
+   "variant": "base",
+   "step": 1,
+   "slot": "subject",
+   "text": "군번부터 드릴게요. 25-71234567",
+   "expect": {
+    "subject/service_number": "25-71234567"
+   }
+  },
+  {
+   "id": "D005",
+   "split": "dev",
+   "dim": "T",
+   "variant": "base",
+   "step": 1,
+   "slot": "subject",
+   "text": "제3보병대대1중대 병장 이가상입니당",
+   "expect": {
+    "subject/name": "이가상",
+    "subject/rank": "병장",
+    "subject/unit": "*제3보병대대|1중대"
+   }
+  },
+  {
+   "id": "D006",
+   "split": "dev",
+   "dim": "N",
+   "variant": "base",
+   "step": 1,
+   "slot": "position",
+   "text": "운전병으로 근무하고 있어요.",
+   "expect": {
+    "subject/position": "*운전병"
+   }
+  },
+  {
+   "id": "D007",
+   "split": "dev",
+   "dim": "R",
+   "variant": "base",
+   "step": 1,
+   "slot": "position",
+   "text": "직책은 운전병이요. 아 그리고 계급 상병 아니고 병장이었네요",
+   "expect": {
+    "subject/position": "*운전병",
+    "subject/rank": "병장"
+   }
+  },
+  {
+   "id": "D008",
+   "split": "dev",
+   "dim": "U",
+   "variant": "base",
+   "step": 1,
+   "slot": "service_number",
+   "text": "군번은 확인해서 나중에 드릴게요",
+   "expect": {
+    "subject/service_number": "<모름>"
+   }
+  },
+  {
+   "id": "D009",
+   "split": "dev",
+   "dim": "T",
+   "variant": "base",
+   "step": 1,
+   "slot": "service_number",
+   "text": "군번 25-71234567 입니당",
+   "expect": {
+    "subject/service_number": "25-71234567"
+   }
+  },
+  {
+   "id": "D010",
+   "split": "dev",
+   "dim": "M",
+   "variant": "base",
+   "step": 1,
+   "slot": "service_number",
+   "text": "25-71234567이고, 그때도 지금이랑 소속 직책 똑같았어요",
+   "expect": {
+    "subject/service_number": "25-71234567",
+    "subject/position_at_act": "운전병",
+    "subject/rank_at_act": "상등병",
+    "subject/unit_at_act": "제3보병대대 1중대"
+   }
+  },
+  {
+   "id": "D011",
+   "split": "dev",
+   "dim": "Q",
+   "variant": "base",
+   "step": 1,
+   "slot": "service_number",
+   "text": "군번은 꼭 넣어야 하는 건지 모르겠네",
+   "expect": {}
+  },
+  {
+   "id": "D012",
+   "split": "dev",
+   "dim": "V",
+   "variant": "base",
+   "step": 1,
+   "slot": "at_act",
+   "text": "ㅇㅇ 동일함",
+   "expect": {
+    "subject/position_at_act": "운전병",
+    "subject/rank_at_act": "상등병",
+    "subject/unit_at_act": "제3보병대대 1중대"
+   }
+  },
+  {
+   "id": "D013",
+   "split": "dev",
+   "dim": "N",
+   "variant": "base",
+   "step": 1,
+   "slot": "at_act",
+   "text": "그때는 일병이었고 소속이랑 직책은 같아요",
+   "expect": {
+    "subject/position_at_act": "*운전병",
+    "subject/rank_at_act": "일등병",
+    "subject/unit_at_act": "*1중대"
+   }
+  },
+  {
+   "id": "D014",
+   "split": "dev",
+   "dim": "N",
+   "variant": "base",
+   "step": 1,
+   "slot": "acts",
+   "text": "2026년 11월 3일 밤 9시 30분쯤 2생활관에서 후임인 피해자 A(일병)의 얼굴을 손바닥으로 두 번 때렸습니다.",
+   "expect": {
+    "act/count": "1",
+    "act1/content": "~",
+    "act1/date_exact": "2026-11-03",
+    "act1/date_mode": "exact",
+    "act1/location": "*2생활관",
+    "act1/specific": "~",
+    "act1/target": "*피해자 A",
+    "act1/time_text": "21:30",
+    "act1/title": "~",
+    "party/count": "1",
+    "party1/alias": "*피해자 A",
+    "party1/linked_act_ids": "~",
+    "party1/relation": "피해자",
+    "party1/known_context": "일등병"
+   }
+  },
+  {
+   "id": "D015",
+   "split": "dev",
+   "dim": "M",
+   "variant": "base",
+   "step": 1,
+   "slot": "acts",
+   "text": "2026년 11월 3일 21시 30분경 2생활관에서 피해자 A(후임 일병)의 뺨을 손바닥으로 2회 때렸는데, 청소를 안 했다는 이유로 그랬대요.",
+   "expect": {
+    "act/count": "1",
+    "act1/content": "~",
+    "act1/date_exact": "2026-11-03",
+    "act1/date_mode": "exact",
+    "act1/location": "*2생활관",
+    "act1/specific": "~",
+    "act1/target": "*피해자 A",
+    "act1/time_text": "21:30",
+    "act1/title": "~",
+    "party/count": "1",
+    "party1/alias": "*피해자 A",
+    "party1/linked_act_ids": "~",
+    "party1/relation": "피해자",
+    "party1/known_context": "일등병",
+    "act1/circumstance": "*청소"
+   }
+  },
+  {
+   "id": "D016",
+   "split": "dev",
+   "dim": "Q",
+   "variant": "base",
+   "step": 1,
+   "slot": "acts",
+   "text": "피해자 이름을 실명으로 적어야 되는지 궁금하네요",
+   "expect": {}
+  },
+  {
+   "id": "D017",
+   "split": "dev",
+   "dim": "C",
+   "variant": "base",
+   "step": 1,
+   "slot": "acts",
+   "text": "잠깐만요, 조사 메모 좀 찾아볼게요",
+   "expect": {}
+  },
+  {
+   "id": "D018",
+   "split": "dev",
+   "dim": "N",
+   "variant": "base",
+   "step": 1,
+   "slot": "circumstance",
+   "text": "후임이 경례를 제대로 안 해서 화가 나서 그랬다고 합니다.",
+   "expect": {
+    "act1/circumstance": "*경례"
+   }
+  },
+  {
+   "id": "D019",
+   "split": "dev",
+   "dim": "U",
+   "variant": "base",
+   "step": 1,
+   "slot": "circumstance",
+   "text": "왜 그랬는지는 아직 모릅니다",
+   "expect": {
+    "act1/circumstance": "<모름>"
+   }
+  },
+  {
+   "id": "D020",
+   "split": "dev",
+   "dim": "V",
+   "variant": "base",
+   "step": 1,
+   "slot": "circumstance",
+   "text": "말대꾸해서 그랬다던데요",
+   "expect": {
+    "act1/circumstance": "*말대꾸"
+   }
+  },
+  {
+   "id": "D021",
+   "split": "dev",
+   "dim": "M",
+   "variant": "base",
+   "step": 1,
+   "slot": "circumstance",
+   "text": "말을 안 들었다는 이유였고 딱 한 번이었대요",
+   "expect": {
+    "act1/circumstance": "*말을 안 들",
+    "act1/count_text": "1회"
+   }
+  },
+  {
+   "id": "D022",
+   "split": "dev",
+   "dim": "V",
+   "variant": "base",
+   "step": 1,
+   "slot": "count",
+   "text": "한번임",
+   "expect": {
+    "act1/count_text": "1회"
+   }
+  },
+  {
+   "id": "D023",
+   "split": "dev",
+   "dim": "R",
+   "variant": "base",
+   "step": 1,
+   "slot": "count",
+   "text": "한 번이요. 근데 장소가 2생활관이 아니라 3생활관이에요.",
+   "expect": {
+    "act1/count_text": "1회",
+    "act1/location": "*3생활관",
+    "act1/content": "*3생활관",
+    "act1/title": "*3생활관"
+   }
+  },
+  {
+   "id": "D024",
+   "split": "dev",
+   "dim": "R",
+   "variant": "base",
+   "step": 1,
+   "slot": "count",
+   "text": "한 번이에요. 아 날짜를 잘못 말했네요, 11월 3일이 아니라 11월 4일이에요",
+   "expect": {
+    "act1/count_text": "1회",
+    "act1/date_exact": "2026-11-04"
+   }
+  },
+  {
+   "id": "D025",
+   "split": "dev",
+   "dim": "N",
+   "variant": "base",
+   "step": 1,
+   "slot": "number",
+   "text": "징계번호 2026-31번 받았어요",
+   "expect": {
+    "case/official_number": "*2026-31"
+   }
+  },
+  {
+   "id": "D026",
+   "split": "dev",
+   "dim": "U",
+   "variant": "base",
+   "step": 1,
+   "slot": "number",
+   "text": "아직 번호 안 나왔어요",
+   "expect": {
+    "case/official_number": "<모름>"
+   }
+  },
+  {
+   "id": "D027",
+   "split": "dev",
+   "dim": "M",
+   "variant": "base",
+   "step": 1,
+   "slot": "number",
+   "text": "번호는 아직이고, 수사기관 통보 같은 건 없었어요",
+   "expect": {
+    "case/official_number": "<모름>",
+    "case/investigation_notice": "<없음>"
+   }
+  },
+  {
+   "id": "D028",
+   "split": "dev",
+   "dim": "O",
+   "variant": "base",
+   "step": 1,
+   "slot": "number",
+   "text": "군사경찰대에서 2026년 11월 10일에 수사개시 통보가 왔어요",
+   "expect": {
+    "case/notice_date": "2026-11-10",
+    "case/notice_kind": "수사기관"
+   }
+  },
+  {
+   "id": "D029",
+   "split": "dev",
+   "dim": "Q",
+   "variant": "base",
+   "step": 1,
+   "slot": "notice",
+   "text": "감사원 통보도 여기 해당되는지 모르겠네",
+   "expect": {}
+  },
+  {
+   "id": "D030",
+   "split": "dev",
+   "dim": "T",
+   "variant": "officer",
+   "step": 1,
+   "slot": "notice",
+   "text": "11월 25일 2026년에 군사경찰대에서 수사개시 통보서 받았습니다",
+   "expect": {
+    "case/notice_date": "2026-11-25",
+    "case/notice_kind": "수사기관"
+   }
+  },
+  {
+   "id": "D031",
+   "split": "dev",
+   "dim": "V",
+   "variant": "officer",
+   "step": 1,
+   "slot": "position",
+   "text": "인사담당관임",
+   "expect": {
+    "subject/position": "*인사담당관"
+   }
+  },
+  {
+   "id": "D032",
+   "split": "dev",
+   "dim": "N",
+   "variant": "officer",
+   "step": 1,
+   "slot": "acts",
+   "text": "2026년 11월 20일 16시경 인사기획과 사무실에서 피해자 B(여성 주무관)의 허리를 손으로 감싸 신체를 접촉했습니다.",
+   "expect": {
+    "act/count": "1",
+    "act1/content": "~",
+    "act1/date_exact": "2026-11-20",
+    "act1/date_mode": "exact",
+    "act1/location": "*인사기획과 사무실",
+    "act1/specific": "~",
+    "act1/target": "*피해자 B",
+    "act1/time_text": "16:00",
+    "act1/title": "~",
+    "party/count": "1",
+    "party1/alias": "*피해자 B",
+    "party1/linked_act_ids": "~",
+    "party1/relation": "피해자"
+   }
+  },
+  {
+   "id": "D033",
+   "split": "dev",
+   "dim": "U",
+   "variant": "officer",
+   "step": 1,
+   "slot": "circumstance",
+   "text": "동기는 잘 모르겠어요",
+   "expect": {
+    "act1/circumstance": "<모름>"
+   }
+  },
+  {
+   "id": "D034",
+   "split": "dev",
+   "dim": "V",
+   "variant": "officer",
+   "step": 1,
+   "slot": "proceed",
+   "text": "진행한대요",
+   "expect": {
+    "case/proceed_decision": "proceed"
+   }
+  },
+  {
+   "id": "D035",
+   "split": "dev",
+   "dim": "C",
+   "variant": "officer",
+   "step": 1,
+   "slot": "proceed",
+   "text": "지휘관님께 여쭤보고 올게요",
+   "expect": {}
+  },
+  {
+   "id": "D036",
+   "split": "dev",
+   "dim": "N",
+   "variant": "officer",
+   "step": 1,
+   "slot": "count",
+   "text": "1회입니다.",
+   "expect": {
+    "act1/count_text": "1회"
+   }
+  },
+  {
+   "id": "D037",
+   "split": "dev",
+   "dim": "M",
+   "variant": "defer",
+   "step": 1,
+   "slot": "subject",
+   "text": "제3보병대대 1중대 하사 최가상, 분대장입니다",
+   "expect": {
+    "subject/name": "최가상",
+    "subject/rank": "하사",
+    "subject/unit": "*제3보병대대|1중대",
+    "subject/position": "*분대장"
+   }
+  },
+  {
+   "id": "D038",
+   "split": "dev",
+   "dim": "V",
+   "variant": "base",
+   "step": 2,
+   "slot": "duty",
+   "text": "1번이요",
+   "expect": {
+    "act1/duty_basis": "*제26조|사적 제재"
+   }
+  },
+  {
+   "id": "D039",
+   "split": "dev",
+   "dim": "N",
+   "variant": "base",
+   "step": 2,
+   "slot": "duty",
+   "text": "26조로 해 주세요",
+   "expect": {
+    "act1/duty_basis": "*제26조|사적 제재"
+   }
+  },
+  {
+   "id": "D040",
+   "split": "dev",
+   "dim": "N",
+   "variant": "base",
+   "step": 2,
+   "slot": "duty",
+   "text": "2번으로 할게요",
+   "expect": {
+    "act1/duty_basis": "*제27조"
+   }
+  },
+  {
+   "id": "D041",
+   "split": "dev",
+   "dim": "Q",
+   "variant": "base",
+   "step": 2,
+   "slot": "duty",
+   "text": "둘 중에 뭐가 더 맞는지 모르겠네",
+   "expect": {}
+  },
+  {
+   "id": "D042",
+   "split": "dev",
+   "dim": "H",
+   "variant": "base",
+   "step": 2,
+   "slot": "duty",
+   "text": "만약 2번으로 하면 건명도 달라지나요",
+   "expect": {}
+  },
+  {
+   "id": "D043",
+   "split": "dev",
+   "dim": "V",
+   "variant": "base",
+   "step": 2,
+   "slot": "charge",
+   "text": "1번 ㅇㅇ",
+   "expect": {
+    "act1/charge_category": "품위유지의무위반(영내 폭행·가혹행위)",
+    "case/surcharge_applicable": "no"
+   }
+  },
+  {
+   "id": "D044",
+   "split": "dev",
+   "dim": "R",
+   "variant": "base",
+   "step": 2,
+   "slot": "charge",
+   "text": "1번으로요. 그리고 의무조항은 2번으로 바꿔 주세요",
+   "expect": {
+    "act1/charge_category": "품위유지의무위반(영내 폭행·가혹행위)",
+    "case/surcharge_applicable": "no",
+    "act1/duty_basis": "*제27조"
+   }
+  },
+  {
+   "id": "D045",
+   "split": "dev",
+   "dim": "Q",
+   "variant": "base",
+   "step": 2,
+   "slot": "charge",
+   "text": "영내 폭행이면 양정이 더 세지는 건지 궁금하네",
+   "expect": {}
+  },
+  {
+   "id": "D046",
+   "split": "dev",
+   "dim": "N",
+   "variant": "officer",
+   "step": 2,
+   "slot": "duty",
+   "text": "군인의 지위 및 복무에 관한 기본법 제25조로 넣어 주세요",
+   "expect": {
+    "act1/duty_basis": "*제25조"
+   }
+  },
+  {
+   "id": "D047",
+   "split": "dev",
+   "dim": "T",
+   "variant": "officer",
+   "step": 2,
+   "slot": "duty",
+   "text": "기본법 25조",
+   "expect": {
+    "act1/duty_basis": "*제25조"
+   }
+  },
+  {
+   "id": "D048",
+   "split": "dev",
+   "dim": "N",
+   "variant": "officer",
+   "step": 2,
+   "slot": "charge",
+   "text": "2번 품위유지의무위반(기타)로 할게요",
+   "expect": {
+    "act1/charge_category": "품위유지의무위반(기타)",
+    "case/surcharge_applicable": "no"
+   }
+  },
+  {
+   "id": "D049",
+   "split": "dev",
+   "dim": "C",
+   "variant": "defer",
+   "step": 2,
+   "slot": "duty",
+   "text": "ㅇㅋ 잠시만요",
+   "expect": {}
+  },
+  {
+   "id": "D050",
+   "split": "dev",
+   "dim": "M",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_prefs",
+   "text": "진술하겠대요. 일정 안내랑 결과 통보 둘 다 원하고, 2026년 12월 4일에 서면으로 안내 신청했어요",
+   "expect": {
+    "party1/statement_intent": "yes",
+    "party1/schedule_notice": "yes",
+    "party1/result_notice": "yes",
+    "party1/schedule_request_date": "2026-12-04",
+    "party1/schedule_request_method": "*서면"
+   }
+  },
+  {
+   "id": "D051",
+   "split": "dev",
+   "dim": "P",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_prefs",
+   "text": "결과 통보는 받고 싶대요",
+   "expect": {
+    "party1/result_notice": "yes"
+   }
+  },
+  {
+   "id": "D052",
+   "split": "dev",
+   "dim": "V",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_prefs",
+   "text": "진술은 안 한대요. 일정 안내도 필요없고 결과만 알려달래요",
+   "expect": {
+    "party1/statement_intent": "no",
+    "party1/schedule_notice": "no",
+    "party1/result_notice": "yes"
+   }
+  },
+  {
+   "id": "D053",
+   "split": "dev",
+   "dim": "Q",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_prefs",
+   "text": "피해자가 진술 원하면 출석시켜야 하는 건지 모르겠네요",
+   "expect": {}
+  },
+  {
+   "id": "D054",
+   "split": "dev",
+   "dim": "T",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_request",
+   "text": "2026.12.4 서면 신청",
+   "expect": {
+    "party1/schedule_request_date": "2026-12-04",
+    "party1/schedule_request_method": "*서면"
+   }
+  },
+  {
+   "id": "D055",
+   "split": "dev",
+   "dim": "P",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_request",
+   "text": "문자로 신청했대요",
+   "expect": {
+    "party1/schedule_request_method": "*문자"
+   }
+  },
+  {
+   "id": "D056",
+   "split": "dev",
+   "dim": "N",
+   "variant": "base",
+   "step": 3,
+   "slot": "materials",
+   "text": "피해자 A 진술서랑 목격자 이가상 일병 진술서 두 개요",
+   "expect": {
+    "material/count": "2",
+    "material1/name": "*피해자 A",
+    "material2/name": "*이가상"
+   }
+  },
+  {
+   "id": "D057",
+   "split": "dev",
+   "dim": "M",
+   "variant": "base",
+   "step": 3,
+   "slot": "materials",
+   "text": "피해자 A 진술서(2026. 11. 5.)하고 CCTV 영상 캡처(2026. 11. 6.)요",
+   "expect": {
+    "material/count": "2",
+    "material1/name": "*피해자 A",
+    "material2/name": "*CCTV",
+    "material1/made_date": "2026-11-05",
+    "material2/made_date": "2026-11-06"
+   }
+  },
+  {
+   "id": "D058",
+   "split": "dev",
+   "dim": "C",
+   "variant": "base",
+   "step": 3,
+   "slot": "materials",
+   "text": "자료 찾아보고 올게요",
+   "expect": {}
+  },
+  {
+   "id": "D059",
+   "split": "dev",
+   "dim": "T",
+   "variant": "base",
+   "step": 3,
+   "slot": "material_dates",
+   "text": "피해자 A 거 2026.11.5, 목격자 거 2026.11.6",
+   "expect": {
+    "material1/made_date": "2026-11-05",
+    "material2/made_date": "2026-11-06"
+   }
+  },
+  {
+   "id": "D060",
+   "split": "dev",
+   "dim": "P",
+   "variant": "base",
+   "step": 3,
+   "slot": "material_dates",
+   "text": "피해자 A 진술서는 2026년 11월 5일에 썼어요",
+   "expect": {
+    "material1/made_date": "2026-11-05"
+   }
+  },
+  {
+   "id": "D061",
+   "split": "dev",
+   "dim": "R",
+   "variant": "base",
+   "step": 3,
+   "slot": "material_dates",
+   "text": "둘 다 2026년 12월 2일이에요. 아 그리고 두 번째 자료는 진술서가 아니라 진술조서예요",
+   "expect": {
+    "material1/made_date": "2026-12-02",
+    "material2/made_date": "2026-12-02",
+    "material2/name": "*진술조서"
+   }
+  },
+  {
+   "id": "D062",
+   "split": "dev",
+   "dim": "U",
+   "variant": "base",
+   "step": 3,
+   "slot": "material_dates",
+   "text": "작성일은 모름",
+   "expect": {
+    "material1/made_date": "<모름>",
+    "material2/made_date": "<모름>"
+   }
+  },
+  {
+   "id": "D063",
+   "split": "dev",
+   "dim": "N",
+   "variant": "officer",
+   "step": 3,
+   "slot": "victim_prefs",
+   "text": "진술도 하고 싶고 결과도 통보받기를 원한답니다",
+   "expect": {
+    "party1/statement_intent": "yes",
+    "party1/result_notice": "yes"
+   }
+  },
+  {
+   "id": "D064",
+   "split": "dev",
+   "dim": "O",
+   "variant": "officer",
+   "step": 3,
+   "slot": "victim_prefs",
+   "text": "증거자료는 피해자 B 진술서 하나만 넣을게요",
+   "expect": {
+    "material/count": "1",
+    "material1/name": "*피해자 B"
+   }
+  },
+  {
+   "id": "D065",
+   "split": "dev",
+   "dim": "V",
+   "variant": "notreq",
+   "step": 3,
+   "slot": "materials",
+   "text": "피해자 A 진술서 하나면 될 듯",
+   "expect": {
+    "material/count": "1",
+    "material1/name": "*피해자 A"
+   }
+  },
+  {
+   "id": "D066",
+   "split": "dev",
+   "dim": "Q",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "text": "달라진 게 있으면 고지서도 다시 써야 되는지 모르겠네",
+   "expect": {}
+  },
+  {
+   "id": "D067",
+   "split": "dev",
+   "dim": "N",
+   "variant": "base",
+   "step": 4,
+   "slot": "decision",
+   "text": "징계의결요구로 해 주세요",
+   "expect": {
+    "case/referral_decision": "request"
+   }
+  },
+  {
+   "id": "D068",
+   "split": "dev",
+   "dim": "N",
+   "variant": "base",
+   "step": 4,
+   "slot": "decision",
+   "text": "징계의결요구는 하지 않을게요",
+   "expect": {
+    "case/referral_decision": "not_required",
+    "case/warning_planned": "no"
+   }
+  },
+  {
+   "id": "D069",
+   "split": "dev",
+   "dim": "V",
+   "variant": "base",
+   "step": 4,
+   "slot": "decision",
+   "text": "검토해 보니 징계의결요구는 하지 않기로 했어요",
+   "expect": {
+    "case/referral_decision": "not_required",
+    "case/warning_planned": "no"
+   }
+  },
+  {
+   "id": "D070",
+   "split": "dev",
+   "dim": "T",
+   "variant": "base",
+   "step": 4,
+   "slot": "decision",
+   "text": "징계의결 요구 건의합니당",
+   "expect": {
+    "case/referral_decision": "request"
+   }
+  },
+  {
+   "id": "D071",
+   "split": "dev",
+   "dim": "N",
+   "variant": "base",
+   "step": 4,
+   "slot": "decision",
+   "text": "서면경고 하는 걸로 해서 징계의결불요구로 건의할게요",
+   "expect": {
+    "case/referral_decision": "not_required",
+    "case/warning_planned": "yes"
+   }
+  },
+  {
+   "id": "D072",
+   "split": "dev",
+   "dim": "H",
+   "variant": "base",
+   "step": 4,
+   "slot": "decision",
+   "text": "만약 불요구로 하면 사유서도 따로 써야 하나",
+   "expect": {}
+  },
+  {
+   "id": "D073",
+   "split": "dev",
+   "dim": "P",
+   "variant": "base",
+   "step": 4,
+   "slot": "violation",
+   "text": "형사처벌이나 변상은 없었어요",
+   "expect": {
+    "case/criminal_status": "없음"
+   }
+  },
+  {
+   "id": "D074",
+   "split": "dev",
+   "dim": "V",
+   "variant": "base",
+   "step": 4,
+   "slot": "execution",
+   "text": "특별히 지장될 건 없어요",
+   "expect": {
+    "case/execution_check": "ok"
+   }
+  },
+  {
+   "id": "D075",
+   "split": "dev",
+   "dim": "Q",
+   "variant": "base",
+   "step": 4,
+   "slot": "execution",
+   "text": "휴가 중이면 근신 집행이 되는지 모르겠네",
+   "expect": {}
+  },
+  {
+   "id": "D076",
+   "split": "dev",
+   "dim": "N",
+   "variant": "base",
+   "step": 4,
+   "slot": "confirm_snapshot",
+   "text": "네 확정할게요",
+   "expect": {}
+  },
+  {
+   "id": "D077",
+   "split": "dev",
+   "dim": "C",
+   "variant": "base",
+   "step": 4,
+   "slot": "confirm_snapshot",
+   "text": "잠시만요 한 번 더 읽어볼게요",
+   "expect": {}
+  },
+  {
+   "id": "D078",
+   "split": "dev",
+   "dim": "N",
+   "variant": "notreq",
+   "step": 4,
+   "slot": "not_required_reason",
+   "text": "피해자와 원만히 합의했고 초범이라서요.",
+   "expect": {
+    "case/not_required_reason": "*합의"
+   }
+  },
+  {
+   "id": "D079",
+   "split": "dev",
+   "dim": "M",
+   "variant": "notreq",
+   "step": 4,
+   "slot": "decision",
+   "text": "불요구로 건의하고요, 이유는 피해자 처벌불원서가 있어서예요",
+   "expect": {
+    "case/referral_decision": "not_required",
+    "case/warning_planned": "no",
+    "case/not_required_reason": "*처벌불원"
+   }
+  },
+  {
+   "id": "D080",
+   "split": "dev",
+   "dim": "V",
+   "variant": "officer",
+   "step": 4,
+   "slot": "decision",
+   "text": "요구로 갈게요",
+   "expect": {
+    "case/referral_decision": "request"
+   }
+  },
+  {
+   "id": "D081",
+   "split": "dev",
+   "dim": "N",
+   "variant": "base",
+   "step": 5,
+   "slot": "committee",
+   "text": "제3보병대대 징계위원회에 요구하고 징계권자는 대대장님입니다.",
+   "expect": {
+    "case/committee_name": "*제3보병대대 징계위원회",
+    "case/authority_title": "*대대장"
+   }
+  },
+  {
+   "id": "D082",
+   "split": "dev",
+   "dim": "P",
+   "variant": "base",
+   "step": 5,
+   "slot": "committee",
+   "text": "징계권자는 대대장이에요",
+   "expect": {
+    "case/authority_title": "*대대장"
+   }
+  },
+  {
+   "id": "D083",
+   "split": "dev",
+   "dim": "T",
+   "variant": "base",
+   "step": 5,
+   "slot": "committee",
+   "text": "3보병대대 징계위원회, 징계권자 대대장",
+   "expect": {
+    "case/committee_name": "*보병대대|징계위원회",
+    "case/authority_title": "*대대장"
+   }
+  },
+  {
+   "id": "D084",
+   "split": "dev",
+   "dim": "T",
+   "variant": "base",
+   "step": 5,
+   "slot": "referral_date",
+   "text": "12월 7일에 했음",
+   "expect": {}
+  },
+  {
+   "id": "D085",
+   "split": "dev",
+   "dim": "O",
+   "variant": "base",
+   "step": 5,
+   "slot": "referral_date",
+   "text": "위원회는 2026년 12월 15일 14시에 대대 본부 회의실에서 열려요",
+   "expect": {
+    "case/hearing_datetime": "2026-12-15 14:00",
+    "case/hearing_place": "*회의실"
+   }
+  },
+  {
+   "id": "D086",
+   "split": "dev",
+   "dim": "U",
+   "variant": "base",
+   "step": 5,
+   "slot": "referral_date",
+   "text": "의결요구일은 아직 미정이에요",
+   "expect": {
+    "case/referral_date": "<모름>"
+   }
+  },
+  {
+   "id": "D087",
+   "split": "dev",
+   "dim": "N",
+   "variant": "base",
+   "step": 5,
+   "slot": "hearing",
+   "text": "2026년 12월 15일 오후 2시에 대대 본부 회의실에서 열립니다.",
+   "expect": {
+    "case/hearing_datetime": "2026-12-15 14:00",
+    "case/hearing_place": "*회의실"
+   }
+  },
+  {
+   "id": "D088",
+   "split": "dev",
+   "dim": "T",
+   "variant": "base",
+   "step": 5,
+   "slot": "hearing",
+   "text": "26.12.15 14:00 대대본부 회의실",
+   "expect": {
+    "case/hearing_datetime": "2026-12-15 14:00",
+    "case/hearing_place": "*회의실"
+   }
+  },
+  {
+   "id": "D089",
+   "split": "dev",
+   "dim": "P",
+   "variant": "base",
+   "step": 5,
+   "slot": "hearing",
+   "text": "2026년 12월 15일 14시예요",
+   "expect": {
+    "case/hearing_datetime": "2026-12-15 14:00"
+   }
+  },
+  {
+   "id": "D090",
+   "split": "dev",
+   "dim": "M",
+   "variant": "base",
+   "step": 5,
+   "slot": "hearing",
+   "text": "2026년 12월 15일 14시, 대대 본부 회의실이고 찾아오실 땐 본관 2층으로 오시면 돼요",
+   "expect": {
+    "case/hearing_datetime": "2026-12-15 14:00",
+    "case/hearing_place": "*회의실",
+    "case/hearing_directions": "*본관 2층"
+   }
+  },
+  {
+   "id": "D091",
+   "split": "dev",
+   "dim": "H",
+   "variant": "base",
+   "step": 5,
+   "slot": "hearing",
+   "text": "만약 위원회를 다음 주로 미루면 통지서를 다시 줘야 하나",
+   "expect": {}
+  },
+  {
+   "id": "D092",
+   "split": "dev",
+   "dim": "R",
+   "variant": "base",
+   "step": 5,
+   "slot": "directions",
+   "text": "본관 2층 회의실이요. 아 위원회 장소는 대대 본부 회의실이 아니라 대대 본부 소회의실로 바뀌었어요",
+   "expect": {
+    "case/hearing_directions": "*본관 2층",
+    "case/hearing_place": "*소회의실"
+   }
+  },
+  {
+   "id": "D093",
+   "split": "dev",
+   "dim": "O",
+   "variant": "base",
+   "step": 5,
+   "slot": "directions",
+   "text": "고지서는 2026년 12월 8일 오전 10시에 본인한테 직접 줬어요",
+   "expect": {
+    "case/notice_doc_status": "delivered",
+    "case/notice_received_at": "2026-12-08 10:00"
+   }
+  },
+  {
+   "id": "D094",
+   "split": "dev",
+   "dim": "M",
+   "variant": "base",
+   "step": 5,
+   "slot": "notice_delivery",
+   "text": "고지서랑 출석통지서 둘 다 2026년 12월 8일 10시에 같이 줬어요",
+   "expect": {
+    "case/notice_doc_status": "delivered",
+    "case/notice_received_at": "2026-12-08 10:00",
+    "case/attend_doc_status": "delivered",
+    "case/attend_received_at": "2026-12-08 10:00"
+   }
+  },
+  {
+   "id": "D095",
+   "split": "dev",
+   "dim": "V",
+   "variant": "base",
+   "step": 5,
+   "slot": "notice_delivery",
+   "text": "2026년 12월 8일 10시 직접 교부함",
+   "expect": {
+    "case/notice_doc_status": "delivered",
+    "case/notice_received_at": "2026-12-08 10:00"
+   }
+  },
+  {
+   "id": "D096",
+   "split": "dev",
+   "dim": "Q",
+   "variant": "base",
+   "step": 5,
+   "slot": "notice_delivery",
+   "text": "고지서는 우편으로 보내도 되는 건지 모르겠네",
+   "expect": {}
+  },
+  {
+   "id": "D097",
+   "split": "dev",
+   "dim": "T",
+   "variant": "base",
+   "step": 5,
+   "slot": "attend_delivery",
+   "text": "2026. 12. 8. 오전 10시에 줬어여",
+   "expect": {
+    "case/attend_doc_status": "delivered",
+    "case/attend_received_at": "2026-12-08 10:00"
+   }
+  },
+  {
+   "id": "D098",
+   "split": "dev",
+   "dim": "H",
+   "variant": "base",
+   "step": 5,
+   "slot": "attend_delivery",
+   "text": "만약 본인이 수령 거부하면 어떻게 처리해야 돼요",
+   "expect": {}
+  },
+  {
+   "id": "D099",
+   "split": "dev",
+   "dim": "U",
+   "variant": "base",
+   "step": 5,
+   "slot": "victim_notice",
+   "text": "아직이요",
+   "expect": {
+    "case/victim_notice_at": "<모름>"
+   }
+  },
+  {
+   "id": "D100",
+   "split": "dev",
+   "dim": "T",
+   "variant": "base",
+   "step": 5,
+   "slot": "victim_notice",
+   "text": "2026년 12월 9일 오전 열시 전화",
+   "expect": {
+    "case/victim_notice_at": "2026-12-09 10:00"
+   }
+  },
+  {
+   "id": "D101",
+   "split": "dev",
+   "dim": "N",
+   "variant": "base",
+   "step": 5,
+   "slot": "victim_notice",
+   "text": "2026년 12월 10일 15시에 문자로 알렸습니다.",
+   "expect": {
+    "case/victim_notice_at": "2026-12-10 15:00"
+   }
+  },
+  {
+   "id": "D102",
+   "split": "dev",
+   "dim": "N",
+   "variant": "base",
+   "step": 5,
+   "slot": "members",
+   "text": "위원장 포함해서 다섯 명입니다.",
+   "expect": {
+    "member/count": "5",
+    "member1/attendance": "출석",
+    "member1/role": "위원장",
+    "member2/attendance": "출석",
+    "member2/role": "위원",
+    "member3/attendance": "출석",
+    "member3/role": "위원",
+    "member4/attendance": "출석",
+    "member4/role": "위원",
+    "member5/attendance": "출석",
+    "member5/role": "위원"
+   }
+  },
+  {
+   "id": "D103",
+   "split": "dev",
+   "dim": "H",
+   "variant": "base",
+   "step": 5,
+   "slot": "members",
+   "text": "가령 위원이 3명뿐이면 개최가 가능한가",
+   "expect": {}
+  },
+  {
+   "id": "D104",
+   "split": "dev",
+   "dim": "Q",
+   "variant": "base",
+   "step": 5,
+   "slot": "members",
+   "text": "위원 최소 인원이 몇 명인지 모르겠네",
+   "expect": {}
+  },
+  {
+   "id": "D105",
+   "split": "dev",
+   "dim": "V",
+   "variant": "base",
+   "step": 5,
+   "slot": "recusal",
+   "text": "없어용",
+   "expect": {
+    "member1/recusal": "해당 없음",
+    "member2/recusal": "해당 없음",
+    "member3/recusal": "해당 없음",
+    "member4/recusal": "해당 없음",
+    "member5/recusal": "해당 없음"
+   }
+  },
+  {
+   "id": "D106",
+   "split": "dev",
+   "dim": "N",
+   "variant": "base",
+   "step": 5,
+   "slot": "notice_special",
+   "text": "대상자가 처음에 수령을 거부했다가 나중에 받았어요",
+   "expect": {
+    "case/notice_special": "*거부"
+   }
+  },
+  {
+   "id": "D107",
+   "split": "dev",
+   "dim": "T",
+   "variant": "officer",
+   "step": 5,
+   "slot": "hearing",
+   "text": "2026-12-15 14시 대대 본부 회의실",
+   "expect": {
+    "case/hearing_datetime": "2026-12-15 14:00",
+    "case/hearing_place": "*회의실"
+   }
+  },
+  {
+   "id": "D108",
+   "split": "dev",
+   "dim": "V",
+   "variant": "officer",
+   "step": 5,
+   "slot": "members",
+   "text": "3명이요",
+   "expect": {
+    "member/count": "3",
+    "member1/attendance": "출석",
+    "member1/role": "위원장",
+    "member2/attendance": "출석",
+    "member2/role": "위원",
+    "member3/attendance": "출석",
+    "member3/role": "위원"
+   }
+  },
+  {
+   "id": "D109",
+   "split": "dev",
+   "dim": "N",
+   "variant": "defer",
+   "step": 5,
+   "slot": "committee",
+   "text": "제3보병대대 징계위원회고요, 대대장이 징계권자입니다.",
+   "expect": {
+    "case/committee_name": "*제3보병대대 징계위원회",
+    "case/authority_title": "*대대장"
+   }
+  },
+  {
+   "id": "D110",
+   "split": "dev",
+   "dim": "T",
+   "variant": "notreq",
+   "step": 5,
+   "slot": "victim_notice",
+   "text": "12월 9일 10시에 전화함 2026년",
+   "expect": {
+    "case/victim_notice_at": "2026-12-09 10:00"
+   }
+  },
+  {
+   "id": "D111",
+   "split": "dev",
+   "dim": "M",
+   "variant": "base",
+   "step": 6,
+   "slot": "held_at",
+   "text": "2026년 12월 15일 14시에 열렸고 대상자 본인이 출석했어요, 변호인은 없었고요",
+   "expect": {
+    "case/hearing_held_at": "2026-12-15 14:00",
+    "case/participation": "*출석"
+   }
+  },
+  {
+   "id": "D112",
+   "split": "dev",
+   "dim": "O",
+   "variant": "base",
+   "step": 6,
+   "slot": "held_at",
+   "text": "대상자 본인 나왔고 변호인은 없었어요",
+   "expect": {
+    "case/participation": "*변호인"
+   }
+  },
+  {
+   "id": "D113",
+   "split": "dev",
+   "dim": "V",
+   "variant": "base",
+   "step": 6,
+   "slot": "participation",
+   "text": "본인 출석함. 변호인 없음",
+   "expect": {
+    "case/participation": "*출석"
+   }
+  },
+  {
+   "id": "D114",
+   "split": "dev",
+   "dim": "R",
+   "variant": "base",
+   "step": 6,
+   "slot": "participation",
+   "text": "본인 출석했고 변호인 없었어요. 그리고 개최 시각 14시가 아니라 14시 30분이었어요",
+   "expect": {
+    "case/participation": "*출석",
+    "case/hearing_held_at": "2026-12-15 14:30"
+   }
+  },
+  {
+   "id": "D115",
+   "split": "dev",
+   "dim": "N",
+   "variant": "base",
+   "step": 6,
+   "slot": "participation",
+   "text": "대상자가 출석했고 중대장이 도움을 줬습니다.",
+   "expect": {
+    "case/participation": "*중대장"
+   }
+  },
+  {
+   "id": "D116",
+   "split": "dev",
+   "dim": "N",
+   "variant": "base",
+   "step": 6,
+   "slot": "admission",
+   "text": "혐의사실 전부 인정했습니다.",
+   "expect": {
+    "case/fact_admission": "*인정"
+   }
+  },
+  {
+   "id": "D117",
+   "split": "dev",
+   "dim": "P",
+   "variant": "base",
+   "step": 6,
+   "slot": "admission",
+   "text": "뺨 때린 건 인정하는데 두 번이 아니라 한 번이라고 했어요",
+   "expect": {
+    "case/fact_admission": "*인정"
+   }
+  },
+  {
+   "id": "D118",
+   "split": "dev",
+   "dim": "T",
+   "variant": "base",
+   "step": 6,
+   "slot": "admission",
+   "text": "다 인정햇어요",
+   "expect": {
+    "case/fact_admission": "*인정"
+   }
+  },
+  {
+   "id": "D119",
+   "split": "dev",
+   "dim": "C",
+   "variant": "base",
+   "step": 6,
+   "slot": "record",
+   "text": "음 잠깐 메모 좀 볼게요",
+   "expect": {}
+  },
+  {
+   "id": "D120",
+   "split": "dev",
+   "dim": "N",
+   "variant": "base",
+   "step": 6,
+   "slot": "vote",
+   "text": "군기교육 10일 4표, 근신 10일 1표",
+   "expect": {
+    "vote/count": "2",
+    "vote1/disposition": "군기교육",
+    "vote1/count": "4",
+    "vote1/period": "10일",
+    "vote2/disposition": "근신",
+    "vote2/count": "1",
+    "vote2/period": "10일"
+   }
+  },
+  {
+   "id": "D121",
+   "split": "dev",
+   "dim": "T",
+   "variant": "base",
+   "step": 6,
+   "slot": "vote",
+   "text": "군기교육 열흘 3표 근신 열흘 2표",
+   "expect": {
+    "vote/count": "2",
+    "vote1/disposition": "군기교육",
+    "vote1/count": "3",
+    "vote1/period": "10일",
+    "vote2/disposition": "근신",
+    "vote2/count": "2",
+    "vote2/period": "10일"
+   }
+  },
+  {
+   "id": "D122",
+   "split": "dev",
+   "dim": "Q",
+   "variant": "base",
+   "step": 6,
+   "slot": "vote",
+   "text": "가부동수면 어떻게 정하는지 모르겠네",
+   "expect": {}
+  },
+  {
+   "id": "D123",
+   "split": "dev",
+   "dim": "N",
+   "variant": "base",
+   "step": 6,
+   "slot": "decision_result",
+   "text": "네, 군기교육 10일 맞습니다.",
+   "expect": {
+    "case/decision_disposition": "군기교육",
+    "case/decision_period": "10일"
+   }
+  },
+  {
+   "id": "D124",
+   "split": "dev",
+   "dim": "N",
+   "variant": "officer",
+   "step": 6,
+   "slot": "vote",
+   "text": "강등 4표, 정직 1월 1표",
+   "expect": {
+    "vote/count": "2",
+    "vote1/disposition": "강등",
+    "vote1/count": "4",
+    "vote2/disposition": "정직",
+    "vote2/count": "1",
+    "vote2/period": "1월"
+   }
+  },
+  {
+   "id": "D125",
+   "split": "dev",
+   "dim": "V",
+   "variant": "defer",
+   "step": 6,
+   "slot": "decision_result",
+   "text": "ㅇㅇ 맞음",
+   "expect": {
+    "case/decision_disposition": "근신",
+    "case/decision_period": "10일"
+   }
+  },
+  {
+   "id": "D126",
+   "split": "dev",
+   "dim": "V",
+   "variant": "base",
+   "step": 7,
+   "slot": "legality",
+   "text": "네 해당됨",
+   "expect": {
+    "case/legality_review": "applicable"
+   }
+  },
+  {
+   "id": "D127",
+   "split": "dev",
+   "dim": "C",
+   "variant": "base",
+   "step": 7,
+   "slot": "legality",
+   "text": "군인권지키미 담당자랑 통화하고 올게요",
+   "expect": {}
+  },
+  {
+   "id": "D128",
+   "split": "dev",
+   "dim": "O",
+   "variant": "base",
+   "step": 7,
+   "slot": "legality",
+   "text": "징계권자는 2026년 12월 16일에 확인했어요",
+   "expect": {
+    "case/authority_action": "확인",
+    "case/final_disposition": "군기교육",
+    "case/final_period": "10일",
+    "case/reduction": "none",
+    "case/action_date": "2026-12-16"
+   }
+  },
+  {
+   "id": "D129",
+   "split": "dev",
+   "dim": "N",
+   "variant": "base",
+   "step": 7,
+   "slot": "legality_reply",
+   "text": "2026년 12월 17일 적법하다는 회신 받았습니다.",
+   "expect": {
+    "case/legality_reply": "*적법"
+   }
+  },
+  {
+   "id": "D130",
+   "split": "dev",
+   "dim": "U",
+   "variant": "base",
+   "step": 7,
+   "slot": "legality_reply",
+   "text": "아직 회신 안 왔어요",
+   "expect": {
+    "case/legality_reply": "<모름>"
+   }
+  },
+  {
+   "id": "D131",
+   "split": "dev",
+   "dim": "P",
+   "variant": "base",
+   "step": 7,
+   "slot": "final",
+   "text": "확인으로 하셨어요",
+   "expect": {
+    "case/authority_action": "확인",
+    "case/final_disposition": "군기교육",
+    "case/final_period": "10일",
+    "case/reduction": "none"
+   }
+  },
+  {
+   "id": "D132",
+   "split": "dev",
+   "dim": "Q",
+   "variant": "base",
+   "step": 7,
+   "slot": "final",
+   "text": "감경하면 처분서는 감경한 걸로 쓰는 건지",
+   "expect": {}
+  },
+  {
+   "id": "D133",
+   "split": "dev",
+   "dim": "N",
+   "variant": "officer",
+   "step": 7,
+   "slot": "approval",
+   "text": "필요 없어요",
+   "expect": {
+    "case/approval_needed": "no"
+   }
+  },
+  {
+   "id": "D134",
+   "split": "dev",
+   "dim": "U",
+   "variant": "officer",
+   "step": 7,
+   "slot": "approval_reply",
+   "text": "아직 회신 못 받았어요",
+   "expect": {
+    "case/approval_reply": "<모름>"
+   }
+  },
+  {
+   "id": "D135",
+   "split": "dev",
+   "dim": "M",
+   "variant": "officer",
+   "step": 7,
+   "slot": "final",
+   "text": "2026년 12월 16일 확인했고 강등 승인 건의도 올렸어요",
+   "expect": {
+    "case/authority_action": "확인",
+    "case/final_disposition": "강등",
+    "case/reduction": "none",
+    "case/action_date": "2026-12-16",
+    "case/approval_needed": "yes"
+   }
+  },
+  {
+   "id": "D136",
+   "split": "dev",
+   "dim": "N",
+   "variant": "defer",
+   "step": 7,
+   "slot": "final",
+   "text": "2026년 12월 16일에 징계유예 했습니다.",
+   "expect": {
+    "case/authority_action": "유예",
+    "case/final_disposition": "<모름>",
+    "case/action_date": "2026-12-16"
+   }
+  },
+  {
+   "id": "D137",
+   "split": "dev",
+   "dim": "M",
+   "variant": "defer",
+   "step": 7,
+   "slot": "final",
+   "text": "2026.12.16 유예, 사유는 표창 공적이 있고 반성하고 있어서요",
+   "expect": {
+    "case/authority_action": "유예",
+    "case/final_disposition": "<모름>",
+    "case/action_date": "2026-12-16",
+    "case/deferral_reason": "*표창"
+   }
+  },
+  {
+   "id": "D138",
+   "split": "dev",
+   "dim": "H",
+   "variant": "notreq",
+   "step": 7,
+   "slot": "final",
+   "text": "만약 심사청구하면 기간이 어떻게 되나",
+   "expect": {}
+  },
+  {
+   "id": "D139",
+   "split": "dev",
+   "dim": "T",
+   "variant": "base",
+   "step": 8,
+   "slot": "disposition_date",
+   "text": "2026-12-18",
+   "expect": {
+    "case/disposition_date": "2026-12-18"
+   }
+  },
+  {
+   "id": "D140",
+   "split": "dev",
+   "dim": "O",
+   "variant": "base",
+   "step": 8,
+   "slot": "disposition_date",
+   "text": "처분서는 2026년 12월 18일 9시에 본인에게 줬어요",
+   "expect": {
+    "case/delivery_status": "delivered",
+    "case/delivered_at": "2026-12-18 09:00"
+   }
+  },
+  {
+   "id": "D141",
+   "split": "dev",
+   "dim": "M",
+   "variant": "base",
+   "step": 8,
+   "slot": "disposition_date",
+   "text": "2026년 12월 18일이고 같은 날 오전 9시에 처분서 직접 줬어요",
+   "expect": {
+    "case/delivery_status": "delivered",
+    "case/delivered_at": "2026-12-18 09:00",
+    "case/disposition_date": "2026-12-18"
+   }
+  },
+  {
+   "id": "D142",
+   "split": "dev",
+   "dim": "U",
+   "variant": "base",
+   "step": 8,
+   "slot": "disposition_date",
+   "text": "처분일은 아직 안 정해졌어요",
+   "expect": {
+    "case/disposition_date": "<모름>"
+   }
+  },
+  {
+   "id": "D143",
+   "split": "dev",
+   "dim": "V",
+   "variant": "base",
+   "step": 8,
+   "slot": "delivery",
+   "text": "2026년 12월 18일 9시 교부 완료",
+   "expect": {
+    "case/delivery_status": "delivered",
+    "case/delivered_at": "2026-12-18 09:00"
+   }
+  },
+  {
+   "id": "D144",
+   "split": "dev",
+   "dim": "R",
+   "variant": "base",
+   "step": 8,
+   "slot": "delivery",
+   "text": "처분일 18일이 아니라 2026년 12월 17일이었어요. 처분서는 2026년 12월 18일 9시에 줬고요",
+   "expect": {
+    "case/delivery_status": "delivered",
+    "case/delivered_at": "2026-12-18 09:00",
+    "case/disposition_date": "2026-12-17"
+   }
+  },
+  {
+   "id": "D145",
+   "split": "dev",
+   "dim": "Q",
+   "variant": "base",
+   "step": 8,
+   "slot": "delivery",
+   "text": "처분서 우편으로 보내면 도달일 기준인지 모르겠네",
+   "expect": {}
+  },
+  {
+   "id": "D146",
+   "split": "dev",
+   "dim": "N",
+   "variant": "base",
+   "step": 8,
+   "slot": "victim_result",
+   "text": "피해자가 이제는 결과 통보 원하지 않는대요",
+   "expect": {
+    "party1/result_notice": "no"
+   }
+  },
+  {
+   "id": "D147",
+   "split": "dev",
+   "dim": "T",
+   "variant": "officer",
+   "step": 8,
+   "slot": "delivery",
+   "text": "26년 12월 18일 오전 9시 직접 교부",
+   "expect": {
+    "case/delivery_status": "delivered",
+    "case/delivered_at": "2026-12-18 09:00"
+   }
+  },
+  {
+   "id": "D148",
+   "split": "dev",
+   "dim": "N",
+   "variant": "base",
+   "step": 9,
+   "slot": "order",
+   "text": "인사명령은 대대 인사과로 통보합니다.",
+   "expect": {
+    "case/recipient_order": "*인사과"
+   }
+  },
+  {
+   "id": "D149",
+   "split": "dev",
+   "dim": "M",
+   "variant": "base",
+   "step": 9,
+   "slot": "order",
+   "text": "인사과로 통보하고 명령은 2026년 12월 19일에 냈어요",
+   "expect": {
+    "case/recipient_order": "*인사과",
+    "case/order_date": "2026-12-19"
+   }
+  },
+  {
+   "id": "D150",
+   "split": "dev",
+   "dim": "O",
+   "variant": "base",
+   "step": 9,
+   "slot": "order",
+   "text": "명령 발령일은 2026년 12월 19일이에요",
+   "expect": {
+    "case/order_date": "2026-12-19"
+   }
+  },
+  {
+   "id": "D151",
+   "split": "dev",
+   "dim": "M",
+   "variant": "base",
+   "step": 9,
+   "slot": "edu",
+   "text": "2026년 12월 21일 입소 예정이고 의뢰 공문은 교육대로 보낼게요",
+   "expect": {
+    "case/edu_planned_date": "2026-12-21",
+    "case/recipient_edu": "*교육대"
+   }
+  },
+  {
+   "id": "D152",
+   "split": "dev",
+   "dim": "U",
+   "variant": "base",
+   "step": 9,
+   "slot": "edu",
+   "text": "입소일은 아직 미정이에요",
+   "expect": {
+    "case/edu_planned_date": "<모름>"
+   }
+  },
+  {
+   "id": "D153",
+   "split": "dev",
+   "dim": "T",
+   "variant": "base",
+   "step": 9,
+   "slot": "order_date",
+   "text": "2026.12.19",
+   "expect": {
+    "case/order_date": "2026-12-19"
+   }
+  },
+  {
+   "id": "D154",
+   "split": "dev",
+   "dim": "U",
+   "variant": "base",
+   "step": 9,
+   "slot": "order_date",
+   "text": "아직 발령 전이고 날짜 미정",
+   "expect": {
+    "case/order_date": "<모름>"
+   }
+  },
+  {
+   "id": "D155",
+   "split": "dev",
+   "dim": "V",
+   "variant": "officer",
+   "step": 9,
+   "slot": "order",
+   "text": "인사처로 통보함",
+   "expect": {
+    "case/recipient_order": "*인사처"
+   }
+  },
+  {
+   "id": "D156",
+   "split": "dev",
+   "dim": "N",
+   "variant": "defer",
+   "step": 9,
+   "slot": "order_date",
+   "text": "2026년 12월 19일에 발령했습니다.",
+   "expect": {
+    "case/order_date": "2026-12-19"
+   }
+  },
+  {
+   "id": "D157",
+   "split": "dev",
+   "dim": "N",
+   "variant": "base",
+   "step": 10,
+   "slot": "result_summary",
+   "text": "군기교육 10일 처분하였고 피해자에게 결과 통보함",
+   "expect": {
+    "case/result_summary": "*군기교육"
+   }
+  },
+  {
+   "id": "D158",
+   "split": "dev",
+   "dim": "O",
+   "variant": "base",
+   "step": 10,
+   "slot": "result_summary",
+   "text": "결과보고는 연대 법무실로 보낼게요",
+   "expect": {
+    "case/recipient_report": "*법무실"
+   }
+  },
+  {
+   "id": "D159",
+   "split": "dev",
+   "dim": "Q",
+   "variant": "base",
+   "step": 10,
+   "slot": "result_summary",
+   "text": "비고란에 표결 결과도 넣어야 되는지 모르겠네",
+   "expect": {}
+  },
+  {
+   "id": "D160",
+   "split": "dev",
+   "dim": "M",
+   "variant": "base",
+   "step": 10,
+   "slot": "remaining",
+   "text": "없어요. 결과보고는 연대 법무실로 해요",
+   "expect": {
+    "case/remaining_procedures": "<없음>",
+    "case/recipient_report": "*법무실"
+   }
+  },
+  {
+   "id": "D161",
+   "split": "dev",
+   "dim": "T",
+   "variant": "base",
+   "step": 10,
+   "slot": "recipient_report",
+   "text": "연대 법무실",
+   "expect": {
+    "case/recipient_report": "*법무실"
+   }
+  },
+  {
+   "id": "D162",
+   "split": "dev",
+   "dim": "M",
+   "variant": "base",
+   "step": 10,
+   "slot": "recipient_report",
+   "text": "연대 법무실로 2026년 12월 22일에 보고할 예정입니다",
+   "expect": {
+    "case/recipient_report": "*법무실",
+    "case/report_date": "2026-12-22"
+   }
+  },
+  {
+   "id": "D163",
+   "split": "dev",
+   "dim": "U",
+   "variant": "base",
+   "step": 10,
+   "slot": "report_date",
+   "text": "아직 보고 안 했어요, 날짜도 미정이에요",
+   "expect": {
+    "case/report_date": "<모름>"
+   }
+  },
+  {
+   "id": "D164",
+   "split": "dev",
+   "dim": "R",
+   "variant": "base",
+   "step": 10,
+   "slot": "report_date",
+   "text": "2026년 12월 22일이요. 아 보고처는 연대장이 아니라 사단 법무실이에요",
+   "expect": {
+    "case/report_date": "2026-12-22",
+    "case/recipient_report": "*사단 법무실"
+   }
+  },
+  {
+   "id": "D165",
+   "split": "dev",
+   "dim": "V",
+   "variant": "officer",
+   "step": 10,
+   "slot": "result_summary",
+   "text": "강등 처분했고 피해자한테 결과 통보함",
+   "expect": {
+    "case/result_summary": "*강등"
+   }
+  },
+  {
+   "id": "D166",
+   "split": "dev",
+   "dim": "N",
+   "variant": "defer",
+   "step": 10,
+   "slot": "result_summary",
+   "text": "근신 10일로 의결된 뒤 징계유예했습니다.",
+   "expect": {
+    "case/result_summary": "*유예"
+   }
+  },
+  {
+   "id": "D167",
+   "split": "dev",
+   "dim": "C",
+   "variant": "notreq",
+   "step": 10,
+   "slot": "report_date",
+   "text": "보고서 결재 받고 다시 올게요",
+   "expect": {}
+  },
+  {
+   "id": "D168",
+   "split": "dev",
+   "dim": "Q",
+   "variant": "defer",
+   "step": 10,
+   "slot": "remaining",
+   "text": "유예기간이 끝나면 따로 보고해야 하는지 궁금하네요",
+   "expect": {}
+  }
+ ]
+}

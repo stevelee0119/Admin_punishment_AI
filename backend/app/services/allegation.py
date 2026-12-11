@@ -3,24 +3,18 @@
 기재례 구조: ① 혐의사실 당시 및 현 직책 → ② 징계혐의자의 의무 → ③ 의무위반행위 → ④ 결론.
 - ①·④는 사건 자료로 틀을 채운다(템플릿).
 - ②는 사용자가 입력한 의무 근거를 그대로 쓴다. AI가 법령·조문을 만들지 않는다. 없으면 '[확인 필요: 의무 근거]'.
-- ③은 1단계 행위(일시·장소·내용)를 기재례 문체로 바꾼다. Kanana가 다시 쓰고, 서버가 원문 사실과 대조해
-  새 숫자·새 인물·새 표현이 섞였으면 버리고 템플릿 문장을 쓴다(fact guard).
-- 결과는 초안일 뿐 저장하지 않는다. 사용자가 고쳐서 저장해야 사건 자료(act/allegation_text)가 된다.
-- 기재례 원문의 의무 문장은 '참고'로만 보여 준다(사건마다 근거가 다르므로 자동 삽입하지 않음).
+- ③은 1단계 행위(일시·장소·내용)를 기재례 문체 규칙으로 엮는다(compose_act). AI 문장 다듬기는 dialogue/polish.py가
+  하고, 원문 대조(guard)를 통과한 글만 쓴다.
 """
 from __future__ import annotations
 
-import json
 import re
 from collections import Counter
-from functools import lru_cache
 
-from ..resources import content_root
 from ..dialogue import style as ST
+from ..dialogue import when as _when
 from ..dialogue.concrete import kind as ST_kind
 
-DUTY_PLACEHOLDER = "[확인 필요: 의무 근거(관련 법령·조문과 의무 내용)]"
-_CAT = re.compile(r"^\s*(.+?의무)\s*위반\s*(?:\(\s*(.+?)\s*\))?\s*$")
 _LEAD = re.compile(r"^(?:징계\s*혐의자는|혐의자는|대상자는|본인은)\s*")
 _HAS_DATE = re.compile(r"\d{4}\s*[.\-년]|\d{1,2}\s*월|\d{1,2}\.\s*\d{1,2}\.")
 _ENDINGS = (("하였음", "하였다"), ("했음", "하였다"), ("였음", "였다"), ("었음", "었다"), ("았음", "았다"),
@@ -44,46 +38,6 @@ def josa(word: str, pair: str) -> str:
     if pair == "으로/로":
         return word + ("로" if b in (0, 8) else "으로")  # ㄹ 받침은 '로'
     return word + (c if b == 0 else a)
-
-
-@lru_cache(maxsize=1)
-def examples() -> dict:
-    p = content_root() / "examples" / "allegation_examples.json"
-    if not p.exists():
-        return {"cases": [], "structure": []}
-    return json.loads(p.read_text("utf-8"))
-
-
-def categories() -> list[dict]:
-    """기재례의 비위 유형 목록(입력 카드의 선택지). 사용자는 목록에 없는 유형도 직접 적을 수 있다."""
-    seen: dict[str, list[str]] = {}
-    for c in examples().get("cases", []):
-        seen.setdefault(c["category"], []).append(c["id"])
-    return [{"category": k, "example_ids": v} for k, v in sorted(seen.items())]
-
-
-def _main_duty(cat: str) -> str | None:
-    m = _CAT.match(cat or "")
-    return m.group(1).replace(" ", "") if m else None
-
-
-def find_examples(cat: str | None, limit: int = 2) -> list[dict]:
-    """같은 비위 유형 → 같은 의무(괄호 앞) 순으로 기재례를 고른다."""
-    cases = examples().get("cases", [])
-    if not cat:
-        return []
-    norm = cat.replace(" ", "")
-    exact = [c for c in cases if c["category"].replace(" ", "") == norm]
-    main = _main_duty(cat)
-    near = [c for c in cases if c not in exact and main and _main_duty(c["category"]) == main]
-    return (exact + near)[:limit]
-
-
-def _first(case: dict, kind: str) -> str | None:
-    for s in case["sections"]:
-        if s["kind"] == kind and s["text"]:
-            return s["text"]
-    return None
 
 
 def _v(cell: dict | None):
@@ -155,20 +109,14 @@ def conclusion_text(cat: str | None) -> tuple[str, list[str]]:
     return f"이로써 징계혐의자는 {josa(main, '을/를')} 위반{f'({sub})' if sub else ''}하였다.", notes
 
 
-def act_facts(act: dict) -> dict:
-    f = act["fields"]
-    return {"date": date_phrase(f), "date_iso": [_v(f.get(k)) for k in ("date_exact", "date_start", "date_end")],
-            "location": _v(f.get("location")), "content": _v(f.get("content")) or _v(f.get("title"))}
-
-
-def _start_phrase(facts: dict) -> str:
-    body = facts["content"] or ""
-    parts = ["징계혐의자는"]
-    if facts["date"] and not _HAS_DATE.search(body):
-        parts.append(facts["date"])
-    if facts["location"] and facts["location"] not in body:
-        parts.append(facts["location"] if facts["location"].endswith("에서") else facts["location"] + "에서")
-    return " ".join(parts)
+def _has_act_date(body: str) -> bool:
+    """본문에 행위 일시가 이미 적혀 있는가. 본문 첫머리의 날짜만 행위 일시로 본다 — 내용 뒤에 나온 날짜
+    ('…김검사에게 12. 2. 아침 출근길에 …')는 문장 속 일시(행위 내용)라 앞머리에 행위 일자를 따로 쓴다(2026-12-07).
+    (행위 일자는 입력 때 본문에서 빼 따로 적으므로, 본문 가운데의 날짜는 행위 일자가 아니다.)"""
+    m = _HAS_DATE.search(body)
+    if not m:
+        return False
+    return not _when.has_content(body[: m.start()])
 
 
 def template_act(facts: dict, has_duty: bool) -> tuple[str, list[str]]:
@@ -177,9 +125,9 @@ def template_act(facts: dict, has_duty: bool) -> tuple[str, list[str]]:
     if not body:
         return "[확인 필요: 1단계 행위 내용]", ["행위 내용이 없습니다. 1단계에서 행위 내용을 입력해 주세요."]
     parts = []
-    if facts["date"] and not _HAS_DATE.search(body):
+    if facts["date"] and not _has_act_date(body):
         parts.append(facts["date"])
-    elif not facts["date"] and not _HAS_DATE.search(body):
+    elif not facts["date"] and not _has_act_date(body):
         parts.append("[확인 필요: 일시]")
         warn.append("행위 일시가 없어 '[확인 필요: 일시]'로 두었어요.")
     loc = facts["location"]
@@ -255,89 +203,10 @@ def guard(candidate: str, sources: list[str], required: list[str] | None = None,
     return None
 
 
-SYSTEM_PROMPT = (
-    "너는 군 징계업무 문서 작성 보조자다. 사용자가 준 '사실'만 사용해 징계혐의사실의 '의무위반행위' 한 단락을 쓴다.\n"
-    "규칙: 1) 사실에 없는 날짜·시간·장소·사람·숫자·행위·동기·결과를 절대 추가하지 않는다. 2) 법령·조문을 쓰지 않는다. "
-    "3) 주어는 '징계혐의자는'으로 시작하고, 문장은 '~하였다.'로 끝낸다. 4) 아래 '문체 예시'는 말투만 참고하며 그 내용은 쓰지 않는다. "
-    '5) JSON {"text": "..."}만 출력한다.'
-)
-OUTPUT_SCHEMA = {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}
-
-
-def _style_examples(refs: list[dict]) -> str:
-    out = []
-    for r in refs:
-        t = _first(r, "act") or _first(r, "act_conclusion")
-        if t:
-            out.append("- " + t.split("\n")[0][:220])
-    return "\n".join(out)
-
-
-def draft(case: dict, act_id: str, category: str | None, duty_basis: str | None, adapter=None) -> dict:
-    act = next((a for a in case["acts"] if a["id"] == act_id), None)
-    if act is None:
-        raise KeyError(act_id)
-    f = act["fields"]
-    category = (category if category is not None else _v(f.get("charge_category"))) or None
-    duty_basis = (duty_basis if duty_basis is not None else _v(f.get("duty_basis"))) or None
-    refs = find_examples(category)
-    warnings: list[str] = []
-
-    pos, w = position_text(case)
-    warnings += w
-    duty = duty_basis.strip() if duty_basis else DUTY_PLACEHOLDER
-    if not duty_basis:
-        warnings.append("의무 근거는 AI가 만들지 않아요. 관련 법령·조문과 의무 내용을 직접 적어 주세요(기재례의 의무 문장은 참고용).")
-    elif not duty.rstrip().endswith(("다.", "다", ",", "바,", "고,")):
-        warnings.append("의무 문장이 '~하여야 한다.'처럼 끝나는지 확인해 주세요.")
-    concl, w = conclusion_text(category)
-    warnings += w
-
-    facts = act_facts(act)
-    tmpl, w = template_act(facts, bool(duty_basis))
-    method, act_text, ai_note = "template", tmpl, None
-    rewrite = getattr(adapter, "rewrite", None) if adapter is not None else None
-    if rewrite and facts["content"] and adapter.status().available:
-        fact_lines = [f"일시: {facts['date'] or '미상'}", f"장소: {facts['location'] or '미상'}", f"내용: {facts['content']}"]
-        start = _start_phrase(facts)
-        user = "사실:\n" + "\n".join(fact_lines) + f"\n\n반드시 이 문구로 시작: {start}" + ("\n\n문체 예시:\n" + _style_examples(refs) if refs else "")
-        try:
-            out = rewrite(SYSTEM_PROMPT, user, OUTPUT_SCHEMA)
-            text = (out or "").strip().replace("\n", " ")
-            if text and not text.startswith("그럼에도") and duty_basis:
-                text = "그럼에도 불구하고 " + text
-            why = guard(text, [facts["content"], facts["location"] or "", facts["date"] or "", *[d or "" for d in facts["date_iso"]]],
-                        required=[x for x in (facts["date"], facts["location"]) if x and x not in facts["content"]],
-                        keep=" ".join(x for x in (facts["content"], facts["location"]) if x and (x == facts["content"] or x not in facts["content"])))
-            if why is None:
-                method, act_text = "kanana", text
-            else:
-                ai_note = f"AI 문안에 원문과 다른 부분이 있어({why}) 기본 문안을 사용했어요."
-        except Exception as exc:  # noqa: BLE001 — 실패해도 템플릿으로 계속한다(사건 내용은 로그에 남기지 않음)
-            ai_note = f"AI 문안을 만들지 못해 기본 문안을 사용했어요({type(exc).__name__})."
-    if method == "template":
-        warnings += w
-    if ai_note:
-        warnings.append(ai_note)
-
-    body = "\n".join([duty, act_text, concl])
-    return {
-        "act_id": act_id, "position": act["position"], "category": category, "method": method,
-        "parts": {"position": pos, "duty": duty, "act": act_text, "conclusion": concl},
-        "position_text": pos, "text": body, "warnings": warnings,
-        "references": [{"id": r["id"], "category": r["category"],
-                        "duty": _first(r, "duty"), "act": _first(r, "act") or _first(r, "act_conclusion"),
-                        "conclusion": _first(r, "conclusion"), "note": _first(r, "note")} for r in refs],
-        "notice": "초안입니다. 사실관계·의무 근거를 확인하고 고친 뒤 저장하세요. 기재례의 의무 문장은 그 사건의 근거이므로 그대로 쓰지 마세요.",
-    }
-
-
 # ---- 사실 요소로 기재례 문장 엮기(대화 엔진, 재설계 2026-11-30) ----
-# 명사형 끝(…침·…함)을 과거형(…쳤다)·관형형(…친)으로. 표에 없으면 원문을 그대로 두고 끝에 마침표만 붙인다.
+# 명사형 끝(…침·…함)을 과거형(…쳤다)으로. 표에 없으면 원문을 그대로 두고 끝에 마침표만 붙인다.
 _PAST = {"함": "하였다", "침": "쳤다", "됨": "되었다", "줌": "주었다", "둠": "두었다", "봄": "보았다", "옴": "왔다", "감": "갔다",
          "냄": "냈다", "씀": "썼다", "춤": "추었다", "움": "웠다", "킴": "켰다", "림": "렸다", "김": "겼다", "짐": "졌다"}
-_ADN = {"함": "한", "침": "친", "됨": "된", "줌": "준", "둠": "둔", "봄": "본", "옴": "온", "감": "간", "냄": "낸", "씀": "쓴",
-        "춤": "춘", "움": "운", "킴": "킨", "림": "린", "김": "긴", "짐": "진"}
 
 
 def _plain(s: str) -> str:
@@ -358,13 +227,8 @@ def to_past(s: str) -> str:
     return t + "."
 
 
-def to_adnominal(s: str) -> str:
-    t = _plain(s)
-    if t[-1:] in _ADN:
-        return t[:-1] + _ADN[t[-1]] + " 것"
-    if t.endswith("다"):
-        return t + "는 것"
-    return t + " 것"
+DAYPART = r"(?:오전|오후|새벽|아침|낮|저녁|밤|심야|야간)"
+DAYPART_HEAD = re.compile(rf"^{DAYPART}(?:에|중에|시간에)?\s+")
 
 
 def _times(text: str | None) -> list[str]:
@@ -376,7 +240,8 @@ def _when_phrase(f: dict) -> tuple[str, str | None]:
     mode = _v(f.get("date_mode"))
     tt = _v(f.get("time_text"))
     ts = _times(tt)
-    first = f" {ts[0]}경" if ts else (" 시간불상경" if tt == "시간불상" else "")
+    # 시각을 모르지만 때(오후·새벽 등)를 말했으면 '오후 시간불상경'(2026-12-05 사용자 점검)
+    first = f" {ts[0]}경" if ts else (f" {tt}경" if tt and tt.endswith("시간불상") else "")
     if mode == "exact" and _v(f.get("date_exact")):
         return fmt_date(_v(f.get("date_exact"))) + first, None
     if mode == "range" and _v(f.get("date_start")):
@@ -388,7 +253,33 @@ def _when_phrase(f: dict) -> tuple[str, str | None]:
     return "일시불상경", None
 
 
-def compose_act(case: dict, act: dict) -> str:
+_NOT_NAME = {"후임", "선임", "동기", "상관", "부하", "간부", "피해자", "후임병", "선임병", "병사", "가해자", "목격자", "참고인"}
+
+
+def _same_person_in(target: str, sentence: str) -> bool:
+    """상대방 값의 이름(계급·관계 낱말·'…인/…이던' 꾸밈말을 뺀 2~4자 낱말)이 행위 문장에 이미 있는지.
+    비식별 표기('피해자 A')는 이름이 아니므로 보지 않는다."""
+    from ..domain import ranks as _ranks  # noqa: PLC0415
+    for w in re.findall(r"[가-힣]+", target or ""):
+        if not 2 <= len(w) <= 4 or w in _NOT_NAME or _ranks.is_rank(w) or re.search(r"(?:인|이던|였던|던)$", w):
+            continue
+        if re.search(rf"(?<![가-힣]){re.escape(w)}(?![가-힣])|(?<![가-힣]){re.escape(w)}(?=에게|을|를|의|한테|과|와)", sentence):
+            return True
+    return False
+
+
+SOFT_LEAD = "그럼에도 불구하고 "
+
+
+def rule_sentence(case: dict, act: dict) -> str | None:
+    """규칙이 만든 의무위반행위 문장 한 줄('징계혐의자는 …', 의무 문장·결론·앞 이음말 제외). 사용자가 직접 고친 문장이 있으면 None."""
+    if _v(act["fields"].get("act_sentence")):
+        return None
+    lines = [x for x in compose_act(case, act, polished=False).split("\n") if x.startswith(("징계혐의자는 ", SOFT_LEAD + "징계혐의자는 "))]
+    return lines[0].removeprefix(SOFT_LEAD) if lines else None
+
+
+def compose_act(case: dict, act: dict, polished: bool = True) -> str:
     """기재례 순서(일시 → 장소 → 경위 → 상대방 → 실제 말·행동 → 횟수)로 의무위반행위 문장을 엮고, 의무 문장·결론을 붙인다.
     사용자가 말한 사실만 쓴다(새 사실을 만들지 않음)."""
     f = act["fields"]
@@ -427,11 +318,14 @@ def compose_act(case: dict, act: dict) -> str:
                          if loc.endswith("에서") else loc + ("에서부터" if kind == "drunk_driving" and dist and "까지" not in dist else "에서"))
         if duty_ctx and duty_ctx not in (_v(f.get("specific")) or ""):
             parts.append(duty_ctx)
-    if _v(f.get("circumstance")):
-        parts.append(ST.motive(_v(f.get("circumstance"))))  # '말을 안들어서 그랬대' → '말을 안들었다는 이유로'(2026-12-04)
+    circ = ST.motive(_v(f.get("circumstance"))) if _v(f.get("circumstance")) else None
+    if circ and re.sub(r"\s+", "", circ) not in re.sub(r"\s+", "", raw or ""):  # 행위 문장에 같은 동기가 있으면 다시 쓰지 않는다(2026-12-06)
+        parts.append(circ)  # '말을 안들어서 그랬대' → '말을 안들었다는 이유로'(2026-12-04)
     if absence:
         parts.append(f"근무지인 {josa(loc, '을/를')} 이탈하여")
     specific = ST.written(to_past(raw), ST.label_of(_v(f.get("content")))) if raw else "[확인 필요: 실제 말·행동]"  # 구어 → 기재례 문체
+    if re.search(r"\d{2}:\d{2}경|시간불상경", start):
+        specific = DAYPART_HEAD.sub("", specific, count=1)  # 일시에 시각·때를 썼으면 행위 문장 앞의 '오후에'는 다시 쓰지 않는다
     specific = ST.frame(specific, raw or "", {k: _v(f.get(k)) for k in ("bac", "means", "body_part", "distance", "classified",
                                                                      "amount", "document", "doc_author", "doc_permission",
                                                                      "before_text", "after_text")}, kind)
@@ -443,6 +337,8 @@ def compose_act(case: dict, act: dict) -> str:
         mt = re.search(re.escape(tgt) + r"(을|를)(?=\s)", specific)
         if bp and mt and bp not in specific:  # '후임병 이서현을' + 부위 '뺨' → '후임병 이서현의 뺨을'
             specific = specific[: mt.start()] + f"{tgt}의 {bp}{ST._eul(bp)}" + specific[mt.end():]  # noqa: SLF001
+    if tgt and not placed and _same_person_in(tgt, specific):
+        placed = True  # 상대방을 따로 답했어도('상관인 대령 이철호') 행위 문장에 같은 이름이 있으면 다시 쓰지 않는다(2026-12-06 사용자 점검)
     if tgt and not placed:
         parts.append(ST.target_phrase(_v(f.get("target"))) + "에게")
     if kind == "violence" and _v(f.get("means")):
@@ -464,6 +360,10 @@ def compose_act(case: dict, act: dict) -> str:
     sentence = lead + " ".join(p for p in parts if p) + " " + body
     if _v(f.get("result")):
         sentence += f" 이로 인해 {to_past(_v(f.get('result')))}"
+    pol, src = _v(f.get("polished")), _v(f.get("polished_from"))
+    if polished and pol and src and src == sentence.removeprefix(SOFT_LEAD):
+        # AI가 다듬고 코드가 검사한 글(dialogue/polish): 다듬은 뒤 사실이 바뀌어 규칙 문장이 달라졌으면 쓰지 않는다
+        sentence = (SOFT_LEAD if duty else "") + pol
     concl, _ = conclusion_text(_v(f.get("charge_category")))
     return "\n".join(x for x in (duty, sentence, concl) if x)
 

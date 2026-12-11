@@ -9,6 +9,11 @@ import re
 from dataclasses import dataclass, field
 
 from ..inference import extract as X
+import contextvars
+
+# 구조 해석(dialogue/structure)이 한 행위로 정한 조각을 읽는 동안 켠다
+# AI가 한 행위로 묶은 조각을 읽는 동안: 그 조각의 날짜별 역할('행위'·'내용'·'이어짐', dialogue/structure). 없으면 None(규칙으로 판별)
+ROLES: "contextvars.ContextVar[list[str] | None]" = contextvars.ContextVar("date_roles", default=None)
 
 _TIME = re.compile(r"(오전|오후|새벽|아침|낮|저녁|밤)?\s*(\d{1,2})\s*시(?!간)\s*(?:(\d{1,2})\s*분|(반))?")
 _CLOCK = re.compile(r"(?<![\d.])(\d{1,2}):(\d{2})(?!\d)")
@@ -32,9 +37,35 @@ class When:
 def _hour(period: str | None, h: int) -> int:
     if period in ("오후", "저녁", "밤") and h < 12:
         return h + 12
-    if period in ("오전", "새벽", "아침") and h == 12:
+    if period in ("오전", "새벽", "아침", "밤") and h == 12:  # '밤 12시'는 자정(0시), '오후 12시'는 정오
         return 0
     return h
+
+
+# 안긴 인용·생각 마디(2026-12-07 사용자 점검: '김덕기에게 앞으로 한달간 밤 12시까지 근무해야 한다고 부적절한 발언을 하고'의
+# '밤 12시'를 행위 시각으로 읽고 문장에서 지움). '…다고·라고·냐고·자고·래고' 뒤에 다른 말이 이어지면 그 마디 속 시각은 말한
+# 내용이지 행위가 일어난 때가 아니다. 인용 마디는 앞의 받는 사람('…에게·한테·께·더러'), 쉼표, 행위 시각('3시경·3시에') 뒤에서 시작한다.
+# 말 전체를 전해 들은 꼴('…돌아왔다고 했어요')은 받는 사람이 없고 뒤에 말하다 동사만 있으므로 인용 마디로 보지 않는다.
+_QUOTE_END = re.compile(r"[가-힣](?:다|라|냐|자|래)고(?=\s)")
+_QUOTE_FROM = re.compile(r"(?:에게|한테|께|더러)\s|,\s*|(?:시|분|반)\s*(?:경|쯤|께)?\s*(?:에는|에|경|쯤)\s")
+_RECIPIENT = re.compile(r"(?:에게|한테|께|더러)\s")
+_SPEECH_ONLY = re.compile(r"^\s*(?:(?:말|얘기|이야기)\s*(?:을|를)?\s*)?(?:하|했|그랬|그러|그래|말하|말했|들었|합니다|함|해)[가-힣]*\s*[.!?~]*\s*$")
+
+
+def quoted_spans(text: str) -> list[tuple[int, int]]:
+    """행위 문장 속 안긴 인용 마디의 위치들(시작, 끝)."""
+    out: list[tuple[int, int]] = []
+    for m in _QUOTE_END.finditer(text):
+        start = max((b.end() for b in _QUOTE_FROM.finditer(text, 0, m.start())), default=0)
+        tail = text[m.end():].split(",", 1)[0]
+        if _SPEECH_ONLY.match(tail) and not _RECIPIENT.search(text, 0, m.start()):
+            continue
+        out.append((max(start, out[-1][1] if out else 0), m.end()))
+    return out
+
+
+def _quoted(pos: int, spans: list[tuple[int, int]]) -> bool:
+    return any(a <= pos < b for a, b in spans)
 
 
 # 말로 한 시각(2026-12-05 사용자 점검: '오후 두시'를 알아듣지 못함). 시는 고유어('두 시', '열한 시')와
@@ -73,9 +104,12 @@ def spoken_to_digits(text: str) -> str:
 
 def _times(text: str) -> list[str]:
     text = spoken_to_digits(text)
+    quoted = quoted_spans(text)
     out: list[tuple[int, str]] = []
     period = None
     for m in _TIME.finditer(text):
+        if _quoted(m.start(), quoted):
+            continue
         h = int(m.group(2))
         if h > 24:
             continue
@@ -85,15 +119,100 @@ def _times(text: str) -> list[str]:
             continue
         out.append((m.start(), f"{_hour(period, h) % 24:02d}:{mi:02d}"))
     for m in _CLOCK.finditer(text):
+        if _quoted(m.start(), quoted):
+            continue
         h, mi = int(m.group(1)), int(m.group(2))
         if h < 24 and mi < 60:
             out.append((m.start(), f"{h:02d}:{mi:02d}"))
     return [t for _, t in sorted(out)]
 
 
+
+_GAP_FILLER = re.compile(r"[\s,.]|과|와|및|그리고|또는|이나|에는|에도|에|부터|까지|사이")
+
+
+def has_content(between: str) -> bool:
+    """두 날짜 사이에 실제 내용(이음말·조사 말고 한글 4자 이상)이 있는가. '12월 1일과 12월 3일에'는 날짜 나열."""
+    return len(re.findall(r"[가-힣]", _GAP_FILLER.sub("", between))) >= 4
+
+
+# 서술어를 기다리는 말(받는 사람·목적어·곳·수단·'…의')로 끝난 마디: 아직 끝나지 않은 문장이다
+_OPEN_WORD = re.compile(r"(?:에게|한테|께|더러|[을를]|에서|에게서|한테서|로부터|[가-힣]의|[가-힣](?<!므)로)$")
+# 주어·주제('상급자가', '후임이', '본인은'): 이음 어미와 꼴이 같은 끝('했다가', '하고는', '가서는')은 뺀다
+_SUBJECT_WORD = re.compile(r"[가-힣](?:(?<!다)가|이|은|(?<![고서])는)$")
+_PLACE_WORD = re.compile(r"[가-힣]에$")
+
+
+def _broken(words: list[str]) -> bool:
+    """날짜 앞의 말 안에서 이미 한 마디가 끝났는가(쉼표·마침표, 또는 지난 일을 말한 서술어 — 받침 ㅆ 글자가 든 낱말:
+    '요구했고, 위원회는 (날짜)', '때렸는데 후임이 (날짜)'). 그러면 뒤 날짜는 새 마디의 일시라 예전처럼 따로 읽는다."""
+    return any(re.search(r"[,.;]$", w) or any("가" <= c <= "힣" and (ord(c) - 0xAC00) % 28 == 20 for c in w) for w in words)
+
+
+def unfinished(before: str) -> bool:
+    """날짜 앞의 말이 아직 끝나지 않은 마디인가 — 마지막 낱말이 조사로 끝나 뒤의 서술어를 기다리는 꼴
+    ('김검사에게 12. 2. …태워달라고 부탁', '명령을 12. 2.까지 이행하지 않음'). 이런 날짜는 같은 문장 안의 일시다
+    (2026-12-07 사용자 점검: 하나의 비위사실에 일시가 둘 이상 들어갈 수 있다).
+    '…에'는 앞말이 꾸미는 꼴·'-기'면 마디를 잇는 말('때린 뒤에', '마셨기 때문에')이라 끝난 마디로 본다.
+    주어·주제(이/가/은/는)도 같다. 다만 이음 어미와 꼴이 같은 끝('했다가·하고는·가서는')은 끝난 마디로 본다."""
+    words = before.strip(" ,").split()
+    if not words or _broken(words[:-1]):
+        return False
+    last = words[-1]
+    if _OPEN_WORD.search(last) or _SUBJECT_WORD.search(last):
+        return True
+    if _PLACE_WORD.search(last):
+        prev = words[-2] if len(words) > 1 else ""
+        linked = bool(prev) and "가" <= prev[-1] <= "힣" and (prev[-1] == "기" or (ord(prev[-1]) - 0xAC00) % 28 in (4, 8))
+        return not linked
+    return False
+
+
+# 날짜가 서술어인 꼴('진술서는 11. 10.이고', '…는 26/11/12 임다', 문장 끝의 날짜): 문장 속 일시가 아니라 그 말의 답이다
+_DATE_PREDICATE = re.compile(r"\s*(?:자|일자|작성|부)?\s*(?:이[고며에야었]|입니다|임|였|예요|이다|야\b|[,.;]|$)")
+
+
+def inner_date(text: str, prev_end: int, start: int, end: int) -> bool:
+    """앞 날짜(prev_end) 뒤, 이 날짜(start~end)가 같은 문장 안의 일시(행위 내용)인가:
+    사이에 내용이 있고, 그 말이 끝나지 않은 마디이며, 이 날짜 뒤에 서술이 이어진다."""
+    between = text[prev_end:start]
+    return has_content(between) and unfinished(between) and not _DATE_PREDICATE.match(text[end:])
+
+
+def head_end(text: str) -> int:
+    """행위 일시를 읽을 앞머리의 끝. 문장 속 일시(inner_date)부터는 행위 내용이라
+    행위 일시로 읽지 않고 문장에서도 빼지 않는다. 그런 날짜가 없으면 문장 끝.
+    AI가 날짜 역할을 정한 조각(ROLES)은 그 역할을 따른다: '내용'은 문장 속 일시, '이어짐'은 사이에 내용이 있으면
+    문장 속 일시(적발·복귀한 날), 내용 없이 이어지면('…부터 …까지', '11. 3., 11. 7.') 예전처럼 기간·나열로 읽는다."""
+    hits = X.find_dates(text, known_only=False)
+    roles = ROLES.get()
+    if roles is not None and len(hits) <= len(roles):
+        for i in range(1, len(hits)):
+            if roles[i] == "내용" or has_content(text[hits[i - 1].end:hits[i].start]):
+                return hits[i].start
+        return len(text)
+    for prev, h in zip(hits, hits[1:]):
+        if inner_date(text, prev.end, h.start, h.end):
+            return h.start
+    return len(text)
+
+
+_BARE_YEAR = re.compile(r"^\s*(?:(\d{4})|(\d{2}))\s*(?:년\s*도?)?\s*(?:이었|였)?(?:이요|이에요|예요|입니다|습니다|어요|요)?\s*[.!]?\s*$")
+
+
+def bare_year(text: str) -> int | None:
+    """연도를 묻는 질문에 연도만 답한 말('26', '2026', '26년이요', '2025년도')의 연도. 두 자리는 2000년대로 읽는다
+    (연도 질문의 답이라는 자리에서만 쓴다 — 다른 말 속 두 자리 수를 연도로 짐작하지 않음, 2026-12-11 사용자 점검)."""
+    m = _BARE_YEAR.match(text or "")
+    if not m:
+        return None
+    return int(m.group(1)) if m.group(1) else 2000 + int(m.group(2))
+
+
 def parse(text: str, prev_year: int | None = None) -> When:
     """prev_year: 이미 기록된 같은 행위의 연도(4단계 정정 등). 주면 연도 없는 날짜에 그 연도를 쓴다."""
     w = When(quote=text)
+    text = text[: head_end(text)]   # 문장 속 일시(끝나지 않은 마디 뒤의 날짜·시각)는 행위 일시가 아니다
     hits = X.find_dates(text, known_only=False, default_year=prev_year)
     yearless = any(h.value is None for h in hits)
     last_end, last = None, None

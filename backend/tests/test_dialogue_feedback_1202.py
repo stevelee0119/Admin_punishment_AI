@@ -58,7 +58,7 @@ def test_unit_only_answer_is_accepted(api):
 # ---- 6. 한 번 물은 것은 다시 묻지 않음 ----
 def test_subject_all_at_once_asked_once(api):
     c, m = _subject(api)
-    assert (sv(api, c, "unit"), sv(api, c, "rank"), sv(api, c, "name"), sv(api, c, "position")) == ("본부근무대", "상병", "김가상", "운전병")
+    assert (sv(api, c, "unit"), sv(api, c, "rank"), sv(api, c, "name"), sv(api, c, "position")) == ("본부근무대", "상등병", "김가상", "운전병")
     assert q(m)["slot"] == "service_number"  # 소속·직책을 다시 묻지 않음
 
 
@@ -124,7 +124,8 @@ def test_late_arrival_year_unknown_keeps_month_day(api):
 def test_copy_and_plan_changes():
     from app.dialogue import copy as C
     from app.dialogue import plan
-    assert "포상 및 처벌 내역" in C.ASK["awards"] and "상과 벌" not in C.ASK["awards"]
+    # 3단계 포상·처벌 질문은 사용자 결정(2026-12-05)으로 삭제됨 — 문구도 남기지 않는다(확인서에서 받음)
+    assert "awards" not in C.ASK and not any("상과 벌" in v for v in C.ASK.values())
     assert "징계의결요구 여부를 결정하는 단계" in C.INTRO[4] and "넘길지" not in C.INTRO[4]
     case = {"subject": {}, "case_fields": {"award_status": {"value": "none", "knowledge_state": "known"},
                                            "conduct": {"value": "성실", "knowledge_state": "known"}},
@@ -241,7 +242,7 @@ def test_attend_delivery_same_as_notice(api):
     assert q(m)["slot"] == "attend_delivery"
     m = _say5(api, c, "같이 전달했어요")
     assert cfv(api, c, "attend_doc_status") == "delivered" and cfv(api, c, "attend_received_at") == "2026-12-03 10:00"
-    assert q(m)["slot"] == "notice_special"
+    assert q(m)["slot"] == "members"  # 위원 수는 5단계 의결기록용으로 이어서 묻는다(2026-12-06 사용자 요청)
 
 
 def test_attend_delivery_same_day_other_time(api):
@@ -255,7 +256,7 @@ def test_both_delivered_together_skips_second_question(api):
     c = _to_delivery(api)
     m = _say5(api, c, "고지서랑 출석통지서를 2026년 12월 3일 10시에 함께 전달했어요")
     assert cfv(api, c, "attend_received_at") == "2026-12-03 10:00" and cfv(api, c, "notice_received_at") == "2026-12-03 10:00"
-    assert q(m)["slot"] == "notice_special"
+    assert q(m)["slot"] == "members"  # 두 번째 전달 질문을 건너뛰고 위원 수(2026-12-06 의결기록 5단계)
 
 
 # ---- 24. 6단계: 표결로 의결 결과를 계산해 제안하고 확인받기(군인 징계령 제14조제3항) ----
@@ -284,7 +285,9 @@ def test_vote_proposal_user_example(api):
     c, m = _s6_votes(api, THREE, "군기교육 1일, 감봉 1월, 근신 10일 각 1표")
     assert len(_case(api, c)["votes"]) == 3 and not cfv(api, c, "decision_disposition")  # 확인 전에는 쓰지 않음
     note = next(x for x in m if x["type"] == "notice" and "제14조제3항" in x["payload"]["text"])["payload"]
-    assert "가장 불리한 의견에 차례로 유리한 의견을 더하여" in note["text"] and "과반수는 2표" in note["text"]
+    # 간결한 설명(2026-12-05 사용자 지정): 조문 원문은 본문 대신 근거(sources)로 붙인다
+    assert "과반수는 2표" in note["text"] and note["text"].endswith("(군인 징계령 제14조제3항)")
+    assert "DEC_MDD:제14조" in {s_["id"] for s_ in note["sources"]}
     assert q(m)["slot"] == "decision_result" and q(m)["text"].startswith("‘감봉 1월’로 의결된 것이 맞나요?")
     m = _say(api, c, "네, 맞아요", 6)
     assert (cfv(api, c, "decision_disposition"), cfv(api, c, "decision_period")) == ("감봉", "1월")
@@ -328,8 +331,11 @@ def _slots_until_done(api, c, answers):
 def test_s7_gamgbong_no_legality_no_approval(api):
     for disp, per in (("감봉", "1월"), ("근신", "10일"), ("견책", None), ("휴가단축", "5일")):
         c, m = _s7(api, disp, per)
-        assert q(m)["slot"] == "final"  # 조치(확인 등)는 자필이라 묻지 않고 최종 처분만(2026-12-05)
+        assert q(m)["slot"] == "final"  # 조치 내용과 일자를 한 질문으로(2026-12-05 사용자 지정)
         m = _say(api, c, "확인이요", 7)
+        assert q(m)["slot"] == "final" and "일자" in q(m)["text"]  # 빠진 조치 일자만 다시 묻는다
+        m = _say(api, c, "2026년 12월 9일이요", 7)
+        assert cfv(api, c, "action_date") == "2026-12-09"
         assert q(m) is None and any(x["type"] == "step_done" for x in m)
         assert not cfv(api, c, "legality_review") and not cfv(api, c, "approval_needed")
 
@@ -341,13 +347,13 @@ def test_s7_military_education_asks_legality_only(api):
     m = _say(api, c, "아직이에요", 7)
     assert q(m)["slot"] == "final"
     m = _say(api, c, "확인", 7)
-    assert cfv(api, c, "final_disposition") == "군기교육" and q(m) is None  # 승인 질문 없음
+    assert cfv(api, c, "final_disposition") == "군기교육" and q(m)["slot"] == "final"  # 승인 질문 없음, 조치 일자만 다시 물음
 
 
 def test_s7_demotion_asks_approval_only(api):
     c, m = _s7(api, "강등")
     assert q(m)["slot"] == "final"  # 적법성심사 없음
-    m = _say(api, c, "의결대로 확인했어요", 7)
+    m = _say(api, c, "2026년 12월 11일에 의결대로 확인했어요", 7)
     assert q(m)["slot"] == "approval" and "연대장, 함정장 및 전대장" in q(m)["text"]
 
 
@@ -362,9 +368,10 @@ def test_s7_reduction_changes_conditions(api):
 def test_s7_review_request_guides_and_asks_result(api):
     c, m = _s7(api, "근신", "10일")
     m = _say(api, c, "심사청구를 했어요", 7)
-    assert not cfv(api, c, "authority_action")  # 조치는 자필(저장 안 함), 근거·할 일만 안내
+    # 조치 내용은 징계(원심)사건기록용으로 저장(의결기록 '(1) 조치'는 자필, 2026-12-05 사용자 지정), 근거·할 일 안내
+    assert cfv(api, c, "authority_action") == "심사청구"
     assert any(x["type"] == "notice" and "제59조제7항" in x["payload"]["text"] for x in m)
-    assert q(m) is None or q(m)["slot"] != "final"
+    assert q(m)["slot"] == "final" and "일자" in q(m)["text"]
 
 
 def test_resolution_form_authority_action(api):
@@ -372,7 +379,7 @@ def test_resolution_form_authority_action(api):
     from app.documents import catalog_c as CC
     case = {"subject": {}, "acts": [], "materials": [], "awards": [], "parties": [], "members": [], "votes": [],
             "case_fields": {"authority_action": {"value": "감경", "knowledge_state": "known"}}}
-    _, fields, _ = CC.resolution(case)
+    _, fields, _ = CC.resolution_record(case)  # 의결기록은 5단계 별도 문서(2026-12-06 사용자 요청)
     assert fields["authority_action"] is None
 
 
@@ -459,3 +466,85 @@ def test_every_charge_cell_is_chosen_charge(doc, role, key):
     case["acts"][0]["fields"].pop("charge_category")  # 건명을 고르기 전에는 행위 내용으로 채우지 않고 빈칸
     _, fields, _ = ROLES[role](case)
     assert "늦잠" not in str(fields.get(key) or ""), (doc, fields.get(key))
+
+
+def test_committee_from_chief_and_commander_titles(api):
+    """2026-12-06 사용자 요청: 징계권자 '참모총장' → '육군본부 징계위원회'(예전 '참모총 징계위원회'), ○○사령관 → ○○사령부."""
+    from app.dialogue import late
+    assert late.committee_of("참모총장") == "육군본부 징계위원회"
+    assert late.committee_of("제2작전사령관") == "제2작전사령부 징계위원회"
+    assert late.committee_of("0대대장") == "0대대 징계위원회" and late.committee_of("본부근무대장") == "본부근무대 징계위원회"
+    assert late.auto_committee("참모총 징계위원회", "참모총장") and not late.auto_committee("육본 징계위원회", "참모총장")
+    c, _ = _s5(api)
+    _say5(api, c, "참모총장이 징계권자입니다")
+    assert (cfv(api, c, "committee_name"), cfv(api, c, "authority_title")) == ("육군본부 징계위원회", "참모총장")
+    r = api.patch("/v1/settings", {"values": {"authority.title": "참모총장"}})
+    assert r.status_code == 200, r.text
+    c, _ = _s5(api)
+    assert cfv(api, c, "committee_name") == "육군본부 징계위원회"
+
+
+def test_s7_demotion_asks_approval_reply_so_rule_can_pass(api):
+    """강등 승인: 건의 뒤 회신을 묻는다. 묻지 않으면 P07_APPROVAL이 회신 없음으로 늘 막혔다(2026-12-06 감사)."""
+    from app.rules import engine as R
+    c, m = _s7(api, "강등")
+    _say(api, c, "2026년 12월 11일에 의결대로 확인했어요", 7)
+    m = _say(api, c, "2026년 12월 12일에 연대장에게 건의했어요", 7)
+    assert cfv(api, c, "approval_needed") == "yes" and cfv(api, c, "approval_request_date") == "2026-12-12"
+    assert q(m)["slot"] == "approval_reply"
+    m = _say(api, c, "2026년 12월 15일에 승인됐어요", 7)
+    assert "승인" in cfv(api, c, "approval_reply")
+    assert q(m) is None and any(x["type"] == "step_done" for x in m)
+    assert R._p07_approval(_case(api, c), {}).status == "pass"
+
+
+def test_s7_approval_reply_not_yet_does_not_repeat(api):
+    c, m = _s7(api, "강등")
+    _say(api, c, "2026년 12월 11일에 의결대로 확인했어요", 7)
+    _say(api, c, "2026년 12월 12일에 연대장에게 건의했어요", 7)
+    m = _say(api, c, "아직이에요", 7)
+    assert cfv(api, c, "approval_reply") is None and q(m) is None  # 모름으로 두고 되풀이하지 않음
+
+
+def test_s7_legality_reply_not_yet_is_unknown_not_text(api):
+    """'아직이에요'를 회신 내용 '아직임'으로 저장하던 오류(2026-12-06 감사): 모름으로 둔다."""
+    c, m = _s7(api, "군기교육", "5일")
+    _say(api, c, "2026년 12월 11일에 요청했어요", 7)
+    m = _say(api, c, "아직이에요", 7)
+    assert cfv(api, c, "legality_reply") is None and q(m)["slot"] == "final"
+    assert _case(api, c)["case_fields"]["legality_reply"]["knowledge_state"] == "unknown"
+
+
+def test_s7_procedure_task_done_for_defer_and_review_request(api):
+    """7단계 할 일 '최종 조치'는 유예·심사청구도 완료로 본다(규칙 P07_FINAL과 같은 기준, 2026-12-06 감사)."""
+    from app.services import procedure
+    for act in ("유예", "심사청구"):
+        c, m = _s7(api, "근신", "10일")
+        _say(api, c, f"2026년 12월 11일에 {act}했어요", 7)
+        t = next(x for x in procedure.briefing(_case(api, c), 7)["tasks"] if x["id"] == "t07_final")
+        assert t["status"] == "done", (act, t)
+
+
+def test_s3_materials_question_shows_investigation_advice(api):
+    """3단계 자료 질문에 '조사와 소환'·'조사 시간과 휴식' 유의사항(훈령 제20조·제20조의2)이 함께 나온다.
+    안내 항목 표(SLOT_GUIDE)에 자료 칸이 없어 한 번도 나오지 않던 오류(2026-12-06 감사)."""
+    c = new_case(api)
+    m = start(api, c, 3)
+    assert q(m)["slot"] == "materials"
+    titles = [x["payload"]["title"] for x in m if x["type"] == "advice"]
+    assert "조사와 소환" in titles and "조사 시간과 휴식" in titles, titles
+
+
+def test_s4_decision_question_shows_report_advice(api):
+    from tests.test_b2 import _patch
+    c = new_case(api)
+    _patch(api, c, [{"path": "/case/allegation_change", "value": "none"}])
+    m = start(api, c, 4)
+    seen = [x["payload"]["title"] for x in m if x["type"] == "advice"]
+    for _ in range(6):
+        if q(m) and q(m)["slot"] == "decision":
+            break
+        m = say(api, c, "없어요", 4)
+        seen += [x["payload"]["title"] for x in m if x["type"] == "advice"]
+    assert q(m)["slot"] == "decision", q(m)
+    assert "징계혐의 사실조사결과 보고" in seen, seen

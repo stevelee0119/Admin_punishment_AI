@@ -100,17 +100,22 @@ try {
     '둘 다 12월 3일 10시에 직접 줬어요']) await talk(t);
   if (!(await page.locator('[data-slot]').last().innerText()).includes('몇 년도')) fail('5단계: 연도를 묻지 않음');
   await talk('2026년이요');
+  await talk('2026년 12월 4일 10시에 전화로 안내했어요');  // 피해자 개최일시 안내(신청한 경우만, 2026-12-05)
+  // 위원 수·제척은 5단계 '징계등 의결기록' 작성에 쓴다(2026-12-06 사용자 요청: 의결기록은 의결서보다 먼저 작성)
+  if (!(await page.locator('[data-slot]').last().innerText()).includes('징계위원회 위원은 위원장을 포함해 몇 명인가요?')) fail('5단계: 위원 수 질문 없음');
+  await talk('5명이에요, 1명은 불참했어요.');
+  // 성별 질문은 징계건명에 성폭력·성희롱이 있을 때만(2026-12-05) — 이 사건(폭행)은 바로 제척 질문
+  if ((await page.locator('[data-slot]').last().innerText()).includes('성별')) fail('5단계: 성 관련 사건이 아닌데 위원 성별을 물음');
+  if (!(await page.getByText('3명 이상 7명 이하').count())) fail('5단계: 위원회 구성(제5조) 안내 없음');
+  await talk('해당 없어요');
   await talk('없어요');
   await done(5);
   if (!(await panelText('출석통지서')).includes('대대 본부 회의실')) fail('5단계: 출석통지서에 장소 없음');
+  if (!(await panelText('징계등 의결기록')).replace(/\s/g, '').includes('징계등의결기록')) fail('5단계: 징계등 의결기록 문서 없음');
   await shot('c-01-s05');
   // 6단계
   await nextStep(6);
-  await talk('위원장은 부대대장 중령, 위원은 작전과장 소령, 인사과장 대위, 군수과장 대위, 주임원사요. 군수과장은 불참했어요.');
-  // 성별 질문은 징계건명에 성폭력·성희롱이 있을 때만(2026-12-05) — 이 사건(폭행)은 바로 제척 질문
-  if ((await page.locator('[data-slot]').last().innerText()).includes('성별')) fail('6단계: 성 관련 사건이 아닌데 위원 성별을 물음');
-  if (!(await page.getByText('3명 이상 7명 이하').count())) fail('6단계: 위원회 구성(제5조) 안내 없음');
-  for (const t of ['해당 없어요', '2026년 12월 10일 14시에 열렸어요', '본인이 출석했고 변호인은 없었어요', '모두 인정했어요', '없어요', '근신 10일 3표, 견책 1표요']) await talk(t);
+  for (const t of ['2026년 12월 10일 14시에 열렸어요', '본인이 출석했고 변호인은 없었어요', '모두 인정했어요', '없어요', '근신 10일 3표, 견책 1표요']) await talk(t);
   await page.getByText('군인 징계령 제14조제3항').first().waitFor();  // 표결로 계산한 제안(확인 전에는 쓰지 않음)
   if (!(await page.locator('[data-slot]').last().innerText()).includes('근신 10일’로 의결된 것이 맞나요')) fail('6단계: 계산한 의결 결과를 확인받지 않음');
   await shot('c-02-s06-tally');
@@ -120,10 +125,12 @@ try {
   await shot('c-03-s06');
   // 7단계
   await nextStep(7);
-  // 근신: 적법성심사(군기교육)·승인(강등) 질문 없이 최종 처분만. 조치(확인 등)는 자필이라 묻지 않음(2026-12-05)
-  if ((await page.locator('[data-slot]').last().innerText()).includes('‘확인’, ‘감경’, ‘심사청구’')) fail('7단계: 징계권자 조치를 여전히 물음');
+  // 근신: 적법성심사(군기교육)·승인(강등) 질문 없이 징계권자 조치 내용·일자만(2026-12-05 사용자 지정)
+  if (!(await page.locator('[data-slot]').last().innerText()).includes("'확인', '감경', '유예', '심사청구'")) fail('7단계: 조치 내용·일자 질문이 아님');
   await talk('의결대로요');
+  await talk('2026년 12월 11일이요');  // 조치 일자(빠진 것만 다시 물음, 2026-12-05 사용자 지정)
   await done(7);
+
   // 7단계: 별지 제9호 중 의결기록 쪽만, 조치 기재 위치 음영 + 감경·유예 조문(2026-12-05)
   if (!(await panelText()).includes('징계등 의결기록')) fail('7단계: 의결기록 쪽이 보이지 않음');
   if (!(await page.locator('aside .hwpx-mark, aside .hwpx-mark-cell').count())) fail('7단계: 조치 기재 위치 음영 없음');
@@ -141,17 +148,26 @@ try {
   // 9·10단계
   await nextStep(9);
   await talk('인사과로 통보해요');
+  await talk('2026년 12월 16일에 발령했어요');  // 명령 발령일
   await done(9);
   await nextStep(10);
   for (const t of ['근신 10일 처분을 했고 피해자에게 결과를 통보했어요', '항고 기간이 남아 있어요']) await talk(t);
   if (!(await page.locator('[data-slot]').last().innerText()).includes('직근 상급부대 법무실')) fail('10단계: 결과보고 수신처 안내 없음');
   await talk('직근 상급부대 법무실로 보내요');
+  await talk('2026년 12월 17일에 보고했어요');  // 최종 결과보고일
   await done(10);
   await page.getByText('‘종결(보관)’ 버튼을 눌러 주세요').first().waitFor();
   await page.getByLabel('종결 사유').fill('화면 시험 종결(가상)');
   await click(page.getByRole('button', { name: '종결(보관)' }));
   await page.getByText('종결(보관)된 사건입니다').first().waitFor({ timeout: 15000 });
   await shot('c-05-s10-closed');
+  // ---- 기한·확인사항: 머리 기간 아치(2026-12-05 시안 2 수정안, 네 기간 항상 표시) ----
+  await page.goto(`${BASE}#/reminders`);
+  await settle();
+  await page.locator('.rm-arcs svg').waitFor();
+  const tags = await page.locator('.rm-arcs .tag .lbl').allTextContents();
+  if (tags.join('|') !== '30일 이내|3일 전 도달|3일 전 안내|최장 25일') fail('기한 아치 이름표: ' + tags.join('|'));
+  await shot('c-06-reminders-arcs');
   // ---- 설정: PC 점검·백업·삭제 화면 ----
   await page.goto(`${BASE}#/settings`);
   await settle();

@@ -19,7 +19,7 @@
    "text": "대상자는 김가상 상병이고 소속은 제12보병대대 2중대입니다.",
    "expect": {
     "/subject/name": "김가상",
-    "/subject/rank": "상병",
+    "/subject/rank": "상등병",
     "/subject/unit": "제12보병대대 2중대"
    }
   },
@@ -27,7 +27,7 @@
    "item": "s01_subject",
    "text": "일병 박가상, 제7포병대대 통신병입니다.",
    "expect": {
-    "/subject/rank": "일병",
+    "/subject/rank": "일등병",
     "/subject/name": "박가상",
     "/subject/unit": "제7포병대대",
     "/subject/position": "통신병"
@@ -38,7 +38,7 @@
    "text": "이름은 최가상이고 계급은 이병입니다.",
    "expect": {
     "/subject/name": "최가상",
-    "/subject/rank": "이병"
+    "/subject/rank": "이등병"
    }
   },
   {

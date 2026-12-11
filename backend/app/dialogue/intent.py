@@ -32,13 +32,22 @@ _DECL = re.compile(
 )
 # 물음꼴·현재형 서술 끝맺음(질문일 수도, 답일 수도 있음). 명사+요('15시까지요', '근무일지요')는 답이므로 넣지 않는다.
 _OPEN_END = re.compile(
-    r"(?:해|돼|되|하|줘|싶어|싶다|싶은데|는지|은지|인지|ㄴ지|을지|할지|될지|한지|던지|는데|은데|"
+    r"(?:해|돼|되|하|줘|싶어|싶다|싶은데|는지|은지|인지|건지|ㄴ지|을지|할지|될지|한지|던지|는데|은데|"
     r"(?:하|되|돼|있|없|받|남|맞|주|가|오|봐)(?:나|니|냐|지|까|래)|할까|될까|해야|돼야|되어야)(?:요)?\s*[.!~]?\s*$"
 )
 # 부탁·설명 요청 표현(끝맺음과 무관하게 모호함으로 본다). '알려 드릴게요'는 답이므로 '알려 줘/주세요'만.
-_ASKING = re.compile(r"알고\s*싶|궁금|확인\s*(?:부탁|좀|해\s*주)|설명\s*(?:해\s*)?(?:주|줘|부탁)|여쭤|여쭙|알려\s*(?:줘|주|달)")
+# 남이 부탁한 것을 전하는 말('알려달래요', '알려 달라고 했어요', '알려 달랍니다')은 프로그램에 하는 부탁이 아니다(2026-12-06).
+_ASKING = re.compile(r"알고\s*싶|궁금|확인\s*(?:부탁|좀|해\s*주)|설명\s*(?:해\s*)?(?:주|줘|부탁)|"
+                     r"(?<!못\s)(?<!못)(?<!안\s)여쭤(?!\s*(?:봤|봐서|본|보지|봐야|보고\s*(?:나서|올|오))|\s*드렸)|여쭙|"
+                     r"보여\s*(?:줘(?![서야])|주(?:세요|십시오|실래요|실\s*수|시겠|시고|라)|줄\s*수)|"
+                     r"알려\s*(?:줘|주|달(?!래|랍니다|라네|라던|라는|라셨|라시|라세|라고\s*(?:하|했|합|함|말|요청|부탁|그러|그랬|그래)))")
+# ↑ '알려 달라고 하셨어요·말했어요·요청했습니다', '알려 달라셨어요'는 남의 말을 전하는 답이다(2026-12-07: 높임 '하셨'이 빠져 있었음)
+# '여쭤'는 프로그램에 묻겠다는 말('여쭤볼게요', '여쭙고 싶어요')일 때만: 지난 일·못 한 일('지휘관께 아직 못 여쭤봐서', '여쭤봤는데')은
+# 사건 사정을 말하는 답이다. '보여 주세요·예시 좀 보여 줘'는 '알려 주세요'와 같은 부탁이다 — 부탁 끝맺음일 때만
+# ('위병소 근무자에게 보여 주고 나갔어요'는 행위 서술, 2026-12-07)
 # 간접 물음 끝맺음('…남는지', '…가능한지요'): 사건 정보가 없으면 답이 아니라 묻는 말로 본다
-_INDIRECT_END = re.compile(r"(?:는지|은지|인지|ㄴ지|을지|할지|될지|한지|던지)(?:요)?\s*[.?!~]?\s*$")
+# '건지'는 '것인지'의 준말('쓰는 건지', '하는 건지요')
+_INDIRECT_END = re.compile(r"(?:는지|은지|인지|건지|ㄴ지|을지|할지|될지|한지|던지)(?:요)?\s*[.?!~]?\s*$")
 # AI가 없을 때 되물을 만큼 묻는 꼴이 뚜렷한 끝맺음: 의무·허용을 묻는 꼴('~야 하나/돼/되나', '~면 되나'), 가능·필요를 묻는 꼴
 _LIKELY_Q = re.compile(
     r"(?:야|면|도)\s*(?:하나|되나|돼|되|해|하지|되지|할까|될까|되는\s*거지?|하는\s*거지?)(?:요)?\s*[.!~]?\s*$"
@@ -76,7 +85,113 @@ def likely_question(text: str) -> bool:
                 or (_WH.search(last) and not _DECL.search(last) and _OPEN_END.search(last)))
 
 
-maybe_question = is_ambiguous  # 옛 이름(호환)
+# ---- 혼잣말로 묻는 말(2026-12-06): '…해야 하는 건지 모르겠네' ----
+# 간접 물음절('…지') + 모르겠다·궁금하다·헷갈리다로 끝나는 문장은 두 가지다.
+#  · 지난 사실을 모른다는 답('왜 그랬는지 모르겠어요', '언제 줬는지 모르겠어요') → '모름'으로 받는다.
+#  · 규범·허용·가능·판단을 스스로 묻는 말('…해야 하는 건지', '…도 되는지', '…면 …인지') → 프로그램에 묻는 말.
+# 문장 목록이 아니라 물음절의 꼴로 가른다. 꼴이 뚜렷하지 않으면(현재형 사실 '원하는지', 미래 '출석할지') 답으로 둔다.
+_WONDER = re.compile(
+    r"^(?P<clause>.+?지)\s*(?:는|를|도|가|조차)?\s*(?:(?:잘|정확히|아직|아직도|도무지|솔직히|좀|전혀|통|영)\s*)*"
+    r"(?:모르겠|모르겟|모릅|모른다|몰라|모름|헷갈|헛갈|궁금|긴가민가|아리송)\S*\s*[.!~…]*\s*$"
+)
+_NMZ = r"\s*(?:건|것인|거)?\s*지$"  # '…는 건지', '…는 것인지'
+# 규범('…야 하는지/되는지/할지'), 허용('…도 되는지/괜찮은지'), 가능('…수 있는지', '…이 되는지', '적용되는지'),
+# 판단을 묻는 서술어('맞는지', '해당하는지', '필요한지', '가능한지' …)
+_WONDER_MODAL = re.compile(
+    r"야\s*(?:하는|되는|돼는|할|될|하나|되나)" + _NMZ
+    + r"|도\s*(?:되는|돼는|될|괜찮은|상관없는|무방한)" + _NMZ
+    + r"|수\s*(?:있는|없는|있을|없을)" + _NMZ
+    + r"|(?:(?:이|가)\s+|(?<=[가-힣]))되는" + _NMZ
+    + r"|(?:해당하는|맞는|옳은|적절한|적당한|필요한|불필요한|괜찮은|상관없는|가능한|불가능한|유효한|적법한|위법한)" + _NMZ
+)
+_COND = re.compile(r"[가-힣](?:면|려면)\s")  # 조건절('보내면 ', '휴가 중이면 ')
+
+
+def _past_before(clause: str) -> bool:
+    """물음절의 서술어가 과거·완료인가('했는지', '됐는지', '왔는지'): '지' 앞 서술어 음절의 받침이 ㅆ(있다·겠 제외)."""
+    m = re.search(r"([가-힣])(?:는|던)" + _NMZ, clause)
+    if not m:
+        return False
+    ch = m.group(1)
+    return ch not in "있겠" and (ord(ch) - 0xAC00) % 28 == 20
+
+
+def wonders(text: str) -> bool:
+    """스스로 묻는 말인가(프로그램에 묻는 질문으로 본다). 지난 사실을 모른다는 답은 아니다."""
+    t = (text or "").strip()
+    if not t or len(t) > _MAX_CHARS:
+        return False
+    m = _WONDER.match(last_sentence(t))
+    if not m:
+        return False
+    clause = m.group("clause")
+    if _past_before(clause):
+        return False
+    return bool(_WONDER_MODAL.search(clause) or _COND.search(clause))
+
+
+# ---- 의문사로 묻는 말(2026-12-06): '장소는 어디에 적는 거예요', '징계 종류는 뭐가 있어요', '시효는 언제까지예요' ----
+# 물음표·물음 어미 없이 의문사와 현재형 끝맺음으로 묻는 말. 끝맺음이 계사·존재 서술('예요', '있어요')이라 답으로 확신해
+# AI 없이 그대로 값으로 저장되던 꼴이다. 문장 목록이 아니라 꼴로 가른다:
+#  ① 의문사가 물음으로 쓰였다 — 부정칭·굳은 표현('누구나', '언제든', '얼마 전', '어느 정도', '왜냐하면', 군말 '뭐 그런')이 아니다.
+#  ② 의문사가 마지막 마디에 있다 — 뒤에 안긴 물음('…는지')·이음('…면', '…서', '…어도')·전하는 말('…다는')이 없다.
+#  ③ 끝맺음이 지난 일의 서술이 아니다 — 현재 계사('어디예요'), '(동사)는 거예요', 현재 존재 서술('뭐가 있어요').
+# 지난 일을 말하는 꼴('누가 때렸어요')은 사실 답일 수 있어 넣지 않는다. 꼴이 뚜렷하지 않으면 예전 규칙대로 둔다.
+_WHQ = re.compile(
+    r"누가|(?<!누구)누구(?!나|든|라도|도|누구)|언제(?!나|든|라도)|어디(?!나|든|라도|도)"
+    r"|(?:뭐|무엇)(?=[가를에의로랑와]|예요|에요|죠|지요|야|냐|니|라고|부터|까지|입니까|인가|요$)|뭘"
+    r"|무슨|어느(?!\s*(?:정도|새|덧|날))|(?<![가-힣])왜(?=요|[^가-힣]|$)"
+    r"|얼마나|얼마(?!\s*(?:전|후|뒤|안|간|동안|되지|지나|못))|어떻게(?!든|나)"
+)
+_WH_DET = ("무슨", "어느")  # 뒤 낱말을 꾸미는 의문사('무슨 뜻이에요', '어느 서식에')
+_WH_TRAIL = re.compile(r"[\s.!~…]+$")
+# 의문사에 붙은 말이 안긴 물음('누군지' 꼴의 '…인지')·전하는 말('…냐는')·부정칭('…까지나')·맞세움('누구는')이면 묻는 말이 아니다
+_WH_ATT_BLOCK = re.compile(r"(?<!까)지|냐|(?:나|든|든지|라도|는|은)$")
+_WH_COP_NOW = re.compile(r"(?:예요|에요|이에요|이야|야|이죠|죠|지요|요|입니까|인가요?|인데요)$")
+_WH_PAST = re.compile(r"[었았였했됐]")
+_WH_NMZ_END = re.compile(r"^(?:거(?:예요|에요|야|죠|지요|지|냐|니)|것(?:이에요|입니까|이죠|이야)|겁니까|건데요?)$")
+_WH_ADN_NOW = re.compile(r"(?<![다라냐자대])는$")  # '적는', '하는'. 전하는 말('…다는', '…자는')은 아니다
+_WH_ADN_NMZ = re.compile(r"(?<![다라냐자대])는(?:거(?:예요|에요|야|죠|지요|지|냐|니)|겁니까|건데요?)$")  # 붙여 쓴 '하는거예요'
+_WH_EXIST_NOW = re.compile(r"^있(?:어요|어|죠|지요)$")
+_WH_LINK = re.compile(r"(?:면|도|고|(?<!에)서|지|며|는데|은데|니까|지만|다가|다는|라는|냐는|자는|다고|라고|냐고|자고|든|든지|나)$")
+_WH_MID_MAX = 2  # 의문사와 서술어 사이 낱말 수('어디에 서명을 받는 거예요')
+
+
+def asks_now(text: str) -> bool:
+    """의문사 + 지금 일을 묻는 끝맺음으로 프로그램에 묻는 말인가(한 문장)."""
+    s = _WH_TRAIL.sub("", (text or "").strip())
+    if not s or len(s) > _MAX_CHARS:
+        return False
+    ms = list(_WHQ.finditer(s))
+    if not ms:
+        return False
+    m = ms[-1]
+    tail = s[m.end():]
+    rest = tail.split()
+    att = rest.pop(0) if tail and not tail[0].isspace() and rest else ""
+    if m.group(0) in _WH_DET and not att and rest:
+        att = rest.pop(0)
+    if att and _WH_ATT_BLOCK.search(att):
+        return False
+    if not rest:  # 의문사(구)가 서술어: '언제까지예요', '어디예요', '무슨 뜻이에요', '왜요'
+        return bool(att and _WH_COP_NOW.search(att) and not _WH_PAST.search(att))
+    if _WH_EXIST_NOW.match(rest[-1]) or _WH_ADN_NMZ.search(rest[-1]):
+        mid = rest[:-1]
+    elif len(rest) >= 2 and _WH_NMZ_END.match(rest[-1]) and _WH_ADN_NOW.search(rest[-2]):
+        mid = rest[:-2]
+    else:
+        return False
+    return len(mid) <= _WH_MID_MAX and not any(_WH_LINK.search(w) for w in mid)
+
+
+def formal_question(text: str) -> bool:
+    """격식체 물음('…합니까', '…됩니까', '…입니까')인가: 문장이 'ㅂ 받침 음절 + 니까'로 끝난다.
+    까닭을 말하는 '…니까'('늦었으니까', '하니까요')는 앞 음절에 ㅂ 받침이 없다."""
+    s = _WH_TRAIL.sub("", (text or "").strip())
+    if len(s) < 3 or not s.endswith("니까"):
+        return False
+    ch = s[-3]
+    return "가" <= ch <= "힣" and (ord(ch) - 0xAC00) % 28 == 17
 
 
 # ---- 3. AI 출력 ----
@@ -187,11 +302,77 @@ def is_known(quote: str, known: list[str]) -> bool:
     return any(q in _norm(v) or (len(_norm(v)) >= 2 and _norm(v) in q) for v in known)
 
 
-def decide(r: Route | None, known: list[str], text: str, fields: list[str]) -> Decision:
+_TOKEN = re.compile(r"\S+")
+
+
+def echoed(quote: str, text: str, question: str) -> bool:
+    """사용자가 프로그램의 질문·보기 글을 되풀이한 구절 속 낱말인가(2026-12-07).
+    말에서 그 구절이 든 낱말에 앞이나 뒤 낱말 하나를 붙인 구절이 질문 글에도 있으면 되풀이다
+    ('영내 폭행·가혹행위 건명으로 하면 …'의 '영내' — 보기 '품위유지의무위반(영내 폭행·가혹행위)'). 같은 낱말이라도
+    말에서 다른 구절로 쓰였으면('영내에서 있었던 일인데') 되풀이가 아니다. 문장 목록 없이 글자 비교만 한다."""
+    q, nq = (quote or "").strip(), _norm(question)
+    if len(_norm(q)) < 2 or not nq:
+        return False
+    toks = [(m.start(), m.end()) for m in _TOKEN.finditer(text or "")]
+    for m in re.finditer(re.escape(q), text or ""):
+        inside = [i for i, (s, e) in enumerate(toks) if s < m.end() and e > m.start()]
+        if not inside:
+            continue
+        a, b = inside[0], inside[-1]
+        spans = [text[toks[a][0]:toks[b][1]]]  # 그 낱말 자체가 더 긴 구절('폭행·가혹행위는'의 '폭행')
+        if a > 0:
+            spans.append(text[toks[a - 1][0]:toks[b][1]])
+        if b + 1 < len(toks):
+            spans.append(text[toks[a][0]:toks[b + 1][1]])
+        need, nquote = len(_norm(q)) + 2, _norm(q)
+        for sp in spans:
+            # 끝 낱말에 붙은 조사·어미는 질문 글에 없을 수 있다: 끝을 한 글자씩 줄여 가며 견준다(구절보다 두 글자 이상 길 때까지)
+            ns = _norm(sp)
+            while len(ns) >= need and nquote in ns:
+                if ns in nq:
+                    return True
+                ns = ns[:-1]
+    return False
+
+
+# 안긴 물음: '…는지·인지·을지·할지' + 묻는 서술어('알고 싶다·궁금하다·모르겠다·확인·알려·설명·여쭙')
+_EMBED = re.compile(r"(?:[는은인던]|[가-힣])지\s*(?:를|가|도|는|에\s*대해서?|여부(?:를|가)?)?\s*(?:좀|조금|한번|한\s*번)?\s*"
+                    r"(?:알고\s*싶|궁금|모르겠|헷갈|여쭙|여쭤|확인|알려|설명|문의|답(?:해|변))")
+# 마디 경계: 이음 어미·쉼표·문장 끝 뒤(안긴 물음은 그 뒤 마디부터 시작한다)
+_CLAUSE_EDGE = re.compile(r"(?:는데|은데|인데|던데|지만|니까|으니|어서|아서|해서|[,.?!])(?:요)?\s+")
+
+
+def _rieul(ch: str) -> bool:
+    return "가" <= ch <= "힣" and (ord(ch) - 0xAC00) % 28 == 8
+
+
+def embedded_only(quote: str, text: str) -> bool:
+    """그 구절이 안긴 물음('피해자가 구두로 … 인정되는지 알고 싶습니다'의 '구두') 안에만 있는가(2026-12-07).
+    묻는 내용은 주장한 사실이 아니다. 안긴 물음은 그 '…지' 앞의 마지막 마디 경계(이음 어미·쉼표·문장 끝)부터 센다
+    ('피해자가 일병인데 진술권이 있는지 궁금해요'의 '일병'은 앞 마디에서 말한 사실)."""
+    q, t = (quote or "").strip(), text or ""
+    if len(_norm(q)) < 2:
+        return False
+    spans = []
+    for m in _EMBED.finditer(t):
+        ji = t.find("지", m.start())
+        if t[ji - 1] not in "는은인던" and not _rieul(t[ji - 1]):  # '…ㄹ지'(할지·될지)가 아닌 '…지'는 안긴 물음이 아니다
+            continue
+        start = max((e.end() for e in _CLAUSE_EDGE.finditer(t, 0, ji)), default=0)
+        spans.append((start, ji + 1))
+    occ = [(m.start(), m.end()) for m in re.finditer(re.escape(q), t)]
+    return bool(spans and occ) and all(any(s <= a and b <= e for s, e in spans) for a, b in occ)
+
+
+def decide(r: Route | None, known: list[str], text: str, fields: list[str], question: str = "",
+           fits: Callable[[str, str], bool] | None = None) -> Decision:
     if r is None or r.intent == "unclear":
         return Decision("ask")
     values = list(r.values) or ([(r.field, r.quote)] if r.field and r.quote else [])
-    new = [(f, q) for f, q in values if not is_known(q, known)]
+    if fits is not None:  # 그 항목의 꼴이 아닌 값('신체 접촉'을 계급으로)은 AI가 골랐어도 버린다(2026-12-07)
+        values = [(f, q) for f, q in values if fits(f, q)]
+    # 새 사실이 아닌 것: 이미 입력된 값, 프로그램의 질문·보기 글을 되풀이한 구절 속 낱말, 안긴 물음('…인지 알고 싶다') 속 낱말
+    new = [(f, q) for f, q in values if not is_known(q, known) and not echoed(q, text, question) and not embedded_only(q, text)]
     query = " ".join(r.keywords)
     if r.intent == "answer":  # 지금 질문에 대한 직접 답 → 지금 칸의 답으로 읽는다(다른 사람 이름이 혐의자 칸으로 가지 않게)
         if not new and (_ASKING.search(text or "") or _INDIRECT_END.search(last_sentence(text))):

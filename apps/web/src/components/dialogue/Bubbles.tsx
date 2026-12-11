@@ -4,25 +4,6 @@ import { Chip } from '../ui';
 import { LegalOfficer, ShieldIcon } from '../illustrations';
 import { ArticleRefs } from '../knowledge/ArticleRefs';
 
-/** 챗봇 아바타(자체 제작 중립 아이콘, PRD §3.2: 장식은 선택이며 외부 자산을 쓰지 않음). */
-export function BotAvatar() {
-  return (
-    <span className="avatar bot-av" aria-hidden="true">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
-        <rect x="4" y="7" width="16" height="12" rx="5" /><path d="M12 3v4M9 12.5h.01M15 12.5h.01M9.5 16h5" />
-      </svg>
-    </span>
-  );
-}
-
-export function UserAvatar() {
-  return (
-    <span className="avatar user-av" aria-hidden="true">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7z" /></svg>
-    </span>
-  );
-}
-
 /** 챗봇 말풍선. 법무관 캐릭터 얼굴을 옆에 둔다. cont: 바로 앞도 챗봇 말이면 얼굴을 생략해 한 사람이 이어 말하는 것처럼 묶는다. */
 export function BotSay({ children, num, wide, cont, tone }: { children: ReactNode; num?: number; wide?: boolean; cont?: boolean; tone?: 'ask' | 'ok' | 'advice' | 'intro' }) {
   return (

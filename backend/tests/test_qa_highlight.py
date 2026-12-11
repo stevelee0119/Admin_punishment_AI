@@ -1,4 +1,4 @@
-"""계획 5 Task 3(원문 강조형, 사용자 결정 2026-11-30): Kanana는 근거 문장 번호만 고르고, 원문은 바꾸지 않는다."""
+"""계획 5 Task 3(원문 강조형, 사용자 결정 2026-11-30): AI는 근거 문장 번호만 고르고, 원문은 바꾸지 않는다."""
 from __future__ import annotations
 
 from app.dialogue import qa
@@ -16,7 +16,7 @@ class Fake:
         self.out, self.exc, self.calls = out, exc, []
 
     def status(self):
-        return AdapterStatus(True, "fake", "kanana")
+        return AdapterStatus(True, "fake", "llm")
 
     def complete_json(self, system, user, schema, max_tokens=320):
         self.calls.append((system, user))

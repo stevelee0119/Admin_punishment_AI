@@ -74,6 +74,9 @@ function launchBackend() {
     : [path.join(repo, 'models/ax4/model-manifest.json')];
   const manifest = modelCandidates.find((p) => fs.existsSync(p));
   if (manifest) env.DA_MODEL_MANIFEST = manifest;
+  // 시작할 때 모델이 없으면 백엔드가 요청마다 같은 곳을 다시 찾는다(설치 마지막 화면이 프로그램을 먼저 켜고 모델은 그 뒤에
+  // 설치되는 경우, 2026-12-07). 설치 폴더는 백엔드 실행 파일 위치로 알 수 없어 찾을 곳을 넘긴다.
+  else env.DA_MODEL_CANDIDATES = modelCandidates.join(path.delimiter);
   // 의미 검색 모델(e5, 근거 찾기 보조). 없으면 낱말 검색만 쓴다.
   const embed = packaged ? path.join(process.resourcesPath, 'embed', 'model-manifest.json') : path.join(repo, 'models/e5/model-manifest.json');
   if (fs.existsSync(embed)) env.DA_EMBED_MANIFEST = embed;

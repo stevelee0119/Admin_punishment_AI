@@ -55,6 +55,8 @@ class TemplateDef:
     views: dict | None = None
     # 글자 크기 통일(서식 묶음 선언 text_size, 예: 표 안 14pt, documents/textsize.py)
     text_size: dict | None = None
+    # 한 서식 파일을 나눈 문서(서식 묶음 선언 part: from/until 문구, documents/part.py — 별지 제9호 의결서·의결기록, 2026-12-06)
+    part: dict | None = None
 
 
 # 역할(role) → 채움 함수. 채움 함수는 (미리보기 값, 서식에 쓸 값, 빠진 항목)을 돌려준다. 칸 위치는 서식 묶음 선언에 있다.
@@ -62,25 +64,29 @@ ROLES: dict[str, Callable] = {
     "stop_notice": B2.stop_notice, "stop_decision": F.stop_decision, "fact_report": B2.fact_report,
     "fact_attachment": F.fact_attachment, "confirmation": F.confirmation, "warning": F.warning,
     "award_extract": F.award_extract, "statement_form": F.statement_form,
-    "request_notice": C.request_notice, "request_notice_attachment": C.request_notice_attachment, "attendance_notice": C.attendance_notice, "resolution": C.resolution,
+    "request_notice": C.request_notice, "request_notice_attachment": C.request_notice_attachment, "attendance_notice": C.attendance_notice, "resolution": C.resolution, "resolution_record": C.resolution_record,
     "disposition": C.disposition, "disposition_attachment": C.disposition_attachment, "receipt": C.receipt,
-    "result_notice": C.result_notice, "victim_schedule_notice": C.victim_schedule_notice, "case_record": C.case_record,
+    "result_notice": C.result_notice, "victim_schedule_notice": C.victim_schedule_notice,
+    "victim_rights_notice": C.victim_rights_notice, "case_record": C.case_record,
+    "deferral_notice": C.deferral_notice, "deferral_cancel": C.deferral_cancel, "ballot": C.ballot,
 }
 # 선언의 condition 키 → 사용 가능 조건
 CONDITIONS: dict[str, Callable] = {"always": B2.always, "not_proceed": B2.only_not_proceed, "request": F.only_request,
                                    "warning": F.only_warning, "victim_result": C.victim_result,
-                                   "victim_schedule": C.victim_schedule}
+                                   "victim_schedule": C.victim_schedule, "victim_rights": C.victim_rights_case,
+                                   "deferral": C.deferred}
 
 
 # ---- 문서 초안 직접 고치기(2026-12-03 사용자 요청) ----
 # 공식 서식에 채우는 칸 중 글자 칸만 사용자가 문서별로 고칠 수 있다. 다음은 고칠 수 없다:
 # - 혐의사실 본문(사실은 확정한 혐의사실을 그대로 씀: facts·reason·facts_ref), 선택란(box), 결재칸(approval·설정에서),
 #   '징계권자의 조치'(징계권자가 직접 적는 빈칸, authority_action), 서식 모양 조정용(overview_indent).
-NOT_EDITABLE = {"facts", "reason", "facts_ref", "approval", "authority_action", "overview_indent"}
+NOT_EDITABLE = {"facts", "reason", "facts_ref", "approval", "authority_action", "overview_indent", "member_rows"}
 KEY_LABELS = {"official_number": "문서 번호", "subject_ref": "개요의 계급·성명", "duty": "개요의 위반 의무", "authority_unit": "하단 부대 이름",
               "suggestion": "건의", "evidence": "증거요지", "mitigation": "정상자료·정상 참작 사유", "charge": "징계 건명",
               "writer_unit": "작성자 소속", "writer_position": "작성자 직책", "writer_rank": "작성자 계급", "writer_name": "작성자 성명",
-              "unit_ref": "소속(본문)", "name_ref": "성명(본문)", "unit_name": "부대 이름", "authority": "징계권자"}
+              "unit_ref": "소속(본문)", "name_ref": "성명(본문)", "unit_name": "부대 이름", "authority": "징계권자",
+              "kind": "징계의 종류", "disposition_date": "처분일"}
 # 직접 채운 칸과 같은 '빈 내용' 항목(경로) — 이름표가 서로 다른 경우
 KEY_MISSING_PATHS = {"authority_unit": {"settings.authority"}, "evidence": {"materials"}, "duty": {"acts#duty"},
                      "suggestion": {"/case/referral_decision", "/case/not_required_reason"}, "charge": {"acts"}}
@@ -149,9 +155,10 @@ def build_catalog(data: dict) -> dict[str, TemplateDef]:
             f["doc"], f["title"], steps[0], "official", data.get("review_state", "under_review"), f["kind"],
             f"{data['set_id']}:{f['label']}", tuple((x[0], x[1]) for x in f.get("preview", [])),
             _builder(fill, f.get("anchors"), official_form, f["doc"]), cond, bool(f.get("optional")),
-            f"{path.parent.name}:{path.stem}" if path else None, tuple(steps[1:]) + tuple(f.get("also_steps", [])),
+            f"{path.parent.name}:{path.stem}" if path else (f"PENDING:{f['doc']}" if f["kind"] == "pending_form" else None),
+            tuple(steps[1:]) + tuple(f.get("also_steps", [])),
             f["role"], f["label"], f.get("note", ""), path, data["set_id"], data.get("name", ""), f.get("anchors") or {},
-            f.get("step_views") or {}, f.get("text_size"))
+            f.get("step_views") or {}, f.get("text_size"), f.get("part"))
     return out
 
 
@@ -182,12 +189,18 @@ def _template_bytes(t: TemplateDef) -> bytes:
 
 
 def _render(t: TemplateDef, values: dict) -> bytes:
-    from . import tablebreak  # noqa: PLC0415 — 표가 1쪽을 넘으면 다음 쪽으로 잇는다(모든 문서 공통, 2026-12-05)
+    from . import numbering, tablebreak  # noqa: PLC0415 — 항 간격·들여쓰기 통일, 표 쪽 나눔(모든 문서 공통, 2026-12-05)
     if t.origin == "official_public":
         from . import official  # noqa: PLC0415
         from . import textsize  # noqa: PLC0415
-        return tablebreak.paginate(textsize.apply(official.render(_template_bytes(t), values["__ops__"]), t.text_size))
-    return tablebreak.paginate(hwpx.render(_template_bytes(t), values))
+        tpl = textsize.bold_paras(_template_bytes(t), [a.get("para") or a.get("token") for a in t.anchors.values() if a.get("bold")])
+        out = textsize.apply(official.render(tpl, values["__ops__"]), t.text_size)
+        out = textsize.committee_lines(textsize.page_breaks(out, (t.text_size or {}).get("page_break_before", [])))
+        from . import part  # noqa: PLC0415
+        out = part.apply(out, t.part)
+        return tablebreak.paginate(numbering.apply(out, tpl))
+    tpl = _template_bytes(t)
+    return tablebreak.paginate(numbering.apply(hwpx.render(tpl, values), tpl, body_all=True))
 
 
 # --- 암호화 blob ---
@@ -220,8 +233,7 @@ def load_blob(db: Database, blobs_dir: Path, blob_key: bytes, blob_id: str) -> b
 
 # --- 설정(최초 등록 때 받은 작성자·징계권자 정보) ---
 SETTINGS_KEYS = ("unit.name", "writer.unit", "writer.position", "writer.rank", "writer.name",
-                 "authority.title", "authority.rank", "authority.name", "approval.line",
-                 "secretary.rank", "secretary.name")
+                 "authority.title", "authority.rank", "authority.name", "approval.line")
 
 
 def settings_values(db: Database) -> dict:
@@ -230,6 +242,18 @@ def settings_values(db: Database) -> dict:
 
 def with_settings(case: dict, values: dict) -> dict:
     return {**case, "settings": {k: values.get(k) for k in SETTINGS_KEYS if values.get(k)}}
+
+
+def _with_context(db: Database, case: dict) -> dict:
+    """서식 값을 만들 때 쓰는 설정값과 참고 조문 원문(DB에 설치된 자료 패키지 기준, 자료 업데이트를 따름; 2026-12-05 점검)."""
+    from .catalog_forms import REF_ARTICLES  # noqa: PLC0415
+    case = with_settings(case, settings_values(db))
+    arts = {}
+    for aid in REF_ARTICLES:
+        r = db.q1("SELECT title, text FROM source_articles WHERE id = ?", (aid,))
+        if r:
+            arts[aid] = (r["title"], r["text"])
+    return {**case, "articles": arts}
 
 
 PENDING_BANNER = "육군규정 서식 확인 시 반영 예정 / 공식 서식 아님"
@@ -248,7 +272,7 @@ def layout_for(db: Database, case: dict, type_id: str, development: bool) -> dic
     t = CATALOG.get(type_id)
     if t is None or t not in templates_for_step(t.step, development):
         raise ApiError(404, "TEMPLATE_UNAVAILABLE", "사용할 수 있는 서식이 없습니다.")
-    case = with_settings(case, settings_values(db))
+    case = _with_context(db, case)
     available, why = t.availability(case)
     values, missing = t.build_values(case)
     lay = layout.extract(_render(t, values))
@@ -259,12 +283,28 @@ def layout_for(db: Database, case: dict, type_id: str, development: bool) -> dic
             for c in tbl["cells"]:
                 if (ti, c["col"], c["row"]) in blanks:
                     c["blank"] = True
+    # 1단계부터 보이는 문서(붙임 「징계혐의사실」): AI가 정리한 부분 노란 표시(화면만, 2026-12-11)
+    ai_marked = 1 in (t.step, *t.also_steps) and _mark_polished(lay, case)
     return {"type_id": type_id, "title": t.title, "available": available, "reason": why, "form_label": form_label(t),
-            "layout": lay, "missing": missing, "case_revision": case["revision"],
+            "layout": lay, "missing": missing, "case_revision": case["revision"], "ai_marked": ai_marked,
             # 초안에서 바로 고칠 수 있는 칸(작성자란, 대본 §3.2)과 지금 쓰는 작성자 정보
             "editable": ["writer"] if any(k == "writer" for _l, k in t.lines) else [], "writer": F.writer(case),
             # 직접 고칠 수 있는 칸: 칸 키·이름표·지금 값(자동으로 채운 값 또는 사용자가 고친 값)·고쳤는지
             "edit_fields": _edit_fields(t, case) if t.origin == "official_public" else []}
+
+
+def _mark_polished(lay: dict, case: dict) -> bool:
+    """지금 쓰이는 AI 다듬은 문장(규칙 문장이 다듬을 때와 같은 행위)만 표시한다(2026-12-11 사용자 요청)."""
+    from ..dialogue import polish as PL  # noqa: PLC0415
+    from ..services import allegation as AL  # noqa: PLC0415
+    from . import aimark  # noqa: PLC0415
+    pairs = []
+    for a in case.get("acts", []):
+        f = a["fields"]
+        pol, src = (f.get("polished") or {}).get("value"), (f.get("polished_from") or {}).get("value")
+        if pol and src and AL.rule_sentence(case, a) == src:
+            pairs.append((pol, PL.changed_spans(src, pol)))
+    return bool(pairs) and aimark.mark(lay, pairs)
 
 
 def _edit_fields(t: TemplateDef, case: dict) -> list[dict]:
@@ -301,7 +341,7 @@ def _view(db: Database, t: TemplateDef, step: int) -> dict | None:
 
 # --- 목록·생성·미리보기·완료 ---
 def list_for_case(db: Database, case: dict, step: int, development: bool) -> list[dict]:
-    case = with_settings(case, settings_values(db))
+    case = _with_context(db, case)
     out = []
     for t in templates_for_step(step, development):
         available, why = t.availability(case)
@@ -320,20 +360,6 @@ def list_for_case(db: Database, case: dict, step: int, development: bool) -> lis
     return out
 
 
-def live_preview(db: Database, case: dict, type_id: str, development: bool) -> dict:
-    """현재 사건 정보로 만든 초안 미리보기(저장하지 않음). 대화 중 입력이 바뀔 때마다 다시 계산한다."""
-    t = CATALOG.get(type_id)
-    if t is None or t not in templates_for_step(t.step, development):
-        raise ApiError(404, "TEMPLATE_UNAVAILABLE", "사용할 수 있는 서식이 없습니다.")
-    case = with_settings(case, settings_values(db))
-    available, why = t.availability(case)
-    if not available:
-        return {"type_id": type_id, "title": t.title, "available": False, "reason": why, "items": [], "missing": []}
-    values, missing = t.build_values(case)
-    return {"type_id": type_id, "title": t.title, "available": True, "case_revision": case["revision"], "origin": t.origin,
-            "items": [{"label": label, "value": values.get(key)} for label, key in t.lines], "missing": missing}
-
-
 def _version_dto(v) -> dict:
     return {"id": v["id"], "version_no": v["version_no"], "status": v["status"], "case_revision": v["case_revision"],
             "missing": loads(v["missing_json"]), "review_required": bool(v["review_required"]), "created_at": v["created_at"],
@@ -347,7 +373,7 @@ def generate(db: Database, blobs_dir: Path, blob_key: bytes, case: dict, type_id
         raise ApiError(404, "TEMPLATE_UNAVAILABLE", "사용할 수 있는 서식이 없습니다.")
     if case["revision"] != expected_revision:
         raise revision_conflict()
-    case = with_settings(case, settings_values(db))
+    case = _with_context(db, case)
     available, why = t.availability(case)
     if not available:
         raise ApiError(422, "TEMPLATE_NOT_AVAILABLE", why or "지금은 만들 수 없는 문서입니다.")
@@ -506,20 +532,31 @@ def export_public_form(db: Database, form_id: str, dest_dir: Path, internal_numb
     t = next((t for t in CATALOG.values() if t.public_form and t.public_form == form_id), None)
     if t is None:
         raise not_found("공개 서식")
+    if t.origin == "pending_form":
+        # 육군규정 서식을 받기 전(2026-12-05 사용자 요청): 화면의 빈 문서(제목·'공식 서식 아님'·참고 조문)를 그대로 저장한다.
+        values, _ = t.build_values(_with_context(db, {}))  # 참고 조문은 DB(설치된 자료 패키지)에서
+        data, suffix, kind = _render(t, values), ".hwpx", "빈서식"
+        notice = "육군규정 서식을 받기 전의 빈 문서입니다(공식 서식 아님). 서식을 받으면 그 서식으로 바뀝니다."
+    else:
+        data, suffix, kind, notice = None, None, "원본서식", "공개된 원본 서식의 빈 양식입니다. 법무 검토 전이며 앱이 내용을 채우지 않았습니다."
+    if data is not None:
+        return _write_blank(dest_dir, f"{internal_number}_{kind}_{t.title.replace(' ', '')}", suffix, data, notice)
     src = t.file
     if src is None or not src.exists():
         raise ApiError(404, "FORM_FILE_MISSING", "원본 서식 파일이 자료 패키지에 없습니다.")
     data = src.read_bytes()
     if src.suffix == ".hwpx":
         hwpx.read_package(data)  # 안전 검사
+    return _write_blank(dest_dir, f"{internal_number}_{kind}_{t.label.replace(' ', '')}", src.suffix, data, notice)
+
+
+def _write_blank(dest_dir: Path, base: str, suffix: str, data: bytes, notice: str) -> dict:
     dest_dir.mkdir(parents=True, exist_ok=True)
-    base = f"{internal_number}_원본서식_{t.label.replace(' ', '')}"
-    name, i = base + src.suffix, 2
+    name, i = base + suffix, 2
     while (dest_dir / name).exists():
-        name = f"{base}({i}){src.suffix}"
+        name = f"{base}({i}){suffix}"
         i += 1
     tmp = dest_dir / (name + ".partial")
     tmp.write_bytes(data)
     os.replace(tmp, dest_dir / name)
-    return {"file_name": name, "path": str(dest_dir / name),
-            "notice": "공개된 원본 서식의 빈 양식입니다. 법무 검토 전이며 앱이 내용을 채우지 않았습니다."}
+    return {"file_name": name, "path": str(dest_dir / name), "notice": notice}

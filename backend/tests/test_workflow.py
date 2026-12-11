@@ -21,11 +21,12 @@ def test_new_case_without_name_and_resume(tmp_path):
     a.session = a.post("/v1/auth/setup", {"password": PASSWORD}, mutate=False).json()["data"]["session"]
     c = new_case(a)
     assert c["title"].startswith("새 사건 · ") and c["current_step"] == 1 and c["official_number"] is None
-    a.patch(f"/v1/cases/{c['id']}/draft-inputs/subject", {"step": 1, "content": {"name": "입력중"}})
+    from app.services import cases as case_svc  # noqa: PLC0415 — 임시 입력(대화 상태 저장에 쓰는 표)
+    case_svc.save_draft(a.c.app.state.da.require(a.session).db, c["id"], 1, "subject", {"name": "입력중"})
     b = make_api(tmp_path)  # 새 프로세스
     b.session = b.post("/v1/auth/unlock", {"password": PASSWORD}, mutate=False).json()["data"]["session"]
     assert b.get(f"/v1/cases/{c['id']}").json()["data"]["id"] == c["id"]
-    assert b.get(f"/v1/cases/{c['id']}/draft-inputs", step=1).json()["data"]["subject"]["content"] == {"name": "입력중"}
+    assert b.get(f"/v1/cases/{c['id']}/steps/1").json()["data"]["drafts"]["subject"]["content"] == {"name": "입력중"}
     ev = b.post(f"/v1/cases/{c['id']}/evaluate", {"purpose": "transition"}, mutate=False).json()["data"]
     assert ev["can_proceed"] is True  # 번호 없이 진행 가능
 
@@ -70,16 +71,6 @@ def test_candidate_not_applied_until_confirm(api):
     assert paths["/acts/+/location"]["proposed_value"] == "부대 내 PX"
     case = api.get(f"/v1/cases/{c['id']}").json()["data"]
     assert case["acts"] == [] and case["subject"] == {} and case["revision"] == c["revision"]
-    ids = [f["id"] for f in card["payload"]["fields"] if f["path"] != "/subject/rank"]
-    r = api.post(f"/v1/cases/{c['id']}/candidates/{card['payload']['candidate_set_id']}/confirm",
-                 {"expected_revision": case["revision"], "accepted_field_ids": ids})
-    assert r.status_code == 200, r.text
-    case = r.json()["data"]["case"]
-    assert case["subject"]["name"]["value"] == "홍길동" and "rank" not in case["subject"]
-    assert case["acts"][0]["fields"]["date_exact"]["value"] == "2025-03-10"
-    again = api.post(f"/v1/cases/{c['id']}/candidates/{card['payload']['candidate_set_id']}/confirm",
-                     {"expected_revision": case["revision"], "accepted_field_ids": ids})
-    assert again.status_code == 409
 
 
 def test_mixed_correction_and_question(api):
@@ -108,17 +99,6 @@ def test_hypothetical_does_not_create_facts(api):
     c = new_case(api)
     msgs = _msg(api, c["id"], "만약 2025년 1월 1일에 다른 병사가 그랬다면 시효는 어떻게 되나요?")
     assert all(m["type"] != "candidate_review" for m in msgs)
-
-
-def test_stale_candidate_rejected(api):
-    c = new_case(api)
-    msgs = _msg(api, c["id"], "병장 홍길동입니다.")
-    card = next(m for m in msgs if m["type"] == "candidate_review")
-    case = api.patch(f"/v1/cases/{c['id']}/facts", {"expected_revision": c["revision"], "changes": [{"path": "/subject/name", "value": "다른이름"}]}).json()["data"]
-    name_id = next(f["id"] for f in card["payload"]["fields"] if f["path"] == "/subject/name")
-    r = api.post(f"/v1/cases/{c['id']}/candidates/{card['payload']['candidate_set_id']}/confirm",
-                 {"expected_revision": case["revision"], "accepted_field_ids": [name_id]})
-    assert r.status_code == 409 and r.json()["error"]["code"] == "CANDIDATE_STALE"
 
 
 def test_unreviewed_legal_rules_never_pass_or_fail(api):

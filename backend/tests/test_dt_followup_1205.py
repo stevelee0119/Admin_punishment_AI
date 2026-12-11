@@ -88,6 +88,7 @@ def test_hearing_within_three_days_of_now_warns(api, monkeypatch):
     m = say(api, c, "2026. 12. 3. 14:00, 대대 본부 회의실", 5)
     n = [p for p in _notes(m) if "위반 소지" in p["text"]]
     assert n and n[0]["level"] == "warning" and "3일이 남지 않았어요" in n[0]["text"]
+    assert n[0]["procedural"] and n[0]["highlight"] == ["군인 징계령 제9조제1항 위반 소지가 있어요."] and n[0]["highlight"][0] in n[0]["text"]  # 화면 형광 표시
 
 
 def test_late_delivery_warns(api, monkeypatch):
@@ -102,6 +103,7 @@ def test_late_delivery_warns(api, monkeypatch):
     assert cf(api, c, "attend_received_at")["value"] == "2026-12-03 10:00"
     n = [p for p in _notes(m) if "위반 소지" in p["text"]]
     assert n and n[0]["level"] == "warning" and "출석통지서·요구 고지서를 받은 일시(2026. 12. 3. 10:00)가" in n[0]["text"] and "2026. 11. 30. 14:00" in n[0]["text"]
+    assert n[0]["highlight"] == ["군인 징계령 제9조제1항(개최일 3일 전 도달) 위반 소지가 있어요."] and n[0]["highlight"][0] in n[0]["text"]
 
 
 # ---- 6단계 제척: 일상어(친척)·조문 원문 되묻기(훈령 제30조, 사용자 요청 2026-12-05) ----
@@ -123,6 +125,10 @@ def test_relative_word_is_kinship_recusal(api):
     note = next(x["payload"] for x in m if x["type"] == "notice" and "제30조제1항제1호" in x["payload"]["text"])
     assert "민법 제777조" in note["text"] and "8촌 이내의 혈족" in note["text"]
     assert {s["id"] for s in note["sources"]} >= {"ADM_3084:제30조"}
+    # 절차 문제 안내는 경고 상자 + 핵심 형광 표시(2026-12-05 사용자 요청)
+    assert note["procedural"] and all(h in note["text"] for h in note["highlight"])
+    assert note["highlight"][0].strip().startswith("인사과장") and "제30조제1항제1호" in note["highlight"][0]
+    assert "이 위원은 해당 안건의 심의·의결에서 빠져야 해요" in note["highlight"]
 
 
 def test_unclear_answer_shows_article_and_asks_ho(api):

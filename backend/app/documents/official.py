@@ -55,6 +55,10 @@ class Ops:
     # (머리말 문구, 빈 줄 수): 머리말 바로 앞의 빈 문단을 이 수만큼 둔다(앵커 "gap_before"; 2026-12-05 사용자 요청:
     # 의결서 '2. 징계등 혐의사실'·'3. 심사개요' 앞에 두 줄씩 띄워 항을 구분).
     gaps: list[tuple[str, int]] = field(default_factory=list)
+    # (표 안 표지 칸 문구, 같은 모양 줄의 첫 칸 문구, 더할 줄 수): 표지 칸이 있는 표에서 첫 칸이 같은 줄(예: '위원')을
+    # 더 만든다(앵커 "add_rows"; 2026-12-05 사용자 요청: 의결기록 위원 표를 위원 수만큼). 끝에서 두 번째 같은 줄을 복제해
+    # 마지막 같은 줄 앞에 넣는다(마지막 줄의 아래 테두리 모양 유지). 표의 행 번호·행 수·높이를 다시 맞춘다.
+    rows: list[tuple[str, str, int]] = field(default_factory=list)
 
 
 def _norm(s: str) -> str:
@@ -148,6 +152,10 @@ def _fill_cells(root, tables, ops: Ops) -> None:
         same_char = bool(entry[5]) if len(entry) > 5 else False
         align = entry[6] if len(entry) > 6 else None
         char_like = entry[7] if len(entry) > 7 else None
+        # 자필 서명 칸(예: 의결기록 표지 '징계권자' 결재란)은 비워 두는 것이 정상이므로 화면의 '빈 칸' 강조에서 뺀다(2026-12-05 사용자 점검)
+        sign = bool(entry[8]) if len(entry) > 8 else False
+        # 값 칸 문단 모양(정렬·한글 줄나눔 기준·들여쓰기) 바꾸기(앵커 "para_shape", 2026-12-06 사용자 요청: 별지 제1호 징계건명 칸)
+        para_shape = entry[9] if len(entry) > 9 else None
         if where not in ("below", "right"):
             raise FormMappingError(f"알 수 없는 칸 위치: {where}")
         name, nth = _split_nth(header)
@@ -182,7 +190,8 @@ def _fill_cells(root, tables, ops: Ops) -> None:
                 if value in (None, ""):
                     if guide and orig == _norm(guide):
                         _set_text(target, "")  # 작성요령 문구는 지운다(빈칸으로 둠)
-                    ops.blank_cells.append(where_blank)
+                    if not sign:
+                        ops.blank_cells.append(where_blank)
                 else:
                     _set_text(target, value)
                     if align:  # 예: 별지 제6호 '징계사유'는 가운데가 아니라 왼쪽 정렬(2026-12-04 사용자 요청)
@@ -190,6 +199,13 @@ def _fill_cells(root, tables, ops: Ops) -> None:
                             orig_id = p.get("paraPrIDRef", "0")
                             tag = f"__ALIGN_{align.upper()}_{orig_id}"
                             ops.realign[tag] = align.upper()
+                            p.set("paraPrIDRef", tag)
+                    if para_shape:
+                        key = "_".join(f"{k}{para_shape[k]}" for k in sorted(para_shape))
+                        for p in target.iter(HP + "p"):
+                            orig_id = p.get("paraPrIDRef", "0")
+                            tag = f"__PARA_{key}_{orig_id}"
+                            ops.realign[tag] = dict(para_shape)
                             p.set("paraPrIDRef", tag)
                     if char_like:  # 다른 값 칸(예: '소 속' 옆 칸)과 같은 글자 모양(2026-12-04 사용자 요청: 고지서 징계사유)
                         ref = _value_cell_char(tables, char_like)
@@ -299,6 +315,11 @@ def _fill_paras(root, ops: Ops) -> None:
                 container.insert(list(container).index(last) + 1, target)
             _set_text(target, prefix + line)
             last = target
+        # 쓰지 않고 남은 글머리 줄(기호만 있는 줄)은 지운다: 증거가 1건이면 글머리 줄도 1개(2026-12-06 사용자 점검).
+        # 기호 없는 빈 줄(간격)은 그대로 둔다.
+        for p in usable[len(lines):]:
+            if re.search(r"[\ue000-\uf8ff]", _text(p)):
+                container.remove(p)
 
 
 def _t_nodes(root, para: str = "", within: str = ""):
@@ -320,6 +341,7 @@ def _fill_after(root, ops: Ops) -> None:
     for entry in ops.after:
         label, value, tail = entry[0], entry[1], entry[2]
         para, within, newline = (entry[3], entry[4], entry[5]) if len(entry) > 5 else ("", "", False)
+        lead = " " * (1 + (entry[6] if len(entry) > 6 else 0))  # 머리글과 값 사이 빈칸(앵커 'lead': 더 띄울 칸 수)
         hits = [t for t in _t_nodes(root, para, within) if t.text and label in t.text]
         if len(hits) != 1:
             raise FormMappingError(f"서식에서 '{label}' 표지를 {'찾지 못했습니다' if not hits else '여러 곳에서 찾았습니다'}.")
@@ -338,9 +360,9 @@ def _fill_after(root, ops: Ops) -> None:
             if tail and (after or _text_follows(t)):
                 # 같은 줄에 다음 머리글·글자가 이어지는 칸(예: '계급 : ____ 군번 :', 다음 글자 묶음의 '○ ○ ○'):
                 # 값이 차지한 만큼만 빈칸을 줄여 뒤 글자가 원래 서식의 자리에 그대로 있게 한다. 값이 빈칸보다 길면 최소 간격(tail)만 둔다.
-                room = gap - 1 - _width(v)
+                room = gap - len(lead) - _width(v)
                 filler = " " * room if room > len(tail) else tail
-            t.text = t.text[:i] + " " + v + filler + after
+            t.text = t.text[:i] + lead + v + filler + after
         _drop_linesegs(t)
 
 
@@ -603,6 +625,42 @@ def _fill_gaps(root, ops: Ops) -> None:
             container.remove(p)
 
 
+def _fill_rows(root, tables, ops: Ops) -> None:
+    for anchor, like, n in ops.rows:
+        tbl = next((t for t in tables if any(_norm(_text(tc)) == _norm(anchor) for tc in _cells(t).values())), None)
+        if tbl is None:
+            raise FormMappingError(f"서식에서 '{anchor}' 칸이 있는 표를 찾지 못했습니다.")
+        trs = [tr for tr in tbl if tr.tag == HP + "tr"]
+
+        def first(tr):
+            return next((tc for tc in tr if tc.tag == HP + "tc"), None)
+        same = [tr for tr in trs if first(tr) is not None and _norm(_text(first(tr))) == _norm(like)]
+        if not same:
+            raise FormMappingError(f"'{anchor}' 표에 첫 칸이 '{like}'인 줄이 없습니다.")
+        if any(int(tc.find(HP + "cellSpan").get("rowSpan", "1")) != 1 for tr in trs for tc in tr if tc.tag == HP + "tc"):
+            raise FormMappingError(f"'{anchor}' 표에 위아래로 합친 칸이 있어 줄을 더할 수 없습니다(서식 구조 확인 필요).")
+        if n <= 0:
+            continue
+        model = same[-2] if len(same) >= 2 else same[-1]
+        at = list(tbl).index(same[-1])
+        add_h = 0
+        for i in range(n):
+            tr = copy.deepcopy(model)
+            for p in tr.iter(HP + "p"):
+                for lsa in [c for c in p if c.tag == HP + "linesegarray"]:
+                    p.remove(lsa)
+            tbl.insert(at + i, tr)
+            add_h += int(first(tr).find(HP + "cellSz").get("height"))
+        for r, tr in enumerate(tr for tr in tbl if tr.tag == HP + "tr"):
+            for tc in tr:
+                if tc.tag == HP + "tc":
+                    tc.find(HP + "cellAddr").set("rowAddr", str(r))
+        tbl.set("rowCnt", str(int(tbl.get("rowCnt")) + n))
+        sz = tbl.find(HP + "sz")
+        if sz is not None and sz.get("height"):
+            sz.set("height", str(int(sz.get("height")) + add_h))
+
+
 def fill_section(xml: bytes, ops: Ops) -> bytes:
     hwpx._register_namespaces(xml)  # noqa: SLF001
     root = DET.fromstring(xml)
@@ -610,6 +668,9 @@ def fill_section(xml: bytes, ops: Ops) -> bytes:
     _parents.update({c: p for p in root.iter() for c in p})
     tables = list(root.iter(HP + "tbl"))
     ops.blank_cells.clear()
+    _fill_rows(root, tables, ops)
+    _parents.clear()
+    _parents.update({c: p for p in root.iter() for c in p})
     _fill_approvals(root, tables, ops)
     _parents.clear()
     _parents.update({c: p for p in root.iter() for c in p})
@@ -625,8 +686,15 @@ def fill_section(xml: bytes, ops: Ops) -> bytes:
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
 
-def _apply_realign(header: bytes, section: bytes, realign: dict[str, str]) -> tuple[bytes, bytes]:
-    """임시 표지 문단 모양(__ALIGN_LEFT_<원래 id>)을 원래 문단 모양 복제본(정렬만 다름)으로 바꾼다. 다른 속성은 그대로."""
+_BREAK = {"글자": "BREAK_WORD", "어절": "KEEP_WORD"}
+
+
+def _apply_realign(header: bytes, section: bytes, realign: dict) -> tuple[bytes, bytes]:
+    """임시 표지 문단 모양(__ALIGN_LEFT_<원래 id>, __PARA_…_<원래 id>)을 원래 문단 모양 복제본으로 바꾼다.
+
+    값이 문자열이면 정렬만, 사전이면 align(정렬)·break_non_latin(한글 줄나눔 기준 '글자'/'어절')·indent(들여쓰기, HWPUNIT)·
+    left(왼쪽 여백)만 바꾼다. 다른 속성은 그대로.
+    """
     h, sec = header.decode("utf-8"), section.decode("utf-8")
     m = re.search(r'<hh:paraProperties itemCnt="(\d+)">', h)
     ids = [int(x) for x in re.findall(r'<hh:paraPr id="(\d+)"', h)]
@@ -639,7 +707,14 @@ def _apply_realign(header: bytes, section: bytes, realign: dict[str, str]) -> tu
             sec = sec.replace(f'paraPrIDRef="{tag}"', f'paraPrIDRef="{orig}"')
             continue
         clone = re.sub(r'^<hh:paraPr id="\d+"', f'<hh:paraPr id="{nxt}"', pm.group(0))
-        clone = re.sub(r'(<hh:align horizontal=")[A-Z_]+(")', r"\g<1>" + align + r"\2", clone)
+        spec = {"align": align} if isinstance(align, str) else align
+        if spec.get("align"):
+            clone = re.sub(r'(<hh:align horizontal=")[A-Z_]+(")', r"\g<1>" + spec["align"].upper() + r"\2", clone)
+        if spec.get("break_non_latin"):
+            clone = re.sub(r'(breakNonLatinWord=")[A-Z_]+(")', r"\g<1>" + _BREAK[spec["break_non_latin"]] + r"\2", clone)
+        for k, el in (("indent", "intent"), ("left", "left")):
+            if k in spec:  # hp:case·hp:default 두 곳 모두
+                clone = re.sub(r'(<hc:' + el + r' value=")-?\d+(")', r"\g<1>" + str(int(spec[k])) + r"\2", clone)
         end = h.index("</hh:paraProperties>")
         h = h[:end] + clone + h[end:]
         sec = sec.replace(f'paraPrIDRef="{tag}"', f'paraPrIDRef="{nxt}"')
@@ -676,17 +751,19 @@ def ops_from(anchors: dict, fields: dict) -> Ops:
         val = fields.get(name)
         if "cell" in a:
             v = (val or None) if a.get("guide_lines") else _str(val)
-            ops.cells.append((a["cell"], a.get("dir", "below"), v, a.get("guide"), a.get("guide_lines"), a.get("same_char_as_header"), a.get("align"), a.get("char_like")))
+            ops.cells.append((a["cell"], a.get("dir", "below"), v, a.get("guide"), a.get("guide_lines"), a.get("same_char_as_header"), a.get("align"), a.get("char_like"), a.get("sign"), a.get("para_shape")))
         elif "after" in a:
-            ops.after.append((a["after"], _str(val), a.get("tail", "  "), a.get("para", ""), a.get("within", ""), bool(a.get("newline"))))
+            ops.after.append((a["after"], _str(val), a.get("tail", "  "), a.get("para", ""), a.get("within", ""), bool(a.get("newline")), int(a.get("lead", 0))))
         elif "token" in a:
             empty = val in (None, "")
-            ops.substr.append((a["token"], ("" if a.get("blank_if_empty") else None) if empty else _str(val),
+            ops.substr.append((a["token"], ("" if a.get("blank_if_empty") else None) if empty else _str(val) + a.get("suffix", ""),
                                a.get("para", ""), a.get("within", "")))
         elif "merge" in a:
             ops.merges.append((a["merge"], a["until"], _str(val) or ""))
         elif "cell_block" in a:
             ops.blocks.append((a["cell_block"], int(a.get("rows", 1)), _str(val) or a.get("text", "")))
+        elif "add_rows" in a:
+            ops.rows.append((a["add_rows"], a["like"], int(val) if isinstance(val, int) else 0))
         elif "gap_before" in a:
             ops.gaps.append((a["gap_before"], int(a.get("lines", 2))))
         elif "lines_after" in a:

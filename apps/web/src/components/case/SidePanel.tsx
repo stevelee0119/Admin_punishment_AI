@@ -106,7 +106,10 @@ function DocumentCard({ c, d, plain = false }: { c: Case; d: DocEntry; plain?: b
           ) : (
             <button className="btn pri sm" disabled={complete.isPending || create.isPending} onClick={() => withVersion((id) => complete.mutate(id))} title="빈 내용·최신 여부를 확인한 뒤 작성 완료로 표시합니다">작성 완료</button>
           )}
-          {d.public_form && <button className="btn sm" disabled={publicForm.isPending} title={`빈 원본 서식: ${d.form_label ?? d.title}`} onClick={() => publicForm.mutate()}>빈 원본 서식 저장</button>}
+          {/* 2026-12-05: 육군규정 서식 대기 문서(진술서·진술조서 등)도 빈 문서를 저장할 수 있게(공식 서식 아님 표시 포함) */}
+          {d.public_form && (d.origin === 'pending_form'
+            ? <button className="btn sm" disabled={publicForm.isPending} title="육군규정 서식을 받기 전의 빈 문서(공식 서식 아님)를 HWPX로 저장합니다" onClick={() => publicForm.mutate()}>빈 서식 저장</button>
+            : <button className="btn sm" disabled={publicForm.isPending} title={`빈 원본 서식: ${d.form_label ?? d.title}`} onClick={() => publicForm.mutate()}>빈 원본 서식 저장</button>)}
         </div>
       )}
       {missing > 0 && (

@@ -72,6 +72,11 @@ def apply_values(db: Database, case: dict, items: list[dict], message_id: str) -
         changes, report = [], []
         for it in items:
             path = it["path"]
+            if it.get("archive"):  # 항목 빼기('/members/<id>': 위원 수를 줄여 말함, 2026-12-07) — 되돌리기로 다시 살린다
+                db.x("UPDATE case_entities SET archived_at = ? WHERE id = ? AND case_id = ?", (now_utc(), path.rsplit("/", 1)[1], case_id))
+                _history(db, case_id, path, None, "active", None, "archived", message_id)
+                report.append({"path": path, "label": "위원", "old": None, "new": None, "archived": True, "total": it.get("total")})
+                continue
             m = _NEW.match(path)
             old = None
             if m:
@@ -85,10 +90,14 @@ def apply_values(db: Database, case: dict, items: list[dict], message_id: str) -
                 cur = case_svc.get_value(case, path)
                 old = cur.get("value") if cur else None
             ks = it.get("knowledge_state", "known")
+            val = it.get("value")
+            if isinstance(val, list):  # 같은 답에서 새로 만든 항목을 가리키는 값('/acts/+1/' → 그 행위 id, 관련자 linked_act_ids)
+                val = [created.get(v, v) if isinstance(v, str) and _NEW.match(v) else v for v in val]
+                it = {**it, "value": val}
             changes.append({"path": path, "value": it.get("value") if ks == "known" else None, "knowledge_state": ks})
             report.append({"path": path, "label": _label(path), "old": old,
                            "new": it.get("value") if ks == "known" else {"unknown": "모름", "explicitly_none": "없음", "not_applicable": "해당 없음"}[ks]})
-        steps = case_svc.apply_changes(db, case_id, changes, source_message_id=message_id)
+        steps = case_svc.apply_changes(db, case_id, changes, source_message_id=message_id) if changes else {5}  # 위원만 뺀 경우: 위원은 5단계 항목
         out.revision = case_svc.bump_revision(db, case_id)
         case_svc._mark_steps_review(db, case_id, steps)  # noqa: SLF001
         case_svc._mark_documents_review(db, case_id)  # noqa: SLF001
@@ -132,7 +141,8 @@ def archive_act(db: Database, case: dict, act_id: str, message_id: str) -> int:
 def last_undoable(db: Database, case_id: str, step: int) -> str | None:
     """이 단계에서 반영 이력이 있고 아직 되돌리지 않은 마지막 사용자 메시지(말로 '취소해 주세요')."""
     r = db.q1("SELECT h.message_id AS mid FROM fact_history h JOIN chat_messages m ON m.id = h.message_id "
-              "WHERE h.case_id = ? AND m.step = ? AND m.role = 'user' "
+              "WHERE h.case_id = ? AND m.step = ? "  # 사용자 답, 또는 AI가 다듬어 넣은 알림(dialogue/polish)
+              
               "AND NOT EXISTS (SELECT 1 FROM fact_history u WHERE u.case_id = h.case_id AND u.message_id = 'undo:' || h.message_id) "
               "ORDER BY h.seq DESC LIMIT 1", (case_id, step))
     return r["mid"] if r else None

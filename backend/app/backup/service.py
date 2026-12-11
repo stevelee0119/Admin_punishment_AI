@@ -239,12 +239,6 @@ def stage_restore(path: Path, staging_root: Path, *, password: str | None = None
             "expires": time.time() + 900}
 
 
-def backup_questions(path: Path) -> list[str]:
-    """백업 당시 본인 확인 질문(헤더 평문). 없으면 빈 목록."""
-    hdr, _, _ = _parse(path.read_bytes())
-    return list(hdr.get("envelopes", {}).get("questions") or [])
-
-
 def _unwrap_any(hdr: dict, password, recovery_key, answers=None) -> bytes:
     """백업 당시 비밀번호·본인 확인 답·(예전 백업) 복구키 중 하나로 DEK를 연다. 틀리면 InvalidTag/ValueError/KeyError."""
     env = hdr["envelopes"]

@@ -73,17 +73,6 @@
    "path": "/v1/cases/{caseId}/facts",
    "idem": true
   },
-  "drafts.get": {
-   "method": "GET",
-   "path": "/v1/cases/{caseId}/draft-inputs",
-   "query": [
-    "step"
-   ]
-  },
-  "drafts.put": {
-   "method": "PATCH",
-   "path": "/v1/cases/{caseId}/draft-inputs/{widget}"
-  },
   "steps.get": {
    "method": "GET",
    "path": "/v1/cases/{caseId}/steps/{step}"
@@ -103,21 +92,6 @@
    "query": [
     "step"
    ]
-  },
-  "messages.post": {
-   "method": "POST",
-   "path": "/v1/cases/{caseId}/messages",
-   "idem": true
-  },
-  "candidates.confirm": {
-   "method": "POST",
-   "path": "/v1/cases/{caseId}/candidates/{candidateSetId}/confirm",
-   "idem": true
-  },
-  "candidates.reject": {
-   "method": "POST",
-   "path": "/v1/cases/{caseId}/candidates/{candidateSetId}/reject",
-   "idem": true
   },
   "documents.create": {
    "method": "POST",
@@ -223,10 +197,6 @@
    "path": "/v1/cases/{caseId}/steps/{step}/acknowledge",
    "idem": true
   },
-  "investigation.suggest": {
-   "method": "POST",
-   "path": "/v1/cases/{caseId}/investigation-suggestions"
-  },
   "publicForms.export": {
    "method": "POST",
    "path": "/v1/cases/{caseId}/public-forms/{formId}/export",
@@ -235,33 +205,6 @@
   "events.list": {
    "method": "GET",
    "path": "/v1/cases/{caseId}/events"
-  },
-  "events.add": {
-   "method": "POST",
-   "path": "/v1/cases/{caseId}/events",
-   "idem": true
-  },
-  "votes.calculate": {
-   "method": "POST",
-   "path": "/v1/cases/{caseId}/vote-calculations",
-   "idem": true
-  },
-  "votes.accept": {
-   "method": "POST",
-   "path": "/v1/cases/{caseId}/vote-calculations/{calcId}/accept",
-   "idem": true
-  },
-  "recipients.routes": {
-   "method": "GET",
-   "path": "/v1/recipient-routes",
-   "query": [
-    "purpose"
-   ]
-  },
-  "recipients.confirm": {
-   "method": "POST",
-   "path": "/v1/cases/{caseId}/recipients/confirm",
-   "idem": true
   },
   "backups.export": {
    "method": "POST",
@@ -284,15 +227,6 @@
    "path": "/v1/updates/commit",
    "idem": true
   },
-  "cases.deletionPreview": {
-   "method": "POST",
-   "path": "/v1/cases/{caseId}/deletion-preview"
-  },
-  "cases.delete": {
-   "method": "POST",
-   "path": "/v1/cases/{caseId}/delete",
-   "idem": true
-  },
   "cases.deletionPreviewMany": {
    "method": "POST",
    "path": "/v1/case-deletions/preview"
@@ -305,14 +239,6 @@
   "system.check": {
    "method": "GET",
    "path": "/v1/system/check"
-  },
-  "allegations.categories": {
-   "method": "GET",
-   "path": "/v1/allegation-categories"
-  },
-  "allegations.draft": {
-   "method": "POST",
-   "path": "/v1/cases/{caseId}/acts/{actId}/allegation-draft"
   },
   "knowledge.toc": {
    "method": "GET",
@@ -343,10 +269,6 @@
    "method": "GET",
    "path": "/v1/knowledge/forms/{formId}/pdf"
   },
-  "documents.livePreview": {
-   "method": "GET",
-   "path": "/v1/cases/{caseId}/documents/{typeId}/live-preview"
-  },
   "documents.layout": {
    "method": "GET",
    "path": "/v1/cases/{caseId}/documents/{typeId}/layout"
@@ -368,6 +290,11 @@
    "path": "/v1/cases/{caseId}/messages/{messageId}/highlight",
    "idem": true
   },
+  "messages.polish": {
+   "method": "POST",
+   "path": "/v1/cases/{caseId}/messages/{messageId}/polish",
+   "idem": true
+  },
   "messages.explain": {
    "method": "POST",
    "path": "/v1/cases/{caseId}/messages/{messageId}/explain",
@@ -382,6 +309,10 @@
    "method": "POST",
    "path": "/v1/cases/{caseId}/dialogue/messages",
    "idem": true
+  },
+  "reminders.overview": {
+   "method": "GET",
+   "path": "/v1/reminders"
   }
  }
 }

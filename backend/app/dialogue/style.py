@@ -76,8 +76,63 @@ def _noun_end(t: str) -> str:
     return t[: m.start()] + stem + ("았다" if vowel in (0, 8) else "었다")
 
 
+# 맨 명사로 끝난 행위(개조식 끝맺음, 2026-12-07 사용자 점검: '…저녁 식사 비용을 결제하도록 요구'가 '요구.'로 끝남).
+# 우리말은 서술어가 맨 끝에 오므로, 격조사·이음말이 붙은 말(…을/를·…에게·…에서·…(으)로·…에·…도록·…다고/라고·… 중·… 후)이 앞에 있고
+# 마지막 낱말이 끝맺음 없는 한글 낱말이면 그 낱말이 서술어 자리의 동작 명사다 → '…하다'를 붙인다('요구' → '요구하였다').
+# 어떤 낱말인지는 보지 않는다(낱말 목록 없음). 보는 것은 꼴뿐이다:
+#  - 마지막 낱말: 한글 두 글자 이상, 어미 꼴('…했다·…해요·…하며')이 아니고 ㅁ 받침으로 끝나지 않음('때림·다툼'처럼 이미 명사형일 수 있어 그대로 둠)
+#  - 앞 말: 마지막 낱말 앞 세 낱말 안에 조사·이음말이 붙은 말이 있고, 그 사이는 꾸밈 낱말뿐('무단 이탈', '출장비 청구')
+#  - 사이에 꾸미는 꼴('근무한 병장 김가상'의 '근무한', '…의·…는·…던')이 있으면 마지막 낱말은 서술어가 아니라 이름이다
+# 조사가 하나도 없는 이름·목록('저녁 식사', '근신 10일', '피해자 A')은 그대로 둔다.
+_ARG_END = re.compile(r"(?:[을를]|에게|한테|께|에서|[가-힣]로|\S에|도록|[가-힣]게|[다라자냐]고|하고|하며|해서|함께|같이)$|^(?:중|후|뒤|때|중에|후에|뒤에|때에)$")
+_WITH_END = re.compile(r"[가-힣][와과]$")   # '후임과 도박': 바로 앞 낱말일 때만('인사과 ○○ 대위'의 부서 이름과 가르려고)
+_ADNOMINAL = re.compile(r"(?:의|는|던)$|[가-힣]{2,}[한된]$")  # 꾸미는 꼴이 뚜렷한 것만('사진·시간·군인' 같은 명사와 겹치는 한 글자 끝은 보지 않음)
+# 마지막 낱말이 이미 끝맺은 꼴(어미)인지. '대·래'는 전하는 말끝('했대·간대·할래')일 때만 — 앞 글자 받침(ㅆ·ㄴ·ㄹ)으로 가른다('학대·접대·거래'는 명사).
+# '고·지·면·서'로 끝나는 두 글자 낱말은 이음 어미('먹고·가면')와 명사('신고·금지·수면')를 꼴로 가를 수 없어 그대로 둔다(잘못 붙이지 않는 쪽).
+_ENDING_LIKE = re.compile(r"(?:다|음|함|됨|임|고|며|서|지|데|면|니|까|야|어|아|해|줘|봐|와|워|져|네|죠|게|라|중|때|후|등|들)$|[해어아에예세이죠네데래대까]요$")
+_HANGUL_WORD = re.compile(r"[가-힣]{2,}")
+_MODIFIER = re.compile(r"[가-힣]+(?:한|된|적인)$")   # 마지막 낱말을 바로 앞에서 꾸미는 꼴
+_SAY_TO = re.compile(r"(?:에게|한테|께|[다라자냐]고)$")  # 받는 사람·전하는 말: 뒤에 말·요구의 서술어가 온다
+
+
+def _reported_end(word: str) -> bool:
+    if word[-1] not in "대래":
+        return False
+    prev = word[-2]
+    jong = (ord(prev) - 0xAC00) % 28
+    return jong in (4, 8, 20) or prev in "하이되"
+
+
+def bare_predicate(text: str, end: str) -> str:
+    """맨 명사 서술어로 끝나면 end('함'·'하였다')를 붙인다. 아니면 그대로."""
+    t = (text or "").rstrip()
+    words = t.split()
+    if len(words) < 2:
+        return text
+    last = words[-1]
+    if not _HANGUL_WORD.fullmatch(last) or _ENDING_LIKE.search(last) or _reported_end(last) or (ord(last[-1]) - 0xAC00) % 28 == 16:
+        return text
+    # 바로 앞 낱말이 꾸미는 꼴('부적절한 부탁', '심한 욕설', '사적인 요구')이면 마지막 낱말은 명사로 남아야 하므로
+    # '…을/를 하였다'로 맺는다('부적절한 부탁하였다'는 틀린 말). 꾸미는 꼴이 동사일 수도 있어('행정반에서 근무한 후임')
+    # 받는 사람·전하는 말('…에게', '…라고')이 앞에 있을 때만 서술어로 본다 — 곳·때만으로는 붙이지 않는다.
+    modified = bool(_MODIFIER.search(words[-2]))
+    strict = modified and bool(_ADNOMINAL.search(words[-2]))
+    closed = t + (_josa(last, "을") + " " + end if modified else end)
+    for k, w in enumerate(reversed(words[:-1])):
+        if k > (3 if modified else 2):
+            break
+        if k == 0 and modified:
+            continue
+        if (_SAY_TO.search(w) if strict else _ARG_END.search(w)) or (k == 0 and _WITH_END.search(w)):
+            return closed
+        if _ADNOMINAL.search(w):
+            break
+    return text
+
+
 def past(text: str) -> str:
     t = re.sub(r"\s+", " ", (text or "").strip()).rstrip(".!~ ")
+    t = bare_predicate(t, "하였다")
     t = _PAST_END.sub(r"\1다", t)
     t = re.sub(r"했다$", "하였다", t)
     t = _noun_end(t)
@@ -269,20 +324,24 @@ def duration(count: str, sentence: str) -> str | None:
 
 
 # ---------- 상대방·동기(2026-12-04 사용자 지적) ----------
-_RANKS = r"이병|일병|상병|병장|하사|중사|상사|원사|준위|소위|중위|대위|소령|중령|대령"
+from ..domain.ranks import ALT as _RANKS, BARE as _RANKS_BARE  # noqa: E402  계급 목록 하나(domain/ranks, 진·임 표기 포함)
 # '후임병 이서현을', '후임 일병 이서현에게', '일병 이서현의' — 관계나 계급에 이름까지 있어야 상대방으로 본다(장소·물건과 구별).
 # '후임을'처럼 이름이 없으면 누구인지 특정되지 않으므로 상대방 질문으로 묻는다.
 PERSON_OBJ = re.compile(
-    rf"(?<![가-힣])((?:후임|선임|동기|상관|부하|간부)(?:병사|병)?(?:\s*(?:{_RANKS}))?\s+(?!(?:{_RANKS})(?![가-힣]))[가-힣]{{2,4}}?"
-    rf"|(?:{_RANKS})\s*(?!(?:{_RANKS})(?![가-힣]))[가-힣]{{2,4}}?)\s*(을|를|에게|한테|의)(?=\s|$)")
+    rf"(?<![가-힣])((?:후임|선임|동기|상관|부하|간부)(?:병사|병)?(?:\s*(?:{_RANKS_BARE}))?\s+(?!(?:{_RANKS})(?![가-힣]))[가-힣]{{2,4}}?"
+    rf"|(?:{_RANKS})\s*(?!(?:{_RANKS})(?![가-힣]))[가-힣]{{2,4}}?"
+    # 이름 뒤에 계급('과장이던 이철호 대령에게', '이진석 중령을', 2026-12-06 사용자 점검). '때린 상병'처럼 꾸밈말은 이름이 아님
+    rf"|(?!(?:후임|선임|동기|상관|부하|간부|피해자)(?![가-힣]))[가-힣]{{2,4}}(?<![던한된린친])\s+(?:{_RANKS}))\s*(을|를|에게|한테|의)(?=\s|$)")
 
 
 def person_in(text: str) -> str | None:
     """행위 문장 속 상대방 구절('후임병 이서현을 한대 때렸어' → '후임병 이서현'). 없으면 None."""
     for m in PERSON_OBJ.finditer(text or ""):
         who = re.sub(r"\s+", " ", m.group(1)).strip()
-        if not re.fullmatch(_RANKS, who.split(" ")[-1]):  # '후임 일병을'은 이름이 없다
-            return who
+        words = who.split(" ")
+        if not re.fullmatch(_RANKS, words[-1]) or (len(words) >= 2 and not re.fullmatch(_RANKS, words[0])
+                                                   and not re.match(r"(?:후임|선임|동기|상관|부하|간부)", words[0])):
+            return who  # '후임 일병을'은 이름이 없다. '이철호 대령'은 이름 뒤 계급(2026-12-06)
     return None
 
 
@@ -298,6 +357,48 @@ def _add_ss(syl: str) -> str | None:
     return chr(ord(syl) + 20)
 
 
+# 감정·상태로 끝나는 동기(2026-12-06 사용자 점검: '보고서를 반복해서 수정하라고 해서 화가났대'
+# → '보고서를 반복해서 수정하라고 해 화가 난다는 이유로'). 사용자가 쓴 낱말만 쓰고 끝맺음만 기재례 문체로 바꾼다.
+_EMOTION = [(r"화가\s*났|화났", "화가 난다"), (r"짜증이\s*났|짜증\s*났", "짜증이 난다"), (r"기분이\s*나빴", "기분이 나쁘다"),
+            (r"기분이\s*상했", "기분이 상한다"), (r"억울했", "억울하다"), (r"힘들었", "힘들다"), (r"귀찮았", "귀찮다"),
+            (r"싫었", "싫다"), (r"답답했", "답답하다"), (r"서운했", "서운하다"), (r"불만이\s*있었", "불만이 있다"),
+            (r"열\s*받았", "열 받는다"), (r"스트레스를\s*받았", "스트레스를 받는다")]
+_EMO_TAIL = r"(?:대요?|어요?|었어요?|다|다고\s*(?:했|함|그랬|하더|합니다)[가-힣]*|답니다|습니다|음|던데|더라|대더라|)"
+_CONN_CUT = {"해서": "해", "어서": "어", "아서": "아", "여서": "여", "워서": "워", "라서": "라", "와서": "와", "져서": "져", "서": ""}
+
+
+def _emotion_motive(t: str) -> str | None:
+    for pat, present in _EMOTION:
+        m = re.fullmatch(rf"(.+?)(해서|어서|아서|여서|워서|라서|와서|져서|(?<=[가-힣])서)\s+(?:{pat}){_EMO_TAIL}", t) \
+            or re.fullmatch(rf"(.+?)(해서|어서|아서|여서|워서|라서|와서|져서)(?:{pat}){_EMO_TAIL}", t)
+        if m:
+            return f"{m.group(1)}{_CONN_CUT[m.group(2)]} {present}는 이유로"
+        m = re.fullmatch(rf"(?:{pat}){_EMO_TAIL}", t)
+        if m:  # 까닭 없이 '화가 났대'만 말한 경우
+            return f"{present}는 이유로"
+    return None
+
+
+# 목적 동기(2026-12-06 사용자 점검): '선처를 받기 위해서 합의를 하려고 했어' → '선처를 받기 위해서'.
+# 목적 표현 뒤의 말('합의를 하려고 했어')은 행위 문장과 겹치는 구어 꼬리라 뺀다(사용자가 쓴 낱말만 남김).
+_PURPOSE = re.compile(r"^(.*?[가-힣](?:기\s*)?위(?:해서|하여|해))(?=\s|$)(.*)$")
+_PURPOSE_TRY = re.compile(r"^(.*[가-힣]려고)\s+(?:했|그랬|하였|하더|한)[가-힣]*$")
+_SPOKEN_END = re.compile(r"(?:했|그랬|하였|였|었|았|이었|이야|이에요|예요|거든|대|래|어|아|요|습니다|다)$")
+
+
+def _purpose_motive(t: str) -> str | None:
+    m = _PURPOSE.match(t)
+    if m:
+        rest = m.group(2).strip()
+        if not rest:
+            return m.group(1)
+        if _SPOKEN_END.search(rest):  # 뒤가 '…했어'처럼 말로 끝나는 서술이면 목적 표현까지만
+            return m.group(1)
+        return None
+    m = _PURPOSE_TRY.match(t)  # '합의를 하려고 했어' → '합의를 하려고'
+    return m.group(1) if m else None
+
+
 def motive(text: str | None) -> str | None:
     """동기·경위를 기재례 문체로(2026-12-04 사용자 지적: '말을 안들어서 그랬대' → '말을 안들었다는 이유로').
     사용자가 쓴 낱말만 쓴다(새 내용을 보태지 않음). 모양을 알 수 없으면 원문 그대로."""
@@ -305,6 +406,12 @@ def motive(text: str | None) -> str | None:
     if not t:
         return text
     t = re.sub(r"이유로\s*요$", "이유로", t)
+    emo = _emotion_motive(t)
+    if emo:
+        return emo
+    pur = _purpose_motive(t)
+    if pur:
+        return pur
     m = re.search(r"^(.*[가-힣])서(?=\s|$)(.*)$", t)  # 마지막 '…어서/아서/해서/여서' + (그랬대 등 전하는 말)
     if m and (not m.group(2).strip() or _REPORT_TAIL.fullmatch(m.group(2))):
         head = m.group(1)

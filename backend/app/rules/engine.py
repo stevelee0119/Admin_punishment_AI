@@ -38,11 +38,6 @@ class RuleDef:
     development_only: bool = False
 
 
-def _act_label(a: dict) -> str:
-    t = a["fields"].get("title", {}).get("value")
-    return f"행위 {a['position']}" + (f"({t})" if t else "")
-
-
 # --- 법적 규칙: 모두 검토 전(under_review). 출처·파라미터가 없으므로 계산하지 않는다. ---
 def _r01_limitation(case: dict, ctx: dict) -> Outcome:
     if not case["acts"]:
@@ -122,20 +117,16 @@ def _focus(path: str) -> list[dict]:
 
 
 def _r05_notice_period(case: dict, ctx: dict) -> Outcome:
-    when = _known(case, "hearing_datetime")
-    got = [x for x in (_known(case, "notice_received_at"), _known(case, "attend_received_at")) if x]
-    if not when:
+    if not _known(case, "hearing_datetime"):
         return Outcome("needs_confirmation", "위원회 개최 예정 일시를 입력하면 통지 시점 확인 항목을 만듭니다.", _focus("/case/hearing_datetime"))
     # 사용자 결정 2026-12-05: '개최 일시 − 3일'을 도달 기한으로 안내한다. 충족 여부는 자동 판정하지 않는다(단서: 부득이한 경우 단축).
-    from datetime import datetime, timedelta  # noqa: PLC0415
-    try:
-        due = datetime.strptime(when[:16], "%Y-%m-%d %H:%M") - timedelta(days=3)
-        due_txt = f"{due.year}. {due.month}. {due.day}. {due:%H:%M}"
-    except ValueError:
-        due = None
+    # 계산은 rules/deadlines 하나(대화 안내·기한 표와 같은 기준).
+    from . import deadlines as DL  # noqa: PLC0415
+    due = DL.due(case)
+    due_txt = f"{due.year}. {due.month}. {due.day}. {due:%H:%M}" if due else ""
     msg = (f"출석통지서는 {due_txt} 이전까지 도달되어야 합니다(개최 일시 기준 3일 전). 실제 받은 일시를 근거 조문과 대조해 확인해 주세요."
            if due else "개최 예정 일시와 실제 받은 일시를 근거 조문과 대조해 확인해 주세요.")
-    if got and due and max(got)[:16] > due.strftime("%Y-%m-%d %H:%M"):
+    if DL.late_docs(case):
         msg = (f"실제 받은 일시가 도달 기한({due_txt})보다 늦습니다. 군인 징계령 제9조제1항 위반 소지가 있으니 "
                "부득이한 사정이 있었다면 ‘통지 관련 특별한 사정’을 기록해 주세요.")
     return Outcome("needs_confirmation", msg, [{"action": "open_sources", "target": "R05_NOTICE_PERIOD"}])
@@ -195,9 +186,21 @@ def _p06_record(case: dict, ctx: dict) -> Outcome:
 
 
 def _p07_final(case: dict, ctx: dict) -> Outcome:
-    if _known(case, "final_disposition"):
-        return Outcome("pass", f"징계권자 최종 조치: {_known(case, 'final_disposition')} {_known(case, 'final_period') or ''}".strip())
-    return Outcome("fail", "징계권자가 정한 최종 조치를 입력해 주세요.", _focus("/case/final_disposition"))
+    # 7단계 질문은 조치 내용(확인·감경·유예·심사청구)과 일자(2026-12-05 사용자 지정). 최종 처분은 확인이면 의결 결과,
+    # 감경이면 감경한 처분이고, 유예·심사청구는 이 단계에서 정할 처분이 없다(2026-12-06 사용자 점검: '확인' 답 뒤 막힘).
+    act = _known(case, "authority_action")
+    fin = _known(case, "final_disposition")
+    if fin:
+        return Outcome("pass", f"징계권자 최종 조치: {fin} {_known(case, 'final_period') or ''}".strip())
+    if act in ("유예", "심사청구"):
+        return Outcome("pass", f"징계권자 조치: {act}")
+    if act == "확인" and _known(case, "decision_disposition"):
+        return Outcome("pass", f"징계권자 조치: 확인({_known(case, 'decision_disposition')} {_known(case, 'decision_period') or ''})".strip())
+    if act == "확인":
+        return Outcome("fail", "6단계 의결 결과가 없어 '확인'한 처분을 알 수 없어요. 의결한 처분과 기간을 알려 주세요.", _focus("/case/final_disposition"))
+    if act == "감경":
+        return Outcome("fail", "감경한 처분과 기간을 알려 주세요.", _focus("/case/final_disposition"))
+    return Outcome("fail", "징계권자의 조치 내용('확인'·'감경'·'유예'·'심사청구')을 알려 주세요.", _focus("/case/authority_action"))
 
 
 def _p07_approval(case: dict, ctx: dict) -> Outcome:

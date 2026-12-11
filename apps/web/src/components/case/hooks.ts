@@ -79,13 +79,7 @@ export function useRefreshCase(caseId: string) {
 
 export type Change = { path: string; value: unknown; knowledge_state?: 'known' | 'unknown' | 'explicitly_none' | 'not_applicable' };
 
-/** 확정값 저장. 빈 문자열·빈 목록은 '미입력(unknown)'으로 보낸다. */
-export function toChange(path: string, value: unknown): Change {
-  const empty = value === null || value === undefined || (typeof value === 'string' && !value.trim());
-  return empty ? { path, value: null, knowledge_state: 'unknown' } : { path, value: typeof value === 'string' ? value.trim() : value, knowledge_state: 'known' };
-}
-
-/** 현재 확정값과 같은 항목은 보내지 않는다. 입력 카드가 다른 경로로 확정된 값을 같은 값·빈 값으로 덮어쓰는 일을 줄인다. */
+/** 현재 확정값과 같은 항목은 보내지 않는다. 같은 값·빈 값으로 이미 확정된 값을 덮어쓰는 일을 줄인다. */
 function currentCell(c: Case, path: string) {
   const [, scope, a, b] = path.split('/');
   if (scope === 'subject') return c.subject[a];
@@ -108,15 +102,3 @@ export function useSaveFacts(c: Case, onDone?: () => void) {
   return useIdemMutation<Change[], Case>('cases.patchFacts', (changes) => ({ params: { caseId: c.id }, body: { expected_revision: c.revision, changes: onlyChanged(c, changes) } }),
     async () => { await refresh(); onDone?.(); });
 }
-
-export function useEntity(c: Case) {
-  const refresh = useRefreshCase(c.id);
-  const add = useIdemMutation<string, { entity_id: string }>('entities.add', (kind) => ({ params: { caseId: c.id }, body: { kind, expected_revision: c.revision } }), refresh);
-  const archive = useIdemMutation<string, Case>('entities.archive', (id) => ({ params: { caseId: c.id, entityId: id }, body: { expected_revision: c.revision } }), refresh);
-  return { add, archive };
-}
-
-export const fv = (e: { fields: Record<string, { value: any; knowledge_state: string }> }, k: string) => {
-  const cell = e.fields[k];
-  return cell && cell.knowledge_state === 'known' ? cell.value : null;
-};

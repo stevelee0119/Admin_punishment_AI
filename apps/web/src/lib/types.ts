@@ -105,24 +105,6 @@ export type DocEntry = {
   view?: { from: string | null; mark: string[]; caption: string; articles_title: string; articles: Article[]; edit: boolean; guide_only?: boolean } | null;
 };
 
-export type GuideItem = {
-  id: string;
-  no: number;
-  text: string;
-  hint: string | null;
-  widget: string;
-  optional: boolean;
-  chat?: boolean;
-  status: 'done' | 'skipped' | 'current' | 'pending' | 'not_applicable';
-  summary: string | null;
-  multi?: boolean;
-  ready?: boolean;
-  fields?: FieldMeta[];
-  collection?: string | null;
-};
-
-export type FieldMeta = { path: string; key: string; label: string; type: 'text' | 'date' | 'datetime' | 'int' | 'enum'; choices: string[]; choice_labels: Record<string, string>; max_length: number };
-
 export type AdviceItem = { id: string; title: string; text: string; source_ids: string[]; guide_item: string | null; level: 'info' | 'caution'; sources: Article[] };
 
 /** 참고 판례(사용자 제공 정리, 판결 원문 아님). 이 사건 판단·자동 점검에 쓰지 않는다. */
@@ -134,7 +116,6 @@ export type Precedent = {
 export type StepInfo = {
   advice: AdviceItem[];
   precedents?: { label: string; notice: string; items: Precedent[] };
-  guide: { code: string; intro: string; items: GuideItem[]; complete: boolean } | null;
   step: number;
   code: string;
   title: string;
@@ -157,7 +138,7 @@ export type Message = {
 };
 
 export const STEP_TITLES = [
-  '사건 등록·기초검토', '조사할 사실 정리', '조사와 자료 수집', '조사결과보고·의결요구 검토', '의결요구·통지',
+  '사건 등록·기초검토', '의무 조항·징계건명 정리', '조사와 자료 수집', '조사결과보고·의결요구 검토', '의결요구·통지',
   '위원회 심의', '징계권자 조치', '처분서 교부', '집행 안내', '결과 정리',
 ];
 

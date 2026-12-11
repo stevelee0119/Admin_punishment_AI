@@ -80,9 +80,7 @@ def _get_case_base(db: Database, case_id: str) -> dict:
         for s in db.q("SELECT * FROM case_step_states WHERE case_id = ? ORDER BY step", (case_id,))
     ]
     snap = db.q1("SELECT * FROM allegation_snapshots WHERE case_id = ? ORDER BY version DESC LIMIT 1", (case_id,))
-    name = subject.get("name", {}).get("value")
-    rank = subject.get("rank", {}).get("value")
-    title = f"{name} {_short_rank(rank)} 징계사건".replace("  ", " ") if name else f"새 사건 · {row['internal_number']}"
+    title = case_title(subject.get("name", {}).get("value"), subject.get("rank", {}).get("value"), row["internal_number"])
     acts = _collect(db, case_id, "act", entity_fields)
     return {
         "id": row["id"],
@@ -121,7 +119,7 @@ ALLEGATION_KEYS = ("title", "charge_name", "content", "location", "date_mode", "
 # 4단계 문안 항목. 값이 있을 때만 스냅샷에 넣어, 이 항목이 생기기 전에 확정한 스냅샷의 지문이 바뀌지 않게 한다.
 ALLEGATION_TEXT_KEYS = ("charge_category", "duty_basis", "allegation_text",
                         "time_text", "target", "specific", "circumstance", "count_text", "on_duty", "result", "means",
-                        "body_part", "bac", "act_sentence", "leave_from", "leave_to", "late_arrival", "distance", "classified",
+                        "body_part", "bac", "act_sentence", "polished", "polished_from", "leave_from", "leave_to", "late_arrival", "distance", "classified",
                         "amount", "document", "used_for", "doc_author", "doc_permission", "before_text", "after_text")
 
 
@@ -135,7 +133,6 @@ def allegation_content(acts: list[dict]) -> list[dict]:
                 row[k] = cell["value"]
         out.append(row)
     return out
-
 
 
 def get_case(db: Database, case_id: str) -> dict:
@@ -152,24 +149,42 @@ def acts_fingerprint(acts: list[dict]) -> str:
 
 
 def _short_rank(rank: str | None) -> str:
-    # 병 계급은 사건명에 '병'으로 표기한다(시안: '홍길동 병 징계사건').
-    return "병" if rank else ""
+    # 병 계급은 사건명에 '병'으로 표기한다(시안: '홍길동 병 징계사건'). 간부는 계급을 그대로('홍길동 소령 징계사건', 2026-12-05 점검).
+    from ..domain.ranks import is_enlisted  # noqa: PLC0415
+    r = (rank or "").strip()
+    return "병" if r and is_enlisted(r) else r
+
+
+def case_title(name, rank, internal_number: str) -> str:
+    """사건 목록·상세에 같은 이름을 쓰도록 한 곳에서 만든다."""
+    return f"{name} {_short_rank(rank)} 징계사건".replace("  ", " ") if name else f"새 사건 · {internal_number}"
 
 
 def list_cases(db: Database, q: str | None, lifecycle: str | None, step: int | None) -> list[dict]:
-    rows = db.q("SELECT id FROM cases ORDER BY updated_at DESC, id")
+    """목록에 필요한 칸만 한 번에 읽는다(사건마다 상세·확인할 항목을 계산하지 않음, 2026-12-05 점검)."""
+    where, args = [], []
+    if lifecycle:
+        where.append("lifecycle = ?"); args.append(lifecycle)
+    if step:
+        where.append("current_step = ?"); args.append(step)
+    rows = db.q("SELECT id, internal_number, current_step, lifecycle, updated_at, revision FROM cases"
+                + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY updated_at DESC, id", tuple(args))
+    vals: dict[str, dict] = {}
+    for f in db.q("SELECT case_id, scope, field_key, value_json FROM case_facts WHERE "
+                  "((scope = 'subject' AND field_key IN ('name', 'rank')) OR (scope = 'case' AND field_key = 'official_number'))"):
+        vals.setdefault(f["case_id"], {})[f["field_key"]] = loads(f["value_json"])
     out = []
     for r in rows:
-        c = get_case(db, r["id"])
-        if lifecycle and c["lifecycle"] != lifecycle:
-            continue
-        if step and c["current_step"] != step:
-            continue
+        v = vals.get(r["id"], {})
+        c = {"id": r["id"], "internal_number": r["internal_number"],
+             "title": case_title(v.get("name"), v.get("rank"), r["internal_number"]),
+             "official_number": v.get("official_number"), "current_step": r["current_step"],
+             "lifecycle": r["lifecycle"], "updated_at": r["updated_at"], "revision": r["revision"]}
         if q:
             hay = " ".join(filter(None, [c["title"], c["internal_number"], c["official_number"] or ""]))
             if q.strip().lower() not in hay.lower():
                 continue
-        out.append({k: c[k] for k in ("id", "internal_number", "title", "official_number", "current_step", "lifecycle", "updated_at", "revision")})
+        out.append(c)
     # 같은 이름이 있어도 자동 병합하지 않고 중복 가능성만 표시(PRD §3.8).
     names: dict[str, int] = {}
     for c in out:
@@ -200,10 +215,13 @@ def add_entity(db: Database, case_id: str, kind: str, expected_revision: int) ->
         raise ApiError(400, "BAD_KIND", "추가할 수 없는 항목입니다.")
     with db.tx():
         assert_revision(db, case_id, expected_revision)
+        had = db.q1("SELECT 1 AS x FROM case_entities WHERE case_id = ? AND kind = ? AND archived_at IS NULL", (case_id, kind)) is not None
         eid = _insert_entity(db, case_id, kind)
         rev = bump_revision(db, case_id)
         _mark_documents_review(db, case_id)
-        _mark_steps_review(db, case_id, {F.KIND_STEP[kind]})
+        # 같은 종류가 하나도 없던 예외 진행 단계에 처음 넣는 것은 보완(예: 5단계를 넘긴 뒤 첫 위원)
+        if had or not _skipped_step(db, case_id, F.KIND_STEP[kind]):
+            _mark_steps_review(db, case_id, {F.KIND_STEP[kind]})
     return eid, rev
 
 
@@ -212,10 +230,6 @@ def _insert_entity(db: Database, case_id: str, kind: str) -> str:
     eid = new_id()
     db.x("INSERT INTO case_entities(id, case_id, kind, position) VALUES (?, ?, ?, ?)", (eid, case_id, kind, pos))
     return eid
-
-
-def _insert_act(db: Database, case_id: str) -> str:
-    return _insert_entity(db, case_id, "act")
 
 
 def archive_entity(db: Database, case_id: str, entity_id: str, expected_revision: int) -> int:
@@ -249,6 +263,10 @@ def apply_changes(db: Database, case_id: str, changes: list[dict], source_messag
         ref = F.parse_path(ch.get("path", ""))
         ks = ch.get("knowledge_state", "known")
         value = F.validate_value(ref, ch.get("value"), ks)
+        if ref.spec.key in ("rank", "rank_at_act") and isinstance(value, str):
+            from ..domain import ranks as _ranks  # noqa: PLC0415
+            if _ranks.is_rank(value):  # 병 줄임말은 정식 명칭으로('상병' → '상등병', 군인사법 제3조제4항)
+                value = _ranks.canonical(value)
         if ref.entity_id:
             ent = db.q1(
                 "SELECT id FROM case_entities WHERE id = ? AND case_id = ? AND kind = ? AND archived_at IS NULL",
@@ -260,9 +278,13 @@ def apply_changes(db: Database, case_id: str, changes: list[dict], source_messag
             live = {r["id"] for r in db.q("SELECT id FROM case_entities WHERE case_id = ? AND kind = 'act' AND archived_at IS NULL", (case_id,))}
             if not set(value) <= live:
                 raise ApiError(422, "UNKNOWN_ACT", "연결한 행위를 찾을 수 없습니다.", field_errors=[{"path": ref.path}])
-        steps.add(ref.spec.step)
         old = db.q1("SELECT value_json, knowledge_state FROM case_facts WHERE case_id = ? AND scope = ? AND entity_id = ? AND field_key = ?",
                     (case_id, ref.scope, ref.entity_id, ref.spec.key))
+        # 재검토 표시 단계 = 항목을 실제로 묻는 단계(spec.step). 예외로 넘긴 단계의 빈 칸(값 없음·'모름')을 채우는 것은
+        # 보완이라 넣지 않는다 — 상단 '확인 N'이 사라지는 것으로 충분하다(2026-12-06 사용자 요청).
+        blank = old is None or old["knowledge_state"] == "unknown"
+        if not (blank and _skipped_step(db, case_id, ref.spec.step)):
+            steps.add(ref.spec.step)
         seq = db.q1("SELECT coalesce(max(seq), 0) AS n FROM fact_history WHERE case_id = ?", (case_id,))["n"] + 1
         db.x("INSERT INTO fact_history(id, case_id, path, old_value_json, old_state, new_value_json, new_state, message_id, created_at, seq) "
              "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -289,6 +311,12 @@ def patch_facts(db: Database, case_id: str, expected_revision: int, changes: lis
         _mark_documents_review(db, case_id)
         _mark_steps_review(db, case_id, steps)
     return rev
+
+
+def _skipped_step(db: Database, case_id: str, step: int) -> bool:
+    """확인할 항목이 남은 채 예외로 넘어간 단계인가(2026-12-03 사용자 결정: 남은 항목은 보완하면 사라진다)."""
+    r = db.q1("SELECT state FROM case_step_states WHERE case_id = ? AND step = ?", (case_id, step))
+    return r is not None and r["state"] == "advanced_with_exception"
 
 
 def _mark_steps_review(db: Database, case_id: str, steps: set[int]) -> None:

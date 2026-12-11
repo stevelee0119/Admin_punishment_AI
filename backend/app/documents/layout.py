@@ -12,8 +12,6 @@ import defusedxml.ElementTree as DET
 
 from . import hwpx
 
-HWPUNIT_PER_PX = 75
-
 
 def _ln(el) -> str:
     return el.tag.rsplit("}", 1)[-1]

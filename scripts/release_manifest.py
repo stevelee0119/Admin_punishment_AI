@@ -3,7 +3,7 @@
 목록에는 설치 파일의 이름·크기·SHA-256과 구성 요소 버전(앱·Electron·Chromium·Node·백엔드)을 적는다.
 서명은 자료 업데이트와 같은 Ed25519 키 체계(ADR 0003)로 발행 담당 PC에서 한다. CI는 서명 전 목록만 만든다.
 사용:
-  python3 -I scripts/release_manifest.py --files <설치파일.exe> --out release.json [--electron 45.5.0 --chromium … --node …]
+  python3 -I scripts/release_manifest.py --files <설치파일.exe> --out release.json [--electron 45.6.1 --chromium … --node …]
   python3 -I scripts/release_manifest.py --files <설치파일.exe> --out release.json --key D:/secure/da-release-2027.key --key-id prod-2027
 """
 from __future__ import annotations

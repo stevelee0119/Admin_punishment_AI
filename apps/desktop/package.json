@@ -10,7 +10,7 @@
     "dist:win": "electron-builder --win --x64"
   },
   "devDependencies": {
-    "electron": "45.5.0",
+    "electron": "45.7.0",
     "electron-builder": "^26.18.0"
   },
   "build": {
@@ -72,9 +72,12 @@
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
-      "installerIcon": "build/icon.ico",
-      "uninstallerIcon": "build/icon.ico",
-      "installerHeaderIcon": "build/icon.ico",
+      "installerIcon": "build/installerIcon.ico",
+      "uninstallerIcon": "build/installerIcon.ico",
+      "installerHeaderIcon": "build/installerIcon.ico",
+      "installerHeader": "build/installerHeader.bmp",
+      "installerSidebar": "build/installerSidebar.bmp",
+      "uninstallerSidebar": "build/installerSidebar.bmp",
       "shortcutName": "징계업무보조 AI",
       "uninstallDisplayName": "징계업무보조 AI"
     },

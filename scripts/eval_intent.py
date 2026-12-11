@@ -5,6 +5,7 @@ cases의 known은 그 사건에 이미 입력된 값(가상), keyword는 질문�
 """
 from __future__ import annotations
 
+import os
 import argparse
 import json
 import sys
@@ -27,8 +28,8 @@ def main() -> int:
     fields = data["fields"]
     adapter = None
     if not a.no_llm:
-        from app.inference.kanana import KananaAdapter  # noqa: PLC0415
-        adapter = KananaAdapter(ROOT / "models/ax4/model-manifest.json")
+        from app.inference.llm import LlamaAdapter  # noqa: PLC0415
+        adapter = LlamaAdapter(Path(os.environ.get("DA_EVAL_MANIFEST") or ROOT / "models/ax4/model-manifest.json"))  # 모델 파일 비교용
         adapter.status()
     if a.compare:
         return compare(data, fields, adapter)

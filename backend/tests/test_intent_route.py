@@ -21,11 +21,11 @@ def _r(intent, field="", quote=""):
     return router
 
 
-def test_maybe_question_rules():
+def test_is_ambiguous_rules():
     for t in ("징계시효 기산점을 어떻게 확인해", "출석통지는 며칠 전까지 해야 돼", "이 경우 감경이 가능한지", "징계시효가 언제까지인지 알고 싶어요"):
-        assert I.maybe_question(t), t
+        assert I.is_ambiguous(t), t
     for t in ("2026년 11월 20일 21시쯤이야", "목격자는 일병 최가상 한 명 있었어", "생활관에서 뺨을 때렸어요."):
-        assert not I.maybe_question(t), t
+        assert not I.is_ambiguous(t), t
 
 
 def test_parse_rejects_quote_not_in_text():

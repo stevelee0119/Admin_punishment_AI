@@ -1,7 +1,7 @@
-/// <reference types="vitest" />
-import { defineConfig, type Plugin } from 'vite';
+import { type Plugin } from 'vite';
+import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs';
 
@@ -18,10 +18,11 @@ function devBridge(): Plugin {
     apply: 'serve',
     async configureServer(server) {
       if (process.env.VITEST) return;  // 단위 시험(vitest)에서는 백엔드를 띄우지 않는다
-      const { startBackend } = await import(path.join(root, 'packages/bridge/backend-process.mjs'));
-      const { createBridge } = await import(path.join(root, 'packages/bridge/bridge.mjs'));
+      // Windows: import()는 'C:\…' 절대 경로를 받지 않으므로 file:// URL로 넘긴다.
+      const { startBackend } = await import(pathToFileURL(path.join(root, 'packages/bridge/backend-process.mjs')).href);
+      const { createBridge } = await import(pathToFileURL(path.join(root, 'packages/bridge/bridge.mjs')).href);
       const ops = JSON.parse(fs.readFileSync(path.join(root, 'packages/contracts/operations.json'), 'utf-8')).operations;
-      const py = path.join(root, 'backend/.venv/bin/python');
+      const py = path.join(root, process.platform === 'win32' ? 'backend/.venv/Scripts/python.exe' : 'backend/.venv/bin/python');
       const dataDir = process.env.DA_DATA_DIR || path.join(root, '.devdata');
       const env: Record<string, string> = { DA_PROFILE: 'development', DA_DATA_DIR: dataDir };
       // AI 모델(2026-12-01: A.X 4.0 Light 하나로 통합 — 추출·문장 고르기·AI 설명)과 의미 검색(e5): 실제 모델 실행일 때만.

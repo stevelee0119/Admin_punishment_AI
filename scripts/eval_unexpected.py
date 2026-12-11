@@ -10,6 +10,7 @@
 """
 from __future__ import annotations
 
+import os
 import argparse
 import json
 import sys
@@ -54,8 +55,8 @@ class Api:
         return r.json()["data"]
 
 
-def make(adapter, tmp: Path) -> Api:
-    app = create_app(Settings(profile="development", data_dir=tmp), TOKEN,
+def make(adapter, tmp: Path, interpret: str | None = None) -> Api:
+    app = create_app(Settings(profile="development", data_dir=tmp, interpret=interpret or Settings.interpret), TOKEN,
                      kdf_overrides={"memory_kib": 8 * 1024, "time_cost": 1}, adapter=adapter)
     a = Api(TestClient(app, base_url="http://127.0.0.1"))
     a.session = a.post("/v1/auth/setup", {"password": PASSWORD}, mutate=False)["session"]
@@ -113,19 +114,23 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--cases", default=str(ROOT / "tests/eval/unexpected_cases.json"))
     ap.add_argument("--no-llm", action="store_true")
+    ap.add_argument("--interpret", default="", choices=["", "off", "rules", "wide", "always"],
+                    help="말 해석기 사용 방식(비우면 프로그램 기본값). off 예전 방식 · rules 규칙이 확신하지 못하는 말만 · always 모든 말")
     ap.add_argument("--quiet", action="store_true")
     a = ap.parse_args()
     data = json.loads(Path(a.cases).read_text(encoding="utf-8"))
     if a.no_llm:
         adapter = MockInferenceAdapter()
     else:
-        from app.inference.kanana import KananaAdapter  # noqa: PLC0415
-        adapter = KananaAdapter(ROOT / "models/ax4/model-manifest.json")
+        from app.inference.llm import LlamaAdapter  # noqa: PLC0415
+        adapter = LlamaAdapter(Path(os.environ.get("DA_EVAL_MANIFEST") or ROOT / "models/ax4/model-manifest.json"))  # 모델 파일 비교용
         adapter.status()
+    # 봉인 세트(파일 이름에 holdout)는 문장·저장된 값·응답을 화면에 내지 않는다(판정과 칸 이름만) — 봉인 문장에 맞춰 고치지 않기 위해
+    sealed = "holdout" in Path(a.cases).name
     by_type: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0])  # 바르게, 잘못 저장, 건수
     times = []
     with tempfile.TemporaryDirectory() as tmp:
-        api = make(adapter, Path(tmp))
+        api = make(adapter, Path(tmp), a.interpret)
         for c in data["cases"]:
             cid = prepare(api, data["setups"][c["setup"]], c["step"])
             before = fields(api.get(f"/v1/cases/{cid}"))
@@ -139,7 +144,11 @@ def main() -> int:
             t[0] += ok
             t[1] += wrong
             t[2] += 1
-            if not a.quiet or not ok:
+            if sealed:
+                if not ok:
+                    print(f"X {c['id']} {c['type']} [{c['setup']}] (봉인) {'잘못 저장' if wrong else '놓침'}: "
+                          f"{', '.join(sorted({w.split('=')[0].split()[0] for w in why}))}")
+            elif not a.quiet or not ok:
                 last = next((m["payload"].get("text", "") for m in reversed(msgs) if m["role"] == "assistant"), "")
                 print(f"{'O' if ok else 'X'} {c['id']} {c['type']} [{c['setup']}] {c['text']}\n    {'; '.join(why) or '-'} | {last[:70]}")
     n = sum(t[2] for t in by_type.values())

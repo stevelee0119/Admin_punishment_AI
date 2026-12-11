@@ -29,7 +29,7 @@ def test_catalog_has_no_development_samples():
 
 def test_steps_1_to_4_documents():
     by_step = {s: sorted(t.type_id for t in CATALOG.values() if t.step == s) for s in (1, 2, 3, 4)}
-    assert by_step == {1: ["D34", "D36"], 2: [], 3: ["D30A", "D30B"], 4: ["D09", "D09A", "D33", "D35", "D35B"]}
+    assert by_step == {1: ["D34", "D36"], 2: ["D07V"], 3: ["D30A", "D30B"], 4: ["D09", "D09A", "D33", "D35", "D35B"]}
 
 
 def test_confirmation_form_filled_from_case(api):

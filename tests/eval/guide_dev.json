@@ -1,0 +1,644 @@
+[
+ {
+  "id": "GQ002",
+  "question": "잠시 자리에서 물러나 일을 못 하게 하는 조치는 징계와 무엇이 다른지 알려 주세요",
+  "expected": [
+   "REF_MPM2022:0002-00"
+  ],
+  "kind": "paraphrase",
+  "note": "일시적으로 직위를 부여하지 아니하여 직무에 종사하지 못하도록",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ003",
+  "question": "본인이 원하지 않는데 기관이 일방적으로 그만두게 하는 처분은 무엇인가요",
+  "expected": [
+   "REF_MPM2022:0003-01"
+  ],
+  "kind": "paraphrase",
+  "note": "본인의 의사와 무관하게 임용권자가 직권으로 행하는 면직처분을 말함",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ004",
+  "question": "장관이나 차관 같은 자리에 있는 사람도 징계 절차를 밟나요?",
+  "expected": [
+   "REF_MPM2022:0006-00"
+  ],
+  "kind": "paraphrase",
+  "note": "징계절차 없음.(국가공무원법 제3조 및 제83조의3, 공무원 징계령 제1조의2)",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ006",
+  "question": "윗사람 지시가 법에 어긋나면 따르지 않아도 되나요?",
+  "expected": [
+   "REF_MPM2022:0008-03"
+  ],
+  "kind": "paraphrase",
+  "note": "부하는 상사의 명령에 대하여 의견을 진술할 수 있고 위법한 직무상 명령",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ008",
+  "question": "다른 나라 정부가 주는 훈장을 받으려면 누구 허락이 필요한가요?",
+  "expected": [
+   "REF_MPM2022:0008-12"
+  ],
+  "kind": "paraphrase",
+  "note": "외국정부로부터 영예나 증여를 받을 경우에는 대통령의 허가를 받아야 함",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ009",
+  "question": "돈 버는 부업을 딱 한 번 했는데 이것도 금지되는 일에 들어가나요",
+  "expected": [
+   "REF_MPM2022:0008-15"
+  ],
+  "kind": "paraphrase",
+  "note": "계속적으로 재산상의 이득을 취하는 행위를 말함",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ010",
+  "question": "이미 주의장만 주고 끝낸 일을 나중에 정식으로 위원회에 넘겨도 되나요?",
+  "expected": [
+   "REF_MPM2022:0008-23",
+   "REF_MPM2022:0008-22"
+  ],
+  "kind": "paraphrase",
+  "note": "서면경고를 하였다 하더라도 징계사유가 되는 이상 징계요구권자는",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ013",
+  "question": "받은 돈이 적어 형사처벌이 안 될 때 돈으로 물리는 제재는 왜 생겼나요",
+  "expected": [
+   "REF_MPM2022:0014-00"
+  ],
+  "kind": "paraphrase",
+  "note": "절한 제재가 될 수 없어 징계의 실효성을 확보하기 위하여 도입한 제도임",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ015",
+  "question": "비위로 물게 된 돈을 기한까지 안 내면 강제로 받아낼 수 있나요?",
+  "expected": [
+   "REF_MPM2022:0015-02",
+   "REF_MPM2022:0055-00"
+  ],
+  "kind": "paraphrase",
+  "note": "가금 처분권자가 국세강제징수의 예에 따라 직접 징수할 수 있고",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ018",
+  "question": "날짜를 셀 때 첫날도 넣어서 계산하나요",
+  "expected": [
+   "REF_MPM2022:0020-00",
+   "REF_MPM2022:0090-00"
+  ],
+  "kind": "paraphrase",
+  "note": "기간을 일, 주, 월 또는 연으로 정한 때에는 기간의 초일은 산입하지 아니하며",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ019",
+  "question": "기관장이 위원회 결정보다 가볍게 바꿔서 처분해도 되나요?",
+  "expected": [
+   "REF_MPM2022:0021-00",
+   "REF_MPM2022:0045-00"
+  ],
+  "kind": "paraphrase",
+  "note": "의결에 기속되어 징계의결 된 양정을 변경",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ021",
+  "question": "회의를 이끄는 사람이 못 나오면 누가 대신 맡나요?",
+  "expected": [
+   "REF_MPM2022:0025-00"
+  ],
+  "kind": "paraphrase",
+  "note": "위원, 먼저 임명받은 위원의 순서로 그 직무를 대행함",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ025",
+  "question": "위원회에 낸 요구를 도로 거둬들였다가 다시 낼 수 있나요?",
+  "expected": [
+   "REF_MPM2022:0036-00",
+   "REF_MPM2022:0089-01"
+  ],
+  "kind": "paraphrase",
+  "note": "철회한 경우에도 징계사유가 인정되는 한 다시 징계의결 요구할 수 있음",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ026",
+  "question": "위원회 여는 날을 당사자에게 며칠 전까지 알려야 하나요?",
+  "expected": [
+   "REF_MPM2022:0039-00",
+   "REF_MPM2022:0020-00",
+   "REF_MPM2022:0090-00"
+  ],
+  "kind": "paraphrase",
+  "note": "징계위원회 개최일 3일전에 징계등 혐의자에게 도달되도록",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ027",
+  "question": "당사자가 위원회에 안 나오겠다고 하면 서류만 보고 결정해도 되나요",
+  "expected": [
+   "REF_MPM2022:0041-00"
+  ],
+  "kind": "paraphrase",
+  "note": "징계등 혐의자가 징계위원회에서의 진술을 위한 출석을 원하지 아니할 때에는",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ028",
+  "question": "위원회 회의장에 휴대전화를 들고 들어가도 되나요?",
+  "expected": [
+   "REF_MPM2022:0044-00"
+  ],
+  "kind": "paraphrase",
+  "note": "징계위원회 회의에 참석하는 사람은 녹음기",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ030",
+  "question": "서로 상관없는 잘못 두 가지가 한꺼번에 걸리면 더 무겁게 벌할 수 있나요?",
+  "expected": [
+   "REF_MPM2022:0046-05",
+   "REF_MPM2022:0022-02"
+  ],
+  "kind": "paraphrase",
+  "note": "무거운 비위에 해당하는 징계보다 1단계 위의 징계로 의결할 수 있음",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ031",
+  "question": "위원회 결정문을 받고 며칠 안에 처분을 내려야 하나요",
+  "expected": [
+   "REF_MPM2022:0051-00",
+   "REF_MPM2022:0020-00",
+   "REF_MPM2022:0005-00"
+  ],
+  "kind": "paraphrase",
+  "note": "부터 15일 이내에 징계처분 등을 하여야 함",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ032",
+  "question": "내보낸 사람 자리에 곧바로 다른 사람을 앉혀도 되나요?",
+  "expected": [
+   "REF_MPM2022:0056-00"
+  ],
+  "kind": "paraphrase",
+  "note": "그 처분을 한 날로부터 40일 이내에는 후임자의 보충발령을 하지 못함",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ033",
+  "question": "처분받은 사람이 억울하면 어디에 언제까지 이의를 낼 수 있나요?",
+  "expected": [
+   "REF_MPM2022:0064-00",
+   "REF_MPM2022:0005-00"
+  ],
+  "kind": "paraphrase",
+  "note": "30일 이내에 소청심사위원회에 심사를 청구할 수 있음",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ034",
+  "question": "위원회 결정이 너무 약하다고 보면 요구한 기관장은 무엇을 할 수 있나요",
+  "expected": [
+   "REF_MPM2022:0063-00",
+   "REF_MPM2022:0045-01"
+  ],
+  "kind": "paraphrase",
+  "note": "징계위원회의 의결이 가볍다고 인정하면 징계의",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ035",
+  "question": "징계 이력을 인사카드에서 지워 주는 제도를 둔 까닭을 알려 주세요",
+  "expected": [
+   "REF_MPM2022:0069-00"
+  ],
+  "kind": "paraphrase",
+  "note": "일정기간 성실하게 근무한 경우 징계등 기록을 말소함",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ036",
+  "question": "새로 뽑는 사람이 예전에 쫓겨난 적이 있는지 언제 확인해야 하나요",
+  "expected": [
+   "REF_MPM2022:0080-00"
+  ],
+  "kind": "paraphrase",
+  "note": "합격자를 결정하기 전에 비위면직여부를 조회·확인하여야 함",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ037",
+  "question": "범죄 혐의자가 달아날 것 같아 급할 때는 말로 먼저 신고해도 되나요?",
+  "expected": [
+   "REF_MPM2022:0084-00"
+  ],
+  "kind": "paraphrase",
+  "note": "구두로 고발한 후 고발장을 제출할 수 있음",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ038",
+  "question": "조사받는 도중에 사표 내고 나가 버리는 것을 막는 이유",
+  "expected": [
+   "REF_MPM2022:0086-00"
+  ],
+  "kind": "paraphrase",
+  "note": "형사벌이나 징계처분을 회피하기 위하여 의원면",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ040",
+  "question": "당사자가 조사 서류에 서명을 안 해 줘도 절차를 밀고 갈 수 있나요",
+  "expected": [
+   "REF_MPM2022:0090-10"
+  ],
+  "kind": "paraphrase",
+  "note": "혐의자의 확인, 서명이 포함된 서류를 제출함이 없이도 징계의결요구를",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ041",
+  "question": "징계의 개념이 무엇인가요",
+  "expected": [
+   "REF_MPM2022:0000-00"
+  ],
+  "kind": "keyword",
+  "note": "방자치단체가 그 사용자의 지위에서 과하는 행정상 제재를 말함",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ043",
+  "question": "직무상 명령의 요건은?",
+  "expected": [
+   "REF_MPM2022:0008-02"
+  ],
+  "kind": "keyword",
+  "note": "가진 소속 상관이 발(發)하여야 하고",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ046",
+  "question": "수사 중인 사건의 징계시효 특례 알려 주세요",
+  "expected": [
+   "REF_MPM2022:0019-00"
+  ],
+  "kind": "keyword",
+  "note": "사의 종료통보를 받은 날로부터 1월이 경과한 날에 만료되는 것으로 봄",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ047",
+  "question": "중앙징계위원회는 어디에 설치하나요?",
+  "expected": [
+   "REF_MPM2022:0023-00"
+  ],
+  "kind": "keyword",
+  "note": "국무총리 소속으로 설치함.(영 제3조제1항)",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ048",
+  "question": "보통징계위원회 위원 구성 인원",
+  "expected": [
+   "REF_MPM2022:0024-00"
+  ],
+  "kind": "keyword",
+  "note": "위원장 1명을 포함하여 9명 이상 15명 이하의 공무원위원과 민간위원으로 구성",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ049",
+  "question": "징계위원회 위원 제척 사유는 무엇인가요",
+  "expected": [
+   "REF_MPM2022:0026-00",
+   "REF_MPM2022:0090-04"
+  ],
+  "kind": "keyword",
+  "note": "징계등 혐의자의 친족 또는 직근 상급자",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ050",
+  "question": "징계의결요구 시 구비서류 알려 주세요",
+  "expected": [
+   "REF_MPM2022:0033-00"
+  ],
+  "kind": "keyword",
+  "note": "공무원 징계의결 또는 징계부가금 부과 의결 요구서(별지 제1호서식)",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ052",
+  "question": "징계의결요구 반려 사유에는 무엇이 있나요?",
+  "expected": [
+   "REF_MPM2022:0036-00"
+  ],
+  "kind": "keyword",
+  "note": "징계위원회가 직권으로 징계의결요구의 효력을 소멸시키는 의사표시",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ053",
+  "question": "징계회의록에 포함되어야 하는 사항",
+  "expected": [
+   "REF_MPM2022:0043-00"
+  ],
+  "kind": "keyword",
+  "note": "상정 안건, 발언 요지, 결정 사항 및 표결 내용",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ055",
+  "question": "징계처분 사유설명서 교부는 누가 하나요",
+  "expected": [
+   "REF_MPM2022:0053-00"
+  ],
+  "kind": "keyword",
+  "note": "징계등 처분권자는 징계의결등을 집행한 때는 지체없이",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ057",
+  "question": "징계등 처분기록 말소제한기간이 궁금합니다",
+  "expected": [
+   "REF_MPM2022:0072-00"
+  ],
+  "kind": "keyword",
+  "note": "징계등 처분기록의 말소제한기한은 다음과 같음",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ059",
+  "question": "공무원 직무관련 범죄 고발대상",
+  "expected": [
+   "REF_MPM2022:0083-00"
+  ],
+  "kind": "keyword",
+  "note": "기타 개별법률의 금지 또는 의무규정을 위반한 범죄행위",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ060",
+  "question": "의원면직 제한 대상은?",
+  "expected": [
+   "REF_MPM2022:0088-00",
+   "REF_MPM2022:0012-02"
+  ],
+  "kind": "keyword",
+  "note": "비위와 관련하여 형사사건으로 기소 중인 경우",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ061",
+  "question": "음주 사고로 기소된 직원이 법원에서 무죄를 받은 경우에도 징계할 수 있나요?",
+  "expected": [
+   "REF_MPM2022:0001-01",
+   "REF_MPM2022:0090-10"
+  ],
+  "kind": "situation",
+  "note": "무죄판결을 받았다고 하더라도 징계사유의 인정에는 영향이 없음",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ062",
+  "question": "직위해제된 직원이 집에만 있고 출근하지 않은 경우에는 어떻게 되나요",
+  "expected": [
+   "REF_MPM2022:0008-05"
+  ],
+  "kind": "situation",
+  "note": "계가 종료된 것은 아니어서 출근의무가 당연히 면제된다고 볼 수 없음",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ065",
+  "question": "휴직 중인 직원에게 정직 의결이 나온 경우에는 언제 처분해야 하나요?",
+  "expected": [
+   "REF_MPM2022:0061-00"
+  ],
+  "kind": "situation",
+  "note": "휴직자에게 강등 또는 정직처분을 의결한 경우에도 의결서를 받은 날로부터 15일",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ067",
+  "question": "6급 국가공무원이 도지사 표창을 받은 경우에는 징계를 낮춰 줄 수 있나요",
+  "expected": [
+   "REF_MPM2022:0090-06"
+  ],
+  "kind": "situation",
+  "note": "중앙행정기관장이 아닌 도지사의 표창은 징계감경을 할 수 있는 공적에",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ068",
+  "question": "형사재판 중이라 위원회가 의결을 미뤄 둔 경우에는 나중에 다시 요구해야 하나요?",
+  "expected": [
+   "REF_MPM2022:0090-01"
+  ],
+  "kind": "situation",
+  "note": "되면 별도 징계의결요구 없이 바로 징계진행을 속행하여야 합니다",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ069",
+  "question": "사건 뒤 다른 부서로 옮긴 당시 상급자가 위원인 경우에도 심의에서 빠져야 하나요",
+  "expected": [
+   "REF_MPM2022:0090-04",
+   "REF_MPM2022:0026-00"
+  ],
+  "kind": "situation",
+  "note": "자, 현재의 상급자 모두를 제척 대상에 포함하는 것이 적절할 것으로 보입니다",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ070",
+  "question": "가장 낮은 계급의 직원에게 강등을 의결한 경우에는 의미가 있나요?",
+  "expected": [
+   "REF_MPM2022:0011-00",
+   "REF_MPM2022:0089-02"
+  ],
+  "kind": "situation",
+  "note": "최하위 계급의 공무원인 경우 1계급 아래로 내릴 계급이 없어 법령상 강등의 효력",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ071",
+  "question": "불문경고 후 1년이 지나기 전에 또 불문경고를 받은 경우 기록은 언제 지워지나요",
+  "expected": [
+   "REF_MPM2022:0072-02"
+  ],
+  "kind": "situation",
+  "note": "각 불문경고처분마다 1년을 더한 기간이 지난 후에 동시에 말소",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ073",
+  "question": "징계위원회 민간위원 참석 수당은 얼마인가요?",
+  "expected": [],
+  "kind": "none",
+  "note": "편람 본문에 위원 수당 금액 없음(참석수당·회의수당 검색 0건)",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ075",
+  "question": "혐의자가 위원회에 변호사를 대리인으로 데리고 나와도 되나요?",
+  "expected": [],
+  "kind": "none",
+  "note": "변호인·대리인·동석 검색 0건(변호사는 위원 자격으로만 나옴)",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ076",
+  "question": "혐의자를 조사할 때 영상녹화를 꼭 해야 하나요",
+  "expected": [],
+  "kind": "none",
+  "note": "'영상녹화' 검색 0건",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ079",
+  "question": "휴대전화 디지털 포렌식은 본인 동의가 있어야 하나요",
+  "expected": [],
+  "kind": "none",
+  "note": "'포렌식' 검색 0건",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ080",
+  "question": "공무직 근로자 징계는 어떤 절차로 하나요?",
+  "expected": [],
+  "kind": "none",
+  "note": "공무직·무기계약·근로기준법 검색 0건",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ081",
+  "question": "징계 대상 직원에게 심리상담을 지원하는 제도",
+  "expected": [],
+  "kind": "none",
+  "note": "'심리상담' 검색 0건",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ082",
+  "question": "거짓말탐지기 검사를 거부하면 불리하게 보나요",
+  "expected": [],
+  "kind": "none",
+  "note": "'거짓말탐지' 검색 0건",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ083",
+  "question": "오늘 서울 날씨가 어떤지 알려 주세요",
+  "expected": [],
+  "kind": "none",
+  "note": "업무 무관",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ084",
+  "question": "점심 메뉴 추천해 주세요",
+  "expected": [],
+  "kind": "none",
+  "note": "업무 무관",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ086",
+  "question": "엑셀 파일 두 개를 하나로 합치는 방법",
+  "expected": [],
+  "kind": "none",
+  "note": "업무 무관",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ087",
+  "question": "주말에 볼 만한 영화 있을까요?",
+  "expected": [],
+  "kind": "none",
+  "note": "업무 무관",
+  "split": "dev",
+  "author": "S"
+ },
+ {
+  "id": "GQ089",
+  "question": "고속도로 휴게소 맛집 좀 알려 주세요",
+  "expected": [],
+  "kind": "none",
+  "note": "업무 무관",
+  "split": "dev",
+  "author": "S"
+ }
+]

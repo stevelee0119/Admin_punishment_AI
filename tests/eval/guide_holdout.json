@@ -1,0 +1,341 @@
+[
+ {
+  "id": "GQ001",
+  "question": "같은 잘못으로 재판에서 벌도 받고 징계까지 받으면 이중처벌 아닌가요?",
+  "expected": [
+   "REF_MPM2022:0001-00"
+  ],
+  "kind": "paraphrase",
+  "note": "징계벌과 형사벌을 병과 하더라도 일사부재리 원칙에 저촉되지 아니함",
+  "split": "holdout",
+  "author": "S"
+ },
+ {
+  "id": "GQ005",
+  "question": "공무원이 되기 전에 저지른 일로도 벌을 줄 수 있나요",
+  "expected": [
+   "REF_MPM2022:0007-00",
+   "REF_MPM2022:0090-05"
+  ],
+  "kind": "paraphrase",
+  "note": "비록 임용 전의 행위라도 이로 인하여 임용 후의 공무원의 체면 또는",
+  "split": "holdout",
+  "author": "S"
+ },
+ {
+  "id": "GQ007",
+  "question": "근무 시간에 허락 없이 사무실을 비우면 어떤 문제가 되는지",
+  "expected": [
+   "REF_MPM2022:0008-04"
+  ],
+  "kind": "paraphrase",
+  "note": "소속 상관의 허가나 정당한 사유가 없으면 직장을 이탈하지 못하며",
+  "split": "holdout",
+  "author": "S"
+ },
+ {
+  "id": "GQ011",
+  "question": "쫓겨난 공무원은 몇 년 동안 다시 공직에 들어올 수 없나요",
+  "expected": [
+   "REF_MPM2022:0012-00",
+   "REF_MPM2022:0020-00"
+  ],
+  "kind": "paraphrase",
+  "note": "공무원관계로부터 배제하고 5년간 공직재임용 제한",
+  "split": "holdout",
+  "author": "S"
+ },
+ {
+  "id": "GQ012",
+  "question": "계급이 한 단계 내려가는 벌을 받으면 월급은 얼마나 깎이나요?",
+  "expected": [
+   "REF_MPM2022:0013-00"
+  ],
+  "kind": "paraphrase",
+  "note": "3개월간 직무에 종사하지 못하며 그 기간 중 보수는 전액을 감한다",
+  "split": "holdout",
+  "author": "S"
+ },
+ {
+  "id": "GQ014",
+  "question": "챙긴 금품의 몇 배까지 물리도록 요구할 수 있는지 알려 주세요",
+  "expected": [
+   "REF_MPM2022:0015-00"
+  ],
+  "kind": "paraphrase",
+  "note": "금전으로 환산한 금액)의 5배 내에서 징계부가금 부과의결을 동시",
+  "split": "holdout",
+  "author": "S"
+ },
+ {
+  "id": "GQ016",
+  "question": "오래된 잘못은 왜 더 이상 문제 삼지 못하게 해 두었나요",
+  "expected": [
+   "REF_MPM2022:0017-00"
+  ],
+  "kind": "paraphrase",
+  "note": "않으리라는 당사자의 기대를 보호하는 한편",
+  "split": "holdout",
+  "author": "S"
+ },
+ {
+  "id": "GQ017",
+  "question": "성희롱은 일이 있은 지 몇 년이 지나면 위원회에 넘기지 못하나요?",
+  "expected": [
+   "REF_MPM2022:0018-00"
+  ],
+  "kind": "paraphrase",
+  "note": "징계 등 사유가 다음 각 목의 어느 하나에 해당하는 경우 : 10년",
+  "split": "holdout",
+  "author": "S"
+ },
+ {
+  "id": "GQ020",
+  "question": "성 관련 사건을 심의할 때 위원 성별을 어떻게 맞춰야 하는지",
+  "expected": [
+   "REF_MPM2022:0024-01",
+   "REF_MPM2022:0024-00"
+  ],
+  "kind": "paraphrase",
+  "note": "피해자와 같은 성별의 위원이 위원장을 제외한 위원 수의 3분의 1 이상",
+  "split": "holdout",
+  "author": "S"
+ },
+ {
+  "id": "GQ022",
+  "question": "심의받는 사람이 특정 위원을 빼 달라고 요청할 수 있나요",
+  "expected": [
+   "REF_MPM2022:0026-00",
+   "REF_MPM2022:0090-04"
+  ],
+  "kind": "paraphrase",
+  "note": "그 사실을 서면으로 밝히고 기피를 신청할 수 있",
+  "split": "holdout",
+  "author": "S"
+ },
+ {
+  "id": "GQ023",
+  "question": "곧 퇴직할 사람의 사건을 먼저 다뤄 달라고 할 수 있나요?",
+  "expected": [
+   "REF_MPM2022:0032-00"
+  ],
+  "kind": "paraphrase",
+  "note": "자의 퇴직 예정일이 임박하여(2개월 이내) 우선심사를 신청한 경우",
+  "split": "holdout",
+  "author": "S"
+ },
+ {
+  "id": "GQ024",
+  "question": "경찰이 수사를 시작했다고 알려 오면 우리 절차는 멈춰도 되나요",
+  "expected": [
+   "REF_MPM2022:0035-00",
+   "REF_MPM2022:0090-04"
+  ],
+  "kind": "paraphrase",
+  "note": "수사개시통보를 받으면 징계의결의 요구, 기타 징계절차를 진행하지 아니할 수 있음",
+  "split": "holdout",
+  "author": "S"
+ },
+ {
+  "id": "GQ029",
+  "question": "위원들 의견이 갈려 절반을 넘는 안이 없으면 어떻게 정하는지",
+  "expected": [
+   "REF_MPM2022:0045-00",
+   "REF_MPM2022:0045-01"
+  ],
+  "kind": "paraphrase",
+  "note": "가장 불리한 의견에 차례로 유리한 의견을 더하여",
+  "split": "holdout",
+  "author": "S"
+ },
+ {
+  "id": "GQ039",
+  "question": "월급 깎는 벌보다 두 단계 무거운 것은 무엇으로 보나요?",
+  "expected": [
+   "REF_MPM2022:0090-06"
+  ],
+  "kind": "paraphrase",
+  "note": "따라서 감봉의 2단계 위의 징계는 강",
+  "split": "holdout",
+  "author": "S"
+ },
+ {
+  "id": "GQ042",
+  "question": "징계의 종류에는 무엇이 있나요",
+  "expected": [
+   "REF_MPM2022:0011-00",
+   "REF_MPM2022:0090-00"
+  ],
+  "kind": "keyword",
+  "note": "징계의 종류에는 파면, 해임, 강등, 정직, 감봉, 견책이 있음",
+  "split": "holdout",
+  "author": "S"
+ },
+ {
+  "id": "GQ044",
+  "question": "징계사유의 승계란 무엇인가요?",
+  "expected": [
+   "REF_MPM2022:0009-00"
+  ],
+  "kind": "keyword",
+  "note": "재임용 전에 적용된 법령에 따른 징계 사유는 그 사유가 발생",
+  "split": "holdout",
+  "author": "S"
+ },
+ {
+  "id": "GQ045",
+  "question": "징계부가금 감면의결 요구 사유",
+  "expected": [
+   "REF_MPM2022:0016-00"
+  ],
+  "kind": "keyword",
+  "note": "법원판결이 확정되거나 변상책임 등을 이행한 경우",
+  "split": "holdout",
+  "author": "S"
+ },
+ {
+  "id": "GQ051",
+  "question": "징계의결요구서 징계사유서 작성요령",
+  "expected": [
+   "REF_MPM2022:0034-00"
+  ],
+  "kind": "keyword",
+  "note": "6하 원칙에 의거 비위사실을 구체적으로 기술하되",
+  "split": "holdout",
+  "author": "S"
+ },
+ {
+  "id": "GQ054",
+  "question": "불문경고 의결주문 표시방법은?",
+  "expected": [
+   "REF_MPM2022:0047-00",
+   "REF_MPM2022:0058-00"
+  ],
+  "kind": "keyword",
+  "note": "불문으로 의결한다. 다만, 경고할 것을 권고한다.",
+  "split": "holdout",
+  "author": "S"
+ },
+ {
+  "id": "GQ056",
+  "question": "관할 징계위원회 동의를 요하는 직권면직",
+  "expected": [
+   "REF_MPM2022:0066-00"
+  ],
+  "kind": "keyword",
+  "note": "사유로 면직 시킬 경우에는 관할 징계위원회의 동의를 얻어야 함",
+  "split": "holdout",
+  "author": "S"
+ },
+ {
+  "id": "GQ058",
+  "question": "비위면직자 등록 기한은 언제까지인가요?",
+  "expected": [
+   "REF_MPM2022:0079-00"
+  ],
+  "kind": "keyword",
+  "note": "비위면직자의 퇴직 시 1개월 이내에 비위면직자 관리시스템을",
+  "split": "holdout",
+  "author": "S"
+ },
+ {
+  "id": "GQ063",
+  "question": "감봉 3월 중 1월만 집행된 지방공무원이 국가공무원으로 다시 임용된 경우 남은 기간은?",
+  "expected": [
+   "REF_MPM2022:0013-00"
+  ],
+  "kind": "situation",
+  "note": "2월간의 봉급과 수당을 감액 지급하여 그 징계처분을",
+  "split": "holdout",
+  "author": "S"
+ },
+ {
+  "id": "GQ064",
+  "question": "감봉 집행 중인 직원이 또 감봉을 받은 경우에는 봉급을 어떻게 계산하나요",
+  "expected": [
+   "REF_MPM2022:0059-00"
+  ],
+  "kind": "situation",
+  "note": "보수액에서 다시 1/3을 감한 잔액을 지급함",
+  "split": "holdout",
+  "author": "S"
+ },
+ {
+  "id": "GQ066",
+  "question": "투표가 해임 2, 정직3월 1, 재조사 1로 갈렸는데 위원장이 다시 투표시킨 경우 효력은?",
+  "expected": [
+   "REF_MPM2022:0045-01",
+   "REF_MPM2022:0089-01"
+  ],
+  "kind": "situation",
+  "note": "오해한 위원장이 임의로 재투표를 실시하여 해임으로 의결한 것은 중대한 하자있는 의결",
+  "split": "holdout",
+  "author": "S"
+ },
+ {
+  "id": "GQ072",
+  "question": "말소 사유가 생기고 14일이 지나도 기관이 조치하지 않은 경우에는 어떻게 하나요?",
+  "expected": [
+   "REF_MPM2022:0074-00",
+   "REF_MPM2022:0090-07"
+  ],
+  "kind": "situation",
+  "note": "14일 이내에 이와 같은 조치가 없을 경우에는 징계등 처분을 받은 자는",
+  "split": "holdout",
+  "author": "S"
+ },
+ {
+  "id": "GQ074",
+  "question": "징계위원회 회의록은 몇 년 동안 보존해야 하나요",
+  "expected": [],
+  "kind": "none",
+  "note": "편람 본문에 '보존' 낱말 없음",
+  "split": "holdout",
+  "author": "S"
+ },
+ {
+  "id": "GQ077",
+  "question": "비위를 신고한 사람에게 주는 포상금 기준 알려 주세요",
+  "expected": [],
+  "kind": "none",
+  "note": "공익신고·포상금·신고자 검색 0건",
+  "split": "holdout",
+  "author": "S"
+ },
+ {
+  "id": "GQ078",
+  "question": "징계를 받으면 그해 성과상여금은 못 받나요?",
+  "expected": [],
+  "kind": "none",
+  "note": "성과상여금·성과급·성과연봉 검색 0건",
+  "split": "holdout",
+  "author": "S"
+ },
+ {
+  "id": "GQ085",
+  "question": "이 프로그램 글자 크기는 어디에서 바꾸나요?",
+  "expected": [],
+  "kind": "none",
+  "note": "업무 무관(프로그램 사용법)",
+  "split": "holdout",
+  "author": "S"
+ },
+ {
+  "id": "GQ088",
+  "question": "로그인 비밀번호 바꾸는 메뉴가 어디 있나요",
+  "expected": [],
+  "kind": "none",
+  "note": "업무 무관(프로그램 사용법)",
+  "split": "holdout",
+  "author": "S"
+ },
+ {
+  "id": "GQ090",
+  "question": "안녕하세요 반갑습니다 잘 부탁드려요",
+  "expected": [],
+  "kind": "none",
+  "note": "업무 무관(인사말)",
+  "split": "holdout",
+  "author": "S"
+ }
+]

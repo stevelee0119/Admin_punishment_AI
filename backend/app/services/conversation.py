@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 
 from ..domain import fields as F
-from ..domain.errors import ApiError, not_found, revision_conflict
+from ..domain.errors import ApiError
 from ..domain.util import dumps, loads, new_id, now_utc
 from ..inference import extract as X
 from ..inference.base import Candidate, InferenceAdapter
@@ -106,6 +106,11 @@ def _valid_candidate(text: str, c: Candidate) -> bool:
         return re.search(r"(?<!\d)" + re.escape(c.value) + r"(?!\d)", quote) is not None
     if ref.spec.type == "enum":
         return True  # 선택지는 서버가 원문 구절의 키워드로 정한 값이다(extract.normalize)
+    if key in ("rank", "rank_at_act"):
+        from ..domain import ranks as _ranks  # noqa: PLC0415
+        # 계급은 원문 구절의 계급을 저장 형태로 바꾼 값('상병' → '상등병', '(임) 중령' → '(임)중령')이면 근거가 있다
+        if _ranks.find(quote) == c.value:
+            return True
     return c.value.strip() in quote
 
 
@@ -167,7 +172,7 @@ def post_message(db: Database, case: dict, step: int, text: str, mode: str, adap
             out.append(add(db, cid, step, "assistant", "question", {"text": follow_up}, request_id))
         if ex.clarification:
             out.append(add(db, cid, step, "assistant", "question", {"text": ex.clarification}, request_id))
-        if wants_question and ex.question_text and _procedure_q(ex.question_text):
+        if wants_question and ex.question_text and _procedure_q(db, ex.question_text):
             # 절차 질문(무엇을 해야 하나요·어떤 서류가 필요한가요)은 단계 절차 안내로 답한다. 법적 판단을 하지 않는다.
             from . import procedure  # noqa: PLC0415
             b = procedure.briefing(case, step)
@@ -193,10 +198,11 @@ def post_message(db: Database, case: dict, step: int, text: str, mode: str, adap
     return out
 
 
-def _procedure_q(text: str) -> bool:
-    from .procedure import is_procedure_question  # noqa: PLC0415
+def _procedure_q(db, text: str) -> bool:
+    """지금 단계에서 할 일만 묻는 말(단계 할 일 목록으로 답함). 주제가 있는 질문은 근거 검색으로 보낸다(procedure.is_overview_question)."""
+    from .procedure import is_overview_question  # noqa: PLC0415
     legal = re.search(r"시효|기한|며칠|적법|위법|양정|처분 수위|몇 일", text)
-    return is_procedure_question(text) and not legal
+    return is_overview_question(db, text) and not legal
 
 
 _QUESTION = re.compile(r"\?|나요|까요|인가요|습니까|어떻게|되나요|뭔가요")
@@ -218,7 +224,7 @@ def _context_for(case: dict, text: str) -> dict:
 
 
 def _run_extraction(text: str, case: dict, guide_item: str | None, adapter: InferenceAdapter, st):
-    """질문별 추출: 1차 규칙 + 2차 Kanana. (Extraction, 표시용 종류, build_id, 후속 질문, 알림)"""
+    """질문별 추출: 1차 규칙 + 2차 AI. (Extraction, 표시용 종류, build_id, 후속 질문, 알림)"""
     from ..inference import extract as X  # noqa: PLC0415
     from ..inference.base import Extraction  # noqa: PLC0415
 
@@ -239,8 +245,10 @@ def _run_extraction(text: str, case: dict, guide_item: str | None, adapter: Infe
     llm: list = []
     note = None
     used_llm = False
-    if spec.id not in X.WHOLE_TEXT and st.kind == "kanana" and st.available and hasattr(adapter, "_llm"):
-        from ..inference.kanana import extract_items  # noqa: PLC0415
+    # 규칙이 말의 모든 낱말을 읽었으면 AI가 더 고를 구절이 없다(같은 칸은 규칙 값이 우선) — 부르지 않는다(2026-12-09)
+    if (spec.id not in X.WHOLE_TEXT and st.kind == "llm" and st.available and hasattr(adapter, "_llm")
+            and not X.covered(text, spec, rule)):
+        from ..inference.llm import extract_items  # noqa: PLC0415
         guide_text = next((it["text"] for it in _guide_texts(case, spec.id)), spec.id)
         try:
             items = extract_items(adapter, X.prompt_for(spec, guide_text), X.llm_schema(spec), text)
@@ -260,7 +268,7 @@ def _run_extraction(text: str, case: dict, guide_item: str | None, adapter: Infe
     follow = spec.follow_up.format(missing="·".join(missing)) if (missing and spec.follow_up and cands) else None
     is_question = bool(q) and not cands
     intent = "question" if is_question else ("mixed" if q else "facts")
-    kind = ("kanana" if used_llm else "rule") if cands else st.kind
+    kind = ("llm" if used_llm else "rule") if cands else st.kind
     build = st.build_id if used_llm else "rules-1"
     if not st.available and spec.id not in X.WHOLE_TEXT and not note:
         note = None  # 규칙 추출만으로 계속(알림은 후보 카드의 표시로 대신)
@@ -317,69 +325,3 @@ def _label(path: str) -> str:
         return prefix + ref.spec.label
     except ApiError:
         return path
-
-
-def confirm(db: Database, case_id: str, cs_id: str, body: dict) -> dict:
-    accepted = body.get("accepted_field_ids") or []
-    edited = body.get("edited_values") or {}
-    if not isinstance(accepted, list) or not accepted:
-        raise ApiError(422, "NO_FIELDS", "반영할 값을 하나 이상 선택해 주세요.")
-    with db.tx():
-        case_svc.assert_revision(db, case_id, body.get("expected_revision"))
-        cs = db.q1("SELECT * FROM candidate_sets WHERE id = ? AND case_id = ?", (cs_id, case_id))
-        if cs is None:
-            raise not_found("후보")
-        if cs["status"] != "pending":
-            raise ApiError(409, "CANDIDATE_NOT_PENDING", "이미 처리된 후보입니다.")
-        case = case_svc.get_case(db, case_id)
-        rows = {r["id"]: r for r in db.q("SELECT * FROM candidate_fields WHERE candidate_set_id = ?", (cs_id,))}
-        if any(fid not in rows for fid in accepted):
-            raise ApiError(400, "UNKNOWN_FIELD", "알 수 없는 후보 항목입니다.")
-        # 후보 생성 이후 같은 필드가 바뀌었으면 오래된 카드로 보고 새 확인을 요청한다.
-        for fid in accepted:
-            r = rows[fid]
-            if _NEW.match(r["field_path"]):
-                continue
-            cur = case_svc.get_value(case, r["field_path"])
-            if (cur["value"] if cur else None) != loads(r["old_value_json"]):
-                db.x("UPDATE candidate_sets SET status = 'stale' WHERE id = ?", (cs_id,))
-                raise ApiError(409, "CANDIDATE_STALE", "후보를 만든 뒤 사건정보가 바뀌었습니다. 다시 입력해 주세요.")
-        created: dict[str, str] = {}  # '/parties/+2' → 새 엔티티 ID (같은 번호는 같은 새 객체)
-        kinds = {"acts": "act", "parties": "related_party", "materials": "material", "awards": "award"}
-        changes = []
-        for fid in accepted:
-            r = rows[fid]
-            path = r["field_path"]
-            m = _NEW.match(path)
-            if m:
-                key = m.group(0)
-                if key not in created:
-                    created[key] = case_svc._insert_entity(db, case_id, kinds[m.group(1)])  # noqa: SLF001 — 같은 트랜잭션
-                path = path.replace(key, f"/{m.group(1)}/{created[key]}/")
-            value = edited.get(fid, loads(r["proposed_value_json"]))
-            changes.append({"path": path, "value": value, "knowledge_state": "known"})
-        steps = case_svc.apply_changes(db, case_id, changes, source_message_id=cs["message_id"])
-        rev = case_svc.bump_revision(db, case_id)
-        case_svc._mark_steps_review(db, case_id, steps)  # noqa: SLF001
-        case_svc._mark_documents_review(db, case_id)  # noqa: SLF001
-        for fid, r in rows.items():
-            disp = ("edited" if fid in edited else "accepted") if fid in accepted else "rejected"
-            db.x("UPDATE candidate_fields SET disposition = ? WHERE id = ?", (disp, fid))
-        db.x("UPDATE candidate_sets SET status = 'accepted' WHERE id = ?", (cs_id,))
-        msg = db.q1("SELECT step, payload_json FROM chat_messages WHERE id = ?", (cs["message_id"],))
-        tag = {k: v for k, v in (loads(msg["payload_json"]) or {}).items() if k == "guide_item"} if msg else {}
-        _add_message(db, case_id, msg["step"] if msg else case["current_step"], "system", "system_notice",
-                     {"level": "success", "code": "CANDIDATE_APPLIED", "text": f"선택한 값 {len(accepted)}개를 사건 정보에 반영했습니다.", **tag}, None)
-    return {"case_revision": rev}
-
-
-def reject(db: Database, case_id: str, cs_id: str) -> dict:
-    with db.tx():
-        cs = db.q1("SELECT * FROM candidate_sets WHERE id = ? AND case_id = ?", (cs_id, case_id))
-        if cs is None:
-            raise not_found("후보")
-        if cs["status"] != "pending":
-            raise ApiError(409, "CANDIDATE_NOT_PENDING", "이미 처리된 후보입니다.")
-        db.x("UPDATE candidate_sets SET status = 'rejected' WHERE id = ?", (cs_id,))
-        db.x("UPDATE candidate_fields SET disposition = 'rejected' WHERE candidate_set_id = ?", (cs_id,))
-    return {"status": "rejected"}
