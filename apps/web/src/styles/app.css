@@ -303,6 +303,7 @@ body { letter-spacing: -.005em; }
 .sb .foot { display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
 .sb-status { display: block; gap: 4px 6px; padding: 0 12px; line-height: 1.45; color: var(--muted); }
 .sb-status .live { display: inline-block; margin-right: 6px; vertical-align: 1px; width: 7px; height: 7px; border-radius: 50%; background: #18B26B; box-shadow: 0 0 0 3px #DDF5EA; }
+.sb-ver { padding: 4px 12px 0; font-size: 11px; color: var(--muted); letter-spacing: .01em; white-space: nowrap; }
 .sb-status .dev { display: block; color: var(--warn); font-weight: 650; }
 kbd { font-family: var(--sans); font-size: 11px; font-weight: 600; color: var(--muted); background: #fff; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; line-height: 18px; }
 /* 접힌 사이드바: 아이콘만 */

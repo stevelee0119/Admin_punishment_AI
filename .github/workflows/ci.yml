@@ -238,7 +238,11 @@ jobs:
           backend\.venv\Scripts\python -I scripts\collect_licenses.py --check
       - name: web bundle
         working-directory: apps/web
-        run: npx vite build
+        shell: pwsh
+        run: |
+          # 좌하단 버전 표시(2026-12-12): 설치본 태그와 같은 값을 넣는다(아래 installer package와 같은 규칙)
+          $env:DA_BUILD_TAG = if ("${{ github.ref }}".StartsWith("refs/tags/")) { "${{ github.ref_name }}" } else { "v0.1.0-pilot.${{ github.run_number }}" }
+          npx vite build
       - name: Electron installer (NSIS)
         working-directory: apps/desktop
         shell: pwsh

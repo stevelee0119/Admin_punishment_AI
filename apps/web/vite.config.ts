@@ -6,6 +6,9 @@ import path from 'node:path';
 import fs from 'node:fs';
 
 const root = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '../..');
+// 좌하단 버전 표시(2026-12-12): 설치본 태그(CI가 DA_BUILD_TAG로 넘김)·package.json 버전·빌드 날짜(한국 시간)
+const pkgVersion: string = JSON.parse(fs.readFileSync(new URL('./package.json', import.meta.url), 'utf-8')).version;
+const buildDate = process.env.DA_BUILD_DATE || new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
 
 /**
  * 개발 전용 bridge: Electron main과 같은 bridge.mjs로 로컬 백엔드를 띄우고 /__bridge에서 작업을 중계한다.
@@ -70,6 +73,11 @@ function cspMeta(): Plugin {
 
 export default defineConfig({
   plugins: [react(), devBridge(), cspMeta()],
+  define: {
+    __APP_TAG__: JSON.stringify(process.env.DA_BUILD_TAG || ''),
+    __APP_VERSION__: JSON.stringify(pkgVersion),
+    __BUILD_DATE__: JSON.stringify(buildDate),
+  },
   base: './',
   build: { outDir: 'dist', sourcemap: false },
   server: { host: '127.0.0.1', port: 5173, strictPort: true },
