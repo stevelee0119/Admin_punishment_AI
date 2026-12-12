@@ -1,0 +1,363 @@
+[
+ {
+  "id": "R-002",
+  "text": "12월 1일 새벽 2시쯤 위병소 근무 중에 박가상 상병이 초소 안에서 졸고 있었습니다. 자리를 뜨지는 않았다고 합니다.",
+  "frames": [
+   "other"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "R-004",
+  "text": "김가상 하사가 후임들한테 폭언을 했다고 합니다.",
+  "frames": [
+   "speech"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "실제로 한 말이 없음",
+  "other_info": []
+ },
+ {
+  "id": "R-008",
+  "text": "박가상 상병이 후임들한테 자기 빨래랑 PX 심부름을 매일 시켰답니다. 11월 한 달 동안 그랬다고 합니다.",
+  "frames": [
+   "abuse"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "R-009",
+  "text": "근무 태만이 심했다고 보고받았습니다.",
+  "frames": [
+   "other"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "실제로 어떤 근무를 어떻게 소홀히 했는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "R-011",
+  "text": "12월 2일 10시경 작전과 사무실에서 이시험 대위가 개인 휴대폰으로 작전계획 문서를 사진 찍어서 동기 단톡방에 올렸다고 합니다.",
+  "frames": [
+   "security"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "R-014",
+  "text": "성희롱 문제가 있었대요.",
+  "frames": [
+   "speech"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "실제 한 말이나 접촉 내용 없음",
+  "other_info": []
+ },
+ {
+  "id": "R-015",
+  "text": "11월 중순부터 12월 초까지 생활관에서 박가상 병장 등 4명이 밤마다 판돈을 걸고 카드 게임을 했다고 합니다. 한 판에 만 원씩 걸었고 박가상이 약 30만 원을 땄다고 합니다.",
+  "frames": [
+   "gambling"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "R-016",
+  "text": "12월 1일부터 7일까지 이시험 상병이 생활관에서 휴대폰으로 스포츠 토토 사이트에 매일 5만 원씩 걸었다고 합니다.",
+  "frames": [
+   "gambling"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "R-025",
+  "text": "성실하지 못한 근무를 했다고 합니다. 중대장님이 징계를 요청하셨습니다.",
+  "frames": [
+   "other"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "실제로 어떻게 근무했는지 행동이 없음",
+  "other_info": [
+   "중대장님이 징계를 요청하셨습니다"
+  ]
+ },
+ {
+  "id": "R-026",
+  "text": "11월 22일 20시경 생활관에서 김가상 병장이 후임 일병 이시험에게 주먹을 들어 보이면서 '한 대 맞을래'라고 했다고 합니다. 실제로 때리지는 않았습니다.",
+  "frames": [
+   "threat"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "R-029",
+  "text": "부정행위가 있었다고 합니다.",
+  "frames": [
+   "other"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "어떤 행위인지 내용 없음",
+  "other_info": []
+ },
+ {
+  "id": "R-033",
+  "text": "갑질이 심하다는 얘기가 있습니다. 소원수리로 들어왔습니다.",
+  "frames": [
+   "abuse"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "무엇을 시켰는지 등 실제 행동 없음",
+  "other_info": [
+   "소원수리로 들어왔습니다"
+  ]
+ },
+ {
+  "id": "R-036",
+  "text": "음주운전 했대요.",
+  "frames": [
+   "drunk_driving"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "언제 무엇을 어디까지 운전했는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "R-039",
+  "text": "12월 10일 김가상 중사가 09시 40분에 출근했는데 출근부에는 07시로 적어 놓았습니다.",
+  "frames": [
+   "absence",
+   "forgery"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "R-040",
+  "text": "11월 26일 야간 불침번 근무 중 박가상 일병이 근무 시간 내내 생활관 침대에서 잤다고 합니다. 근무일지에는 '이상 없음'으로 적었습니다.",
+  "frames": [
+   "other",
+   "forgery"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "R-041",
+  "text": "12. 1. 이시험 상사가 부대 행사 물품을 사면서 납품업자한테서 현금 50만 원을 따로 받았다고 합니다. 납품업자 진술을 받아 두었습니다.",
+  "frames": [
+   "property"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": [
+   "납품업자 진술을 받아 두었습니다"
+  ]
+ },
+ {
+  "id": "R-043",
+  "text": "12월 11일 10시경 행정반에서 김가상 상사가 후임 하사 쪽으로 서류 뭉치를 집어던졌는데 사람한테는 안 맞고 벽에 맞고 떨어졌습니다.",
+  "frames": [
+   "threat"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "R-045",
+  "text": "11월 마지막 주에 이시험 병장이 후임 일병한테 매일 밤 자기 군화를 닦으라고 시키고, 안 하면 휴가 못 가게 하겠다고 했다고 합니다.",
+  "frames": [
+   "abuse",
+   "threat"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "R-051",
+  "text": "비위 사실이 있다고 감찰에서 연락이 왔습니다.",
+  "frames": [],
+  "needs_clarify": true,
+  "clarify_reason": "어떤 행위인지 전혀 없음",
+  "other_info": [
+   "감찰에서 연락이 왔습니다"
+  ]
+ },
+ {
+  "id": "R-056",
+  "text": "가혹행위를 했다고 신고가 들어왔습니다.",
+  "frames": [
+   "abuse"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "무엇을 시켰는지 실제 행동 없음",
+  "other_info": [
+   "신고가 들어왔습니다"
+  ]
+ },
+ {
+  "id": "S-004",
+  "text": "생활관서 최시험 상병이 후임 머리를 손바닥으로 두대 때림 12.1 저녁 점호끝나고. CCTV는 없고 목격자 2명 진술받음",
+  "frames": [
+   "violence"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": [
+   "CCTV는 없고",
+   "목격자 2명 진술받음"
+  ]
+ },
+ {
+  "id": "S-007",
+  "text": "근무태만임 ㅇㅇ 정확한건 더 알아봐야함",
+  "frames": [
+   "other"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "근무 중 실제로 무엇을 했는지 없음",
+  "other_info": [
+   "정확한건 더 알아봐야함"
+  ]
+ },
+ {
+  "id": "S-017",
+  "text": "출장비 영수증 금액 고쳐서 15만원 더 받아감. 감사에서 걸림",
+  "frames": [
+   "forgery",
+   "property"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": [
+   "감사에서 걸림"
+  ]
+ },
+ {
+  "id": "S-018",
+  "text": "부정행위 있엇다고 함 정산관련",
+  "frames": [
+   "other"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "정산에서 실제로 무엇을 했는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "S-026",
+  "text": "근무지 이탈함",
+  "frames": [
+   "absence"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "어느 근무지를 언제 어디로 떠났는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "S-039",
+  "text": "횡령 의혹",
+  "frames": [
+   "property"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "무엇을 가져가거나 썼는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "S-040",
+  "text": "사기쳤어요 동기한테",
+  "frames": [
+   "property"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "무슨 말로 무엇을 받아냈는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "S-042",
+  "text": "막내 따돌림 밥먹을때 같이 못앉게 하고 분대원들한테 말걸지 말라고 지시",
+  "frames": [
+   "abuse"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "S-043",
+  "text": "따돌림 있었대요",
+  "frames": [
+   "abuse"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "누구를 어떻게 따돌렸는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "S-044",
+  "text": "가혹행위 햇다고 합니다",
+  "frames": [
+   "abuse"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "실제로 무엇을 시켰는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "S-045",
+  "text": "근무 중 무단으로 위병소 비우고 편의점감 그리고 들어와서 근무일지엔 이상무로 적음",
+  "frames": [
+   "absence",
+   "forgery"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "S-047",
+  "text": "11.15 이시험 하사가 비밀문서 출력본 서랍에 두고 퇴근함 분실은 아님",
+  "frames": [
+   "security"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "S-057",
+  "text": "보급품 수량 장부 고치고 남는거 팔아먹음. 수사 의뢰 예정",
+  "frames": [
+   "forgery",
+   "property"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": [
+   "수사 의뢰 예정"
+  ]
+ },
+ {
+  "id": "S-058",
+  "text": "음주운전 아니고 술먹은 차에 동승만 햇대요 운전은 다른사람",
+  "frames": [],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ }
+]

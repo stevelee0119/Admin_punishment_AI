@@ -19,6 +19,7 @@ PROMPT = {
     "abuse": "무엇을 시키거나 어떻게 대했는지 알려 주세요. 예를 들어 ‘개인 빨래를 대신 하게 했다.’와 같은 형식이면 됩니다.",
     "sexual": "어떤 말이나 신체 접촉이 있었는지 사실만 알려 주세요. 예를 들어 ‘어깨를 손으로 주물렀다.’와 같은 형식이면 됩니다.",
     "duty": "어떤 근무 중에 무엇을 하지 않았거나 어디로 갔는지 알려 주세요. 예를 들어 ‘위병 근무 중 허가 없이 PX에 가서 20분간 자리를 비웠다.’와 같은 형식이면 됩니다.",
+    "general": "실제로 무엇을 어떻게 했는지 알려 주세요. 예를 들어 ‘출장비 영수증의 금액을 30만 원으로 고쳐 청구했다.’와 같은 형식이면 됩니다.",
 }
 # 이미 구체적인 설명: 따옴표 인용, 신체 동작·도구, '~라고 말'
 _SPECIFIC = re.compile(r"[“”\"'‘’]|라고\s*(?:말|소리|했|하며)|때렸|밀쳤|발로|주먹|손으로|손바닥|꼬집|걷어|던졌|"
@@ -37,6 +38,31 @@ def _has_content(text: str, word: str) -> bool:
     return bool(spots) and all(_CONTENT_BEFORE.search(text[max(0, i - 40):i]) for i in spots)
 
 
+# 행동 없이 죄명·평가 명사만 말한 행위(감사 6.2-3 → 규칙 보완, 2026-12-12 사용자 결정): 낱말 목록이 아니라 문장 꼴로 본다.
+# 첫 문장이 [받는 사람(에게·한테)] + 명사 1~3낱말(+조사) + '하다·치다·저지르다·있다·심하다'의 활용(+전하는 말)뿐이고
+# 목적어·수단·인용·숫자 같은 다른 내용이 없을 때. 예: '사기를 쳤어요', '횡령했대요', '보안위반 했어요', '도박함', '부정 수령을 했다고 합니다'.
+_BARE_CHARGE = re.compile(
+    r"^(?:\S+(?:에게|한테|께|에서)\s+)?(?P<n>[가-힣]{2,}(?<![을를로에와과도만은는며])(?:\s[가-힣]{2,}(?<![을를로에와과도만은는며])){0,2}?)(?:을|를|이|가)?\s*"
+    r"(?:했|햇|함|하였|합니|하고\s*다녔|쳤|침|저질렀|저지름|있었|있음|있습니|심했|심함|심하|임)[가-힣]*"
+    r"(?:\s*(?:합니다|해요|하네요|함|하더라고요|들었어요|들었습니다))?[.!~ ]*(?:\s+\S+(?:에게|한테|상대로|으로|로|관련))?[.!~ ]*$")
+# 서술어 없이 명사로만 된 메모('군사비밀 유출 건', '지시불이행 수차례', '근태 불량'): 명사 1~3낱말 + (건)
+_BARE_NOUNS = re.compile(r"^(?P<n>[가-힣]{2,}(?<![을를로에와과도만은는며다요음됨])(?:\s[가-힣]{2,}(?<![을를로에와과도만은는며다요음됨])){0,2})(?:\s*건)?[.!~ ]*$")
+_FIRST_SENTENCE = re.compile(r"(?<=[^\d\s][.!?])\s+")
+_LEAD_WHEN = re.compile(r"^(?:(?:\S*\d\S*|오전|오후|새벽|밤|저녁|아침|낮|점심|어제|그저께|지난주|지난달|올해|작년|경|쯤|무렵|에|께)\s*)+")
+
+
+def bare_charge(text: str) -> str | None:
+    """행동 없이 죄명·평가 명사만 말한 첫 문장이면 그 명사(질문 앞머리 '‘사기’라고 하셨는데'에 씀)."""
+    first = _FIRST_SENTENCE.split((text or "").strip())[0].strip()
+    first = _LEAD_WHEN.sub("", first)  # 앞머리 날짜·시각('11월 3일 22시경')은 행동 내용이 아니다
+    if not first or re.search(r"\d", first) or _SPECIFIC.search(first):
+        return None
+    m = _BARE_CHARGE.match(first) or _BARE_NOUNS.match(first)
+    if not m:
+        return None
+    return re.sub(r"(?:을|를|이|가)$", "", m.group("n")).strip() or None
+
+
 def category(text: str) -> str | None:
     if not text or _SPECIFIC.search(text):
         return None
@@ -44,7 +70,16 @@ def category(text: str) -> str | None:
         hit = [w for w in words if w in text]
         if hit and not all(_has_content(text, w) for w in hit):
             return cat
+    if bare_charge(text):
+        return "general"
     return None
+
+
+def lead_word(text: str, cat: str) -> str:
+    """구체화 질문 앞머리에 되풀이할 낱말('‘폭언’이라고 하셨는데')."""
+    if cat == "general":
+        return bare_charge(text) or ""
+    return next((w for w in WORDS.get(cat, ()) if w in (text or "")), "")
 
 
 def prompt(cat: str) -> str:

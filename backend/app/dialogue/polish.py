@@ -32,6 +32,8 @@ SYSTEM = (
     "빠진 조사를 넣고, 어순·이음말을 자연스럽게 고친다. 행위가 둘이면 두 문장으로 나누어도 된다.\n"
     "바꾸면 안 되는 것: 사람·장소·물건의 이름, 누가 누구에게 무엇을 했는지(행위한 사람은 징계혐의자다. '…받았다·…당했다'로 뒤집지 않는다), "
     "원문에 없는 행위·사실. 원문에 있는 내용은 빼지 않는다.\n"
+    "징계혐의사실에는 징계혐의자가 한 일만 쓴다. 조사·처리에 관한 말(증거를 받거나 확보한 것, 인정·부인·주장한 것, 피해자의 처벌 의사, "
+    "누가 신고·발견·적발했는지, 평판)은 혐의사실이 아니므로 그 마디를 통째로 뺀다. 징계혐의자가 한 일은 하나도 빼지 않는다.\n"
     "<1>, <2> 같은 번호표는 날짜·시각·숫자·인용한 말을 가린 것이다. 번호표는 하나도 빼거나 더하지 말고 그대로 한 번씩 쓴다.\n"
     "고칠 곳이 없으면 글을 그대로 돌려준다.\n"
     'JSON 한 줄로만 답한다. 형식: {"text":"고친 글"}\n'
@@ -45,6 +47,9 @@ SYSTEM = (
     "글: 담당자는 <1>경 사무실에서 이보기에게 서류 정리를 떠넘기는 부당한 지시, 그리고.\n"
     '답: {"text":"담당자는 <1>경 사무실에서 이보기에게 서류 정리를 떠넘기는 부당한 지시를 하였다."}\n'
     "보기 4\n"
+    "글: 담당자는 <1>경 창고에서 상자를 몰래 가져갔고, 관리자가 이를 발견하였다. 본인도 인정하였다.\n"
+    '답: {"text":"담당자는 <1>경 창고에서 상자를 몰래 가져갔다."}\n'
+    "보기 5\n"
     "글: 담당자는 <1>경 사무실에서 이보기에게 <2>고 말하였다.\n"
     '답: {"text":"담당자는 <1>경 사무실에서 이보기에게 <2>고 말하였다."}'
 )
@@ -137,11 +142,67 @@ def _new_words(rule: str, cand: str, style: str) -> list[str]:
     return out
 
 
+
+# 조사 정보 빼기(2026-12-12 사용자 결정 '④ 측정 후 결정'): AI가 통째로 뺀 마디는 문장 끝쪽 마디만 허용한다.
+# 마디 = '…다.' 문장 끝, '…고,'·'…며,' 이음 뒤. 앞·가운데 마디가 통째로 빠지면 행위 내용이 빠진 것으로 보고 버린다.
+_CLAUSE_CUT = re.compile(r"(?<=다\.)\s+|(?<=[고며]),\s*")
+
+
+_HEAD = re.compile(r"^징계혐의자는\s+(?:일시불상경|일시가?\s*불상인?\s*경에?|[\d.\s:]+경?)?\s*")
+
+
+def _clauses(text: str) -> list[str]:
+    return [c for c in _CLAUSE_CUT.split(text.strip()) if c.strip()]
+
+
+def _gone(clause: str, cand: str) -> bool:
+    """이 마디의 내용 낱말이 다듬은 글에서 거의 다 사라졌는가(앞 두 글자로 견줌, 숫자·인용 가림 뒤)."""
+    body = _HEAD.sub("", clause.strip())  # 앞머리 '징계혐의자는 (일시)'는 다듬은 글에도 늘 있으니 빼고 견준다
+    words = [w for w in _HANGUL.findall(_QUOTED.sub(" ", body)) if len(w) >= 2]
+    if len(words) < 2:
+        return False
+    squashed = re.sub(r"\s+", "", cand)
+    missing = sum(1 for w in words if w[:2] not in squashed)
+    return missing / len(words) >= 0.7
+
+
+def dropped(rule: str, cand: str) -> list[str]:
+    """규칙 문장에서 통째로 빠진 끝쪽 마디들(뺀 조사 정보로 알림에 보임). 첫 마디는 대상이 아니다."""
+    cs = _clauses(rule)
+    out: list[str] = []
+    for c in reversed(cs[1:]):
+        if not _gone(c, cand):
+            break
+        out.insert(0, c)
+    return out
+
+
+def _inner_drop(rule: str, cand: str) -> bool:
+    """끝쪽이 아닌 마디(첫 마디 포함)가 통째로 빠졌는가."""
+    cs = _clauses(rule)
+    tail = len(dropped(rule, cand))
+    return any(_gone(c, cand) for c in cs[: len(cs) - tail])
+
+
+def _without(rule: str, drops: list[str]) -> str:
+    """끝쪽 마디를 뺀 규칙 문장(숫자·인용·부정·격 검사를 남은 마디로 한다)."""
+    t = rule.strip()
+    for c in reversed(drops):
+        i = t.rfind(c)
+        if i > 0:
+            t = t[:i].rstrip(" ,")
+    return t
+
 def check(rule: str, cand: str, style: str = "") -> str | None:
     """다듬은 글(cand)이 규칙 문장(rule)의 사실을 그대로 담았는가. 문제가 있으면 사유, 통과하면 None."""
     a, b = rule.strip(), (cand or "").strip()
     if not b:
         return "빈 글"
+    if _inner_drop(a, b):
+        return "행위 마디 빠짐"  # 앞·가운데 마디가 통째로 빠짐 — 조사 정보로 뺄 수 있는 것은 끝쪽 마디뿐
+    drops = dropped(a, b)
+    if drops:
+        a = _without(a, drops)
     if "\n" in b:
         return "줄바꿈"
     head = a[: a.find(LEAD) + len(LEAD)] if LEAD in a else ""
