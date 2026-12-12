@@ -1,6 +1,6 @@
 """② 비위 유형 판정 보조 실측(감사 6.2-2, 2026-12-12 2회차): 프로그램 함수 그대로(plan.needs_ai_kind → kinds.ask_with, 실제 A.X).
 
-사용: backend/.venv/Scripts/python.exe -I scripts/eval_kinds.py tests/eval/ai_roles2_dev.json [--split dev|holdout] [--no-llm] [--save 판정.json]
+사용: backend/.venv/Scripts/python.exe -I scripts/eval_kinds.py tests/eval/ai_roles2_dev.json [--split dev|holdout|sealed] [--no-llm] [--save 판정.json]
 - 정답: 독립 작성자가 붙인 갈래 중 요소 질문 틀이 있는 7갈래.
 - 규칙만: concrete.kind가 7갈래 중 하나면 그것, 신체 접촉 꼴이면 접촉. 프로그램: 규칙이 7갈래를 못 찾으면 AI가 고른 갈래.
 - 글 전체를 한 번에 본다(프로그램은 날짜로 나눈 행위 조각마다 부른다 — 이 세트는 대부분 한 행위).
@@ -43,13 +43,15 @@ def main() -> int:
             _s.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser()
     ap.add_argument("sets", nargs="+")
-    ap.add_argument("--split", choices=("dev", "holdout"), default="dev")
+    ap.add_argument("--split", choices=("dev", "holdout", "sealed"), default="dev",
+                    help="sealed: 세트 전체를 봉인으로(새로 받은 봉인 세트, 문장을 내지 않음)")
     ap.add_argument("--no-llm", action="store_true")
     ap.add_argument("--save", default="")
     a = ap.parse_args()
     items = [it for s in a.sets for it in json.loads(Path(s).read_text("utf-8"))]
-    items = [it for it in items if is_holdout(it["id"]) == (a.split == "holdout")]
-    sealed = a.split == "holdout"
+    if a.split != "sealed":
+        items = [it for it in items if is_holdout(it["id"]) == (a.split == "holdout")]
+    sealed = a.split != "dev"
     ai = None
     if not a.no_llm:
         from app.inference.llm import LlamaAdapter  # noqa: PLC0415
