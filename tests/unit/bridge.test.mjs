@@ -83,3 +83,26 @@ test('한글로 열기: 사본 경로는 host가 열고 renderer에는 돌려주
     assert.equal((await dev.invoke('documents.openInHangul', { params: { versionId: 'v1' }, body: {}, idempotencyKey: '00000000-0000-4000-8000-00000000000c' })).body.error.code, 'OPEN_UNAVAILABLE');
   } finally { globalThis.fetch = f; }
 });
+
+test('a request that never answers is stopped with BACKEND_TIMEOUT (2026-12-12 audit T3)', async () => {
+  const saved = globalThis.fetch;
+  globalThis.fetch = (url, init) => new Promise((_, reject) => {
+    init.signal.addEventListener('abort', () => reject(init.signal.reason));
+  });
+  const keepAlive = setTimeout(() => {}, 5000); // AbortSignal.timeout 타이머는 루프를 붙잡지 않는다
+  try {
+    const b = createBridge({ operations, getBackend: async () => ({ port: 1234, token: 'T0KEN' }), timeoutMs: 50 });
+    const r = await b.invoke('cases.list', {});
+    assert.equal(r.status, 504);
+    assert.equal(r.body.error.code, 'BACKEND_TIMEOUT');
+  } finally { globalThis.fetch = saved; clearTimeout(keepAlive); }
+});
+
+test('connection failures are still thrown to the host (it answers BACKEND_UNAVAILABLE)', async () => {
+  const saved = globalThis.fetch;
+  globalThis.fetch = async () => { throw new TypeError('fetch failed'); };
+  try {
+    const b = createBridge({ operations, getBackend: async () => ({ port: 1234, token: 'T0KEN' }) });
+    await assert.rejects(b.invoke('cases.list', {}), /fetch failed/);
+  } finally { globalThis.fetch = saved; }
+});

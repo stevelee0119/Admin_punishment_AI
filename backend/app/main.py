@@ -12,6 +12,7 @@ import sys
 
 import uvicorn
 
+from . import logs
 from .api.app import create_app
 from .config import load_settings
 
@@ -22,7 +23,9 @@ def main() -> None:
         print("DA_FATAL token", flush=True)
         sys.exit(2)
     settings = load_settings()
-    app = create_app(settings, token)
+    logs.setup(settings.data_dir)
+    # 모델 확인·로딩은 준비 신호 뒤 뒤 스레드에서(처음 실행 때 4.4GB 확인값 계산이 데스크톱의 시작 대기 시간을 넘지 않게)
+    app = create_app(settings, token, background_model=True)
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     sock.bind(("127.0.0.1", 0))
     port = sock.getsockname()[1]

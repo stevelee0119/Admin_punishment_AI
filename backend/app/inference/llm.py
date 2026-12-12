@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import contextlib
 import json
+import logging
 import os
 import sys
 import threading
@@ -176,6 +177,22 @@ def n_threads(manifest: dict) -> int:
     return v if v > 0 else physical_cores()
 
 
+# 모델 차례를 기다리는 최대 시간(2026-12-12 감사 T3). 한 번의 생성은 출력 한도(max_tokens)로 길이가 정해져 있지만
+# 차례 기다리기는 끝이 없었다(Windows 실측 576초 한 턴). 넘으면 ModelBusy를 내고, 부른 쪽은 규칙 결과로 계속한다
+# (AI 호출부는 모두 예외를 받아 규칙으로 돌아간다). AI 설명(최대 약 50초)이 끝나기를 기다리는 정상 대기보다 넉넉하게 둔다.
+WAIT_SECONDS = 120.0
+log = logging.getLogger("da")
+
+
+class ModelBusy(RuntimeError):
+    """모델 차례를 WAIT_SECONDS 안에 얻지 못함."""
+
+
+def _tag(system: str) -> str:
+    """로그용 지시문 표지(프로그램이 쓴 지시문의 짧은 해시, 사건 내용 없음)."""
+    return hashlib.sha256(system.encode("utf-8")).hexdigest()[:8]
+
+
 YIELD_MAX = 300  # AI 설명이 기다리는 다른 요청에 양보하는 최대 횟수(0.2초씩, 약 1분)
 FIX_JSON = "형식이 맞지 않습니다. 설명 없이 위에서 요청한 JSON 하나만 다시 출력하세요."
 
@@ -220,17 +237,19 @@ def _retrying(adapter, system: str, user: str, max_tokens: int, parse):
     - 형식 오류: 앞 답 뒤에 'JSON만 다시 출력하세요'를 붙인다."""
     history, limit, last = None, max_tokens, None
     for attempt in range(2):
-        with adapter.use():
+        with adapter.use(_tag(system)):
             ch = _chat(adapter._llm, system, user, limit, history)  # noqa: SLF001
         raw = ch["message"]["content"] or ""
         if ch.get("finish_reason") == "length":
             last = "truncated"  # 잘림은 성공으로 처리하지 않는다.
+            log.info("AI 출력 잘림 [%s] 한도 %d → 재시도", _tag(system), limit)
             limit, history = max_tokens * 2, None
             continue
         try:
             return parse(raw)
         except (ValueError, KeyError, TypeError) as exc:
             last = str(exc)
+            log.info("AI 출력 형식 오류 [%s] %d회째: %s", _tag(system), attempt + 1, type(exc).__name__)
             if attempt == 0:
                 history = [{"role": "assistant", "content": raw}, {"role": "user", "content": FIX_JSON}]
     raise ValueError(f"schema failure: {last}")
@@ -302,17 +321,25 @@ class LlamaAdapter:
             pass
 
     @contextlib.contextmanager
-    def use(self):
-        """사용자 요청용 모델 사용 권한. 기다리는 동안 waiting을 올려 예열이 다음 단계로 넘어가지 않게 한다."""
+    def use(self, tag: str = "-"):
+        """사용자 요청용 모델 사용 권한. 기다리는 동안 waiting을 올려 예열이 다음 단계로 넘어가지 않게 한다.
+        WAIT_SECONDS 안에 차례를 얻지 못하면 ModelBusy(부른 쪽은 규칙으로 계속). 대기·사용 시간은 로그에 남긴다(사건 내용 없음)."""
+        import time  # noqa: PLC0415
+        asked = time.monotonic()
         self.waiting += 1
         try:
-            self.lock.acquire()
+            got = self.lock.acquire(timeout=WAIT_SECONDS)
         finally:
             self.waiting -= 1
+        waited = time.monotonic() - asked
+        if not got:
+            log.warning("AI 차례 기다리기 시간 초과 [%s] %.0f초", tag, waited)
+            raise ModelBusy(f"model busy for {waited:.0f}s")
         try:
             yield
         finally:
             self.lock.release()
+            log.info("AI 호출 [%s] 대기 %.1f초, 사용 %.1f초", tag, waited, time.monotonic() - asked - waited)
 
     def start_warmup(self, prompts: list[tuple[str, dict]] | None = None) -> None:
         if self._llm is not None:
@@ -343,7 +370,7 @@ class LlamaAdapter:
                 if not self.waiting:
                     break
                 time.sleep(0.2)
-        with self.use():
+        with self.use(_tag(system)):
             ch = _chat(self._llm, system, user, max_tokens)
         return ch["message"]["content"] or ""
 
