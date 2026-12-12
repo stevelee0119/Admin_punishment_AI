@@ -1,3 +1,5 @@
+import { PolishProgress } from '../components/dialogue/PolishProgress';
+import { useHangulSync } from '../components/case/useHangulSync';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
 import { useUi } from '../lib/store';
@@ -20,6 +22,7 @@ import { LegalOfficer } from '../components/illustrations';
 /** 1~10단계 대화 화면(재설계, 1~4·5~10단계 대본). 우측은 문서 초안 | 할 일 | 근거. */
 function DialogueWorkspace({ cs, viewing, info, ev, stepLoading }: { cs: Case; viewing: number; info: StepInfo | undefined; ev: Evaluation | undefined; stepLoading: boolean }) {
   const d = useDialogue(cs, viewing);
+  useHangulSync(cs, viewing);  // 한글에서 저장하면 반영(2026-12-12)
   const [tab, setTab] = useState<'docs' | 'check' | 'src'>('docs');
   const advance = useRef<(() => void) | null>(null);
   const registerAdvance = useCallback((fn: (() => void) | null) => { advance.current = fn; }, []);
@@ -44,6 +47,7 @@ function DialogueWorkspace({ cs, viewing, info, ev, stepLoading }: { cs: Case; v
             {viewing === 10 && cs.lifecycle === 'active' && d.messages.some((m) => m.type === 'step_done') && <div className="inline-form"><CloseCard c={cs} /></div>}
           </ChatTimeline>
         )}
+        <PolishProgress active={d.polishing} count={d.polishCount} />
         <DialogueComposer disabled={cs.lifecycle !== 'active' || d.polishing} placeholder={placeholderFor(q, questionsFinished(d.messages))} onSend={d.send}
           sending={d.sending} error={d.sendError} focusKey={q?.slot} />
       </section>

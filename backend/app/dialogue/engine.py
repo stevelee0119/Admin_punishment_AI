@@ -1856,10 +1856,12 @@ def _question_msg(db, case, step, q: plan.Question, rid, lead: str = "") -> dict
     if q.slot == "duty" and q.act_id:  # 군인복무기본법 의무 조문 원문으로 만든 후보(번호로 고름, 2026-12-03 사용자 요청)
         recs = _duty_options(db, case, q.act_id, ask=True)
         if recs:
-            listing = " / ".join(f"{i}. {r['label']} — {r['reason']}" for i, r in enumerate(recs, start=1))
+            from . import recommend as RC  # noqa: PLC0415 — AI만 고른 후보는 표시를 남긴다(2026-12-11)
+            listing = "\n".join(f"{i}. {r['label']}" + (f" — {RC.AI_REASON}" if r.get("reason") == RC.AI_REASON else "")
+                                for i, r in enumerate(recs, start=1))
             # 여러 일이면 어떤 일의 의무 조항인지 앞머리('첫 번째 일(12. 1. 오후 3시경 행정반에서 발생)에 대해 여쭤볼게요.')를 남긴다
             head = q.text.split("여쭤볼게요. ")[0] + "여쭤볼게요. " if "여쭤볼게요. " in q.text else ""
-            payload["text"] = lead + head + C.DUTY_RECOMMEND.format(options=listing, text=recs[0]["text"])
+            payload["text"] = lead + head + C.DUTY_RECOMMEND.format(options=listing)
             payload["suggestion"] = recs[0]["text"]
             payload["duty_options"] = recs
             from ..retrieval import knowledge  # noqa: PLC0415
@@ -1871,8 +1873,8 @@ def _question_msg(db, case, step, q: plan.Question, rid, lead: str = "") -> dict
             arts = [x for x in DU.reference_articles(db, day) if x["id"] not in shown]  # 추천 밖의 의무 규정도 눌러 볼 수 있게(2026-12-06)
             if arts:
                 payload["refs"] = arts
-                allr = DU.reference_articles(db, day)
-                payload["text"] += " " + C.DUTY_MORE.format(first=allr[0]["title"], last=allr[-1]["title"], last_loc=allr[-1]["article_locator"])
+                locs = [x["article_locator"] for x in arts]
+                payload["text"] += "\n" + C.DUTY_MORE.format(example="제22조" if "제22조" in locs else locs[0])
         else:  # 맞는 조문을 찾지 못하면 의무 규정 전체(제20조~전쟁법 준수의 의무)를 눌러 볼 수 있게 붙인다(2026-12-05 사용자 요청)
             from . import duty as DU  # noqa: PLC0415
             a = _act(case, q.act_id)
@@ -2161,7 +2163,7 @@ def _finish(db, case, step, rid, polish: bool = False) -> list[dict]:
             out.append(_msg(db, case, step, "assistant", "notice", {"text": C.ACTS_SORTED.format(order=order)}, rid))
         if polish and _POLISH_LATER.get() and _POLISHER.get() is not None and _polish_targets(case):
             # 화면이 '정리하고 있어요'를 먼저 보이고 /polish 요청으로 정리 → 결과(우측 노란 표시) → 단계 정리(2026-12-11 사용자 요청)
-            out.append(_msg(db, case, step, "assistant", "notice", {"text": C.POLISHING, "polish": "pending"}, rid))
+            out.append(_msg(db, case, step, "assistant", "notice", {"text": C.POLISHING, "polish": "pending", "count": len(_polish_targets(case))}, rid))
             return out
         if polish:
             more, case = _polish_acts(db, case, step, rid)

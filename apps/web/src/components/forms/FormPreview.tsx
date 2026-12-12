@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { DocIcon, EmptyDocs } from '../illustrations';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { invoke } from '../../lib/api';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { invoke, newKey } from '../../lib/api';
 import type { Case, DocEntry } from '../../lib/types';
 import { ErrorBanner, Skeleton } from '../ui';
 import { HwpxPage } from './HwpxPage';
@@ -11,7 +11,20 @@ import { DocEditDialog, type EditField } from './DocEditDialog';
 import { LawText } from '../knowledge/LawText';
 
 type LayoutRes = { type_id: string; title: string; available: boolean; reason: string | null; form_label: string; layout: Layout; missing: { path: string; label: string }[];
-  editable?: string[]; writer?: Writer; edit_fields?: EditField[]; ai_marked?: boolean };
+  editable?: string[]; writer?: Writer; edit_fields?: EditField[]; ai_marked?: boolean;
+  hangul?: { version_id: string; current: boolean } | null };
+
+/** 반영된 글자의 형광 표시를 보이는 시간(2026-12-12 사용자 요청: 반영 시점부터 10초, 모든 단계·AI 정리 표시 공통). */
+export const HIGHLIGHT_MS = 10_000;
+
+/** AI가 정리한 글자(노란 표시)의 묶음 서명: 새로 정리되면 바뀐다. */
+function aiTexts(blocks: Block[], out: string[] = []): string[] {
+  for (const b of blocks) {
+    if (b.type === 'p') b.runs.forEach((r) => r.ai && out.push(r.text));
+    else b.cells.forEach((c) => aiTexts(c.blocks, out));
+  }
+  return out;
+}
 
 function texts(blocks: Block[], out: Set<string> = new Set()): Set<string> {
   for (const b of blocks) {
@@ -54,6 +67,28 @@ export function FormPreview({ c, docs }: { c: Case; docs: DocEntry[] }) {
   });
   const prev = useRef<{ type?: string; set: Set<string> }>({ set: new Set() });
   const [hl, setHl] = useState<string[]>([]);
+  // 사건 정보가 바뀐 뒤에도 한글에서 저장한 파일을 이 문서로 계속 쓰기(2026-12-12)
+  const qc = useQueryClient();
+  const [adopting, setAdopting] = useState(false);
+  const adopt = async (versionId: string) => {
+    setAdopting(true);
+    try {
+      await invoke('documents.hangulAdopt', { params: { versionId }, body: {}, idempotencyKey: newKey() });
+      await Promise.all([qc.invalidateQueries({ queryKey: ['layout', c.id] }), qc.invalidateQueries({ queryKey: ['step', c.id] })]);
+    } finally { setAdopting(false); }
+  };
+  // AI 정리 표시도 처음 보인 때부터 10초만(같은 정리 결과를 다시 불러와도 다시 켜지지 않게 서명으로 가림)
+  const aiSig = q.data ? aiTexts(q.data.layout.blocks).join('\u0001') : '';
+  const aiSeen = useRef<Map<string, number>>(new Map());
+  const [, setTick] = useState(0);
+  if (aiSig && !aiSeen.current.has(aiSig)) aiSeen.current.set(aiSig, Date.now());
+  const aiLeft = aiSig ? HIGHLIGHT_MS - (Date.now() - (aiSeen.current.get(aiSig) ?? 0)) : 0;
+  const showAi = aiLeft > 0;
+  useEffect(() => {
+    if (!showAi) return undefined;
+    const t = window.setTimeout(() => setTick((n) => n + 1), aiLeft + 20);
+    return () => window.clearTimeout(t);
+  }, [aiSig, showAi]);
   const [editWriter, setEditWriter] = useState(false);
   const [showMissing, setShowMissing] = useState(false);
   const [editDoc, setEditDoc] = useState(false);
@@ -65,7 +100,7 @@ export function FormPreview({ c, docs }: { c: Case; docs: DocEntry[] }) {
     let timer: number | undefined;
     if (prev.current.type === q.data.type_id) {
       setHl([...now].filter((t) => !prev.current.set.has(t)));
-      timer = window.setTimeout(() => setHl([]), 1800);  // 바뀐 글자는 잠깐만 강조
+      timer = window.setTimeout(() => setHl([]), HIGHLIGHT_MS);  // 바뀐 글자는 잠깐만 강조
     } else setHl([]);
     prev.current = { type: q.data.type_id, set: now };
     return () => window.clearTimeout(timer);
@@ -112,8 +147,14 @@ export function FormPreview({ c, docs }: { c: Case; docs: DocEntry[] }) {
               onClose={() => { setEditDoc(false); editBtn.current?.focus(); }} />
           )}
           {view?.caption && <p className="nt form-view-cap">{view.caption}</p>}
-          {q.data.ai_marked && <p className="ai-legend"><mark>노란 표시</mark> AI가 문장을 정리한 부분이에요. 사실이 바뀌지 않았는지 확인해 주세요. 되돌리려면 ‘취소해 주세요’.</p>}
-          <HwpxPage layout={view ? sliceFrom(q.data.layout, view.from) : q.data.layout} width={w} highlight={guide ? [] : hl} mark={view?.mark ?? []} />
+          {q.data.hangul?.current && <p className="nt hangul-note">한글에서 저장한 파일을 보여 주고 있어요. 고친 혐의사실·징계혐의자 정보는 이후 단계 문서에도 쓰여요.</p>}
+          {q.data.hangul && !q.data.hangul.current && (
+            <div className="nt hangul-note">사건 정보가 바뀌어 새 초안을 보여 주고 있어요. 한글에서 고친 서식 밖 내용(문구·줄·글자 모양)은 이 초안에 없어요.{' '}
+              <button className="btn sm" disabled={adopting} onClick={() => adopt(q.data!.hangul!.version_id)}>한글 수정본 계속 쓰기</button>
+            </div>
+          )}
+          {q.data.ai_marked && showAi && <p className="ai-legend"><mark>노란 표시</mark> AI가 문장을 정리한 부분이에요. 사실이 바뀌지 않았는지 확인해 주세요. 되돌리려면 ‘취소해 주세요’.</p>}
+          <HwpxPage layout={view ? sliceFrom(q.data.layout, view.from) : q.data.layout} width={w} highlight={guide ? [] : hl} mark={view?.mark ?? []} showAi={showAi} />
           {view && view.articles.length > 0 && (
             <section className="form-view-arts" aria-label={view.articles_title || '관련 조문'}>
               <b>{view.articles_title || '관련 조문'}</b>

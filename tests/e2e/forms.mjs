@@ -99,7 +99,10 @@ try {
   if (await probe) fail('값을 고칠 때 초안이 사라짐(깜빡임)');
   // 저장 → 서식 다시 채우기까지 시간이 걸리므로 강조가 나타날 때까지 최대 3초 기다린다
   if (!(await page.locator('.hwpx-flash').first().waitFor({ timeout: 3000 }).then(() => true).catch(() => false))) fail('바뀐 글자 강조 없음');
-  await page.waitForTimeout(2500);
+  // 2026-12-12 사용자 요청: 강조는 반영 뒤 10초 동안 보이고 사라진다
+  await page.waitForTimeout(5000);
+  if (!(await page.locator('.hwpx-flash').count())) fail('강조가 10초 전에 사라짐');
+  await page.waitForTimeout(6500);
   if (await page.locator('.hwpx-flash').count()) fail('강조가 사라지지 않음');
   // 1단계: 처음엔 서식이 없다가 '진행하지 않기로'를 정하면 중지 통보서가 나타나며, 패널 폭에 맞게 그려진다
   const s1 = (await api('cases.create', { body: {}, idempotencyKey: key() })).id;

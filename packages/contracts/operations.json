@@ -116,6 +116,16 @@
    "idem": true,
    "bridge": "open_copy"
   },
+  "documents.hangulSync": {
+   "method": "POST",
+   "path": "/v1/cases/{caseId}/hangul-sync",
+   "idem": true
+  },
+  "documents.hangulAdopt": {
+   "method": "POST",
+   "path": "/v1/document-versions/{versionId}/hangul-adopt",
+   "idem": true
+  },
   "knowledge.documents": {
    "method": "GET",
    "path": "/v1/knowledge/documents"

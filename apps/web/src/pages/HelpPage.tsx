@@ -1,38 +1,154 @@
+import type { ReactNode } from 'react';
 import { LicensesCard } from '../components/LicensesCard';
+import { LegalOfficer } from '../components/illustrations';
 
-/** /help 도움말 (시안 J, PRD §2.1). */
+/** /help 도움말. 2026-12-12 사용자 요청: 실제로 쓰는 데 도움이 되는 내용(대화 요령·한글 수정·한계)을 그림과 함께. */
+
+/** 징계혐의사실 초안이 만들어지는 길(실제 순서라 번호를 붙인다). */
+const ROUTE: { title: string; text: string; icon: ReactNode }[] = [
+  { title: '말로 답하기', text: '질문에 있었던 일을 그대로 말해요', icon: <IcoChat /> },
+  { title: '우측 초안 확인', text: '반영된 글자가 10초 동안 형광으로 보여요', icon: <IcoDoc /> },
+  { title: 'AI 문장 정리', text: '1단계 마지막에 문장을 한 번 더 다듬어요', icon: <IcoSpark /> },
+  { title: '한글에서 고치기', text: '열어서 고치고 Ctrl+S로 저장해요', icon: <IcoPen /> },
+  { title: '이후 단계 문서', text: '고친 내용으로 고지서·의결서가 만들어져요', icon: <IcoStack /> },
+];
+
+const TALK: { topic: string; ok: string; hard: string; why: string }[] = [
+  { topic: '일시', ok: '2026년 11월 3일 14시경이에요', hard: '지난주 화요일 오후요', why: '연도·날짜를 짐작하지 않아 다시 물어요' },
+  { topic: '행위', ok: '후임병 이서현의 뺨을 손바닥으로 2회 때렸어요', hard: '부적절한 언행을 했어요', why: '실제로 한 말·행동을 다시 물어요' },
+  { topic: '여러 일', ok: '11월 3일에는 …했고, 11월 5일에는 …했어요', hard: '날짜 없이 여러 일을 이어 말하기', why: '어느 일인지 가르지 못해요' },
+  { topic: '상대방', ok: '피해자 A(후임 일병)에게', hard: '걔한테요', why: '누구인지 다시 물어요' },
+  { topic: '고치기', ok: '횟수가 2회가 아니라 3회였어요', hard: '‘A’를 ‘B’로 바꿔 줘', why: '칸 이름 없이 따옴표로만 바꾸는 말은 잘 못 알아들어요' },
+  { topic: '질문', ok: '징계시효는 몇 년인가요?', hard: '시효가 어떻게 되는지 좀…', why: '끝을 흐리면 답으로 저장될 수 있어요' },
+];
+
+const DEST: { from: string; to: string; tone: 'all' | 'case' | 'doc' | 'file' }[] = [
+  { from: '혐의사실 문장', to: '혐의사실 자체가 바뀌어 이후 모든 문서에 쓰여요', tone: 'all' },
+  { from: '징계혐의자 계급·성명·소속·직책·군번', to: '사건 정보가 바뀌어 모든 문서에 쓰여요', tone: 'case' },
+  { from: '그 밖의 서식 칸', to: '그 문서에만 반영돼요', tone: 'doc' },
+  { from: '서식 칸 밖(문구·줄·글자 모양)', to: '저장한 파일을 그 문서로 써요', tone: 'file' },
+];
+
+const LIMITS: { icon: ReactNode; text: string }[] = [
+  { icon: <IcoEar />, text: '대화 인식은 완벽하지 않아요. 시험 문장 열 개 중 한두 개는 놓치거나 다른 칸에 들어가요. 반영 알림과 우측 초안을 그때그때 확인해 주세요.' },
+  { icon: <IcoSpark />, text: 'AI가 정리한 문장과 ‘AI 설명’은 틀릴 수 있어요. 일시·숫자·사람이 바뀌지 않았는지, 조문 원문과 맞는지 확인하세요.' },
+  { icon: <IcoList />, text: '의무 조항·징계건명은 추천 후보예요. 적용 여부는 담당자가 정해요.' },
+  { icon: <IcoScale />, text: '징계시효 만료·처분 수위·적법 여부는 판단하지 않아요(‘확인 필요’로 표시). 법무 검토를 받으세요.' },
+  { icon: <IcoDoc />, text: '만든 문서는 초안이에요. ‘작성 완료’는 필수값이 채워졌다는 뜻이지 결재·교부가 끝났다는 뜻이 아니에요.' },
+];
+
 export function HelpPage() {
   return (
-    <main className="mn">
+    <main className="mn hp">
       <header className="hd"><h1>도움말</h1><span className="sp" /></header>
+
+      <section className="card hp-hero" aria-labelledby="hp-route">
+        <div className="hp-hero-head">
+          <h2 id="hp-route">징계혐의사실 초안은 이렇게 만들어져요</h2>
+          <p>질문에 답하는 것만으로 완성하지 않아도 돼요. 어색한 곳은 말로 고치거나 한글에서 직접 고치면 돼요.</p>
+        </div>
+        <ol className="hp-route">
+          {ROUTE.map((r, i) => (
+            <li key={r.title}>
+              <span className="hp-pin" aria-hidden="true">{r.icon}<b>{i + 1}</b></span>
+              <strong>{r.title}</strong>
+              <span>{r.text}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section className="card" aria-labelledby="hp-talk">
+        <div className="hp-sec-head">
+          <LegalOfficer size={44} />
+          <div>
+            <h2 id="hp-talk">이렇게 말하면 잘 알아들어요</h2>
+            <p>한 번에 한 가지를, 있었던 일 그대로. 말한 내용은 확인 없이 바로 반영되고 ‘취소해 주세요’로 되돌려요.</p>
+          </div>
+        </div>
+        <div className="hp-talk">
+          {TALK.map((t) => (
+            <div className="hp-pair" key={t.topic}>
+              <span className="hp-topic">{t.topic}</span>
+              <p className="hp-bubble ok"><IcoCheck />{t.ok}</p>
+              <p className="hp-bubble hard"><IcoWarn />{t.hard}<small>{t.why}</small></p>
+            </div>
+          ))}
+        </div>
+        <p className="hp-foot">‘만약 …라면’처럼 가정하는 말은 질문으로 보고 사건 정보를 바꾸지 않아요. ‘잠깐만요’는 저장하지 않고 기다려요. 추천 목록은 숫자 ‘1’만 말해도 골라져요.</p>
+      </section>
+
       <div className="g2">
-        <div className="card">
-          <b>초안, 완료, 예외의 의미</b>
-          <table className="tbl"><tbody>
-            <tr><td><b>작성 완료</b></td><td>선택한 버전의 필수값이 채워지고 사용자가 초안을 확인한 상태입니다. 결재·서명·교부 완료는 아닙니다.</td></tr>
-            <tr><td><b>단계 진행</b></td><td>다음 안내 화면으로 이동한 것입니다. 실제 절차가 모두 수행됐다는 뜻은 아닙니다.</td></tr>
-            <tr><td><b>예외 진행</b></td><td>사유를 남기고 넘어간 것입니다. 미충족 항목과 문서 누락은 그대로 남습니다.</td></tr>
-            <tr><td><b>확인 필요</b></td><td>법무 검토를 마친 기준이 없거나 입력이 부족해 프로그램이 판단하지 않은 항목입니다. 적법·위법을 뜻하지 않습니다.</td></tr>
-          </tbody></table>
-        </div>
-        <div className="card">
-          <b>오프라인 사용</b>
-          <p className="nt" style={{ fontSize: 14 }}>이 프로그램은 인터넷 없이 동작합니다. 문서 초안은 ‘파일 저장’으로 HWPX 파일을 만들거나 ‘한글에서 수정’으로 설치된 한컴 한글에서 바로 열 수 있습니다. 한글에서 고친 내용은 앱에 자동으로 들어오지 않으니 한글에서 저장하세요. 대화나 ‘내용 고치기’로 사건 정보를 바꾼 뒤 ‘수정 내용 반영’을 누르면 초안을 새 버전으로 다시 만듭니다.</p>
-          <b>근거 자료의 종류</b>
-          <p className="nt" style={{ fontSize: 14 }}>법률·대통령령·국방부령·국방부 훈령은 효력이 서로 다릅니다. 인사혁신처 편람·예규는 국가공무원 대상 참고자료로, 군인 사건에 바로 적용되는 근거가 아닙니다. 법령은 공포된 원문 그대로이며, 편람 등 참고자료는 근거 법령이 아니라는 표시를 붙여 보여 줍니다.</p>
-          <b>규정 질문과 AI 설명</b>
-          <p className="nt" style={{ fontSize: 14 }}>대화 중 규정을 물으면 관련 조문 원문을 찾아 보여 주고, 답이 되는 문장을 강조합니다. AI 모델(A.X 4.0 Light) 묶음을 설치한 PC에서는 그 위에 근거 번호가 붙은 ‘AI 설명’이 함께 나옵니다. 같은 모델이 대화에서 사건 정보를 정리하는 일도 맡습니다.
-            AI 설명은 틀릴 수 있어(실측에서 39개 중 3~4개가 뜻이 바뀜) 항상 ‘원문 확인 필요’로 표시되며, 반드시 아래 원문과 강조 문장으로 확인해야 합니다. 원문에 없는 숫자가 들어간 설명은 보이지 않습니다.</p>
-          <b>최소·권장 사양</b>
-          <p className="nt" style={{ fontSize: 14 }}>최소: AVX 지원 CPU(Intel 2세대·2011년 이후) · 4스레드 이상 · 메모리 16GB · 여유 공간 15GB(AI 설명 모델이 메모리를 약 7.6GB 씁니다).
-            권장: AVX2 지원 CPU(Intel 4세대·2013년 이후) · 4코어 이상 · 메모리 16GB. 운영체제는 Windows 11 64비트.
-            기준은 ‘첫 응답 30초 이내, 같은 단계 이후 응답 15초 이내’이며 실측으로 정했습니다. 최소 사양에 못 미치는 PC에서도 AI는 켜져 있지만 응답이 매우 느릴 수 있습니다.
-            이 PC의 점검 결과는 ‘설정 › AI·PC 사양’에서 볼 수 있어요.</p>
-          <b>지원 정보</b>
-          <p className="nt" style={{ fontSize: 14 }}>프로그램 버전 0.1.0 (개발 시제품). 자료 패키지 버전은 ‘법령·서식’ 화면에서 확인할 수 있습니다.</p>
-        </div>
+        <section className="card" aria-labelledby="hp-hangul">
+          <h2 id="hp-hangul" className="hp-h2">한글에서 고쳐 저장하면</h2>
+          <p className="hp-lead">우측 문서의 ‘한글에서 수정’으로 열어 고친 뒤 <kbd>Ctrl</kbd>+<kbd>S</kbd>. 몇 초 안에 이렇게 나눠 반영돼요.</p>
+          <div className="hp-dest">
+            <HangulFile />
+            <ul>
+              {DEST.map((d) => (
+                <li key={d.from} className={`t-${d.tone}`}>
+                  <b>{d.from}</b>
+                  <span>{d.to}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <p className="hp-foot">사건 정보가 바뀌면 새 초안이 보이고, ‘한글 수정본 계속 쓰기’로 되살릴 수 있어요. ‘다른 이름으로 저장’한 파일과 프로그램을 끈 동안의 저장은 반영되지 않아요.</p>
+        </section>
+
+        <section className="card" aria-labelledby="hp-limit">
+          <h2 id="hp-limit" className="hp-h2">프로그램이 못 하는 것 — 직접 확인해 주세요</h2>
+          <ul className="hp-limits">
+            {LIMITS.map((l, i) => <li key={i}><span aria-hidden="true">{l.icon}</span>{l.text}</li>)}
+          </ul>
+        </section>
+      </div>
+
+      <div className="g2">
+        <section className="card">
+          <h2 className="hp-h2">근거 자료와 규정 질문</h2>
+          <p className="hp-lead">규정을 물으면 조문 원문을 찾아 보여 주고 답이 되는 문장을 강조해요. 법률·대통령령·국방부령·훈령은 효력이 서로 다르고, 편람·교재 같은 참고자료는 근거 법령이 아니라고 표시해요.</p>
+          <h2 className="hp-h2">사양과 지원 정보</h2>
+          <p className="hp-lead">인터넷 없이 동작해요. 권장 사양은 AVX2 지원 CPU, 4코어 이상, 메모리 16GB, 여유 공간 15GB, Windows 11 64비트예요. 이 PC의 점검 결과는 ‘설정 › AI·PC 사양’에서 볼 수 있어요. 프로그램 버전 0.1.0(개발 시제품).</p>
+        </section>
         <LicensesCard />
       </div>
     </main>
+  );
+}
+
+/* ---------- 그림(직접 그린 SVG, 외부 그림 없음) ---------- */
+
+function Svg({ children }: { children: ReactNode }) {
+  return <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{children}</svg>;
+}
+function IcoChat() { return <Svg><path d="M4 5h16v11H9l-4 3v-3H4z" /><path d="M8 9.5h8M8 12.5h5" /></Svg>; }
+function IcoDoc() { return <Svg><path d="M6 3h9l3 3v15H6z" /><path d="M15 3v3h3M9 10h6M9 13h6M9 16h4" /></Svg>; }
+function IcoSpark() { return <Svg><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" /><path d="M18.5 16.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z" /></Svg>; }
+function IcoPen() { return <Svg><path d="M4 20l1-4L16 5l3 3L8 19z" /><path d="M14 7l3 3" /></Svg>; }
+function IcoStack() { return <Svg><path d="M8 3h9l2 2v12H8z" /><path d="M5 7v14h11" /><path d="M11 9h5M11 12h5" /></Svg>; }
+function IcoEar() { return <Svg><path d="M7 10a5 5 0 0 1 10 0c0 3-3 4-3 7a3 3 0 0 1-6 0" /><path d="M10 10a2 2 0 0 1 4 0" /></Svg>; }
+function IcoList() { return <Svg><path d="M9 6h11M9 12h11M9 18h11" /><circle cx="4.5" cy="6" r="1" /><circle cx="4.5" cy="12" r="1" /><circle cx="4.5" cy="18" r="1" /></Svg>; }
+function IcoScale() { return <Svg><path d="M12 4v16M7 20h10M5 7h14" /><path d="M5 7l-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z" /></Svg>; }
+function IcoCheck() { return <svg viewBox="0 0 20 20" width="16" height="16" role="img" aria-label="잘 알아듣는 말"><circle cx="10" cy="10" r="9" fill="var(--ok)" /><path d="M6 10.2l2.7 2.6L14 7.5" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>; }
+function IcoWarn() { return <svg viewBox="0 0 20 20" width="16" height="16" role="img" aria-label="어려워하는 말"><path d="M10 2l9 16H1z" fill="#E7A530" /><path d="M10 8v4.5M10 15.2v.1" stroke="#fff" strokeWidth="2" strokeLinecap="round" /></svg>; }
+
+/** 한글 파일 한 장(형광 줄 = 고친 곳)에서 저장 확인 표시까지. */
+function HangulFile() {
+  return (
+    <svg className="hp-file" viewBox="0 0 120 150" aria-hidden="true">
+      <path d="M14 8h66l26 26v108H14z" fill="#fff" stroke="var(--brand-strong)" strokeWidth="2.5" strokeLinejoin="round" />
+      <path d="M80 8v26h26" fill="var(--signal-tint)" stroke="var(--brand-strong)" strokeWidth="2.5" strokeLinejoin="round" />
+      <rect x="26" y="22" width="40" height="18" rx="4" fill="var(--brand)" />
+      <text x="46" y="35.5" textAnchor="middle" fontSize="11" fontWeight="700" fill="#fff">HWPX</text>
+      <rect x="26" y="52" width="68" height="9" rx="2" fill="#FFE27A" />
+      <rect x="26" y="68" width="40" height="7" rx="2" fill="var(--signal-tint)" stroke="var(--brand)" strokeWidth="1" />
+      <rect x="70" y="68" width="24" height="7" rx="2" fill="var(--line)" />
+      <rect x="26" y="83" width="68" height="5" rx="2" fill="var(--line)" />
+      <rect x="26" y="94" width="56" height="5" rx="2" fill="var(--line)" />
+      <rect x="26" y="105" width="62" height="5" rx="2" fill="var(--line)" />
+      <circle cx="98" cy="128" r="14" fill="var(--ok)" />
+      <path d="M91 128l5 5 9-10" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }

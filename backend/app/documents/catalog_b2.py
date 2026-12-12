@@ -45,9 +45,10 @@ def _set(case, k):
 
 
 def approval_line(case) -> list[str] | None:
-    """설정 › 부대 정보의 결재권자 직책(징계간사부터 징계권자 순, 쉼표·화살표로 구분). 없으면 서식 결재칸 그대로."""
+    """설정 › 부대 정보의 결재권자 직책(징계간사부터 징계권자 순). 없으면 서식 결재칸 그대로.
+    쉼표로만 나눈다: 직책 이름에 '/'·'·'가 들어가는 경우가 있다('징계/행정심판과장', 2026-12-12 사용자 요청)."""
     raw = _set(case, "approval.line") or ""
-    parts = [x.strip() for x in re.split(r"[,，\n→>/]|·", raw) if x.strip()]
+    parts = [x.strip() for x in re.split(r"[,，]", raw) if x.strip()]
     return parts or None
 
 

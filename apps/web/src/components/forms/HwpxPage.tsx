@@ -14,6 +14,7 @@ const CANVAS_PAD = 12;
 
 /** 계속 음영으로 보여 줄 글자(단계 안내용, 2026-12-05): 그 글자가 든 줄과, 표 칸이면 그 칸과 바로 아래 칸(서명란)을 칠한다. */
 const MarkCtx = createContext<string[]>([]);
+const AiCtx = createContext<boolean>(true);  // AI 정리 노란 표시를 보일지(반영 뒤 10초, FormPreview)
 // 칸의 글자(안쪽 표는 빼고)에서 띄어쓰기를 없앤 것. 칸 전체가 표시 글자와 같을 때만 칸을 칠한다(큰 칸 전체가 칠해지지 않게).
 const cellText = (bs: Block[]): string => bs.map((b) => (b.type === 'p' ? b.runs.map((r) => r.text).join('') : '')).join('').replace(/\s+/g, '');
 
@@ -68,7 +69,7 @@ export function pageCuts(root: HTMLElement | null, contentH: number): PageCut[] 
   return out;
 }
 
-export function HwpxPage({ layout, width, highlight = [], mark = [] }: { layout: Layout; width: number; highlight?: string[]; mark?: string[] }) {
+export function HwpxPage({ layout, width, highlight = [], mark = [], showAi = true }: { layout: Layout; width: number; highlight?: string[]; mark?: string[]; showAi?: boolean }) {
   const pageW = px(layout.page.width);
   const fit = Math.max(0.2, Math.min(1.5, (width - CANVAS_PAD * 2) / pageW));
   const [manual, setManual] = useState<number | null>(null);
@@ -106,7 +107,7 @@ export function HwpxPage({ layout, width, highlight = [], mark = [] }: { layout:
     padding: `${px(m.top)}px ${px(m.right)}px ${px(m.bottom)}px ${px(m.left)}px`,
   } as CSSProperties;
   const multi = cuts.length > 1;
-  const body = <MarkCtx.Provider value={mark}><Blocks blocks={layout.blocks} hl={highlight} /></MarkCtx.Provider>;
+  const body = <AiCtx.Provider value={showAi}><MarkCtx.Provider value={mark}><Blocks blocks={layout.blocks} hl={highlight} /></MarkCtx.Provider></AiCtx.Provider>;
   // 측정용 사본에는 강조를 넣지 않는다(보이지 않는 사본의 강조가 화면 강조로 잡히지 않게, 모양은 같음)
   const measureBody = <MarkCtx.Provider value={mark}><Blocks blocks={layout.blocks} hl={[]} /></MarkCtx.Provider>;
   return (
@@ -167,13 +168,14 @@ function Blocks({ blocks, hl }: { blocks: Block[]; hl: string[] }) {
 function RunView({ r, hl }: { r: Run; hl: string[] }) {
   const flash = r.text.trim() && hl.some((h) => h && r.text.includes(h));
   const marks = useContext(MarkCtx);
+  const showAi = useContext(AiCtx);
   const marked = r.text.trim() && marks.some((h) => h && r.text.includes(h));
   const stack = fontStack(r.font);
   const sizePx = ptPx(r.size / 100);
   const segs = segments(r.text);
   const spW = segs.some((g) => g.kind === 'sp') ? spaceWidth(stack, sizePx, r.bold) : null;
   return (
-    <span className={[flash ? 'hwpx-flash' : '', marked ? 'hwpx-mark' : '', r.ai ? 'hwpx-ai' : ''].join(' ').trim() || undefined} style={{
+    <span className={[flash ? 'hwpx-flash' : '', marked ? 'hwpx-mark' : '', r.ai && showAi ? 'hwpx-ai' : ''].join(' ').trim() || undefined} style={{
       fontFamily: stack, fontSize: `${r.size / 100}pt`, fontWeight: r.bold ? 700 : 400,
       fontStyle: r.italic ? 'italic' : 'normal', textDecoration: r.underline ? 'underline' : 'none',
       color: r.color || '#000', letterSpacing: 0, wordSpacing: 0,

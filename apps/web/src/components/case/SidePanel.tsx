@@ -1,3 +1,4 @@
+import { watchHangul } from './useHangulSync';
 import { PrecedentList } from './Precedents';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -52,7 +53,7 @@ function DocumentCard({ c, d, plain = false }: { c: Case; d: DocEntry; plain?: b
     (r) => { if (r?.allegation_snapshot_version) setNote(`작성 완료했습니다. 이 내용으로 혐의사실 v${r.allegation_snapshot_version}을 확정했어요.`); return done(); });
   // 한글에서 수정(옛 이름 '한글로 열기'): 저장 위치를 묻지 않고 현재 초안을 열기용 사본(새 이름)으로 만들어 설치된 한컴 한글로 연다(main이 OS 기본 연결 프로그램 사용).
   const openHangul = useIdemMutation<string, any>('documents.openInHangul', (id) => ({ params: { versionId: id }, body: {} }),
-    (r) => setNote(`한글에서 열었습니다: ${r.file_name}. ${r.notice ?? ''}`));
+    (r) => { watchHangul(c.id); setNote(`한글에서 열었습니다: ${r.file_name}. ${r.notice ?? ''}`); });
   const withVersion = async (run: (id: string) => unknown) => {
     setNote(null);
     try {
@@ -98,7 +99,7 @@ function DocumentCard({ c, d, plain = false }: { c: Case; d: DocEntry; plain?: b
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {/* 2026-12-04 사용자 요청: 버튼 이름을 하는 일에 맞춤(HWPX 저장→파일 저장, 한글로 열기→한글에서 수정, 새 버전→수정 내용 반영) */}
           <button className="btn sm" disabled={exp.isPending || create.isPending} title="저장 위치와 파일 이름을 골라 HWPX 파일로 저장합니다" onClick={() => withVersion((id) => exp.mutate(id))}>파일 저장</button>
-          <button className="btn sm" disabled={openHangul.isPending || create.isPending} title="현재 초안을 한컴 한글로 엽니다. 한글에서 고친 내용은 앱에 다시 들어오지 않으니 한글에서 저장하세요" onClick={() => withVersion((id) => openHangul.mutate(id))}>한글에서 수정</button>
+          <button className="btn sm" disabled={openHangul.isPending || create.isPending} title="현재 초안을 한컴 한글로 엽니다. 한글에서 고친 뒤 저장(Ctrl+S)하면 우측 초안과 이후 단계 문서에 반영돼요" onClick={() => withVersion((id) => openHangul.mutate(id))}>한글에서 수정</button>
           {<button className="btn sm" disabled={create.isPending} title="대화나 ‘내용 고치기’로 바꾼 사건 정보를 반영해 초안을 새 버전으로 다시 만듭니다" onClick={() => { setNote(null); create.mutate(); }}>수정 내용 반영</button>}
           {/* 2026-12-03 사용자 요청: 작성 완료 여부를 버튼 모양으로 구분(완료 전: 강조 버튼, 완료: 초록 확인 표시) */}
           {v && v.status === 'completed' && !v.review_required ? (

@@ -51,7 +51,8 @@ def test_step4_duty_question_offers_and_accepts(api):
     from app.dialogue import plan
     q = plan.Question("duty", "x", None, a["id"])
     m = E._question_msg(db, _case(api, c), 4, q, None)
-    assert "제25조, 제29조에 따르면" in m["payload"]["text"] and m["payload"]["sources"]
+    # 2026-12-12 사용자 요청: 의무 조항 질문은 조문 이름만 한 줄에 하나씩(이유·문장은 뺌)
+    assert "1. 제25조(명령 복종의 의무)·제29조(직무이탈 금지)" in m["payload"]["text"] and m["payload"]["sources"]
     st = E._state(db, c["id"], 2)  # 의무 조항은 2단계에서 징계건명보다 먼저 묻는다(2026-12-05)
     st["started"] = True
     st["flags"] = []

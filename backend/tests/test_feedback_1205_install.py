@@ -253,7 +253,9 @@ def test_no_match_lists_articles_and_citation_builds_sentence(api):
     assert q["slot"] == "duty" and [o["label"] for o in q["duty_options"]] == ["제27조 제1항 제4호(군기문란 행위 등의 금지)"]
     locs = [r["article_locator"] for r in q["refs"]]
     assert locs[0] == "제20조" and "제29조" in locs and locs[-1] == "제34조"  # 2026. 11. 15. 시행 조문(제34조의2는 12. 10. 시행)
-    assert "제20조 충성의 의무 ~ 제34조 전쟁법 준수의 의무" in q["text"]
+    # 2026-12-12 사용자 요청: 범위 안내 대신 짧게 — 조문은 아래 목록에서 보고 번호로 입력
+    assert "그 외 다른 조항을 아래에서 확인하고, 조문 번호를 입력해 주셔도 됩니다(예: 제22조)." in q["text"]
+    assert "\n1. 제27조 제1항 제4호(군기문란 행위 등의 금지)" in q["text"] and "원문 그대로" not in q["text"]
     _talk(api, c, 2, ["군인복무기본법 제21조"])
     cs = _case(api, c)
     duty = cs["acts"][1]["fields"]["duty_basis"]["value"]

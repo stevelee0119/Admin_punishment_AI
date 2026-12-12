@@ -58,7 +58,9 @@ export function useDialogue(c: Case, step: number) {
   // 1단계 마무리: '문장을 정리하고 있어요' 알림이 오면 정리 요청을 한 번만 보낸다(2026-12-11). 결과(노란 표시)와 단계 정리 메시지가 뒤따른다.
   const polishAsked = useRef<Set<string>>(new Set());
   const list = msgs.data ?? [];
-  const polishing = list.some((m) => m.payload?.polish === 'pending' && !list.some((x) => x.payload?.polish_for === m.id) && !hlFailed.has(`polish:${m.id}`));
+  const polishNote = list.find((m) => m.payload?.polish === 'pending' && !list.some((x) => x.payload?.polish_for === m.id) && !hlFailed.has(`polish:${m.id}`));
+  const polishing = polishNote !== undefined;
+  const polishCount: number = Number(polishNote?.payload?.count) || 1;  // 정리할 문장 수(진행 막대의 예상 시간)
   useEffect(() => {
     const all = msgs.data ?? [];
     for (const m of all) {
@@ -83,6 +85,6 @@ export function useDialogue(c: Case, step: number) {
     messages: msgs.data ?? [], loading: msgs.isLoading, listError: msgs.error || startError,
     send: (text: string) => send.mutateAsync(text), sending: send.isPending, sendError: send.error,
     pendingText: send.isPending ? (send.variables as string | undefined) ?? null : null,  // 보내는 동안 내 말과 '답 정리 중'을 먼저 보여 줌
-    undo, undoing: undoM.isPending, undoError, hlFailed, polishing,
+    undo, undoing: undoM.isPending, undoError, hlFailed, polishing, polishCount,
   };
 }

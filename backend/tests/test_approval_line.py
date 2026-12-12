@@ -67,3 +67,13 @@ def test_settings_approval_line_reaches_fact_report(api):
     lay = S.layout_for(_db(api), _case(api, c), "D09", True)["layout"]
     text = str(lay)
     assert "인사과장" in text and "대대장" in text and "0000" not in text.replace("00000", "")
+
+
+def test_approval_line_splits_only_on_commas():
+    """2026-12-12 사용자 점검: 직책에 '/'·'·'가 들어갈 수 있어 결재칸은 쉼표로만 나눈다('징계/행정심판과장'이 두 칸이 되던 결함)."""
+    from app.documents.catalog_b2 import approval_line
+    case = {"settings": {"approval.line": "징계간사, 징계/행정심판과장, 법무실장"}}
+    assert approval_line(case) == ["징계간사", "징계/행정심판과장", "법무실장"]
+    case = {"settings": {"approval.line": "징계간사，인사·군수과장,대대장"}}
+    assert approval_line(case) == ["징계간사", "인사·군수과장", "대대장"]
+    assert approval_line({"settings": {"approval.line": " , "}}) is None
