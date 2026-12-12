@@ -52,8 +52,13 @@ _RECIPIENT = re.compile(r"(?:에게|한테|께|더러)\s")
 _SPEECH_ONLY = re.compile(r"^\s*(?:(?:말|얘기|이야기)\s*(?:을|를)?\s*)?(?:하|했|그랬|그러|그래|말하|말했|들었|합니다|함|해)[가-힣]*\s*[.!?~]*\s*$")
 
 
+_MARKED = re.compile(r"'[^']+'|\"[^\"]+\"|‘[^’]+’|“[^”]+”")
+
+
 def quoted_spans(text: str) -> list[tuple[int, int]]:
-    """행위 문장 속 안긴 인용 마디의 위치들(시작, 끝)."""
+    """행위 문장 속 안긴 인용 마디의 위치들(시작, 끝). 따옴표로 묶은 말은 끝맺음과 상관없이 인용이다
+    ("'오후 6시 전에 복귀하라'라고" — 명령형 '…라'에 따옴표가 붙어 '…라고' 꼴로 잡히지 않던 결함, 2026-12-12 블라인드 판정)."""
+    marked = [m.span() for m in _MARKED.finditer(text)]
     out: list[tuple[int, int]] = []
     for m in _QUOTE_END.finditer(text):
         start = max((b.end() for b in _QUOTE_FROM.finditer(text, 0, m.start())), default=0)
@@ -61,7 +66,7 @@ def quoted_spans(text: str) -> list[tuple[int, int]]:
         if _SPEECH_ONLY.match(tail) and not _RECIPIENT.search(text, 0, m.start()):
             continue
         out.append((max(start, out[-1][1] if out else 0), m.end()))
-    return out
+    return sorted(out + [x for x in marked if not any(a <= x[0] < b for a, b in out)])
 
 
 def _quoted(pos: int, spans: list[tuple[int, int]]) -> bool:
@@ -128,12 +133,20 @@ def _times(text: str) -> list[str]:
 
 
 
-_GAP_FILLER = re.compile(r"[\s,.]|과|와|및|그리고|또는|이나|에는|에도|에|부터|까지|사이")
+
+
+_FILLER_WORD = re.compile(r"^(?:과|와|및|그리고|또는|이나|에는|에도|에|에서|부터|까지|사이|사이에)$")
+_FILLER_TAIL = re.compile(r"(?:과|와|이나|에는|에도|에서|에|부터|까지)$")
 
 
 def has_content(between: str) -> bool:
-    """두 날짜 사이에 실제 내용(이음말·조사 말고 한글 4자 이상)이 있는가. '12월 1일과 12월 3일에'는 날짜 나열."""
-    return len(re.findall(r"[가-힣]", _GAP_FILLER.sub("", between))) >= 4
+    """두 날짜 사이에 실제 내용(이음말·조사 말고 한글 4자 이상)이 있는가. '12월 1일과 12월 3일에'는 날짜 나열.
+    조사는 낱말 끝에서만 뗀다 — 낱말 속 글자('인사과', '교육과정')를 조사로 지워 내용을 놓치던 결함(2026-12-12 블라인드 판정).
+    서술어를 기다리는 마디('인사과에', '후임에게')로 끝나면 낱말이 짧아도 내용이다(날짜 나열은 이런 꼴이 아님)."""
+    words = [w for w in re.split(r"[\s,.]+", between) if w and not _FILLER_WORD.match(w)]
+    core = "".join(_FILLER_TAIL.sub("", w) for w in words)
+    n = len(re.findall(r"[가-힣]", core))
+    return n >= 4 or (n >= 2 and unfinished(between))
 
 
 # 서술어를 기다리는 말(받는 사람·목적어·곳·수단·'…의')로 끝난 마디: 아직 끝나지 않은 문장이다

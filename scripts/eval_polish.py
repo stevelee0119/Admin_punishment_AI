@@ -32,6 +32,23 @@ from app.services import allegation as AL  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 
+_DEFECTS = {
+    "날짜 겹침": r"\d{4}\.\s\d{1,2}\.\s\d{1,2}\.\s\d{1,2}\.(?!\d)",
+    "같은 말 반복": r"(?<![가-힣])([가-힣]{2,}\S*) \1(?![가-힣])",
+    "이음 어미+하였다": r"(?:다가|하고|했고|었고|으며|면서)하였다",
+    "날짜 뒤 '에'": r"\d{1,2}\.에\s",
+    "때 낱말이 장소에": r"(?:저녁|아침|오전|오후|밤|새벽|점심)에\s\S+에서",
+    "끝맺음 없음": r"(?<!다)\.$|[^.]$",
+}
+
+
+def defects(sentence: str) -> list[str]:
+    """평가용 문장 결함 꼴(2026-12-12 Windows 실측에서 찾은 것). 판정 기준이 아니라 개수를 견주는 지표."""
+    import re  # noqa: PLC0415
+    t = (sentence or "").strip()
+    return [k for k, rx in _DEFECTS.items() if re.search(rx, t)]
+
+
 def act_line(sentence: str) -> str:
     return next((x for x in sentence.split("\n") if PL.LEAD in x), "")
 
@@ -42,6 +59,8 @@ def main() -> int:
     ap.add_argument("--manifest", default=str(ROOT / "models/ax4/model-manifest.json"))
     ap.add_argument("--only", default="")
     ap.add_argument("--json", default="")
+    ap.add_argument("--blind-out", default="", help="블라인드 판정용으로 문장(규칙·최종)을 이 파일에만 쓴다(봉인 세트도 화면에는 내지 않음)")
+    ap.add_argument("--structure", action="store_true", help="행위 나누기에 AI 구조 해석도 쓴다(실제 프로그램 기본값과 같음)")
     a = ap.parse_args()
     data = json.loads(Path(a.cases).read_text(encoding="utf-8"))
     sealed = "holdout" in Path(a.cases).name
@@ -52,10 +71,10 @@ def main() -> int:
     real.status()
     asker = lambda s: PL.ask_with(real.complete_json, s)  # noqa: E731
     mock = MockInferenceAdapter()
-    rows, tally, secs_all = [], Counter(), []
+    rows, tally, secs_all, blind = [], Counter(), [], []
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
-        app = create_app(Settings(profile="development", data_dir=Path(tmp), structure=False), E.TOKEN,
-                         kdf_overrides={"memory_kib": 8 * 1024, "time_cost": 1}, adapter=mock)
+        app = create_app(Settings(profile="development", data_dir=Path(tmp), structure=a.structure, polish=False), E.TOKEN,
+                         kdf_overrides={"memory_kib": 8 * 1024, "time_cost": 1}, adapter=real if a.structure else mock)
         api = E.Api(TestClient(app, base_url="http://127.0.0.1", raise_server_exceptions=False))
         api.session = api.post("/v1/auth/setup", {"password": E.PASSWORD}, mutate=False)["session"]
         for c in cases:
@@ -87,6 +106,11 @@ def main() -> int:
                 if lost:
                     tally["다듬은 문장에서 keep 구절 사라짐"] += 1
                 tally[kind] += 1
+                for name in defects(rule):
+                    tally["결함(규칙) " + name] += 1
+                for name in defects(out):
+                    tally["결함(최종) " + name] += 1
+                blind.append({"id": c["id"], "act": i + 1, "rule": rule, "out": out})
                 rows.append({"id": c["id"], "act": i + 1, "kind": kind, "why": why, "secs": round(secs, 1),
                              **({} if sealed else {"rule": rule, "ai": cand, "lost": lost})})
                 if not sealed:
@@ -98,9 +122,13 @@ def main() -> int:
           + f" · keep 사라짐 {tally['다듬은 문장에서 keep 구절 사라짐']}")
     if secs_all:
         print(f"응답 중앙값 {secs_all[len(secs_all) // 2]:.1f}초 · 최대 {secs_all[-1]:.1f}초 (Linux 4코어, Windows 미실시)")
+    print("결함 꼴(규칙 문장 → 최종 문장): " + " · ".join(
+        f"{k} {tally['결함(규칙) ' + k]}→{tally['결함(최종) ' + k]}" for k in _DEFECTS))
     why = Counter(r["why"].split("(")[0] for r in rows if r["kind"] == "걸림")
     if why:
         print("걸린 까닭: " + " · ".join(f"{k} {v}" for k, v in why.most_common()))
+    if a.blind_out:
+        Path(a.blind_out).write_text(json.dumps(blind, ensure_ascii=False), encoding="utf-8")
     if a.json:
         Path(a.json).write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
     return 0

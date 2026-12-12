@@ -712,12 +712,22 @@ _TRAIL_INTERJ = re.compile(r"(?:\s+(?:참|거참|허참|진짜|정말|에휴|하
 def _split_question(text: str) -> tuple[str | None, str]:
     if _HYPO.match(text) or (_HYPO_TAIL.search(text) and not _DECL_END.search(text)):
         return text, ""
-    parts = re.split(r"(?<=[.?!])\s+|(?<=는데)\s+|(?<=지만)\s+|(?<=고요)\s+", text.strip())
+    # 날짜로 읽힌 구절 속 마침표('2026. 11. 5. 이렇게 하는 게 맞나')는 문장 끝이 아니다(2026-12-12 물음꼴 세트).
+    # 날짜가 아닌 숫자 뒤 마침표는 예전처럼 나눈다(봉인 세트에서 모든 숫자 점을 묶었을 때 한 건이 달라짐 — 범위를 날짜로 좁힘)
+    t0 = text.strip()
+    dates = [(h.start, h.end) for h in X.find_dates(t0, known_only=False)]
+    parts, last = [], 0
+    for m in re.finditer(r"(?<=[.?!])\s+|(?<=는데)\s+|(?<=지만)\s+|(?<=고요)\s+", t0):
+        if any(a < m.start() <= b for a, b in dates):
+            continue
+        parts.append(t0[last:m.start()])
+        last = m.end()
+    parts.append(t0[last:])
     # 따옴표 안 물음표(실제로 한 말 인용)는 질문이 아니다
     # '…해야 하는 건지 모르겠네'처럼 스스로 묻는 말도 질문이다('모름' 답으로 저장하지 않는다, intent.wonders)
     # 의문사 + 현재형 끝맺음('장소는 어디에 적는 거예요')·격식체 물음('…합니까')도 묻는 말이다(intent.asks_now, 2026-12-06)
     isq = [bool(_QUESTION.search(_bare(p)) or _REQUEST.search(_bare(p)) or I.wonders(_bare(p))
-                or I.asks_now(_bare(p)) or I.formal_question(_bare(p))
+                or I.asks_now(_bare(p)) or I.formal_question(_bare(p)) or I.tag_question(_bare(p))
                 or (_TRAIL_INTERJ.search(_bare(p)) and _QUESTION.search(_TRAIL_INTERJ.sub("", _bare(p))))) for p in parts]
     qs = [p for p, q in zip(parts, isq) if q]
     fs = [p for p, q in zip(parts, isq) if not q]
@@ -865,7 +875,9 @@ def _strip_when(text: str, times: bool = True) -> str:
                   if not any(a <= m.start() < b for a, b in quoted)]
     out = text
     for a, b in sorted(spans, reverse=True):
-        tail = re.match(r"\s*(?:경|쯤|께)?\s*(?:에는|에도|에|엔|은|는)?(?![가-힣])\s*,?", out[b:])
+        # 앞머리 날짜에 붙은 이음 조사('…과', '…부터 …까지', '…에서 …까지')도 함께 뺀다 — 기간·나열은 혐의사실 앞머리에
+        # 따로 쓰므로, 남기면 '부터 까지 무단결근'처럼 뜻 없는 조각이 된다(2026-12-12 블라인드 판정, 12-07 기록의 남은 결함)
+        tail = re.match(r"\s*(?:경|쯤|께)?\s*(?:부터|까지|에서|과|와|및)?\s*(?:에는|에도|에|엔|은|는)?(?![가-힣])\s*,?", out[b:])
         after = out[b + (tail.end() if tail else 0):]
         # '점호가 끝난 밤 10시쯤 사이버도박을' — 시각을 빼면 '끝난 사이버도박'이 되므로 '후'를 넣는다(2026-12-05 사용자 점검)
         glue = " 후 " if _DONE_ADN.search(out[:a]) and not re.match(r"\s*(?:후|뒤|다음|이후)(?![가-힣])", after) else " "

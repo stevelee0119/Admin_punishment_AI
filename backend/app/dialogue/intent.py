@@ -81,7 +81,7 @@ def likely_question(text: str) -> bool:
     if not t or len(t) > _MAX_CHARS:
         return False
     last = last_sentence(t)
-    return bool(_ASKING.search(t) or _INDIRECT_END.search(last) or _LIKELY_Q.search(last)
+    return bool(_ASKING.search(t) or _INDIRECT_END.search(last) or _LIKELY_Q.search(last) or tag_question(last) or wonders(last)
                 or (_WH.search(last) and not _DECL.search(last) and _OPEN_END.search(last)))
 
 
@@ -91,9 +91,13 @@ def likely_question(text: str) -> bool:
 #  · 규범·허용·가능·판단을 스스로 묻는 말('…해야 하는 건지', '…도 되는지', '…면 …인지') → 프로그램에 묻는 말.
 # 문장 목록이 아니라 물음절의 꼴로 가른다. 꼴이 뚜렷하지 않으면(현재형 사실 '원하는지', 미래 '출석할지') 답으로 둔다.
 _WONDER = re.compile(
-    r"^(?P<clause>.+?지)\s*(?:는|를|도|가|조차)?\s*(?:(?:잘|정확히|아직|아직도|도무지|솔직히|좀|전혀|통|영)\s*)*"
-    r"(?:모르겠|모르겟|모릅|모른다|몰라|모름|헷갈|헛갈|궁금|긴가민가|아리송)\S*\s*[.!~…]*\s*$"
+    r"^(?P<clause>.+?(?:지|(?<=[가-힣])나|(?<=[는은ㄴ건])가))\s*(?:는|를|도|가|조차)?\s*(?:(?:잘|정확히|아직|아직도|도무지|솔직히|좀|전혀|통|영)\s*)*"
+    r"(?:모르겠|모르겟|모릅|모른다|몰라|모름|헷갈|헛갈|궁금|긴가민가|아리송|판단이\s*안\s*서|판단이\s*안\s*됨|판단이\s*안\s*돼)\S*\s*[.!~…]*\s*$"
 )
+# 물음 어미 '…나/…가'로 맺은 물음절('…게 맞나', '…해도 되나', '…하는 건가'): 지난 일('했나', '왔던가')이 아니면 스스로 묻는 말이다(2026-12-12)
+_WONDER_Q_END = re.compile(r"(?:[가-힣](?<![었았였했됐겠])나|(?:는|은|ㄴ|건|던)\s*가|(?<=[가-힣])는가)$")
+# 두 갈래 중 무엇인지 묻는 물음절('발송일 기준인지 접수일 기준인지')
+_WONDER_CHOICE = re.compile(r"(?:인지|ㄴ지|는지|은지)\s+\S.*(?:인지|ㄴ지|는지|은지)$")
 _NMZ = r"\s*(?:건|것인|거)?\s*지$"  # '…는 건지', '…는 것인지'
 # 규범('…야 하는지/되는지/할지'), 허용('…도 되는지/괜찮은지'), 가능('…수 있는지', '…이 되는지', '적용되는지'),
 # 판단을 묻는 서술어('맞는지', '해당하는지', '필요한지', '가능한지' …)
@@ -102,7 +106,7 @@ _WONDER_MODAL = re.compile(
     + r"|도\s*(?:되는|돼는|될|괜찮은|상관없는|무방한)" + _NMZ
     + r"|수\s*(?:있는|없는|있을|없을)" + _NMZ
     + r"|(?:(?:이|가)\s+|(?<=[가-힣]))되는" + _NMZ
-    + r"|(?:해당하는|맞는|옳은|적절한|적당한|필요한|불필요한|괜찮은|상관없는|가능한|불가능한|유효한|적법한|위법한)" + _NMZ
+    + r"|(?:해당하는|맞는|옳은|적절한|적당한|필요한|불필요한|괜찮은|상관없는|가능한|불가능한|유효한|적법한|위법한|나은|좋은)" + _NMZ
 )
 _COND = re.compile(r"[가-힣](?:면|려면)\s")  # 조건절('보내면 ', '휴가 중이면 ')
 
@@ -127,7 +131,9 @@ def wonders(text: str) -> bool:
     clause = m.group("clause")
     if _past_before(clause):
         return False
-    return bool(_WONDER_MODAL.search(clause) or _COND.search(clause))
+    if not clause.endswith("지"):  # '…맞나 모르겠네', '…되는 건가 궁금함'
+        return bool(_WONDER_Q_END.search(clause))
+    return bool(_WONDER_MODAL.search(clause) or _COND.search(clause) or _WONDER_CHOICE.search(clause))
 
 
 # ---- 의문사로 묻는 말(2026-12-06): '장소는 어디에 적는 거예요', '징계 종류는 뭐가 있어요', '시효는 언제까지예요' ----
@@ -149,9 +155,10 @@ _WH_TRAIL = re.compile(r"[\s.!~…]+$")
 _WH_ATT_BLOCK = re.compile(r"(?<!까)지|냐|(?:나|든|든지|라도|는|은)$")
 _WH_COP_NOW = re.compile(r"(?:예요|에요|이에요|이야|야|이죠|죠|지요|요|입니까|인가요?|인데요)$")
 _WH_PAST = re.compile(r"[었았였했됐]")
-_WH_NMZ_END = re.compile(r"^(?:거(?:예요|에요|야|죠|지요|지|냐|니)|것(?:이에요|입니까|이죠|이야)|겁니까|건데요?)$")
+_WH_NMZ_END = re.compile(r"^(?:거(?:예요|에요|야|죠|지요|지|냐|니|임)|것(?:이에요|입니까|이죠|이야)|겁니까|건데요?|건가)$")
 _WH_ADN_NOW = re.compile(r"(?<![다라냐자대])는$")  # '적는', '하는'. 전하는 말('…다는', '…자는')은 아니다
-_WH_ADN_NMZ = re.compile(r"(?<![다라냐자대])는(?:거(?:예요|에요|야|죠|지요|지|냐|니)|겁니까|건데요?)$")  # 붙여 쓴 '하는거예요'
+_WH_ADN_NMZ = re.compile(r"(?<![다라냐자대])는(?:거(?:예요|에요|야|죠|지요|지|냐|니|임)|겁니까|건데요?|건가)$")
+_WH_VERB_JI = re.compile(r"^[가-힣]*[^었았였했됐겠\s다]지$")  # 의문사 뒤 현재 동사 + '-지'('어떻게 적지', '뭘 쓰지')  # 붙여 쓴 '하는거예요'
 _WH_EXIST_NOW = re.compile(r"^있(?:어요|어|죠|지요)$")
 _WH_LINK = re.compile(r"(?:면|도|고|(?<!에)서|지|며|는데|은데|니까|지만|다가|다는|라는|냐는|자는|다고|라고|냐고|자고|든|든지|나)$")
 _WH_MID_MAX = 2  # 의문사와 서술어 사이 낱말 수('어디에 서명을 받는 거예요')
@@ -175,13 +182,57 @@ def asks_now(text: str) -> bool:
         return False
     if not rest:  # 의문사(구)가 서술어: '언제까지예요', '어디예요', '무슨 뜻이에요', '왜요'
         return bool(att and _WH_COP_NOW.search(att) and not _WH_PAST.search(att))
-    if _WH_EXIST_NOW.match(rest[-1]) or _WH_ADN_NMZ.search(rest[-1]):
+    if _WH_EXIST_NOW.match(rest[-1]) or _WH_ADN_NMZ.search(rest[-1]) or (_WH_VERB_JI.match(rest[-1]) and len(rest[-1]) >= 2):
         mid = rest[:-1]
     elif len(rest) >= 2 and _WH_NMZ_END.match(rest[-1]) and _WH_ADN_NOW.search(rest[-2]):
         mid = rest[:-2]
     else:
         return False
     return len(mid) <= _WH_MID_MAX and not any(_WH_LINK.search(w) for w in mid)
+
+
+# ---- 반말·줄임 물음 끝맺음(2026-12-12, 독립 작성 물음꼴 세트에서 찾은 갈래 — 문장이 아니라 어미의 꼴) ----
+# · 물음 어미 '-가': '…하는 건가', '…있는 건가', '…되는가'(지난 일 '했던 건가'도 묻는 말이다)
+# · 규범·허용·가능 + '거임/거냐/거야/건가': '…써야 하는 거임', '…적어도 되는 거임', '…할 수 있는 거임'
+#   (꾸밈말만 있는 '보내는 거임'은 '보내는 것이다'라는 답일 수 있어 넣지 않는다)
+# · '어떡해/어떡하지/어떡함'(어떻게 해): 걱정·방법을 묻는 말
+# · 부탁 '…해 줄 수 있음/있어/있나'
+_TAG_Q = re.compile(
+    r"(?:는|은|ㄴ|던|을|ㄹ)\s*(?:건가|것인가|건가요)\s*[.!~…]*\s*$"
+    r"|(?:하|되|돼|있|없|맞|받|주|가|오|쓰|적)는가\s*[.!~…]*\s*$"
+    r"|(?:야\s*(?:하는|되는|돼는|할|될)|도\s*(?:되는|돼는|괜찮은)|수\s*(?:있는|없는))\s*(?:거|것)\s*(?:임|냐|니|야|인가|지)\s*[.!~…]*\s*$"
+)
+_HOW_NOW = re.compile(r"(?<![가-힣])어떡(?:해|하지|하나|함|할까|하냐|하죠)(?![가-힣])")
+# '…어 줄 수 있어'의 앞 낱말은 '-아/어' 연결형이다: 받침 없이 모음 ㅏ·ㅓ·ㅕ·ㅐ·ㅘ·ㅝ·ㅙ·ㅚ로 끝남('알려·보내·고쳐·봐·줘')
+_AH_VOWELS = {0, 1, 4, 6, 9, 10, 11, 14}  # ㅏ ㅐ ㅓ ㅕ ㅘ ㅙ ㅚ ㅝ (중성 번호)
+
+
+def _ah_form(ch: str) -> bool:
+    o = ord(ch) - 0xAC00
+    return 0 <= o < 11172 and o % 28 == 0 and (o // 28) % 21 in _AH_VOWELS
+
+
+_ASK_FAVOR_TAIL = re.compile(r"([가-힣])\s*줄\s*(?:수\s*(?:있|없)(?:음|어|나|을까|어요|나요)?|래|래요)\s*[.!~…]*\s*$")
+
+
+class _AskFavor:
+    """'…어 줄 수 있어/줄래' 부탁 꼴(앞 낱말이 '-아/어' 연결형일 때만)."""
+
+    @staticmethod
+    def search(text: str):
+        m = _ASK_FAVOR_TAIL.search(text)
+        return m if m and _ah_form(m.group(1)) else None
+
+
+_ASK_FAVOR = _AskFavor()
+
+
+def tag_question(text: str) -> bool:
+    """반말·줄임 물음 끝맺음으로 묻는 말인가(한 문장)."""
+    s = (text or "").strip()
+    if not s or len(s) > _MAX_CHARS:
+        return False
+    return bool(_TAG_Q.search(s) or _HOW_NOW.search(s) or _ASK_FAVOR.search(s))
 
 
 def formal_question(text: str) -> bool:

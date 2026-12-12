@@ -1,0 +1,414 @@
+{
+ "cases": [
+  {
+   "id": "QN003",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 2,
+   "slot": "duty",
+   "text": "폭행이면 보통 어느 조문 쓰는지 궁금하네",
+   "expect": {}
+  },
+  {
+   "id": "QN006",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 2,
+   "slot": "charge",
+   "text": "병사면 별표 8에서 골라야 하는 거 맞나 모르겠네",
+   "expect": {}
+  },
+  {
+   "id": "QN007",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_prefs",
+   "text": "피해자가 진술 안 하겠다고 하면 위원회에서 따로 불러야 되는 건가",
+   "expect": {}
+  },
+  {
+   "id": "QN010",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_request",
+   "text": "전화로 신청한 거면 통화 기록을 남겨 놔야 하나 싶은데 어떻게 하는 게 맞지",
+   "expect": {}
+  },
+  {
+   "id": "QN012",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 3,
+   "slot": "materials",
+   "text": "CCTV 영상도 증거요지에 넣을 수 있는 건가",
+   "expect": {}
+  },
+  {
+   "id": "QN015",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 3,
+   "slot": "material_dates",
+   "text": "진술서 작성일이 안 적혀 있으면 받은 날로 써도 되는 건지",
+   "expect": {}
+  },
+  {
+   "id": "QN020",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "text": "횟수가 늘어난 경우엔 혐의사실 새로 확정해야 하는지 모르겠음",
+   "expect": {}
+  },
+  {
+   "id": "QN023",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 4,
+   "slot": "decision",
+   "text": "건의란에 담당자 의견 길게 써도 되는지 알려주셈",
+   "expect": {}
+  },
+  {
+   "id": "QN024",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 4,
+   "slot": "violation",
+   "text": "후임한테 반복적으로 심부름 시킨 것도 갑질로 보는 건지",
+   "expect": {}
+  },
+  {
+   "id": "QN027",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 4,
+   "slot": "execution",
+   "text": "전역 한 달 남았으면 근신 집행이 되긴 하는 건지",
+   "expect": {}
+  },
+  {
+   "id": "QN031",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 4,
+   "slot": "confirm_snapshot",
+   "text": "확정 전에 징계권자한테 문안 보여 드려야 하는 건지 궁금",
+   "expect": {}
+  },
+  {
+   "id": "QN034",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 5,
+   "slot": "committee",
+   "text": "연대장이랑 대대장 중에 누가 징계권자인지 헷갈리는데 기준이 뭐임",
+   "expect": {}
+  },
+  {
+   "id": "QN037",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 5,
+   "slot": "referral_date",
+   "text": "요구 날짜를 미리 예정으로 넣었다가 바꿔도 되는 거임",
+   "expect": {}
+  },
+  {
+   "id": "QN039",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 5,
+   "slot": "hearing",
+   "text": "주말인 12월 13일 토요일에 열어도 문제없는지 모르겠네",
+   "expect": {}
+  },
+  {
+   "id": "QN041",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 5,
+   "slot": "directions",
+   "text": "내비 목적지를 근처 편의점으로 적어도 괜찮은 건가",
+   "expect": {}
+  },
+  {
+   "id": "QN045",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 5,
+   "slot": "notice_delivery",
+   "text": "대상자가 휴가 중이라 집으로 우편 보냈으면 받은 날 어떻게 잡지",
+   "expect": {}
+  },
+  {
+   "id": "QN048",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 5,
+   "slot": "attend_delivery",
+   "text": "고지서랑 출석통지서를 같은 날 같이 줘도 되는 거임",
+   "expect": {}
+  },
+  {
+   "id": "QN052",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 5,
+   "slot": "victim_notice",
+   "text": "안내 일시 3일 전 넘겨서 했으면 위원회 미뤄야 하는 건지 모르겠다",
+   "expect": {}
+  },
+  {
+   "id": "QN054",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 5,
+   "slot": "members",
+   "text": "위원장도 위원 숫자에 포함하는 거임",
+   "expect": {}
+  },
+  {
+   "id": "QN056",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 5,
+   "slot": "recusal",
+   "text": "인사과장이 대상자랑 같은 중대 출신이면 기피 사유가 되는 건가",
+   "expect": {}
+  },
+  {
+   "id": "QN061",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 5,
+   "slot": "notice_special",
+   "text": "주소 불명으로 반송된 경우는 공시송달 같은 걸 해야 되나 싶은데 방법 알려줘",
+   "expect": {}
+  },
+  {
+   "id": "QN063",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 6,
+   "slot": "held_at",
+   "text": "이틀에 걸쳐 열렸으면 날짜를 어떻게 적지",
+   "expect": {}
+  },
+  {
+   "id": "QN066",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 6,
+   "slot": "participation",
+   "text": "변호인이 군법무관 아니고 민간 변호사여도 되는지 알려줘",
+   "expect": {}
+  },
+  {
+   "id": "QN070",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 6,
+   "slot": "admission",
+   "text": "인정 여부를 대상자 말 그대로 옮겨 적어야 하는지 궁금",
+   "expect": {}
+  },
+  {
+   "id": "QN072",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 6,
+   "slot": "record",
+   "text": "위원끼리 논의한 내용까지 의결서에 남기면 문제 될 수도 있는 거 아닌지",
+   "expect": {}
+  },
+  {
+   "id": "QN076",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 6,
+   "slot": "vote",
+   "text": "표결을 무기명으로 했으면 위원별로 누가 뭐 찍었는지 몰라도 되는 건가",
+   "expect": {}
+  },
+  {
+   "id": "QN078",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 6,
+   "slot": "decision_result",
+   "text": "의결 결과를 위원장이 따로 정할 수 있는 건지",
+   "expect": {}
+  },
+  {
+   "id": "QN082",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 7,
+   "slot": "legality",
+   "text": "12월 11일에 요청하면 회신은 보통 며칠 걸리는지 궁금함",
+   "expect": {}
+  },
+  {
+   "id": "QN085",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 7,
+   "slot": "legality_reply",
+   "text": "회신에 보완 의견 붙어 오면 적는 방법",
+   "expect": {}
+  },
+  {
+   "id": "QN086",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 7,
+   "slot": "final",
+   "text": "감경하면 근신을 견책까지 내려도 되는 건지 알려줘",
+   "expect": {}
+  },
+  {
+   "id": "QN089",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 8,
+   "slot": "disposition_date",
+   "text": "처분일은 징계권자 결재한 날로 하는 건지 교부한 날로 하는 건지",
+   "expect": {}
+  },
+  {
+   "id": "QN094",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 8,
+   "slot": "delivery",
+   "text": "처분서를 중대장 통해서 전달해도 효력 있는 건가",
+   "expect": {}
+  },
+  {
+   "id": "QN095",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 8,
+   "slot": "victim_result",
+   "text": "결과 통보서에 처분 내용 어디까지 적어도 되는지 궁금하네",
+   "expect": {}
+  },
+  {
+   "id": "QN099",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 9,
+   "slot": "order",
+   "text": "근신도 인사명령을 내야 하는 건지 알려줘",
+   "expect": {}
+  },
+  {
+   "id": "QN103",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 9,
+   "slot": "edu",
+   "text": "교육대 정원 다 차서 12월 22일 입소 안 되면 어떡해",
+   "expect": {}
+  },
+  {
+   "id": "QN105",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 9,
+   "slot": "edu_recipient",
+   "text": "공문 보낼 때 참조로 헌병대 넣어야 되는 거임",
+   "expect": {}
+  },
+  {
+   "id": "QN108",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 9,
+   "slot": "order_date",
+   "text": "발령일 모르면 인사과에 물어보고 넣어야 하나 그냥 비워 둬도 됨",
+   "expect": {}
+  },
+  {
+   "id": "QN109",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 10,
+   "slot": "result_summary",
+   "text": "비고란에 감경 사유까지 적어도 되는 건지",
+   "expect": {}
+  },
+  {
+   "id": "QN113",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 10,
+   "slot": "remaining",
+   "text": "대상자가 항고하면 사건 종결을 미뤄야 되는 건가",
+   "expect": {}
+  },
+  {
+   "id": "QN116",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 10,
+   "slot": "recipient_report",
+   "text": "법무실 없는 부대는 어디로 보내는 거임",
+   "expect": {}
+  },
+  {
+   "id": "QN118",
+   "split": "holdout",
+   "dim": "Q",
+   "variant": "base",
+   "step": 10,
+   "slot": "report_date",
+   "text": "결과보고는 처분 후 며칠 안에 해야 되는 건지 알려줘",
+   "expect": {}
+  }
+ ]
+}

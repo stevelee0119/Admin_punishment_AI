@@ -110,6 +110,7 @@ class Part:
 
 # 끝맺음에만 쓰이는 글자(조사·어미). 그 밖의 글자는 바꾸는 원문 낱말에 있던 것이어야 한다.
 _STYLE = set("하였다했았었을를이가되됐였음함은는도고")
+_END_SYL = set("음함됨임요며고서해돼대래죠지다")  # 어미로 끝난 낱말의 끝 글자(바꿔 써도 되는 것)
 
 
 def close_with(clause: str, end: str) -> str | None:
@@ -127,6 +128,14 @@ def close_with(clause: str, end: str) -> str | None:
         if len(words) < k or words[-k][:1] != e[:1]:
             continue
         if k == 2 and not (_jong(words[-2][-1]) == 4 and len(words[-2]) >= 2 and e.startswith(words[-2][:-1]) and len(words[-1]) <= 2):
+            continue
+        if k == 2 and e.startswith(words[-2] + " ") and not e.startswith(" ".join(words[-2:])):
+            continue  # 앞 낱말을 그대로 둔 끝맺음('무단 취침' → '무단 취쳤다')은 마지막 낱말만 바꾼 것 — 한 낱말 규칙으로 본다
+        last = words[-1]
+        # 낱말 끝 글자를 바꿔 쓰는 것은 그 글자가 어미임이 꼴로 뚜렷할 때만('협박했음', '요구함', '때렸어요').
+        # 'ㅁ' 받침 끝('취침·수면·때림')은 명사인지 명사형인지 꼴로 가를 수 없다 — 규칙(style.bare_predicate)과 같이 건드리지 않는다
+        # ('무단 취침' → '무단 취쳤다', 2026-12-12 블라인드 판정). 덧붙이기('요청' → '요청하였다')는 그대로 받는다.
+        if k == 1 and not e.startswith(last) and not (last[-1] in _END_SYL or _jong(last[-1]) == 20):
             continue
         src = set("".join(words[-k:]))
         novel = [c for c in e if "가" <= c <= "힣" and c not in src and c not in _STYLE]
