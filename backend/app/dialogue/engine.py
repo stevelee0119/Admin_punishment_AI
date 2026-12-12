@@ -246,6 +246,7 @@ import contextvars as _cv  # noqa: E402
 # 이번 턴에 쓸 구조 해석기(실제 AI 모델이 있을 때만 handle이 넣는다)
 _STRUCTURER: "_cv.ContextVar[SU.Asker | None]" = _cv.ContextVar("structurer", default=None)
 _POLISHER: "_cv.ContextVar" = _cv.ContextVar("polisher", default=None)  # 혐의사실 문장 다듬기(dialogue/polish)
+_KINDER: "_cv.ContextVar" = _cv.ContextVar("kinder", default=None)  # 비위 유형 판정 보조(dialogue/kinds, 감사 6.2-2)
 # 다듬기를 별도 요청으로 미루는가(화면: '정리하고 있어요' 알림 → /polish 요청 → 결과·단계 정리, 2026-12-11 사용자 요청)
 _POLISH_LATER: "_cv.ContextVar" = _cv.ContextVar("polish_later", default=False)
 _RECOMMENDER: "_cv.ContextVar" = _cv.ContextVar("recommender", default=None)  # 의무 조항·건명 AI 추천(dialogue/recommend)
@@ -747,6 +748,26 @@ def _act(case: dict, act_id: str | None) -> dict | None:
     return next((a for a in case["acts"] if a["id"] == act_id), None)
 
 
+def _ai_kind_items(got: list[dict], prefix: str) -> list[dict]:
+    """규칙이 요소 질문 틀이 있는 유형을 하나도 못 찾은 행위만(말·협박 등 틀 없는 유형만 찾은 경우 포함) AI가 유형을 고른다(dialogue/kinds, 감사 6.2-2, 2026-12-12 사용자 결정).
+    고른 유형은 plan이 질문을 고르는 데만 쓴다(값을 자동으로 읽지 않음). 판정한 글(kind_ai_from)이 바뀌면 쓰지 않는다."""
+    ask = _KINDER.get()
+    content = next((it["value"] for it in got if it["path"].endswith("/content") and isinstance(it.get("value"), str)), None)
+    if ask is None or not content:
+        return []
+    spec = next((it["value"] for it in got if it["path"].endswith("/specific") and isinstance(it.get("value"), str)), "")
+    text = " ".join(x for x in (content, spec) if x)
+    if not plan.needs_ai_kind(text):  # 규칙이 요소 질문 틀이 있는 유형을 찾았으면 그대로
+        return []
+    got_kinds = ask(content)
+    if not got_kinds:
+        return []
+    return [_it(prefix + "kind_ai", ",".join(got_kinds)), _it(prefix + "kind_ai_from", content)]
+
+
+_AI_KIND_NO = re.compile(r"^(?:해당\s*(?:사항\s*)?(?:없|아니|안\s*(?:돼|됨|되|해))|그런\s*(?:거|건|것|일)\s*(?:아니|없))")
+
+
 def _ap(act_id: str, key: str) -> str:
     return f"/acts/{act_id}/{key}"
 
@@ -1032,6 +1053,7 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
             finally:
                 when.ROLES.reset(tok)
             items += [{**it, "path": it["path"].replace("/acts/@/", f"/acts/+{i}/")} for it in got]
+            items += _ai_kind_items(got, f"/acts/+{i}/")
             al = _ALIAS.search(clause)
             if al and any(it["path"].endswith("/target") for it in got):
                 victims.setdefault(al.group(0), []).append(f"/acts/+{i}/")
@@ -2142,7 +2164,8 @@ def _polish_acts(db, case, step, rid, polish_for: str | None = None) -> tuple[li
         new, why = PL.polish(rule, ask, AL.STYLE_TEXT)
         if why is None:
             items += [_it(f"/acts/{a['id']}/polished", new), _it(f"/acts/{a['id']}/polished_from", rule)]
-            lines.append(f"{n}항: {new}")
+            gone = PL.dropped(rule, new)
+            lines.append(f"{n}항: {new}" + (C.POLISH_DROPPED.format(words=" / ".join(gone)) if gone else ""))
     if not items:
         return [], case
     note = _msg(db, case, step, "assistant", "applied", {"text": C.POLISHED.format(lines="\n".join(lines)), "changes": [],
@@ -3832,7 +3855,8 @@ def _member_resize(case: dict, step: int, text: str) -> bool:
 def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor, rid, can_summarize: bool = False,
            router: "I.Router | None" = None, placer: "P.Placer | None" = None,
            reader: "R.Reader | None" = None, read_all: bool = False, read_wide: bool = False,
-           structurer: "SU.Asker | None" = None, polisher=None, recommender=None, polish_later: bool = False) -> list[dict]:
+           structurer: "SU.Asker | None" = None, polisher=None, recommender=None, polish_later: bool = False,
+           kinder=None) -> list[dict]:
     """reader(말 해석기, P3)가 있으면 의도 판별(router)·자리 고르기(placer) 대신 한 번의 해석을 함께 쓴다.
     read_all: 규칙이 확신하는 말도 모두 AI에게 먼저 보인다('AI 먼저' 방식, 비교 측정용)."""
     if not isinstance(text, str) or not text.strip():
@@ -3840,6 +3864,7 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
     if len(text) > MAX_TEXT:
         raise ApiError(422, "MESSAGE_TOO_LONG", f"한 번에 {MAX_TEXT:,}자까지 입력할 수 있어요. 나누어 입력해 주세요.")
     _POLISHER.set(polisher)
+    _KINDER.set(kinder)
     _POLISH_LATER.set(polish_later)
     _RECOMMENDER.set(recommender)
     _DB.set(db)
@@ -3914,6 +3939,23 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
             text, force_answer = pend0["text"], True
     qtext, ftext = (text, "") if force_q else (None, text) if force_answer else _split_question(text)
     cur = _current(case, step, st) or plan.Question("done", C.AFTER_DONE)  # 단계가 끝난 뒤에도 고쳐 말하기는 받는다
+    if cur.act_id and C.AI_KIND_NOTE.split("‘")[0] in cur.text and ftext and (
+            _short_no(ftext) or _AI_KIND_NO.match(_bare(ftext).strip())):
+        # AI가 고른 유형으로 물은 질문에 '해당 없음'·'아니요': 그 유형을 물리고 그 유형의 빈칸은 묻지 않는다(감사 6.2-2)
+        a0 = _act(case, cur.act_id)
+        label = "·".join(C.AI_KIND_LABEL[k] for k in plan.ai_kinds(a0)) if a0 else ""
+        note = _msg(db, case, step, "assistant", "applied", {"text": C.AI_KIND_DROPPED.format(label=label), "changes": []}, rid)
+        A.apply_values(db, case, [_it(_ap(cur.act_id, "kind_ai"), "-")], note["id"])
+        case = _fresh(db, case["id"])
+        out.append(note)
+        nq = _current(case, step, st)
+        if nq:
+            out.append(_question_msg(db, case, step, nq, rid))
+        elif not st.get("done"):
+            st["done"] = True
+            out += _finish(db, case, step, rid, polish=True)
+        _save(db, case["id"], step, st)
+        return out
     if (2 <= step <= 4 and qtext and ftext and not force_q and I.wonders(_bare(qtext)) and cur.slot in _ONE_FIELD
             and all(SH.defers(x) for x in SH.sentences(_bare(ftext)))):
         # 스스로 묻고('…뭐가 맞는지 모르겠습니다') 나중에 답하겠다는 말: 프로그램에 묻는 말이 아니라 '아직 모름'(2026-12-06)

@@ -225,7 +225,7 @@ def _act_question(case: dict, act: dict, asked_acts: set) -> Question | None:
     kind = act_kind(act)
     if not rec(f, "specific"):
         if kind:
-            word = next((w for w in concrete.WORDS[kind] if w in (val(f, "content") or "")), "")
+            word = concrete.lead_word(val(f, "content") or "", kind)
             lead = C.CONCRETE_LEAD.format(word=word, ra=_ra(word)) if word else ""
             return _q("specific", lead + concrete.prompt(kind), act, pre)
         return _q("specific", None, act, pre)
@@ -239,7 +239,8 @@ def _act_question(case: dict, act: dict, asked_acts: set) -> Question | None:
     if needs_time(f):  # 날짜는 있는데 시각이 없으면('오후'만 말한 경우 포함) 시각을 묻는다(2026-12-05 사용자 점검)
         return _q("when", C.ASK["time"], act, pre)
     if not rec(f, "location"):
-        if concrete.kind(" ".join(x for x in (val(f, "content"), val(f, "specific")) if x)) == "absence":
+        k0, t0 = _rule_kind(act)
+        if k0 == "absence" or (needs_ai_kind(t0) and "absence" in ai_kinds(act)):
             return _q("location", C.ASK["duty_place"], act, pre)  # 근무지 이탈: 근무해야 하는 장소
         return _q("location", None, act, pre)
     if needs_target(act) and not rec(f, "circumstance"):
@@ -270,10 +271,36 @@ _KIND_KEYS = {"absence": {"leave_from", "leave_to", "late_arrival"}, "drunk_driv
               "security": {"classified"}, "forgery": {"document", "doc_author", "doc_permission", "before_text", "after_text", "used_for"}}
 
 
+def ai_kinds(act: dict) -> list[str]:
+    """AI가 고른 비위 유형(dialogue/kinds, 감사 6.2-2). 규칙이 유형을 못 찾았을 때만 저장되고, 판정한 행위 글이 지금 글과 같을 때만 쓴다
+    ('-'는 사용자가 '해당 없음'으로 물린 것). 질문을 고르는 데만 쓰고 값을 자동으로 읽는 데는 쓰지 않는다."""
+    f = act["fields"]
+    v = val(f, "kind_ai")
+    if not v or v == "-" or val(f, "kind_ai_from") != val(f, "content"):
+        return []
+    return [k for k in str(v).split(",") if k in _AI_FRAMED]
+
+
+_AI_FRAMED = ("violence", "absence", "drunk_driving", "security", "contact", "gambling", "forgery")
+_RULE_FRAMED = ("violence", "absence", "drunk_driving", "security", "gambling", "forgery")  # 신체 접촉은 _CONTACT 꼴로 본다
+
+
+def needs_ai_kind(text: str) -> bool:
+    """규칙이 요소 질문 틀이 있는 유형을 하나도 못 찾았는가(그때만 AI 유형을 묻고 쓴다). 말·협박·괴롭힘처럼 틀이 없는 유형만 찾은 경우 포함."""
+    return concrete.kind(text) not in _RULE_FRAMED and not _CONTACT.search(text)
+
+
+def _rule_kind(act: dict) -> tuple[str | None, str]:
+    f = act["fields"]
+    text = " ".join(x for x in (val(f, "content"), val(f, "specific")) if x)
+    return concrete.kind(text), text
+
+
 def frame_keys(act: dict) -> set[str]:
     """이 일의 혐의사실에 쓰는 요소 칸: 공통 요소 + 비위 유형별 요소(폭행 사건에 '이동 거리'는 없다)."""
-    f = act["fields"]
-    k = concrete.kind(" ".join(x for x in (val(f, "content"), val(f, "specific")) if x))
+    k, text = _rule_kind(act)
+    if needs_ai_kind(text) and ai_kinds(act):
+        return _COMMON_KEYS.union(*(_KIND_KEYS.get(x, set()) for x in ai_kinds(act)))
     return _COMMON_KEYS | _KIND_KEYS.get(k or "", set())
 
 
@@ -282,8 +309,17 @@ def _frame_question(act: dict, pre: str) -> Question | None:
     폭행: 신체 부위·유형력의 행사·동기 / 근무지 이탈: 근무 장소·이탈 시작·종료 시간·동기 / 음주운전: 혈중알코올농도·이동 거리 /
     보안위규: 군사자료·군사비밀·기기 / 성희롱(신체 접촉): 부위 / 도박: 종류·금액·횟수 / 공문서 위·변조: 문서명·사용(행사)."""
     f = act["fields"]
-    text = " ".join(x for x in (val(f, "content"), val(f, "specific")) if x)
-    k = concrete.kind(text)
+    k, text = _rule_kind(act)
+    if needs_ai_kind(text) and ai_kinds(act):
+        for x in ai_kinds(act):  # 규칙이 유형을 못 찾은 일: AI가 고른 유형의 빈칸을 묻되 AI 판단임을 밝힌다('해당 없음'으로 물림)
+            q = _kind_question(act, f, text, x, pre + C.AI_KIND_NOTE.format(label=C.AI_KIND_LABEL[x]), contact=x == "contact")
+            if q:
+                return q
+        return None
+    return _kind_question(act, f, text, k, pre, contact=bool(_CONTACT.search(text)))
+
+
+def _kind_question(act: dict, f: dict, text: str, k: str | None, pre: str, contact: bool) -> Question | None:
     if k == "violence":
         if not rec(f, "body_part") and not _HAS_BODY.search(text):
             return _q("body_part", None, act, pre)
@@ -304,7 +340,7 @@ def _frame_question(act: dict, pre: str) -> Question | None:
             return _q("classified", None, act, pre)
         if not rec(f, "means") and not _HAS_DEVICE.search(text):
             return _q("device", None, act, pre)
-    if _CONTACT.search(text) and not rec(f, "body_part") and not _HAS_BODY.search(text.replace("몸을", "")):
+    if contact and not rec(f, "body_part") and not _HAS_BODY.search(text.replace("몸을", "")):
         return _q("body_part", C.ASK["contact_part"], act, pre)
     if k == "gambling":
         if not rec(f, "means") and not _HAS_GAME.search(text):
