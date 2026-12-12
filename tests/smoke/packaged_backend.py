@@ -77,6 +77,12 @@ def main() -> int:
         print("form exported:", r["data"]["file_name"])
         st, r = call("GET", "/v1/system/check")
         assert st == 200, r
+        # 모델은 준비 신호 뒤 뒤 스레드에서 확인·로딩한다(2026-12-12 감사 T2). 끝날 때까지 기다린다(처음 확인값 계산은 몇 분).
+        t_load = time.time()
+        while "불러오는 중" in (r["data"]["ai"]["reason"] or "") and time.time() - t_load < float(os.environ.get("SMOKE_MODEL_WAIT", "900")):
+            time.sleep(2)
+            st, r = call("GET", "/v1/system/check")
+        print(f"model ready wait: {time.time() - t_load:.1f}s")
         print("system:", json.dumps({i["key"]: i["value"] for i in r["data"]["items"]}), "ai:", r["data"]["ai"]["available"], r["data"]["ai"]["reason"])
         if os.environ.get("DA_MODEL_MANIFEST"):
             assert r["data"]["ai"]["available"] and r["data"]["ai"]["kind"] == "llm", r["data"]["ai"]  # 모델을 지정했으면 반드시 로딩

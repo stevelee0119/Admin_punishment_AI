@@ -7,7 +7,11 @@ import { randomUUID } from 'node:crypto';
 
 const PARAM_RE = /^[0-9A-Za-z가-힣:_\-.@]{1,128}$/;
 
-export function createBridge({ operations, getBackend, chooseExportDir, chooseExportFile, chooseImportFile, openPath }) {
+// 한 요청을 기다리는 최대 시간(2026-12-12 감사 T3). 예전에는 끝없이 기다려 백엔드가 멈추면 화면도 멈췄다.
+// AI 설명(차례 기다리기 최대 2분 + 생성)·백업·복원처럼 오래 걸리는 정상 요청보다 넉넉하게 둔다.
+export const REQUEST_TIMEOUT_MS = 10 * 60_000;
+
+export function createBridge({ operations, getBackend, chooseExportDir, chooseExportFile, chooseImportFile, openPath, timeoutMs = REQUEST_TIMEOUT_MS }) {
   let session = null;
 
   async function call(method, path, { query, body, idem } = {}) {
@@ -18,7 +22,13 @@ export function createBridge({ operations, getBackend, chooseExportDir, chooseEx
     if (session) headers['X-DA-Session'] = session;
     if (idem) headers['Idempotency-Key'] = idem;
     if (body !== undefined) headers['Content-Type'] = 'application/json';
-    const res = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    let res;
+    try {
+      res = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) });
+    } catch (e) {
+      if (e?.name !== 'TimeoutError') throw e; // 연결 실패 등은 부른 쪽(BACKEND_UNAVAILABLE)으로
+      return { status: 504, body: { error: { code: 'BACKEND_TIMEOUT', message: '로컬 서비스가 오래 응답하지 않아 요청을 멈췄습니다. 입력 내용은 유지됩니다. 잠시 뒤 다시 시도해 주세요.', retryable: true } } };
+    }
     let json;
     try { json = await res.json(); } catch { json = { error: { code: 'BAD_RESPONSE', message: '응답을 읽지 못했습니다.' } }; }
     return { status: res.status, body: json };
