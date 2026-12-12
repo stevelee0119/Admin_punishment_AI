@@ -1,0 +1,804 @@
+[
+ {
+  "id": "P-001",
+  "text": "11월 3일 밤 10시쯤 2생활관에서 김가상 상병이 후임 일병 이시험의 뺨을 손바닥으로 두 번 때렸대요.",
+  "frames": [
+   "violence"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "P-002",
+  "text": "후임한테 폭언을 했다고 합니다. 피해자는 처벌 원한대요.",
+  "frames": [
+   "speech"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "어떤 말을 했는지 없음",
+  "other_info": [
+   "피해자는 처벌 원한대요"
+  ]
+ },
+ {
+  "id": "P-003",
+  "text": "12. 1. 야간 경계근무 중 초소를 말도 없이 비우고 PX 다녀왔대요",
+  "frames": [
+   "absence"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "P-004",
+  "text": "술 먹고 차 끌고 부대 밖 편의점까지 갔다가 위병소에서 걸렸어요. 혈중알코올농도 0.09%였답니다.",
+  "frames": [
+   "drunk_driving"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "P-005",
+  "text": "보안구역에서 개인 휴대폰으로 작전 지도를 찍었어요. 본인도 인정했어요.",
+  "frames": [
+   "security"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": [
+   "본인도 인정했어요"
+  ]
+ },
+ {
+  "id": "P-006",
+  "text": "갑질이 심했다고 합니다.",
+  "frames": [
+   "abuse"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "무엇을 시키거나 어떻게 괴롭혔는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "P-007",
+  "text": "11월 20일 점심시간에 행정반에서 후임 일병 엉덩이를 손으로 툭툭 쳤대요, 피해자가 불쾌하다고 신고함",
+  "frames": [
+   "contact"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": [
+   "피해자가 불쾌하다고 신고함"
+  ]
+ },
+ {
+  "id": "P-008",
+  "text": "생활관에서 후임들이랑 판돈 걸고 카드 쳤대요. 한 판에 만 원씩, 총 30만 원 정도 오갔다고 함",
+  "frames": [
+   "gambling"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "P-013",
+  "text": "근무 중에 초소에서 자다가 깨운 후임 정강이를 발로 찼어요",
+  "frames": [
+   "other",
+   "violence"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "P-014",
+  "text": "욕하면서 후임 가슴을 주먹으로 세 번 쳤대요. '이 새끼야 똑바로 안 해'라고 했다고 함",
+  "frames": [
+   "violence",
+   "speech"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "P-015",
+  "text": "영내에서 소주 마시고 취한 채로 불침번 근무 중에 자리 비웠대요",
+  "frames": [
+   "other",
+   "absence"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "P-017",
+  "text": "후임 일병에게 매일 자기 전투화 닦게 하고 빨래도 시켰어요. 진술서 받아 놨어요.",
+  "frames": [
+   "abuse"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": [
+   "진술서 받아 놨어요"
+  ]
+ },
+ {
+  "id": "P-021",
+  "text": "출장비를 허위로 청구해서 20만 원을 받았어요. 영수증 사본 확보했습니다.",
+  "frames": [
+   "property"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": [
+   "영수증 사본 확보했습니다"
+  ]
+ },
+ {
+  "id": "P-022",
+  "text": "후임한테 PX 가서 과자 사 오라고 시키고 돈은 안 줬대요",
+  "frames": [
+   "abuse"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "P-023",
+  "text": "사기를 쳤어요.",
+  "frames": [
+   "property"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "누구를 어떻게 속여 무엇을 받았는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "P-025",
+  "text": "중대 비밀문서를 USB에 담아서 집에 가져갔대요",
+  "frames": [
+   "security"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "P-026",
+  "text": "후임을 따돌렸어요",
+  "frames": [
+   "abuse"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "어떻게 따돌렸는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "P-028",
+  "text": "인터넷 도박 사이트에서 한 달 동안 50번 넘게 베팅했대요. 잃은 돈이 300만 원 정도. 계좌 내역 받아 놨어요",
+  "frames": [
+   "gambling"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": [
+   "계좌 내역 받아 놨어요"
+  ]
+ },
+ {
+  "id": "P-029",
+  "text": "당직사관한테 순찰 다 돌았다고 보고했는데 실제로는 안 돌았음",
+  "frames": [
+   "other"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "P-031",
+  "text": "후임 일병 허벅지를 쓰다듬으면서 '살 좀 빠졌네'라고 했대요",
+  "frames": [
+   "contact",
+   "speech"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "P-033",
+  "text": "분대장이 후임 휴대폰을 뺏어 놓고 '말 안 들으면 휴가 잘라 버린다'고 했답니다",
+  "frames": [
+   "threat",
+   "abuse"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "P-034",
+  "text": "훈련 일지 날짜를 고쳐서 훈련 한 것처럼 꾸몄어요, 본인도 시인함",
+  "frames": [
+   "forgery"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": [
+   "본인도 시인함"
+  ]
+ },
+ {
+  "id": "P-036",
+  "text": "후임한테 모욕을 줬대요",
+  "frames": [
+   "speech"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "어떤 말을 했는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "P-037",
+  "text": "11월 28일 23시경 위병소 근무 중 무단이탈, 다음 날 01시 복귀",
+  "frames": [
+   "absence"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "P-038",
+  "text": "음주운전으로 걸렸대요. 경찰에서 연락 왔어요",
+  "frames": [
+   "drunk_driving"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": [
+   "경찰에서 연락 왔어요"
+  ]
+ },
+ {
+  "id": "P-039",
+  "text": "협박을 했다고 합니다",
+  "frames": [
+   "threat"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "어떤 말·행동으로 겁을 주었는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "P-040",
+  "text": "탄약고 출입대장에 들어가지도 않은 사람 이름을 적어 넣었어요",
+  "frames": [
+   "forgery"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "P-042",
+  "text": "후임 얼굴에 물병을 던져서 이마가 찢어졌대요. 전치 2주 진단 나왔고 피해자는 합의 안 한대요",
+  "frames": [
+   "violence"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": [
+   "피해자는 합의 안 한대요"
+  ]
+ },
+ {
+  "id": "P-043",
+  "text": "가혹행위가 있었다고 해요",
+  "frames": [
+   "abuse"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "누구에게 어떤 행위를 했는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "P-044",
+  "text": "회식 자리에서 여군 손을 억지로 잡고 안 놔줬대요. 주변에 있던 사람들 진술은 아직 못 받았어요",
+  "frames": [
+   "contact"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": [
+   "주변에 있던 사람들 진술은 아직 못 받았어요"
+  ]
+ },
+ {
+  "id": "P-045",
+  "text": "불침번 서다가 휴대폰 게임 하더니 근무지에서 자리 떴음",
+  "frames": [
+   "absence"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "P-047",
+  "text": "후임 이시험한테 '머리가 있냐 없냐'라고 하면서 철모로 머리를 쳤대요. 평소 평판이 안 좋아요",
+  "frames": [
+   "speech",
+   "violence"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": [
+   "평소 평판이 안 좋아요"
+  ]
+ },
+ {
+  "id": "P-049",
+  "text": "부대 밖으로 군용 노트북을 몰래 가지고 나가서 카페에서 작업하다가 잃어버렸대요",
+  "frames": [
+   "security"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "P-051",
+  "text": "물품 대금 일부를 개인 계좌로 빼돌렸대요. 회계 장부는 확보함",
+  "frames": [
+   "property"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": [
+   "회계 장부는 확보함"
+  ]
+ },
+ {
+  "id": "P-053",
+  "text": "부정 수령을 했다고 합니다",
+  "frames": [
+   "property"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "무엇을 어떻게 받았는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "P-054",
+  "text": "불량한 근무 태도가 문제였습니다",
+  "frames": [
+   "other"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "근무 중 무엇을 했는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "P-055",
+  "text": "회식에서 술 마시고 근무지로 안 돌아오고 관용차 몰고 숙소까지 갔대요. 거리 2km 정도",
+  "frames": [
+   "drunk_driving",
+   "absence"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "P-056",
+  "text": "후임에게 '죽고 싶냐'며 주먹을 들이밀었대요. 본인은 장난이었다고 해요",
+  "frames": [
+   "threat"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": [
+   "본인은 장난이었다고 해요"
+  ]
+ },
+ {
+  "id": "P-059",
+  "text": "괴롭힘이 있었다는 신고가 들어왔어요. 피해자 진술서는 받았어요",
+  "frames": [
+   "abuse"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "어떻게 괴롭혔는지 없음",
+  "other_info": [
+   "피해자 진술서는 받았어요"
+  ]
+ },
+ {
+  "id": "P-060",
+  "text": "이시험 하사가 병사 휴가증 날짜를 지우고 다시 써서 하루 더 쉬게 해 줬대요. 감찰 조사 받는 중",
+  "frames": [
+   "forgery"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": [
+   "감찰 조사 받는 중"
+  ]
+ },
+ {
+  "id": "Q-001",
+  "text": "11/3 저녁 생활관에서 김가상 병장이 후임 일병 뺨 두대 때렸다함. 진술서 받아놨음",
+  "frames": [
+   "violence"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": [
+   "진술서 받아놨음"
+  ]
+ },
+ {
+  "id": "Q-002",
+  "text": "후임한테 폭언했대요",
+  "frames": [
+   "speech"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "어떤 말을 했는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "Q-003",
+  "text": "이시험 하사 어제 당직 서다가 말도없이 나가서 2시간 뒤에 들어옴. 평소엔 성실한 편",
+  "frames": [
+   "absence"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": [
+   "평소엔 성실한 편"
+  ]
+ },
+ {
+  "id": "Q-005",
+  "text": "갑질 심했다고 함",
+  "frames": [
+   "abuse"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "무엇을 시키거나 어떻게 했는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "Q-009",
+  "text": "생활관에서 후임들이랑 고스톱 판돈 걸고 침. 한판에 만원씩",
+  "frames": [
+   "gambling"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "Q-013",
+  "text": "후임 일병한테 '니 부모가 그렇게 가르쳤냐' 하면서 머리 주먹으로 3대 침. 본인 다 인정했고 피해자는 선처 원함",
+  "frames": [
+   "speech",
+   "violence"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": [
+   "본인 다 인정했고",
+   "피해자는 선처 원함"
+  ]
+ },
+ {
+  "id": "Q-015",
+  "text": "PX에서 담배 두보루 계산안하고 들고나옴. CCTV 확인했어요",
+  "frames": [
+   "property"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": [
+   "CCTV 확인했어요"
+  ]
+ },
+ {
+  "id": "Q-016",
+  "text": "새벽 불침번때 초소에서 잠들어 있었음 본인은 안 잤다고 함",
+  "frames": [
+   "other"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": [
+   "본인은 안 잤다고 함"
+  ]
+ },
+ {
+  "id": "Q-018",
+  "text": "11월 20일 22시경 영내 체육관 뒤에서 소주 마심 동기 2명이랑",
+  "frames": [
+   "other"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "Q-019",
+  "text": "직권남용 했다고 함",
+  "frames": [
+   "abuse"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "지위로 무엇을 시키거나 했는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "Q-024",
+  "text": "어제 퇴근하고 음주운전 적발됐대요. 경찰에서 군사경찰로 이첩 예정",
+  "frames": [
+   "drunk_driving"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": [
+   "경찰에서 군사경찰로 이첩 예정"
+  ]
+ },
+ {
+  "id": "Q-025",
+  "text": "비밀문서 usb에 담아서 집에 가져감, 보안담당관이 usb 압수해놓음",
+  "frames": [
+   "security"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": [
+   "보안담당관이 usb 압수해놓음"
+  ]
+ },
+ {
+  "id": "Q-027",
+  "text": "보안위반 했어요",
+  "frames": [
+   "security"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "무엇을 어떻게 위반했는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "Q-029",
+  "text": "성추행했대요 피해자 상담관이랑 면담중",
+  "frames": [
+   "contact"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "어떤 접촉을 했는지 없음",
+  "other_info": [
+   "피해자 상담관이랑 면담중"
+  ]
+ },
+ {
+  "id": "Q-030",
+  "text": "성희롱 발언 있었음 여군 상대로",
+  "frames": [
+   "speech"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "어떤 말을 했는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "Q-032",
+  "text": "토토 사이트에서 한달간 300정도 베팅했다고 함. 통장내역 받아놓음",
+  "frames": [
+   "gambling"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": [
+   "통장내역 받아놓음"
+  ]
+ },
+ {
+  "id": "Q-033",
+  "text": "도박함",
+  "frames": [
+   "gambling"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "무슨 도박을 무엇을 걸고 했는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "Q-034",
+  "text": "출장비 청구하면서 안간 날짜까지 끼워넣음 2일치",
+  "frames": [
+   "forgery",
+   "property"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "Q-036",
+  "text": "사기를 쳤대요 동기한테. 동기 진술서 있음",
+  "frames": [
+   "property"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "어떻게 속여 무엇을 받았는지 없음",
+  "other_info": [
+   "동기 진술서 있음"
+  ]
+ },
+ {
+  "id": "Q-037",
+  "text": "동기한테 코인 대박난다고 100만원 빌려가서 안갚고 연락끊음. 피해자 합의 안하겠다고 함",
+  "frames": [
+   "property"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": [
+   "피해자 합의 안하겠다고 함"
+  ]
+ },
+ {
+  "id": "Q-038",
+  "text": "납품업체한테 상품권 50만원 받았음 본인 인정",
+  "frames": [
+   "property"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": [
+   "본인 인정"
+  ]
+ },
+ {
+  "id": "Q-040",
+  "text": "따돌림 시켰대요",
+  "frames": [
+   "abuse"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "어떻게 따돌렸는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "Q-041",
+  "text": "후임한테 엎드려뻗쳐 30분 시킴 밤에 화장실에서",
+  "frames": [
+   "violence"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "Q-042",
+  "text": "괴롭혔다고 함 후임을",
+  "frames": [
+   "abuse"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "무엇을 하거나 시켰는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "Q-044",
+  "text": "부적절한 행동을 했어요 회식에서",
+  "frames": [
+   "other"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "어떤 행동을 했는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "Q-045",
+  "text": "근무중 폰게임 하다 걸리니까 당직사관한테 '꺼져' 함",
+  "frames": [
+   "other",
+   "speech"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "Q-051",
+  "text": "음주상태로 오토바이 타고 부대 들어오다 위병소에서 걸림, 후임 상병 태우고",
+  "frames": [
+   "drunk_driving"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "Q-052",
+  "text": "후임한테 자기 담배 심부름 시키고 안 가면 머리 박게 함",
+  "frames": [
+   "abuse",
+   "violence"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "Q-054",
+  "text": "선임이 후임 멱살 잡고 벽에 밀침. 목격자 2명 있음",
+  "frames": [
+   "violence"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": [
+   "목격자 2명 있음"
+  ]
+ },
+ {
+  "id": "Q-055",
+  "text": "폭행했대요",
+  "frames": [
+   "violence"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "어디를 무엇으로 어떻게 때렸는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "Q-056",
+  "text": "물컵 던졌는데 후임 얼굴에 맞음. 피해자 처벌불원. 전치 2주 나옴",
+  "frames": [
+   "violence"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": [
+   "피해자 처벌불원"
+  ]
+ },
+ {
+  "id": "Q-059",
+  "text": "행보관한테 개기면서 '니가 뭔데' 소리지르고 책상 쾅 침",
+  "frames": [
+   "speech",
+   "threat"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "Q-060",
+  "text": "후임 일병한테 '신고하면 너 죽는다' 하고 지갑에서 5만원 가져감",
+  "frames": [
+   "threat",
+   "property"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ }
+]

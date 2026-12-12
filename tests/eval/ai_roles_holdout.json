@@ -1,0 +1,499 @@
+[
+ {
+  "id": "P-009",
+  "text": "휴가 신청서에 중대장 서명을 자기가 대신 해서 냈어요",
+  "frames": [
+   "forgery"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "P-010",
+  "text": "당직 서면서 후임한테 '너 오늘 밤 조심해라, 가만 안 둔다'라고 했대요",
+  "frames": [
+   "threat"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "P-011",
+  "text": "부적절한 행동을 했어요.",
+  "frames": [],
+  "needs_clarify": true,
+  "clarify_reason": "어떤 행동을 했는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "P-012",
+  "text": "부대 운영비 일부를 횡령했다고 합니다. 감찰에서 조사 중이에요",
+  "frames": [
+   "property"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "돈을 어떻게 얼마나 가져갔는지 없음",
+  "other_info": [
+   "감찰에서 조사 중이에요"
+  ]
+ },
+ {
+  "id": "P-016",
+  "text": "직권남용으로 보입니다.",
+  "frames": [
+   "abuse"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "지위를 이용해 무엇을 했는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "P-018",
+  "text": "11. 5. 출근을 2시간 늦게 함. 사전 보고 없었음",
+  "frames": [
+   "absence"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "P-019",
+  "text": "여군 하사한테 성적인 발언을 했대요",
+  "frames": [
+   "speech"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "어떤 말을 했는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "P-020",
+  "text": "보안 위반을 했다고 합니다",
+  "frames": [
+   "security"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "무엇을 어떻게 위반했는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "P-024",
+  "text": "선임이 후임들 모아 놓고 1시간 동안 엎드려뻗쳐를 시켰다고 합니다. CCTV 확인했어요",
+  "frames": [
+   "violence",
+   "abuse"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": [
+   "CCTV 확인했어요"
+  ]
+ },
+ {
+  "id": "P-027",
+  "text": "부적절한 언행이 있었다고 신고 들어왔어요",
+  "frames": [
+   "speech"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "어떤 말·행동을 했는지 없음",
+  "other_info": [
+   "신고 들어왔어요"
+  ]
+ },
+ {
+  "id": "P-030",
+  "text": "토요일 밤에 맥주 마시고 오토바이 타고 부대 앞 마을까지 갔다 왔대요. 헌병대에서 조사 중입니다.",
+  "frames": [
+   "drunk_driving"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": [
+   "헌병대에서 조사 중입니다"
+  ]
+ },
+ {
+  "id": "P-032",
+  "text": "품위 없는 행동을 해서 문제가 됐어요",
+  "frames": [],
+  "needs_clarify": true,
+  "clarify_reason": "어떤 행동을 했는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "P-035",
+  "text": "동기 지갑에서 현금 5만 원을 몰래 꺼내 갔대요. 본인은 부인하고 있어요.",
+  "frames": [
+   "property"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": [
+   "본인은 부인하고 있어요"
+  ]
+ },
+ {
+  "id": "P-041",
+  "text": "부하한테 자기 이삿짐 나르게 하고, 안 하겠다니까 '평정 잘 받고 싶으면 해라'라고 했어요",
+  "frames": [
+   "abuse",
+   "threat"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "P-046",
+  "text": "성희롱을 했대요",
+  "frames": [],
+  "needs_clarify": true,
+  "clarify_reason": "어떤 말·행동을 했는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "P-048",
+  "text": "지시를 안 따랐어요",
+  "frames": [
+   "other"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "어떤 지시를 어떻게 따르지 않았는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "P-050",
+  "text": "후임들한테 돈 걸고 사다리 타기 시키고 진 사람이 치킨값 내게 했답니다",
+  "frames": [
+   "gambling",
+   "abuse"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "P-052",
+  "text": "술 취해서 당직실 들어와 당직병 멱살 잡고 '너 뭐야 이 새끼야'라고 욕했대요",
+  "frames": [
+   "violence",
+   "speech"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "P-057",
+  "text": "비밀 유출 혐의가 있어요",
+  "frames": [
+   "security"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "무엇을 어떻게 유출했는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "P-058",
+  "text": "외박 복귀를 3시간 늦게 했어요. 연락도 안 됐대요",
+  "frames": [
+   "absence"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "Q-004",
+  "text": "술먹고 차 끌고 나갔다가 단속에 걸림 혈중 0.08 나왔대요. 헌병대에서 조사중",
+  "frames": [
+   "drunk_driving"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": [
+   "헌병대에서 조사중"
+  ]
+ },
+ {
+  "id": "Q-006",
+  "text": "중대장 김가상 대위가 휴일에 소대원들 불러서 자기 이삿짐 나르게 하고 안오면 휴가 자른다고 함",
+  "frames": [
+   "abuse",
+   "threat"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "Q-007",
+  "text": "보안구역에서 폰으로 작전지도 찍었다가 걸림. 본인도 인정함",
+  "frames": [
+   "security"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": [
+   "본인도 인정함"
+  ]
+ },
+ {
+  "id": "Q-008",
+  "text": "회식자리에서 여군 하사 허벅지 만졌대요 피해자는 처벌 원한답니다",
+  "frames": [
+   "contact"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": [
+   "피해자는 처벌 원한답니다"
+  ]
+ },
+ {
+  "id": "Q-010",
+  "text": "부적절한 언행 있었다고 신고 들어옴",
+  "frames": [
+   "speech"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "어떤 말이나 행동을 했는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "Q-011",
+  "text": "휴가증 날짜 고쳐서 하루 더 쉬고 복귀함",
+  "frames": [
+   "forgery",
+   "absence"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "Q-012",
+  "text": "근무일지 허위 작성",
+  "frames": [
+   "forgery"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "무엇을 거짓으로 적었는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "Q-014",
+  "text": "횡령했대요 부대 운영비",
+  "frames": [
+   "property"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "운영비를 어떻게 얼마나 썼는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "Q-017",
+  "text": "지시불이행",
+  "frames": [
+   "other"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "어떤 지시를 어떻게 따르지 않았는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "Q-020",
+  "text": "후임한테 '말 안들으면 휴가 짤라버린다 진짜 죽여버린다' 했대요",
+  "frames": [
+   "threat"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "Q-021",
+  "text": "협박했다고 피해자가 진술함",
+  "frames": [
+   "threat"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "어떤 말이나 행동으로 겁을 줬는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "Q-022",
+  "text": "술 먹고 생활관 들어와서 자는 후임 발로 차고 '개XX야 일어나' 소리침. 본인은 기억 안난다고 부인중",
+  "frames": [
+   "violence",
+   "speech"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": [
+   "본인은 기억 안난다고 부인중"
+  ]
+ },
+ {
+  "id": "Q-023",
+  "text": "외박 복귀 3시간 늦음 연락도 안됐음",
+  "frames": [
+   "absence"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "Q-026",
+  "text": "개인폰 반입금지 구역에 들고 들어가서 카톡함",
+  "frames": [
+   "security"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "Q-028",
+  "text": "샤워장에서 후임 엉덩이 툭툭 치고 웃음",
+  "frames": [
+   "contact"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "Q-031",
+  "text": "여군 하사한테 '오늘 옷이 야하네 남친이랑 뭐했냐' 이런말 하면서 어깨 주물렀음",
+  "frames": [
+   "speech",
+   "contact"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "Q-035",
+  "text": "문서위조",
+  "frames": [
+   "forgery"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "어떤 문서를 어떻게 만들었는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "Q-039",
+  "text": "후임 혼자 밥 따로 먹게 하고 말 걸지 말라고 소대원들한테 시킴",
+  "frames": [
+   "abuse"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "Q-043",
+  "text": "품위없는 행동 했다고 민원 들어옴. 민원인 진술서 확보",
+  "frames": [
+   "other"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "어떤 행동을 했는지 없음",
+  "other_info": [
+   "민원인 진술서 확보"
+  ]
+ },
+ {
+  "id": "Q-046",
+  "text": "당직사관한테 순찰 다 돌았다고 보고했는데 실제로 안돌았음",
+  "frames": [
+   "other"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "Q-047",
+  "text": "허위보고함",
+  "frames": [
+   "other"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "무엇을 거짓으로 보고했는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "Q-048",
+  "text": "상관 명령 무시했어요",
+  "frames": [
+   "other"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "어떤 명령을 어떻게 무시했는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "Q-049",
+  "text": "소대장이 시킨 제초작업 안하고 생활관에 누워있었음 2번이나",
+  "frames": [
+   "other"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "Q-050",
+  "text": "술먹고 근무지 이탈함 위병소 근무 중이었음",
+  "frames": [
+   "absence",
+   "other"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": []
+ },
+ {
+  "id": "Q-053",
+  "text": "기밀자료 찍어서 단톡방에 올림 지금 회수 조치중",
+  "frames": [
+   "security"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": [
+   "지금 회수 조치중"
+  ]
+ },
+ {
+  "id": "Q-057",
+  "text": "근태 불량",
+  "frames": [
+   "absence"
+  ],
+  "needs_clarify": true,
+  "clarify_reason": "언제 어떻게 늦거나 빠졌는지 없음",
+  "other_info": []
+ },
+ {
+  "id": "Q-058",
+  "text": "휴가 나가서 연락두절 3일째 미복귀 부모님께 연락해놓음",
+  "frames": [
+   "absence"
+  ],
+  "needs_clarify": false,
+  "clarify_reason": "",
+  "other_info": [
+   "부모님께 연락해놓음"
+  ]
+ }
+]
