@@ -66,6 +66,24 @@ test('HWPX 저장: 기본 이름으로 저장 대화상자를 열고 고른 파�
   } finally { globalThis.fetch = f; }
 });
 
+test('문서 전체 내려받기: zip 저장 대화상자(파일 종류 zip)와 사건 기본 이름을 쓴다(2026-12-12)', async () => {
+  const f = globalThis.fetch;
+  const kinds = [];
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    const body = u.includes('/export-all-name') ? { data: { file_name: '261212 가상 사건 문서 전체.zip', case_folder: '가상 사건' } }
+      : u.includes('/internal/capabilities') ? { data: { capability_id: 'CAP2' } } : { data: { file_name: 'x.zip', count: 3, skipped: [] } };
+    return { status: 200, json: async () => body };
+  };
+  try {
+    const b = createBridge({ operations, getBackend: async () => ({ port: 1, token: 'T' }),
+      chooseExportFile: async (name, folder, kind) => { kinds.push([name, folder, kind]); return 'C:\\문서\\' + name; } });
+    const r = await b.invoke('documents.exportAll', { params: { caseId: 'c1' }, body: {}, idempotencyKey: '00000000-0000-4000-8000-00000000001a' });
+    assert.equal(r.status, 200);
+    assert.deepEqual(kinds, [['261212 가상 사건 문서 전체.zip', '가상 사건', 'zip']]);
+  } finally { globalThis.fetch = f; }
+});
+
 test('한글로 열기: 사본 경로는 host가 열고 renderer에는 돌려주지 않는다', async () => {
   const f = globalThis.fetch;
   globalThis.fetch = async () => ({ status: 200, json: async () => ({ data: { path: '/data/hangul-open/가.hwpx', file_name: '가.hwpx', notice: 'n' } }) });

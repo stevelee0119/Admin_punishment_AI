@@ -16,7 +16,7 @@ INTRO = {
     7: "징계권자가 최종 조치를 정하는 단계예요. 적법성심사·감경·승인이 필요한지 함께 확인해요.",
     8: "처분서를 대상자에게 전하는 단계예요. 실제로 받은 날짜·시간을 기록하고, 원하는 피해자에게는 결과를 알려요.",
     9: "처분에 맞게 인사명령과 집행 관련 연락을 하는 단계예요. 실제 집행 결과는 따로 추적하지 않아요.",
-    10: "마지막으로 결과를 정리하는 단계예요. 결과보고 내용을 정리하고, 필요하면 사건을 종결(보관)해요.",
+    10: "마지막으로 결과를 정리하는 단계예요. 결과보고 내용을 정리하고, 모든 조치가 끝나면 사건을 종결해요.",
 }
 TASKS_HEAD = "이 단계에서 할 일"
 DOC_NOTE = "말씀해 주시는 대로 오른쪽 서식 초안에 채워 둘게요."
@@ -165,6 +165,8 @@ ACK_UNKNOWN = "{label}{eun} 모르는 것으로 두고, 알게 되면 말씀해 
 ACK_FIX = "말씀하신 대로 고쳤어요. {items}"
 # 2026-12-12 사용자 요청: 조문 이름만 한 줄에 하나씩(설명·들어갈 문장·긴 안내는 빼고 간결하게)
 DUTY_RECOMMEND = "혐의사실 문안에 쓸 의무 조항을 추천해 볼게요.\n{options}"
+# 일이 여럿이면 어느 일의 의무 조항인지 앞머리에 한 문장으로(2026-12-12 사용자 지정)
+DUTY_RECOMMEND_ACT = "{act}에 대한 의무 조항을 추천해 볼게요.\n{options}"
 DUTY_REFERENCE = "맞는 조문을 바로 찾지 못했어요. 군인의 지위 및 복무에 관한 기본법 제20조({first})부터 {last_loc}({last})까지의 의무 규정을 아래에서 눌러 원문을 확인하고 골라 주세요."
 VIOLATION_CRIMINAL = ("비위 유형은 ‘{types}’(으)로 넣었어요. 이것 말고 더 해당하는 유형이 있으면 함께 말씀해 주세요. "
                       "남은 하나는 형사처벌이나 변상이 진행된 게 있나요?")
@@ -250,7 +252,8 @@ TALLY_NONE = "참고 집계로는 과반수에 이른 의견이 없어요. 위�
 TALLY_DIFF = "말씀하신 의결 결과({said})는 참고 집계({calc})와 달라요. 의결 결과는 말씀하신 값으로 두었어요. 위원회 의결서와 맞는지 한 번 더 확인해 주세요."
 VICTIM_KEPT = "결과 통보 희망은 3단계에서 말씀하신 대로 두었어요."
 ACK_MEMBER_ATTR = "위원 {label} {items} 적었어요."
-CLOSE_BY_BUTTON = "사건을 종결(보관)하려면 아래 ‘결과 정리 완료·종결(보관)’ 칸에 종결 사유를 적고 ‘종결(보관)’ 버튼을 눌러 주세요. 종결은 말로는 하지 않아요. 종결해도 자료는 보관되고, 삭제는 설정에서 따로 해요."
+# 2026-12-12 사용자 결정: 10단계 종결 = 이 사건 자료 삭제(종결 전 문서 일괄 내려받기)
+CLOSE_BY_BUTTON = "모든 조치가 끝났으면 아래 ‘사건 종결’ 버튼으로 사건을 종결할까요? 종결하면 이 사건의 대화·사건 정보·문서 초안이 프로그램에서 삭제돼요. 필요하면 먼저 ‘문서 전체 내려받기(zip)’로 이 사건에서 작성한 문서를 모두 저장해 두세요. 종결은 말로는 하지 않아요."
 NOTHING_TO_UNDO = "되돌릴 내용이 없어요."
 # 입력창 안내 예시(대본 3차안 §4~§7의 가상 사례 문장에서 가져옴). 새 사례를 만들지 않는다.
 EXAMPLE = {
@@ -348,7 +351,7 @@ EXAMPLE = {
 
 DUTY_NO_OPTIONS = "이 일에는 번호로 고를 추천 조항이 없어요. 조문 번호(예: ‘제21조’)나 의무 내용을 문장으로 알려 주세요. 아래 목록에서 조문을 눌러 볼 수 있어요."
 
-ALL: list[str] = [*INTRO.values(), *ACKS, ACK_UNKNOWN, ACK_FIX, ACK_VOTES, ACK_MEMBERS, ACK_MEMBERS_FEWER, DUTY_RECOMMEND, DUTY_REFERENCE, DUTY_MORE, VIOLATION_CRIMINAL, VIOLATION_TYPES_ONLY, DUTY_ITEM, DUTY_NO_OPTIONS, ACK_ACT, PREVIEW, YEAR_OF, FROM_SETTINGS, TALLY_PROPOSE, REVIEW_GUIDE, DEFERRAL_LIMIT, GENDER_SHORT, GENDER_OK, GENDER_MEMBER_UNKNOWN, GENDER_VICTIM_UNKNOWN, TALLY_BASE_PRESENT, TALLY_BASE_VOTES, CLEARED, DROPPED, CHARGE_SEARCH, EDIT_WHICH, EDIT_EMPTY, EDIT_DATE, BACK_TO, SUBJECT_MORE, TASKS_HEAD, DOC_NOTE, *ASK.values(), APPLIED, FIXED, SNAPSHOT_STALE, NOTHING, SKIPPED,
+ALL: list[str] = [*INTRO.values(), *ACKS, ACK_UNKNOWN, ACK_FIX, ACK_VOTES, ACK_MEMBERS, ACK_MEMBERS_FEWER, DUTY_RECOMMEND, DUTY_RECOMMEND_ACT, DUTY_REFERENCE, DUTY_MORE, VIOLATION_CRIMINAL, VIOLATION_TYPES_ONLY, DUTY_ITEM, DUTY_NO_OPTIONS, ACK_ACT, PREVIEW, YEAR_OF, FROM_SETTINGS, TALLY_PROPOSE, REVIEW_GUIDE, DEFERRAL_LIMIT, GENDER_SHORT, GENDER_OK, GENDER_MEMBER_UNKNOWN, GENDER_VICTIM_UNKNOWN, TALLY_BASE_PRESENT, TALLY_BASE_VOTES, CLEARED, DROPPED, CHARGE_SEARCH, EDIT_WHICH, EDIT_EMPTY, EDIT_DATE, BACK_TO, SUBJECT_MORE, TASKS_HEAD, DOC_NOTE, *ASK.values(), APPLIED, FIXED, SNAPSHOT_STALE, NOTHING, SKIPPED,
                   WITHHELD, GUIDED, STEP_DONE, ACTS_SORTED, SNAPSHOT_DONE, ACT_PREFIX, CONCRETE_LEAD,
                   WHICH_DROPPED, AFTER_DONE, Q_OR_A, ANSWER_CONFIRM, ANSWER_DROPPED, POLISHED, POLISHING, POLISH_DROPPED, POLISH_NONE, PLACE_CONFIRM, PLACE_DROPPED, UNDONE, NOTHING_TO_UNDO, TALLY_NONE, TALLY_DIFF, VICTIM_KEPT, ACK_MEMBER_ATTR, CLOSE_BY_BUTTON, CITED, REFERENCE_ONLY, FACTS_HEAD, *EXAMPLE.values()]
 

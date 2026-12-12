@@ -156,11 +156,21 @@ try {
   await talk('직근 상급부대 법무실로 보내요');
   await talk('2026년 12월 17일에 보고했어요');  // 최종 결과보고일
   await done(10);
-  await page.getByText('‘종결(보관)’ 버튼을 눌러 주세요').first().waitFor();
-  await page.getByLabel('종결 사유').fill('화면 시험 종결(가상)');
-  await click(page.getByRole('button', { name: '종결(보관)' }));
-  await page.getByText('종결(보관)된 사건입니다').first().waitFor({ timeout: 15000 });
+  // 2026-12-12 사용자 결정: 종결 = 이 사건 자료 삭제. 먼저 문서 전체를 zip 하나로 내려받는다.
+  await page.getByText('‘사건 종결’ 버튼으로 사건을 종결할까요?').first().waitFor();
+  await click(page.getByRole('button', { name: '문서 전체 내려받기(zip)' }).first());
+  await page.getByText(/문서 \d+개를 ‘.+\.zip’로 저장했어요/).waitFor({ timeout: 30000 });
+  const no = ((await page.locator('main').innerText()).match(/내부번호 (\d{4}-\d{3})/) || [])[1];
+  await click(page.getByRole('button', { name: '사건 종결', exact: true }));
+  await page.getByRole('heading', { name: '사건을 종결할까요?' }).waitFor();
+  if (!(await page.getByRole('button', { name: '종결하고 삭제' }).isDisabled())) fail('종결: 확인 표시 전에 삭제 단추가 눌림');
+  await page.getByLabel('이 사건 자료가 삭제되며 되돌릴 수 없음을 확인했습니다').check();
+  await click(page.getByRole('button', { name: '종결하고 삭제' }));
+  await page.getByRole('heading', { name: '수고 많으셨습니다.' }).waitFor({ timeout: 15000 });
   await shot('c-05-s10-closed');
+  await page.waitForURL(/#\/cases$/, { timeout: 10000 });
+  await settle();
+  if (!no || (await page.locator('main').innerText()).includes(no)) fail('종결한 사건이 목록에 남음: ' + no);
   // ---- 기한·확인사항: 머리 기간 아치(2026-12-05 시안 2 수정안, 네 기간 항상 표시) ----
   await page.goto(`${BASE}#/reminders`);
   await settle();

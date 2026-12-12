@@ -66,7 +66,7 @@ export function CaseWorkspace() {
   const rev = c.data?.revision;
   const step = useStep(caseId, viewing, rev);
   const ev = useEvaluation(caseId, viewing, rev);
-  useEffect(() => { setLastCase(caseId); }, [caseId, setLastCase]);
+  useEffect(() => { setLastCase(caseId, viewing); }, [caseId, viewing, setLastCase]);  // 마지막으로 본 단계를 기억(2026-12-12)
 
   if (c.isLoading) return <main className="mn"><Skeleton lines={8} /></main>;
   if (c.isError) return <main className="mn"><ErrorBanner error={c.error} onRetry={() => c.refetch()} /></main>;

@@ -419,7 +419,7 @@ GUIDE.update({
                required=("recipient_edu",), applicable=lambda c: _known(c["case_fields"], "final_disposition") == "군기교육",
                hint="공문용 예정 값이에요. 실제 입소일 등록이나 종료 확인이 아니에요."),
         ]},
-    10: {"intro": "지금은 ⑩ 결과 정리 단계예요. 결과보고 초안과 기록 정리 목록을 만들고, 필요하면 사건을 종결(보관)해요. 앱이 실제 집행·불복 절차가 끝났다고 보증하지는 않아요.",
+    10: {"intro": "지금은 ⑩ 결과 정리 단계예요. 결과보고 초안과 기록 정리 목록을 만들고, 모든 조치가 끝나면 사건을 종결해요(종결하면 이 사건 자료는 삭제돼요). 앱이 실제 집행·불복 절차가 끝났다고 보증하지는 않아요.",
          "items": [
              FI("s10_result", "결과보고에 넣을 요약과 남은 절차를 정리해 주세요.", ("result_summary", "remaining_procedures", "recipient_report"),
                 required=("result_summary",), hint="예: 항고 기간이 남아 있음. 피해자 연락처·위원별 표결은 넣지 않아요."),

@@ -105,7 +105,8 @@ def test_filled_form_keeps_para_and_char_shapes(f):
     elif any(a.get("align") for a in f["anchors"].values()):
         # 정렬을 바꾸는 값 칸(앵커 align, 예: 별지 제6호 '징계사유' 왼쪽 정렬)은 원래 모양을 복제한 새 번호를 쓴다.
         assert set(pa) <= set(pb) and sum(pb.values()) >= sum(pa.values()), f["label"]
-    elif any("merge" in a for a in f["anchors"].values()):
+    elif any("merge" in a for a in f["anchors"].values()) or f["title"] == "확인서":
+        # 확인서 소속·계급란(2026-12-12 사용자 요청)은 '(현재)/(혐의 당시)' 두 줄 안내를 현재 값 한 줄로 바꾸며 둘째 문단이 빠진다.
         # 문단을 합치는 서식(수령증 본문, 2026-12-04)은 사이 문단(번호 목록·빈 줄)이 빠진다. 새 모양 번호는 생기지 않는다.
         assert set(pb) <= set(pa), f["label"]
     else:

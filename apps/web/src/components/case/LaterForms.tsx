@@ -7,21 +7,8 @@ import { useIdemMutation, useRefreshCase } from './hooks';
 
 
 
-export function CloseCard({ c }: { c: Case }) {
-  const refresh = useRefreshCase(c.id);
-  const [reason, setReason] = useState('결과 정리 완료');
-  const close = useIdemMutation<void, any>('cases.lifecycle', () => ({ params: { caseId: c.id }, body: { action: 'close', reason, expected_revision: c.revision } }), refresh);
-  return (
-    <div className="card">
-      <b>결과 정리 완료·종결(보관)</b>
-      <p className="nt">종결은 자료를 보관하는 것이며 삭제가 아니에요. 사건 목록에서 다시 열어 재개할 수 있어요. 앱이 실제 집행·불복 절차가 끝났다고 보증하지는 않아요.</p>
-      <div className="f"><label htmlFor="close-reason">종결 사유</label>
-        <input id="close-reason" className="inp" maxLength={2000} value={reason} onChange={(e) => setReason(e.target.value)} /></div>
-      {close.error ? <ErrorBanner error={close.error} /> : null}
-      <button className="btn pri sm" disabled={!reason.trim() || close.isPending || c.lifecycle !== 'active'} onClick={() => close.mutate()}>종결(보관)</button>
-    </div>
-  );
-}
+// 10단계 '사건 종결'은 CaseClose.tsx(2026-12-12: 종결 = 삭제, 문서 일괄 내려받기)
+export { CloseCard } from './CaseClose';
 
 const ACTIONS: Record<string, { label: string; date: boolean; dest?: boolean; help: string }> = {
   suspend: { label: '절차 중지', date: true, help: '수사 등으로 징계 절차를 멈출 때 사유와 관련 일자를 기록해요. 중지 기간의 기한 반영은 검토된 규칙이 있을 때만 계산해요.' },

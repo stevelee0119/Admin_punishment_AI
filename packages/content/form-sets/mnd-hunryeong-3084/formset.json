@@ -350,18 +350,12 @@
     "unit": {
      "cell": "소속",
      "dir": "below",
-     "guide_lines": [
-      "(현재)",
-      "(혐의 당시)"
-     ]
+     "guide": "(현재)(혐의 당시)"
     },
     "rank": {
      "cell": "계급(군번)",
      "dir": "below",
-     "guide_lines": [
-      "(현재)",
-      "(혐의 당시)"
-     ]
+     "guide": "(현재)(혐의 당시)"
     },
     "name": {
      "cell": "성명",

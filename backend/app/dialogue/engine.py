@@ -1878,12 +1878,12 @@ def _question_msg(db, case, step, q: plan.Question, rid, lead: str = "") -> dict
     if q.slot == "duty" and q.act_id:  # 군인복무기본법 의무 조문 원문으로 만든 후보(번호로 고름, 2026-12-03 사용자 요청)
         recs = _duty_options(db, case, q.act_id, ask=True)
         if recs:
-            from . import recommend as RC  # noqa: PLC0415 — AI만 고른 후보는 표시를 남긴다(2026-12-11)
-            listing = "\n".join(f"{i}. {r['label']}" + (f" — {RC.AI_REASON}" if r.get("reason") == RC.AI_REASON else "")
-                                for i, r in enumerate(recs, start=1))
-            # 여러 일이면 어떤 일의 의무 조항인지 앞머리('첫 번째 일(12. 1. 오후 3시경 행정반에서 발생)에 대해 여쭤볼게요.')를 남긴다
-            head = q.text.split("여쭤볼게요. ")[0] + "여쭤볼게요. " if "여쭤볼게요. " in q.text else ""
-            payload["text"] = lead + head + C.DUTY_RECOMMEND.format(options=listing)
+            # 후보마다 'AI 추천 · 확인 필요'를 붙이지 않는다 — 모든 후보가 추천이고 모두 확인이 필요하다(2026-12-12 사용자 지정)
+            listing = "\n".join(f"{i}. {r['label']}" for i, r in enumerate(recs, start=1))
+            # 여러 일이면 어느 일의 의무 조항인지 한 문장으로('첫 번째 일(12. 1. 오후 3시경 행정반에서 발생)에 대한 의무 조항을 추천해 볼게요.')
+            act = q.text.split("에 대해 여쭤볼게요. ")[0] if "에 대해 여쭤볼게요. " in q.text else ""
+            payload["text"] = lead + (C.DUTY_RECOMMEND_ACT.format(act=act, options=listing) if act
+                                      else C.DUTY_RECOMMEND.format(options=listing))
             payload["suggestion"] = recs[0]["text"]
             payload["duty_options"] = recs
             from ..retrieval import knowledge  # noqa: PLC0415

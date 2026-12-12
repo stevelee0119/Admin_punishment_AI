@@ -88,7 +88,8 @@ try {
   await page.screenshot({ path: `${out}/forms-03-d09a.png` });
   // 붙임 문서는 '공식 서식'으로 표시하지 않는다
   const attCard = await page.locator('aside .dc', { hasText: 'D09A' }).innerText();
-  if (attCard.includes('공식 서식') || !attCard.includes('붙임')) fail('붙임 카드가 공식 서식으로 표시됨: ' + attCard.split('\n')[1]);
+  // 2026-12-12 사용자 요청: 문서 카드의 서식 설명 줄('필수 누락 없음 · 붙임 「…」 — … · 검토 전 원문')을 지움
+  if (/공식 양식 없음|검토 전|필수 누락 없음/.test(attCard)) fail('붙임 카드에 서식 설명 줄이 남음: ' + attCard.split('\n')[1]);
   // 값을 고치면 초안이 사라졌다 다시 나타나지 않고(깜빡임 없음), 바뀐 글자 강조는 잠시 뒤 사라진다.
   // 1~4단계는 대화로 고친다(계획 3): 붙임을 보면서 '장소는 …'으로 장소를 고친다.
   await page.getByRole('tab', { name: /징계혐의사실/ }).click();

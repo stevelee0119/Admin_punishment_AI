@@ -25,6 +25,21 @@ function ArticleBody({ id, onClose }: { id: string; onClose: () => void }) {
   );
 }
 
+/** 조문 목록을 이름 하나로 접어 두고, 누르면 펼친다(2026-12-12 사용자 요청: 의무 조항 질문의 '의무 조항 목록'). */
+export function FoldedRefs({ label, refs }: { label: string; refs: Ref[] }) {
+  const [shown, setShown] = useState(false);
+  if (!refs.length) return null;
+  return (
+    <div className="fold-refs">
+      <button type="button" className={'src-pill art-ref fold-btn' + (shown ? ' on' : '')} aria-expanded={shown}
+        onClick={() => setShown((x) => !x)}>
+        <span aria-hidden="true">{shown ? '▾' : '▸'}</span> {label} <span className="nt">({refs.length})</span>
+      </button>
+      {shown && <ArticleRefs refs={refs} />}
+    </div>
+  );
+}
+
 /** 챗봇이 밝힌 근거 조문 표시. 누르면 그 자리에서 조문 원문을 펼친다(2026-12-05 사용자 요청: 유의사항 조문을 눌러 내용 확인). */
 export function ArticleRefs({ refs, tail }: { refs: Ref[]; tail?: React.ReactNode }) {
   const [open, setOpen] = useState<string | null>(null);

@@ -166,14 +166,14 @@ def test_step10_closing_points_to_button(api):
     c = new_case(api)
     start(api, 10, c)
     m = say(api, c, "종결해 주세요", 10)  # 질문 도중에도 말로 종결하지 않는다
-    assert any("‘종결(보관)’ 버튼" in t for t in notices(m)) and q(m)["slot"] == "result_summary"
+    assert any("‘사건 종결’ 버튼" in t for t in notices(m)) and q(m)["slot"] == "result_summary"
     assert not cf(api, c, "result_summary")
     for t in ("근신 10일 처분을 했어요", "항고 기간이 남아 있어요"):
         say(api, c, t, 10)
     say(api, c, "대대장에게 보고해요", 10)
     m = say(api, c, "아직 안 했어요", 10)  # 최종 결과보고일: 아직이면 모름으로 두고 넘어간다
     i = next(i for i, x in enumerate(m) if x["type"] == "step_done")
-    assert any("‘종결(보관)’ 버튼" in x["payload"].get("text", "") for x in m[i + 1:] if x["type"] == "notice")
+    assert any("‘사건 종결’ 버튼" in x["payload"].get("text", "") for x in m[i + 1:] if x["type"] == "notice")
     m = say(api, c, "이제 사건 종결할게요", 10)
     assert any("버튼" in t for t in notices(m)) and _case(api, c)["lifecycle"] == "active"
 
@@ -254,7 +254,7 @@ def test_api_full_run_to_close(api):
         if step == 8:
             assert any("3단계에서 말씀하신 대로" in x["payload"].get("text", "") for x in msgs)
         if step == 10:
-            assert any("‘종결(보관)’ 버튼" in x["payload"].get("text", "") for x in msgs if x["type"] == "notice")
+            assert any("‘사건 종결’ 버튼" in x["payload"].get("text", "") for x in msgs if x["type"] == "notice")
     case = _case(api, c)
     assert case["lifecycle"] == "active" and cf(api, c, "decision_disposition")["value"] == "근신"
     assert cf(api, c, "final_disposition")["value"] == "근신" and cf(api, c, "recipient_report")["value"] == "대대장"

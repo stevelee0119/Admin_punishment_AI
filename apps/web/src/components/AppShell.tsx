@@ -67,11 +67,12 @@ export function AppShell({ auth }: { auth: AuthStatus }) {
   const qc = useQueryClient();
   const inCase = useMatch('/cases/:caseId/steps/:step');
   const lastCaseId = useUi((s) => s.lastCaseId);
+  const lastStep = useUi((s) => s.lastStep);
   const collapsed = useUi((s) => s.sidebarCollapsed);
   const setSidebar = useUi((s) => s.setSidebar);
   const setPalette = useUi((s) => s.setPalette);
   const [err, setErr] = useState<unknown>(null);
-  const caseLink = inCase ? inCase.pathname : lastCaseId ? `/cases/${lastCaseId}/steps/1` : null;
+  const caseLink = inCase ? inCase.pathname : lastCaseId ? `/cases/${lastCaseId}/steps/${lastStep}` : null;  // 마지막으로 본 단계로(2026-12-12)
   const newCase = () => create.mutate(undefined, { onError: setErr });
   const lock = async () => { try { await invoke('auth.lock', { body: {} }); } finally { qc.clear(); nav('/unlock', { replace: true }); } };
 

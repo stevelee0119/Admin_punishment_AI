@@ -57,7 +57,10 @@ function DocumentCard({ c, d, plain = false }: { c: Case; d: DocEntry; plain?: b
   const withVersion = async (run: (id: string) => unknown) => {
     setNote(null);
     try {
-      const id = v?.id ?? (await create.mutateAsync()).id;
+      // 판이 없거나 사건 정보가 바뀐 뒤의 옛 판이면 지금 사건 정보로 새 판을 만들어 쓴다(우측 미리보기와 같은 내용).
+      // 그래서 따로 누르던 '수정 내용 반영' 버튼은 지웠다(2026-12-12 사용자 요청: 한글 저장 반영과 기능 중복).
+      const stale = !v || v.review_required || v.case_revision !== c.revision;
+      const id = stale ? (await create.mutateAsync()).id : v.id;
       run(id);
     } catch { /* 오류는 create.error로 보인다 */ }
   };
@@ -77,30 +80,24 @@ function DocumentCard({ c, d, plain = false }: { c: Case; d: DocEntry; plain?: b
   const statusChip = !v ? <Chip>초안</Chip>
     : v.status === 'completed' ? <Chip tone="ok">작성 완료 v{v.version_no}</Chip>
     : <Chip tone="w">초안 v{v.version_no}</Chip>;
-  // 이름표는 서식 묶음 선언에서 온다(서버 form_label). 붙임 문서는 별지 번호 없이 '붙임'으로만 표시한다.
-  const formLabel = d.origin === 'development_sample' ? '개발용 예시 양식'
-    : d.origin === 'attachment' ? (d.form_label ?? '붙임 · 공식 양식 없음(기재례 형식)')
-    : d.origin === 'pending_form' ? (d.form_label ?? '육군규정 서식 확인 시 반영 예정 · 공식 서식 아님')
-    : d.form_label ?? (d.form_kind === 'official' ? '공식 서식' : '업무 보조 양식');
   return (
     <div className="dc">
       <div className="row" style={{ minHeight: 26 }}>
         <span className="hw" aria-label="HWPX 문서">HWPX</span><b>{d.type_id} {d.title}</b>{d.optional && <Chip>선택</Chip>}<span className="sp" />{statusChip}
       </div>
-      <p className="nt">
-        {missing ? `필수 누락 ${missing}` : '필수 누락 없음'} · {formLabel} · {reviewLabel(d.review_state)}
-        {v?.review_required && <> · <span className="w-t">현재 정보와 달라 재검토 필요</span></>}
-      </p>
+      {/* 서식 설명 줄('필수 누락 없음 · 붙임 「…」 — … · 검토 전 원문')은 2026-12-12 사용자 요청으로 지움. 빈 내용은 아래 목록, 재검토는 그대로 알림 */}
+      {/* 공식 서식이 아닌 문서는 그 사실만 짧게 남긴다(지침: 공식 서식이 없으면 '공식 서식 아님' 표시) */}
+      {(d.origin === 'development_sample' || d.origin === 'pending_form') && <p className="nt">{d.origin === 'development_sample' ? '개발용 예시 · 공식 서식 아님' : '공식 서식 아님'}</p>}
+      {v?.review_required && <p className="nt"><span className="w-t">현재 정보와 달라 재검토 필요</span></p>}
       {(create.error || exp.error || complete.error || openErr) ? <ErrorBanner error={create.error || exp.error || complete.error || openErr} /> : null}
       {note && <p className="nt">{note}</p>}
       {openHangul.error instanceof ApiError && openHangul.error.code === 'OPEN_UNAVAILABLE' ? <p className="nt">{openHangul.error.message}</p> : null}
       {publicForm.error ? <ErrorBanner error={publicForm.error} /> : null}
       {(
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          {/* 2026-12-04 사용자 요청: 버튼 이름을 하는 일에 맞춤(HWPX 저장→파일 저장, 한글로 열기→한글에서 수정, 새 버전→수정 내용 반영) */}
+          {/* 2026-12-04 사용자 요청: 버튼 이름을 하는 일에 맞춤(HWPX 저장→파일 저장, 한글로 열기→한글에서 수정). '수정 내용 반영'은 2026-12-12 삭제(위 withVersion이 새 판을 만듦) */}
           <button className="btn sm" disabled={exp.isPending || create.isPending} title="저장 위치와 파일 이름을 골라 HWPX 파일로 저장합니다" onClick={() => withVersion((id) => exp.mutate(id))}>파일 저장</button>
           <button className="btn sm" disabled={openHangul.isPending || create.isPending} title="현재 초안을 한컴 한글로 엽니다. 한글에서 고친 뒤 저장(Ctrl+S)하면 우측 초안과 이후 단계 문서에 반영돼요" onClick={() => withVersion((id) => openHangul.mutate(id))}>한글에서 수정</button>
-          {<button className="btn sm" disabled={create.isPending} title="대화나 ‘내용 고치기’로 바꾼 사건 정보를 반영해 초안을 새 버전으로 다시 만듭니다" onClick={() => { setNote(null); create.mutate(); }}>수정 내용 반영</button>}
           {/* 2026-12-03 사용자 요청: 작성 완료 여부를 버튼 모양으로 구분(완료 전: 강조 버튼, 완료: 초록 확인 표시) */}
           {v && v.status === 'completed' && !v.review_required ? (
             <span className="btn sm done-b" role="status" aria-label="작성 완료됨"><Check /> 작성 완료됨</span>
@@ -258,7 +255,7 @@ export function SidePanel({ c, docs, docsLoading, ev, tab, setTab, footer, advic
         </div>
         <button className="btn sm rp-close" aria-label="패널 닫기" onClick={() => setDrawer(false)}>닫기</button>
       </div>
-      <div className="scroll">
+      <div className={'scroll' + (tab === 'docs' ? '' : ' rp-plex')}>
         <DialoguePanelBody c={c} docs={docs} docsLoading={docsLoading} ev={ev} tab={tab} advice={advice} briefing={briefing} precedents={precedents} />
       </div>
       {footer}

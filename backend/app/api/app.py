@@ -1017,6 +1017,39 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             return doc_svc.adopt_hangul(ov.db, settings.blobs_dir, ov.keys["blob"], c, version_id), c["revision"]
         return idem(request, ov, "documents.hangulAdopt", b, run)
 
+    @app.post("/v1/cases/{case_id}/documents/export-all")
+    async def doc_export_all(request: Request, case_id: str):
+        """사건 문서 전체를 zip 하나로(2026-12-12 사용자 요청: 종결 = 삭제 전에 내려받기)."""
+        ov = session(request)
+        b = await body_of(request)
+
+        def run():
+            c = case_svc.get_case(ov.db, case_id)
+            cap_id = b.get("capability_id")
+            if cap_id:
+                cap = capabilities.get(cap_id)
+                if not cap or cap["expires"] < time.time() or cap["kind"] != "export_file":
+                    raise ApiError(409, "CAPABILITY_EXPIRED", "저장 위치를 다시 선택해 주세요.")
+                dest = Path(cap["path"])
+            elif settings.is_development:
+                d = settings.exports_dir
+                name, i = doc_svc.zip_base_name(c) + ".zip", 2
+                while (d / name).exists():
+                    name = f"{doc_svc.zip_base_name(c)}({i}).zip"
+                    i += 1
+                dest = d / name
+            else:
+                raise ApiError(400, "CAPABILITY_REQUIRED", "저장 위치를 먼저 선택해 주세요.")
+            return doc_svc.export_all(ov.db, settings.blobs_dir, ov.keys["blob"], c, dest, settings.is_development), None
+        return await idem_off(request, ov, "documents.exportAll", b, run)
+
+    @app.get("/v1/internal/cases/{case_id}/export-all-name")
+    async def doc_export_all_name(request: Request, case_id: str):
+        """main 전용: 일괄 내려받기 저장 대화상자의 기본 이름과 사건 폴더."""
+        ov = session(request)
+        c = case_svc.get_case(ov.db, case_id)
+        return _ok({"file_name": doc_svc.zip_base_name(c) + ".zip", "case_folder": doc_svc.case_folder_name(c)}, request.state.rid)
+
     @app.get("/v1/internal/document-versions/{version_id}/export-name")
     async def doc_export_name(request: Request, version_id: str):
         """main 전용: 저장 대화상자의 기본 파일 이름('YYMMDD 문서명(계급 성명).hwpx')."""

@@ -73,7 +73,7 @@ def test_ai_pick_is_merged_marked_and_number_follows_shown_list(api, with_ai):
     assert opts[0]["label"].startswith("제22조") and opts[0]["reason"] == RC.AI_REASON and opts[0].get("ai")
     assert any(o["label"].startswith("제21조(성실의 의무)·제29조") for o in opts)  # 규칙 첫째 후보
     assert opts[-1]["label"].startswith("제27조 제1항 제4호")
-    assert "AI 추천 · 확인 필요" in q["text"]
+    assert "AI 추천 · 확인 필요" not in q["text"]  # 2026-12-12 사용자 지정: 후보마다 표시하지 않음(모두 추천·모두 확인 필요)
     ai.duty = ["제26조"]  # 다시 부르면 다른 답 — 번호 고르기는 보인 목록을 써야 한다
     _talk(api, c, 2, ["1"])
     cs = _case(api, c)

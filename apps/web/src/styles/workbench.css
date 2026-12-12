@@ -200,6 +200,12 @@ mark .key-term { font-weight: 700; text-decoration: underline; text-decoration-t
 .rp .rp-tabs .tab.rt .cnt { top: -6px; right: -4px; min-width: 20px; height: 20px; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(20, 26, 38, .18); }
 @media (prefers-reduced-motion: reduce) { .rp .rp-tabs .tab.rt { transition: none; } .rp .rp-tabs .tab.rt:hover { transform: none; } }
 .rp .tabs.rp-tabs { padding: 8px 6px 10px; overflow: visible; }
+/* 한 줄 탭(2026-12-12 사용자 승인 시안): 제목 옆에 개수를 작게 붙여 탭 높이를 약 64px → 40px로 줄인다(모든 단계 공통) */
+.rp .rp-tabs .tab.rt { min-height: 40px; padding: 5px 10px; gap: 8px; }
+.rp .rp-tabs .rt-ic { width: 26px; height: 26px; border-radius: 8px; }
+.rp .rp-tabs .rt-ic svg { width: 16px; height: 16px; }
+.rp .rp-tabs .rt-t { flex-direction: row; align-items: baseline; gap: 6px; }
+.rp .rp-tabs .rt-t small { font-size: 12px; }
 
 /* 로그인 화면(2026-12-03 사용자 선택 시안 C) */
 .app.login-bg { background: linear-gradient(135deg, #FBF1E4 0%, #F6F2EC 55%, #EEEDF5 100%); }

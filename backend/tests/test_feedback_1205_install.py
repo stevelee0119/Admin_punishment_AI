@@ -64,7 +64,8 @@ def test_money_receipt_recommends_article_23_and_names_each_act(api):
     msgs = _talk(api, c, 2, [])
     q = [m for m in msgs if m["type"] == "question"][-1]["payload"]
     assert q["slot"] == "duty"
-    assert q["text"].startswith("첫 번째 일(12. 1. 오후 3시경 행정반에서 발생)에 대해 여쭤볼게요.")
+    # 2026-12-12 사용자 지정: 어느 일인지와 추천을 한 문장으로
+    assert q["text"].startswith("첫 번째 일(12. 1. 오후 3시경 행정반에서 발생)에 대한 의무 조항을 추천해 볼게요.\n1. ")
     assert q["duty_options"][0]["label"].startswith("제23조")
     assert "직무와 관련하여 직접 또는 간접을 불문하고 사례ㆍ증여 또는 향응을 주거나 받아서는 아니 된다" in q["suggestion"]
     msgs = _talk(api, c, 2, ["1"])

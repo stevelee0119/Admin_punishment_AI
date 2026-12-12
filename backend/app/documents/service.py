@@ -456,13 +456,13 @@ def complete(db: Database, version_id: str, case: dict, body: dict, confirms_all
     reasons = []
     stale = bool(v["review_required"] or v["case_revision"] != case["revision"])
     if stale:
-        reasons.append("초안을 만든 뒤 사건 정보가 바뀌었어요. ‘수정 내용 반영’을 눌러 최신 내용으로 다시 만든 뒤 ‘작성 완료’를 눌러 주세요.")
+        reasons.append("초안을 만든 뒤 사건 정보가 바뀌었어요. ‘작성 완료’를 다시 누르면 최신 내용으로 초안을 새로 만들어 확인해요.")
     missing = [m.get("label") or m.get("path") for m in loads(v["missing_json"]) or []
                if not (confirms_allegation and m.get("path") == "allegation_snapshot")]
     if missing and not stale:
         shown = ", ".join(missing[:6]) + (f" 외 {len(missing) - 6}개" if len(missing) > 6 else "")
         reasons.append(f"빈 내용이 있어 작성 완료할 수 없어요: {shown}. 대화창에 그 내용을 알려 주거나(예: ‘성명은 홍길동이에요’) "
-                       "문서 카드의 빈 내용 항목을 눌러 입력한 뒤, ‘수정 내용 반영’으로 초안을 다시 만들고 ‘작성 완료’를 눌러 주세요."
+                       "문서 카드의 빈 내용 항목을 눌러 입력한 뒤 ‘작성 완료’를 다시 눌러 주세요(최신 내용으로 초안을 새로 만들어 확인해요)."
                        + (" 징계권자 직위는 설정 › 부대 정보에서 입력할 수 있어요." if any("징계권자" in str(x) for x in missing) else ""))
     if reasons:
         raise ApiError(422, "COMPLETION_BLOCKED", " ".join(reasons), details={"reasons": reasons, "missing": missing})
@@ -701,3 +701,60 @@ def adopt_hangul(db: Database, blobs_dir: Path, blob_key: bytes, case: dict, ver
     if case["id"] != v["case_id"] or not (loads(v["snapshot_json"]) or {}).get(HANGUL_MARK):
         raise not_found("한글 수정본")
     return store_hangul_version(db, blobs_dir, blob_key, case["id"], v["type_id"], load_blob(db, blobs_dir, blob_key, v["blob_id"]))
+
+
+# --- 사건 종결 전 문서 일괄 내려받기(2026-12-12 사용자 요청: 종결하면 사건 자료를 지우므로 그 전에 문서 전체를 zip 하나로) ---
+def zip_base_name(case: dict, today: date | None = None) -> str:
+    """일괄 내려받기 zip 기본 이름: 'YYMMDD 사건명 문서 전체'."""
+    return f"{(today or date.today()).strftime('%y%m%d')} {case_folder_name(case)} 문서 전체"
+
+
+def export_all(db: Database, blobs_dir: Path, blob_key: bytes, case: dict, dest: Path, development: bool) -> dict:
+    """이 사건에서 만들 수 있는 문서 전체를 단계별 폴더('01단계/…hwpx')로 묶은 zip 하나를 쓴다.
+
+    지금 사건 정보와 같은 판(작성 완료본·한글 수정본 포함)이 있으면 그 파일을, 없으면 지금 사건 정보로 채운 초안을 넣는다
+    (판을 새로 저장하지 않는다). 육군규정 서식을 받기 전의 빈 문서(pending_form)는 넣지 않는다."""
+    import zipfile  # noqa: PLC0415
+    ctx = _with_context(db, case)
+    seen: set[str] = set()
+    entries: list[tuple[str, bytes]] = []
+    skipped: list[str] = []
+    for step in range(1, 11):
+        for t in templates_for_step(step, development):
+            if t.type_id in seen or t.origin == "pending_form":
+                continue
+            available, _why = t.availability(ctx)
+            if not available:
+                continue
+            seen.add(t.type_id)
+            row = db.q1("SELECT dv.* FROM documents d JOIN document_versions dv ON dv.id = d.latest_version_id "
+                        "WHERE d.case_id = ? AND d.type_id = ?", (case["id"], t.type_id))
+            try:
+                if row is not None and row["case_revision"] == case["revision"] and not row["review_required"]:
+                    data = load_blob(db, blobs_dir, blob_key, row["blob_id"])
+                else:
+                    data = _render(t, t.build_values(ctx)[0])
+            except Exception:  # noqa: BLE001 — 한 문서가 안 돼도 나머지는 담고 빠진 문서를 알린다
+                skipped.append(t.title)
+                continue
+            entries.append((f"{step:02d}단계/{export_base_name(case, t.type_id)}.hwpx", data))  # 처음 보이는 단계 폴더
+    if not entries:
+        raise ApiError(422, "NO_DOCUMENTS", "내려받을 문서가 없습니다.")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_name(dest.name + ".partial")
+    names: set[str] = set()
+    try:
+        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
+            for name, data in entries:
+                base, n = name, 2
+                while name in names:  # 같은 이름(같은 날 같은 서식)이 겹치지 않게
+                    name = base[:-5] + f"({n}).hwpx"
+                    n += 1
+                names.add(name)
+                z.writestr(name, data)
+        os.replace(tmp, dest)
+    except PermissionError as e:
+        tmp.unlink(missing_ok=True)
+        raise ApiError(409, "FILE_LOCKED", "같은 이름의 파일이 다른 프로그램에서 열려 있어 저장하지 못했습니다. 다른 이름으로 저장해 주세요.") from e
+    return {"file_name": dest.name, "path": str(dest), "count": len(entries), "skipped": skipped,
+            "notice": "내려받은 파일은 앱 암호화·자동 백업 범위 밖입니다. 허용된 위치에 보관해 주세요."}

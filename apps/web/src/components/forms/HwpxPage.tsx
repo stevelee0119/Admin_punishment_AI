@@ -109,7 +109,7 @@ export function HwpxPage({ layout, width, highlight = [], mark = [], showAi = tr
   const multi = cuts.length > 1;
   const body = <AiCtx.Provider value={showAi}><MarkCtx.Provider value={mark}><Blocks blocks={layout.blocks} hl={highlight} /></MarkCtx.Provider></AiCtx.Provider>;
   // 측정용 사본에는 강조를 넣지 않는다(보이지 않는 사본의 강조가 화면 강조로 잡히지 않게, 모양은 같음)
-  const measureBody = <MarkCtx.Provider value={mark}><Blocks blocks={layout.blocks} hl={[]} /></MarkCtx.Provider>;
+  const measureBody = <FlashCtx.Provider value={false}><MarkCtx.Provider value={mark}><Blocks blocks={layout.blocks} hl={[]} /></MarkCtx.Provider></FlashCtx.Provider>;
   return (
     <div className="hwpx-view">
       <div className="hwpx-bar" role="toolbar" aria-label="서식 보기 배율">
@@ -165,8 +165,12 @@ function Blocks({ blocks, hl }: { blocks: Block[]; hl: string[] }) {
   ))}</>;
 }
 
+/** 측정용(보이지 않는) 사본에서는 바뀐 글자 강조를 그리지 않는다(화면 강조로 잡히지 않게). */
+const FlashCtx = createContext(true);
+
 function RunView({ r, hl }: { r: Run; hl: string[] }) {
-  const flash = r.text.trim() && hl.some((h) => h && r.text.includes(h));
+  const flashOn = useContext(FlashCtx);
+  const flash = flashOn && (r.flash || (r.text.trim() && hl.some((h) => h && r.text.includes(h))));  // r.flash: 바뀐 글자 범위(flash.ts)
   const marks = useContext(MarkCtx);
   const showAi = useContext(AiCtx);
   const marked = r.text.trim() && marks.some((h) => h && r.text.includes(h));

@@ -6,6 +6,7 @@ import type { Case, DocEntry } from '../../lib/types';
 import { ErrorBanner, Skeleton } from '../ui';
 import { HwpxPage } from './HwpxPage';
 import type { Block, Layout } from './hwpxStyle';
+import { nextFlashes, paraTexts, withFlash, type Flashes } from './flash';
 import { WriterDialog, type Writer } from '../dialogue/WriterDialog';
 import { DocEditDialog, type EditField } from './DocEditDialog';
 import { LawText } from '../knowledge/LawText';
@@ -22,14 +23,6 @@ function aiTexts(blocks: Block[], out: string[] = []): string[] {
   for (const b of blocks) {
     if (b.type === 'p') b.runs.forEach((r) => r.ai && out.push(r.text));
     else b.cells.forEach((c) => aiTexts(c.blocks, out));
-  }
-  return out;
-}
-
-function texts(blocks: Block[], out: Set<string> = new Set()): Set<string> {
-  for (const b of blocks) {
-    if (b.type === 'p') b.runs.forEach((r) => r.text.trim() && out.add(r.text));
-    else b.cells.forEach((c) => texts(c.blocks, out));
   }
   return out;
 }
@@ -65,8 +58,9 @@ export function FormPreview({ c, docs }: { c: Case; docs: DocEntry[] }) {
     placeholderData: keepPreviousData,  // 값을 고칠 때 초안이 사라졌다 나타나지 않게 이전 그림을 유지
     queryFn: async () => (await invoke<LayoutRes>('documents.layout', { params: { caseId: c.id, typeId: type! } })).data,
   });
-  const prev = useRef<{ type?: string; set: Set<string> }>({ set: new Set() });
-  const [hl, setHl] = useState<string[]>([]);
+  // 바뀐 글자 강조: 문단 글로 견주어 바뀐 범위만, 문단마다 처음 보인 때부터 10초(flash.ts, 2026-12-12)
+  const prev = useRef<{ type?: string; paras: string[] }>({ paras: [] });
+  const [flashes, setFlashes] = useState<Flashes>(() => new Map());
   // 사건 정보가 바뀐 뒤에도 한글에서 저장한 파일을 이 문서로 계속 쓰기(2026-12-12)
   const qc = useQueryClient();
   const [adopting, setAdopting] = useState(false);
@@ -96,15 +90,24 @@ export function FormPreview({ c, docs }: { c: Case; docs: DocEntry[] }) {
   const writerBtn = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!q.data) return;
-    const now = texts(q.data.layout.blocks);
-    let timer: number | undefined;
+    const now = paraTexts(q.data.layout.blocks);
+    const t = Date.now();
     if (prev.current.type === q.data.type_id) {
-      setHl([...now].filter((t) => !prev.current.set.has(t)));
-      timer = window.setTimeout(() => setHl([]), HIGHLIGHT_MS);  // 바뀐 글자는 잠깐만 강조
-    } else setHl([]);
-    prev.current = { type: q.data.type_id, set: now };
+      const paras = prev.current.paras;
+      setFlashes((old) => nextFlashes(old, paras, now, t, HIGHLIGHT_MS));  // 바뀐 것이 없으면 남은 시간까지 유지
+    } else if (flashes.size) setFlashes(new Map());
+    prev.current = { type: q.data.type_id, paras: now };
+  }, [q.data]);  // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!flashes.size) return undefined;
+    const next = Math.min(...[...flashes.values()].map((v) => v.until));
+    const timer = window.setTimeout(() => setFlashes((old) => {
+      const t = Date.now();
+      return new Map([...old].filter(([, v]) => v.until > t));
+    }), Math.max(0, next - Date.now()) + 20);
     return () => window.clearTimeout(timer);
-  }, [q.data]);
+  }, [flashes]);
+  const shown = q.data ? (guide ? q.data.layout.blocks : withFlash(q.data.layout.blocks, new Map([...flashes].map(([k, v]) => [k, v.spans])))) : null;
   return (
     // 너비를 재는 상자는 서식이 없을 때도 항상 그려 둔다(나중에 서식이 생겨도 패널 폭에 맞게).
     <div ref={box} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -120,7 +123,7 @@ export function FormPreview({ c, docs }: { c: Case; docs: DocEntry[] }) {
         <>
           <div className="doc-head">
             <span className="doc-ic"><DocIcon /></span>
-            <div className="doc-t"><b>{q.data.title}</b><span>{q.data.form_label}</span></div>
+            <div className="doc-t"><b>{q.data.title}</b></div>{/* 서식 설명(붙임 「…」 — … · 공식 양식 없음…)은 2026-12-12 사용자 요청으로 지움 */}
             {!guide && q.data.missing.length > 0 && (
               <button type="button" className="doc-fill todo" aria-expanded={showMissing} onClick={() => setShowMissing((x) => !x)}
                 title="서식 파일에는 빈칸으로 두고 화면에서만 알려 줘요. 누르면 목록을 봅니다.">빈 내용 {q.data.missing.length}</button>
@@ -154,7 +157,7 @@ export function FormPreview({ c, docs }: { c: Case; docs: DocEntry[] }) {
             </div>
           )}
           {q.data.ai_marked && showAi && <p className="ai-legend"><mark>노란 표시</mark> AI가 문장을 정리한 부분이에요. 사실이 바뀌지 않았는지 확인해 주세요. 되돌리려면 ‘취소해 주세요’.</p>}
-          <HwpxPage layout={view ? sliceFrom(q.data.layout, view.from) : q.data.layout} width={w} highlight={guide ? [] : hl} mark={view?.mark ?? []} showAi={showAi} />
+          <HwpxPage layout={view ? sliceFrom({ ...q.data.layout, blocks: shown! }, view.from) : { ...q.data.layout, blocks: shown! }} width={w} mark={view?.mark ?? []} showAi={showAi} />
           {view && view.articles.length > 0 && (
             <section className="form-view-arts" aria-label={view.articles_title || '관련 조문'}>
               <b>{view.articles_title || '관련 조문'}</b>

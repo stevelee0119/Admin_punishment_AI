@@ -29,9 +29,8 @@ def confirmation(case):
     rank = m.need("/subject/rank", "계급", v(s.get("rank")))
     name = m.need("/subject/name", "성명", v(s.get("name")))
     sn = m.need("/subject/service_number", "군번", v(s.get("service_number")))
-    unit_at = v(s.get("unit_at_act")) or unit
-    rank_at = v(s.get("rank_at_act")) or rank
-    fields = {"unit": [unit, unit_at], "rank": [f"{rank}({sn})" if rank and sn else rank, rank_at], "name": name}
+    # 2026-12-12 사용자 요청: 소속·계급란은 현재 값만('(현재)/(혐의 당시)' 두 줄이 아니라 '인사참모부 인사기획과', '중령(03-12345)')
+    fields = {"unit": unit, "rank": f"{rank}({sn})" if rank and sn else rank, "name": name}
     vt = case["case_fields"].get("violation_types") or {}
     if vt.get("knowledge_state") == "known":
         chosen = set(vt.get("value") or [])

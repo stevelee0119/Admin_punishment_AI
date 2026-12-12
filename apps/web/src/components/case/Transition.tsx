@@ -18,7 +18,7 @@ const NEXT_HINT: Record<number, string> = {
   7: '징계권자의 조치(확인·감경·유예·심사청구)와 일자, 적법성심사·승인 여부를 기록합니다.',
   8: '처분서·수령증과 피해자 통보를 준비합니다.',
   9: '처분에 맞는 집행 관련 공문 초안과 보낼 곳을 안내합니다.',
-  10: '결과보고와 기록 정리를 하고 사건을 종결(보관)합니다.',
+  10: '결과보고와 기록 정리를 하고 사건을 종결합니다(종결하면 사건 자료 삭제).',
 };
 
 /** 다음 단계로 가기 전 확인할 항목 대화상자. 2026-12-03 사용자 결정: 남은 항목이 있어도 담당자 판단으로 넘어갈 수 있다
@@ -87,7 +87,7 @@ export function TransitionFooter({ c, viewing, ev, onShowChecks, registerAdvance
   if (viewing !== c.current_step || c.current_step >= 10) {
     return (
       <div className="foot-actions">
-        <p className="nt">{viewing < c.current_step ? '지난 단계입니다. 정보를 정정하면 영향받는 문서가 재검토 대상으로 표시됩니다.' : '마지막 단계예요. 필요한 문서를 저장한 뒤 대화의 ‘결과 정리 완료·종결(보관)’로 마무리할 수 있어요.'}</p>
+        <p className="nt">{viewing < c.current_step ? '지난 단계입니다. 정보를 정정하면 영향받는 문서가 재검토 대상으로 표시됩니다.' : '마지막 단계예요. 모든 조치가 끝나면 대화의 ‘사건 종결’로 마무리해요(종결하면 이 사건 자료는 삭제되니 필요하면 먼저 ‘문서 전체 내려받기(zip)’).'}</p>
         {viewing !== c.current_step && <button className="btn" onClick={() => nav(`/cases/${c.id}/steps/${c.current_step}`)}>현재 단계로</button>}
       </div>
     );

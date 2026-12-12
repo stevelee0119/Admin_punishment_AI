@@ -114,7 +114,8 @@ function launchBackend() {
     },
     // HWPX 저장: OS 저장 대화상자에 기본 이름('YYMMDD 문서명(계급 성명).hwpx')을 넣어 연다. 같은 이름이 있으면 OS가 덮어쓸지 묻는다.
     // 기본 위치(2026-12-03 사용자 요청): C:\ProgramData\DisciplineAssistant\[사건명] — 사건별로 모아 둔다. 폴더를 만들 수 없으면 문서 폴더.
-    chooseExportFile: async (suggested, caseFolder) => {
+    chooseExportFile: async (suggested, caseFolder, kind) => {
+      const zip = kind === 'zip';  // 문서 전체 일괄 내려받기(2026-12-12)
       let base = app.getPath('documents');
       try { if (lastExportDir && fs.statSync(lastExportDir).isDirectory()) base = lastExportDir; } catch { /* 지워진 폴더 */ }
       const safe = String(caseFolder || '').replace(/[\\/:*?"<>|\x00-\x1f]/g, '').trim().replace(/\.+$/, '');
@@ -123,11 +124,12 @@ function launchBackend() {
         try { fs.mkdirSync(dir, { recursive: true }); base = dir; } catch { /* 권한 없음: 문서 폴더(또는 마지막 위치) */ }
       }
       const r = await dialog.showSaveDialog(win, {
-        title: 'HWPX 저장', defaultPath: path.join(base, suggested || '문서.hwpx'),
-        filters: [{ name: '한글 문서(HWPX)', extensions: ['hwpx'] }], properties: ['createDirectory', 'showOverwriteConfirmation'],
+        title: zip ? '문서 전체 내려받기' : 'HWPX 저장', defaultPath: path.join(base, suggested || (zip ? '문서 전체.zip' : '문서.hwpx')),
+        filters: zip ? [{ name: '압축 파일(ZIP)', extensions: ['zip'] }] : [{ name: '한글 문서(HWPX)', extensions: ['hwpx'] }], properties: ['createDirectory', 'showOverwriteConfirmation'],
       });
       if (r.canceled || !r.filePath) return null;
-      const file = r.filePath.toLowerCase().endsWith('.hwpx') ? r.filePath : r.filePath + '.hwpx';
+      const ext = zip ? '.zip' : '.hwpx';
+      const file = r.filePath.toLowerCase().endsWith(ext) ? r.filePath : r.filePath + ext;
       lastExportDir = path.dirname(file);
       return file;
     },

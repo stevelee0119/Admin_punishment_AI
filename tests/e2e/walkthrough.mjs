@@ -87,6 +87,20 @@ try {
     throw new Error('챗봇 창 글꼴이 맞지 않음: ' + JSON.stringify(chatFont));
   }
 
+  // 우측 할 일·근거 탭 내용은 IBM Plex Sans KR, 문서 초안 탭은 그대로(2026-12-12 사용자 지정)
+  const panelFont = await page.evaluate(async () => {
+    const fam = () => getComputedStyle(document.querySelector('aside.rp .scroll')).fontFamily.split(',')[0].replace(/"/g, '').trim();
+    const tabs = [...document.querySelectorAll('.rp-tabs .tab.rt')];
+    const out = {};
+    for (const [k, i] of [['docs', 0], ['check', 1], ['src', 2]]) { tabs[i].click(); await new Promise((r) => setTimeout(r, 300)); out[k] = fam(); }
+    tabs[0].click();
+    out.loaded = (await document.fonts.load('14px "IBM Plex Sans KR"', '가')).length > 0;
+    return out;
+  });
+  if (panelFont.check !== 'IBM Plex Sans KR' || panelFont.src !== 'IBM Plex Sans KR' || panelFont.docs === 'IBM Plex Sans KR' || !panelFont.loaded) {
+    throw new Error('우측 패널 글꼴이 맞지 않음: ' + JSON.stringify(panelFont));
+  }
+
   // ---- 1단계 ----
   if (await page.getByLabel('이 단계에서 할 일').count() !== 1) throw new Error('시작 안내가 1개가 아님');
   if (!(await input().getAttribute('placeholder')).includes('예:')) throw new Error('입력창 예시 없음');

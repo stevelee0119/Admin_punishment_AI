@@ -1,6 +1,6 @@
 import type React from 'react';
 import type { ReactElement } from 'react';
-import { ArticleRefs } from '../knowledge/ArticleRefs';
+import { ArticleRefs, FoldedRefs } from '../knowledge/ArticleRefs';
 import type { Case, Message } from '../../lib/types';
 import { Check, Warn } from '../icons';
 import { Chip, ErrorBanner } from '../ui';
@@ -182,7 +182,9 @@ export function DialogueView({ c, messages, onUndo, undoError, undoing, onAdvanc
                   </ol>
                 )}
                 {p.warning && <p className="w-t" style={{ margin: '4px 0 0', fontSize: 13 }}><Warn /> {p.warning}</p>}
-                {p.refs?.length > 0 && <ArticleRefs refs={p.refs} />}
+                {p.refs?.length > 0 && (p.slot === 'duty'
+                  ? <FoldedRefs label="의무 조항 목록" refs={p.refs} />  /* 2026-12-12 사용자 요청: 접어 두고 눌러서 펼침 */
+                  : <ArticleRefs refs={p.refs} />)}
                 {p.why && <details style={{ marginTop: 4 }}><summary className="nt">왜 묻나요?</summary><p className="nt" style={{ margin: '2px 0 0' }}>{p.why}</p></details>}
                 {qr.length > 0 && (
                   <div className="quick" role="group" aria-label="빠른 답">

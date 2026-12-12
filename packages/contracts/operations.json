@@ -110,6 +110,14 @@
    "capability": "export_file",
    "suggest_name": "/v1/internal/document-versions/{versionId}/export-name"
   },
+  "documents.exportAll": {
+   "method": "POST",
+   "path": "/v1/cases/{caseId}/documents/export-all",
+   "idem": true,
+   "capability": "export_file",
+   "file_kind": "zip",
+   "suggest_name": "/v1/internal/cases/{caseId}/export-all-name"
+  },
   "documents.openInHangul": {
    "method": "POST",
    "path": "/v1/document-versions/{versionId}/open-copy",

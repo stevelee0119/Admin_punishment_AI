@@ -80,7 +80,7 @@ export function createBridge({ operations, getBackend, chooseExportDir, chooseEx
         suggested = n.body.data.file_name;
         caseFolder = n.body.data.case_folder;
       }
-      const file = await chooseExportFile(suggested, caseFolder);
+      const file = await chooseExportFile(suggested, caseFolder, spec.file_kind);  // file_kind 'zip': 문서 전체 일괄 내려받기(2026-12-12)
       if (!file) return { status: 499, body: { error: { code: 'CANCELLED', message: '저장을 취소했습니다.' } } };
       const cap = await call('POST', '/v1/internal/capabilities', { body: { kind: 'export_file', path: file } });
       if (cap.status !== 200) return cap;

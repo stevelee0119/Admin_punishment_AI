@@ -16,6 +16,12 @@
   출처: 네이버 나눔스퀘어 시리즈 https://campaign.naver.com/nanumsquare_neo/ (제작·파트너: 네이버 · 산돌)
   사용 방식: 가운데 챗봇 대화 창의 화면 표시용으로만 동봉(사용자 지정 2026-12-12). 원본 TTF를 수정 없이 넣음. 글꼴 파일을 따로 배포·판매하지 않음.
 
+- IBM Plex Sans KR (Regular, Bold)
+  저작권: Copyright © 2017 IBM Corp. with Reserved Font Name "Plex"
+  라이선스: SIL Open Font License 1.1. 라이선스 전문: licenses\fonts\IBMPlexSansKR_OFL.txt
+  출처: IBM Plex https://github.com/IBM/plex (사용자가 준 파일)
+  사용 방식: 우측 패널 '할 일'·'근거' 탭 내용의 화면 표시용으로만 동봉(사용자 지정 2026-12-12). 원본 TTF를 수정 없이 넣음. 글꼴 파일을 따로 배포·판매하지 않음.
+
 이 프로그램에 함께 들어 있는 그림
 
 - 상징물 그림(저울·횃불·법전·의사봉과 별 방패), 금색 휘장 그림

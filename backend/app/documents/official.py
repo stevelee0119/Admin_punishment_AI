@@ -193,7 +193,9 @@ def _fill_cells(root, tables, ops: Ops) -> None:
                     if not sign:
                         ops.blank_cells.append(where_blank)
                 else:
+                    guide_paras = _guide_paras(target) if guide and orig == _norm(guide) else []
                     _set_text(target, value)
+                    _drop_emptied(guide_paras)
                     if align:  # 예: 별지 제6호 '징계사유'는 가운데가 아니라 왼쪽 정렬(2026-12-04 사용자 요청)
                         for p in target.iter(HP + "p"):
                             orig_id = p.get("paraPrIDRef", "0")
@@ -236,6 +238,23 @@ def _value_cell_char(tables, header: str) -> str | None:
                     run = next(cand[0][1].iter(HP + "run"), None)
                     return run.get("charPrIDRef") if run is not None else None
     return None
+
+
+def _guide_paras(target) -> list:
+    """작성요령 문구가 든 칸의 문단들(글자가 있던 것만)."""
+    sub = target.find(HP + "subList")
+    out = [p for p in (sub if sub is not None else []) if p.tag == HP + "p" and _text(p).strip()]
+    return [(sub, p) for p in out]
+
+
+def _drop_emptied(paras: list) -> None:
+    """작성요령 문구를 값으로 바꾼 뒤 글자가 사라진 문단은 지운다(여러 줄 안내 문구를 한 줄 값으로 바꿀 때 빈 줄이 남지 않게,
+    2026-12-12 사용자 요청: 확인서 '(현재)/(혐의 당시)' 칸에 현재 값만)."""
+    if len(paras) < 2:
+        return
+    for sub, p in paras:
+        if not _text(p).strip() and p in list(sub):
+            sub.remove(p)
 
 
 def _fill_cell_lines(target, header: str, guide_lines: list[str], value) -> None:

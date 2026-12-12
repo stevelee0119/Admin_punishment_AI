@@ -4,6 +4,8 @@
 /* 나눔스퀘어 라운드(네이버, SIL OFL 1.1, 고지 licenses/README.txt): 가운데 챗봇 대화 창에만 쓴다(사용자 지정 2026-12-12). 원본 TTF 그대로. */
 @font-face { font-family: "NanumSquareRound"; src: url("../assets/fonts/nanum-square-round/NanumSquareRoundR.ttf") format("truetype"); font-weight: 100 549; font-style: normal; font-display: swap; }
 @font-face { font-family: "NanumSquareRound"; src: url("../assets/fonts/nanum-square-round/NanumSquareRoundB.ttf") format("truetype"); font-weight: 550 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "IBM Plex Sans KR"; src: url("../assets/fonts/ibm-plex-sans-kr/IBMPlexSansKR-Regular.ttf") format("truetype"); font-weight: 100 549; font-style: normal; font-display: swap; }
+@font-face { font-family: "IBM Plex Sans KR"; src: url("../assets/fonts/ibm-plex-sans-kr/IBMPlexSansKR-Bold.ttf") format("truetype"); font-weight: 550 900; font-style: normal; font-display: swap; }
 /* 디자인 시안(징계업무 보조 AI — 작업 화면 개선안)의 공용 스타일을 이식. 토큰 값은 PRD §3.2. */
 :root {
   /* 진행 궤도(2026-12-01 디자인 개편): 따뜻한 바탕(2026-12-02 사용자 선택 A안) + 흰 작업면 + 청람 신호색 하나. */
@@ -207,6 +209,7 @@ button, input, select, textarea { font: inherit; }
 /* 대화 화면 — 말풍선 대신 문서처럼 읽히는 대화(사용자 요청 2026-11-30, 일반 AI 채팅 화면 구성 참고).
    챗봇 말은 배경 없이 본문으로, 사용자 말은 오른쪽의 옅은 알약 모양, 입력창은 둥근 떠 있는 막대. */
 .ch { background: #fff; border: 1px solid var(--line); border-radius: var(--radius-card); padding: 0 0 12px; overflow: hidden; }
+.rp .scroll.rp-plex { font-family: "IBM Plex Sans KR", var(--sans); } /* 우측 할 일·근거 탭 내용만 IBM Plex Sans KR(2026-12-12 사용자 지정), 문서 초안 탭은 서식 글꼴 그대로 */
 .ch { font-family: "NanumSquareRound", var(--sans); } /* 챗봇 창(머리·대화·입력창)만 나눔스퀘어 라운드, 글자 크기는 그대로(2026-12-12) */
 .ch .tl { gap: 6px; padding: 20px 16px 8px; align-items: center; }
 .ch .tl > * { width: 100%; max-width: 760px; }
@@ -402,7 +405,8 @@ kbd { font-family: var(--sans); font-size: 11px; font-weight: 600; color: var(--
 /* 시작 안내: 캐릭터 + 할 일 그림 카드 */
 .task-cards { margin-top: 12px; }
 .task-head { display: block; font-size: 13px; color: var(--muted); margin-bottom: 8px; }
-.task-cards ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.task-cards ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }  /* 칸 수와 상관없이 줄마다 남는 폭을 채운다(빈 칸·좁은 상자로 화면이 길어지지 않게, 2026-12-12 사용자 지적) */
+.task-cards li { flex: 1 1 220px; }
 .task-cards li { display: flex; gap: 10px; align-items: flex-start; background: rgba(255, 255, 255, .85); border: 1px solid #DCE5FF; border-radius: 14px; padding: 10px 12px; font-size: 14px; line-height: 1.5; }
 .task-ic { flex: none; width: 30px; height: 30px; border-radius: 10px; background: linear-gradient(135deg, #E6EDFF, #DDF6FB); color: var(--signal); display: inline-flex; align-items: center; justify-content: center; }
 .intro-note { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; font-size: 13px; color: var(--muted); }
@@ -495,7 +499,8 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 
 .task-cards { margin-top: 8px; }
 .task-head { margin-bottom: 4px; font-size: 12.5px; }
-.task-cards ul { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; }
+.task-cards ul { gap: 6px; }
+.task-cards li { flex-basis: 200px; }
 .task-cards li { padding: 6px 10px; border-radius: 10px; font-size: 13.5px; line-height: 1.45; gap: 8px; align-items: center; }
 .task-ic { width: 24px; height: 24px; border-radius: 8px; }
 .task-ic svg { width: 15px; height: 15px; }
@@ -516,6 +521,10 @@ body { word-break: keep-all; overflow-wrap: break-word; }
 button.src-pill.art-ref { cursor: pointer; font: inherit; font-size: 12px; color: var(--accent, #2f4f8f); text-decoration: underline; text-underline-offset: 2px; }
 button.src-pill.art-ref:hover, button.src-pill.art-ref.on { background: #FFF6DE; border-color: #D9C38A; }
 button.src-pill.art-ref:focus-visible { outline: 2px solid var(--accent, #2f4f8f); outline-offset: 1px; }
+/* 의무 조항 질문의 '의무 조항 목록' — 접어 두고 눌러서 펼친다(2026-12-12) */
+.fold-refs { margin-top: 8px; }
+button.src-pill.art-ref.fold-btn { text-decoration: none; font-weight: 600; }
+button.src-pill.art-ref.fold-btn .nt { font-weight: 400; }
 .art-open { margin-top: 8px; padding: 8px 10px; border: 1px solid #EBDDB8; border-radius: 8px; background: #fff; max-height: 320px; overflow: auto; font-size: 13px; }
 .art-open-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
 
@@ -673,3 +682,13 @@ button.src-pill.art-ref:focus-visible { outline: 2px solid var(--accent, #2f4f8f
   .hp-route span:last-child { max-width: none; flex-basis: 100%; padding-left: 68px; margin-top: -18px; }
   .hp-talk { grid-template-columns: 1fr; }
 }
+/* 10단계 사건 종결(종결 = 삭제, 2026-12-12) */
+.close-card .close-acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.close-acts.end { justify-content: flex-end; margin-top: 16px; }
+.close-ask { text-align: left; border-top-color: var(--err); }
+.close-ask h2 { text-align: center; }
+.close-ask p { font-size: 14px; line-height: 1.6; color: var(--ink, #222); }
+.close-warn { background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 10px; padding: 8px 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.close-ok { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; font-weight: 600; margin-top: 10px; }
+.btn.pri.danger { background: var(--err); border-color: var(--err); }
+.btn.pri.danger:disabled { opacity: .5; }

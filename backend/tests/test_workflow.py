@@ -150,7 +150,8 @@ def test_document_draft_with_missing_and_completion_blocked(api):
     assert comp.status_code == 422 and comp.json()["error"]["code"] == "COMPLETION_BLOCKED"
     # 무엇이 빠졌는지와 할 일을 함께 알린다(2026-12-03 사용자 요청)
     msg = comp.json()["error"]["message"]
-    assert "성명" in msg and "‘수정 내용 반영’" in msg and "‘새 버전’" not in msg and "검토되지 않은 서식" not in msg
+    # 2026-12-12 사용자 요청: '수정 내용 반영' 버튼 삭제 — 작성 완료를 다시 누르면 새 판을 만든다
+    assert "성명" in msg and "‘작성 완료’를 다시 눌러" in msg and "수정 내용 반영" not in msg and "‘새 버전’" not in msg and "검토되지 않은 서식" not in msg
     e1 = api.post(f"/v1/document-versions/{v1['id']}/export", {}).json()["data"]
     e1b = api.post(f"/v1/document-versions/{v1['id']}/export", {}).json()["data"]
     assert e1["file_name"] != e1b["file_name"]  # 덮어쓰지 않음
