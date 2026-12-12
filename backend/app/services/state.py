@@ -31,6 +31,8 @@ class AppState:
         self.header = VaultHeader(settings.data_dir / "vault-header.json", kdf_overrides)
         self._open: OpenVault | None = None
         self._lock = threading.RLock()
+        # 비밀번호 확인은 작업 스레드에서 돈다(2026-12-12 감사 T1). 시도를 하나씩만 받아 실패 지연이 겹치지 않게 한다.
+        self._attempt = threading.Lock()
         self._failed_attempts = 0
         # 본인 확인 답 실패 횟수 제한(메모리, 2026-12-05): 5번 틀리면 5분 기다린다.
         self._qa_fails = 0
@@ -68,6 +70,10 @@ class AppState:
         return self._open_vault(res.dek)
 
     def unlock(self, password: str) -> str:
+        with self._attempt:
+            return self._unlock(password)
+
+    def _unlock(self, password: str) -> str:
         if not self.header.exists():
             raise ApiError(400, "SETUP_REQUIRED", "최초 설정이 필요합니다.")
         try:
@@ -86,6 +92,10 @@ class AppState:
 
     def recover(self, recovery_key: str, new_password: str) -> str:
         """예전 저장소(복구키)용. 새 복구키는 만들지 않는다."""
+        with self._attempt:
+            return self._recover(recovery_key, new_password)
+
+    def _recover(self, recovery_key: str, new_password: str) -> str:
         _check_password_policy(new_password)
         try:
             res = self.header.recover(recovery_key, new_password)

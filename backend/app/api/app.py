@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import logging
 import os
 import secrets
 import threading
@@ -18,6 +19,7 @@ from typing import Any, Callable
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 
 from ..backup import service as backup_svc
 from ..config import Settings
@@ -38,6 +40,8 @@ from ..services.state import AppState, OpenVault
 from ..workflow import transitions
 
 LOOPBACK = ("127.0.0.1", "localhost")
+log = logging.getLogger("da")
+SLOW_REQUEST_SECONDS = 2.0  # 이보다 오래 걸린 요청은 로그에 남긴다(경로·상태·시간만, 사건 내용 없음)
 
 
 def select_adapter(settings: Settings) -> InferenceAdapter:
@@ -50,6 +54,9 @@ def select_adapter(settings: Settings) -> InferenceAdapter:
     if settings.model_manifest is None and settings.model_search:
         return UnavailableAdapter(model_missing_reason(settings))
     return UnavailableAdapter(llm.status().reason or "AI 모델이 없습니다.")
+
+
+LOADING_REASON = "AI 모델을 불러오는 중입니다(처음 실행 때는 확인에 몇 분 걸릴 수 있음). 그동안 대화는 AI 없이 진행됩니다."
 
 
 def _start_warmup(adapter) -> None:
@@ -85,12 +92,18 @@ def _err(e: ApiError, request_id: str) -> JSONResponse:
 
 
 def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | None = None,
-               adapter: InferenceAdapter | None = None) -> FastAPI:
+               adapter: InferenceAdapter | None = None, background_model: bool = False) -> FastAPI:
+    """background_model: 지정한 모델의 확인값 계산(처음 한 번, 4.4GB)과 로딩을 뒤 스레드에서 한다(설치본 실행, main.py).
+    앞에서 하면 끝날 때까지 준비 신호(DA_READY)를 못 보내 데스크톱이 시작 실패로 처리할 수 있다(2026-12-12 감사 T2).
+    불러오는 동안 AI는 '준비 중'이고 대화는 규칙으로 처리한다(AI가 없을 때와 같음)."""
     app = FastAPI(title="DisciplineAssistant local API", version="0.1.0", docs_url=None, redoc_url=None, openapi_url="/v1/openapi.json")
     state = AppState(settings, kdf_overrides)
     # 시작할 때 모델이 없었으면(설치 마지막 화면이 프로그램을 먼저 켜고 모델은 그 뒤에 설치되는 경우 등, 2026-12-07 사용자 보고)
     # 요청이 올 때 찾을 곳을 다시 보고, 찾으면 뒤에서 확인값을 검사한 뒤 바로 쓴다(프로그램을 다시 켜지 않아도 됨).
     rediscover = adapter is None and settings.model_manifest is None and bool(settings.model_search) and not settings.is_development
+    background = background_model and adapter is None and settings.model_manifest is not None and not settings.is_development
+    if background:
+        adapter = UnavailableAdapter(LOADING_REASON)
     adapter = adapter or select_adapter(settings)
     late = {"loading": False, "tried": None}
 
@@ -116,9 +129,14 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             return
         late["loading"], late["tried"] = True, stamp
         adapter = UnavailableAdapter("AI 모델을 찾아 확인하는 중입니다(처음 한 번, 몇 분 걸릴 수 있음). 잠시 뒤 이 화면을 다시 열어 주세요.")
+        load_in_background(found)
+
+    def load_in_background(found: Path) -> None:
+        late["loading"] = True
 
         def load() -> None:
             nonlocal adapter
+            started = time.monotonic()
             try:
                 k = LlamaAdapter(found, verify_cache=settings.data_dir / "model-verified.json")
                 st = k.status()
@@ -129,9 +147,12 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
                 else:
                     adapter = UnavailableAdapter(st.reason or "AI 모델을 불러오지 못했습니다.")
             except Exception as exc:  # noqa: BLE001 — 뒤에서 도는 확인이 앱을 멈추게 하지 않는다
+                log.exception("모델 불러오기 실패")
                 adapter = UnavailableAdapter(f"AI 모델을 불러오지 못했습니다: {type(exc).__name__}")
             finally:
                 late["loading"] = False
+                log.info("모델 불러오기 끝: %s, %.1f초", "사용 가능" if adapter.status().available else "사용 불가",
+                         time.monotonic() - started)
 
         threading.Thread(target=load, name="model-late-load", daemon=True).start()
     from ..inference import explainer as _explainer  # noqa: PLC0415
@@ -142,6 +163,8 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
     _explainer.share(adapter)  # 주 모델이 A.X면 AI 설명도 같은 모델로(통합 구성)
     if isinstance(adapter, LlamaAdapter):
         _start_warmup(adapter)
+    if background:
+        load_in_background(settings.model_manifest)
     capabilities: dict[str, dict] = {}  # main이 OS 대화상자로 고른 경로에 발급한 만료형 ID
     restore_tokens: dict[str, dict] = {}
     app.state.da = state
@@ -161,10 +184,19 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             return _err(ApiError(403, "ORIGIN_NOT_ALLOWED", "허용되지 않은 요청입니다."), rid)
         if rediscover:
             find_late_model()  # 파일 몇 개의 존재만 본다(찾으면 확인은 뒤에서)
+        started = time.monotonic()
         try:
-            return await call_next(request)
+            resp = await call_next(request)
         except ApiError as e:
-            return _err(e, rid)
+            resp = _err(e, rid)
+        except Exception:
+            # 경로만 남긴다(쿼리 문자열에는 검색어가 들어 있을 수 있음). 응답은 예전처럼 서버 오류로 둔다.
+            log.exception("요청 처리 오류 %s %s (%.1f초)", request.method, request.url.path, time.monotonic() - started)
+            raise
+        took = time.monotonic() - started
+        if took >= SLOW_REQUEST_SECONDS or resp.status_code >= 500:
+            log.info("요청 %s %s → %d, %.1f초", request.method, request.url.path, resp.status_code, took)
+        return resp
 
     @app.exception_handler(ApiError)
     async def api_error(request: Request, e: ApiError):
@@ -209,6 +241,14 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
                 (key, op, h, code, dumps(resp), now_utc()))
         return JSONResponse(resp, status_code=code)
 
+    # 오래 걸리는 일(AI 호출·암호 키 계산·백업·복원·자료 설치)은 이벤트 루프 밖 작업 스레드에서 한다(2026-12-12 감사 T1).
+    # 루프에서 하면 그동안 다른 요청(화면 갱신·상태 확인)이 모두 멈춘다. DB 쓰기는 트랜잭션 잠금(RLock)으로 하나씩 처리된다.
+    async def off(fn: Callable[..., Any], *args: Any) -> Any:
+        return await run_in_threadpool(fn, *args)
+
+    async def idem_off(request: Request, ov: OpenVault, op: str, body: dict, fn: Callable[[], tuple[Any, int | None]], status: int = 200):
+        return await run_in_threadpool(idem, request, ov, op, body, fn, status)
+
     def dev_ctx(ov: OpenVault) -> dict:
         if not settings.is_development:
             return {}
@@ -248,15 +288,17 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
     async def auth_setup(request: Request):
         b = await body_of(request)
         # 복구키는 만들지 않는다. 본인 확인 질문 3개와 답(답은 저장하지 않음, 2026-12-05 사용자 결정).
-        sid = state.setup(b.get("password", ""), b.get("questions"))
-        after_unlock(sid)
+        sid = await off(lambda: opened(state.setup(b.get("password", ""), b.get("questions"))))
         return _ok({"session": sid}, request.state.rid, status=201)
+
+    def opened(sid: str) -> str:
+        after_unlock(sid)
+        return sid
 
     @app.post("/v1/auth/unlock")
     async def auth_unlock(request: Request):
         b = await body_of(request)
-        sid = state.unlock(b.get("password", ""))
-        after_unlock(sid)
+        sid = await off(lambda: opened(state.unlock(b.get("password", ""))))
         return _ok({"session": sid}, request.state.rid)
 
     @app.post("/v1/auth/lock")
@@ -267,8 +309,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
     @app.post("/v1/auth/recover")
     async def auth_recover(request: Request):
         b = await body_of(request)
-        sid = state.recover(b.get("recovery_key", ""), b.get("new_password", ""))  # 예전 저장소(복구키)용
-        after_unlock(sid)
+        sid = await off(lambda: opened(state.recover(b.get("recovery_key", ""), b.get("new_password", ""))))  # 예전 저장소(복구키)용
         return _ok({"session": sid, "need_questions": state.header.recovery_method() != "questions"}, request.state.rid)
 
     @app.get("/v1/auth/recover/questions")
@@ -278,13 +319,12 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
     @app.post("/v1/auth/recover/verify")
     async def auth_recover_verify(request: Request):
         b = await body_of(request)
-        return _ok({"reset_token": state.verify_answers(b.get("answers"))}, request.state.rid)
+        return _ok({"reset_token": await off(state.verify_answers, b.get("answers"))}, request.state.rid)
 
     @app.post("/v1/auth/recover/reset")
     async def auth_recover_reset(request: Request):
         b = await body_of(request)
-        sid = state.reset_password(b.get("reset_token", ""), b.get("new_password", ""))
-        after_unlock(sid)
+        sid = await off(lambda: opened(state.reset_password(b.get("reset_token", ""), b.get("new_password", ""))))
         return _ok({"session": sid}, request.state.rid)
 
     @app.get("/v1/auth/questions")
@@ -296,14 +336,14 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
     async def auth_questions_set(request: Request):
         session(request)
         b = await body_of(request)
-        state.set_questions(b.get("current_password", ""), b.get("questions"))
+        await off(state.set_questions, b.get("current_password", ""), b.get("questions"))
         return _ok({"changed": True, "notice": "이전 백업은 백업 당시 비밀번호나 당시 본인 확인 답으로 복원합니다."}, request.state.rid)
 
     @app.post("/v1/auth/change-password")
     async def auth_change(request: Request):
         session(request)
         b = await body_of(request)
-        state.change_password(b.get("current_password", ""), b.get("new_password", ""))
+        await off(state.change_password, b.get("current_password", ""), b.get("new_password", ""))
         return _ok({"changed": True, "notice": "이전 백업은 백업 당시 비밀번호나 당시 본인 확인 답으로 복원합니다."}, request.state.rid)
 
     # ---------- 사건 ----------
@@ -589,7 +629,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             from ..dialogue import engine as dlg  # noqa: PLC0415
             c = case_svc.get_case(ov.db, case_id)
             return dlg.start_step(ov.db, c, _dialogue_step(b, c), request.state.rid, recommender=_recommender()), c["revision"]
-        return idem(request, ov, "dialogue.start", b, run, status=201)
+        return await idem_off(request, ov, "dialogue.start", b, run, status=201)
 
     @app.post("/v1/cases/{case_id}/dialogue/messages")
     async def dialogue_message(request: Request, case_id: str):
@@ -610,14 +650,12 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
                               structurer=_structurer(), polisher=_polisher(), recommender=_recommender(), polish_later=True)
             return msgs, case_svc.get_case(ov.db, case_id)["revision"]
         # 추출에 AI를 쓰면 다른 요청(문장 강조)이 모델을 쓰는 동안 기다릴 수 있다. 이벤트 루프를 막지 않게 작업 스레드에서 처리한다.
-        from starlette.concurrency import run_in_threadpool  # noqa: PLC0415
         return await run_in_threadpool(idem, request, ov, "dialogue.message", b, run, 201)
 
     @app.post("/v1/cases/{case_id}/messages/{message_id}/polish")
     async def message_polish(request: Request, case_id: str, message_id: str):
         """1단계 마무리의 혐의사실 문장 정리(2026-12-11 사용자 요청): 화면이 '정리하고 있어요' 알림을 보인 뒤 이 요청을 보낸다.
         AI가 정리한 글(검사 통과분)을 반영하고 단계 정리 메시지를 붙인다. 같은 알림에 겹친 요청은 앞 요청 결과를 쓴다."""
-        from starlette.concurrency import run_in_threadpool  # noqa: PLC0415
         ov = session(request)
         b = await body_of(request)
 
@@ -645,7 +683,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
                 from ..dialogue import engine as dlg  # noqa: PLC0415
                 dlg.reask(ov.db, c, _dialogue_step(b, c), request.state.rid, recommender=_recommender())
             return c, rev
-        return idem(request, ov, "messages.undo", b, run)
+        return await idem_off(request, ov, "messages.undo", b, run)
 
     hl_locks: dict[tuple[str, str, str], Any] = {}  # (작업, 사건, 메시지) → asyncio.Lock: 같은 답변에 모델을 두 번 돌리지 않는다
 
@@ -686,7 +724,6 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         """근거 인용 답변에서 질문에 답하는 원문 문장 고르기(계획 5, RAG 생성 단계 — 원문 강조형). 같은 답변에는 하나만 만든다.
         모델 호출은 오래 걸리므로 별도 스레드에서 하고, DB 기록은 여기서 한다. 같은 답변에 대한 요청이 겹치면 앞 요청이 끝나길 기다려
         그 결과를 돌려준다(모델을 두 번 돌리지 않음). AI 설명은 강조를 먼저 보이도록 별도 요청(/explain)으로 만든다(2026-12-02)."""
-        from starlette.concurrency import run_in_threadpool  # noqa: PLC0415
         from ..dialogue import engine as dlg  # noqa: PLC0415
         from ..dialogue import qa  # noqa: PLC0415
         from ..inference import explainer  # noqa: PLC0415
@@ -721,7 +758,6 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         """AI 설명(A.X 4.0 Light, 사용자 결정 2026-12-01): 문장 강조가 나온 뒤 따로 만든다(2026-12-02, 강조를 먼저 보이게).
         문장 고르기와 같은 근거 목록을 쓴다(지시문은 다름, 2026-12-02 재평가). 결과는 강조 메시지에 덧붙인다.
         화면은 '원문 확인 필요' 표시와 함께 원문·강조 위에 보인다. 같은 답변에는 한 번만 만든다."""
-        from starlette.concurrency import run_in_threadpool  # noqa: PLC0415
         from ..dialogue import qa  # noqa: PLC0415
         from ..inference import explainer  # noqa: PLC0415
         ov = session(request)
@@ -944,8 +980,8 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         qp = request.query_params
         # scope=browse: 법령·서식 화면 검색(참고 자료인 편람·통계·도로교통법은 빼고 찾음, 2026-12-02 사용자 의견)
         exclude = knowledge.SEARCH_HIDDEN if qp.get("scope") == "browse" else ()
-        return _ok(knowledge.search(ov.db, qp.get("q", ""), qp.get("doc_id") or None, qp.get("effective_date") or None, exclude=exclude),
-                   request.state.rid)
+        return _ok(await off(lambda: knowledge.search(ov.db, qp.get("q", ""), qp.get("doc_id") or None, qp.get("effective_date") or None,
+                                                      exclude=exclude)), request.state.rid)
 
     @app.get("/v1/knowledge/terms")
     async def kn_terms(request: Request):
@@ -961,13 +997,11 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
     @app.get("/v1/knowledge/forms/{form_id:path}/layout")
     async def kn_form_layout(request: Request, form_id: str):
         session(request)
-        from starlette.concurrency import run_in_threadpool  # noqa: PLC0415
         return _ok(await run_in_threadpool(knowledge.form_layout, form_id), request.state.rid)
 
     @app.get("/v1/knowledge/forms/{form_id:path}/pdf")
     async def kn_form_pdf(request: Request, form_id: str):
         session(request)
-        from starlette.concurrency import run_in_threadpool  # noqa: PLC0415
         return _ok(await run_in_threadpool(knowledge.form_pdf, form_id), request.state.rid)
 
     @app.get("/v1/knowledge/articles/{article_id:path}")
@@ -1022,7 +1056,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             res = backup_svc.backup_and_prune(ov.db, state.header, ov.keys, settings.blobs_dir, settings.backups_dir, kind)
             ov.backup_since = time.monotonic()
             return res, None
-        return idem(request, ov, "backups.create", b, run, status=201)
+        return await idem_off(request, ov, "backups.create", b, run, status=201)
 
     @app.post("/v1/backups/auto")
     async def backup_auto(request: Request):
@@ -1030,7 +1064,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         사용자가 한 일이 아니므로 자동 잠금 시간을 늘리지 않는다(touch=False)."""
         ov = state.require(request.headers.get("X-DA-Session"), touch=False)
         now = time.monotonic()
-        res = backup_svc.auto_backup_if_due(ov.db, state.header, ov.keys, settings.blobs_dir, settings.backups_dir, ov.backup_since, now)
+        res = await off(backup_svc.auto_backup_if_due, ov.db, state.header, ov.keys, settings.blobs_dir, settings.backups_dir, ov.backup_since, now)
         if res.get("skipped") != "not_due":
             ov.backup_since = now  # 바뀐 내용이 없어도 다음 확인은 30분 뒤
         return _ok(res, request.state.rid)
@@ -1075,7 +1109,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             else:
                 raise ApiError(400, "CAPABILITY_REQUIRED", "저장 위치를 먼저 선택해 주세요.")
             return backup_svc.export_backup(ov.db, settings.backups_dir, backup_id, dest), None
-        return idem(request, ov, "backups.export", b, run)
+        return await idem_off(request, ov, "backups.export", b, run)
 
     @app.post("/v1/restores/inspect")
     async def restore_inspect(request: Request):
@@ -1092,7 +1126,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             p = _import_path(b, ".dabk", settings.backups_dir)
         staging = settings.data_dir / "restore-staging"
         answers = b.get("answers") if isinstance(b.get("answers"), list) else None
-        res = backup_svc.stage_restore(p, staging, password=b.get("password"), recovery_key=b.get("recovery_key"), answers=answers)
+        res = await off(lambda: backup_svc.stage_restore(p, staging, password=b.get("password"), recovery_key=b.get("recovery_key"), answers=answers))
         restore_tokens[res["inspect_token"]] = res
         out = {k: res[k] for k in ("backup_id", "created_at", "app_version", "schema_version", "case_count", "integrity_ok", "blob_count", "inspect_token")}
         if res["schema_version"] > state_schema():
@@ -1115,9 +1149,11 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         tok = restore_tokens.pop(str(b.get("inspect_token", "")), None)
         if not tok or tok["expires"] < time.time():
             raise ApiError(409, "RESTORE_TOKEN_EXPIRED", "백업 검사를 다시 해 주세요.")
-        safety = backup_svc.backup_and_prune(ov.db, state.header, ov.keys, settings.blobs_dir, settings.backups_dir, "pre_restore")
-        state.lock()  # 복원 중 일반 변경 금지: DB를 닫고 세션을 끝낸다
-        res = backup_svc.commit_restore(settings.data_dir, tok)
+        def work():
+            safety_ = backup_svc.backup_and_prune(ov.db, state.header, ov.keys, settings.blobs_dir, settings.backups_dir, "pre_restore")
+            state.lock()  # 복원 중 일반 변경 금지: DB를 닫고 세션을 끝낸다
+            return safety_, backup_svc.commit_restore(settings.data_dir, tok)
+        safety, res = await off(work)
         return _ok({**res, "safety_backup": safety["file_name"], "locked": True}, request.state.rid)
 
     # ---------- 업데이트(서명된 오프라인 자료 패키지) ----------
@@ -1126,7 +1162,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         ov = session(request)
         b = await body_of(request)
         p = _import_path(b, ".daup", settings.data_dir / "updates")
-        return _ok(update_svc.inspect(ov.db, p, settings.is_development), request.state.rid)
+        return _ok(await off(update_svc.inspect, ov.db, p, settings.is_development), request.state.rid)
 
     @app.post("/v1/updates/commit")
     async def update_commit(request: Request):
@@ -1138,7 +1174,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
                                     lambda: backup_svc.backup_and_prune(ov.db, state.header, ov.keys, settings.blobs_dir, settings.backups_dir, "pre_update"))
             st = _sync_index(ov.db)  # 바뀐 조문·교재의 검색 색인을 뒤에서 보충한다
             return {**res, "index_sync": bool(st)}, None
-        return idem(request, ov, "updates.commit", b, run)
+        return await idem_off(request, ov, "updates.commit", b, run)
 
     # ---------- 사건 삭제(종결과 분리, §12.6) ----------
     @app.post("/v1/cases/{case_id}/deletion-preview")
@@ -1177,7 +1213,6 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         d = system.check(settings.data_dir, {"available": st.available, "kind": st.kind, "build_id": st.build_id, "reason": st.reason})
         from ..inference import explainer  # noqa: PLC0415
         from ..retrieval import semantic  # noqa: PLC0415
-        from starlette.concurrency import run_in_threadpool  # noqa: PLC0415
         ex, sem = await run_in_threadpool(explainer.get), await run_in_threadpool(semantic.get)  # 첫 호출은 모델 파일 확인값 계산(수 초)
         d["models"] = [
             {"key": "explain", "label": "AI 설명(A.X 4.0 Light)", "available": ex is not None,

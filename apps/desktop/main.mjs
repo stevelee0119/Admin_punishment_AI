@@ -60,6 +60,29 @@ function backendCommand() {
   return { python: py, args: ['-m', 'app.main'], cwd: path.join(repo, 'backend') };
 }
 
+// 백엔드가 예기치 않게 끝나면 다시 띄운다(2026-12-12 감사 T2: 예전에는 화면만 다시 불러와 '로컬 서비스가 응답하지 않습니다'가 계속됨).
+// 5분 안에 3번 넘게 끝나면 되풀이하지 않고 알린다. 새 백엔드는 잠긴 상태로 시작하므로 세션을 비우고 화면을 다시 불러온다(로그인 화면).
+const RESTART_WINDOW_MS = 5 * 60_000;
+const RESTART_MAX = 3;
+let backendSpec = null;
+let restarts = [];
+
+function onBackendExit(code) {
+  console.error('backend exited', code);
+  if (app.isQuitting || !backendSpec) return;
+  bridge?.clearSession();
+  const now = Date.now();
+  restarts = restarts.filter((t) => now - t < RESTART_WINDOW_MS);
+  if (restarts.length >= RESTART_MAX) {
+    win?.webContents.reload();
+    dialog.showErrorBox('징계업무보조 AI', '로컬 서비스가 계속 종료되어 다시 시작하지 않았습니다. 프로그램을 닫고 다시 실행해 주세요. 입력한 내용은 이 PC에 암호화되어 저장되어 있습니다.');
+    return;
+  }
+  restarts.push(now);
+  backend = startBackend({ ...backendSpec, onExit: onBackendExit });
+  backend.ready.then(() => { if (!app.isQuitting) win?.webContents.reload(); }, (e) => console.error('backend restart failed', e?.message || e));
+}
+
 function launchBackend() {
   const cmd = backendCommand();
   const env = { DA_PROFILE: process.env.DA_PROFILE || (packaged ? 'production' : 'development') };
@@ -80,7 +103,8 @@ function launchBackend() {
   // 의미 검색 모델(e5, 근거 찾기 보조). 없으면 낱말 검색만 쓴다.
   const embed = packaged ? path.join(process.resourcesPath, 'embed', 'model-manifest.json') : path.join(repo, 'models/e5/model-manifest.json');
   if (fs.existsSync(embed)) env.DA_EMBED_MANIFEST = embed;
-  backend = startBackend({ ...cmd, env, onExit: (code) => { if (win && !app.isQuitting) win.webContents.reload(); console.error('backend exited', code); } });
+  backendSpec = { ...cmd, env };
+  backend = startBackend({ ...backendSpec, onExit: onBackendExit });
   bridge = createBridge({
     operations,
     getBackend: () => backend.ready,

@@ -13,3 +13,10 @@ test('main has smoke mode and keeps offline hardening', () => {
   const m = fs.readFileSync('apps/desktop/main.mjs', 'utf8');
   for (const s of ['DA_SMOKE', 'disable-component-update', 'disable-background-networking', 'sandbox: true', 'contextIsolation: true', "protocol.handle('app'"]) assert.ok(m.includes(s), s);
 });
+
+test('main restarts a backend that exits unexpectedly, with a limit (2026-12-12 audit T2)', () => {
+  const m = fs.readFileSync('apps/desktop/main.mjs', 'utf8');
+  for (const s of ['function onBackendExit', 'RESTART_MAX', 'bridge?.clearSession()', 'onExit: onBackendExit']) assert.ok(m.includes(s), s);
+  const p = fs.readFileSync('packages/bridge/backend-process.mjs', 'utf8');
+  assert.match(p, /START_TIMEOUT_MS = 120_000/);
+});
