@@ -34,16 +34,19 @@ test('사건 데이터·저장 문서는 확인(기본 아니요, 무인 제거�
   assert.ok(code.indexOf('RMDir /r "$R9\\DisciplineAssistant"') > yes);
 });
 
+// PATH에 없어도 Windows 기본 설치 위치의 NSIS를 쓴다(2026-12-13: 개발 PC에 NSIS를 설치했으나 PATH에 없어 늘 건너뛰던 문제).
+const MAKENSIS = ['makensis', 'C:\\Program Files (x86)\\NSIS\\makensis.exe', 'C:\\Program Files\\NSIS\\makensis.exe'].find((p) => {
+  try { execFileSync(p, ['-VERSION'], { stdio: 'ignore' }); return true; } catch { return false; }
+});
+
 test('makensis로 컴파일된다(있을 때만)', (t) => {
-  let ok = true;
-  try { execFileSync('makensis', ['-VERSION'], { stdio: 'ignore' }); } catch { ok = false; }
-  if (!ok) { t.skip('makensis 없음'); return; }
+  if (!MAKENSIS) { t.skip('makensis 없음'); return; }
   const dir = mkdtempSync(path.join(tmpdir(), 'nsis-'));
   const nsi = path.join(dir, 't.nsi');
   writeFileSync(nsi, ['Unicode true', '!include LogicLib.nsh', '!define isUpdated \'"0" == "1"\'', `!include "${nsh}"`,
     `OutFile "${path.join(dir, 't.exe')}"`, 'RequestExecutionLevel user', 'Section', '  WriteUninstaller "$EXEDIR\\u.exe"', 'SectionEnd',
     'Section "Uninstall"', '  !insertmacro customUnInstall', 'SectionEnd'].join('\n'));
-  execFileSync('makensis', ['-V2', '-WX', nsi], { stdio: 'pipe' });
+  execFileSync(MAKENSIS, ['-V2', '-WX', nsi], { stdio: 'pipe' });
   assert.ok(existsSync(path.join(dir, 't.exe')));
 });
 
@@ -102,9 +105,7 @@ test('설치 아이콘은 16~256 크기를 모두 담은 32비트 아이콘', ()
 });
 
 test('휘장 그림으로 설치·제거 창(MUI2)이 컴파일된다(makensis가 있을 때만)', (t) => {
-  let ok = true;
-  try { execFileSync('makensis', ['-VERSION'], { stdio: 'ignore' }); } catch { ok = false; }
-  if (!ok) { t.skip('makensis 없음'); return; }
+  if (!MAKENSIS) { t.skip('makensis 없음'); return; }
   const dir = mkdtempSync(path.join(tmpdir(), 'nsis-img-'));
   const nsi = path.join(dir, 't.nsi');
   // electron-builder(NsisTarget.configureDefines)가 단계형 설치 창에 넘기는 정의와 같은 이름.
@@ -115,6 +116,6 @@ test('휘장 그림으로 설치·제거 창(MUI2)이 컴파일된다(makensis�
     '!insertmacro MUI_PAGE_DIRECTORY', '!insertmacro MUI_PAGE_INSTFILES', '!insertmacro MUI_PAGE_FINISH',
     '!insertmacro MUI_UNPAGE_WELCOME', '!insertmacro MUI_UNPAGE_INSTFILES', '!insertmacro MUI_UNPAGE_FINISH',
     '!insertmacro MUI_LANGUAGE "Korean"', 'Section', '  WriteUninstaller "$EXEDIR\\u.exe"', 'SectionEnd', 'Section "Uninstall"', 'SectionEnd'].join('\n'));
-  execFileSync('makensis', ['-V2', '-WX', nsi], { stdio: 'pipe' });
+  execFileSync(MAKENSIS, ['-V2', '-WX', nsi], { stdio: 'pipe' });
   assert.ok(existsSync(path.join(dir, 't.exe')));
 });

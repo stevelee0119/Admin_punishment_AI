@@ -84,7 +84,8 @@ def parse(text: str, step: int) -> Command | None:
         # 칸 이름이 아니면 혐의사실 문장 속 구절 바꾸기('‘소령 김한솔’을 ‘중령 정민영, 소령 김한솔’로 바꿔줘', 2026-12-13 사용자 점검).
         # 바꿀 구절이 행위 기록에 글자 그대로 있을 때만 바꾼다(engine._edit).
         old, new = m.group(2).strip(" ‘’'\"“”"), m.group(3).strip(" ‘’'\"“”")
-        if len(old) >= 2 and new and old != new:
+        quoted = re.match(r"\s*[‘'\"“]", m.group(2)) is not None  # 한 글자 구절('뺨')은 따옴표로 짚었을 때만(다른 낱말 속 글자와 섞이지 않게)
+        if (len(old) >= 2 or (len(old) == 1 and quoted)) and new and old != new:
             return Command("swap", "act", "", old, new, _nth(m.group(1)))
         return None
     m = _CLEAR.match(t)

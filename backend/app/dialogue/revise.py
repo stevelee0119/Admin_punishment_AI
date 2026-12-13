@@ -581,11 +581,34 @@ def _units(sent: str) -> list[str]:
     return out
 
 
+# 'A 말고 B도 (같이) 맞았대요'처럼 B 뒤에 보탬 조사 '도'가 붙으면 바꾸는 말이 아니라 더하는 말이다(2026-12-13 실측:
+# 상대방이 '피해자 B도 같'으로 저장됨). 더하는 말은 꼴로 바꿀 자리를 정할 수 없어 다시 묻는다.
+_ADDS_RX = re.compile(r"^\s*((?:\S+\s+){0,2}?)\S*[가-힣0-9A-Za-z)]도(?:\s|$)(?!\s*아니)")
+_CLAUSE_END = re.compile(r"[,.!?~]|(?:이고|이며|이고요|에요|예요|이에요|입니다|이었|였|고|며|요|다)$")
+
+
+class _Adds:
+    """B 말 안(앞 낱말이 마디를 끝내지 않은 채)에서 '도'가 붙었을 때만 더하는 말(다음 마디의 '장소도'는 아님)."""
+    @staticmethod
+    def search(post: str):
+        m = _ADDS_RX.search(post)
+        if not m:
+            return None
+        if any(_CLAUSE_END.search(w) for w in m.group(1).split()):
+            return None
+        return m
+
+
+_ADDS = _Adds()
+
+
 def _split_contrast(sent: str) -> tuple[str, str, int] | None:
     """'A가 아니라 B' / 'A라고 했는데 B' / 'A에서 B로 바뀌었다' → (A쪽, B쪽, B가 시작하는 위치)."""
     for rx in (_NB, _WAS_BUT, _FROM_TO):
         m = rx.search(sent)
         if m and sent[: m.start()].strip() and sent[m.end():].strip():
+            if rx is _NB and _ADDS.search(sent[m.end():]):
+                return None
             return sent[: m.start()], sent[m.end():], m.end()
     return None
 
@@ -596,6 +619,8 @@ def contrast_kind(sent: str) -> str | None:
     for name, rx in (("nb", _NB), ("was", _WAS_BUT), ("moved", _FROM_TO)):
         m = rx.search(sent or "")
         if m and sent[: m.start()].strip() and sent[m.end():].strip():
+            if rx is _NB and _ADDS.search(sent[m.end():]):
+                return None
             return name
     return None
 

@@ -646,10 +646,20 @@ def _change_items(case: dict, text: str, st: dict, flags: list[str]) -> tuple[li
         st.pop("change_text", None)
         st.pop("change_retry", None)
         return [_it("/case/allegation_change", "changed")] + listed, None
+    added = _added_phrase(case, text, n)  # 'A 말고 B도 …'는 바꾸는 말이 아니라 더한 말(칸 읽기보다 먼저, 2026-12-13 실측)
+    if added:
+        st.pop("change_text", None)
+        st.pop("change_retry", None)
+        return [_it("/case/allegation_change", "changed")] + added, None
     if rv.items:
         st.pop("change_text", None)
         st.pop("change_retry", None)
         return [_it("/case/allegation_change", "changed")] + rv.items, None
+    extra = _verb_change(case, text, n)  # 바뀐 행위 동사('때린 게 아니라 밀친 거였대요', 2026-12-13 실측)
+    if extra:
+        st.pop("change_text", None)
+        st.pop("change_retry", None)
+        return [_it("/case/allegation_change", "changed")] + extra, None
     if rv.same:
         st.pop("change_text", None)
         st.pop("change_retry", None)
@@ -679,6 +689,85 @@ def _change_items(case: dict, text: str, st: dict, flags: list[str]) -> tuple[li
     st["change_retry"] = 1
     st.pop("change_text", None)
     return [], C.CHANGE_HOW.format(acts=_acts_lines(case))
+
+
+_ACT_TEXT_KEYS = ("content", "specific", "act_sentence")
+# 'A한 게 아니라 B한 거였대요' / 'A한 게 아니라 B했대요': 행위 동사가 바뀐 말(문법 꼴: 관형형 → 과거형, 2026-12-13 실측 — 전에는 다시 묻기만 함)
+_VERB_HEAD = r"([가-힣]+)\s*(?:게|것이|건|것은)\s*아니(?:라|고|었고)\s*,?\s*"
+_VERB_ADN = re.compile(_VERB_HEAD + r"([가-힣]+)\s*(?:거|것)(?:였|이었|예|이에|입|이래|래|이다|\s|$)")
+_VERB_PAST = re.compile(_VERB_HEAD + r"([가-힣]*(?:었|았|였|했|쳤|렸|켰|겼|졌|웠|왔|췄|셨|혔|섰|냈|봤|줬))(?:대|어|요|다|습|고|는데|$)")
+# 'A 말고 B도 (같이) …': 더한 말(보탬 조사 '도', 바꾸지 않고 A 뒤에 'B'를 더한다, revise._ADDS 참고)
+_ADD_NB = re.compile(r"^(?P<old>.+?)\s*말고\s+(?P<new>[^,.]+?)도(?:\s|$)(?!\s*아니)")
+
+
+def _adn_stem(word: str) -> str | None:
+    """관형형 → 어간: '때린' → '때리', '밀친' → '밀치', '잡은' → '잡'(모르면 None)."""
+    if len(word) >= 2 and word.endswith("은"):
+        return word[:-1]
+    last = word[-1]
+    if "가" <= last <= "힣" and (ord(last) - 0xAC00) % 28 == 4:
+        return word[:-1] + chr(ord(last) - 4)
+    return None
+
+
+def _past_word(word: str) -> str | None:
+    """'밀친' → '밀쳤'(관형형을 과거형으로)."""
+    st_ = _adn_stem(word)
+    return _stem_past(st_) if st_ else None
+
+
+def _acts_with(case: dict, needle: str, n: int | None) -> list[dict]:
+    acts = [a for a in case["acts"] if n is None or a["position"] == n]
+    return [a for a in acts if any(needle in (plan.val(a["fields"], k) or "") for k in _ACT_TEXT_KEYS)]
+
+
+def _verb_change(case: dict, text: str, n: int | None) -> list[dict]:
+    """'때린 게 아니라 밀친 거였대요'·'때린 게 아니라 밀쳤대요': 행위 기록의 '때렸'을 '밀쳤'으로(일이 하나로 가려질 때만)."""
+    m = _VERB_ADN.search(text)
+    new_p = _past_word(m.group(2)) if m else None
+    if not m or not new_p:
+        m = _VERB_PAST.search(text)
+        new_p = m.group(2) if m else None
+    if not m or not new_p:
+        return []
+    old_st = _adn_stem(m.group(1))
+    old_p = _stem_past(old_st) if old_st else None
+    if not old_p or old_p == new_p:
+        return []
+    acts = _acts_with(case, old_p, n)
+    if len(acts) != 1:  # 어느 일인지 가릴 수 없으면 바꾸지 않는다
+        return []
+    a = acts[0]
+    return [_it(_ap(a["id"], k), (plan.val(a["fields"], k) or "").replace(old_p, new_p))
+            for k in _ACT_TEXT_KEYS if old_p in (plan.val(a["fields"], k) or "")]
+
+
+def _added_phrase(case: dict, text: str, n: int | None) -> list[dict]:
+    """'피해자 A 말고 피해자 B도 같이 맞았대요' → 행위 기록의 '피해자 A(후임 일병)' 뒤에 ' 및 피해자 B'(옛 값이 적힌 일이 하나일 때만)."""
+    m = _ADD_NB.search(RV._LEAD.sub("", text.strip()))
+    if not m:
+        return []
+    old, new = m.group("old").strip(" ‘’'\"“”"), m.group("new").strip(" ‘’'\"“”")
+    new = re.sub(r"(?:에서|으로|로|에게|한테|을|를|이|가)$", "", new)  # '화장실에서도' → '화장실'(조사는 옛 값 뒤의 것을 그대로 씀)
+    if not _acts_with(case, old, n):
+        old = re.sub(r"(?:이|가|은|는|을|를)$", "", old)
+    if len(old) < 2 or not new or new in old:
+        return []
+    acts = _acts_with(case, old, n)
+    if len(acts) != 1:
+        return []
+    a = acts[0]
+    out = []
+    for k in _ACT_TEXT_KEYS + ("target",):
+        v = plan.val(a["fields"], k) or ""
+        i = v.find(old)
+        if i < 0 or new in v:
+            continue
+        end = i + len(old)
+        if v[end:end + 1] == "(" and ")" in v[end:]:  # '피해자 A(후임 일병)'의 괄호까지
+            end = v.index(")", end) + 1
+        out.append(_it(_ap(a["id"], k), v[:end] + " 및 " + new + v[end:]))
+    return out
 
 
 def _victim_request_items(v: dict, text: str, whole: bool = False) -> list[dict]:
@@ -4366,7 +4455,8 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
         lab = _label(ftext)
         # 달라진 점 질문: 행위 내용을 고쳐 말한 것은 혐의사실 해석기가 읽는다(값을 통째로 바꾸지 않고 문장 속 낱말을 고침)
         chg = cur.slot == "change" and confirm is None and not pend.get("need")
-        if chg and fx and (fx.group(1) in ("장소", "상대방") or RV.read(case, ftext, _nth(ftext)).said):
+        if chg and fx and (fx.group(1) in ("장소", "상대방") or RV.read(case, ftext, _nth(ftext)).said
+                           or _ADD_NB.search(RV._LEAD.sub("", ftext.strip()))):  # 'A 말고 B도 …'는 더한 말(2026-12-13 실측)
             fx = None
         if fx and fx.group(1):
             lab_field, lab_value = fx.group(1), fx.group(3)

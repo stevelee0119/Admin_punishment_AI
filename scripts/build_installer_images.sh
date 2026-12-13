@@ -18,7 +18,9 @@ NAVY_BOTTOM='#111B3A'
 GOLD='#C9A54B'
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
-command -v convert >/dev/null || { echo "ImageMagick(convert)가 필요합니다"; exit 1; }
+# ImageMagick 7(Windows 설치본)은 'magick'만 있고 'convert'는 없을 수 있다(Windows의 convert.exe는 다른 프로그램).
+if command -v magick >/dev/null; then convert() { magick "$@"; }; identify() { magick identify "$@"; }
+elif ! command -v convert >/dev/null; then echo "ImageMagick(magick 또는 convert)가 필요합니다"; exit 1; fi
 [ -f "$SRC" ] || { echo "원본 없음: $SRC"; exit 1; }
 
 # 휘장만 남기고(투명 여백 제거) 정사각형으로 맞춘다.

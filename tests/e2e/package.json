@@ -1,0 +1,8 @@
+{
+  "name": "discipline-assistant-e2e",
+  "private": true,
+  "description": "화면 흐름 시험(walkthrough·recover·later·forms) 전용. 설치: npm ci && npx playwright install chromium",
+  "devDependencies": {
+    "playwright": "1.66.0"
+  }
+}

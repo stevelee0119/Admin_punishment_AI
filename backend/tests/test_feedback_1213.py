@@ -201,3 +201,48 @@ def test_phrase_swap_not_in_record_is_not_applied(api):
     before = _case(api, c)["acts"][0]["fields"]["content"]["value"]
     _talk(api, c, 1, ["'대위 박철수'를 '중령 정민영'으로 바꿔줘."])  # 기록에 없는 구절은 바꾸지 않는다
     assert _case(api, c)["acts"][0]["fields"]["content"]["value"] == before
+
+
+def test_step4_adding_person_is_not_a_replacement():
+    """2026-12-13 실측: 4단계 '피해자 A 말고 피해자 B도 같이 맞았대요'가 상대방을 '피해자 B도 같'으로 바꿨다 — 더하는 말은 바꾸지 않는다."""
+    from app.dialogue import revise as RV
+    for t in ("피해자 A 말고 피해자 B도 같이 맞았대요", "손바닥 말고 주먹도 썼대요"):
+        assert RV._split_contrast(t) is None and RV.contrast_kind(t) is None, t
+    for t in ("손바닥이 아니라 주먹으로 때렸대요", "2회 말고 3회였어요", "2생활관이 아니라 화장실도 아니고 복도였어요"):
+        assert RV._split_contrast(t) is not None, t
+
+
+def test_one_letter_swap_needs_quotes():
+    """2026-12-13 실측: 4단계 "'뺨'을 '얼굴'로 바꿔 주세요"가 반영되지 않음(두 글자 이상만 받던 조건). 따옴표로 짚은 한 글자는 받는다."""
+    from app.dialogue import edit as ED
+    cmd = ED.parse("'뺨'을 '얼굴'로 바꿔 주세요", 4)
+    assert (cmd.kind, cmd.label, cmd.value) == ("swap", "뺨", "얼굴")
+    assert ED.parse("뺨을 얼굴로 바꿔줘", 4) is None  # 따옴표 없는 한 글자는 짐작하지 않는다
+
+
+def test_adds_only_inside_the_new_phrase():
+    """'도'가 다음 마디에 있으면('…13일이고, 장소도 …', '…오가상이에요. 자료 이름도 …') 바꾸는 말 그대로다(개발 세트 W3-049·W4-013 회귀)."""
+    from app.dialogue import revise as RV
+    for t in ("11월 12일이 아니라 2026년 11월 13일이고, 장소도 3생활관이 아니라 체력단련실입니다.",
+              "목격자가 이가상이 아니라 오가상이에요. 자료 이름도 목격자 일병 오가상 진술서예요"):
+        assert RV._split_contrast(t) is not None, t
+    assert RV._split_contrast("피해자 A 말고 피해자 B도 같이 맞았대요") is None
+
+
+from tests.flow24 import flow  # noqa: E402,F401
+
+
+def test_step4_added_and_verb_changes_dialogue(flow):  # noqa: F811
+    """2026-12-13 실측: 4단계 '달라진 점'에서 더하는 말·행위 동사가 바뀐 말이 반영되지 않거나(다시 묻기) 장소를 '화장실에서도 때렸대'로 저장했다."""
+    cases = {
+        "피해자 A 말고 피해자 B도 같이 맞았대요": "피해자 A(후임 일병) 및 피해자 B의 뺨을",
+        "손바닥 말고 주먹도 썼대요": "손바닥 및 주먹으로",
+        "2생활관 말고 화장실에서도 때렸대요": "2생활관 및 화장실에서",
+        "때린 게 아니라 밀친 거였대요": "2회 밀쳤어요",
+        "조사해 보니 때린 게 아니라 꼬집은 거였어요": "2회 꼬집었어요",
+    }
+    for said, want in cases.items():
+        cid, _q = flow.at("base", 4, "change")
+        t = flow.say(cid, 4, said)
+        assert want in (t.diff.get("act1/content") or ""), (said, t.diff)
+        assert "act1/location" not in t.diff and t.diff.get("case/allegation_change") == "changed", (said, t.diff)
