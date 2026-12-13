@@ -158,6 +158,11 @@ class SemanticSearch:
             with self._lock:
                 if self._llm is None:
                     import llama_cpp  # noqa: PLC0415
+
+                    from ..inference import llm as _engine  # noqa: PLC0415
+                    # 설치본 엔진은 CPU 변형을 동적으로 불러온다(GGML_BACKEND_DL). A.X보다 먼저 열면 엔진이 없어 실패하므로
+                    # A.X와 같은 불러오기를 먼저 한다(정적 빌드에서는 아무것도 하지 않음, 2026-12-13 Windows 실측).
+                    _engine._load_cpu_backends()
                     # 배치 128토큰: llama.cpp가 배치 크기 × 어휘 수만큼 출력 버퍼를 잡아(512면 약 490MB) 질문 길이에 맞게 줄인다.
                     # 더 긴 글은 앞 128토큰만 쓴다(truncate). 색인은 build_semantic_index.py가 미리 계산한다.
                     self._llm = llama_cpp.Llama(model_path=str(self.model_path), embedding=True, n_ctx=512, n_batch=self.n_batch, n_ubatch=self.n_batch,
