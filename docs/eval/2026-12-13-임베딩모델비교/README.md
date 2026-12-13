@@ -66,3 +66,24 @@ Windows 설치본의 llama 엔진은 CPU 변형을 실행 중에 불러온다(GG
 
 ## 6. 측정 도구(저장소 밖, 다시 할 때 참고)
 측정 도구는 저장소 코드를 바꾸지 않고 실행 중에만 끼워 넣었다: `run.py`(index·qa·guide·sims·speed, 엔진 확인), `calib.py`(분위 맞추기), `fidelity.py`(원본 대 GGUF), `vcompare.py`(환경 간 비트 비교). 원본 모델 내려받기는 Hugging Face 공식 저장소에서 판(커밋)을 고정했다.
+
+## 7. 추가: e5의 큰 판(multilingual-e5-large·large-instruct) — 같은 날, 같은 조건
+e5-base는 HF main(`d128750…`, 2026-04 평가 결과 추가)과 가중치 해시가 같아 **새 판이 없다**. 같은 제작자(intfloat)의 윗급 둘을 같은 방법으로 쟀다
+(e5-large `3d7cfbd…` FP32 원본, large-instruct `274baa4…` FP16 원본, 둘 다 MIT·5.6억·평균 풀링; large는 `query: `/`passage: `, large-instruct는 질문 앞 `Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery: `, 문서 앞머리 없음).
+변환 충실도 0.9996~0.9998, 모델 파일 575MiB, 문턱(분위 맞추기) large 0.816·0.837·0.807, large-instruct 0.865·0.889·0.865.
+
+| 세트 | e5-base(현행) | e5-large | e5-large-instruct |
+|---|---|---|---|
+| 법령 질문 개발(15) | 15 | 15 | 15 |
+| 바꿔 말한 법령 질문(74) | 72 | 72 | 73 |
+| **처음 보는 법령 질문(24)** | **21** | 20 | 20 |
+| 교재 개발 재현율@2(47) | 30 | 32 | 30 |
+| 교재 개발 멈춤(12) | 7 | 6 | 7 |
+| **교재 봉인 재현율@2(25)** | **20** | **20** | 19 |
+| 교재 봉인 멈춤(6) | 2 | 3 | 3 |
+| 질문 하나 벡터 계산(중앙값) | 59ms | 149ms | 127ms |
+| 교재 검색 질문당(중앙값) | 66ms | 164ms | 257ms |
+| 최대 메모리 / 모델 파일 | 432MB / 289MiB | 658MB / 575MiB | 658MB / 575MiB |
+| 색인 만들기 | 4분 | 8분 | 11분 |
+
+**큰 판도 e5-base보다 낫지 않다**(처음 보는 법령 질문 −1, 교재 봉인 0·−1). 크기 2배·계산 2~4배를 들일 이유가 없어 e5-base를 유지한다.
