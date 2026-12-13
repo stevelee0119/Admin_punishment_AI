@@ -29,7 +29,7 @@ def test_catalog_has_no_development_samples():
 
 def test_steps_1_to_4_documents():
     by_step = {s: sorted(t.type_id for t in CATALOG.values() if t.step == s) for s in (1, 2, 3, 4)}
-    assert by_step == {1: ["D34", "D36"], 2: ["D07V"], 3: ["D30A", "D30B"], 4: ["D09", "D09A", "D33", "D35", "D35B"]}
+    assert by_step == {1: ["D34", "D36"], 2: ["D07V"], 3: ["D30A", "D30B"], 4: ["D09", "D09A", "D32", "D35", "D35B"]}  # 경고장 D33은 8단계, 불요구 사유서 D32는 4단계(2026-12-13)
 
 
 def test_confirmation_form_filled_from_case(api):
@@ -60,6 +60,9 @@ def test_warning_letter_only_when_planned(api):
     full = api.get(f"/v1/cases/{c['id']}").json()["data"]
     assert CATALOG["D33"].availability(full)[0] is False
     c = _patch(api, c, [{"path": "/case/warning_planned", "value": "yes"}, {"path": "/case/subject_duty", "value": "가상 운전 임무"}])
+    full = api.get(f"/v1/cases/{c['id']}").json()["data"]
+    assert CATALOG["D33"].availability(full)[0] is False  # 건의만으로는 안 됨 — 징계권자의 최종 결정이 있어야(2026-12-13)
+    c = _patch(api, c, [{"path": "/case/authority_referral", "value": "warning"}])
     full = api.get(f"/v1/cases/{c['id']}").json()["data"]
     assert CATALOG["D33"].availability(full)[0] is True
     xml = _xml(api, c, "D33")

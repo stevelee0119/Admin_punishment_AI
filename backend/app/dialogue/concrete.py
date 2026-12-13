@@ -63,11 +63,22 @@ def bare_charge(text: str) -> str | None:
     return re.sub(r"(?:을|를|이|가)$", "", m.group("n")).strip() or None
 
 
+# 다른 낱말 속에 흔히 들어 있는 짧은 평가 낱말은 낱말 첫머리일 때만 본다(2026-12-13 사용자 점검:
+# '심포지엄을 준비하면서'의 '준·비하'를 '비하'로 읽어 '‘비하’라고 하셨는데'를 물음, '목욕을'·'목욕했'도 같은 꼴).
+_WORD_START = ("비하", "욕을", "욕했", "막말", "강요", "위협")
+
+
+def has_word(text: str, w: str) -> bool:
+    if w not in _WORD_START:
+        return w in text
+    return bool(re.search(rf"(?<![가-힣]){w}", text) or re.search(rf"인격\s*{w}", text))
+
+
 def category(text: str) -> str | None:
     if not text or _SPECIFIC.search(text):
         return None
     for cat, words in WORDS.items():
-        hit = [w for w in words if w in text]
+        hit = [w for w in words if has_word(text, w)]
         if hit and not all(_has_content(text, w) for w in hit):
             return cat
     if bare_charge(text):
@@ -79,7 +90,7 @@ def lead_word(text: str, cat: str) -> str:
     """구체화 질문 앞머리에 되풀이할 낱말('‘폭언’이라고 하셨는데')."""
     if cat == "general":
         return bare_charge(text) or ""
-    return next((w for w in WORDS.get(cat, ()) if w in (text or "")), "")
+    return next((w for w in WORDS.get(cat, ()) if has_word(text or "", w)), "")
 
 
 def prompt(cat: str) -> str:
@@ -104,7 +115,7 @@ def kind(text: str) -> str | None:
     if not text:
         return None
     for cat, words in WORDS.items():
-        if any(w in text for w in words):
+        if any(has_word(text, w) for w in words):
             if cat == "duty" and _LATE.search(text):
                 return "absence"  # 늦은 출근·복귀('…까지 출근해야 하는데 …에 출근')는 근무지 이탈 틀(근무 장소·이탈 시작·종료 시간·동기)
             return cat

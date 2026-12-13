@@ -151,8 +151,10 @@ FIELDS: dict[str, FieldSpec] = {
         _f("case", "violation_types", "비위유형(상훈감경 제외대상) 해당 항목", "choice_list", 4, choices=VIOLATION_TYPES),
         _f("case", "criminal_status", "형사처벌 및 변상책임 이행 상황", "text", 4, 1000),
         _f("case", "warning_planned", "서면경고(경고장) 건의", "enum", 4, choices=("yes", "no")),
-        _f("case", "subject_duty", "징계혐의자의 임무", "text", 4, 1000),
-        _f("case", "future_attitude", "앞으로의 근무자세", "text", 4, 1000),
+        # 징계권자의 최종 결정(2026-12-13 사용자 결정): 이 값이 있을 때만 단계가 바뀐다(domain/route.py). 불요구를 건의했을 때만 묻는다.
+        _f("case", "authority_referral", "징계권자 결정(의결요구 여부)", "enum", 4, choices=("request", "not_required", "warning")),
+        _f("case", "subject_duty", "징계혐의자의 임무", "text", 8, 1000),
+        _f("case", "future_attitude", "앞으로의 근무자세", "text", 8, 1000),
         _f("case", "writer_override", "작성자(소속|직책|계급|성명)", "text", 4, 200),
         # 우측 문서 초안에서 사용자가 직접 고친 칸 값(2026-12-03 사용자 요청): {"문서 번호": {"칸 키": "값"}} JSON 문자열
         _f("case", "doc_overrides", "문서 초안에서 직접 고친 내용", "text", 1, 20000),
@@ -214,6 +216,16 @@ FIELDS: dict[str, FieldSpec] = {
         # 징계유예(2026-12-06 사용자 요청): 별지 제14호 '4. 유예사유', 별지 제15호 '3. 징계유예취소 사유'(훈령 제46조①②)
         _f("case", "deferral_reason", "유예 사유", "text", 7, 2000),
         _f("case", "deferral_cancel_reason", "징계유예 취소 사유", "text", 7, 2000),
+        # 징계의결불요구(서면경고) 경로(2026-12-13 사용자 요청): 5단계 처분사전통지(행정절차법 제21조, 훈령 제21조④),
+        # 7단계 의견 반영·철회(행정절차법 제27조·제27조의2), 8단계 경고장 수여(훈령 제21조③, 별지 제4호)
+        _f("case", "prenotice_date", "처분사전통지일", "date", 5),
+        _f("case", "opinion_deadline", "의견제출기한", "date", 5),
+        _f("case", "opinion_office", "의견제출처(부서·연락처)", "text", 5, 500),
+        _f("case", "opinion_summary", "제출 의견 요지", "text", 7, 2000),
+        _f("case", "warning_decision", "서면경고 유지·철회", "enum", 7, choices=("keep", "withdraw")),
+        _f("case", "warning_decision_date", "서면경고 유지·철회 결정일", "date", 7),
+        _f("case", "warning_date", "경고장 수여일", "date", 8),
+        _f("case", "warning_serial", "경고장 일련번호", "text", 8, 50),
         # S08 — 처분서 교부 (§4.9)
         _f("case", "disposition_date", "처분일", "date", 8),
         _f("case", "delivery_status", "처분서 교부 상태", "enum", 8, choices=DELIVERY),

@@ -32,6 +32,8 @@ SOURCES = [
      "issuer": "국방부", "url": "https://www.law.go.kr/법령/군인의지위및복무에관한기본법", "retrieved_at": "2026-12-01"},
     {"file": "도로교통법_제44조.md", "doc_id": "LAW_RTA", "name": "도로교통법", "kind": "법률",
      "issuer": "경찰청", "url": "https://www.law.go.kr/법령/도로교통법", "retrieved_at": "2026-12-01"},
+    {"file": "행정절차법_제21조_제27조.md", "doc_id": "LAW_APA", "name": "행정절차법", "kind": "법률",
+     "issuer": "행정안전부", "url": "https://www.law.go.kr/법령/행정절차법", "retrieved_at": "2026-12-13"},
     {"file": "군인징계령.md", "doc_id": "DEC_MDD", "name": "군인 징계령", "kind": "대통령령",
      "issuer": "국방부", "url": "https://www.law.go.kr/법령/군인징계령"},
     {"file": "군인징계령시행규칙.md", "doc_id": "RUL_MDD", "name": "군인 징계령 시행규칙", "kind": "국방부령",

@@ -55,9 +55,12 @@ def _row(case: dict) -> dict:
             cells.append({"key": key, "step": step, "value": None, "state": "na"})
             continue
         state = "done" if value else "empty"
+        note = None
         if key == "attend" and value and _attend_late(case):
-            state = "late"
-        cells.append({"key": key, "step": step, "value": value, "state": state})
+            # 통지 관련 특별한 사정을 기록했으면 빨간 경고 대신 주황 '사유 있음'(2026-12-13 사용자 요청; 위법 여부는 판단하지 않음)
+            note = _val(cf.get("notice_special"))
+            state = "late_excused" if note else "late"
+        cells.append({"key": key, "step": step, "value": value, "state": state, **({"note": note} if note else {})})
     done = case["lifecycle"] in DONE
     if not done:  # 다음 할 일: 아직 비어 있는 첫 칸(해당 없는 칸 제외)
         nxt = next((c for c in cells if c["state"] in ("empty", "planned")), None)

@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 
 from ..domain.fields import VIOLATION_TYPES
-from .catalog_b2 import Missing, _cf, _fmt_date, _set, authority, v
+from .catalog_b2 import Missing, _cf, _fmt_date, _set, authority, unit_of, v
 from .catalog_c import _snapshot_rows
 
 
@@ -76,8 +76,81 @@ def warning(case):
               "position": v(s.get("position")), "charge": charge, "duty": duty,
               "facts": f"{fact_txt} 엄중 문책하여야 할 것이나" if fact_txt else None,  # ④ 말미 문구(작성요령)
               "reason": reason, "future": _cf(case, "future_attitude"),
-              "authority_title": a["title"], "authority_rank": a["rank"], "authority_name": a["name"]}
+              "authority_title": a["title"], "authority_rank": a["rank"], "authority_name": a["name"],
+              # 8단계 수여일·일련번호(2026-12-13: 처분사전통지와 의견 확인 뒤 8단계에서 작성, 훈령 제21조③ 수여일 순서)
+              "serial": f"제 {_cf(case, 'warning_serial')} 호" if _cf(case, "warning_serial") else None, "date": _fmt_date(_cf(case, "warning_date"))}
+    if not _cf(case, "warning_date"):
+        m.items.append({"path": "/case/warning_date", "label": "경고장 수여일"})
     return {"subject": " ".join(x for x in (unit, rank, name) if x), "charge": charge}, fields, m.items
+
+
+def _fact_text(case, m) -> str:
+    facts = _snapshot_rows(case, m) if case.get("allegation_snapshot") else [
+        v(a["fields"].get("allegation_text")) or v(a["fields"].get("content")) or "" for a in case["acts"]]
+    return " ".join(f.replace("\n", " ") for f in facts if f).strip()
+
+
+_AUTH_LINE = {"not_required": "징계의결불요구",
+              "warning": "징계의결불요구(서면경고) — 처분사전통지 뒤 제출 의견을 보고 7단계에서 경고장 수여를 최종 결정",
+              "request": "징계의결요구"}
+
+
+def nonreferral_reason(case):
+    """징계의결불요구 사유서(서면경고 경로 5단계, 2026-12-13 사용자 요청). 육군규정 서식을 받기 전까지는 자리와
+    4단계에서 말한 불요구 사유·혐의사실만 참고로 보여 준다(공식 서식 아님, 사용자 결정 2026-12-13 '자리만 두기')."""
+    from .devtemplate import BOLD_MARK  # noqa: PLC0415
+    from ..domain import route  # noqa: PLC0415
+    m = Missing()
+    s = case["subject"]
+    who = " ".join(x for x in (v(s.get("unit")), v(s.get("rank")), v(s.get("name"))) if x)
+    reason = m.need("/case/not_required_reason", "의결불요구 사유", _cf(case, "not_required_reason"))
+    lines = ["", "※ 육군규정 서식 확인 시 반영 예정입니다. 지금은 문서 자리와 참고 내용만 보여 줍니다.", "",
+             BOLD_MARK + "징계혐의자", "  " + who, "",
+             BOLD_MARK + "징계혐의사실", "  " + _fact_text(case, m), "",
+             BOLD_MARK + "징계의결불요구 사유(4단계 건의)", "  " + (reason or ""), "",
+             BOLD_MARK + "징계권자 결정", "  " + _AUTH_LINE.get(route.final(case) or "", "징계권자 결정 전")]
+    return {"body": lines}, {}, m.items
+
+
+PRENOTICE_TITLE = "서면경고(경고장 수여)"
+PRENOTICE_CONTENT = ("징계의결을 요구하지 아니하고 「국방부 군인·군무원 징계업무처리 훈령」 별지 제4호서식에 따른 경고장을 수여함"
+                     "(징계의결불요구 및 서면경고)")
+PRENOTICE_BASIS = ("「국방부 군인·군무원 징계업무처리 훈령」 제21조(징계의결 불요구 및 경고) 제3항: 제1항에 따라 징계의결을 요구하지 아니하는 경우 "
+                   "징계권자는 징계혐의자에 대하여 별지 제4호서식의 경고장을 수여할 수 있다. 같은 조 제4항: 제3항에 따라 경고장을 수여하는 경우 "
+                   "「행정절차법」 제21조 및 제27조에 따라 징계혐의자에게 사전 통지를 하고 의견제출 기회를 주어야 한다.")
+
+
+def prenotice(case):
+    """처분사전통지서(의견제출통지) — 행정절차법 시행규칙 별지 제8호서식(행정절차법 제21조제1항, 훈령 제21조④; 2026-12-13 사용자 요청).
+    처분의 제목·내용·법적 근거는 이 경로에서 정해진 문구, 원인이 되는 사실은 혐의사실, 제출처 기관·담당자는 설정값을 쓴다.
+    당사자 주소는 묻지 않는다(빈칸 — '내용 고치기'로 적음)."""
+    m = Missing()
+    s = case["subject"]
+    rank, name = v(s.get("rank")), v(s.get("name"))
+    m.need("/subject/name", "성명", name)
+    who = " ".join(x for x in (v(s.get("unit")), rank, name) if x)
+    facts = _fact_text(case, m)
+    a = authority(case)
+    w = writer(case)
+    unit = unit_of(case)
+    deadline = _cf(case, "opinion_deadline")
+    m.need("/case/opinion_deadline", "의견제출기한", deadline)
+    m.need("/case/opinion_office", "의견제출처(부서·연락처)", _cf(case, "opinion_office"))
+    office = _cf(case, "opinion_office") or ""
+    import re as _re  # noqa: PLC0415
+    phone = _re.search(r"\d{2,4}\)?[-\s.]?\d{3,4}[-\s.]\d{4}", office)
+    dept = _re.sub(r"[,，]?\s*(?:전화(?:번호)?|연락처|tel)?\s*[:：]?\s*$", "", office[:phone.start()] if phone else office).strip(" ,") or None
+    fields = {"agency": unit, "recipient": f"수신자  {who}" if who else None,
+              "title": PRENOTICE_TITLE, "name": " ".join(x for x in (rank, name) if x) or None, "address": None,
+              "facts": facts or None, "content": PRENOTICE_CONTENT, "basis": PRENOTICE_BASIS,
+              "office_agency": unit, "office_dept": dept, "office_person": " ".join(x for x in (w["rank"], w["name"]) if x) or None,
+              "office_address": None, "office_phone": phone.group(0) if phone else None,
+              "deadline": (_fmt_date(deadline) + "까지") if deadline else None,
+              "sender": " ".join(x for x in (a["title"],) if x) or None}
+    if not a["title"]:
+        m.items.append({"path": "settings.authority", "label": "징계권자 직위(발신명의)"})
+    m.items.append({"path": "prenotice#address", "label": "당사자 주소"})
+    return {"subject": who, "deadline": _fmt_date(deadline) if deadline else ""}, fields, m.items
 
 
 def stop_decision(case):
@@ -165,13 +238,30 @@ def award_extract(case):
 
 
 def only_request(case):
-    ok = _cf(case, "referral_decision") == "request"
+    from ..domain import route  # noqa: PLC0415
+    ok = route.requested(case)  # 건의가 의결요구이거나 징계권자가 의결요구로 결정(2026-12-13)
     return ok, None if ok else "‘의결요구 절차로 진행’을 정한 경우에 만듭니다(징계위원회 제출용)."
 
 
 def only_warning(case):
-    ok = _cf(case, "referral_decision") == "not_required" and _cf(case, "warning_planned") == "yes"
-    return ok, None if ok else "의결을 요구하지 않고 경고장을 주기로 한 경우에 만듭니다(훈령 제21조)."
+    from ..domain import route  # noqa: PLC0415
+    ok = route.warning_path(case)  # 징계권자의 최종 결정이 징계의결불요구(서면경고)일 때만(건의만으로는 아님, 2026-12-13)
+    return ok, None if ok else "징계권자가 징계의결불요구(서면경고)로 결정한 경우에 만듭니다(훈령 제21조)."
+
+
+def nonref_proposed(case):
+    """불요구 사유서 양식: 징계간사가 불요구를 건의했고 징계권자가 의결요구로 결정하지 않았을 때(2026-12-13 사용자 결정 '양식만 추가')."""
+    from ..domain import route  # noqa: PLC0415
+    ok = route.proposed_nonref(case) and not route.requested(case)
+    return ok, None if ok else "징계의결불요구를 건의한 경우에 만듭니다(훈령 제21조)."
+
+
+def warning_given(case):
+    """경고장(8단계): 서면경고 경로이고 7단계에서 철회하지 않았을 때(2026-12-13 사용자 결정 '철회하면 경고 없이 종결')."""
+    ok, why = only_warning(case)
+    if ok and _cf(case, "warning_decision") == "withdraw":
+        return False, "7단계에서 서면경고를 철회해 경고장을 만들지 않습니다(행정절차법 제27조의2, 훈령 제21조③)."
+    return ok, why
 
 
 STATEMENT_RULE = "ADM_3084:제20조의2"

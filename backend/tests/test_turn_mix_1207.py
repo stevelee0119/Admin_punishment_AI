@@ -67,7 +67,7 @@ def test_branch_question_against_answer_is_not_filled(flow):  # noqa: F811
 
 def test_upcoming_tags_branch_questions(flow):  # noqa: F811
     """건의 질문 다음은 값에 따라 갈린다: 한쪽 갈래에서만 묻는 질문에는 ((칸, 그 값들), …)이 붙는다
-    (계획상 확인서·집행 여건은 요구일 때만, 사유·서면경고는 불요구일 때만, 임무·근무자세는 불요구 + 서면경고일 때만)."""
+    (계획상 확인서·집행 여건은 요구일 때만, 사유·서면경고는 불요구일 때만; 임무·근무자세는 8단계로 옮김 2026-12-13)."""
     cid, _asked = flow.at("base", 4, "decision")
     case = flow.case(cid)
     from app.dialogue import plan  # noqa: PLC0415
@@ -76,7 +76,7 @@ def test_upcoming_tags_branch_questions(flow):  # noqa: F811
     assert cur is not None and cur.slot == "decision", cur
     ups = {q.slot: getattr(q, "cond", "없음") for q in R.upcoming(case, 4, st, cur, 8)}
     assert ups.get("not_required_reason") == (("/case/referral_decision", ("not_required",)),), ups
-    assert ups.get("subject_duty") == (("/case/referral_decision", ("not_required",)), ("/case/warning_planned", ("yes",))), ups
+    assert "subject_duty" not in ups, ups  # 임무·근무자세는 8단계 경고장 질문(2026-12-13)
     assert ups.get("violation") == (("/case/referral_decision", ("request",)),), ups  # 계획상 요구일 때만 묻는다
 
 
@@ -139,10 +139,11 @@ def test_mixed_turn_2(flow, cid, variant, step, slot, nth, text, expect):  # noq
 
 
 def test_confirm_not_taken_after_fix(flow):  # noqa: F811
-    """'확정하기 전에 하나만 고칠게요 …': 고친 값만 넣고 확정 질문은 다시 묻는다(확정으로 받지 않음)."""
+    """'확정하기 전에 하나만 고칠게요 …': 고친 값만 넣고 확정으로 받지 않는다(확정 질문은 2026-12-13부터 묻지 않음 — 단계가 끝난 자리)."""
     t = flow.turn("officer", 4, "confirm_snapshot",
                   "잠깐만요, 확정하기 전에 하나만 고칠게요. 방금 집행에 지장 없다고 했는데 확인해 보니 2026년 12월 21일부터 24일까지 연가가 잡혀 있습니다.")
-    assert t.next == "confirm_snapshot", t.next
+    assert t.diff.get("case/execution_check") == "issue", t.diff
+    assert not any(k.startswith("allegation_snapshot") for k in t.diff), t.diff
 
 
 def test_deferred_other_topic_is_not_hold(flow):  # noqa: F811

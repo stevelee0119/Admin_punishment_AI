@@ -119,9 +119,11 @@ def run_steps_1_to_4(api):
     r = _say(api, c, 4, "해당하는 거 없어요. 형사처벌이나 변상도 없어요.")
     assert r["q"]["slot"] == "execution"
     r = _say(api, c, 4, "없어요.")
-    assert r["q"]["slot"] == "confirm_snapshot" and _case(api, c)["case_fields"]["execution_check"]["value"] == "ok"
-    r = _say(api, c, 4, "네, 확정해 주세요.")
-    assert r["done"] and _case(api, c)["allegation_snapshot"]["is_current"]
+    # '혐의사실을 확정할까요?'는 묻지 않는다(2026-12-13 사용자 의견: 다음 단계로 이동할 때 확정) — 집행 여건이 마지막 질문
+    assert r["done"] and _case(api, c)["case_fields"]["execution_check"]["value"] == "ok"
+    assert not _case(api, c).get("allegation_snapshot")
+    r = _say(api, c, 4, "네, 확정해 주세요.")  # 말로 확정을 청하면 예전처럼 바로 확정
+    assert _case(api, c)["allegation_snapshot"]["is_current"]
 
     # 서식: 붙임 문장(대본 7.3 구조), 별지 제1호·제2호에 대상자·조사 의견·평소 행실
     att = _text(S.layout_for(db, _case(api, c), "D09A", True)["layout"])

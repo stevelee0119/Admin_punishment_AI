@@ -9,6 +9,7 @@ import re
 
 from dataclasses import dataclass
 
+from ..domain import route
 from . import charges as CH
 from . import concrete
 from . import copy as C
@@ -75,6 +76,15 @@ def _why(slot: str) -> str | None:
              "charge": "조사결과 보고의 징계건명과 혐의사실 결론 문장에 들어가요.",
              "deferral_reason": "징계유예 통지서(별지 제14호) ‘4. 유예사유’에 들어가요.",
              "number": "사건 목록의 사건 이름과 조사결과 보고(별지 제1호) 등 서식의 징계번호 칸에 들어가요.",
+             "prenotice_date": "처분사전통지서(행정절차법 시행규칙 별지 제8호서식)의 시행일과 의견제출기한 계산에 써요.",
+             "opinion_deadline": "처분사전통지서 ‘제출기한’에 들어가요. 의견제출에 필요한 기간을 10일 이상으로 고려해 정해요(행정절차법 제21조제3항).",
+             "opinion_office": "처분사전통지서 ‘의견제출 - 제출처’에 들어가요.",
+             "opinion": "징계권자가 경고장을 줄지 정할 때 고려해요(행정절차법 제27조의2제1항).",
+             "warning_decision": "유지하면 8단계에서 경고장을 작성하고, 철회하면 경고장 없이 종결(보관)해요.",
+             "subject_duty": "경고장 ③란(징계혐의자의 임무)에 들어가요.",
+             "future_attitude": "경고장 ⑦란(앞으로의 근무자세)에 들어가요.",
+             "authority_referral": "징계권자가 최종 결정해야 다음 단계가 정해져요. 불요구면 4단계에서 종결, 서면경고면 위원회 없이 사전통지·경고장 순서로 바뀌어요.",
+             "warning_date": "경고장의 날짜와 ①란 일련번호에 들어가요. 일련번호는 연도마다 수여일 순서로 매겨요(훈령 제21조제3항).",
              "decision": "조사결과 보고의 ‘건의’란에 들어가요. ‘징계권자의 조치’란은 징계권자가 출력본에 직접 적도록 비워 둬요."}
     return extra.get(slot) or WHY.get(WHY_ID.get(slot) or legacy.get(slot, ""))
 
@@ -439,7 +449,7 @@ def next_question(case: dict, step: int, state: dict) -> Question | None:
         # 조사 의견은 묻지 않는다(2026-12-05 사용자 결정).
         if not rec(cf, "referral_decision"):
             return _q("decision")
-        if val(cf, "referral_decision") == "request":
+        if route.requested(case):  # 건의가 의결요구이거나, 불요구 건의에도 징계권자가 의결요구로 결정했을 때(2026-12-13)
             if not (rec(cf, "violation_types") and rec(cf, "criminal_status")):
                 # 한쪽만 들었으면 남은 것만 묻고 앞 답을 알려 준다(2026-12-06 사용자 점검: 같은 질문 반복)
                 if rec(cf, "violation_types"):
@@ -451,20 +461,21 @@ def next_question(case: dict, step: int, state: dict) -> Question | None:
                 return _q("violation")
             if not rec(cf, "execution_check"):  # 집행 여건 확인(2026-12-03 사용자 점검)
                 return _q("execution")
-            snap = case.get("allegation_snapshot")
-            if not (snap and snap["is_current"]) and "confirm_snapshot" not in flags:
-                return _q("confirm_snapshot")
-        if val(cf, "referral_decision") == "not_required":
+            # '혐의사실을 확정할까요?'는 묻지 않는다(2026-12-13 사용자 의견): '다음 단계로 이동'할 때 그때까지의 혐의사실로 확정한다
+            # (workflow/transitions). 말로 '확정해 줘'라고 하면 예전처럼 바로 확정한다(engine confirm_snapshot 처리 유지).
+        if val(cf, "referral_decision") == "not_required" and not route.requested(case):
             if not rec(cf, "not_required_reason"):
                 return _q("not_required_reason")
             if not rec(cf, "warning_planned"):
                 return _q("warning")
-            if val(cf, "warning_planned") == "yes":
-                if not rec(cf, "subject_duty"):
-                    return _q("subject_duty")
-                if not rec(cf, "future_attitude"):
-                    return _q("future_attitude")
+            # 단계를 정하는 것은 징계권자의 최종 결정(2026-12-13 사용자 결정): 건의만으로는 단계를 바꾸지 않는다.
+            if not rec(cf, "authority_referral"):
+                return _q("authority_referral")
+            # 경고장 칸(임무·앞으로의 근무자세)은 묻지 않는다: 처분사전통지서를 보내고 의견을 받은 뒤 경고장을 줄지 정하므로
+            # 8단계(경고장 수여)에서 묻는다(2026-12-13 사용자 지적).
         return None
+    if route.warning_path(case):
+        return _warning_step(case, step, cf)
     if step == 5:
         if not (rec(cf, "committee_name") or rec(cf, "authority_title")):
             return _q("committee")
@@ -535,13 +546,22 @@ def next_question(case: dict, step: int, state: dict) -> Question | None:
         disp = final_kind(case)
         if disp == "군기교육" and not rec(cf, "legality_review"):
             return _q("legality")
-        if disp == "군기교육" and val(cf, "legality_review") == "applicable" and not rec(cf, "legality_reply"):
+        if disp == "군기교육" and val(cf, "legality_review") == "applicable" and not rec(cf, "legality_reply") \
+                and not (rec(cf, "legality_requested_date") and not val(cf, "legality_requested_date")):  # 요청 전('아직')이면 회신을 묻지 않음
             return _q("legality_reply")
         # 징계권자 조치 내용(확인·감경·유예·심사청구)과 일자를 한 질문으로 받는다(2026-12-05 사용자 지정).
         # 의결기록 '(1) 조치'는 징계권자 자필이라 채우지 않고, 징계(원심)사건기록 '조치 결과·일자'와 기한·확인사항 표에 쓴다.
         act, adate = rec(cf, "authority_action"), rec(cf, "action_date")
         if not act or not adate:
-            return _q("final", C.ASK["final_date"] if act and not adate else (C.ASK["final_action"] if adate and not act else None))
+            text = C.ASK["final_date"] if act and not adate else (C.ASK["final_action"] if adate and not act else C.ASK["final"])
+            if disp == "군기교육" and not act:  # 적법성심사 의견 회신 → 그에 따른 조치 순서를 안내(2026-12-13 사용자 요청)
+                lr = val(cf, "legality_review")
+                not_yet = rec(cf, "legality_requested_date") and not val(cf, "legality_requested_date")
+                if (lr != "applicable" and lr != "not_applicable") or (lr == "applicable" and not_yet):
+                    text = C.LEGALITY_NOT_REQUESTED + text
+                elif lr == "applicable" and not val(cf, "legality_reply"):
+                    text = C.LEGALITY_BEFORE_ACTION + text
+            return _q("final", text)
         if val(cf, "authority_action") == "확인" and not val(cf, "final_disposition"):
             return _q("final", C.ASK["final_confirmed"])  # 6단계 의결 결과가 비어 있으면 '확인'의 처분을 알 수 없다
         if val(cf, "authority_action") == "감경" and not rec(cf, "final_disposition"):
@@ -583,5 +603,34 @@ def next_question(case: dict, step: int, state: dict) -> Question | None:
             return _q("recipient_report")
         if not rec(cf, "report_date"):
             return _q("report_date")
+        return None
+    return None
+
+
+def _warning_step(case: dict, step: int, cf: dict) -> Question | None:
+    """징계의결불요구(서면경고) 경로 5~8단계(2026-12-13 사용자 요청, domain/route.py). 위원회를 열지 않으므로
+    5단계에 불요구 사유서·처분사전통지(행정절차법 제21조, 훈령 제21조④)를 모으고 6단계는 건너뛴다.
+    7단계는 제출 의견과 서면경고 유지·철회(행정절차법 제27조의2), 8단계는 유지했을 때만 경고장(별지 제4호) 칸을 묻는다."""
+    if step == 5:
+        if not rec(cf, "prenotice_date"):
+            return _q("prenotice_date")
+        if not rec(cf, "opinion_deadline"):
+            return _q("opinion_deadline")
+        if not rec(cf, "opinion_office"):
+            return _q("opinion_office")
+        return None
+    if step == 7:
+        if not rec(cf, "opinion_summary"):
+            return _q("opinion")
+        if not rec(cf, "warning_decision") or not rec(cf, "warning_decision_date"):
+            return _q("warning_decision", C.ASK["warning_decision_date"] if rec(cf, "warning_decision") else None)
+        return None
+    if step == 8 and val(cf, "warning_decision") != "withdraw":
+        if not rec(cf, "subject_duty"):
+            return _q("subject_duty")
+        if not rec(cf, "future_attitude"):
+            return _q("future_attitude")
+        if not rec(cf, "warning_date"):
+            return _q("warning_date")
         return None
     return None

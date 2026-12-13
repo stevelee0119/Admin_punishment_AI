@@ -91,22 +91,16 @@ def test_s04_request_requires_decision_and_current_snapshot(api):
     r, c = _advance(api, c)
     assert r.status_code == 422 and r.json()["error"]["code"] == "TRANSITION_BLOCKED"  # 사유 없이 바로 넘어가지는 않음
     c = _patch(api, c, [{"path": "/case/referral_decision", "value": "request"}])
-    r, c = _advance(api, c)
-    assert r.status_code == 422  # 스냅샷 없음
     snap = api.post(f"/v1/cases/{c['id']}/allegation-snapshots", {"expected_revision": c["revision"]}).json()["data"]
     assert snap["version"] == 1
     c = api.get(f"/v1/cases/{c['id']}").json()["data"]
     assert c["allegation_snapshot"]["is_current"]
-    # 확정 뒤 행위를 고치면 다시 확정 필요
+    # 확정 뒤 행위를 고치면 확정본과 달라진다 — 2026-12-13 사용자 의견: 다시 묻지 않고 '다음 단계로 이동'할 때 지금 내용으로 다시 확정
     c = _patch(api, c, [{"path": f"/acts/{act}/location", "value": "생활관"}])
     assert c["allegation_snapshot"]["is_current"] is False
     r, c = _advance(api, c)
-    assert r.status_code == 422
-    api.post(f"/v1/cases/{c['id']}/allegation-snapshots", {"expected_revision": c["revision"]})
-    c = api.get(f"/v1/cases/{c['id']}").json()["data"]
-    assert c["allegation_snapshot"]["version"] == 2
-    r, c = _advance(api, c)
     assert r.status_code == 200 and c["current_step"] == 5
+    assert c["allegation_snapshot"]["version"] == 2 and c["allegation_snapshot"]["is_current"]
 
 
 def test_not_required_closes_and_keeps_case(api):
@@ -115,15 +109,19 @@ def test_not_required_closes_and_keeps_case(api):
     for _ in range(3):
         _, c = _advance(api, c)
     docs = {d["type_id"]: d for d in api.get(f"/v1/cases/{c['id']}/steps/4").json()["data"]["documents"]}
-    assert "D32" not in docs and docs["D33"]["available"] is False
+    # 경고장(D33)은 8단계(사전통지·의견 확인 뒤, 2026-12-13 사용자 지적)에 있고 4단계에는 없다.
+    # 불요구 사유서(D32) 양식은 4단계에 있으나 불요구를 건의하기 전에는 만들 수 없다(2026-12-13 사용자 결정)
+    assert docs["D32"]["available"] is False and "D33" not in docs
     assert api.post(f"/v1/cases/{c['id']}/documents", {"type_id": "D33", "expected_revision": c["revision"]}).status_code == 422
     close_early = api.post(f"/v1/cases/{c['id']}/lifecycle", {"action": "close", "reason": "사유", "expected_revision": c["revision"]})
     assert close_early.status_code == 422
     c = _patch(api, c, [{"path": "/case/referral_decision", "value": "not_required"},
                         {"path": "/case/not_required_reason", "value": "가상 사유: 확인된 사정을 사용자가 적음"}])
-    c = _patch(api, c, [{"path": "/case/warning_planned", "value": "yes"}, {"path": "/case/subject_duty", "value": "가상 임무"}])
-    v = api.post(f"/v1/cases/{c['id']}/documents", {"type_id": "D33", "expected_revision": c["revision"]})
-    assert v.status_code == 201, v.text
+    # 건의만으로는 4단계 종결을 할 수 없다 — 징계권자의 최종 결정(불요구)이 있어야 한다(2026-12-13 사용자 결정).
+    # 경고장(D33)은 징계권자가 서면경고로 결정한 사건의 8단계 문서(test_warning_path_1213).
+    c = _patch(api, c, [{"path": "/case/warning_planned", "value": "no"}])
+    assert api.post(f"/v1/cases/{c['id']}/lifecycle", {"action": "close", "reason": "사유", "expected_revision": c["revision"]}).status_code == 422
+    c = _patch(api, c, [{"path": "/case/authority_referral", "value": "not_required"}])
     assert api.post(f"/v1/cases/{c['id']}/lifecycle", {"action": "close", "reason": " ", "expected_revision": c["revision"]}).status_code == 422
     r = api.post(f"/v1/cases/{c['id']}/lifecycle", {"action": "close", "reason": "징계의결 불요구로 종결", "expected_revision": c["revision"]})
     assert r.status_code == 200
@@ -179,4 +177,5 @@ def test_step_skip_open_items(api):
     assert next(s for s in c["steps"] if s["step"] == 5)["open_items"] == []  # 현재 단계는 표시하지 않음
     c = _patch(api, c, [{"path": "/case/referral_decision", "value": "request"}])
     s4 = next(s for s in c["steps"] if s["step"] == 4)
-    assert s4["open_items"] == ["혐의사실 확정"]  # 보완한 항목은 사라지고, 새로 필요한 항목(의결요구 → 혐의사실 확정)이 보임
+    # 보완한 항목은 사라진다. 혐의사실 확정은 이제 '다음 단계로 이동'할 때 저절로 하므로 확인 항목이 아니다(2026-12-13 사용자 의견)
+    assert s4["open_items"] == []

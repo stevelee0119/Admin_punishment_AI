@@ -398,10 +398,15 @@ def set_lifecycle(db: Database, case_id: str, body: dict) -> int:
             detail["destination"] = dest.strip()
         if action == "close":
             case = get_case(db, case_id)
-            decision = (case["case_fields"].get("referral_decision") or {}).get("value")
-            if not (row["current_step"] == 4 and decision == "not_required") and row["current_step"] != 10:
+            from ..domain import route  # noqa: PLC0415
+            # 서면경고(2026-12-13 사용자 요청): 철회했으면 7단계에서, 아니면 경고장을 수여하는 8단계에서 종결(보관)
+            warn_end = route.warning_path(case) and (row["current_step"] == route.WARNING_LAST_STEP
+                                                      or (row["current_step"] == 7 and route.withdrawn(case)))
+            # 4단계 종결은 징계권자가 징계의결불요구로 최종 결정했을 때만(건의만으로는 안 됨, 2026-12-13 사용자 결정)
+            if not (row["current_step"] == 4 and route.nonref_final(case)) and row["current_step"] != 10 and not warn_end:
                 raise ApiError(422, "CLOSE_NOT_AVAILABLE",
-                               "종결은 4단계에서 ‘징계의결 불필요 검토’를 선택했거나 10단계 결과 정리에서 할 수 있습니다.")
+                               "종결은 4단계에서 징계권자가 징계의결불요구로 결정했거나, 서면경고 사건의 경고장 수여(철회했으면 징계권자 조치) 단계, "
+                               "또는 10단계 결과 정리에서 할 수 있습니다.")
             db.x("UPDATE cases SET lifecycle = 'closed', closed_at = ?, close_reason = ?, lifecycle_reason = ?, lifecycle_since = ? WHERE id = ?",
                  (now_utc(), reason.strip(), reason.strip(), now_utc()[:10], case_id))
         elif action == "reopen":

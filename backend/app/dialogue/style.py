@@ -26,14 +26,17 @@ _VIOLENT_HINT = re.compile(r"주먹|손바닥|발로|발길질|뺨|머리|얼굴
 _SAY = re.compile(r"(라고|하고|다고|냐고|자고)\s*(?:하였다|말하였다|소리쳤다|소리를\s*질렀다|욕하였다)$")
 _SAY_CONN = {"말하였다": "말하여", "소리쳤다": "소리쳐", "소리를질렀다": "소리를 질러", "욕하였다": "욕하여"}
 _DONE = re.compile(r"(?:폭행|폭언|욕설|모욕|협박|추행|성희롱|가혹행위)(?:을|를)?\s*하였다\.?$")
+_SHOUT = re.compile(r"고함(?:을)?\s*(?:질렀다|쳤다|치었다)$")
+_REMARK = re.compile(r"(다고|라고|냐고)\s*발언(?:을\s*하였다|하였다|을\s*했다|했다|함|하였음|했음|이다)?$")  # 앞에 '불손한' 등 평가가 있으면 맞지 않음
 _LABEL_VERB = {"폭언": "폭언", "욕설": "욕설", "욕을": "욕설", "욕했": "욕설", "모욕": "모욕", "막말": "폭언", "협박": "협박",
                "위협": "위협", "폭행": "폭행", "구타": "폭행", "가혹행위": "가혹행위"}
 
 
 def label_of(text: str | None) -> str | None:
     """사용자가 처음 말한 내용 속 평가 낱말(폭언·욕설·모욕 등). 없으면 None."""
+    from .concrete import has_word  # noqa: PLC0415  '목욕을'의 '욕을'은 평가 낱말이 아님(2026-12-13)
     for w, lab in _LABEL_VERB.items():
-        if w in (text or ""):
+        if has_word(text or "", w):
             return lab
     return None
 
@@ -184,6 +187,13 @@ def written(text: str, label: str | None = None) -> str:
     t = _COUNT_OBJ.sub(lambda m: m.group(1) + _eul(m.group(1)) + " ", t)
     if _DONE.search(t):
         return t.rstrip(".") + "."
+    # 사용자 결정(2026-12-13): 고함을 지른 것은 '…고함을 질러 폭언하였다', '…다고 발언'은 '…다고 부적절한 발언을 하였다'
+    m = _SHOUT.search(t)
+    if m:
+        return t[: m.start()] + f"고함을 질러 {label if label in ('욕설', '모욕', '협박', '위협') else '폭언'}하였다."
+    m = _REMARK.search(t)
+    if m:
+        return t[: m.start()] + f"{m.group(1)} 부적절한 발언을 하였다."
     m = _SAY.search(t)
     if m:  # 말한 동사는 그대로 두고(소리쳤다 등), 사용자가 쓴 평가 낱말이 있을 때만 성격을 붙인다
         head = t[: m.start()] + m.group(1)

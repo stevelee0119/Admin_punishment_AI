@@ -7,8 +7,8 @@ import { useNavigate } from 'react-router-dom';
 import { invoke } from '../lib/api';
 import { BASE, HEIGHT, arcShapes } from '../components/reminders/deadlineArcs';
 
-type CellState = 'done' | 'planned' | 'empty' | 'na' | 'late';
-type Cell = { key: string; step: number; value: string | null; state: CellState; next?: boolean };
+type CellState = 'done' | 'planned' | 'empty' | 'na' | 'late' | 'late_excused';
+type Cell = { key: string; step: number; value: string | null; state: CellState; next?: boolean; note?: string };
 type Row = {
   id: string; official_number: string | null; rank: string | null; name: string | null;
   charge: string | null; more_charges: number; current_step: number; done: boolean; cells: Cell[];
@@ -98,6 +98,9 @@ function CellView({ c }: { c: Cell }) {
   if (c.state === 'na') return <span className="rm-na">해당 없음</span>;
   if (c.state === 'late' && c.value)
     return <span className="rm-flag" title="출석통지서가 개최 3일 전보다 늦게 도달했어요(군인 징계령 제9조제1항)"><DateText value={c.value} /></span>;
+  // 통지 관련 특별한 사정을 기록한 경우: 주황 '사유 있음'(2026-12-13 사용자 요청)
+  if (c.state === 'late_excused' && c.value)
+    return <span className="rm-flag excused" title={`출석통지서가 개최 3일 전보다 늦게 도달했어요(군인 징계령 제9조제1항). 기록한 특별한 사정: ${c.note ?? ''}`}><DateText value={c.value} /></span>;
   if (c.state === 'done' && c.value) return <span className="rm-dt"><DateText value={c.value} /></span>;
   if (c.next) return (
     <span className="rm-next-wrap">
@@ -177,6 +180,7 @@ export function RemindersPage() {
           <span><svg className="rm-key" width="22" height="6" aria-hidden="true"><line x1="1" y1="3" x2="21" y2="3" /></svg> 앞 절차부터 세는 기간</span>
           <span><svg className="rm-key back" width="22" height="6" aria-hidden="true"><line x1="1" y1="3" x2="21" y2="3" /></svg> 위원회 개최일부터 거꾸로 세는 기한</span>
           <span><span className="rm-flag">12. 6.</span> 출석통지서가 개최 3일 전보다 늦게 도달 · 군인 징계령 제9조제1항 확인</span>
+          <span><span className="rm-flag excused">12. 6.</span> 늦게 도달했지만 통지 관련 특별한 사정을 기록함</span>
         </div>
       </div>
       <p className="rm-caption">

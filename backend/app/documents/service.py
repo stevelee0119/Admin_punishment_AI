@@ -69,10 +69,11 @@ ROLES: dict[str, Callable] = {
     "result_notice": C.result_notice, "victim_schedule_notice": C.victim_schedule_notice,
     "victim_rights_notice": C.victim_rights_notice, "case_record": C.case_record,
     "deferral_notice": C.deferral_notice, "deferral_cancel": C.deferral_cancel, "ballot": C.ballot,
+    "nonreferral_reason": F.nonreferral_reason, "prenotice": F.prenotice,  # 서면경고 경로(2026-12-13)
 }
 # 선언의 condition 키 → 사용 가능 조건
 CONDITIONS: dict[str, Callable] = {"always": B2.always, "not_proceed": B2.only_not_proceed, "request": F.only_request,
-                                   "warning": F.only_warning, "victim_result": C.victim_result,
+                                   "warning": F.only_warning, "warning_given": F.warning_given, "nonref_proposed": F.nonref_proposed, "victim_result": C.victim_result,
                                    "victim_schedule": C.victim_schedule, "victim_rights": C.victim_rights_case,
                                    "deferral": C.deferred}
 
@@ -140,6 +141,15 @@ def _builder(fill: Callable, anchors: dict | None, official_form: bool, type_id:
     return build
 
 
+def _hearing_doc(cond: Callable) -> Callable:
+    def check(case: dict) -> tuple[bool, str | None]:
+        from ..domain import route  # noqa: PLC0415
+        if route.warning_path(case):
+            return False, "징계의결불요구(서면경고) 사건이라 징계위원회 절차 문서는 만들지 않습니다."
+        return cond(case)
+    return check
+
+
 def build_catalog(data: dict) -> dict[str, TemplateDef]:
     """서식 묶음 선언 → 문서 목록. 선언에 없는 역할은 목록에 넣지 않는다(다른 묶음으로 대신하지 않음)."""
     out: dict[str, TemplateDef] = {}
@@ -151,6 +161,8 @@ def build_catalog(data: dict) -> dict[str, TemplateDef]:
         official_form = f["kind"] == "official_public"
         path = formsets.form_path(data, f) if official_form else None
         steps = list(f["steps"])
+        if min(steps) >= 5 and f["condition"] not in ("warning", "warning_given", "nonref_proposed"):
+            cond = _hearing_doc(cond)  # 위원회 절차 문서는 서면경고 사건에서 만들지 않는다(2026-12-13)
         out[f["doc"]] = TemplateDef(
             f["doc"], f["title"], steps[0], "official", data.get("review_state", "under_review"), f["kind"],
             f"{data['set_id']}:{f['label']}", tuple((x[0], x[1]) for x in f.get("preview", [])),

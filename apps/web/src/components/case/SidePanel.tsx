@@ -232,7 +232,9 @@ export function SidePanel({ c, docs, docsLoading, ev, tab, setTab, footer, advic
 }) {
   const open = useUi((s) => s.drawerOpen);
   const setDrawer = useUi((s) => s.setDrawer);
-  const todoCount = (briefing?.tasks ?? []).filter((t: any) => t.status === 'todo').length + (ev?.needs_confirmation ?? 0);
+  // 아래 서식 단추와 같은 수(조건이 맞지 않아 이 사건에 쓰지 않는 서식은 세지 않음, 2026-12-13 사용자 지적: 3건인데 '서식 5종')
+  const usableDocs = (docs ?? []).filter((d) => d.available).length;
+  const todoCount =(briefing?.tasks ?? []).filter((t: any) => t.status === 'todo').length + (ev?.needs_confirmation ?? 0);
   return (
     <aside className={'rp card' + (open ? ' open' : '')} aria-label="문서·점검·근거">
       <div className="row" style={{ minHeight: 0 }}>
@@ -240,7 +242,7 @@ export function SidePanel({ c, docs, docsLoading, ev, tab, setTab, footer, advic
         <div className="tabs rp-tabs" role="tablist" style={{ flex: 1 }}>
           <button className="tab rt docs" role="tab" aria-selected={tab === 'docs'} onClick={() => setTab('docs')}>
             <span className="rt-ic" aria-hidden="true"><DocIcon /></span>
-            <span className="rt-t"><b>문서 초안</b><small>{docs?.length ? `서식 ${docs.length}종` : '이 단계 서식'}</small></span>
+            <span className="rt-t"><b>문서 초안</b><small>{usableDocs ? `서식 ${usableDocs}종` : '이 단계 서식'}</small></span>
           </button>
           <button className="tab rt check" role="tab" aria-selected={tab === 'check'} onClick={() => setTab('check')}>
             <span className="rt-ic" aria-hidden="true"><ChecklistIcon /></span>

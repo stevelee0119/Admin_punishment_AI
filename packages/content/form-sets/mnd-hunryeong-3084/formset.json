@@ -467,10 +467,10 @@
    "file": "raw/forms/ADM_3084/별지4.hwpx",
    "sha256": "953b8f47451a845a5b847026e71e09eb5d0a1b22cb6fcf3d443cb8ed4e37b6ee",
    "steps": [
-    4
+    8
    ],
    "also_steps": [],
-   "condition": "warning",
+   "condition": "warning_given",
    "preview": [
     [
      "대상자",
@@ -482,6 +482,10 @@
     ]
    ],
    "anchors": {
+    "serial": {
+     "token": "제       호",
+     "para": "①"
+    },
     "unit": {
      "after": "② 소     속 :",
      "within": "경       고       장"
@@ -533,6 +537,115 @@
     "authority_name": {
      "after": "성    명",
      "within": "경       고       장"
+    },
+    "date": {
+     "token": "20    년      월      일"
+    }
+   }
+  },
+  {
+   "doc": "D32",
+   "role": "nonreferral_reason",
+   "kind": "pending_form",
+   "label": "징계의결불요구 사유서(육군규정 서식)",
+   "note": "육군규정 서식 확인 시 반영 예정 · 지금은 서식 파일이 없어 4단계에서 말한 불요구 사유와 혐의사실만 참고로 보여 줌(공식 서식 아님). 불요구를 건의하면 4단계에 생기고, 서면경고 사건은 5단계에서도 보임",
+   "title": "징계의결불요구 사유서",
+   "file": null,
+   "sha256": null,
+   "steps": [
+    4
+   ],
+   "also_steps": [
+    5
+   ],
+   "condition": "nonref_proposed",
+   "preview": [
+    [
+     "",
+     "body"
+    ]
+   ],
+   "anchors": {}
+  },
+  {
+   "doc": "D32P",
+   "role": "prenotice",
+   "kind": "official_public",
+   "label": "행정절차법 시행규칙 별지 제8호서식",
+   "title": "처분사전통지서(의견제출통지)",
+   "file": "raw/forms/RUL_APA/별지8.hwpx",
+   "sha256": "2e8f558fcf036b5f6d67fe71e2d009e4fa75d42e40e5d41cc4338375b21f5928",
+   "steps": [
+    5
+   ],
+   "also_steps": [],
+   "condition": "warning",
+   "preview": [
+    [
+     "당사자",
+     "subject"
+    ],
+    [
+     "의견제출기한",
+     "deadline"
+    ]
+   ],
+   "anchors": {
+    "agency": {
+     "token": "행 정 기 관 명"
+    },
+    "recipient": {
+     "token": "수신자  "
+    },
+    "title": {
+     "cell": "예정된 처분의 제목",
+     "dir": "right"
+    },
+    "name": {
+     "cell": "성명(명칭)",
+     "dir": "right"
+    },
+    "address": {
+     "cell": "주 소",
+     "dir": "right"
+    },
+    "facts": {
+     "cell": "처분의 원인이 되는 사실",
+     "dir": "right"
+    },
+    "content": {
+     "cell": "처분하고자 하는 내용",
+     "dir": "right"
+    },
+    "basis": {
+     "cell": "법적근거 및 조문내용",
+     "dir": "right"
+    },
+    "office_agency": {
+     "cell": "기관명",
+     "dir": "right"
+    },
+    "office_dept": {
+     "cell": "부서명",
+     "dir": "right"
+    },
+    "office_person": {
+     "cell": "담당자",
+     "dir": "right"
+    },
+    "office_address": {
+     "cell": "주소#2",
+     "dir": "right"
+    },
+    "office_phone": {
+     "cell": "전화번호",
+     "dir": "right"
+    },
+    "deadline": {
+     "token": "        년     월     일까지"
+    },
+    "sender": {
+     "token": "발신명의"
     }
    }
   },

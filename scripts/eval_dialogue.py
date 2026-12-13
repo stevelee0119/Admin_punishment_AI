@@ -140,6 +140,9 @@ def _canon_answer(answers: dict, slot: str, seen: dict) -> str | None:
     return ans
 
 
+_AFTER_DONE = {"confirm_snapshot"}  # 질문이 없어진 칸: 단계가 끝난 자리로 본다
+
+
 def position(api: Api, canon: dict, step: int, slot: str, record: dict | None = None, nth: int = 1) -> tuple[str, dict]:
     """새 사건을 만들고 정상 답으로 진행해 (step, slot) 질문이 nth번째로 나온 자리에서 멈춘다. 돌려줌: (사건 id, 그 질문)."""
     cid = api.post("/v1/cases")["id"]
@@ -159,6 +162,10 @@ def position(api: Api, canon: dict, step: int, slot: str, record: dict | None = 
                 met += 1
                 if met >= nth:
                     return cid, q
+            if done and st == step and slot in _AFTER_DONE:
+                # 없어진 '혐의사실을 확정할까요?' 자리(2026-12-13 사용자 의견: 다음 단계로 이동할 때 확정): 그 자리에서 한 말은
+                # 이제 단계 질문이 끝난 뒤의 말이다 — 단계가 끝난 자리에서 평가한다(세트의 칸 이름은 그대로 둠)
+                return cid, {"slot": "done", "text": ""}
             if done:
                 break
             ans = _canon_answer(answers, q["slot"], seen)

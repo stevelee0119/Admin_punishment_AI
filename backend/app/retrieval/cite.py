@@ -16,6 +16,7 @@ _DOCS = (
     (r"군인의\s*지위\s*및\s*복무에\s*관한\s*기본법|군인복무기본법", "LAW_MSB"),
     (r"군인사법", "LAW_MPA"),
     (r"도로교통법", "LAW_RTA"),
+    (r"행정절차법", "LAW_APA"),  # 제21·27·27조의2만(서면경고 사전통지, 2026-12-13)
 )
 _NAME = "|".join(f"(?P<d{i}>{rx})" for i, (rx, _) in enumerate(_DOCS))
 _TOKEN = re.compile(rf"(?:(?:{_NAME})|(?P<same>같은\s*(?:법|영|훈령|규칙)))?\s*제\s*(?P<n>\d+)\s*조(?P<sub>의\s*\d+)?(?!\s*서식)")

@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>징계업무보조 AI 설명자료</title>
+<!-- 원본: 이 파일을 고친 뒤 `python -I scripts/build_brochure.py --version "v.0.1.0 pilotNNN(YYYY.MM.DD.)" --out docs/징계업무보조AI_설명자료_v0.1.0-pilotNNN.pdf`
+     (Edge·Chrome 헤드리스로 A4 PDF 인쇄). {{VERSION}}은 빌드 스크립트가 바꾼다. -->
+<style>
+@font-face { font-family: "Plex"; src: url("../../apps/web/src/assets/fonts/ibm-plex-sans-kr/IBMPlexSansKR-Regular.ttf"); font-weight: 400; }
+@font-face { font-family: "Plex"; src: url("../../apps/web/src/assets/fonts/ibm-plex-sans-kr/IBMPlexSansKR-Bold.ttf"); font-weight: 700; }
+@page { size: A4; margin: 0; }
+:root { --navy: #1B2A55; --blue: #2F55D4; --blue-bg: #E8EEFC; --cream: #F4F1EA; --ink: #1F2533; --mute: #5B6475;
+        --line: #D9DEE8; --amber: #FFF0D6; --amber-ink: #8A5300; --mint: #DDF3EE; --mint-ink: #0B6B57; --red-bg: #FCE6E4; --red: #A3231A; --gray: #EEF0F4; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { font-family: "Plex", "Malgun Gothic", sans-serif; color: var(--ink); font-size: 10.5pt; line-height: 1.6; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.page { width: 210mm; height: 297mm; position: relative; overflow: hidden; page-break-after: always; padding: 20mm 18mm 18mm; }
+.page:last-child { page-break-after: auto; }
+.foot { position: absolute; right: 18mm; bottom: 10mm; font-size: 8.5pt; color: var(--mute); }
+.num { display: inline-block; background: var(--blue); color: #fff; border-radius: 12px; padding: 0 11px; font-size: 9pt; line-height: 20px; margin-bottom: 4mm; }
+h1 { font-size: 21pt; font-weight: 400; margin: 0 0 3mm; color: var(--navy); }
+h2 { font-size: 13pt; font-weight: 400; margin: 8mm 0 3mm; color: var(--navy); }
+.lead { color: var(--mute); margin: 0 0 6mm; font-size: 10.5pt; }
+b, strong { font-weight: 700; }
+/* 표지 */
+.cover { padding: 0; }
+.cover .top { background: var(--navy); color: #fff; height: 196mm; padding: 34mm 20mm 0; }
+.cover .logo { width: 17mm; height: 17mm; border-radius: 50%; background: var(--blue); display: flex; align-items: center; justify-content: center; margin-bottom: 14mm; }
+.cover .t { font-size: 31pt; line-height: 1.32; margin: 0; font-weight: 400; }
+.cover .sub { font-size: 13pt; color: #C9D2EA; margin: 8mm 0 9mm; line-height: 1.6; }
+.cover .ver { display: inline-block; border: 1px solid #8C9AC4; border-radius: 20px; padding: 2.4mm 6mm; font-size: 10.5pt; color: #E3E8F6; }
+.cover .bottom { background: var(--cream); height: 101mm; padding: 13mm 20mm 0; }
+.cover .bottom h3 { font-size: 12pt; margin: 0 0 5mm; color: var(--navy); font-weight: 700; }
+.toc { display: grid; grid-template-columns: 1fr 1fr; column-gap: 11mm; }
+.toc div { display: flex; justify-content: space-between; border-bottom: 1px dashed #B9BFCB; padding: 2.4mm 0; font-size: 10.5pt; }
+.cover .note { font-size: 8.5pt; color: var(--mute); margin-top: 6mm; line-height: 1.55; }
+/* 공통 상자 */
+.cards { display: grid; gap: 4mm; }
+.c4 { grid-template-columns: repeat(4, 1fr); } .c3 { grid-template-columns: repeat(3, 1fr); } .c2 { grid-template-columns: 1fr 1fr; }
+.stat { background: var(--blue-bg); border-radius: 3mm; padding: 4mm 4.5mm; }
+.stat .big { font-size: 19pt; color: var(--navy); line-height: 1.25; }
+.stat .big.sm { font-size: 14pt; line-height: 1.7; }
+.stat p { margin: 1.5mm 0 0; font-size: 8.8pt; color: var(--mute); line-height: 1.6; }
+.box { border: 1px solid var(--line); border-radius: 3mm; padding: 4.5mm 5mm; }
+.box h4 { margin: 0 0 2.5mm; font-size: 11pt; font-weight: 400; color: var(--navy); }
+.box p, .box li { font-size: 9.6pt; line-height: 1.7; margin: 0; }
+.box.amber { background: #FFF9EE; border-color: #F0D9A8; }
+.box.amber h4 { font-weight: 700; }
+.box.navy { background: #F6F7FA; }
+.callout { border-left: 4px solid #D07A00; background: #FAF8F3; padding: 4mm 5mm; font-size: 9.6pt; line-height: 1.7; margin-top: 7mm; }
+.flow { display: flex; align-items: stretch; gap: 0; margin: 3mm 0; }
+.flow .st { flex: 1; border-radius: 3mm; padding: 4mm 3mm; text-align: center; font-size: 8.8pt; line-height: 1.55; display: flex; flex-direction: column; justify-content: center; }
+.flow .st b { display: block; font-size: 9.6pt; margin-bottom: 1mm; }
+.flow .ar { width: 9mm; display: flex; align-items: center; justify-content: center; color: #8A93A6; font-size: 13pt; }
+.blue { background: var(--blue-bg); color: var(--navy); } .amb { background: var(--amber); color: var(--amber-ink); }
+.mint { background: var(--mint); color: var(--mint-ink); } .dark { background: var(--navy); color: #fff; } .red { background: #B3261E; color: #fff; }
+.outline { border: 2px solid var(--blue); background: #fff; color: var(--navy); }
+table { width: 100%; border-collapse: collapse; font-size: 9pt; }
+th { background: var(--navy); color: #fff; text-align: left; font-weight: 700; padding: 2.6mm 3mm; }
+td { padding: 2.4mm 3mm; border-bottom: 1px solid var(--line); vertical-align: top; line-height: 1.6; }
+tr:nth-child(even) td { background: #F6F8FC; }
+.chip { display: inline-block; border-radius: 10px; padding: 0 2.2mm; margin: 0.4mm 0.6mm 0.4mm 0; font-size: 8.2pt; line-height: 17px; background: var(--blue-bg); color: var(--navy); }
+.chip.cond { background: var(--amber); color: var(--amber-ink); }
+.chip.army { background: var(--gray); color: #5B6475; }
+.chip.zip { background: var(--mint); color: var(--mint-ink); }
+.chip.new { background: #FBE3D6; color: #9A3A0A; }
+.small { font-size: 8.5pt; color: var(--mute); line-height: 1.6; }
+.rules div { border-radius: 3mm; padding: 3.4mm 4.5mm; font-size: 9.6pt; font-weight: 700; margin-bottom: 3mm; }
+.rules .no { background: var(--red-bg); color: var(--red); } .rules .ok { background: var(--mint); color: var(--mint-ink); } .rules .ok2 { background: var(--blue-bg); color: var(--navy); }
+.shot { width: 100%; border: 1px solid var(--line); border-radius: 3mm; display: block; }
+.legend { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm 8mm; margin-top: 6mm; font-size: 9.6pt; line-height: 1.65; }
+.legend div { display: flex; gap: 3mm; } .legend i { flex: none; font-style: normal; width: 6mm; height: 6mm; border-radius: 50%; background: #B3261E; color: #fff; font-size: 8.5pt; display: flex; align-items: center; justify-content: center; margin-top: 0.6mm; }
+.dots { display: flex; justify-content: space-between; position: relative; margin: 8mm 4mm 6mm; }
+.dots::before { content: ""; position: absolute; left: 9%; right: 9%; top: 6mm; height: 2mm; background: #D9DEEA; border-radius: 2mm; }
+.dots > div { position: relative; text-align: center; width: 20%; font-size: 8.6pt; color: var(--mute); line-height: 1.5; }
+.dots i { font-style: normal; display: flex; width: 12mm; height: 12mm; margin: 0 auto 3mm; border-radius: 50%; color: #fff; font-weight: 700; align-items: center; justify-content: center; }
+.dots b { display: block; color: var(--ink); font-size: 9.6pt; margin-bottom: 1mm; }
+.rel td { font-size: 8.7pt; padding: 2mm 3mm; line-height: 1.55; }
+.rel li { margin-bottom: 0.8mm !important; }
+.rel td:first-child b { display: block; font-size: 9.6pt; }
+.rel ul { margin: 0; padding-left: 4.5mm; } .rel li { margin-bottom: 1.2mm; }
+.route { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 3mm; margin-top: 4mm; }
+.route div { border-radius: 3mm; padding: 3.5mm 4mm; font-size: 8.8pt; line-height: 1.6; }
+.route b:first-child { display: block; font-size: 9.6pt; margin-bottom: 1mm; }
+</style>
+</head>
+<body>
+
+<!-- 1. 표지 -->
+<section class="page cover">
+  <div class="top">
+    <div class="logo"><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M7 21h10M5 7h14M5 7l-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z"/></svg></div>
+    <h1 class="t" style="color:#fff">징계업무보조 AI<br>설명자료</h1>
+    <p class="sub">말로 답하면 서식이 채워지는 오프라인 징계업무 도우미<br>— 주요 기능과 작동 원리, 릴리스 이력</p>
+    <span class="ver">{{VERSION}} 기준</span>
+  </div>
+  <div class="bottom">
+    <h3>목차</h3>
+    <div class="toc">
+      <div><span>1. 한눈에 보기</span><span>2</span></div><div><span>6. 규정 질문·근거와 한글 연동</span><span>7</span></div>
+      <div><span>2. 화면 구성</span><span>3</span></div><div><span>7. 보안과 데이터의 일생</span><span>8</span></div>
+      <div><span>3. 10단계 업무 흐름과 서식</span><span>4</span></div><div><span>8. 릴리스별 개선 내용</span><span>9</span></div>
+      <div><span>4. 작동 원리 — 말이 서식이 되기까지</span><span>5</span></div><div><span>9. 설치·사양과 사용 시 유의점</span><span>10</span></div>
+      <div><span>5. AI의 역할과 안전장치</span><span>6</span></div><div style="border:0"></div>
+    </div>
+    <p class="note">이 자료의 화면은 시험용 가상 사건(이가상 병)으로 만든 것입니다. 수치는 개발 기록(CLAUDE.md·평가 기록)에 적힌 실측값이며, 낮은 사양 배포 PC에서의 실측은 아직 하지 않았습니다.</p>
+  </div>
+</section>
+
+<!-- 2. 한눈에 보기 -->
+<section class="page">
+  <span class="num">1</span>
+  <h1>한눈에 보기</h1>
+  <p class="lead">징계 담당자가 챗봇에게 사건 내용을 말하면, 프로그램이 국방부 군인·군무원 징계업무처리 훈령의 공식 서식(HWPX)을 채우고 단계마다 할 일과 법령 근거를 보여 줍니다.</p>
+  <div class="cards c4">
+    <div class="stat"><div class="big">10단계</div><p>사건 등록부터 결과 정리까지 대화로 진행</p></div>
+    <div class="stat"><div class="big">27종</div><p>훈령 별지·붙임 등 단계별 서식(조건부 포함)</p></div>
+    <div class="stat"><div class="big">오프라인</div><p>인터넷 없이 PC 안에서만 동작, 사건 자료 암호화</p></div>
+    <div class="stat"><div class="big sm">A.X 4.0 Light</div><p>PC에서 도는 AI 모델 하나(약 4.4GB)</p></div>
+  </div>
+  <h2>이 프로그램이 해 주는 일</h2>
+  <div class="cards c3">
+    <div class="box"><h4>① 말로 사건 정리</h4><p>“11월 5일 밤 생활관에서 후임 A를 주먹으로 때렸대요”처럼 평소 말로 답하면 일시·장소·상대방·행위를 나눠 기재례 문체의 <b>징계혐의사실</b> 문장으로 만듭니다.</p></div>
+    <div class="box"><h4>② 공식 서식 자동 채움</h4><p>입력한 정보가 그 단계의 훈령 별지에 바로 들어가고, 오른쪽에 실제 서식 모양 그대로 미리 보입니다. 저장하면 한글(HWPX) 파일이 됩니다.</p></div>
+    <div class="box"><h4>③ 절차·근거 안내</h4><p>단계마다 할 일, 기한(예: 출석통지서 3일 전 도달), 의무 조항·징계건명 추천, 법령 원문과 참고 판례를 보여 주고 질문에 근거를 찾아 답합니다.</p></div>
+  </div>
+  <h2>이렇게 쓰면 됩니다</h2>
+  <div class="flow">
+    <div class="st blue"><b>1. 새 사건 시작</b>비밀번호로 잠금 해제<br>→ ‘새 사건 시작’</div><div class="ar">➜</div>
+    <div class="st amb"><b>2. 질문에 답하기</b>챗봇 질문에 말로 답함<br>틀리면 ‘취소해 주세요’</div><div class="ar">➜</div>
+    <div class="st mint"><b>3. 서식 확인</b>오른쪽 초안·빈 칸 확인<br>필요하면 한글에서 수정</div><div class="ar">➜</div>
+    <div class="st dark"><b>4. 다음 단계로</b>‘다음 단계로’ 누르면 그때까지의<br>혐의사실이 확정됨, 10단계 끝에 종결</div>
+  </div>
+  <div class="callout">프로그램은 <b>담당자를 돕는 도구</b>입니다. 법적 판정(징계 여부·수위)은 하지 않으며, AI가 정리한 문장과 추천은 화면에 표시되어 담당자가 확인·되돌릴 수 있습니다. 확인할 항목이 남아도 담당자 판단으로 다음 단계로 갈 수 있고, 그 항목은 단계 번호 옆 ‘확인 N’으로 계속 남습니다.</div>
+  <div class="foot">징계업무보조 AI 설명자료 · 2</div>
+</section>
+
+<!-- 3. 화면 구성 -->
+<section class="page">
+  <span class="num">2</span>
+  <h1>화면 구성</h1>
+  <p class="lead">한 화면에 ‘대화’와 ‘서식’이 나란히 있습니다. 가운데에서 말하면 오른쪽 서식이 바로 바뀝니다(6단계 위원회 심의 화면 예시).</p>
+  <img class="shot" src="screen-step6.png" alt="6단계 화면">
+  <div class="legend">
+    <div><i>1</i><span><b>사이드바</b> — 현재 사건·사건 목록·기한·확인사항·법령·서식·설정·도움말, 아래에 잠금과 <b>프로그램 버전</b>.</span></div>
+    <div><i>2</i><span><b>진행 단계</b> — 1~10단계 궤도. 고친 단계엔 ‘재검토’, 남은 확인 항목엔 빨간 ‘!’. 징계권자가 불요구·서면경고로 결정하면 칸 이름이 바뀌고 해당 없는 단계는 점선.</span></div>
+    <div><i>3</i><span><b>징계업무 도우미(챗봇)</b> — 질문·반영 알림(‘반영’·되돌리기)·유의사항이 대화로 나옵니다.</span></div>
+    <div><i>4</i><span><b>입력창</b> — 답·질문·고치기(‘장소를 …로 바꿔 줘’, ‘A를 B로 바꿔 줘’)를 모두 여기서 말합니다.</span></div>
+    <div><i>5</i><span><b>우측 탭</b> — 문서 초안 / 할 일 / 근거. 숫자 배지는 남은 할 일·유의사항 수.</span></div>
+    <div><i>6</i><span><b>문서 카드</b> — 빈 내용 개수, 내용 고치기, 파일 저장·한글에서 수정·작성 완료.</span></div>
+    <div><i>7</i><span><b>서식 미리보기</b> — 실제 HWPX 글꼴·칸 너비 그대로. 방금 바뀐 곳은 10초간 형광 표시, 빈 칸은 노란색.</span></div>
+    <div><i>8</i><span><b>단계 이동</b> — 확인 필요가 있어도 진행 가능(예외 진행으로 기록). 이동할 때 혐의사실을 확정.</span></div>
+  </div>
+  <div class="foot">징계업무보조 AI 설명자료 · 3</div>
+</section>
+
+<!-- 4. 10단계 -->
+<section class="page">
+  <span class="num">3</span>
+  <h1>10단계 업무 흐름과 서식</h1>
+  <p class="lead" style="margin-bottom:4mm">훈령의 징계 절차를 10단계로 나눴습니다. 단계마다 챗봇이 필요한 것만 묻고, 그 단계의 서식이 오른쪽에 생깁니다.
+  <span class="chip cond">조건</span>은 해당 상황에서만 나타나는 서식, <span class="chip army">육군규정 서식</span>은 서식을 받으면 넣을 자리입니다.</p>
+  <table>
+    <tr><th style="width:23mm">단계</th><th>챗봇이 묻는 것(예)</th><th style="width:76mm">만들어지는 서식</th></tr>
+    <tr><td><b>1</b> 사건 등록·기초 검토</td><td>징계혐의자 계급·성명·소속·직책, 어떤 일이 있었는지(일시·장소·상대방·행위·동기), 징계번호</td><td><span class="chip">붙임 「징계혐의사실」</span><span class="chip cond">절차 중지결정서(제5호)·통보서(제5호의2)</span></td></tr>
+    <tr><td><b>2</b> 의무 조항·징계건명 정리</td><td>행위마다 의무 조항(기본법 제20~34조 원문 추천) → 징계건명(별표 7·8 공식 건명만 추천)</td><td><span class="chip">붙임 「징계혐의사실」</span><span class="chip army">피해자 권리 안내서</span></td></tr>
+    <tr><td><b>3</b> 조사와 자료 수집</td><td>증거요지에 넣을 자료와 작성일, 피해자 권리 고지·개최일시 안내 신청</td><td><span class="chip army">진술서</span><span class="chip army">진술조서</span></td></tr>
+    <tr><td><b>4</b> 조사결과보고·의결요구 검토</td><td>조사로 달라진 점(혐의사실 자동 수정), 비위 유형·형사처벌, 집행 여건, 건의(요구·불요구) → <b>징계권자 최종 결정</b></td><td><span class="chip">사실조사결과 보고(제1호)</span><span class="chip">확인서(제2호)</span><span class="chip army">상벌발췌확인서</span><span class="chip army">불요구 사유서</span></td></tr>
+    <tr><td><b>5</b> 의결요구·통지</td><td>의결요구일, 위원회 일시·장소, 출석통지서 도달 일시(3일 전 기한 경고, 특별 사정 기록 시 주황), 위원 수·제척</td><td><span class="chip">요구 고지서(제6호)+별지</span><span class="chip">출석통지서(제6호의2)</span><span class="chip">의결기록(제9호)</span><span class="chip army">투표용지</span><span class="chip army">피해자 일정 안내서</span></td></tr>
+    <tr><td><b>6</b> 위원회 심의</td><td>출석·진술(인정 여부·문답·최후 진술), 표결 → 징계령 제14조③으로 의결 결과 계산 제안</td><td><span class="chip">징계등 의결서(제9호)</span></td></tr>
+    <tr><td><b>7</b> 징계권자 조치</td><td>군기교육이면 군인권지키미 적법성심사 요청 → 군법무관 의견 회신 → 조치(확인·감경·유예·심사청구)와 일자, 강등 승인</td><td><span class="chip cond">징계유예 통지서(제14호)+별지·취소 결정서(제15호)</span></td></tr>
+    <tr><td><b>8</b> 처분서 교부</td><td>처분일, 교부·수령</td><td><span class="chip">징계처분서(제16호)+별지</span><span class="chip">수령증(제16호의2)</span><span class="chip cond">결과 통보서(제17호, 피해자)</span></td></tr>
+    <tr><td><b>9</b> 집행 안내</td><td>집행 방법 안내(정직·근신 등), 명령 발령일, 통보처</td><td><span class="small">관련 서식 없음(안내만)</span></td></tr>
+    <tr><td><b>10</b> 결과 정리</td><td>결과 요약(사건기록 비고), 최종 결과보고일 → <b>사건 종결</b></td><td><span class="chip">징계(원심)사건기록(제24호)</span><span class="chip zip">문서 전체 zip 내려받기</span></td></tr>
+  </table>
+  <div class="route">
+    <div class="blue"><b>표준 경로(기본)</b>모든 사건은 10단계로 보입니다. 징계간사가 불요구를 <b>건의</b>만 하면 단계는 그대로이고 불요구 사유서 양식만 생깁니다.</div>
+    <div class="amb"><b>징계권자 결정: 불요구(서면경고)</b>위원회 없이 5단계 불요구 사유서·처분사전통지서(행정절차법 시행규칙 별지 제8호) → 7단계 의견 확인·유지/철회 → 8단계 경고장(제4호). 6·9·10은 해당 없음.</div>
+    <div class="mint"><b>징계권자 결정: 불요구</b>4단계에서 종결(보관). 5~10단계는 해당 없음으로 표시됩니다.</div>
+  </div>
+  <div class="foot">징계업무보조 AI 설명자료 · 4</div>
+</section>
+
+<!-- 5. 작동 원리 -->
+<section class="page">
+  <span class="num">4</span>
+  <h1>작동 원리 — 말이 서식이 되기까지</h1>
+  <p class="lead">한 번의 답이 서식에 들어가기까지 다섯 칸을 지납니다. 핵심은 <b>“AI는 읽고 다듬을 뿐, 사실을 정하는 것은 원문과 코드”</b>라는 점입니다.</p>
+  <div class="flow" style="margin:4mm 0 2mm;height:56mm">
+    <div class="st outline"><b>① 사용자의 말</b>“11. 5. 밤 생활관에서 후임 A를 주먹으로 때렸대요”</div><div class="ar">➜</div>
+    <div class="st" style="padding:0;gap:3mm;background:none;flex:1.35">
+      <div class="st blue" style="flex:1"><b>②-a 규칙 읽기</b>날짜·계급·숫자 등 겉모양이 뚜렷한 말을 즉시 처리</div>
+      <div class="st amb" style="flex:1"><b>②-b AI 해석</b>그 밖의 말은 A.X가 어느 칸의 답인지·행위를 어떻게 나눌지 표시</div>
+    </div><div class="ar">➜</div>
+    <div class="st red"><b>③ 원문 대조</b>원문에 없는 날짜·숫자·사람이면 버림<br>연도 짐작 안 함</div><div class="ar">➜</div>
+    <div class="st mint"><b>④ 사건 정보</b>암호화 DB에 저장<br>반영 알림·되돌리기</div><div class="ar">➜</div>
+    <div class="st dark"><b>⑤ 서식</b>훈령 HWPX의 정해진 칸에 채움 → 미리보기</div>
+  </div>
+  <h2>예시: 한 마디가 혐의사실 문장이 되는 과정</h2>
+  <div class="cards c2">
+    <div class="box"><p class="small">사용자가 한 말(예시)</p><p style="font-size:11pt;margin:2mm 0 4mm">“2026년 11월 5일 밤 11시쯤 생활관에서 후임 A한테 청소 안 했다고 주먹으로 얼굴을 두 번 때렸대요.”</p>
+      <p class="small">나뉜 칸</p><p><span class="chip">일시 2026. 11. 5. 23:00경</span><span class="chip">장소 생활관</span><span class="chip">상대방 피해자 A</span><span class="chip">부위 얼굴</span><span class="chip">수단 주먹</span><span class="chip">횟수 2회</span><span class="chip">동기 청소를 하지 않았다는 이유</span></p></div>
+    <div class="box navy"><p class="small">붙임 「징계혐의사실」에 들어가는 문장(기재례 문체)</p><p style="font-size:11.5pt;line-height:1.75;margin:2mm 0 4mm">징계혐의자는 2026. 11. 5. 23:00경 생활관에서 피해자 A(후임 일병)가 청소를 하지 않았다는 이유로 주먹으로 피해자의 얼굴을 2회 때려 폭행하였다.</p>
+      <p class="small">이어서 2단계에서 의무 조항 문장(군인복무기본법 원문)과 공식 징계건명이 붙고, 4단계 ‘달라진 점’으로 조사 결과에 맞게 고칩니다(‘A를 B로 바꿔 줘’처럼 문장 속 구절도).</p></div>
+  </div>
+  <div class="cards c3" style="margin-top:4mm">
+    <div class="box"><h4>모르면 묻는다</h4><p>연도·시각이 빠지면 짐작하지 않고 다시 묻습니다. ‘폭언했다’ 같은 평가는 실제 한 말을 묻고, 처음 말한 다른 내용은 남깁니다.</p></div>
+    <div class="box"><h4>질문은 저장 안 함</h4><p>‘…해야 하나요’, ‘만약 …라면’ 같은 질문·가정과 ‘음’, ‘글쎄요’는 사건 정보를 바꾸지 않습니다.</p></div>
+    <div class="box"><h4>같은 질문은 두 번까지</h4><p>두 번째에는 다른 방법(짧게·‘모름’·문서에서 직접 고치기)을 안내하고, 세 번째는 묻지 않고 ‘확인 필요’로 넘어갑니다.</p></div>
+  </div>
+  <div class="foot">징계업무보조 AI 설명자료 · 5</div>
+</section>
+
+<!-- 6. AI -->
+<section class="page">
+  <span class="num">5</span>
+  <h1>AI의 역할과 안전장치</h1>
+  <p class="lead">AI 모델은 PC 안에서만 돕니다(A.X 4.0 Light, SK텔레콤 공개 모델, Apache-2.0). 사건 내용이 밖으로 나가지 않습니다. AI는 아래 일을 맡고, 결과는 항상 코드가 검사합니다.</p>
+  <div class="cards" style="grid-template-columns: 1.15fr 1fr; gap: 7mm">
+    <div><h2 style="margin-top:0">AI가 하는 일</h2>
+      <table>
+        <tr><th style="width:35mm">기능</th><th>하는 일</th></tr>
+        <tr><td>말 해석</td><td>단순하지 않은 말이 어느 질문의 답인지, 질문인지 표시</td></tr>
+        <tr><td>행위 구조 해석</td><td>여러 날짜가 섞인 말을 행위별로 나누고 날짜의 역할(행위일·말 속 날짜) 구분</td></tr>
+        <tr><td>혐의사실 문장 정리</td><td>1단계 끝에 규칙 문장을 자연스럽게 다듬고 조사 경과 마디는 뺌(바뀐 낱말 노란 표시)</td></tr>
+        <tr><td>의무 조항·건명 추천</td><td>목록 안에서만 골라 규칙 추천과 합침(규칙 1순위는 항상 남김)</td></tr>
+        <tr><td>비위 유형 판정 보조</td><td>규칙이 유형을 못 찾은 행위에 맞는 요소 질문(부위·이탈 시간 등)을 고름</td></tr>
+        <tr><td>규정 질문</td><td>찾은 원문에서 답이 되는 문장 번호를 고르고, ‘AI 설명’을 원문 아래 따로 붙임</td></tr>
+      </table></div>
+    <div class="rules"><h2 style="margin-top:0">코드가 지키는 선</h2>
+      <div class="no">✕ 원문에 없는 날짜·숫자·사람·행위 넣기</div>
+      <div class="no">✕ 법령 조문 바꿔 쓰기(원문 그대로 보임)</div>
+      <div class="no">✕ 징계 여부·수위 같은 법적 판정</div>
+      <div class="no">✕ 별표 7·8에 없는 징계건명</div>
+      <div class="ok">✓ 걸리면 버리고 규칙 결과를 씀</div>
+      <div class="ok2">✓ 반영 알림 + ‘취소해 주세요’로 되돌림</div>
+    </div>
+  </div>
+  <h2>AI가 없을 때도 동작합니다</h2>
+  <div class="cards c2">
+    <div class="stat" style="text-align:center"><b>AI 있음</b><p>규칙 + AI 해석·정리·추천 (더 많은 말을 알아들음)</p></div>
+    <div class="stat" style="text-align:center;background:var(--gray)"><b>AI 없음·검사 실패</b><p>규칙 결과만 사용 (모든 단계 진행 가능)</p></div>
+  </div>
+  <div class="callout">원칙: <b>AI가 있을 때가 없을 때보다 나빠지지 않게</b>. 새 AI 기능은 독립 작성자가 만든 평가 세트와 봉인 세트로 실제 모델을 프로그램 경로 그대로 재서, 미리 정한 기준을 넘을 때만 켭니다(예: 구체화 판정·단계 넘는 정보 감지는 기준 미달로 반영하지 않음). 응답 시간 실측(Windows, Core Ultra 7·32GB): 대화 한 턴 중앙값 약 6초.</div>
+  <div class="foot">징계업무보조 AI 설명자료 · 6</div>
+</section>
+
+<!-- 7. 규정 질문·한글 -->
+<section class="page">
+  <span class="num">6</span>
+  <h1>규정 질문·근거와 한글 연동</h1>
+  <p class="lead">대화 중 “출석통지서는 언제까지 줘야 해요?”처럼 물으면, 법령 원문을 찾아 그대로 보여 주고 답이 되는 문장을 강조합니다.</p>
+  <h2>규정 질문에 답하는 방식</h2>
+  <div class="flow">
+    <div class="st outline"><b>질문</b>물음꼴·가정꼴 판별</div><div class="ar">➜</div>
+    <div class="st blue"><b>근거 검색</b>조문 번호 직행·낱말<br>+ 의미 검색(e5)</div><div class="ar">➜</div>
+    <div class="st dark"><b>원문 발췌</b>법령 원문 그대로<br>별표 수치 범위 행</div><div class="ar">➜</div>
+    <div class="st amb"><b>문장 강조</b>AI가 답이 되는<br>문장 번호만 고름</div><div class="ar">➜</div>
+    <div class="st mint"><b>AI 설명</b>원문 아래 따로<br>검사·맞음/틀림</div>
+  </div>
+  <p class="small">함께 보이는 것: 참고 판례(26건, ‘이 사건 판단 아님’), 사용자 확인 해석 메모, 참고자료(편람·교재, ‘근거 법령 아님’). 근거가 없으면 답을 보류합니다.</p>
+  <h2>한글(HWPX)과 주고받기</h2>
+  <div class="cards c2" style="gap:6mm 30mm">
+    <div class="st blue" style="border-radius:3mm;padding:5mm;text-align:center"><b>프로그램의 서식 초안</b>사건 정보로 채운 HWPX</div>
+    <div class="st amb" style="border-radius:3mm;padding:5mm;text-align:center"><b>① 한글에서 수정</b>설치된 가장 새 한글로 열기</div>
+    <div class="st dark" style="border-radius:3mm;padding:5mm;text-align:center"><b>③ 자동 되가져오기</b>고친 곳만 10초간 형광 표시</div>
+    <div class="st mint" style="border-radius:3mm;padding:5mm;text-align:center"><b>② 저장(Ctrl+S)</b>3초마다 저장 여부 확인</div>
+  </div>
+  <div class="box navy" style="margin-top:5mm;text-align:center"><h4>고친 글은 어디로 가나</h4><p>혐의사실 문장 → 그 행위 문장 · 인적사항 칸 → 사건 정보<br>그 밖의 칸 → 이 문서만 · 칸 밖 수정 → 저장 파일을 새 판으로</p></div>
+  <p class="small" style="margin-top:4mm">한계: ‘다른 이름으로 저장’이나 프로그램을 끈 동안 저장한 것은 반영되지 않습니다. 실제 한글 2018이 저장한 파일로의 확인은 아직 하지 않았습니다.</p>
+  <div class="foot">징계업무보조 AI 설명자료 · 7</div>
+</section>
+
+<!-- 8. 보안 -->
+<section class="page">
+  <span class="num">7</span>
+  <h1>보안과 데이터의 일생</h1>
+  <p class="lead">사건 자료는 PC 밖으로 나가지 않고, 저장소 전체가 암호화됩니다. 설치부터 종결까지 자료가 어떻게 다뤄지는지 보여 줍니다.</p>
+  <div class="dots">
+    <div><i style="background:#2F55D4">1</i><b>최초 설정</b>비밀번호 +<br>본인 확인 질문 3개</div>
+    <div><i style="background:#2F55D4">2</i><b>작업</b>SQLCipher 암호화 DB<br>(Argon2id 키)</div>
+    <div><i style="background:#C27A00">3</i><b>자동 잠금·백업</b>15분 미사용 시 잠금<br>30분마다 바뀐 것 백업</div>
+    <div><i style="background:#0E8A72">4</i><b>문서 내보내기</b>HWPX 저장·<br>문서 전체 zip</div>
+    <div><i style="background:#B3261E">5</i><b>사건 종결</b>이 사건 자료를<br>프로그램에서 삭제</div>
+  </div>
+  <div class="cards c2">
+    <div class="box navy"><h4><b>지키는 것</b></h4><p>• 인터넷 연결 없이 동작(오프라인)<br>• 비밀번호·답은 저장하지 않음(키만 유도)<br>• 로그에 사건 내용·검색어·지시문 남기지 않음<br>• 연락처·주민등록번호 입력 금지 안내<br>• 피해자는 ‘피해자 A(후임 일병)’처럼 별칭</p></div>
+    <div class="box amber"><h4>알아 둘 점</h4><p>• 비밀번호를 잊으면 본인 확인 질문으로 초기화<br>• 백업은 하나만 남김(새 백업 뒤 직전 것 삭제)<br>• 종결 삭제는 되돌릴 수 없음 — 먼저 zip 저장<br>• 백업·내려받은 파일은 종결해도 지워지지 않음<br>• 제거 시 사건 데이터는 ‘예’를 눌러야 삭제</p></div>
+  </div>
+  <h2>상황별로 이렇게 합니다</h2>
+  <table>
+    <tr><th style="width:52mm">상황</th><th>방법</th></tr>
+    <tr><td>비밀번호를 잊었을 때</td><td>로그인 화면에서 처음 설정한 본인 확인 질문 3개에 답하면 새 비밀번호를 정합니다(5번 틀리면 5분 대기).</td></tr>
+    <tr><td>프로그램을 끌 때</td><td>바뀐 내용이 있으면 ‘백업하고 종료 / 백업하지 않고 종료 / 취소’를 묻습니다.</td></tr>
+    <tr><td>PC를 옮기거나 고장에 대비할 때</td><td>설정에서 백업을 파일로 내보내고, 새 PC에서 ‘내보낸 백업 파일’로 복원합니다(백업 당시 비밀번호 또는 당시 답 필요).</td></tr>
+    <tr><td>법령·교재가 바뀌었을 때</td><td>운영자가 배포한 자료 업데이트 파일(.daup)을 설정에서 골라 적용합니다(서명 확인 뒤 패키지를 통째로 교체, 검색 색인은 PC에서 보충).</td></tr>
+    <tr><td>여러 사건을 지울 때</td><td>사건 목록에서 여러 건을 골라 한 번에 삭제합니다(확인 문구 ‘사건 N건 삭제’ 입력).</td></tr>
+    <tr><td>프로그램을 제거할 때</td><td>AI 모델 폴더는 항상 지우고, 사건 데이터·저장한 HWPX는 확인 창에서 ‘예’를 누를 때만 지웁니다(업데이트 설치 때는 묻지 않음).</td></tr>
+  </table>
+  <div class="foot">징계업무보조 AI 설명자료 · 8</div>
+</section>
+
+<!-- 9. 릴리스 -->
+<section class="page">
+  <span class="num">8</span>
+  <h1>릴리스별 개선 내용</h1>
+  <p class="lead">시범 설치본 가운데 12. 7.자·12. 9.자 릴리스와 현재 최신 설치본입니다. 각 행은 <b>앞 릴리스 이후부터 그 릴리스까지</b>의 수정·개선을 묶은 것입니다(12. 7.자는 12. 6. 릴리스 이후). 일자는 한국 시간 빌드 시작 시각입니다.</p>
+  <table class="rel">
+    <tr><th style="width:36mm">릴리스</th><th style="width:24mm">일자</th><th>주요 개선 내용</th></tr>
+    <tr><td><b>v0.1.0-pilot.195</b><span class="small">76bdffb</span></td><td>2026.12.7.<br>23:21</td><td><ul>
+      <li><b>2~4단계 대화 규칙 정비</b>: 독립 작성자 평가 세트로 다시 재어 실제 수준 약 50% → 70~80%(못 읽은 말은 저장하지 않음, 긍정·부정·모름을 마디 꼴로)</li>
+      <li><b>4단계 ‘달라진 점’을 혐의사실에 반영</b>(날짜·시각·횟수·금액·장소 등 바뀐 값만 고침), 행위 문장의 별칭 피해자를 관련자로 등록</li>
+      <li>물음꼴·혼잣말 질문, 기다려 달라는 말, 다른 질문을 가리킨 말을 구분, 별표 수치 범위 행 찾기·제1항 함께 보기</li>
+      <li>사용자 점검 6건: 명사로 끝난 행위 끝맺음, 인용한 말 속 시각, 건명 낱말 검색, 숫자만 고르기, 위원 수, 의결내용 표결 순서</li>
+      <li>프로그램을 켠 뒤 설치한 AI 모델도 찾기, 제거 뒤 ‘설치된 앱’ 목록 정리, 상징물·금색 휘장(설치 창 포함), 종속성 일괄 상향</li></ul></td></tr>
+    <tr><td><b>v0.1.0-pilot.212</b><span class="small">1ca828b</span></td><td>2026.12.9.<br>09:54</td><td><ul>
+      <li><b>AI 적극 활용으로 전환</b>: 규칙이 확신할 때만 AI를 부르던 방식을 바꿔, 단순하지 않은 말은 AI가 읽음(말 해석기 ‘넓게 읽기’ 기본값)</li>
+      <li><b>행위 답의 AI 구조 해석</b>: 여러 날짜가 섞인 말에서 날짜마다 역할(행위일·말 속 날짜·이어짐)을 가려 행위를 나눔, 본문은 원문에서 자름</li>
+      <li>한 문장 속 둘째 일시에서 행위를 나누지 않기, 꾸밈말 뒤 명사 끝맺음</li>
+      <li>‘…여야 하나·…어도 되나’처럼 묻는 어미로 끝난 말이 값으로 저장되던 네 가지 경로 차단</li>
+      <li>화면에 연결되지 않은 예전 경로·잔여 코드 정리</li></ul></td></tr>
+    <tr><td><b>{{RELEASE}}</b><span class="small">{{COMMIT}}</span></td><td>{{BUILD_DATE}}<br><span class="small">(현재 최신)</span></td><td><ul>
+      <li><b>AI 기능 확대</b>: 1단계 끝 혐의사실 문장 AI 정리(바뀐 낱말 노란 표시·조사 경과 마디 뺌), 2단계 의무 조항·징계건명 AI 추천(규칙 1순위 유지, 기본법 제27조 제1항 제4호 마지막 후보), AI 비위 유형 판정 보조, 규칙과 AI가 엇갈리면 되묻기</li>
+      <li><b>징계의결불요구(서면경고) 경로</b>와 <b>징계권자 최종 결정 때만 바뀌는 진행 단계</b>(경로 전환 모션), ‘혐의사실 확정’ 질문 삭제 → 다음 단계 이동 때 자동 확정</li>
+      <li><b>한글에서 고쳐 저장하면 자동 되가져오기</b>, 10단계 사건 종결 = 자료 삭제(문서 전체 zip 내려받기), 교재 검색·자료 업데이트로 법령·교재 교체</li>
+      <li>대화 개선: 같은 질문은 두 번까지, 구체화 답이 다른 마디를 지우지 않음, ‘A를 B로 바꿔 줘’ 구절 바꾸기, 숫자만 한 답을 물은 뜻대로, 사용자 점검 반영(연도 ‘26’, 의결서 출석란·결론 등)</li>
+      <li>절차 안내: 통지 특별 사정 기록 시 기한 경고를 주황 ‘사유 있음’으로, 7단계 군인권지키미 적법성심사 → 회신 뒤 조치 순서</li>
+      <li><b>Windows 실측 첫 실시</b>(대화 한 턴 중앙값 6.1초)와 결함 수정, 안정성(작업 스레드·모델 뒤 로딩·백엔드 자동 재시작·운영 로그), Python 3.14·Node 26·Electron 45.7</li>
+      <li>화면: 챗봇 창 나눔스퀘어 라운드·할 일/근거 탭 IBM Plex Sans KR, 한 줄 탭, 그림 위주 도움말, 좌하단 프로그램 버전 표시</li></ul></td></tr>
+  </table>
+  <p class="small" style="margin-top:4mm">AI 모델 묶음(model-ax4-ba21c20e-q4km-v2)은 모델이 바뀌지 않아 그대로 씁니다.</p>
+  <div class="foot">징계업무보조 AI 설명자료 · 9</div>
+</section>
+
+<!-- 10. 설치 -->
+<section class="page">
+  <span class="num">9</span>
+  <h1>설치·사양과 사용 시 유의점</h1>
+  <p class="lead">설치 파일과 AI 모델 묶음을 함께 받아 설치합니다.</p>
+  <div class="flow">
+    <div class="st blue"><b>설치본 zip</b>설치 파일·안내·라이선스<br>install_all.cmd</div><div class="ar">➜</div>
+    <div class="st amb"><b>AI 모델 zip 3개</b>같은 폴더에 두면<br>함께 설치(약 4.4GB)</div><div class="ar">➜</div>
+    <div class="st mint"><b>‘징계업무보조 AI’ 실행</b>설치 약 1분, 첫 실행 약 10초<br>(사용자 PC 실측)</div>
+  </div>
+  <div class="cards c2" style="margin-top:6mm">
+    <div class="box"><h4>사양</h4>
+      <table><tr><th></th><th>최소</th><th>권장</th></tr>
+        <tr><td>CPU</td><td>AVX·4스레드</td><td>AVX2·4코어</td></tr>
+        <tr><td>메모리</td><td>16GB</td><td>16GB 이상</td></tr>
+        <tr><td>여유 공간</td><td>15GB</td><td>15GB 이상</td></tr>
+        <tr><td>운영체제</td><td colspan="2">Windows 11, 한글 2018 이상</td></tr></table>
+      <p class="small" style="margin-top:2mm">설정 › 환경 확인에서 AI 연결 여부를 볼 수 있습니다.</p></div>
+    <div class="box"><h4>잘 알아듣는 말 / 어려워하는 말</h4>
+      <p><b style="color:var(--mint-ink)">잘 알아들음</b> — 날짜·시각을 숫자로(‘12월 3일 14시’), 일을 하나씩 또는 날짜로 구분, ‘A가 아니라 B’·‘A를 B로 바꿔 줘’처럼 고치기, 번호 고르기(‘1번’).</p>
+      <p style="margin-top:2mm"><b style="color:var(--red)">어려워함</b> — ‘작년’·‘그때’ 같은 상대적 날짜, 한 문장에 여러 질문의 답, 평가만 하는 말(‘심하게 굴었어요’), 말끝을 흐린 답, ‘…도 있었어요’처럼 내용을 더하는 말.</p>
+      <p class="small" style="margin-top:2mm">이럴 때는 다시 묻거나 확인을 구합니다(같은 질문은 두 번까지).</p></div>
+  </div>
+  <h2>담당자가 꼭 확인할 것</h2>
+  <div class="cards c3">
+    <div class="box amber"><h4>혐의사실 문장</h4><p>AI 정리 뒤 노란 표시된 낱말이 사실과 맞는지. 틀리면 ‘취소해 주세요’.</p></div>
+    <div class="box amber"><h4>추천은 추천일 뿐</h4><p>의무 조항·징계건명·의결 결과 계산은 제안입니다. 최종 선택은 담당자·위원회.</p></div>
+    <div class="box amber"><h4>빈 칸·육군규정 서식</h4><p>노란 빈 칸과 ‘공식 서식 아님’ 문서는 직접 보완하거나 한글에서 작성합니다. 적법성심사요청서는 군인권지키미에서 진행합니다.</p></div>
+  </div>
+  <div class="callout">아직 하지 않은 확인: 낮은 사양 배포 PC에서의 AI 응답 시간, 실제 한글 2018이 저장한 파일의 되가져오기, Windows에서의 문서 전체 zip 저장 창, 서면경고 경로 서식(처분사전통지서)의 한글 화면. 법적 판정 규칙은 모두 ‘검토 전’ 상태라 자동 판정하지 않고 확인을 요청합니다.</div>
+  <div class="foot">징계업무보조 AI 설명자료 · 10</div>
+</section>
+</body>
+</html>

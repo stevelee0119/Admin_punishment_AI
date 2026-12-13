@@ -273,6 +273,48 @@ body { letter-spacing: -.005em; }
 @keyframes pulse { 0% { transform: scale(1); opacity: .5; } 100% { transform: scale(1.8); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .st li.on .dot::after { animation: none; display: none; } }
 
+/* 진행 경로(2026-12-13 시안 1안): 4단계 건의가 불요구·서면경고면 10칸은 두고, 해당 없는 칸은 점선·연한 색, 바뀐 칸 이름은 그대로 보인다.
+   흐리게는 반투명(opacity·filter)이 아니라 색만 연하게 한다 — 칸을 반투명하게 하면 원 바탕도 비쳐 다음 칸 연결선이 원 위로 보인다(사용자 지적). 원 바탕은 늘 불투명한 흰색. */
+.st > b .route-badge { align-self: flex-start; margin-top: 5px; position: relative; overflow: hidden; padding: 2px 9px; border-radius: 999px;
+  font-size: 11px; font-weight: 700; letter-spacing: 0; color: var(--warn); background: #FFF4E0; border: 1px solid #F2D7A6; white-space: nowrap; }
+.st > b .route-badge[data-kind="withdrawn"], .st > b .route-badge[data-kind="nonref"] { color: var(--muted); background: #F2F3F6; border-color: var(--line); }
+.st li.na .dot { background: #fff; border: 2px dashed #D7DBE2; color: #C3C8D0; }
+.st li.na button { color: #B9BEC7; }
+.st li.na .t { text-decoration: line-through; text-decoration-color: rgba(0, 0, 0, .14); }
+.st li.na .na-tag { color: #A9AFBA; font-weight: 500; }
+.st li.na::before { background: repeating-linear-gradient(90deg, #DCE0E6 0 4px, transparent 4px 8px); }
+
+/* 경로가 바뀌는 순간 한 번(2026-12-13 사용자 선택: 칸 접힘·주황 고리·배지 미끄러짐·색 바래기·안내 띠).
+   해당 없는 칸은 왼쪽부터 차례로 접혔다 돌아오며 원래 색에서 연한 색으로 바래고, 이름이 바뀐 칸 둘레에 주황 고리가 퍼지며, 배지가 미끄러져 들어오고, 막대 아래 안내 띠가 3초쯤 보인다. */
+.st { flex-wrap: wrap; }
+.st ol { min-width: 0; } /* 줄바꿈 허용 뒤에도 막대가 다음 줄로 밀리지 않게(넘치면 가로 스크롤) */
+.st.route-shift li.na .dot { animation: naFold .7s cubic-bezier(.2, .8, .2, 1) calc(var(--i) * 90ms + .2s) both,
+  naDotFade 1.4s ease calc(var(--i) * 90ms + .2s) both; }
+.st.route-shift li.na button { animation: naTextFade 1.4s ease calc(var(--i) * 90ms + .2s) both; }
+.st.route-shift li.na .na-tag { animation: naText .55s ease-out calc(var(--i) * 90ms + .45s) both; }
+.st.route-shift li.na::before { animation: naLine .8s ease-out calc(var(--i) * 90ms + .2s) both; }
+.st.route-shift li.renamed:not(.na) .dot { animation: ringPing 1.2s ease-out calc(var(--i) * 90ms + .25s) both; }
+.st.route-shift .route-badge { animation: badgeIn .5s cubic-bezier(.2, .9, .3, 1.2) both; }
+.st .route-band { flex: 1 0 100%; overflow: hidden; max-height: 0; margin-top: 0; transition: max-height .35s ease, margin-top .35s ease; }
+.st .route-band.show { max-height: 60px; margin-top: 8px; }
+.st .route-band > div { display: flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 10px; background: #FFF8EC; border: 1px solid #F2D7A6; color: var(--warn); font-size: 13px; }
+.st .route-band > div::before { content: "i"; flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--warn); color: #fff; font-size: 11px; font-weight: 800;
+  display: flex; align-items: center; justify-content: center; }
+.st .route-band.show > div { animation: bandIn .45s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes naFold { 0% { transform: scale(1); } 45% { transform: scale(.72); } 100% { transform: scale(1); } }
+@keyframes naDotFade { from { border-style: solid; border-color: var(--line); color: var(--muted); } to { border-color: #D7DBE2; color: #C3C8D0; } }
+@keyframes naTextFade { from { color: var(--muted); } to { color: #B9BEC7; } }
+@keyframes naLine { from { opacity: 0; } to { opacity: 1; } }
+@keyframes naText { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+@keyframes ringPing { 0% { box-shadow: 0 0 0 0 rgba(242, 166, 60, .55); } 70% { box-shadow: 0 0 0 9px rgba(242, 166, 60, 0); } 100% { box-shadow: 0 0 0 0 rgba(242, 166, 60, 0); } }
+@keyframes badgeIn { from { opacity: 0; transform: translateX(-8px) scale(.9); } to { opacity: 1; transform: none; } }
+@keyframes bandIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .st.route-shift li .dot, .st.route-shift li button, .st.route-shift li .na-tag, .st.route-shift li::before, .st.route-shift .route-badge,
+  .st .route-band.show > div { animation: none; }
+  .st .route-band { transition: none; }
+}
+
 /* 대화 */
 .ch { border-color: var(--line); }
 .ch .bot-bubble.ask { font-weight: 600; color: var(--text); position: relative; }
@@ -595,6 +637,8 @@ button.src-pill.art-ref.fold-btn .nt { font-weight: 400; }
 .rm-na { color: #B3A99C; font-size: 12px; }
 .rm-flag { display: inline-block; background: var(--err-bg); color: var(--err); font-weight: 600; border-radius: 8px; padding: 3px 8px; font-variant-numeric: tabular-nums; }
 .rm-flag::before { float: left; margin: 2px 5px 0 0; content: "!"; width: 14px; height: 14px; border-radius: 50%; background: var(--err); color: #fff; font-size: 10px; line-height: 14px; text-align: center; }
+.rm-flag.excused { background: #FFEBD6; color: #9A4A00; }
+.rm-flag.excused::before { background: #E8790F; }
 .rm-flag time { display: block; font-weight: 500; font-size: 12px; margin-left: 19px; line-height: 1.35; }
 .rm-sheet.fin tbody td { background: #FBFAF7; }
 .rm-sheet.fin .rm-case .name { color: var(--muted); }

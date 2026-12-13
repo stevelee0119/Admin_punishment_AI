@@ -235,6 +235,9 @@ def test_api_full_run_to_close(api):
         if step > 1:
             _advance(api, c)
         msgs = _api_talk(api, c, step, lines)
+        if step == 4:  # 2026-12-13 사용자 결정: 확정 질문 삭제 — 4단계는 앞 답에서 끝나고, 말로 '확정해 주세요'면 확정 알림만
+            assert any("확정했어요" in (x["payload"].get("text") or "") for x in msgs), [x["payload"].get("text") for x in msgs][-3:]
+            continue
         assert any(x["type"] == "step_done" for x in msgs), (step, [x["payload"].get("text") for x in msgs][-3:])
     case = _case(api, c)
     assert case["subject"]["name"]["value"] == "김가상" and len(case["acts"]) == 2 and case["allegation_snapshot"]["is_current"]

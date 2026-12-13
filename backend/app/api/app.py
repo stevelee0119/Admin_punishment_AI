@@ -890,7 +890,8 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             # 2026-12-03 사용자 점검: 4단계 조사결과보고(별지 제1호)·붙임 「징계혐의사실」을 작성 완료하면 그 내용으로 혐의사실을 확정한다
             # (대화에서 확정하지 않았어도 '의결요구 절차로' 다음 단계로 진행할 수 있게). 의결요구를 고른 경우에만.
             snap = c.get("allegation_snapshot")
-            confirm = bool(v["type_id"] in ("D09", "D09A") and (c["case_fields"].get("referral_decision") or {}).get("value") == "request"
+            from ..domain import route  # noqa: PLC0415
+            confirm = bool(v["type_id"] in ("D09", "D09A") and route.requested(c)
                            and not (snap and snap["is_current"]) and c["acts"])
             out = doc_svc.complete(ov.db, version_id, c, b, confirms_allegation=confirm)
             rev = c["revision"]

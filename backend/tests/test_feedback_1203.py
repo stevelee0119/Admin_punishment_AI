@@ -144,7 +144,7 @@ def test_confirm_snapshot_with_other_negative_words(api):
                                          {"path": "/case/violation_types", "value": []},
                                          {"path": "/case/criminal_status", "value": "none"},
                                          {"path": "/case/execution_check", "value": "ok"}], "t")
-    assert plan.next_question(_case(api, c), 4, {"flags": []}).slot == "confirm_snapshot"
+    assert plan.next_question(_case(api, c), 4, {"flags": []}) is None  # 확정 질문은 묻지 않는다(2026-12-13) — 말로 청하면 확정
     E.handle(db, _case(api, c), 4, "네, 확정해 주세요. 다른 내용은 없어요.", lambda *x: [], None)
     snap = _case(api, c)["allegation_snapshot"]
     assert snap and snap["is_current"]

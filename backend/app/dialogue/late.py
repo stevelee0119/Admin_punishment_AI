@@ -15,7 +15,9 @@ SLOTS = {"committee", "referral_date", "hearing", "directions", "notice_delivery
          "members", "gender", "recusal", "held_at", "participation", "admission", "record", "vote", "decision_result",
          "legality", "legality_reply", "final", "approval", "approval_reply", "deferral_reason",
          "disposition_date", "delivery", "victim_result", "order", "edu", "edu_recipient", "result_summary", "remaining", "recipient_report",
-         "victim_notice", "action_date", "order_date", "report_date"}
+         "victim_notice", "action_date", "order_date", "report_date",
+         # 징계의결불요구(서면경고) 경로(2026-12-13 사용자 요청)
+         "prenotice_date", "opinion_deadline", "opinion_office", "opinion", "warning_decision", "warning_date"}
 _DISP = re.compile(r"(파면|해임|강등|정직|군기교육|감봉|휴가단축|근신|견책|불문|징계하지\s*않(?:음|기로|는))\s*(\d+\s*(?:일|개월|월|계급))?")
 _DISP_NAMED = r"(?P<d>파면|해임|강등|정직|군기교육|감봉|휴가단축|근신|견책|불문|징계하지\s*않(?:음|기로|는))\s*(?P<p>\d+\s*(?:일|개월|월|계급))?"
 # 처분 기간을 고유어로 말한 것('근신 열흘', '감봉 한 달')을 숫자 기간으로 바꾼다. 처분 이름 바로 뒤에서만(다른 글은 그대로).
@@ -435,7 +437,8 @@ def _genders(case: dict, text: str) -> tuple[list[dict], str | None, bool]:
 
 # 기한·확인사항 표의 일자 질문: 질문 이름 → (사건 칸, 시각까지 받는지)
 _TRACK_DATES = {"victim_notice": ("victim_notice_at", True), "action_date": ("action_date", False),
-                "order_date": ("order_date", False), "report_date": ("report_date", False)}
+                "order_date": ("order_date", False), "report_date": ("report_date", False),
+                "prenotice_date": ("prenotice_date", False), "opinion_deadline": ("opinion_deadline", False)}
 
 
 _V_FEM = re.compile(r"여성|여자|여군|여직원|여주무관|여군무원|여하사|여중사|여소위|여중위|여대위")
@@ -500,7 +503,9 @@ def unknown(slot: str, case: dict, st: dict) -> tuple[list[dict], list[str]]:
            "deferral_reason": ["deferral_reason"], "final": ["authority_action", "action_date", "final_disposition"], "disposition_date": ["disposition_date"],
            "order": ["recipient_order"], "edu": ["edu_planned_date"], "edu_recipient": ["recipient_edu"], "result_summary": ["result_summary"],
            "remaining": ["remaining_procedures"], "recipient_report": ["recipient_report"],
-           "victim_notice": ["victim_notice_at"], "action_date": ["action_date"], "order_date": ["order_date"], "report_date": ["report_date"]}
+           "victim_notice": ["victim_notice_at"], "action_date": ["action_date"], "order_date": ["order_date"], "report_date": ["report_date"],
+           "prenotice_date": ["prenotice_date"], "opinion_deadline": ["opinion_deadline"], "opinion_office": ["opinion_office"],
+           "opinion": ["opinion_summary"], "warning_decision": ["warning_decision", "warning_decision_date"], "warning_date": ["warning_date"]}
     if slot in one:
         return [it(f"/case/{k}", None, "unknown") for k in one[slot] if not _cf(case, k)] or [it(f"/case/{one[slot][0]}", None, "unknown")], []
     if slot == "hearing":
@@ -912,7 +917,10 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
                 st["after"] = "tally_cmp"  # 반영 뒤 참고 집계와 다르면 알려 준다(값은 바꾸지 않음, engine)
     elif slot == "legality":
         pend = st.get("pending") or {}
-        if pend.get("slot") != slot and E._is_no(text) and not re.search(r"요청|신청", text):
+        if pend.get("slot") != slot and re.search(r"아직|안\s*했|못\s*했|하지\s*않|요청\s*전|준비\s*중", text) and not re.search(r"\d+\s*월|\d+\s*일", text):
+            # '아직이요': 군기교육이라 심사 대상이지만 요청 전 — 요청일은 모름, 회신은 묻지 않는다(2026-12-13 실측)
+            items += [it("/case/legality_review", "applicable"), it("/case/legality_requested_date", None, "unknown")]
+        elif pend.get("slot") != slot and E._is_no(text) and not re.search(r"요청|신청", text):
             items.append(it("/case/legality_review", "not_applicable"))
         else:
             items.append(it("/case/legality_review", "applicable"))
@@ -928,6 +936,18 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
             items.append(it(f"/case/{slot}", None, "unknown"))
         else:
             items.append(it(f"/case/{slot}", E.formal(text)))
+    elif slot == "final" and re.search(r"적법성\s*심사\S*\s*(?:\S+\s+){0,4}\S*(?:요청|신청|의뢰)", text) \
+            and not re.search(r"회신|의견|결과|확인|감경|유예|심사\s*청구", text):
+        # 조치 질문 차례에 말한 적법성심사 요청일(2026-12-13 실측: 조치 일자로 읽던 결함)
+        items.append(it("/case/legality_review", "applicable"))
+        v, follow, _src = _resolve_dt("legality", text, st, need_time=False)
+        if v:
+            items.append(it("/case/legality_requested_date", v))
+    elif slot == "final" and re.search(r"적법성\s*심사\S*\s*(?:회신|의견|결과)", text) and not re.search(r"확인|감경|유예|심사\s*청구", text):
+        # 조치 질문 차례에 말한 적법성심사 회신은 회신으로 적는다(날짜를 조치 일자로 읽지 않음, 2026-12-13 실측)
+        items.append(it("/case/legality_reply", E.formal(text)))
+        if _cf(case, "legality_review") != "applicable":
+            items.append(it("/case/legality_review", "applicable"))
     elif slot == "final":
         # 징계권자 조치 내용(확인·감경·유예·심사청구)과 조치 일자(2026-12-05 사용자 지정). 의결기록 '(1) 조치'는 자필이라 채우지 않고
         # 징계(원심)사건기록 '조치 결과·일자'에 쓴다. 확인이면 의결 결과가 최종 처분, 감경이면 감경한 처분(처분서용)을 받는다.
@@ -1009,6 +1029,40 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
             r = re.search(r"(\S+?)(?:으로|로|에|에게)\s*(?:건의|보냈|요청)", text)
             if r:
                 items.append(it("/case/recipient_approval", r.group(1)))
+    elif slot == "opinion_office":  # 처분사전통지서 '제출처'(부서·연락처) — 말 그대로(끝맺음만 뗌)
+        items.append(it("/case/opinion_office", re.sub(r"\s*(?:이에요|예요|입니다|이요|요)\.?$", "", text.strip())))
+    elif slot == "opinion":  # 처분사전통지에 대한 제출 의견(행정절차법 제27조) — 없으면 '의견 없음'(제27조④: 의견이 없는 것으로 봄)
+        if re.search(r"(?:의견|아무\s*것|아무것)\S*\s*(?:없|안\s*냈|안\s*냄|내지\s*않|제출하지\s*않|미제출)", text) or E._is_no(text):
+            items.append(it("/case/opinion_summary", "의견 없음"))
+        else:
+            items.append(it("/case/opinion_summary", E.formal(text)))
+    elif slot == "warning_decision":  # 서면경고 유지·철회와 결정일(행정절차법 제27조의2①)
+        dec = None
+        if re.search(r"철회|취소|안\s*하기로|하지\s*않기로|주지\s*않|안\s*주|없던\s*일", text):
+            dec = "withdraw"
+        elif re.search(r"유지|그대로|하기로|주기로|수여|진행|경고(?:장)?\s*(?:한|할|해)", text):
+            dec = "keep"
+        if dec and dec != _cf(case, "warning_decision"):
+            items.append(it("/case/warning_decision", dec))
+        v, f_dt, _src = _resolve_dt(slot, text, st, need_time=False)
+        if v:
+            items.append(it("/case/warning_decision_date", v))
+        elif f_dt and (dec or _cf(case, "warning_decision")):
+            follow = f_dt
+        elif re.search(r"아직|미정", text) and not _cf(case, "warning_decision_date"):
+            items.append(it("/case/warning_decision_date", None, "unknown"))
+        if dec == "withdraw":
+            st["after"] = "warning_withdrawn"
+        if not items and not follow:
+            follow = C.ASK["warning_decision"]
+    elif slot == "warning_date":  # 경고장 날짜와 ①란 일련번호(훈령 제21조③: 수여일 순서). 번호('제3호')는 날짜로 읽지 않게 떼고 읽는다
+        num = re.search(r"(?:제\s*)?(\d{1,4})\s*호", text)
+        if num and not _cf(case, "warning_serial"):
+            items.append(it("/case/warning_serial", num.group(1)))
+        rest = text[:num.start()] + " " + text[num.end():] if num else text
+        v, follow, _src = _resolve_dt(slot, rest, st, need_time=False)
+        if v:
+            items.append(it("/case/warning_date", v))
     elif slot == "disposition_date":
         v, follow, _src = _resolve_dt(slot, text, st, need_time=False)
         if v:
@@ -1080,8 +1134,8 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
         place = _edu_place(_without_dt(text))
         if place:
             items.append(it("/case/edu_place", place))
-    elif slot == "edu_recipient":
-        r = re.search(rf"(\S+(?:\s\S+)?)(?:으로|로|에|에게)\s*(?:의뢰|{_V_SEND}|요청)", text)
+    elif slot == "edu_recipient":  # '교육대로 통보해요' → '교육대'(인사명령 통보처와 같은 서술어 꼴, 2026-12-13 실측)
+        r = re.search(rf"(\S+(?:\s\S+)?)(?:으로|로|에|에게)\s*(?:의뢰|통보|{_V_SEND}|요청|{_V_TELL})", text)
         items.append(it("/case/recipient_edu", r.group(1) if r else E.clean(text)))
     elif slot == "result_summary":
         items.append(it("/case/result_summary", E.formal(text)))

@@ -3,6 +3,7 @@ import { BulbIcon } from '../illustrations';
 import { useNavigate } from 'react-router-dom';
 import { ApiError, invoke, newKey } from '../../lib/api';
 import { STEP_TITLES, type Case, type Evaluation, type RuleResult } from '../../lib/types';
+import { stepRoute } from '../../lib/route';
 import { Check, Warn } from '../icons';
 import { ErrorBanner } from '../ui';
 import { useRefreshCase } from './hooks';
@@ -19,6 +20,13 @@ const NEXT_HINT: Record<number, string> = {
   8: '처분서·수령증과 피해자 통보를 준비합니다.',
   9: '처분에 맞는 집행 관련 공문 초안과 보낼 곳을 안내합니다.',
   10: '결과보고와 기록 정리를 하고 사건을 종결합니다(종결하면 사건 자료 삭제).',
+};
+
+// 징계권자가 징계의결불요구(서면경고)로 결정한 사건의 단계 안내(2026-12-13, 위원회 단계 안내 대신)
+const WARNING_HINT: Record<number, string> = {
+  5: '불요구 사유서와 처분사전통지서를 작성하고, 의견제출 기한·제출처를 정리합니다.',
+  7: '제출된 의견을 보고 징계권자가 서면경고를 유지할지 철회할지 기록합니다.',
+  8: '경고장(별지 제4호)을 작성해 수여하고 종결(보관)합니다.',
 };
 
 /** 다음 단계로 가기 전 확인할 항목 대화상자. 2026-12-03 사용자 결정: 남은 항목이 있어도 담당자 판단으로 넘어갈 수 있다
@@ -93,8 +101,12 @@ export function TransitionFooter({ c, viewing, ev, onShowChecks, registerAdvance
     );
   }
   const warn = ev?.needs_confirmation ?? 0;
-  const next = STEP_TITLES[c.current_step];
-  const hint = NEXT_HINT[c.current_step + 1];
+  // 다음 단계: 이 사건에서 '해당 없음'인 단계(서면경고의 6단계 등)는 건너뛴다 — 백엔드 전이와 같은 판단(lib/route)
+  const rt = stepRoute(c);
+  let ns = c.current_step + 1;
+  while (rt.na.includes(ns) && ns < 10) ns += 1;
+  const next = rt.titles[ns] ?? STEP_TITLES[ns - 1];
+  const hint = rt.kind === 'warning' ? WARNING_HINT[ns] : NEXT_HINT[ns];
 
   async function go(exception?: { reason: string; ev: Evaluation }) {
     setBusy(true);
@@ -105,7 +117,7 @@ export function TransitionFooter({ c, viewing, ev, onShowChecks, registerAdvance
         setDialog({ ev: evaluation, blockers: evaluation.results.filter((r) => evaluation.blockers.includes(r.id)) });
         return;
       }
-      await invoke('cases.transition', {
+      const moved = await invoke<{ to_step: number; allegation_snapshot_version?: number | null }>('cases.transition', {
         params: { caseId: c.id },
         idempotencyKey: key.current,
         body: {
@@ -116,7 +128,8 @@ export function TransitionFooter({ c, viewing, ev, onShowChecks, registerAdvance
       key.current = newKey();
       setDialog(null);
       await refresh();
-      nav(`/cases/${c.id}/steps/${c.current_step + 1}`);
+      // 서버가 건너뛴 단계까지 반영한 실제 다음 단계로 간다(서면경고: 5 → 7)
+      nav(`/cases/${c.id}/steps/${moved.data?.to_step ?? ns}`);
     } catch (e) {
       key.current = newKey();
       if (e instanceof ApiError && (e.code === 'EVALUATION_STALE' || e.code === 'REVISION_CONFLICT')) {
@@ -134,7 +147,7 @@ export function TransitionFooter({ c, viewing, ev, onShowChecks, registerAdvance
         <div className="next-card">
           <BulbIcon />
           <div><b>다음 단계 안내</b>
-          <p className="nt" style={{ fontSize: 14 }}>{c.current_step + 1} {next} 단계에서는 {hint}</p></div>
+          <p className="nt" style={{ fontSize: 14 }}>{ns} {next} 단계에서는 {hint}</p></div>
         </div>
       )}
       {warn > 0 ? (
@@ -146,7 +159,7 @@ export function TransitionFooter({ c, viewing, ev, onShowChecks, registerAdvance
       )}
       {err && !dialog ? <ErrorBanner error={err} /> : null}
       <div style={{ display: 'flex', gap: 8 }}>
-        <button className="btn pri" style={{ flex: 1 }} disabled={busy} title={hint ? `${c.current_step + 1} ${next} 단계에서는 ${hint}` : undefined} onClick={() => go()}>{next} 단계로</button>
+        <button className="btn pri" style={{ flex: 1 }} disabled={busy} title={hint ? `${ns} ${next} 단계에서는 ${hint}` : undefined} onClick={() => go()}>{next} 단계로</button>
         {warn > 0 && <button className="btn" onClick={onShowChecks}>확인 필요 보기</button>}
       </div>
       {dialog && (

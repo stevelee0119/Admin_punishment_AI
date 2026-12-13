@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>시안 — 진행경과(서면경고 경로)</title>
+<style>
+  :root { --brand:#1f3a68; --brand-strong:#14284a; --signal:#2f6fd6; --signal-2:#5aa0ff; --line:#d9dee7; --muted:#6b7380; --text:#1b2230; --warn:#c2410c; --chip:#eef1f6; --done:#dbe7fb; --na:#f3f4f6; }
+  body { font-family: "Malgun Gothic", sans-serif; background:#f6f7fa; color:var(--text); margin:24px; }
+  h1 { font-size:20px; margin:0 0 4px; } h2 { font-size:16px; margin:28px 0 6px; } p.d { margin:2px 0 10px; color:var(--muted); font-size:13px; }
+  .st { display:flex; align-items:center; gap:18px; background:#fff; border:1px solid var(--line); border-radius:12px; padding:12px 18px 10px; }
+  .st > b { width:110px; display:flex; flex-direction:column; font-size:12px; font-weight:600; color:var(--muted); flex:none; }
+  .st > b .frac { font-size:26px; font-weight:750; color:var(--text); line-height:1.1; }
+  .st > b .path { margin-top:4px; font-size:11px; color:#fff; background:var(--warn); border-radius:10px; padding:1px 8px; align-self:flex-start; }
+  ol { display:flex; flex:1; margin:0; padding:4px 0 2px; list-style:none; }
+  li { position:relative; flex:1; min-width:78px; text-align:center; font-size:12px; color:var(--muted); }
+  li.w2 { flex:2; }
+  li::before { content:""; position:absolute; top:15px; left:-50%; width:100%; height:2px; background:var(--line); }
+  li.w2::before { left:-25%; width:50%; }
+  li:first-child::before { display:none; }
+  li.dn::before, li.on::before { background:linear-gradient(90deg,var(--signal),var(--signal-2)); }
+  li .n { position:relative; z-index:1; margin:0 auto 6px; width:30px; height:30px; border-radius:15px; display:flex; align-items:center; justify-content:center; font-size:13px; background:var(--chip); }
+  li.w2 .n { width:54px; }
+  li.dn .n { background:var(--done); color:var(--brand-strong); }
+  li.on .n { background:var(--brand); color:#fff; } li.on { color:var(--brand-strong); font-weight:700; }
+  li.na { color:#b3b8c2; } li.na .n { background:var(--na); color:#c3c7cf; border:1px dashed #cfd3da; }
+  li.na .t { text-decoration:line-through; }
+  li .rv { display:block; font-size:11px; color:var(--warn); }
+  li .rv.na { color:#9aa1ad; }
+  li.end .n { background:#fff; border:2px solid var(--brand); color:var(--brand); }
+  .note { background:#fff; border:1px solid var(--line); border-radius:10px; padding:10px 14px; font-size:13px; line-height:1.6; }
+  .rec { border-color:var(--brand); box-shadow:0 0 0 2px #c9d8f3; }
+  table { border-collapse:collapse; font-size:13px; background:#fff; } td, th { border:1px solid var(--line); padding:6px 10px; text-align:left; vertical-align:top; }
+</style>
+</head>
+<body>
+<h1>시안 — 상단 ‘진행 단계’ 막대: 징계의결불요구(서면경고) 경로</h1>
+<p class="d">4단계에서 ‘징계의결불요구 + 서면경고’로 정하면 위원회를 열지 않으므로 5~6단계가 하나로 합쳐지고 9·10단계가 없어집니다. 아래는 7단계(징계권자 조치)를 보고 있는 화면 예시입니다. 단계 번호·주소·대화 기록은 지금 번호(1~10)를 그대로 씁니다.</p>
+
+<h2>지금 (위원회 경로 그대로 보임)</h2>
+<div class="st"><b>진행 단계<span class="frac">7/10</span></b><ol>
+  <li class="dn"><span class="n">1</span><span class="t">사건 등록·기초검토</span></li>
+  <li class="dn"><span class="n">2</span><span class="t">의무 조항·징계건명 정리</span></li>
+  <li class="dn"><span class="n">3</span><span class="t">조사와 자료 수집</span></li>
+  <li class="dn"><span class="n">4</span><span class="t">조사결과보고·의결요구 검토</span></li>
+  <li class="dn"><span class="n">5</span><span class="t">의결요구·통지</span></li>
+  <li><span class="n">6</span><span class="t">위원회 심의</span></li>
+  <li class="on"><span class="n">7</span><span class="t">징계권자 조치</span></li>
+  <li><span class="n">8</span><span class="t">처분서 교부</span></li>
+  <li><span class="n">9</span><span class="t">집행 안내</span></li>
+  <li><span class="n">10</span><span class="t">결과 정리</span></li>
+</ol></div>
+<p class="d">문제: 6단계가 ‘완료되지 않은 단계’처럼 보이고, 단계 이름이 실제로 하는 일(사전통지·경고장)과 다르며, 9·10단계가 남아 있어 끝이 어디인지 알기 어렵습니다.</p>
+
+<h2>안 1 — 10칸 유지, 해당 없는 단계는 흐리게</h2>
+<div class="st"><b>진행 단계<span class="frac">7/10</span><span class="path">서면경고</span></b><ol>
+  <li class="dn"><span class="n">1</span><span class="t">사건 등록·기초검토</span></li>
+  <li class="dn"><span class="n">2</span><span class="t">의무 조항·징계건명 정리</span></li>
+  <li class="dn"><span class="n">3</span><span class="t">조사와 자료 수집</span></li>
+  <li class="dn"><span class="n">4</span><span class="t">조사결과보고·의결요구 검토</span></li>
+  <li class="dn"><span class="n">5</span><span class="t">불요구 사유서·사전통지</span></li>
+  <li class="na"><span class="n">6</span><span class="t">위원회 심의</span><span class="rv na">해당 없음</span></li>
+  <li class="on"><span class="n">7</span><span class="t">징계권자 조치(유지·철회)</span></li>
+  <li><span class="n">8</span><span class="t">경고장 수여</span></li>
+  <li class="na"><span class="n">9</span><span class="t">집행 안내</span><span class="rv na">해당 없음</span></li>
+  <li class="na"><span class="n">10</span><span class="t">결과 정리</span><span class="rv na">해당 없음</span></li>
+</ol></div>
+<p class="d">장점: 번호와 칸 위치가 위원회 경로와 같아 익숙합니다. 단점: 쓰지 않는 칸 3개가 자리를 차지하고, 분모가 10이라 진행률이 실제보다 낮아 보입니다.</p>
+
+<h2>안 2 (추천) — 5·6단계를 한 칸으로 합치고 8단계에서 끝냄</h2>
+<div class="st rec"><b>진행 단계<span class="frac">6/7</span><span class="path">서면경고</span></b><ol>
+  <li class="dn"><span class="n">1</span><span class="t">사건 등록·기초검토</span></li>
+  <li class="dn"><span class="n">2</span><span class="t">의무 조항·징계건명 정리</span></li>
+  <li class="dn"><span class="n">3</span><span class="t">조사와 자료 수집</span></li>
+  <li class="dn"><span class="n">4</span><span class="t">조사결과보고·의결요구 검토</span></li>
+  <li class="dn w2"><span class="n">5·6</span><span class="t">불요구 사유서·처분사전통지</span><span class="rv na">위원회 없음</span></li>
+  <li class="on"><span class="n">7</span><span class="t">징계권자 조치(유지·철회)</span></li>
+  <li class="end"><span class="n">8</span><span class="t">경고장 수여·종결</span></li>
+</ol></div>
+<p class="d">분모는 이 경로에서 실제로 거치는 칸 수(7)입니다. 7단계에서 ‘철회’로 정하면 8단계 칸이 ‘경고 없이 종결’로 바뀝니다(아래).</p>
+<div class="st rec"><b>진행 단계<span class="frac">6/6</span><span class="path">서면경고 철회</span></b><ol>
+  <li class="dn"><span class="n">1</span><span class="t">사건 등록·기초검토</span></li>
+  <li class="dn"><span class="n">2</span><span class="t">의무 조항·징계건명 정리</span></li>
+  <li class="dn"><span class="n">3</span><span class="t">조사와 자료 수집</span></li>
+  <li class="dn"><span class="n">4</span><span class="t">조사결과보고·의결요구 검토</span></li>
+  <li class="dn w2"><span class="n">5·6</span><span class="t">불요구 사유서·처분사전통지</span><span class="rv na">위원회 없음</span></li>
+  <li class="on end"><span class="n">7</span><span class="t">서면경고 철회·종결</span><span class="rv">경고장 없음</span></li>
+</ol></div>
+
+<h2>공통 사항</h2>
+<div class="note">
+  · 4단계에서 건의를 ‘징계의결불요구(서면경고)’로 정한 순간부터 막대가 바뀝니다. 건의를 ‘의결 요구’로 고치면 예전 10칸으로 돌아갑니다.<br>
+  · 왼쪽에 경로 표시(‘서면경고’·‘서면경고 철회’)를 붙여 지금 어떤 길로 가는지 보입니다.<br>
+  · 5·6 칸을 누르면 5단계 화면(불요구 사유서·처분사전통지서)으로 갑니다. 6단계 주소로 들어오면 5단계로 돌려보냅니다.<br>
+  · 기존 표시(확인 N·예외 진행·재검토)는 그대로 칸 아래에 붙습니다.<br>
+  · 단계 소개·할 일·오른쪽 문서는 이미 이 경로에 맞게 바꿔 두었습니다(백엔드). 막대 변경은 시안 승인 뒤 화면에 반영합니다.
+</div>
+</body>
+</html>

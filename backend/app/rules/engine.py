@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Callable
 
+from ..domain import route
 from ..domain.util import dumps, fingerprint, new_id, now_utc
 from ..repositories.db import Database
 
@@ -86,23 +87,31 @@ def _v(case: dict, key: str):
 
 
 def _p04_decision(case: dict, ctx: dict) -> Outcome:
-    d = _v(case, "referral_decision")
+    # 단계를 정하는 것은 징계권자의 최종 결정(2026-12-13 사용자 결정). 징계간사의 건의만으로는 단계를 바꾸지 않는다.
+    d = route.final(case)
     if d == "request":
-        return Outcome("pass", "의결요구 절차로 진행을 선택했습니다.")
+        return Outcome("pass", "의결요구 절차로 진행합니다.")
+    if d == "warning":  # 서면경고는 5단계(불요구 사유서·처분사전통지)로 진행
+        return Outcome("pass", "징계권자가 징계의결불요구(서면경고)로 결정했습니다. 다음 단계에서 불요구 사유서와 처분사전통지서를 작성합니다.")
     if d == "not_required":
-        return Outcome("fail", "징계의결 불필요를 선택했습니다. 다음 단계 대신 종결(보관)을 이용하세요.",
-                       [{"action": "focus_field", "target": "/case/referral_decision"}])
-    return Outcome("fail", "‘의결요구 절차로 진행’ 또는 ‘징계의결 불필요 검토’ 중 하나를 선택해 주세요.",
+        return Outcome("fail", "징계권자가 징계의결불요구로 결정했습니다. 다음 단계 대신 종결(보관)을 이용하세요.",
+                       [{"action": "focus_field", "target": "/case/authority_referral"}])
+    if route.proposed_nonref(case):
+        return Outcome("fail", "징계의결불요구를 건의했습니다. 징계권자의 최종 결정(징계의결요구·징계의결불요구·징계의결불요구(서면경고))을 알려 주세요.",
+                       [{"action": "focus_field", "target": "/case/authority_referral"}])
+    return Outcome("fail", "건의(징계의결요구 또는 징계의결불요구)를 정해 주세요.",
                    [{"action": "focus_field", "target": "/case/referral_decision"}])
 
 
 def _p04_snapshot(case: dict, ctx: dict) -> Outcome:
-    if _v(case, "referral_decision") != "request":
-        return Outcome("not_applicable", "의결요구를 선택한 경우에만 확인합니다.")
+    if not route.requested(case):
+        return Outcome("not_applicable", "의결요구로 진행하는 경우에만 확인합니다.")
     snap = case.get("allegation_snapshot")
     if snap and snap["is_current"]:
         return Outcome("pass", f"혐의사실 v{snap['version']}을 확정했습니다. 이후 고지·의결·처분 문서에서 그대로 사용합니다.")
-    return Outcome("fail", "현재 혐의사실을 확정(버전 저장)해 주세요. 확정 뒤 행위를 고치면 다시 확정해야 합니다.",
+    if case.get("acts"):  # 2026-12-13 사용자 의견: 따로 묻지 않고 '다음 단계로 이동'할 때 지금 혐의사실로 확정한다(workflow/transitions)
+        return Outcome("pass", "다음 단계로 이동하면 지금까지 작성한 혐의사실로 확정해 이후 고지·의결·처분 문서에 그대로 씁니다.")
+    return Outcome("fail", "확정할 행위가 없습니다. 1단계에서 행위를 하나 이상 입력해 주세요.",
                    [{"action": "focus_field", "target": "allegation_snapshot"}])
 
 
@@ -216,7 +225,7 @@ def _p07_approval(case: dict, ctx: dict) -> Outcome:
 def _r07_legality(case: dict, ctx: dict) -> Outcome:
     st = _known(case, "legality_review")
     if st == "applicable":
-        return Outcome("needs_confirmation", "적법성심사는 군인권지키미에서 요청합니다. 요청일과 회신 내용만 입력하며, 앱은 외부 시스템에 접속하지 않습니다.",
+        return Outcome("needs_confirmation", "적법성심사는 군인권지키미 사이트에서 요청합니다. 이 프로그램은 요청일과 회신 내용만 기록합니다.",
                        [{"action": "open_sources", "target": "R07_LEGALITY"}])
     return Outcome("needs_confirmation", "적법성심사 적용 여부는 법무 검토 전 기준이라 판단하지 않습니다. 적용 여부를 입력해 주세요.",
                    _focus("/case/legality_review"))
@@ -242,6 +251,67 @@ def _dev_demo_block(case: dict, ctx: dict) -> Outcome:
     return Outcome("not_applicable", "개발용 시연 차단이 꺼져 있습니다.")
 
 
+# ---- 징계의결불요구(서면경고) 경로(2026-12-13 사용자 요청, domain/route.py) ----
+def _hearing_only(fn: Callable) -> Callable:
+    """위원회 절차(5~9단계 의결요구·심의·처분서·집행) 규칙: 서면경고 경로에서는 적용하지 않는다."""
+    def run(case: dict, ctx: dict) -> Outcome:
+        if route.warning_path(case):
+            return Outcome("not_applicable", "징계의결불요구(서면경고) 사건이라 위원회 절차 항목은 적용하지 않습니다.")
+        return fn(case, ctx)
+    return run
+
+
+def _w05_prenotice(case: dict, ctx: dict) -> Outcome:
+    if not route.warning_path(case):
+        return Outcome("not_applicable", "서면경고 사건에서만 확인합니다.")
+    need = [lb for k, lb in (("prenotice_date", "처분사전통지일"), ("opinion_deadline", "의견제출기한")) if not _known(case, k)]
+    if not need:
+        return Outcome("pass", "처분사전통지일과 의견제출기한을 입력했습니다(훈령 제21조제4항, 행정절차법 제21조).")
+    return Outcome("fail", "입력이 필요합니다: " + ", ".join(need), _focus("/case/prenotice_date" if "처분사전통지일" in need else "/case/opinion_deadline"))
+
+
+def _r05w_period(case: dict, ctx: dict) -> Outcome:
+    if not route.warning_path(case):
+        return Outcome("not_applicable", "서면경고 사건에서만 확인합니다.")
+    a, b = _known(case, "prenotice_date"), _known(case, "opinion_deadline")
+    if not (a and b):
+        return Outcome("needs_confirmation", "처분사전통지일과 의견제출기한을 입력하면 기간을 보여 드립니다.")
+    from datetime import date  # noqa: PLC0415
+    try:
+        days = (date.fromisoformat(b[:10]) - date.fromisoformat(a[:10])).days
+    except ValueError:
+        return Outcome("needs_confirmation", "날짜를 읽지 못했습니다.")
+    return Outcome("needs_confirmation", f"통지일부터 의견제출기한까지 {days}일입니다. 행정절차법 제21조제3항은 의견제출에 필요한 기간을 "
+                   "10일 이상으로 고려하여 기한을 정하도록 합니다.", [{"action": "open_sources", "target": "R05W_PERIOD"}])
+
+
+def _w07_decision(case: dict, ctx: dict) -> Outcome:
+    if not route.warning_path(case):
+        return Outcome("not_applicable", "서면경고 사건에서만 확인합니다.")
+    d = _known(case, "warning_decision")
+    if d == "keep":
+        return Outcome("pass", "징계권자가 서면경고를 유지했습니다. 다음 단계에서 경고장을 작성합니다.")
+    if d == "withdraw":
+        return Outcome("fail", "서면경고를 철회했습니다. 경고장을 만들지 않으므로 다음 단계 대신 종결(보관)을 이용하세요.",
+                       _focus("/case/warning_decision"))
+    return Outcome("fail", "제출 의견을 고려해 서면경고를 유지할지 철회할지 알려 주세요.", _focus("/case/warning_decision"))
+
+
+def _w08_warning(case: dict, ctx: dict) -> Outcome:
+    if not route.warning_path(case):
+        return Outcome("not_applicable", "서면경고 사건에서만 확인합니다.")
+    if _known(case, "warning_date"):
+        return Outcome("pass", "경고장 수여일을 입력했습니다. 종결(보관)로 사건을 마칠 수 있습니다.")
+    return Outcome("fail", "경고장 수여일을 입력해 주세요.", _focus("/case/warning_date"))
+
+
+def _warning_end(case: dict, ctx: dict) -> Outcome:
+    if route.warning_path(case):
+        return Outcome("fail", "징계의결불요구(서면경고) 사건은 경고장 수여 뒤 종결(보관)로 마칩니다(9·10단계 없음).",
+                       _focus("/case/warning_date"))
+    return Outcome("not_applicable", "서면경고 사건에서만 확인합니다.")
+
+
 REGISTRY: list[RuleDef] = [
     RuleDef("P00_SCOPE", "1.0.0", "product", "reviewed", tuple(range(1, 11)), "지원 범위",
             "block_transition", False, _p_scope),
@@ -260,24 +330,34 @@ REGISTRY: list[RuleDef] = [
     RuleDef("P04_SNAPSHOT", "1.0.0", "product", "reviewed", (4,), "혐의사실 확정",
             "block_transition", False, _p04_snapshot),
     # S05
-    RuleDef("P05_HEARING", "1.0.0", "product", "reviewed", (5,), "개최 일시·장소", "block_transition", True, _p05_hearing),
-    RuleDef("P05_DELIVERY", "1.0.0", "product", "reviewed", (5,), "고지·통지 교부", "block_transition", True, _p05_delivery),
-    RuleDef("R05_NOTICE_PERIOD", "0.1.0", "legal", "under_review", (5,), "통지 시점", "warning", True, _r05_notice_period,
+    RuleDef("P05_HEARING", "1.0.0", "product", "reviewed", (5,), "개최 일시·장소", "block_transition", True, _hearing_only(_p05_hearing)),
+    RuleDef("P05_DELIVERY", "1.0.0", "product", "reviewed", (5,), "고지·통지 교부", "block_transition", True, _hearing_only(_p05_delivery)),
+    RuleDef("R05_NOTICE_PERIOD", "0.1.0", "legal", "under_review", (5,), "통지 시점", "warning", True, _hearing_only(_r05_notice_period),
             source_ids=("DEC_MDD:제9조",)),
     # S06
-    RuleDef("R06_QUORUM", "0.1.0", "legal", "under_review", (6,), "위원회 구성·정족수", "warning", True, _r06_quorum,
+    RuleDef("R06_QUORUM", "0.1.0", "legal", "under_review", (6,), "위원회 구성·정족수", "warning", True, _hearing_only(_r06_quorum),
             source_ids=("DEC_MDD:제14조", "DEC_MDD:제5조")),
-    RuleDef("P06_RECORD", "1.0.0", "product", "reviewed", (6,), "의결서 기록", "block_transition", True, _p06_record),
-    RuleDef("P06_DECISION", "1.0.0", "product", "reviewed", (6,), "의결 결과", "block_transition", False, _p06_decision),
+    RuleDef("P06_RECORD", "1.0.0", "product", "reviewed", (6,), "의결서 기록", "block_transition", True, _hearing_only(_p06_record)),
+    RuleDef("P06_DECISION", "1.0.0", "product", "reviewed", (6,), "의결 결과", "block_transition", False, _hearing_only(_p06_decision)),
     # S07
-    RuleDef("R07_LEGALITY", "0.1.0", "legal", "under_review", (7,), "적법성심사", "warning", True, _r07_legality,
+    RuleDef("R07_LEGALITY", "0.1.0", "legal", "under_review", (7,), "적법성심사", "warning", True, _hearing_only(_r07_legality),
             source_ids=("LAW_MPA:제59조의2", "DEC_MDD:제18조")),
-    RuleDef("P07_FINAL", "1.0.0", "product", "reviewed", (7,), "최종 조치", "block_transition", False, _p07_final),
-    RuleDef("P07_APPROVAL", "1.0.0", "product", "reviewed", (7,), "승인 회신", "block_transition", True, _p07_approval),
+    RuleDef("P07_FINAL", "1.0.0", "product", "reviewed", (7,), "최종 조치", "block_transition", False, _hearing_only(_p07_final)),
+    RuleDef("P07_APPROVAL", "1.0.0", "product", "reviewed", (7,), "승인 회신", "block_transition", True, _hearing_only(_p07_approval)),
     # S08
-    RuleDef("P08_DELIVERY", "1.0.0", "product", "reviewed", (8,), "처분서 교부", "block_transition", True, _p08_delivery),
+    RuleDef("P08_DELIVERY", "1.0.0", "product", "reviewed", (8,), "처분서 교부", "block_transition", True, _hearing_only(_p08_delivery)),
+    # 서면경고 경로(2026-12-13)
+    RuleDef("W05_PRENOTICE", "1.0.0", "product", "reviewed", (5,), "처분사전통지", "block_transition", True, _w05_prenotice,
+            source_ids=("ADM_3084:제21조", "LAW_APA:제21조")),
+    RuleDef("R05W_PERIOD", "0.1.0", "legal", "under_review", (5,), "의견제출 기간", "warning", True, _r05w_period,
+            source_ids=("LAW_APA:제21조",)),
+    RuleDef("W07_DECISION", "1.0.0", "product", "reviewed", (7,), "서면경고 유지·철회", "block_transition", False, _w07_decision,
+            source_ids=("LAW_APA:제27조의2",)),
+    RuleDef("W08_WARNING", "1.0.0", "product", "reviewed", (8,), "경고장 수여", "block_transition", True, _w08_warning,
+            source_ids=("ADM_3084:제21조",)),
+    RuleDef("W08_END", "1.0.0", "product", "reviewed", (8,), "서면경고 종결", "block_transition", False, _warning_end),
     # S09
-    RuleDef("R09_EXECUTION", "0.1.0", "legal", "under_review", (9,), "집행 시기·기간", "warning", True, _r09_execution,
+    RuleDef("R09_EXECUTION", "0.1.0", "legal", "under_review", (9,), "집행 시기·기간", "warning", True, _hearing_only(_r09_execution),
             source_ids=("LAW_MPA:제57조",)),
     RuleDef("DEV_X01_DEMO_BLOCK", "0.0.1", "development", "draft", tuple(range(1, 11)), "개발용 시연 차단",
             "block_transition", True, _dev_demo_block, development_only=True),

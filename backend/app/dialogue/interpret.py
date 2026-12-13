@@ -269,12 +269,18 @@ def _branches(before: tuple, items: list[dict], flags: list, ch: tuple, step: in
                 reach[k] = [x, set(), []]
                 order.append(k)
             reach[k][1].add(o)
-            reach[k][2].append(getattr(x, "cond", None))
+            reach[k][2].append((o, getattr(x, "cond", None)))
     for k in order:
-        x, vals, inner = reach[k]
+        x, vals, pairs = reach[k]
+        inner = [c for _o, c in pairs]
         deeper = inner[0] if all(c == inner[0] for c in inner) else None
         if vals == set(opts) and all(c is None for c in inner):
             x.cond = None
+        elif deeper is None and any(c is None for c in inner):
+            # 갈래마다 조건이 다르면(예: 요구 → 바로 / 불요구 → 징계권자가 의결요구로 결정했을 때만, 2026-12-13)
+            # 조건 없이 닿는 선택지만 조건으로 둔다(좁게: 조건은 모두 맞을 때만 쓰므로 안전한 쪽)
+            direct = {o for o, c in pairs if c is None}
+            x.cond = ((path, tuple(v for v in opts if v in direct)),)
         else:
             own = () if vals == set(opts) else ((path, tuple(v for v in opts if v in vals)),)
             x.cond = (own + (deeper or ())) or None

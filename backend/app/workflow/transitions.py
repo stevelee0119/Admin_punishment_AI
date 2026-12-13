@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+from ..domain import route
 from ..domain.errors import ApiError
 from ..domain.util import dumps, new_id, now_utc
 from ..repositories.db import Database
@@ -29,6 +30,17 @@ def transition(db: Database, case_id: str, body: dict, *, development: bool, ctx
         cur = case["current_step"]
         if target != cur + 1 or target > 10:
             raise ApiError(400, "INVALID_TARGET", "다음 단계로만 이동할 수 있습니다. 결과 정리 후 종결은 별도 명령입니다.")
+        # 징계의결불요구(서면경고, 2026-12-13 사용자 요청): 위원회를 열지 않으므로 6단계(위원회 심의)를 건너뛰고
+        # 5단계(불요구 사유서·처분사전통지) 다음은 7단계(징계권자 조치). 경고장을 수여하는 8단계가 마지막이고, 철회하면 7단계에서 종결한다.
+        skipped: list[int] = []
+        if route.warning_path(case):
+            if cur >= route.WARNING_LAST_STEP:
+                raise ApiError(422, "WARNING_PATH_END", "징계의결불요구(서면경고) 사건은 경고장 수여 뒤 종결(보관)로 마칩니다.")
+            if route.withdrawn(case):
+                raise ApiError(422, "WARNING_WITHDRAWN", "서면경고를 철회했습니다. 경고장을 만들지 않으므로 종결(보관)로 마쳐 주세요.")
+            while target in route.WARNING_SKIPPED:
+                skipped.append(target)
+                target += 1
         supplied = db.q1("SELECT * FROM rule_evaluations WHERE id = ? AND case_id = ?", (evaluation_id, case_id))
         if supplied is None or supplied["purpose"] != "transition" or supplied["step"] != cur:
             raise ApiError(409, "EVALUATION_STALE", "진행 조건을 다시 확인해 주세요.")
@@ -69,11 +81,20 @@ def transition(db: Database, case_id: str, body: dict, *, development: bool, ctx
             state = "advanced"
         ts = now_utc()
         db.x("UPDATE case_step_states SET state = ?, advanced_at = ? WHERE case_id = ? AND step = ?", (state, ts, case_id, cur))
+        for sk in skipped:  # 건너뛴 단계는 '해당 없음'(not_applicable)으로 둔다
+            db.x("UPDATE case_step_states SET state = 'not_applicable', advanced_at = ? WHERE case_id = ? AND step = ?", (ts, case_id, sk))
         db.x("UPDATE case_step_states SET state = 'active' WHERE case_id = ? AND step = ? AND state = 'not_started'", (case_id, target))
         db.x("UPDATE cases SET current_step = ? WHERE id = ?", (target, case_id))
         rev = case_svc.bump_revision(db, case_id)
+        # 혐의사실 확정(2026-12-13 사용자 의견): '확정할까요?'를 따로 묻지 않고, 4단계 이후 다음 단계로 이동할 때 지금까지 작성한
+        # 혐의사실이 확정본과 다르면(없거나 그 뒤 고쳤으면) 지금 내용으로 확정해 다음 단계 문서에서 쓴다.
+        snap_now = case.get("allegation_snapshot")
+        auto_snapshot = None
+        if cur >= 4 and case["acts"] and not (snap_now and snap_now["is_current"]):
+            res = case_svc.create_allegation_snapshot(db, case_id, rev)
+            rev, auto_snapshot = res["case_revision"], res["version"]
         db.x("INSERT INTO workflow_transitions(id, case_id, from_step, to_step, evaluation_id, exception_id, revision, created_at) "
              "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (new_id(), case_id, cur, target, evaluation_id, exception_id, rev, ts))
-    return {"from_step": cur, "to_step": target, "step_state": state, "exception_id": exception_id, "case_revision": rev,
+    return {"from_step": cur, "to_step": target, "skipped_steps": skipped, "allegation_snapshot_version": auto_snapshot, "step_state": state, "exception_id": exception_id, "case_revision": rev,
             # 확인 필요가 남아 있으면 '모든 요건 충족'으로 표시하지 않는다.
             "remaining_needs_confirmation": fresh["needs_confirmation"]}

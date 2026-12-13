@@ -88,10 +88,14 @@ PROCEDURE: dict[int, dict] = {
                  lambda c: _rec(c, "allegation_change")),
             Task("t04_report", "징계혐의 사실조사결과 보고서를 작성해 징계권자에게 보고합니다.", ("D09",), ("ADM_3084:제20조",),
                  lambda c: bool(_cf(c, "referral_decision"))),
-            Task("t04_decide", "보고서 ‘건의’란에 담당자 의견(징계의결요구·징계의결불요구·징계의결불요구(서면경고))을 적습니다. 징계권자는 출력한 보고서를 보고 ‘징계권자의 조치’란에 직접 결정을 적습니다. 의결요구로 진행하면 혐의사실을 확정합니다.",
+            Task("t04_decide", "보고서 ‘건의’란에 담당자 의견(징계의결요구·징계의결불요구·징계의결불요구(서면경고))을 적습니다. 징계권자는 출력한 보고서를 보고 ‘징계권자의 조치’란에 직접 결정을 적습니다. 다음 단계로 이동하면 그때까지의 혐의사실로 확정합니다.",
                  (), ("ADM_3084:제21조",),
-                 lambda c: (_cf(c, "referral_decision") == "request" and _snap_ok(c))
+                 lambda c: (_cf(c, "referral_decision") == "request")
                  or (_cf(c, "referral_decision") == "not_required" and bool(_cf(c, "not_required_reason")))),
+            # 불요구를 건의했을 때만: 단계는 징계권자의 최종 결정이 있을 때만 바뀐다(2026-12-13 사용자 결정)
+            Task("t04_nonref", "징계의결불요구를 건의했으면 불요구 사유서를 작성하고, 징계권자의 최종 결정(징계의결요구·징계의결불요구·징계의결불요구(서면경고))을 기록합니다. 불요구면 4단계에서 종결(보관), 서면경고면 위원회 없이 처분사전통지·경고장 순서로 진행합니다.",
+                 ("D32",), ("ADM_3084:제21조",), lambda c: bool(_cf(c, "authority_referral")),
+                 when=lambda c: _cf(c, "referral_decision") == "not_required"),
         ]},
     5: {"purpose": "징계위원회에 의결을 요구하고, 대상자에게 고지서·출석통지서를 교부합니다.",
         "tasks": [
@@ -117,7 +121,7 @@ PROCEDURE: dict[int, dict] = {
         ]},
     7: {"purpose": "징계권자가 의결 결과에 따라 최종 조치를 정합니다(적법성심사·감경·승인 확인).",
         "tasks": [
-            Task("t07_legality", "군기교육으로 의결했으면 군인권지키미에서 적법성심사를 요청하고 회신 내용을 기록합니다.", (), ("DEC_MDD:제18조", "LAW_MPA:제59조의2", "ADM_3084:제42조"),
+            Task("t07_legality", "군기교육으로 의결했으면 조치 전에 국방부 군인권지키미 사이트에서 인권담당 군법무관에게 적법성심사를 요청하고, 의견을 회신받은 뒤 그 의견에 따라 확인·감경·유예 등 조치를 합니다.", (), ("DEC_MDD:제18조", "LAW_MPA:제59조의2", "ADM_3084:제42조"),
                  lambda c: _rec(c, "legality_review"), when=lambda c: _final_kind(c) == "군기교육"),
             Task("t07_final", "징계권자가 조치(확인·감경·유예·심사청구)와 조치 일자를 정합니다. 의결기록 ‘(1) 조치’란은 징계권자가 직접 적습니다.", (), ("DEC_MDD:제19조", "DEC_MDD:제20조", "DEC_MDD:제21조"),
                  lambda c: _s07_final_done(c)),
@@ -173,7 +177,7 @@ WHY: dict[str, str] = {
     "s04_change": "조사로 사실이 바뀌었으면 고지서 등에 쓸 사실을 바로잡아야 해요.",
     "s04_opinion": "징계혐의 사실조사결과 보고서의 조사 의견란에 들어가요.",
     "s04_schedule": "집행 여건 정리표(선택)에만 쓰이며 처분 종류를 정하는 근거로 쓰지 않아요.",
-    "s04_allegation": "기재례 형식의 혐의사실 문안으로, 확정하면 고지서·의결서·처분서에 그대로 들어가요.",
+    "s04_allegation": "기재례 형식의 혐의사실 문안으로, 다음 단계로 이동할 때 확정되어 고지서·의결서·처분서에 그대로 들어가요.",
     "s04_decision": "조사결과 보고의 ‘건의’란에 들어가요. ‘징계권자의 조치’란은 징계권자가 출력본에 직접 적어요.",
     "s05_hearing": "의결요구서·고지서·출석통지서의 일시·장소에 들어가요.",
     "s05_surcharge": "고지서의 징계부가금 부과 대상 여부란에 들어가요. 확인하지 않았으면 비워 둬요.",
@@ -196,8 +200,32 @@ WHY: dict[str, str] = {
 }
 
 
+# 징계의결불요구(서면경고) 경로(2026-12-13 사용자 요청): 위원회를 열지 않으므로 5·7·8단계 할 일이 다르다(6·9·10단계 없음).
+WARNING_PROCEDURE: dict[int, dict] = {
+    5: {"purpose": "위원회를 열지 않으므로 불요구 사유서를 작성하고, 경고장을 주기 전에 처분사전통지서로 의견제출 기회를 줍니다.",
+        "tasks": [
+            Task("w05_reason", "징계의결불요구 사유서를 작성합니다(육군규정 서식을 받으면 반영, 지금은 자리만).", ("D32",), ("ADM_3084:제21조",)),
+            Task("w05_prenotice", "처분사전통지서(행정절차법 시행규칙 별지 제8호서식)를 징계혐의자에게 보내고, 보낸 날짜·의견제출기한·제출처를 기록합니다.",
+                 ("D32P",), ("ADM_3084:제21조", "LAW_APA:제21조", "LAW_APA:제27조"),
+                 lambda c: bool(_cf(c, "prenotice_date") and _cf(c, "opinion_deadline"))),
+        ]},
+    7: {"purpose": "징계권자가 제출 의견을 고려해 서면경고를 유지할지 철회할지 정합니다.",
+        "tasks": [
+            Task("w07_opinion", "징계혐의자가 낸 의견(또는 기한까지 의견 없음)을 기록합니다.", (), ("LAW_APA:제27조",), lambda c: _rec(c, "opinion_summary")),
+            Task("w07_decision", "의견에 상당한 이유가 있으면 반영해 서면경고를 철회할 수 있습니다. 유지·철회와 결정일을 기록하고, 철회하면 경고장 없이 종결(보관)합니다.",
+                 (), ("LAW_APA:제27조의2", "ADM_3084:제21조"), lambda c: bool(_cf(c, "warning_decision"))),
+        ]},
+    8: {"purpose": "징계권자가 경고장(훈령 별지 제4호서식)을 수여하고 사건을 종결(보관)합니다.",
+        "tasks": [
+            Task("w08_warning", "경고장을 작성해 수여하고 수여일과 일련번호를 기록합니다.", ("D33",), ("ADM_3084:제21조",), lambda c: bool(_cf(c, "warning_date"))),
+            Task("w08_close", "경고장 수여 뒤 ‘종결(보관)’로 사건을 마칩니다(9·10단계 없음)."),
+        ]},
+}
+
+
 def briefing(case: dict, step: int) -> dict:
-    p = PROCEDURE[step]
+    from ..domain import route  # noqa: PLC0415
+    p = WARNING_PROCEDURE[step] if step in WARNING_PROCEDURE and route.warning_path(case) else PROCEDURE[step]
     tasks = []
     from ..documents.service import CATALOG  # noqa: PLC0415 — 공식 서식 목록에 있는 문서만 안내한다(임의 양식 금지)
     for t in p["tasks"]:

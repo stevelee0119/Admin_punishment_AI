@@ -45,6 +45,19 @@
       "attachment_count": 0
     },
     {
+      "doc_id": "LAW_APA",
+      "name": "행정절차법",
+      "kind": "법률",
+      "issuer": "행정안전부",
+      "url": "https://www.law.go.kr/법령/행정절차법",
+      "in_force_as_of": "2023-03-24",
+      "promulgation": "법률 제18748호, 2022. 1. 11., 일부개정",
+      "raw_sha256": "10462035ed385d98d9d80b036c93295aecc0366946f8329f110b1a80cb687e71",
+      "retrieved_at": "2026-12-13",
+      "article_count": 3,
+      "attachment_count": 0
+    },
+    {
       "doc_id": "DEC_MDD",
       "name": "군인 징계령",
       "kind": "대통령령",

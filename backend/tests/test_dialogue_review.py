@@ -247,11 +247,11 @@ def test_short_no_only_is_none(api):
     assert "mitigation" not in _case(api, c)["case_fields"]
     c4 = new_case(api)
     E._save(_db(api), c4["id"], 4, {"flags": []})
-    for t in ("변경 없어요", "가상 의견입니다", "징계의결불요구(서면경고)로 건의할게요", "가상 사유입니다", "운전병"):
+    for t in ("변경 없어요", "가상 의견입니다", "징계의결불요구(서면경고)로 건의할게요", "가상 사유입니다"):
         E.handle(_db(api), _case(api, c4), 4, t, fake_extractor, None)
-    E.handle(_db(api), _case(api, c4), 4, "불만 없고 열심히 하겠대요", fake_extractor, None)
-    fa = _case(api, c4)["case_fields"]["future_attitude"]
-    assert fa["knowledge_state"] == "known" and "열심히" in fa["value"]
+    # 경고장 칸(임무·근무자세)은 4단계에서 묻지 않는다 — 사전통지·의견 확인 뒤 8단계(2026-12-13 사용자 지적, test_warning_path_1213)
+    cf4 = _case(api, c4)["case_fields"]
+    assert "subject_duty" not in cf4 and "future_attitude" not in cf4
 
 
 def test_undo_with_step_asks_again(api):

@@ -1,0 +1,203 @@
+"""2026-12-13 사용자 점검 반영(사용자가 보낸 실제 문장, 사람 이름은 사용자 예시 그대로).
+① 날짜가 다른 두 일('11. 1. …고함을 지르고, 11. 3. …발언')을 두 항으로 나누고 항마다 끝맺는다:
+   '…고함을 질러 폭언하였다.' / '…다고 부적절한 발언을 하였다.'(사용자 지정 문체)
+② '준비하면서' 속 '비하'를 평가 낱말로 읽어 '‘비하’라고 하셨는데'·'실제로 무엇을 어떻게…'를 묻던 오류
+③ 따옴표 없이 옮긴 말('…안 해?라고 소리를 질렀대요')을 질문으로 보던 오류
+④ 숫자만 한 답('14')을 물은 뜻(몇 시·몇 년도·몇 월 며칠·연도·날짜·시간)대로 읽기 — 모든 단계 공통
+"""
+from __future__ import annotations
+
+from app.dialogue import concrete, engine as E, when as W
+from app.dialogue import style as ST
+from app.services import allegation as AL
+from tests.conftest import new_case
+from tests.test_dialogue_engine import _case
+from tests.test_feedback_1205 import _talk
+
+ACT = ("11. 1. 국제안보법심포지엄을 준비하면서 소령 김한솔 등 준비 인원들에게 빨리 행동하지 않는다고 고함을 지르고, "
+       "11. 3. 심포지엄 종료 격려회식에 참석해서 다른 사람들은 행사에 거의 기여하지 않았다고 발언")
+SUBJECT = ["법무실 법무장교 대위 홍길동입니다.", "나중에", "같아요"]
+
+
+def _qs(msgs):
+    return [m["payload"].get("text") or "" for m in msgs if m["type"] == "question"]
+
+
+# ---------- ② 낱말 속 '비하'·'욕을' ----------
+def test_evaluation_word_inside_other_word_is_not_evaluation():
+    assert concrete.category("국제안보법심포지엄을 준비하면서 준비 인원들에게 고함을 지르고") is None
+    assert concrete.kind("국제안보법심포지엄을 준비하면서 준비 인원들에게 고함을 지르고") is None
+    assert concrete.category("목욕을 하지 않았어") is None and ST.label_of("목욕을 하지 않았어") is None
+    # 낱말 첫머리의 평가 낱말은 예전처럼 묻는다
+    assert concrete.category("후임병을 비하했어") == "speech"
+    assert concrete.category("인격비하 발언을 했어") == "speech"
+    assert concrete.category("후임에게 욕을 했어") == "speech"
+    assert ST.label_of("후임에게 욕을 했어") == "욕설"
+
+
+# ---------- ① 두 일 나누기와 끝맺음 ----------
+def test_split_two_acts_by_date():
+    parts = E._split_acts(ACT)
+    assert len(parts) == 2 and parts[0].startswith("11. 1.") and parts[1].startswith("11. 3.")
+
+
+def test_close_connective_verb_go():
+    # 행위 마디(날짜로 나눈 앞 일)에만: 일반 끝맺음은 '술을 마시고'를 그대로 둔다(2026-12-07 규칙, test_feedback_1207)
+    assert E._content_of("준비 인원들에게 빨리 행동하지 않는다고 고함을 지르고").endswith("고함을 질렀음")
+    assert E._content_of("물건을 숨기고") == "물건을 숨겼음"
+    assert E._content_of("노래를 부르고") == "노래를 불렀음"
+    assert E._content_of("후임에게 돈을 빌려주고 갚지 않고") == "후임에게 돈을 빌려주고 갚지 않았음"  # 기존 규칙 유지
+    assert E.close_connective("술을 마시고") == "술을 마시고"
+    assert E._close_verb_go("휴대전화로 게임을 했고") == "휴대전화로 게임을 했고"  # 이미 지난 일: 다른 규칙이 맺음('했었다' 방지)
+    assert E._close_verb_go("불손한 발언을 하였고") == "불손한 발언을 하였고"
+
+
+def test_written_shout_and_remark():
+    assert ST.written("준비 인원들에게 빨리 행동하지 않는다고 고함을 질렀음") == "준비 인원들에게 빨리 행동하지 않는다고 고함을 질러 폭언하였다."
+    assert ST.written("다른 사람들은 행사에 거의 기여하지 않았다고 발언함") == "다른 사람들은 행사에 거의 기여하지 않았다고 부적절한 발언을 하였다."
+    # 사용자가 평가를 이미 붙였으면 그대로(12-06 시험 문장)
+    assert ST.written("과장이던 이철호 대령에게 '못해먹겠네'라고 불손한 발언을 하였음").endswith("불손한 발언을 하였다.")
+
+
+def test_dialogue_user_sentence(api):
+    c = new_case(api)
+    msgs = _talk(api, c, 1, SUBJECT + [ACT, "2026년", "14시"])
+    qs = " ".join(_qs(msgs))
+    assert "비하" not in qs and "실제로 무엇을 어떻게" not in qs and "누구에게 한 일" not in qs  # 행위·상대방이 문장에 있다
+    _talk(api, c, 1, ["모름", "2026년", "19시", "모름"])
+    cs = _case(api, c)
+    a1, a2 = cs["acts"]
+    t1, t2 = AL.compose_act(cs, a1), AL.compose_act(cs, a2)
+    assert "11. 1. 14:00경" in t1 and "소령 김한솔 등 준비 인원들에게 빨리 행동하지 않는다고 고함을 질러 폭언하였다." in t1
+    assert "심포지엄 종료" not in t1
+    assert "11. 3. 19:00경" in t2 and "다른 사람들은 행사에 거의 기여하지 않았다고 부적절한 발언을 하였다." in t2
+    assert "고함" not in t2
+
+
+# ---------- ③ 따옴표 없이 옮긴 말 ----------
+def test_said_words_with_question_mark_are_not_question():
+    for t in ("이 새끼야 똑바로 안 해?라고 소리를 질렀대요", "이 새끼야 똑바로 안 해? 라고 소리를 질렀대요",
+              "“이 새끼야 똑바로 안 해? ”라고 소리를 질렀대요", "“이 새끼야 똑바로 안 해?”라고 소리를 질렀대요"):
+        assert E._split_question(E.normalize_input(t))[0] is None, t
+    # 진짜 물음은 그대로 질문
+    assert E._split_question("징계 감경이 되나요?")[0] == "징계 감경이 되나요?"
+    assert E._split_question("징계시효는 몇 년인가요? 그리고 장소는 행정반이야")[0] == "징계시효는 몇 년인가요?"
+
+
+def test_said_words_answer_to_speech_prompt_is_saved(api):
+    c = new_case(api)
+    m0 = _talk(api, c, 1, SUBJECT + ["2026. 11. 3. 21시경 생활관에서 후임 일병 피해자 A를 비하했어"])
+    assert "‘비하’라고 하셨는데" in _qs(m0)[-1]
+    msgs = _talk(api, c, 1, ["이 새끼야 똑바로 안 해?라고 소리를 질렀대요"])
+    assert not any(m["type"] in ("answer", "answer_highlight") for m in msgs)  # 규정 답변으로 가지 않음
+    a = _case(api, c)["acts"][0]
+    assert "똑바로 안 해?라고 소리를" in (a["fields"]["specific"] or {}).get("value", "")
+
+
+# ---------- ④ 숫자만 한 답 ----------
+def test_expand_bare_by_question():
+    assert W.asked_kind("몇 시쯤이었나요? 모르면 ‘시간 모름’이라고 해 주세요.") == "time"
+    assert W.asked_kind("11월 1일은 몇 년도였나요?") == "year"
+    assert W.asked_kind("몇 월 며칠인가요?") == "date"
+    assert W.asked_kind("위원회는 언제 열리나요? 연도·날짜·시간까지 알려 주세요.") == "datetime"
+    assert W.asked_kind("처분일은 언제인가요? 연도·날짜까지 알려 주세요.") == "ymd"
+    assert W.asked_kind("몇 시부터 몇 시까지 근무지를 벗어나 있었나요?") == "range"
+    assert W.asked_kind("어디에서였나요?") is None
+    cases = {("14", "time"): "14시", ("14쯤이요", "time"): "14시", ("오후 2", "time"): "오후 2시", ("1430", "time"): "14시 30분",
+             ("14 30", "time"): "14시 30분", ("26", "year"): "2026년", ("2026", "year"): "2026년", ("11 3", "date"): "11월 3일",
+             ("11/3", "date"): "11월 3일", ("2026 11 3", "ymd"): "2026년 11월 3일", ("20261103", "ymd"): "2026년 11월 3일",
+             ("2026 11 3 14", "datetime"): "2026년 11월 3일 14시", ("2026. 11. 3. 14", "datetime"): "2026년 11월 3일 14시",
+             ("11월 3일 14", "datetime"): "11월 3일 14시", ("14~15", "range"): "14시부터 15시까지",
+             ("14 15:30", "range"): "14시부터 15시 30분까지"}
+    for (t, k), want in cases.items():
+        assert W.expand_bare(t, k) == want, (t, k)
+    # 바꾸지 않는 답: 단위를 붙인 답·뜻 없는 수·숫자가 아닌 말·묻지 않은 자리
+    for t, k in (("14시", "time"), ("14:30", "time"), ("35", "time"), ("시간 모름", "time"), ("2026년", "year"),
+                 ("생활관", "time"), ("본관 1210호", "datetime"), ("14", None), ("2026년 11월 3일 14시", "datetime")):
+        assert W.expand_bare(t, k) is None, (t, k)
+
+
+def test_bare_hour_in_step1_dialogue(api):
+    c = new_case(api)
+    _talk(api, c, 1, SUBJECT + [ACT, "2026년"])
+    msgs = _talk(api, c, 1, ["14"])
+    notes = [m["payload"]["text"] for m in msgs if m["type"] == "notice"]
+    assert any("‘14’ → ‘14시’로 읽었어요" in n for n in notes)
+    assert "잘 알아듣지 못했어요" not in " ".join(_qs(msgs))
+    assert _case(api, c)["acts"][0]["fields"]["time_text"]["value"] == "14:00"
+
+
+def test_bare_year_and_hour_in_step5(api):
+    from tests.test_dialogue_s5_10 import cf, q
+    from tests.test_dt_followup_1205 import _to_hearing
+    from tests.test_place_1205 import say
+    c = _to_hearing(api)
+    m = say(api, c, "12. 3.", 5)  # 연도·시각이 빠짐 → 연도부터 물음
+    assert "몇 년도" in q(m)["text"]
+    m = say(api, c, "26", 5)
+    assert "몇 시" in q(m)["text"]
+    say(api, c, "14", 5)
+    assert cf(api, c, "hearing_datetime")["value"] == "2026-12-03 14:00"
+
+
+def test_bare_datetime_in_step5(api):
+    from tests.test_dialogue_s5_10 import cf
+    from tests.test_dt_followup_1205 import _to_hearing
+    from tests.test_place_1205 import say
+    c = _to_hearing(api)
+    say(api, c, "2026. 12. 3. 14", 5)
+    assert cf(api, c, "hearing_datetime")["value"] == "2026-12-03 14:00"
+
+
+# ---------- ⑤ 4단계 '‘A’을 ‘B’로 바꿔줘'(문장 속 구절 바꾸기) ----------
+STEP4_ACT = ("2026. 11. 1. 14:30경 서울 용산구 밀리토피아 호텔 3층 세미나실에서 준비 상태가 미흡했다는 이유로 소령 김한솔 등 "
+             "국제안보법 심포지엄 스탭에게 행동을 빨리하지 않는다고 고함을 질렀다.")
+
+
+def test_edit_parse_phrase_swap():
+    from app.dialogue import edit as ED
+    for t in ("'소령 김한솔'을 '중령 정민영, 소령 김한솔'로 바꿔줘.", "소령 김한솔을 중령 정민영, 소령 김한솔로 바꿔줘"):
+        cmd = ED.parse(t, 4)
+        assert (cmd.kind, cmd.label, cmd.value) == ("swap", "소령 김한솔", "중령 정민영, 소령 김한솔"), t
+    cmd = ED.parse("장소를 3생활관으로 바꿔 줘", 4)  # 칸 이름이면 예전처럼 그 칸을 바꾼다
+    assert (cmd.kind, cmd.key, cmd.value) == ("set", "location", "3생활관")
+
+
+def _drain(api, c, step, ans, n=12):
+    for _ in range(n):
+        msgs = _talk(api, c, step, [ans])
+        if any(m["type"] == "step_done" for m in msgs) or any("다 했어요" in (m["payload"].get("text") or "") for m in msgs):
+            return
+
+
+def test_step4_phrase_swap_dialogue(api):
+    from tests.test_dialogue_script import _advance
+    c = new_case(api)
+    _talk(api, c, 1, SUBJECT + [STEP4_ACT])
+    _drain(api, c, 1, "모름")
+    _advance(api, c)
+    _talk(api, c, 2, [])
+    _drain(api, c, 2, "1")
+    _advance(api, c)
+    _talk(api, c, 3, [])
+    _drain(api, c, 3, "없어")
+    _advance(api, c)
+    _talk(api, c, 4, [])
+    msgs = _talk(api, c, 4, ["'소령 김한솔'을 '중령 정민영, 소령 김한솔'로 바꿔줘."])
+    assert any(m["type"] == "applied" for m in msgs)
+    cs = _case(api, c)
+    t = AL.compose_act(cs, cs["acts"][0])
+    assert "중령 정민영, 소령 김한솔 등 국제안보법 심포지엄 스탭에게" in t
+    assert cs["case_fields"]["allegation_change"]["value"] == "changed"
+    # '취소해 주세요'로 되돌린다
+    _talk(api, c, 4, ["취소해 주세요"])
+    cs = _case(api, c)
+    assert "중령 정민영" not in AL.compose_act(cs, cs["acts"][0])
+
+
+def test_phrase_swap_not_in_record_is_not_applied(api):
+    c = new_case(api)
+    _talk(api, c, 1, SUBJECT + [STEP4_ACT])
+    before = _case(api, c)["acts"][0]["fields"]["content"]["value"]
+    _talk(api, c, 1, ["'대위 박철수'를 '중령 정민영'으로 바꿔줘."])  # 기록에 없는 구절은 바꾸지 않는다
+    assert _case(api, c)["acts"][0]["fields"]["content"]["value"] == before

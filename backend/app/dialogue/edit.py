@@ -27,14 +27,14 @@ ALIAS = {"이름": ("subject", "name"), "성명": ("subject", "name"), "소속":
          "장소": ("act", "location"), "상대방": ("act", "target"), "피해자": ("act", "target"),
          "경위": ("act", "circumstance"), "이유": ("act", "circumstance"), "횟수": ("act", "count_text"),
          "내용": ("act", "specific"), "혐의사실 문장": ("act", "act_sentence"), "혐의사실": ("act", "act_sentence"),
-         "행위 문장": ("act", "act_sentence"), "징계권자": ("case", "authority_title"), "징계위원회": ("case", "committee_name"), "부위": ("act", "body_part"), "행동": ("act", "specific"), "한 말": ("act", "specific"), "행위 내용": ("act", "specific")}
+         "행위 문장": ("act", "act_sentence"), "징계권자": ("case", "authority_title"), "징계위원회": ("case", "committee_name"), "부위": ("act", "body_part"), "행동": ("act", "specific"), "한 말": ("act", "specific"), "행위 내용": ("act", "specific"), "적법성심사 회신": ("case", "legality_reply"), "적법성심사 의견": ("case", "legality_reply")}
 _ACT_SLOT = {"when": "when", "location": "location", "target": "target", "circumstance": "circumstance",
              "count_text": "count", "specific": "specific"}
 
 
 @dataclass
 class Command:
-    kind: str            # set | clear | drop_act
+    kind: str            # set | clear | drop_act | swap(행위 문장 속 구절: label=옛 구절, value=새 구절)
     scope: str = ""      # subject | case | act
     key: str = ""
     label: str = ""
@@ -81,6 +81,11 @@ def parse(text: str, step: int) -> Command | None:
         f = find_field(m.group(2), step)
         if f:
             return Command("set", f[0], f[1], f[2], m.group(3).strip(" ‘’'\""), _nth(m.group(1)), f[3])
+        # 칸 이름이 아니면 혐의사실 문장 속 구절 바꾸기('‘소령 김한솔’을 ‘중령 정민영, 소령 김한솔’로 바꿔줘', 2026-12-13 사용자 점검).
+        # 바꿀 구절이 행위 기록에 글자 그대로 있을 때만 바꾼다(engine._edit).
+        old, new = m.group(2).strip(" ‘’'\"“”"), m.group(3).strip(" ‘’'\"“”")
+        if len(old) >= 2 and new and old != new:
+            return Command("swap", "act", "", old, new, _nth(m.group(1)))
         return None
     m = _CLEAR.match(t)
     if m:
