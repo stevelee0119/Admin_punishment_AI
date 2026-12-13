@@ -1,0 +1,41 @@
+{
+ "base": [
+  [
+   "circumstance",
+   "content",
+   "count_text",
+   "date_exact",
+   "location",
+   "target",
+   "time_text"
+  ]
+ ],
+ "multi": [
+  [
+   "circumstance",
+   "content",
+   "date_exact",
+   "leave_from",
+   "leave_to",
+   "location",
+   "time_text"
+  ],
+  [
+   "amount",
+   "content",
+   "count_text",
+   "date_exact",
+   "location",
+   "means",
+   "time_text"
+  ]
+ ],
+ "money": [
+  [
+   "content",
+   "date_exact",
+   "location",
+   "time_text"
+  ]
+ ]
+}

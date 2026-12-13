@@ -35,7 +35,7 @@ COUNT = re.compile(r"(?<![\d가-힣.:])(\d{1,3}|" + _NUM_ALT + r")\s*(회|번|�
 # '한번'은 부사로도 쓴다('다시 한번 확인해 보니', '한 번 더'): 횟수로 읽지 않는다
 _ONCE_ADV = re.compile(r"(?:다시|또|다시금)\s*한\s*번|한\s*번\s*(?:더|확인|살펴|알아|물어|조사|검토|들어|봐|보니|보았|봤)")
 MONEY = re.compile(r"(?<![\d.])(?:\d[\d,]*\s*(?:억|만|천|백)?\s*)+원")
-_HHMM = re.compile(r"(?<![\d.,:])([01]\d|2[0-3])([0-5]\d)(?![\d.,:]|\s*(?:만|천|원|년|명|개|건|회|번|미터|m|km|cc))")
+_HHMM = re.compile(r"(?<![\d.,:])([01]\d|2[0-3])([0-5]\d)(?!\d|[.,:]\d|\s*(?:만|천|원|년|명|개|건|회|번|미터|m|km|cc))")
 _DAY_ONLY = re.compile(r"(?<![\d월.\s])\s*(?<![\d.])(\d{1,2})\s*일(?![\d가-힣]*\s*(?:전|후|뒤|간|동안|째|치))(?!\s*(?:전|후|뒤|동안))")
 
 
@@ -61,6 +61,29 @@ def won_of(text: str) -> int | None:
     return total or None
 
 
+_NOT_A_VALUE = re.compile(r"(?:는지|ㄴ지|인지)(?:는|도|가)?\s|특정(?:이)?\s*안|확인(?:이)?\s*안|안\s*(?:돼|됐|되)|모르|몰라|불분명|않(?:았|아|는|습)")
+_PERIOD = re.compile(r"(?:오전|오후|새벽|아침|낮|저녁|밤)")
+
+
+def _pm(canon) -> str:
+    c = str(canon)
+    return f"{int(c[:2]) + 12:02d}{c[2:]}" if re.fullmatch(r"\d{2}:\d{2}", c) and int(c[:2]) < 12 else c
+
+
+_SAME_WORD = re.compile(r"^(?:그대로|같|동일|똑같|맞|변동|변함|원래대로|기존대로|처음대로)")
+_SINO_NUM = re.compile(r"(?<![가-힣])([일이삼사오육칠팔구]?(?:백|십)(?:[일이삼사오육칠팔구]?십)?[일이삼사오육칠팔구]?)(?=\s*만\s*원|\s*만원|\s*천\s*원|\s*원)")
+
+
+def sino_digits(text: str) -> str:
+    """한자어 수로 말한 금액을 숫자로('칠십만 원' → '70만 원'). 금액 단위가 바로 뒤에 올 때만."""
+    from .change import _sino  # noqa: PLC0415
+    return _SINO_NUM.sub(lambda m: str(_sino(m.group(1)) or m.group(1)), text or "")
+
+
+_PART_OF = re.compile(r"(?:중에서?|중)\s*$")
+_CONTRAST_MID = re.compile(r"아니(?:고|라|구)|말고|대신")
+
+
 @dataclass
 class Tok:
     kind: str          # time | count | amount | date
@@ -78,12 +101,22 @@ def tokens(text: str, kind: str, base_date: str | None = None) -> list[Tok]:
         for m in TIME.finditer(text):
             c = time_of(m.group(0))
             if c:
-                out.append(Tok("time", c, m.start(), m.end(), m.group(0).strip()))
+                raw = m.group(0).strip()
+                if re.fullmatch(r"\d{1,2}\s*:\s*\d{2}", raw):  # '23:00' → 기록 문체 '23시'(혐의사실 문장에 쓸 때)
+                    raw = f"{int(c[:2])}시" + (f" {int(c[3:])}분" if c[3:] != "00" else "")
+                out.append(Tok("time", c, m.start(), m.end(), raw))
         # 네 자리 시각('1440 아니고 1510'): 다른 수와 헷갈리므로 칸 이름을 말했거나 지금 값과 견줄 때만 쓴다
         for m in _HHMM.finditer(text):
             if not any(t.start <= m.start() < t.end for t in out):
                 out.append(Tok("time", f"{m.group(1)}:{m.group(2)}", m.start(), m.end(), m.group(0), True))
         out.sort(key=lambda t: t.start)
+        # 견주어 말한 두 시각('저녁 7시가 아니고 6시 반쯤'): 앞 시각의 때 낱말(오후·저녁·밤)이 뒤 시각에도 걸린다
+        for a, b in zip(out, out[1:]):
+            if (re.match(r"(?:오후|저녁|밤)", a.raw) and not re.match(r"(?:오전|오후|새벽|아침|낮|저녁|밤)", b.raw)
+                    and _CONTRAST_MID.search(text[a.end:b.start]) and isinstance(b.canon, str) and int(b.canon[:2]) < 12
+                    and int(str(a.canon)[:2]) >= 12):
+                b.canon = f"{int(b.canon[:2]) + 12:02d}{b.canon[2:]}"
+                b.raw = f"{int(b.canon[:2])}시" + (f" {int(b.canon[3:])}분" if b.canon[3:] != "00" else "")
     elif kind == "count":
         adv = [(a.start(), a.end()) for a in _ONCE_ADV.finditer(text)]
         for m in COUNT.finditer(text):
@@ -93,6 +126,8 @@ def tokens(text: str, kind: str, base_date: str | None = None) -> list[Tok]:
     elif kind == "amount":
         for m in MONEY.finditer(text):
             c = won_of(m.group(0))
+            if c and _PART_OF.search(text[:m.start()]):  # '받은 돈 중에 20만원은 …': 전체의 일부라 그 일의 금액이 아니다
+                continue
             if c:
                 out.append(Tok("amount", c, m.start(), m.end(), m.group(0).strip()))
     elif kind == "date":
@@ -202,7 +237,7 @@ _CUE_RX = re.compile(r"(?<![가-힣])(" + "|".join(sorted(map(re.escape, CUES), 
 _KIND_OF_KEY = {"time_text": "time", "leave_from": "time", "leave_to": "time", "count_text": "count", "amount": "amount", "when": "when"}
 
 # ---------- 말의 꼴 ----------
-_NB = re.compile(r"(?:이|가|은|는)?\s*(?:아니라|아니고|아니었고|아니구|말고(?![도는]))\s*,?\s*")  # '피해자 A 말고도 B도'는 더한 말
+_NB = re.compile(r"(?:이|가|은|는)?\s*(?:아니라|아니고|아니었고|아니구|말고(?![도는]))\s*,?\s*|\s*(?:→|->|⇒)\s*")  # 'A→B' 메모 꼴도 견줌  # '피해자 A 말고도 B도'는 더한 말
 _WAS_BUT = re.compile(r"(?:이)?(?:라고|라|다고)\s*(?:잘못\s*|처음에\s*|틀리게\s*)?(?:했|적었|말씀\s*드렸|말했|보고했|알았|알고\s*있었|들었|되어\s*있|돼\s*있|기재)\S*?(?:는데|지만|으나|으니|더니)\s*,?\s*"
                       r"|(?:인\s*줄|인\s*걸로|으로|로)\s*(?:잘못\s*|처음에\s*|틀리게\s*)?(?:알았|알고\s*있었|적었|보고했|되어\s*있|돼\s*있)\S*?(?:는데|지만|으나)\s*,?\s*")
 _FROM_TO = re.compile(r"에서\s+(?=.*(?:으로|로)\s*(?:바뀌|바꿔|바꾸|변경|정정|수정|달라|고쳐|고치|늘|줄))")
@@ -211,9 +246,9 @@ _LEAD = re.compile(r"^(?:(?:아|어|음|참|네|예|근데|그런데|그리고|�
 # 새 값 뒤의 서술어('…였습니다', '…(으)로 확인됐습니다', '…가 맞습니다', '…이라고 합니다')
 _CHANGE_VERB = r"(?:바뀌|변경|정정|수정|고쳐|바꿔|달라|확인|드러|밝혀|판명|나타|파악|늘|줄)"
 _COPULA = (r"(?:이었|였)(?:다고|다는|던)\s*\S+(?:\s+\S+){0,1}"
-           r"|(?:이었|였)(?:습니다|어요|어|음|다|대요|대|답니다|더라고요|더라|네요|군요|구요|고요|네|죠|지요)"
+           r"|(?:이었|였)(?:습니다|슴다|슴니다|습죠|음다|음니다|어요|어|음|다|대요|대|답니다|더라고요|더라|네요|군요|구요|고요|네|죠|지요)"
            r"|(?:이)?(?:랍니다|래요|래|라네요|라더라고요|라더군요)"
-           r"|이에요|예요|이야|입니다|임")
+           r"|이에요|예요|이야|입니다|임다|입죠|임")
 # 부탁하는 끝맺음은 동사를 가리지 않는다('…로 표기해 주세요', '…로 적어 주십시오'): '(으)로' 뒤 한두 낱말 + 주세요·부탁·바랍니다
 _REQ_VERB = r"(?:으로|로)\s+\S+(?:\s+\S+)?\s*(?:주세요|줘요?|주십시오|주시기\s*바\S+|주시면\s*\S+|부탁\S*|바랍니다|바라요)"
 _SAID = (r"(?:(?:으로|로)\s*" + _CHANGE_VERB + r"\S*(?:\s+\S+){0,2}"
@@ -349,7 +384,10 @@ def spots(work: dict[str, str], kind: str) -> list[tuple[str, object, Tok | None
 def _fmt(kind: str, key: str, old_raw: str | None, new: Tok) -> str:
     """새 값을 그 자리의 적는 방식에 맞춘다."""
     if kind == "time":
-        return new.canon if key in ("time_text", "leave_from", "leave_to") else re.sub(r"\s+", " ", new.raw)
+        if key in ("time_text", "leave_from", "leave_to"):
+            return new.canon
+        c = str(new.canon)  # 글 칸은 기록 문체로('밤 열 시 반' → '22시 30분', '오후 6시 40분' → '18시 40분')
+        return f"{int(c[:2])}시" + (f" {int(c[3:])}분" if c[3:] != "00" else "") if re.fullmatch(r"\d{2}:\d{2}", c) else re.sub(r"\s+", " ", new.raw)
     if kind == "count":
         if key == "count_text":
             return "1회" if new.canon == 1 else f"총 {new.canon}회"
@@ -478,6 +516,16 @@ def _typed_claim(kind: str, sent: str, work: dict[str, str], marker: int | None,
     shown = {c for c in have if c in seen} or have      # 혐의사실 문장에 보이는 값이 지금 값이다(보이지 않는 칸의 값보다 먼저)
     before = [t for t in said if marker is not None and t.end <= marker]
     after = [t for t in said if marker is not None and t.start >= marker]
+    if kind == "time" and before and after:
+        # 12시간 꼴로 말한 옛 시각('복귀를 2시 40분에 한 게 아니라')이 기록의 오후 시각(14:40)과 맞으면 새 시각도 오후다
+        hit = [b for b in before if b.canon not in have and _pm(b.canon) in have and not _PERIOD.match(b.raw)]
+        if hit:
+            for b in hit:
+                b.canon = _pm(b.canon)
+            for a in after:
+                if not _PERIOD.match(a.raw) and _pm(a.canon) != a.canon:
+                    a.canon = _pm(a.canon)
+                    a.raw = f"{int(a.canon[:2])}시" + (f" {int(a.canon[3:])}분" if a.canon[3:] != "00" else "")
     body, who = _raw_words(work, line)
 
     def ctx(t: Tok) -> bool:
@@ -488,6 +536,12 @@ def _typed_claim(kind: str, sent: str, work: dict[str, str], marker: int | None,
         return bool(ws) and ws[0][:2] in body
 
     if marker is not None and after and before and after[0].canon in shown:
+        # 문장에는 이미 새 값이 있는데 값 칸('횟수 1회')만 옛 값이면 그 칸을 고친다(문장과 칸이 어긋난 기록)
+        stale = [s_ for s_ in spots(work, kind) if s_[0] not in SENT_KEYS and s_[1] == before[-1].canon and s_[1] != after[0].canon]
+        if stale:
+            for k, _c, t_ in sorted(stale, key=lambda s_: -(s_[2].start if s_[2] else 0)):
+                _put(work, k, t_ if kind == "amount" else None, _fmt(kind, k, work.get(k), after[0]))
+            return True, False, {after[0].start}
         return "same", False, set()                 # '3회라고 했는데 실제로는 2회': 지금 적힌 값이 맞다
     news: list[tuple[Tok, str, str | None]] = []
     for t in said:
@@ -564,12 +618,31 @@ def _typed_claim(kind: str, sent: str, work: dict[str, str], marker: int | None,
 _CONTRAST_END = re.compile(r"(?:" + _NB.pattern + "|" + _WAS_BUT.pattern + r")\s*$")
 
 
+_TOPIC_HEAD = re.compile(r"^[가-힣]{1,6}(?:은|는|도)\s")
+
+
+def _topic_split(parts: list[str]) -> list[str]:
+    """쉼표 뒤가 새 주제어로 시작하면('금액은 70만원, 장소는 노래방이었습니다') 그 쉼표에서도 나눈다(날짜·숫자 속 쉼표는 아님)."""
+    out: list[str] = []
+    for p in parts:
+        bits = re.split(r"(?<![\d]),\s+", p)
+        cur = bits[0]
+        for b in bits[1:]:
+            if _TOPIC_HEAD.match(b):
+                out.append(cur)
+                cur = b
+            else:
+                cur = f"{cur}, {b}"
+        out.append(cur)
+    return out
+
+
 def _units(sent: str) -> list[str]:
     """한 문장을 마디로 나눈다('횟수는 한 번이었고 장소도 화장실이었답니다' → 두 마디). 견주는 말로 끝난 마디
     ('3회라고 했는데', '2회가 아니고')는 다음 마디와 붙여 둔다."""
     out: list[str] = []
     carry = ""
-    for c in SH.clauses(sent) or [sent]:
+    for c in _topic_split(SH.clauses(sent) or [sent]):
         cur = f"{carry} {c}".strip() if carry else c
         if _CONTRAST_END.search(cur):
             carry = cur
@@ -705,6 +778,21 @@ def _lead_trim(new: str, old: str, text: str) -> str:
     return new
 
 
+def _extend_left(text: str, old: str, new: str) -> str:
+    """새 값이 옛 값 앞쪽 낱말부터 다시 말한 꼴이면('부대 인근 식당'의 '식당' → '부대 앞 카페') 옛 값을 그 낱말부터로 넓힌다
+    (그대로 바꾸면 '부대 인근 부대 앞 카페'가 된다). 앞 낱말 셋 안에서만."""
+    ws = new.split()
+    i = text.find(old)
+    if len(ws) < 2 or i <= 0:
+        return old
+    before = text[:i].split()
+    for j in range(len(before) - 1, max(len(before) - 4, -1), -1):
+        if before[j] == ws[0]:
+            start = text.rfind(" ".join(before[j:]), 0, i) if j < len(before) else i
+            return text[start:i + len(old)] if start >= 0 else old
+    return old
+
+
 _SIDE = r"(?:(?:왼|오른|양|좌|우|앞|뒤|위|아래|윗|아랫)[가-힣]{0,2}\s+)?"
 
 
@@ -753,6 +841,8 @@ def _set_field(work: dict[str, str], key: str, new: str) -> bool | None:
 
 def _np_like(value: str, key: str) -> bool:
     """칸에 넣을 값의 꼴: 짧은 이름 구절(목적어·서술이 딸린 말은 값이 아니다). 동기는 마디라 제한하지 않는다."""
+    if _SAME_WORD.match(_sq(value)):  # '장소도 그대로입니다'의 '그대로'는 값이 아니라 바뀌지 않았다는 말
+        return False
     if key == "circumstance":
         return 2 <= len(_sq(value)) <= 80
     if not value or len(value) > 40 or len(_sq(value)) < (1 if key == "body_part" else 2):
@@ -801,10 +891,13 @@ def _text_claim(sent: str, work: dict[str, str], cue: tuple[str, int, bool] | No
             new = _trim_overlap(new_value(post, _josa_after(old, work)), old, work)
             if not new or len(new) > 60 or _sq(new) == _sq(old):
                 return False
+            if _NOT_A_VALUE.search(new):  # '…라고 돼 있는데 누가 줬는지는 특정이 안 돼요': 새 값이 아니라 확인되지 않았다는 말
+                return None
             changed = False
             for k in list(work):
                 if k not in _NO_SWAP and old in work[k]:
-                    nv = swap(work[k], old, _lead_trim(new, old, work[k]))
+                    o_k = _extend_left(work[k], old, new)
+                    nv = swap(work[k], o_k, new if o_k != old else _lead_trim(new, old, work[k]))
                     changed = changed or nv != work[k]
                     work[k] = nv
             return changed

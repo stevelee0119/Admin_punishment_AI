@@ -122,12 +122,13 @@ def completed(text: str) -> bool:
 
 # 가능성으로 말한 값: 관형형 '-ㄹ'(받침 ㄹ) 뒤 '수도 있다'·'지도 모르다'('70만원일 수도 있어요', '22시일지도 몰라요', '바뀌었을지도 몰라요')
 # 까닭으로 댄 가능성('마음이 바뀔 수도 있어서 아직 모르겠어요')은 값을 짐작한 말이 아니다 — 뒤 서술어의 이유다(3차 점검)
-_MAYBE = re.compile(r"([가-힣])\s*수도\s*있(?!어서|으니|으므로|기\s*때문)|([가-힣])지도\s*(?:모르(?!니|기\s*때문)|몰라(?!서)|몰랐|모릅)")
+_MAYBE = re.compile(r"([가-힣])\s*수도\s*있(?!어서|으니|으므로|기\s*때문)|([가-힣])지도\s*(?:모르(?!니|기\s*때문)|몰라(?!서)|몰랐|모릅)"
+                    r"|([가-힣])지\s*모른다는")  # '받았을지 모른다는 (얘기)': ㄹ 받침 뒤 '-ㄹ지 모른다'는 가능성(받침 검사는 아래)
 
 
 def possible(text: str) -> bool:
     """가능성으로만 말한 마디('…일 수도 있어요', '…일지도 몰라요')."""
-    return any(_jong(m.group(1) or m.group(2)) == 8 for m in _MAYBE.finditer(norm(text or "")))
+    return any(_jong(m.group(1) or m.group(2) or m.group(3)) == 8 for m in _MAYBE.finditer(norm(text or "")))
 
 
 def unhedge(text: str) -> str:

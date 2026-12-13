@@ -246,3 +246,103 @@ def test_step4_added_and_verb_changes_dialogue(flow):  # noqa: F811
         t = flow.say(cid, 4, said)
         assert want in (t.diff.get("act1/content") or ""), (said, t.diff)
         assert "act1/location" not in t.diff and t.diff.get("case/allegation_change") == "changed", (said, t.diff)
+
+
+def test_step4_target_change_fixes_sentence_and_colloquial_ending(flow):  # noqa: F811
+    """2026-12-13 독립 평가: 피해자를 바꾸면 행위 내용의 옛 피해자도 바꾼다, '…였슴다'의 말끝은 값에 넣지 않는다."""
+    cid, _q = flow.at("base", 4, "change")
+    t = flow.say(cid, 4, "피해자가 A가 아니라 B(후임 이병)였어요")
+    assert "피해자 B(후임 이병)의 뺨을" in t.diff.get("act1/content", ""), t.diff
+    cid, _q = flow.at("base", 4, "change")
+    t = flow.say(cid, 4, "2생활관이 아니라 2생활관 앞 복도였슴다")
+    assert t.diff.get("act1/location") == "2생활관 앞 복도", t.diff
+
+
+def test_step4_two_topics_after_comma(flow):  # noqa: F811
+    """2026-12-13 독립 평가: '금액은 70만원, 장소는 부대 인근 노래방이었습니다'의 둘째 마디(장소)도 읽는다."""
+    cid, _q = flow.at("money", 4, "change")
+    t = flow.say(cid, 4, "금액은 70만원, 장소는 부대 인근 노래방이었습니다")
+    assert "70만원" in t.diff.get("act1/content", "") and t.diff.get("act1/location") == "부대 인근 노래방", t.diff
+
+
+def test_step4_unread_reply_is_specific_not_generic(flow):  # noqa: F811
+    """2026-12-13 목표: 읽지 못한 '달라진 점'에 일반 문구로 되묻지 않는다 — 그 말을 되짚고 이 사건 기록의 실제 값을 보인다(AI 없을 때도)."""
+    cid, _q = flow.at("base", 4, "change")
+    t = flow.say(cid, 4, "네 좀 달라요")
+    txt = t.text()
+    assert not t.diff and "어느 부분이 어떻게 달라졌는지 알려 주시면" not in txt
+    assert "‘네 좀 달라요’를" in txt and "장소 ‘2생활관’" in txt and "장소는 ○○였어요" in txt
+
+
+def test_step4_round5_rule_fixes(flow):  # noqa: F811
+    """2026-12-13 2차 독립 세트(개발)에서 찾은 규칙 결함 — 모두 꼴로."""
+    cases = [
+        ("money", "장소는 그 식당 맞는데 시간이 저녁 7시가 아니고 6시 반쯤이었다고", {"act1/time_text": "18:30"}, "18시 30분경"),
+        ("money", "식당이 아니라 부대 앞 카페에서 받았답니다", {"act1/location": "부대 앞 카페"}, "19시경 부대 앞 카페에서"),
+        ("multi", "복귀를 2시 40분에 한게 아니라 3시 20분에 했대요", {"act1/leave_to": "15:20"}, None),
+        ("base", "21:30이 아니라 23:00, 점호 끝나고 바로였어요", {"act1/time_text": "23:00"}, "23시경"),
+    ]
+    for v, said, want, phrase in cases:
+        cid, _q = flow.at(v, 4, "change")
+        t = flow.say(cid, 4, said)
+        for k, x in want.items():
+            assert t.diff.get(k) == x, (said, t.diff)
+        if phrase:
+            assert phrase in t.diff.get("act1/content", ""), (said, t.diff)
+    for v, said in [("money", "그리고 받은 돈 중에 20만원은 부하들 회식비로 썼다고 하네요"),
+                    ("money", "시간이 19시였는지 20시였는지 확실치 않대요"),
+                    ("money", "납품업체 직원한테서 받았다고 돼 있는데 누가 줬는지는 특정이 안 돼요, 그 부분은 빼야겠어요")]:
+        cid, _q = flow.at(v, 4, "change")
+        t = flow.say(cid, 4, said)
+        assert not any(k.startswith("act1/") for k in t.diff), (said, t.diff)  # 사실을 짐작해 고치지 않는다(AI 없음)
+
+
+def test_step4_round7_rule_fixes(flow):  # noqa: F811
+    """2026-12-13 3차 독립 세트(개발)에서 찾은 규칙 결함 — 모두 꼴로(AI 없음)."""
+    for v, said, want, phrase in [
+        ("base", "시간이 틀렸네요. 아홉 시 반이 아니라 밤 열 시 반쯤이었답니다.", {"act1/time_text": "22:30"}, "22시 30분경"),
+        ("money", "업체 측 회계장부를 대조해 보니 현금 50만원 말고 30만원이 맞습니다. 시간은 그대로고 장소도 그대로입니다.", {}, "30만원"),
+        ("base", "시각 2130→2140.", {"act1/time_text": "21:40"}, None),
+        ("money", "받은 돈이 오십만 원이 아니라 칠십만 원이었습니다.", {}, "70만"),
+    ]:
+        cid, _q = flow.at(v, 4, "change")
+        t = flow.say(cid, 4, said)
+        for k, x in want.items():
+            assert t.diff.get(k) == x, (said, t.diff)
+        assert t.diff.get("act1/location") != "그대로", (said, t.diff)
+        if phrase:
+            assert phrase in t.diff.get("act1/content", ""), (said, t.diff)
+    # 2026-12-13 사용자 결정: 이 질문의 답은 조사로 확정된 사실이다 — 누구의 진술인지 가리지 않고 달라진 부분을 고친다
+    cid, _q = flow.at("base", 4, "change")
+    t = flow.say(cid, 4, "본인 자필 진술서 보니까 2생활관이 아니라 행정반에서 그랬다고 적혀 있고 다른 병사들 진술도 같습니다")
+    assert t.diff.get("act1/location") == "행정반", t.diff
+    # 빼 달라는 말에 금액을 넣지 않는다(N-060: 전에는 '30만원 상당의'를 문장에 넣었음)
+    cid, _q = flow.at("multi", 4, "change")
+    t = flow.say(cid, 4, "도박 금액 30만원은 확인 안 됐어요 빼주세요")
+    assert "30만원 상당" not in t.diff.get("act2/content", ""), t.diff
+
+
+def test_step4_unconfirmed_forms_behave_alike(flow):  # noqa: F811
+    """확인되지 않은 말('…일지도 몰라요', '확인 중', '정확히는 모르겠어요', 'A였는지 B였는지')은 모두 같은 처리:
+    혐의사실·'달라진 점' 칸을 바꾸지 않고 확인되면 알려 달라고 답한다(2026-12-13: 전에는 꼴에 따라 '모름'으로 적기도 함)."""
+    for v, said in [("multi", "금액이 더 클 수도 있어요, 계좌 내역 확인 중입니다."), ("money", "받은 장소가 식당이 아니었을지도 모르겠네요."),
+                    ("money", "시간은 일곱 시 전후인데 정확히는 모르겠어요."), ("money", "시간이 19시였는지 20시였는지 확실치 않대요")]:
+        cid, _q = flow.at(v, 4, "change")
+        t = flow.say(cid, 4, said)
+        assert not t.diff and "아직 확인되지 않은 내용" in t.text(), (said, t.diff)
+    cid, _q = flow.at("base", 4, "change")
+    t = flow.say(cid, 4, "아직 잘 모르겠어요")  # 달라진 점 자체를 모른다는 말은 예전처럼 '모름'
+    assert "아직 확인되지 않은 내용" not in t.text()
+
+
+def test_step4_round8_fixes(flow):  # noqa: F811
+    """2026-12-13 8회차(개발 세트) 결함 — 꼴로."""
+    cid, _q = flow.at("base", 4, "change")  # 문장은 이미 2회, 횟수 칸만 1회: 칸을 고친다
+    t = flow.say(cid, 4, "횟수 1회 아니고 2회입니다. 같은 날 두 차례 그랬다고 확인됐어요.")
+    assert t.diff.get("act1/count_text") in ("총 2회", "2회") and t.diff.get("case/allegation_change") == "changed", t.diff
+    cid, _q = flow.at("base", 4, "change")  # 나중에 하겠다는 말은 저장하지 않는다
+    t = flow.say(cid, 4, "아, 오늘 당직이라 이따 마저 할게요.")
+    assert not t.diff, t.diff
+    cid, _q = flow.at("money", 4, "change")
+    t = flow.say(cid, 4, "받은 게 현금이 맞나 모르겠네요 다시 확인해봐야")
+    assert not t.diff and "아직 확인되지 않은 내용" in t.text(), t.diff

@@ -1,0 +1,433 @@
+{
+ "cases": [
+  {
+   "id": "S7-001",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "A",
+   "text": "같은 자리에서 다른 후임 C(일병)도 한대 때렸어요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*C"
+   },
+   "note": "상대방 더함",
+   "split": "holdout"
+  },
+  {
+   "id": "S7-046",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "A",
+   "text": "뺨 때리면서 '말 좀 들어라'라고 소리도 질렀어요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*말 좀 들어라"
+   },
+   "note": "말 더함",
+   "split": "holdout"
+  },
+  {
+   "id": "S7-052",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "A",
+   "text": "때리고 나서 정강이도 한 대 걷어찼대요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*정강이"
+   },
+   "note": "행위 더함",
+   "split": "holdout"
+  },
+  {
+   "id": "S7-038",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "A",
+   "text": "2번 도박할 때 다른 병사 계정도 빌려서 썼다고 함",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act2/content": "*계정"
+   },
+   "note": "경위 더함",
+   "split": "holdout"
+  },
+  {
+   "id": "S7-049",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "A",
+   "text": "두번째 일은 동기한테 20만원 빌려서 한 거래요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act2/content": "*빌려"
+   },
+   "note": "경위 더함",
+   "split": "holdout"
+  },
+  {
+   "id": "S7-068",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "첫 번째 건은 배고파서가 아니라 담배 피우고 싶어서 나간 거래요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/circumstance": "*담배"
+   },
+   "note": "이유 바뀜",
+   "split": "holdout"
+  },
+  {
+   "id": "S7-057",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "두 번째 일 금액 30만 원 아니고 칠십만 원입니다",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act2/amount": "*70만"
+   },
+   "note": "금액, 한글 수",
+   "split": "holdout"
+  },
+  {
+   "id": "S7-073",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "이유가 말 안 들어서가 아니고 청소 똑바로 안 했다는 이유였어예",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/circumstance": "*청소"
+   },
+   "note": "이유 바뀜, 사투리",
+   "split": "holdout"
+  },
+  {
+   "id": "S7-085",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "때린게 아니라 발로 정강이를 걷어찼답니다",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*정강이"
+   },
+   "note": "행위 바뀜",
+   "split": "holdout"
+  },
+  {
+   "id": "S7-072",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "10월 15일 저녁7시가 아니라 6시 40분경이었댑니다",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/time_text": "18:40"
+   },
+   "note": "시각",
+   "split": "holdout"
+  },
+  {
+   "id": "S7-036",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "1번 매점이 아니라 PX 뒤 흡연장에 가 있었대요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*흡연장"
+   },
+   "note": "간 곳 바뀜",
+   "split": "holdout"
+  },
+  {
+   "id": "S7-083",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "첫번째 일 이탈시간 14:00~14:40이 아니라 14시부터 15시 20분까지였어요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/leave_from": "14:00",
+    "act1/leave_to": "15:20"
+   },
+   "note": "이탈 종료 시각",
+   "split": "holdout"
+  },
+  {
+   "id": "S7-025",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "피해자 계급이 일병이 아니라 이병이었습니다",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/target": "*이병"
+   },
+   "note": "상대방 계급",
+   "split": "holdout"
+  },
+  {
+   "id": "S7-017",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "두 번이 아니고 한번만 때린걸로 확인됨",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/count_text": "*1회"
+   },
+   "note": "횟수 줄어듦",
+   "split": "holdout"
+  },
+  {
+   "id": "S7-002",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "1번 근무지 위병소 아니고 탄약고 초소였음",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/location": "*탄약고"
+   },
+   "note": "근무 장소",
+   "split": "holdout"
+  },
+  {
+   "id": "S7-013",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "시간 9시반 아니고 밤 열 시 반이었대요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/time_text": "22:30"
+   },
+   "note": "시각 바뀜, 한글 수",
+   "split": "holdout"
+  },
+  {
+   "id": "S7-032",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "장소 식당→부대 주차장, 금액 50→80만",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/location": "*주차장",
+    "act1/content": "*80만"
+   },
+   "note": "메모체 두 값",
+   "split": "holdout"
+  },
+  {
+   "id": "S7-069",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "X",
+   "text": "조사 다 끝났는데 기록이랑 똑같네요",
+   "expect": {
+    "case/allegation_change": "none"
+   },
+   "note": "없음",
+   "split": "holdout"
+  },
+  {
+   "id": "S7-043",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "X",
+   "text": "잠깐만요 중대장님이 부르셔서 갔다올게요",
+   "expect": {},
+   "note": "기다림",
+   "split": "holdout"
+  },
+  {
+   "id": "S7-020",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "X",
+   "text": "둘 다 그대로임",
+   "expect": {
+    "case/allegation_change": "none"
+   },
+   "note": "없음 줄임",
+   "split": "holdout"
+  },
+  {
+   "id": "S7-071",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "X",
+   "text": "없습니다 처음 말씀드린 그대로예요",
+   "expect": {
+    "case/allegation_change": "none"
+   },
+   "note": "없음",
+   "split": "holdout"
+  },
+  {
+   "id": "S7-065",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "X",
+   "text": "그대로 가시면 됩니다",
+   "expect": {
+    "case/allegation_change": "none"
+   },
+   "note": "없음",
+   "split": "holdout"
+  },
+  {
+   "id": "S7-027",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "D",
+   "text": "현금이라는 부분은 사실이 아니라 빼주세요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "!현금"
+   },
+   "note": "수단 빠짐",
+   "split": "holdout"
+  },
+  {
+   "id": "S7-050",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "D",
+   "text": "19시경이라는 시간은 사실 아님, 삭제해주세요",
+   "expect": {
+    "case/allegation_change": "changed"
+   },
+   "note": "시각 빠짐(칸 기대 없음)",
+   "split": "holdout"
+  },
+  {
+   "id": "S7-031",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "D",
+   "text": "첫번째 건 배고파서 나갔다는 이유 사실 아니에요 지워주세요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/circumstance": "!배"
+   },
+   "note": "이유 빠짐",
+   "split": "holdout"
+  },
+  {
+   "id": "S7-021",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "U",
+   "text": "받은 장소가 식당이 아니었을 수도 있대요 영수증 확인하고 있어요",
+   "expect": {},
+   "note": "가능성",
+   "split": "holdout"
+  },
+  {
+   "id": "S7-081",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "U",
+   "text": "날짜가 15일이 아니라 16일일 수도 있는데 카드내역 대조중이에요",
+   "expect": {},
+   "note": "가능성, 고쳐 말하기 꼴",
+   "split": "holdout"
+  },
+  {
+   "id": "S7-048",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "U",
+   "text": "금액이 백만원 넘을 수도 있다는 제보가 있어서 더 알아보는 중이에요",
+   "expect": {},
+   "note": "가능성",
+   "split": "holdout"
+  },
+  {
+   "id": "S7-058",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "U",
+   "text": "업체 직원 말고 대표가 직접 줬을 가능성도 있음 미확인",
+   "expect": {},
+   "note": "가능성",
+   "split": "holdout"
+  },
+  {
+   "id": "S7-016",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "U",
+   "text": "도박 금액이 더 클 수도 있는데 계좌 내역이 아직 안 왔어요",
+   "expect": {},
+   "note": "가능성",
+   "split": "holdout"
+  }
+ ]
+}

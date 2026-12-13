@@ -222,7 +222,11 @@ def _squash(x: str) -> str:
 def _match(e, v) -> bool:
     """기대값 하나와 실제 값. 목록은 그중 하나만 맞으면 된다(예: 모름을 뜻하는 ["<모름>", "unknown"])."""
     if isinstance(e, list):
+        if any(isinstance(x, str) and x.startswith("!") for x in e):  # '없어야 할 낱말'이 섞이면 모두 맞아야 함
+            return all(_match(x, v) for x in e)
         return any(_match(x, v) for x in e)
+    if isinstance(e, str) and e.startswith("!"):  # 이 낱말이 들어 있으면 안 됨
+        return e[1:] not in str(v)
     if isinstance(e, str) and e.startswith("*"):
         return all(part in str(v) for part in e[1:].split("|"))
     if isinstance(e, str) and e.startswith("~"):  # 바뀌기만 하면 됨(값은 따지지 않음)
@@ -399,7 +403,9 @@ def main() -> int:
             after = flatten(api.get(f"/v1/cases/{cid}"))
             res, why = judge(before, after, c.get("expect") or {}, c["text"], c.get("slot", ""))
             reply = next((m["payload"].get("text", "") for m in reversed(msgs) if m.get("role") == "assistant"), "")
-            rows.append({**c, "result": res, "why": why, "secs": round(secs, 2), "reply": reply[:200], "readings": list(readings)})
+            diff = {k: after.get(k) for k in set(before) | set(after) if before.get(k) != after.get(k)}
+            rows.append({**c, "result": res, "why": why, "secs": round(secs, 2), "reply": reply[:200], "readings": list(readings),
+                         **({} if c.get("split") == "holdout" else {"diff": diff})})  # 봉인 사례는 저장 값도 남기지 않는다
             if not sealed[0] and (not a.quiet or res != "ok"):
                 mark = {"ok": "O", "missed": "-", "wrong": "X"}[res]
                 print(f"{mark} {c['id']} {c['dim']} {c['step']}:{c['slot']} {c['text']}\n    {'; '.join(why) or '-'} | {reply[:80]}", flush=True)

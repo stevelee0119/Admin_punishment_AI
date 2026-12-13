@@ -587,6 +587,15 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
 
         return lambda text: kinds.ask_with(adapter.complete_json, text)
 
+    def _changer():
+        """4단계 달라진 점 AI 해석(dialogue/change): 실제 AI 모델이 있을 때만. 검증은 change.check(코드)."""
+        st = adapter.status()
+        if not settings.change or not (st.available and st.kind == "llm" and hasattr(adapter, "complete_json")):
+            return None
+        from ..dialogue import change  # noqa: PLC0415
+
+        return lambda acts, said: change.ask_with(adapter.complete_json, acts, said)
+
     def _recommender():
         """의무 조항·건명 AI 추천(dialogue/recommend): 실제 AI 모델이 있을 때만. 목록 밖 답은 코드가 버린다."""
         st = adapter.status()
@@ -657,7 +666,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
                               router=_router(), placer=_placer(), reader=_reader(step),
                               read_all=settings.interpret == "always", read_wide=settings.interpret == "wide",
                               structurer=_structurer(), polisher=_polisher(), recommender=_recommender(), polish_later=True,
-                              kinder=_kinder())
+                              kinder=_kinder(), changer=_changer())
             return msgs, case_svc.get_case(ov.db, case_id)["revision"]
         # 추출에 AI를 쓰면 다른 요청(문장 강조)이 모델을 쓰는 동안 기다릴 수 있다. 이벤트 루프를 막지 않게 작업 스레드에서 처리한다.
         return await run_in_threadpool(idem, request, ov, "dialogue.message", b, run, 201)

@@ -1,0 +1,882 @@
+{
+ "note": "4단계 '달라진 점' 독립 작성자(코드 미열람, 2026-12-13) 90건을 dim마다 id 해시 순 3건 중 1건 봉인으로 나눔",
+ "divided": true,
+ "cases": [
+  {
+   "id": "C-084",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "A",
+   "text": "같은 자리에서 상품권 20만원도 같이 받았답니다",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*상품권"
+   },
+   "note": "금액 둘(50만·20만), 기존 50만원이 바뀌면 틀림",
+   "split": "dev"
+  },
+  {
+   "id": "C-083",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "A",
+   "text": "그날 밥값도 업체가 냈더라구요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*밥값"
+   },
+   "note": "향응 덧붙임, '그날' 가리킴말",
+   "split": "dev"
+  },
+  {
+   "id": "C-027",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "A",
+   "text": "목격자 진술로는 A 말고 피해자 C(동기 상병)도 맞았어요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*피해자 C"
+   },
+   "note": "'A 말고 C도'는 바꿈이 아니라 더함, A가 지워지면 틀림",
+   "split": "dev"
+  },
+  {
+   "id": "C-028",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "A",
+   "text": "볼펜으로 이마도 찔렀다는데요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*이마"
+   },
+   "note": "수단·부위가 함께 덧붙음, 기존 뺨·손바닥 유지",
+   "split": "dev"
+  },
+  {
+   "id": "C-025",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "A",
+   "text": "때리면서 욕도 했대요 '이 XX야 똑바로 안해?'라고",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*욕"
+   },
+   "note": "행위 덧붙임, 인용 속 물음표는 질문 아님",
+   "split": "dev"
+  },
+  {
+   "id": "C-024",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "A",
+   "text": "뺨 때리고 발로도 찼답니다",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*발로"
+   },
+   "note": "수단 덧붙임('도'), 손바닥은 남아야 함",
+   "split": "dev"
+  },
+  {
+   "id": "C-062",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "A",
+   "text": "근무지 이탈할 때 같이 근무서던 상병 B도 따라나갔대요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*B"
+   },
+   "note": "함께한 사람 덧붙임, 'B도'",
+   "split": "dev"
+  },
+  {
+   "id": "C-060",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "A",
+   "text": "매점 갔다가 택배도 찾아왔대요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*택배"
+   },
+   "note": "일 미지정이나 매점은 첫째 일, 덧붙임",
+   "split": "dev"
+  },
+  {
+   "id": "C-029",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "D",
+   "text": "2회가 아니라 한 번뿐이었어요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*1회"
+   },
+   "note": "고유어 '한 번' → 1회, 줄어듦",
+   "split": "dev"
+  },
+  {
+   "id": "C-063",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "D",
+   "text": "매점은 안 갔고 위병소 뒤에서 담배만 피웠대요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*담배"
+   },
+   "note": "'안 갔고' 부정은 바로잡기, 부인 아님",
+   "split": "dev"
+  },
+  {
+   "id": "C-085",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "D",
+   "text": "50만원 중에 실제로 받은 건 30만원이고 20만원은 바로 돌려줬대요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*30만"
+   },
+   "note": "금액 셋, 남는 금액만 반영",
+   "split": "dev"
+  },
+  {
+   "id": "C-030",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "D",
+   "text": "뺨은 아니고 어깨만 쳤대요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*어깨"
+   },
+   "note": "'만'으로 범위 줄임, 동사도 '쳤다'",
+   "split": "dev"
+  },
+  {
+   "id": "C-031",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "D",
+   "text": "때린 건 없고 밀치기만 했다네요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*밀"
+   },
+   "note": "'없고'가 있어도 부인이 아니라 조사 결과의 바로잡기",
+   "split": "dev"
+  },
+  {
+   "id": "C-032",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "D",
+   "text": "두 대 중 한 대는 확인이 안돼서 한 대만 때린걸로 하겠습니다",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*1회"
+   },
+   "note": "'대' 단위, 숫자 여러 개(두·한·한)",
+   "split": "dev"
+  },
+  {
+   "id": "C-006",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "시간이 21시30분이 아니라 22시쯤이었답니다",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*22시"
+   },
+   "note": "시각 바꿈, 옛 값 띄어쓰기 없음('21시30분'), '쯤'",
+   "split": "dev"
+  },
+  {
+   "id": "C-057",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "첫째 일 날짜가 10일이 아니고 9일",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/date_exact": "2026-11-09"
+   },
+   "note": "'첫째 일', 서술어 없음",
+   "split": "dev"
+  },
+  {
+   "id": "C-055",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "금액은 사실 45만 원쯤이더라고요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act2/content": "*45만"
+   },
+   "note": "일 미지정이나 금액은 둘째 일에만, 옛 값 미언급",
+   "split": "dev"
+  },
+  {
+   "id": "C-058",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "날짜가 하루 늦었어요 11일이었습니다",
+   "expect": {},
+   "note": "일 미지정, 두 일 모두 날짜가 있고 11일은 둘 사이라 어느 일인지 알 수 없음 → 바뀌면 안 되고 되물어야",
+   "split": "dev"
+  },
+  {
+   "id": "C-046",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "첫 번째 건 매점이 아니라 PX였어요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*PX"
+   },
+   "note": "일 번호 명시, 영문 낱말",
+   "split": "dev"
+  },
+  {
+   "id": "C-048",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "도박 건 금액이 30만원이 아니라 50만원이래요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act2/content": "*50만"
+   },
+   "note": "둘째 일, 금액",
+   "split": "dev"
+  },
+  {
+   "id": "C-074",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "현금이 아니라 상품권 50만원어치요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*상품권"
+   },
+   "note": "물건 바꿈, 금액은 그대로 '어치'",
+   "split": "dev"
+  },
+  {
+   "id": "C-059",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "도박은 3생활관 아니고 행정반에서 몰래 했답니다",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act2/location": "*행정반"
+   },
+   "note": "'몰래' 부사 덧붙음",
+   "split": "dev"
+  },
+  {
+   "id": "C-020",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "옷걸이로 때렸어요 손바닥 아니고",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*옷걸이"
+   },
+   "note": "새 값 먼저, 옛 값 도치",
+   "split": "dev"
+  },
+  {
+   "id": "C-012",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "뺨 말고 뒤통수요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*뒤통수"
+   },
+   "note": "서술어 없는 짧은 말, 부위 바꿈",
+   "split": "dev"
+  },
+  {
+   "id": "C-003",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "뺨이 아니라 머리를 때린거였습니다",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*머리"
+   },
+   "note": "부위 바꿈, 조사 '을→를' 맞춤 필요",
+   "split": "dev"
+  },
+  {
+   "id": "C-007",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "날짜가 하루 틀렸네요 11월 4일이었습니다",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/date_exact": "2026-11-04"
+   },
+   "note": "연도 없는 날짜, 옛 값 미언급, 일자 칸 바꿈(연도는 기존 연도)",
+   "split": "dev"
+  },
+  {
+   "id": "C-056",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "장소가 다르네요 위병소가 아니라 탄약고 초소였습니다",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*탄약고"
+   },
+   "note": "근무 장소 바꿈, 위병소는 첫째 일에만",
+   "split": "dev"
+  },
+  {
+   "id": "C-008",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "때린 게 아니라 밀친 거였어요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*밀"
+   },
+   "note": "행위 동사 바뀜(때렸다→밀쳤다), 활용형 처리",
+   "split": "dev"
+  },
+  {
+   "id": "C-080",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "식당이 아니라 주차장 차 안에서 봉투로 받음",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*주차장"
+   },
+   "note": "장소+방식, '~받음' 메모 말투",
+   "split": "dev"
+  },
+  {
+   "id": "C-050",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "토토가 아니라 불법 바카라였어요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act2/content": "*바카라"
+   },
+   "note": "일 미지정이나 '토토'는 둘째 일에만 있음",
+   "split": "dev"
+  },
+  {
+   "id": "C-010",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "피해자가 A가 아니라 B(후임 이병)였어요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*피해자 B"
+   },
+   "note": "상대방 바꿈, 괄호 속 관계·계급도 바뀜",
+   "split": "dev"
+  },
+  {
+   "id": "C-053",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "도박한 날이 12일 말고 13일이더라고요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act2/date_exact": "2026-11-13"
+   },
+   "note": "일 단위만 말함, 월·연도는 기존",
+   "split": "dev"
+  },
+  {
+   "id": "C-047",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "위병소 이탈건 시간이 14시 아니고 13시 30분부터였답니다",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*13시 30분"
+   },
+   "note": "내용 낱말로 일 지정, 시작 시각(일시 칸도)",
+   "split": "dev"
+  },
+  {
+   "id": "C-009",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "손바닥 말고 슬리퍼로 때렸더라고요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*슬리퍼"
+   },
+   "note": "'말고' 꼴의 바꿈(더하기 '도' 없음), '~더라고요'",
+   "split": "dev"
+  },
+  {
+   "id": "C-077",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "납품업체 직원이 아니라 업체 대표한테서 직접 받은 거래요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*대표"
+   },
+   "note": "준 사람 바꿈, '한테서'→'에게서' 문체",
+   "split": "dev"
+  },
+  {
+   "id": "C-054",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "휴대전화가 아니라 사지방 컴퓨터로 했대요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act2/content": "*컴퓨터"
+   },
+   "note": "일 미지정, 휴대전화는 둘째 일에만 있음, 줄임말 '사지방'",
+   "split": "dev"
+  },
+  {
+   "id": "C-015",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "21시 30분이 아니라 23시 10분경이었고, 장소는 흡연장이었습니다",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/location": "*흡연장",
+    "act1/content": "*23시 10분"
+   },
+   "note": "시각·장소 두 마디 각각 읽기",
+   "split": "dev"
+  },
+  {
+   "id": "C-017",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "이유가 말 안 들어서가 아니라 PX 심부름 거절해서였대요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*심부름"
+   },
+   "note": "동기 바꿈, 동기 칸에만 있으면 문장에서 찾기 어려움",
+   "split": "dev"
+  },
+  {
+   "id": "C-021",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "2생활관이 아니라 2생활관 앞 복도였슴다",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/location": "*복도"
+   },
+   "note": "새 값이 옛 값을 포함, 군대 말투 '~슴다'",
+   "split": "dev"
+  },
+  {
+   "id": "C-016",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "때린건 맞는데 손바닥이 아니라 손등이었대요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*손등"
+   },
+   "note": "앞 마디 '맞는데'는 인정, 뒤 마디만 바꿈",
+   "split": "dev"
+  },
+  {
+   "id": "C-081",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "금액은 70만원, 장소는 부대 인근 노래방이었습니다",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/location": "*노래방",
+    "act1/content": "*70만"
+   },
+   "note": "두 칸 한 번에, 옛 값 미언급",
+   "split": "dev"
+  },
+  {
+   "id": "C-011",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "화장실에서 그랬대요 생활관이 아니고",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/location": "*화장실"
+   },
+   "note": "새 값이 앞, 옛 값 일부('생활관')만 뒤에 도치",
+   "split": "dev"
+  },
+  {
+   "id": "C-076",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "10월 15일 아니고 10월 17일이었어요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/date_exact": "2026-10-17"
+   },
+   "note": "날짜 바꿈 기본형",
+   "split": "dev"
+  },
+  {
+   "id": "C-005",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "장소가 2생활관 아니고 3생활관이었어요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/location": "*3생활관",
+    "act1/content": "*3생활관"
+   },
+   "note": "장소 칸과 문장 둘 다, 숫자만 다른 낱말",
+   "split": "dev"
+  },
+  {
+   "id": "C-035",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "U",
+   "text": "경위가 좀 달라요",
+   "expect": {},
+   "note": "경위 전체, 값 없음",
+   "split": "dev"
+  },
+  {
+   "id": "C-088",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "U",
+   "text": "금액 부분이 조금 차이가 있어요",
+   "expect": {},
+   "note": "칸 이름(금액)만, 새 값 없음",
+   "split": "dev"
+  },
+  {
+   "id": "C-067",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "U",
+   "text": "근무지 이탈 부분은 다시 봐야 될거 같은데요",
+   "expect": {},
+   "note": "보류성 말, 값 없음",
+   "split": "dev"
+  },
+  {
+   "id": "C-087",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "U",
+   "text": "받은 경위가 처음 얘기랑 좀 다르네요",
+   "expect": {},
+   "note": "값 없음",
+   "split": "dev"
+  },
+  {
+   "id": "C-034",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "U",
+   "text": "피해자 말이 처음이랑 다르더라고요",
+   "expect": {},
+   "note": "값 없음, '피해자' 낱말이 있어도 상대방 바꿈 아님",
+   "split": "dev"
+  },
+  {
+   "id": "C-033",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "U",
+   "text": "네 좀 달라요",
+   "expect": {},
+   "note": "달라졌다는 말만, 무엇인지 되물어야 함",
+   "split": "dev"
+  },
+  {
+   "id": "C-036",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "U",
+   "text": "몇 가지 다른 부분이 있긴 한데요..",
+   "expect": {},
+   "note": "말끝 흐림, 값 없음",
+   "split": "dev"
+  },
+  {
+   "id": "C-038",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "X",
+   "text": "없습니다",
+   "expect": {
+    "case/allegation_change": "none"
+   },
+   "note": "가장 단순한 없음",
+   "split": "dev"
+  },
+  {
+   "id": "C-090",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "X",
+   "text": "변동사항 없습니다",
+   "expect": {
+    "case/allegation_change": "none"
+   },
+   "note": "없음",
+   "split": "dev"
+  },
+  {
+   "id": "C-070",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "X",
+   "text": "정가상은 도박은 안했다고 부인합니다",
+   "expect": {},
+   "note": "혐의자 부인, 조사 결과 아님",
+   "split": "dev"
+  },
+  {
+   "id": "C-068",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "X",
+   "text": "둘 다 그대로입니다",
+   "expect": {
+    "case/allegation_change": "none"
+   },
+   "note": "'둘 다' 일 수 언급",
+   "split": "dev"
+  },
+  {
+   "id": "C-041",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "X",
+   "text": "본인은 안 때렸다고 하네요",
+   "expect": {},
+   "note": "징계혐의자 부인, 조사 결과 아님 → 저장 안 함",
+   "split": "dev"
+  },
+  {
+   "id": "C-045",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "X",
+   "text": "변경사항 없음",
+   "expect": {
+    "case/allegation_change": "none"
+   },
+   "note": "명사형 메모 말투",
+   "split": "dev"
+  },
+  {
+   "id": "C-069",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "X",
+   "text": "없음요",
+   "expect": {
+    "case/allegation_change": "none"
+   },
+   "note": "구어 줄임",
+   "split": "dev"
+  },
+  {
+   "id": "C-089",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "X",
+   "text": "한가상은 빌린 돈이라고 진술하는데요",
+   "expect": {},
+   "note": "혐의자 주장, 조사 결과 아님",
+   "split": "dev"
+  },
+  {
+   "id": "C-040",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "X",
+   "text": "처음 말씀드린 거랑 똑같습니다",
+   "expect": {
+    "case/allegation_change": "none"
+   },
+   "note": "'처음 말'이 들어가도 바뀜 아님",
+   "split": "dev"
+  },
+  {
+   "id": "C-043",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "X",
+   "text": "달라졌으면 어떻게 하나요?",
+   "expect": {},
+   "note": "질문, 사건 정보 안 바뀜",
+   "split": "dev"
+  }
+ ]
+}

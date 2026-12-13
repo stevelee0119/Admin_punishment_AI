@@ -37,6 +37,8 @@ class Settings:
     # 고른 유형은 질문을 고르는 데만 쓰고(값 자동 읽기 없음) 질문에 AI 판단임을 밝힌다. 끄려면 DA_KINDS=0.
     # 2회차 봉인 실측: 재현율 0.21→0.64·정밀도 0.43→0.53, 순이익 +2(사전 기준 +5 미달) — 사용자 결정(2026-12-12)으로 기본 켬.
     kinds: bool = True
+    # 4단계 달라진 점 AI 해석(dialogue/change, 2026-12-13): 규칙이 못 읽은 말만, 검증한 구절만 반영. 끄기 DA_CHANGE=0
+    change: bool = True
     # 칸 계약 1단계(dialogue/clause, 2026-12-10): 2~4단계에서 말을 코드가 마디로 나누고 AI는 마디마다 칸 번호만 고른다
     # (말 해석기 대신). 'targets'는 말 해석기를 그대로 쓰고 칸 목록만 넓힌다(갈림길 너머 질문·앞 질문). 기본은 끔('').
     # 켜려면 DA_SLOT_CONTRACT=clause|targets('1'은 clause). 기록: docs/eval/2026-12-10-AI호출실측-구조분석/README.md
@@ -101,6 +103,7 @@ def load_settings() -> Settings:
                     polish=os.environ.get("DA_POLISH", "1" if Settings.polish else "0") == "1",
                     recommend=os.environ.get("DA_RECOMMEND", "1" if Settings.recommend else "0") == "1",
                     kinds=os.environ.get("DA_KINDS", "1" if Settings.kinds else "0") == "1",
+                    change=os.environ.get("DA_CHANGE", "1" if Settings.change else "0") == "1",
                     slot_contract={"1": "clause", "0": ""}.get(os.environ.get("DA_SLOT_CONTRACT", Settings.slot_contract),
                                                                 os.environ.get("DA_SLOT_CONTRACT", Settings.slot_contract)))
 

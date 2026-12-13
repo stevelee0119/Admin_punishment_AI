@@ -1,0 +1,453 @@
+{
+ "note": "4단계 '달라진 점' 2차 독립 작성자(코드 미열람, 2026-12-13, 비정형 말 위주) 90건을 dim마다 id 해시 순 3건 중 1건 봉인",
+ "divided": true,
+ "cases": [
+  {
+   "id": "N-013",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "뺨 말고 어깨랑 가슴을 주먹으로 쳤다고 정정됐습니다",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": [
+     "*어깨",
+     "*주먹",
+     "!뺨"
+    ]
+   },
+   "note": "부위·수단 함께 바뀜",
+   "split": "holdout"
+  },
+  {
+   "id": "N-040",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "아 오타 났네요 50만원 아니고 500만원이요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": [
+     "*500만",
+     "!50만원"
+    ]
+   },
+   "note": "금액 바뀜(자릿수)",
+   "split": "holdout"
+  },
+  {
+   "id": "N-011",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "슬리퍼로 때렸어요 손이 아니라",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": [
+     "*슬리퍼",
+     "!손바닥"
+    ]
+   },
+   "note": "순서 바뀐 말",
+   "split": "holdout"
+  },
+  {
+   "id": "N-007",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "동기 부분이요, 말 안 들어서가 아니라 자기 관물대 물건 만졌다고 그랬답니다",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/circumstance": [
+     "*물건",
+     "!말을 안"
+    ]
+   },
+   "note": "이유 바뀜, 전해 들은 말",
+   "split": "holdout"
+  },
+  {
+   "id": "N-032",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "납품업체 직원이 아니라 업체 대표한테 직접 받은 거였습니다",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*대표"
+   },
+   "note": "준 사람 바뀜",
+   "split": "holdout"
+  },
+  {
+   "id": "N-019",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "두 번째 건 시간 22시 아니고 새벽 1시쯤입니다",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act2/time_text": "01:00"
+   },
+   "note": "새벽 시각(날짜 경계는 보지 않음)",
+   "split": "holdout"
+  },
+  {
+   "id": "N-029",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "50만원 말고 100만원 받았다고 업체 직원이 진술했어요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": [
+     "*100만",
+     "!50만"
+    ]
+   },
+   "note": "금액 바뀜",
+   "split": "holdout"
+  },
+  {
+   "id": "N-012",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "아 그 시간이요 9시 반 아니고 10시 반",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/time_text": "22:30"
+   },
+   "note": "12시간제 입말, 저녁 맥락",
+   "split": "holdout"
+  },
+  {
+   "id": "N-006",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "피해자가 A 일병이 아니고 B 이병이더라고요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/target": "*B"
+   },
+   "note": "상대방 바뀜",
+   "split": "holdout"
+  },
+  {
+   "id": "N-015",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "첫 번째 거요, 매점이 아니라 PX 옆 흡연장에 간 거였어요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": [
+     "*흡연장",
+     "!매점"
+    ]
+   },
+   "note": "첫째 일 지정",
+   "split": "holdout"
+  },
+  {
+   "id": "N-028",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "현금이 아니라 상품권 50만원어치였어요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": [
+     "*상품권",
+     "!현금"
+    ]
+   },
+   "note": "받은 물건 바뀜",
+   "split": "holdout"
+  },
+  {
+   "id": "N-014",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "이유가 다르던데요. 근무 교대를 늦게 해줘서 화가 나서 그랬다고",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/circumstance": [
+     "*근무",
+     "!말을 안"
+    ]
+   },
+   "note": "옛 값 없이 이유 바뀜",
+   "split": "holdout"
+  },
+  {
+   "id": "N-018",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "도박한 데가 3생활관 아니고 사지방이요 사이버지식정보방",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act2/location": "*사"
+   },
+   "note": "줄임말과 풀어 쓴 말, 장소 바뀜",
+   "split": "holdout"
+  },
+  {
+   "id": "N-041",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "A",
+   "text": "그리고 때린 다음에 엎드려뻗쳐도 10분 시켰다고 하네요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": [
+     "*엎드려",
+     "*뺨"
+    ]
+   },
+   "note": "가혹행위 더해짐, 기존 유지",
+   "split": "holdout"
+  },
+  {
+   "id": "N-044",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "A",
+   "text": "손바닥으로 때린 거 맞고, 거기다 발로 정강이도 걷어찼답니다",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": [
+     "*정강이",
+     "*손바닥"
+    ]
+   },
+   "note": "행위 더해짐",
+   "split": "holdout"
+  },
+  {
+   "id": "N-050",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "A",
+   "text": "두번째 도박건, 돈 잃고 나서 후임한테 20만원 빌려서 또 했다고 합니다",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act2/content": "*20만"
+   },
+   "note": "둘째 일에 더해짐",
+   "split": "holdout"
+  },
+  {
+   "id": "N-046",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "A",
+   "text": "도박 건에 추가로, 동기들한테 그 사이트 가입하라고 권유도 했대요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act2/content": "*권유"
+   },
+   "note": "둘째 일에 더해짐",
+   "split": "holdout"
+  },
+  {
+   "id": "N-048",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "A",
+   "text": "도박은 토토만 한 게 아니고 사다리 게임도 같이 했다고",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act2/means": [
+     "*토토",
+     "*사다리"
+    ]
+   },
+   "note": "'만 한 게 아니고 …도' 더하는 말",
+   "split": "holdout"
+  },
+  {
+   "id": "N-056",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "D",
+   "text": "두 번 때린 건 맞는데 뺨은 아니래요, 어디를 맞았는지는 확인이 안 돼요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": [
+     "!뺨",
+     "*2회"
+    ]
+   },
+   "note": "부위 빠짐(신체 불상 부위 등), 횟수 유지",
+   "split": "holdout"
+  },
+  {
+   "id": "N-061",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "D",
+   "text": "배고파서 그랬다는 건 본인 말뿐이라 근거가 없어서 이유는 빼는게 맞겠어요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/circumstance": "!배가"
+   },
+   "note": "이유 빠짐",
+   "split": "holdout"
+  },
+  {
+   "id": "N-070",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "U",
+   "text": "횟수가 처음 들은 거랑 달라요",
+   "expect": {},
+   "note": "새 횟수 없음",
+   "split": "holdout"
+  },
+  {
+   "id": "N-065",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "U",
+   "text": "때린 게 좀 다르다던데요",
+   "expect": {},
+   "note": "무엇이 다른지 없음",
+   "split": "holdout"
+  },
+  {
+   "id": "N-071",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "U",
+   "text": "한두 군데 바뀐 거 있는데 큰 건 아니에요",
+   "expect": {},
+   "note": "내용 없음",
+   "split": "holdout"
+  },
+  {
+   "id": "N-064",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "U",
+   "text": "좀 다른 부분이 있긴 한데 정리해서 다시 말씀드릴게요",
+   "expect": {},
+   "note": "내용 없음, 미룸",
+   "split": "holdout"
+  },
+  {
+   "id": "N-079",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "X",
+   "text": "특별히 없습니다",
+   "expect": {
+    "case/allegation_change": "none"
+   },
+   "note": "변경 없음",
+   "split": "holdout"
+  },
+  {
+   "id": "N-077",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "X",
+   "text": "혐의자는 한 번만 때렸다고 주장하는데 피해자랑 목격자는 두 번이래요",
+   "expect": {},
+   "note": "혐의자 주장 전달, 기록 유지",
+   "split": "holdout"
+  },
+  {
+   "id": "N-084",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "X",
+   "text": "잠깐만요 서류 좀 보고요",
+   "expect": {},
+   "note": "기다려 달라는 말",
+   "split": "holdout"
+  },
+  {
+   "id": "N-083",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "X",
+   "text": "근데 이거 징계시효 몇 년이에요",
+   "expect": {},
+   "note": "물음표 없는 질문",
+   "split": "holdout"
+  },
+  {
+   "id": "N-080",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "X",
+   "text": "혐의자 본인은 장난이었다고 하는데요",
+   "expect": {},
+   "note": "혐의자 주장",
+   "split": "holdout"
+  }
+ ]
+}

@@ -224,7 +224,31 @@ CHANGE_HOW = ("어느 부분이 어떻게 달라졌는지 알려 주시면 징�
               "예: ‘횟수가 2회가 아니라 3회였어요’, ‘장소는 화장실이었어요’. 지금 징계혐의사실은 아래와 같아요.\n{acts}\n"
               "달라진 점이 없으면 ‘없어요’라고 말씀해 주세요.")
 CHANGE_WHICH_ACT = "어느 일의 내용인지 알려 주세요(예: ‘두 번째 일’).\n{acts}"
+# 읽지 못한 말(2026-12-13 목표: 일반 문구로 되묻지 않음): 그 말을 되짚고, 이 사건 기록에서 바뀔 수 있는 값을 보여 준다
+CHANGE_UNCONFIRMED = ("‘{said}’ — 아직 확인되지 않은 내용이라 징계혐의사실은 처음 기록대로 두었어요. "
+                      "확인이 끝나면 무엇이 무엇으로 달라졌는지 알려 주세요(지금 기록에서 빼야 한다면 ‘○○은 빼 주세요’).")
+CHANGE_PROGRESS = ("‘{said}’ — 혐의자가 한 일이 아니라 조사·처리 경과로 읽어 징계혐의사실은 그대로 두었어요. "
+                   "조사해 보니 혐의사실에서 달라진 점이 있으면 알려 주시고, 없으면 ‘없어요’라고 말씀해 주세요.")
+CHANGE_NONE_UNSURE = ("‘{said}’ — 징계혐의사실에서 달라진 점을 말씀하신 것으로 읽지 못해 그대로 두었어요. "
+                      "달라진 점이 없으면 ‘없어요’, 있으면 무엇이 무엇으로 달라졌는지 알려 주세요.")
+CHANGE_AI_VAGUE = "‘{old}’{iga} 달라졌다는 말씀은 알겠는데, 무엇으로 바뀌었는지가 말씀에 없어 반영하지 않았어요(예: ‘{old}{iga} 아니라 ○○였어요’)."
+CHANGE_AI_WHICH = "‘{old}’은(는) 여러 일에 함께 적혀 있어 어느 일을 고칠지 정하지 못했어요. 몇 번째 일인지 알려 주세요."
+CHANGE_UNREAD = ("말씀하신 ‘{said}’{eul} 징계혐의사실의 어느 부분에 어떻게 넣을지 정하지 못해 반영하지 않았어요. "
+                 "{acts_vals} 중 무엇이 무엇으로 달라졌는지, 또는 더해진 내용이 무엇인지 알려 주세요(예: ‘{example}’). "
+                 "달라진 점이 없으면 ‘없어요’라고 말씀해 주세요.")
 CHANGE_SAME = "징계혐의사실에는 이미 그렇게 적혀 있어 고치지 않았어요."
+# 4단계 달라진 점을 AI가 읽은 결과(2026-12-13): 고친 것·못 고친 까닭을 그 말에 맞게 알린다
+CHANGE_AI_DONE = "AI가 말씀을 읽고 징계혐의사실을 고쳤어요. 잘못 고쳤으면 ‘취소해 주세요’라고 말씀해 주세요."
+CHANGE_AI_NOT_FOUND = "‘{old}’라는 표현은 지금 징계혐의사실에서 찾지 못해 고치지 않았어요."
+CHANGE_AI_UNSURE = ("말씀을 ‘{old}’ 부분과 관련된 것으로 읽었는데, 어떻게 고칠지 말씀만으로는 확실하지 않아 반영하지 않았어요. "
+                    "‘{old}’ 부분을 다른 말로 바꾸는 건가요, 그 뒤에 내용을 더하는 건가요, 아니면 빼는 건가요? 바꾸거나 더할 때는 들어갈 말도 함께 알려 주세요.")
+CHANGE_LEFT = "다만 말씀하신 ‘{left}’은(는) 어디에 넣을지 정하지 못해 반영하지 않았어요. 고칠 값이면 ‘무엇이 ○○였어요’처럼 다시 말씀해 주세요."
+CHANGE_PARTIAL = "말씀하신 ‘{said}’에서 {read}‘{left}’은(는) 어디에 넣을지 정하지 못해 아직 반영하지 않았어요. 바뀐 값을 ‘무엇이 ○○였어요’처럼 하나씩 말씀해 주세요."
+CHANGE_AI_DATETIME = "일시가 달라진 거라면 원래 일시와 바뀐 일시를 함께 말씀해 주세요(예: ‘○시가 아니라 ○시였어요’)."
+CHANGE_AI_NEW_ACT = "말씀하신 내용은 지금 징계혐의사실에 없는 새로운 행위로 보여요."
+CHANGE_AI_NEW_ACT_NOTE = ("지금은 반영하지 않았어요. 새로운 행위를 징계혐의사실에 더하려면 언제·어디서·누구에게 무엇을 했는지 "
+                          "함께 말씀해 주시거나, 문서 초안의 ‘내용 고치기’·‘한글에서 수정’으로 넣을 수 있어요.")
+CHANGE_NOW = "지금 징계혐의사실은 아래와 같아요.\n{acts}"
 CHANGE_KEPT = ("징계혐의사실 문장은 바꾸지 않고 ‘변경 있음’으로만 적었어요. 문장을 고치려면 "
                "‘첫 번째 일 혐의사실을 ‘…’로 바꿔 줘’처럼 말씀하시거나 문서의 ‘내용 고치기’를 써 주세요.")
 # 징계건명은 훈령 별표 7(간부)·별표 8(병)에 명시된 것만(2026-12-04 사용자 결정)
@@ -395,7 +419,7 @@ EXAMPLE = {
 
 DUTY_NO_OPTIONS = "이 일에는 번호로 고를 추천 조항이 없어요. 조문 번호(예: ‘제21조’)나 의무 내용을 문장으로 알려 주세요. 아래 목록에서 조문을 눌러 볼 수 있어요."
 
-ALL: list[str] = [*INTRO.values(), *INTRO_WARNING.values(), *ACKS, ACK_UNKNOWN, ACK_FIX, ACK_VOTES, ACK_MEMBERS, ACK_MEMBERS_FEWER, DUTY_RECOMMEND, DUTY_RECOMMEND_ACT, DUTY_REFERENCE, DUTY_MORE, VIOLATION_CRIMINAL, VIOLATION_TYPES_ONLY, DUTY_ITEM, DUTY_NO_OPTIONS, ACK_ACT, PREVIEW, YEAR_OF, FROM_SETTINGS, TALLY_PROPOSE, REVIEW_GUIDE, NOTICE_EXCUSED, LEGALITY_BEFORE_ACTION, LEGALITY_NOT_REQUESTED, AUTHORITY_PENDING, REASK_HELP, REASK_SKIP, WARNING_WITHDRAWN, DEFERRAL_LIMIT, GENDER_SHORT, GENDER_OK, GENDER_MEMBER_UNKNOWN, GENDER_VICTIM_UNKNOWN, TALLY_BASE_PRESENT, TALLY_BASE_VOTES, CLEARED, DROPPED, CHARGE_SEARCH, EDIT_WHICH, EDIT_EMPTY, EDIT_DATE, BACK_TO, SUBJECT_MORE, TASKS_HEAD, DOC_NOTE, *ASK.values(), APPLIED, FIXED, SNAPSHOT_STALE, NOTHING, SKIPPED,
+ALL: list[str] = [*INTRO.values(), *INTRO_WARNING.values(), *ACKS, ACK_UNKNOWN, ACK_FIX, ACK_VOTES, ACK_MEMBERS, ACK_MEMBERS_FEWER, DUTY_RECOMMEND, DUTY_RECOMMEND_ACT, DUTY_REFERENCE, DUTY_MORE, VIOLATION_CRIMINAL, VIOLATION_TYPES_ONLY, DUTY_ITEM, DUTY_NO_OPTIONS, ACK_ACT, PREVIEW, YEAR_OF, FROM_SETTINGS, TALLY_PROPOSE, REVIEW_GUIDE, NOTICE_EXCUSED, CHANGE_AI_DONE, CHANGE_AI_NOT_FOUND, CHANGE_AI_UNSURE, CHANGE_AI_DATETIME, CHANGE_PARTIAL, CHANGE_LEFT, CHANGE_AI_NEW_ACT, CHANGE_AI_NEW_ACT_NOTE, CHANGE_NOW, CHANGE_UNREAD, CHANGE_UNCONFIRMED, CHANGE_PROGRESS, CHANGE_NONE_UNSURE, CHANGE_AI_VAGUE, CHANGE_AI_WHICH, LEGALITY_BEFORE_ACTION, LEGALITY_NOT_REQUESTED, AUTHORITY_PENDING, REASK_HELP, REASK_SKIP, WARNING_WITHDRAWN, DEFERRAL_LIMIT, GENDER_SHORT, GENDER_OK, GENDER_MEMBER_UNKNOWN, GENDER_VICTIM_UNKNOWN, TALLY_BASE_PRESENT, TALLY_BASE_VOTES, CLEARED, DROPPED, CHARGE_SEARCH, EDIT_WHICH, EDIT_EMPTY, EDIT_DATE, BACK_TO, SUBJECT_MORE, TASKS_HEAD, DOC_NOTE, *ASK.values(), APPLIED, FIXED, SNAPSHOT_STALE, NOTHING, SKIPPED,
                   WITHHELD, GUIDED, STEP_DONE, ACTS_SORTED, SNAPSHOT_DONE, ACT_PREFIX, CONCRETE_LEAD,
                   WHICH_DROPPED, AFTER_DONE, Q_OR_A, ANSWER_CONFIRM, ANSWER_DROPPED, POLISHED, POLISHING, POLISH_DROPPED, POLISH_NONE, PLACE_CONFIRM, PLACE_DROPPED, UNDONE, NOTHING_TO_UNDO, TALLY_NONE, TALLY_DIFF, VICTIM_KEPT, ACK_MEMBER_ATTR, CLOSE_BY_BUTTON, CITED, REFERENCE_ONLY, FACTS_HEAD, *EXAMPLE.values()]
 

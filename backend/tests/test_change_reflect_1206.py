@@ -127,7 +127,8 @@ def test_vague_change_shows_sentence_then_records_without_rewriting(flow):  # no
     """달라졌다고만 하면 지금 혐의사실을 보여 주고 어디가 어떻게 달라졌는지 묻는다(저장하지 않음).
     두 번째에도 읽지 못하면 '변경 있음'만 적고 문장은 그대로 둔다고 알린다(같은 질문을 되풀이하지 않음)."""
     t = flow.turn("base", 4, "change", "네 있어요")
-    assert t.held and "징계혐의자는" in t.text() and "어느 부분이 어떻게" in t.text(), t.text()
+    # 2026-12-13 사용자 목표: 같은 일반 문구가 아니라 그 말을 되짚고 이 사건 기록의 값을 보인다(혐의사실 문장도 함께)
+    assert t.held and "징계혐의자는" in t.text() and "‘네 있어요’를" in t.text() and "장소 ‘2생활관’" in t.text(), t.text()
     t2 = flow.say(t.cid, 4, "피해자 진술이 조금 달라졌어요")
     assert t2.diff == {"case/allegation_change": "changed"}, t2.diff
     assert "바꾸지 않고" in t2.text() and t2.next == "decision"
@@ -150,7 +151,7 @@ def test_addition_or_denial_is_not_guessed(flow):  # noqa: F811
     """더해진 행위·부인처럼 값으로 읽을 수 없는 말은 혐의사실을 바꾸지 않고 어떻게 달라졌는지 묻는다."""
     for text in ("뺨을 때린 뒤에 욕설도 했다고 합니다", "폭행은 사실이 아닌 것으로 확인됐습니다"):
         t = flow.turn("base", 4, "change", text)
-        assert t.held and "어느 부분이 어떻게" in t.text(), (text, t.diff)
+        assert t.held and f"‘{text}’" in t.text() and "어느 부분에 어떻게 넣을지" in t.text(), (text, t.diff)
 
 
 # ---- 말로 고치기·이름표 말도 '변경 있음'으로 이어진다 ----

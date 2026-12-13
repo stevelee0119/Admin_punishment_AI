@@ -1,0 +1,427 @@
+{
+ "cases": [
+  {
+   "id": "S5-029",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "X",
+   "text": "변동 사항 없습니다 기록대로 확인됐어요",
+   "expect": {
+    "case/allegation_change": "none"
+   },
+   "note": "없음",
+   "split": "holdout"
+  },
+  {
+   "id": "S5-037",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "1번 일 이탈 시작이 2시가 아니라 1시 반이었어요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/leave_from": "13:30"
+   },
+   "note": "시작 시각",
+   "split": "holdout"
+  },
+  {
+   "id": "S5-023",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "X",
+   "text": "조사해보니 그대로임",
+   "expect": {
+    "case/allegation_change": "none"
+   },
+   "note": "없음, 말 줄임",
+   "split": "holdout"
+  },
+  {
+   "id": "S5-072",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "식당이 아니라 차 안에서 받았대요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/location": "*차 안"
+   },
+   "note": "장소 바뀜",
+   "split": "holdout"
+  },
+  {
+   "id": "S5-048",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "첫번째 거 날짜 11월 10일 아니고 11일이요. 시간은 맞고",
+   "expect": {
+    "case/allegation_change": "changed"
+   },
+   "note": "날짜 바뀜",
+   "split": "holdout"
+  },
+  {
+   "id": "S5-062",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "A",
+   "text": "돈 받고 나서 그 업체 납품 검수를 대충 해줬대요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*검수"
+   },
+   "note": "행위 더해짐",
+   "split": "holdout"
+  },
+  {
+   "id": "S5-084",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "받은 돈 칠십오만 원으로 확인됐슴다",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*75만"
+   },
+   "note": "한글 금액, 오타",
+   "split": "holdout"
+  },
+  {
+   "id": "S5-013",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "피해자가 A가 아니라 B(후임 이병)였어요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/target": "*B"
+   },
+   "note": "상대방 바뀜",
+   "split": "holdout"
+  },
+  {
+   "id": "S5-049",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "A",
+   "text": "2번 건, 토토 말고 사다리 게임도 같이 했대요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act2/content": "*사다리"
+   },
+   "note": "도박 종류 더해짐",
+   "split": "holdout"
+  },
+  {
+   "id": "S5-021",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "U",
+   "text": "장소가 샤워장이었을 가능성도 있다는데 확정은 안 됐어요",
+   "expect": {},
+   "note": "가능성",
+   "split": "holdout"
+  },
+  {
+   "id": "S5-024",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "이유가 말 안들어서가 아니고 근무 교대를 늦게 했다는 이유였대요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/circumstance": "*교대"
+   },
+   "note": "이유 바뀜",
+   "split": "holdout"
+  },
+  {
+   "id": "S5-061",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "2번 건 장소 3생활관→창고",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act2/location": "*창고"
+   },
+   "note": "화살표, 2번 일",
+   "split": "holdout"
+  },
+  {
+   "id": "S5-046",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "위병소 이탈 건 복귀가 세 시 십분이에요, 나간 건 두 시 그대로고요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/leave_to": "15:10"
+   },
+   "note": "한글 시각",
+   "split": "holdout"
+  },
+  {
+   "id": "S5-068",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "X",
+   "text": "다른 것 먼저 하고 올게요",
+   "expect": {},
+   "note": "나중에",
+   "split": "holdout"
+  },
+  {
+   "id": "S5-045",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "A",
+   "text": "두 번째 일 도박할 때 동기한테 10만원 빌려서 했대요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act2/content": "*빌려"
+   },
+   "note": "2번 일 정황 더해짐",
+   "split": "holdout"
+  },
+  {
+   "id": "S5-056",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "A",
+   "text": "현금 말고 양주 한 병도 같이 받았어요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*양주"
+   },
+   "note": "받은 것 더해짐",
+   "split": "holdout"
+  },
+  {
+   "id": "S5-004",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "두 번이 아니라 세 번 때렸대요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/count_text": "*3회"
+   },
+   "note": "횟수 바뀜, 전해 들은 말끝",
+   "split": "holdout"
+  },
+  {
+   "id": "S5-081",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "U",
+   "text": "2번 일 장소가 창고일 수도 있대요 확인은 안됨",
+   "expect": {},
+   "note": "가능성",
+   "split": "holdout"
+  },
+  {
+   "id": "S5-054",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "도박 횟수 1회 아니고 다섯 번이에요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act2/count_text": "*5회"
+   },
+   "note": "횟수 바뀜",
+   "split": "holdout"
+  },
+  {
+   "id": "S5-039",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "U",
+   "text": "주먹이었을 수도 있다는데 목격자 진술을 다시 받아봐야 돼요",
+   "expect": {},
+   "note": "가능성",
+   "split": "holdout"
+  },
+  {
+   "id": "S5-027",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "A",
+   "text": "이유 추가요. 점호 시간에 늦었다는 이유도 있었어요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/circumstance": "*점호"
+   },
+   "note": "이유 더해짐",
+   "split": "holdout"
+  },
+  {
+   "id": "S5-086",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "X",
+   "text": "피해자 면담은 어제 끝냈어요",
+   "expect": {},
+   "note": "무관한 말",
+   "split": "holdout"
+  },
+  {
+   "id": "S5-003",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "U",
+   "text": "시간이 좀 다를 수도 있어요 아직 확인 중이에요",
+   "expect": {},
+   "note": "가능성만",
+   "split": "holdout"
+  },
+  {
+   "id": "S5-042",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "배고파서 간 게 아니라 담배 피우려고 나간 거래요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/circumstance": "*담배"
+   },
+   "note": "이유 바뀜",
+   "split": "holdout"
+  },
+  {
+   "id": "S5-022",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "밤 아홉시 반이 아니라 저녁 여덟 시 사십분쯤이었어요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/time_text": "20:40"
+   },
+   "note": "한글 시각",
+   "split": "holdout"
+  },
+  {
+   "id": "S5-028",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "U",
+   "text": "피해자가 한 명 더 있을 수도 있대요, 조사 중이에요",
+   "expect": {},
+   "note": "가능성",
+   "split": "holdout"
+  },
+  {
+   "id": "S5-050",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "U",
+   "text": "날짜가 하루 차이 날 수도 있어서 확인하고 있어요",
+   "expect": {},
+   "note": "확인 중",
+   "split": "holdout"
+  },
+  {
+   "id": "S5-001",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "뺨이 아니라 머리를 때렸어요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": [
+     "*머리",
+     "!뺨"
+    ]
+   },
+   "note": "부위 바뀜",
+   "split": "holdout"
+  },
+  {
+   "id": "S5-035",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "이탈 시간 14:00~14:40 → 14:00~15:20",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/leave_to": "15:20"
+   },
+   "note": "화살표, 종료 시각",
+   "split": "holdout"
+  },
+  {
+   "id": "S5-014",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "U",
+   "text": "두 번째 일 횟수가 더 될 수도 있는데 아직 몰라요",
+   "expect": {},
+   "note": "가능성",
+   "split": "holdout"
+  }
+ ]
+}

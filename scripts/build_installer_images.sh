@@ -7,20 +7,27 @@
 #     installerSidebar.bmp   완료 화면·제거 시작/완료 화면 왼쪽 그림, 164×314
 #   BMP는 electron-builder 안내대로 24비트(알파 없음).
 # - 프로그램 아이콘(바탕 화면·작업 표시줄, build/icon.ico)은 바꾸지 않는다.
-# 필요: ImageMagick(convert). 글꼴은 화면과 같은 강한육군체(apps/web/src/assets/fonts/roka).
+# 필요: ImageMagick 7(magick, Windows는 기본 설치 위치에서도 찾음). 글꼴은 화면과 같은 강한육군체(apps/web/src/assets/fonts/roka).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# Windows(Git Bash)의 magick.exe는 '/c/...' 경로를 읽지 못하므로 'C:/...' 꼴로 바꾼다
+command -v cygpath >/dev/null && ROOT="$(cygpath -m "$ROOT")"
 OUT="$ROOT/apps/desktop/build"
 SRC="$OUT/emblem.png"
 FONT="$ROOT/apps/web/src/assets/fonts/roka/RokaB.ttf"
 NAVY_TOP='#1F3064'
 NAVY_BOTTOM='#111B3A'
 GOLD='#C9A54B'
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)"; command -v cygpath >/dev/null && TMP="$(cygpath -m "$TMP")"
 trap 'rm -rf "$TMP"' EXIT
-# ImageMagick 7(Windows 설치본)은 'magick'만 있고 'convert'는 없을 수 있다(Windows의 convert.exe는 다른 프로그램).
-if command -v magick >/dev/null; then convert() { magick "$@"; }; identify() { magick identify "$@"; }
-elif ! command -v convert >/dev/null; then echo "ImageMagick(magick 또는 convert)가 필요합니다"; exit 1; fi
+# ImageMagick 찾기: 'magick'(7) → 기본 설치 위치 → ImageMagick인 'convert'(6)만.
+# Windows의 'convert'는 디스크 변환 도구(C:\Windows\System32\convert.exe)일 수 있어 버전 글로 ImageMagick인지 확인한다.
+MAGICK="$(command -v magick || true)"
+if [ -z "$MAGICK" ]; then
+  for d in /c/Program\ Files/ImageMagick-*; do [ -x "$d/magick.exe" ] && MAGICK="$d/magick.exe"; done
+fi
+if [ -n "$MAGICK" ]; then convert() { "$MAGICK" "$@"; }; identify() { "$MAGICK" identify "$@"; }
+elif ! convert -version 2>/dev/null | grep -q ImageMagick; then echo "ImageMagick(magick)이 필요합니다"; exit 1; fi
 [ -f "$SRC" ] || { echo "원본 없음: $SRC"; exit 1; }
 
 # 휘장만 남기고(투명 여백 제거) 정사각형으로 맞춘다.

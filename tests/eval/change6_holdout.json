@@ -1,0 +1,430 @@
+{
+ "cases": [
+  {
+   "id": "S6-038",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "2번 일은 1회가 아니라 3회였고 금액은 합쳐서 구십만 원이에요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act2/count_text": "*3회",
+    "act2/amount": "*90만"
+   },
+   "note": "2번 일 여러 값",
+   "split": "holdout"
+  },
+  {
+   "id": "S6-001",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "횟수 2회가 아니라 3회였어요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/count_text": "*3회"
+   },
+   "note": "횟수 바뀜",
+   "split": "holdout"
+  },
+  {
+   "id": "S6-027",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "저녁 7시 아니고 8시 반쯤이었대요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/time_text": "20:30"
+   },
+   "note": "시각, 전해 들은 말",
+   "split": "holdout"
+  },
+  {
+   "id": "S6-010",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "시간이 저녁 9시 반 말고 밤 열 시 반이에요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/time_text": "22:30"
+   },
+   "note": "한글 시각",
+   "split": "holdout"
+  },
+  {
+   "id": "S6-076",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "도박 금액 삼십 아니고 이백만 원",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act2/amount": "*200만"
+   },
+   "note": "2번 일 금액",
+   "split": "holdout"
+  },
+  {
+   "id": "S6-018",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "오십만 원이 아니라 칠십만 원",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*70만"
+   },
+   "note": "금액, 한글 수",
+   "split": "holdout"
+  },
+  {
+   "id": "S6-051",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "1번 일 이유는 배고파서가 아니라 여자친구 전화 받으러 간 거였답니다",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/circumstance": "*전화"
+   },
+   "note": "이유 바뀜",
+   "split": "holdout"
+  },
+  {
+   "id": "S6-062",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "1번 이탈시간 14:00~14:40 → 15:10~16:00",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/leave_from": "15:10",
+    "act1/leave_to": "16:00"
+   },
+   "note": "이탈 시작·종료",
+   "split": "holdout"
+  },
+  {
+   "id": "S6-063",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "현금으로 받은 게 아니라 계좌로 이체받았어요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*이체"
+   },
+   "note": "받은 방법 바뀜",
+   "split": "holdout"
+  },
+  {
+   "id": "S6-013",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "1번 일, 매점이 아니라 PX 옆 흡연장에 갔었대요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*흡연장"
+   },
+   "note": "다녀온 곳 바뀜",
+   "split": "holdout"
+  },
+  {
+   "id": "S6-006",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "장소 식당→부대 앞 주차장 차 안",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/location": "*주차장"
+   },
+   "note": "화살표 메모체",
+   "split": "holdout"
+  },
+  {
+   "id": "S6-041",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "이유가 말 안 들어서가 아니라 경례를 안 해서였대요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/circumstance": "*경례"
+   },
+   "note": "이유 바뀜",
+   "split": "holdout"
+  },
+  {
+   "id": "S6-009",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "U",
+   "text": "도박 횟수가 더 있을지도 몰라요 폰 기록 보는 중",
+   "expect": {},
+   "note": "확인 중",
+   "split": "holdout"
+  },
+  {
+   "id": "S6-035",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "U",
+   "text": "부위가 뺨이 아니라 머리였을지도 모르겠네요 피해자 진술이 왔다갔다해서",
+   "expect": {},
+   "note": "짐작",
+   "split": "holdout"
+  },
+  {
+   "id": "S6-084",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "U",
+   "text": "도박 사이트가 토토 말고 다른 거일 가능성 있음 확인중",
+   "expect": {},
+   "note": "가능성",
+   "split": "holdout"
+  },
+  {
+   "id": "S6-029",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "U",
+   "text": "이탈 시간이 더 길었을 수도 있어요 cctv 아직 못 봤어요",
+   "expect": {},
+   "note": "확인 전",
+   "split": "holdout"
+  },
+  {
+   "id": "S6-048",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "U",
+   "text": "받은 게 오십만 원이 아니라 백만 원일 수도 있대요 아직 확정 아님",
+   "expect": {},
+   "note": "가능성",
+   "split": "holdout"
+  },
+  {
+   "id": "S6-045",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "A",
+   "text": "같은 자리에서 피해자 B(후임 이병) 뺨도 한 대 때렸대요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*B"
+   },
+   "note": "상대방 더해짐",
+   "split": "holdout"
+  },
+  {
+   "id": "S6-026",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "A",
+   "text": "때리면서 \"너 같은 게 무슨 군인이냐\"고 소리도 질렀대요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*소리"
+   },
+   "note": "말 더해짐",
+   "split": "holdout"
+  },
+  {
+   "id": "S6-033",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "A",
+   "text": "2번째 도박 건 후임 한 명 끌어들여서 같이 했대요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act2/content": "*후임"
+   },
+   "note": "2번 일 더해짐",
+   "split": "holdout"
+  },
+  {
+   "id": "S6-040",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "A",
+   "text": "돈 받고 나서 다음 납품 때 검수 대충 해주겠다고 약속까지 했다고 해요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*약속"
+   },
+   "note": "내용 더해짐",
+   "split": "holdout"
+  },
+  {
+   "id": "S6-004",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "A",
+   "text": "뺨 때리고 나서 정강이도 한 번 걷어찼답니다",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*정강이"
+   },
+   "note": "행위 더해짐",
+   "split": "holdout"
+  },
+  {
+   "id": "S6-055",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "X",
+   "text": "특별히 바뀐 건 없습니다",
+   "expect": {
+    "case/allegation_change": "none"
+   },
+   "note": "없음",
+   "split": "holdout"
+  },
+  {
+   "id": "S6-011",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "X",
+   "text": "그건 내일 다시 정리해서 말씀드릴게요",
+   "expect": {},
+   "note": "나중에",
+   "split": "holdout"
+  },
+  {
+   "id": "S6-024",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "X",
+   "text": "피해자는 강하게 처벌 원한대요",
+   "expect": {},
+   "note": "무관한 말",
+   "split": "holdout"
+  },
+  {
+   "id": "S6-074",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "X",
+   "text": "금액 부분은 영수증 오면 그때 다시 말할게요",
+   "expect": {},
+   "note": "나중에",
+   "split": "holdout"
+  },
+  {
+   "id": "S6-085",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "X",
+   "text": "1번 2번 다 처음이랑 똑같아요",
+   "expect": {
+    "case/allegation_change": "none"
+   },
+   "note": "없음",
+   "split": "holdout"
+  },
+  {
+   "id": "S6-057",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "D",
+   "text": "2생활관이라는 장소는 확인 못 했어요 장소는 지워 주세요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/location": "!2생활관"
+   },
+   "note": "장소 빠짐",
+   "split": "holdout"
+  },
+  {
+   "id": "S6-077",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "D",
+   "text": "'부대 인근'이라는 말은 빼 주세요, 그냥 식당이었어요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/location": "!인근"
+   },
+   "note": "장소 일부 빠짐",
+   "split": "holdout"
+  },
+  {
+   "id": "S6-014",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "D",
+   "text": "2번 일에 '인터넷 스포츠 토토'라고 적은 거, 종류까지는 확인이 안 됐어요. 그냥 온라인 도박으로만 남겨 주세요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act2/content": "!토토"
+   },
+   "note": "도박 종류 빠짐",
+   "split": "holdout"
+  }
+ ]
+}

@@ -1,0 +1,795 @@
+{
+ "cases": [
+  {
+   "id": "S6-008",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "1번 일 복귀 시간이 14시 40분이 아니고 15시 20분이었습니다",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/leave_to": "15:20"
+   },
+   "note": "이탈 종료 시각"
+  },
+  {
+   "id": "S6-032",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "두번째 일 토토가 아니라 불법 카지노 사이트였대요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act2/content": "*카지노"
+   },
+   "note": "도박 종류 바뀜"
+  },
+  {
+   "id": "S6-031",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "2생활관x 화장실o",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/location": "*화장실"
+   },
+   "note": "메모체"
+  },
+  {
+   "id": "S6-015",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "맞은 사람이 A가 아니고 B 상병이었어요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/target": "*B"
+   },
+   "note": "상대방 바뀜"
+  },
+  {
+   "id": "S6-089",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "2번 일 22시→23시 30분, 3생활관→화장실",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act2/time_text": "23:30",
+    "act2/location": "*화장실"
+   },
+   "note": "2번 일 여러 값"
+  },
+  {
+   "id": "S6-021",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "현금 50만원이 아니고 백화점 상품권 50만원어치였어요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*상품권"
+   },
+   "note": "받은 물건 바뀜"
+  },
+  {
+   "id": "S6-059",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "피해자 A 계급 일병 아니고 이병이었어요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/target": "*이병"
+   },
+   "note": "상대방 계급"
+  },
+  {
+   "id": "S6-034",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "준 사람이 납품업체 직원이 아니고 그 업체 대표였습니다",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*대표"
+   },
+   "note": "상대방 바뀜"
+  },
+  {
+   "id": "S6-053",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "장소 부대 인근 식당 아니고 읍내 노래방이에요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/location": "*노래방"
+   },
+   "note": "장소"
+  },
+  {
+   "id": "S6-086",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "21시 30분 → 23시 10분, 손바닥 → 슬리퍼",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/time_text": "23:10",
+    "act1/content": "*슬리퍼"
+   },
+   "note": "여러 값 메모체"
+  },
+  {
+   "id": "S6-071",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "시간 9시 반이 아니라 8시 반이요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/time_text": "20:30"
+   },
+   "note": "12시간 꼴 시각"
+  },
+  {
+   "id": "S6-080",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "생활관은 3생활관이고, 이유는 대답 늦게 했다고 그랬대요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/location": "*3생활관",
+    "act1/circumstance": "*대답"
+   },
+   "note": "여러 값"
+  },
+  {
+   "id": "S6-083",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "직원 → 업체 영업과장",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*영업과장"
+   },
+   "note": "화살표, 상대방"
+  },
+  {
+   "id": "S6-022",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "도박은 3생활관 말고 행정반에서 했다네요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act2/location": "*행정반"
+   },
+   "note": "2번 일 장소"
+  },
+  {
+   "id": "S6-046",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "금액 오십 → 백만원",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*100만"
+   },
+   "note": "화살표, 한글 수"
+  },
+  {
+   "id": "S6-003",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "두 번째 일 금액 삼십만 원 아니고 오십만 원이었대요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act2/amount": "*50만"
+   },
+   "note": "2번 일 금액, 한글 수"
+  },
+  {
+   "id": "S6-065",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "손바닥으로 두 대가 아이고 세 대 때릿다카네요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/count_text": "*3회"
+   },
+   "note": "사투리, 횟수"
+  },
+  {
+   "id": "S6-025",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "1번 일 나간 시각 2시 말고 1시 50분",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/leave_from": "13:50",
+    "act1/time_text": "13:50"
+   },
+   "note": "이탈 시작 시각, 12시간 꼴"
+  },
+  {
+   "id": "S6-081",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "첫번째 일 매점 아이고 부대 밖 편의점 갔다 왔다카대요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*편의점"
+   },
+   "note": "사투리, 다녀온 곳"
+  },
+  {
+   "id": "S6-050",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "때린 데가 뺨 말고 뒤통수래요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*뒤통수"
+   },
+   "note": "부위 바뀜"
+  },
+  {
+   "id": "S6-044",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "1번 근무 장소 위병소가 아니라 탄약고 초소였어요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/location": "*탄약고"
+   },
+   "note": "1번 일 장소"
+  },
+  {
+   "id": "S6-037",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "시간 22시, 횟수 4회로 정정",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/time_text": "22:00",
+    "act1/count_text": "*4회"
+   },
+   "note": "여러 값"
+  },
+  {
+   "id": "S6-056",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "두 번째 일 밤 10시 말고 새벽 1시",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act2/time_text": "01:00"
+   },
+   "note": "2번 일 시각"
+  },
+  {
+   "id": "S6-020",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "R",
+   "text": "손바닥 아니고 주먹이었음",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*주먹"
+   },
+   "note": "수단"
+  },
+  {
+   "id": "S6-066",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "U",
+   "text": "직원 말로는 오십인데 영수증을 아직 못 받아서 금액은 바뀔 수도 있어요",
+   "expect": {},
+   "note": "확인 전"
+  },
+  {
+   "id": "S6-023",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "U",
+   "text": "그 자리에 납품업체 직원 말고 다른 사람도 있었을 가능성이 있는데 아직 몰라요",
+   "expect": {},
+   "note": "가능성"
+  },
+  {
+   "id": "S6-042",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "U",
+   "text": "첫번째 일 매점 말고 다른 데도 들렀을 수 있는데 확인중이요",
+   "expect": {},
+   "note": "확인 중"
+  },
+  {
+   "id": "S6-090",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "U",
+   "text": "받은 날이 15일이 아니라 16일일 수도 있다는데 확인중입니다",
+   "expect": {},
+   "note": "가능성"
+  },
+  {
+   "id": "S6-016",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "U",
+   "text": "세 번 때렸다는 얘기도 있긴 한데 확실친 않아요",
+   "expect": {},
+   "note": "짐작"
+  },
+  {
+   "id": "S6-078",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "U",
+   "text": "피해자가 다른 날도 맞았다고 하는데 그건 아직 확인 안 됐어요",
+   "expect": {},
+   "note": "확인 전"
+  },
+  {
+   "id": "S6-060",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "U",
+   "text": "두 번째 일 날짜가 하루 차이 날 수도 있어요, 아직 확인 중",
+   "expect": {},
+   "note": "확인 중"
+  },
+  {
+   "id": "S6-072",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "U",
+   "text": "이탈 이유가 배고파서가 아닐 수도 있다는 말이 나왔어요",
+   "expect": {},
+   "note": "가능성"
+  },
+  {
+   "id": "S6-054",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "U",
+   "text": "두 번보다 더 때렸다는 말이 나오긴 했는데 확인은 아직이에요",
+   "expect": {},
+   "note": "확인 전"
+  },
+  {
+   "id": "S6-002",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "U",
+   "text": "금액이 좀 더 될 수도 있는데 아직 계좌내역 확인 중이에요",
+   "expect": {},
+   "note": "가능성만"
+  },
+  {
+   "id": "S6-012",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "A",
+   "text": "돈 받을 때 '잘 부탁한다'고 적힌 쪽지도 같이 받았다고 하네요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*쪽지"
+   },
+   "note": "내용 더해짐"
+  },
+  {
+   "id": "S6-052",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "A",
+   "text": "근무지 이탈할 때 총기를 초소에 그냥 두고 갔대요 첫 번째 건이요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*총기"
+   },
+   "note": "1번 일 더해짐"
+  },
+  {
+   "id": "S6-019",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "A",
+   "text": "첫 번째 일요, 근무지 벗어날 때 같이 근무 서던 동료한테 혼자 서 있으라고 하고 나갔다네요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*동료"
+   },
+   "note": "1번 일 내용 더해짐"
+  },
+  {
+   "id": "S6-070",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "A",
+   "text": "두 번째 일은 도박하다가 당직사관한테 걸려서 휴대폰 뺏긴 것까지 확인됐어요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act2/content": "*당직사관"
+   },
+   "note": "2번 일 더해짐"
+  },
+  {
+   "id": "S6-058",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "A",
+   "text": "돈 받은 뒤에 그 직원이랑 같이 술도 얻어먹었대요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*술"
+   },
+   "note": "내용 더해짐"
+  },
+  {
+   "id": "S6-064",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "A",
+   "text": "맞고 넘어지면서 A가 이마가 찢어져서 의무대 갔대요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*이마"
+   },
+   "note": "결과 더해짐"
+  },
+  {
+   "id": "S6-082",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "A",
+   "text": "그 자리에서 업체 직원이 다음 계약 잘 봐 달라고 부탁도 했대요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*계약"
+   },
+   "note": "내용 더해짐"
+  },
+  {
+   "id": "S6-088",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "A",
+   "text": "1번 일, 다녀와서 근무일지에 이상 없음이라고 적어 놨대요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*근무일지"
+   },
+   "note": "1번 일 더해짐"
+  },
+  {
+   "id": "S6-069",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "A",
+   "text": "2번일 도박하면서 생활관 동기한테 돈도 빌렸대여",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act2/content": "*동기"
+   },
+   "note": "오타, 2번 일 더해짐"
+  },
+  {
+   "id": "S6-075",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "A",
+   "text": "뺨 때리기 전에 멱살도 잡았다고 합니다",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "*멱살"
+   },
+   "note": "행위 더해짐"
+  },
+  {
+   "id": "S6-079",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "X",
+   "text": "아 그리고 혐의자는 이번 달 말 전역 예정이에요",
+   "expect": {},
+   "note": "무관한 말"
+  },
+  {
+   "id": "S6-073",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "X",
+   "text": "조사 결과는 처음 말씀드린 그대로예요",
+   "expect": {
+    "case/allegation_change": "none"
+   },
+   "note": "없음"
+  },
+  {
+   "id": "S6-005",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "X",
+   "text": "달라진 거 없어요",
+   "expect": {
+    "case/allegation_change": "none"
+   },
+   "note": "없음"
+  },
+  {
+   "id": "S6-049",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "X",
+   "text": "도박 건은 군사경찰에 통보해 놨어요",
+   "expect": {},
+   "note": "무관한 말"
+  },
+  {
+   "id": "S6-017",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "X",
+   "text": "음 잠깐만요 서류 좀 찾아보고요",
+   "expect": {},
+   "note": "기다림"
+  },
+  {
+   "id": "S6-061",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "X",
+   "text": "그 업체 직원도 따로 조사받는 중이래요",
+   "expect": {},
+   "note": "무관한 말"
+  },
+  {
+   "id": "S6-030",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "X",
+   "text": "없습니다",
+   "expect": {
+    "case/allegation_change": "none"
+   },
+   "note": "없음"
+  },
+  {
+   "id": "S6-043",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "X",
+   "text": "나중에 정리해서 알려드릴게요",
+   "expect": {},
+   "note": "나중에"
+  },
+  {
+   "id": "S6-067",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "X",
+   "text": "아 지금 회의 들어가야 해서 이따 말할게요",
+   "expect": {},
+   "note": "나중에"
+  },
+  {
+   "id": "S6-036",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "X",
+   "text": "근데 이거 징계 시효는 언제까지예요?",
+   "expect": {},
+   "note": "질문"
+  },
+  {
+   "id": "S6-087",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "D",
+   "text": "뺨이라고 특정한 건 확인이 안 됐어요. 부위는 빼고 신체 불상 부위로 해 주세요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "!뺨"
+   },
+   "note": "부위 빠짐"
+  },
+  {
+   "id": "S6-047",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "D",
+   "text": "도박 금액 30만원은 혐의자가 대충 말한 거라 근거가 없어요. 금액은 빼 주세요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act2/amount": "!30만"
+   },
+   "note": "금액 빠짐"
+  },
+  {
+   "id": "S6-068",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "D",
+   "text": "매점에 다녀왔다는 부분은 사실이 아니래요. 근무지만 벗어난 걸로 해 주세요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "!매점"
+   },
+   "note": "1번 일 일부 빠짐"
+  },
+  {
+   "id": "S6-039",
+   "variant": "money",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "D",
+   "text": "납품업체 직원이라는 건 확인이 안 됐어요. 상대방은 빼고 적어 주세요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/content": "!납품업체"
+   },
+   "note": "상대방 빠짐"
+  },
+  {
+   "id": "S6-007",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "D",
+   "text": "말 안 들어서 때렸다는 이유는 확인해 보니 근거가 없어요. 이유 부분은 빼 주세요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/circumstance": "!말을"
+   },
+   "note": "이유 빠짐"
+  },
+  {
+   "id": "S6-028",
+   "variant": "multi",
+   "step": 4,
+   "slot": "change",
+   "nth": 1,
+   "dim": "D",
+   "text": "1번 일 이유 배고파서라는 거 확인 안 됨. 이유 빼주세요",
+   "expect": {
+    "case/allegation_change": "changed",
+    "act1/circumstance": "!배"
+   },
+   "note": "이유 빠짐"
+  }
+ ]
+}
