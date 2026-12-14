@@ -339,30 +339,30 @@ tr:nth-child(even) td { background: #F6F8FC; }
   <h1>릴리스별 평가 점수 비교</h1>
   <p class="lead">세 릴리스의 코드를 <b>같은 PC·같은 평가 세트·같은 채점 기준</b>으로 다시 재었습니다. 평가 문장은 개발자가 아닌 별도 작성자가 쓴 것이고, 그중 <b>봉인 세트</b>(규칙·지시문을 고칠 때 문장을 보지 않는 세트)만 실었습니다.</p>
   <div class="cards c3">
-    <div class="stat"><div class="big sm">154 → <b>185</b></div><p>바르게 처리한 말(215건 중)<br>12. 7.자 규칙만 72% → 이번 설치본 AI 사용 <b>86%</b> (규칙 개선 +22, AI +9)</p></div>
-    <div class="stat"><div class="big sm">34 → <b>14</b></div><p>잘못 저장한 말(215건 중)<br>12. 7.자 규칙만 → 이번 설치본 AI 사용 (규칙 개선 −14, AI −6)</p></div>
-    <div class="stat"><div class="big sm">1,996 → 2,074 → <b>2,488</b></div><p>자동 시험 수(백엔드)<br>기능이 뒤로 가지 않게 고정한 확인</p></div>
+    <div class="stat"><div class="big sm">153 → <b>184</b></div><p>바르게 처리한 말(214건 중)<br>12. 7.자 규칙만 72% → 이번 설치본 AI 사용 <b>86%</b> (규칙 개선 +21, AI +10)</p></div>
+    <div class="stat"><div class="big sm">34 → <b>14</b></div><p>잘못 저장한 말(214건 중)<br>12. 7.자 규칙만 → 이번 설치본 AI 사용 (규칙 개선 −14, AI −6)</p></div>
+    <div class="stat"><div class="big sm">1,996 → 2,074 → <b>2,522</b></div><p>자동 시험 수(백엔드)<br>기능이 뒤로 가지 않게 고정한 확인</p></div>
   </div>
   <h2 style="margin-top:5mm">봉인 세트별 결과 — 바르게 · 잘못 저장 · 놓침</h2>
   <table class="score">
     <tr><th style="width:40mm">봉인 세트(건수)</th><th>방식</th><th>12. 7.자<br><span style="font-weight:400">pilot.195</span></th><th>12. 9.자<br><span style="font-weight:400">pilot.212</span></th><th>이번 설치본<br><span style="font-weight:400">{{RELEASE}}</span></th></tr>
-    <tr><td rowspan="2"><b>1~10단계 대화 전반</b> (102)</td><td>규칙만</td><td>80 · 10 · 12</td><td>80 · 10 · 12</td><td>82 · 9 · 11</td></tr>
-    <tr><td>AI 사용</td><td>83 · 9 · 10</td><td>84 · 8 · 10</td><td><b>85 · 8 · 9</b></td></tr>
+    <tr><td rowspan="2"><b>1~10단계 대화 전반</b> (101)</td><td>규칙만</td><td>79 · 10 · 12</td><td>79 · 10 · 12</td><td>80 · 9 · 12</td></tr>
+    <tr><td>AI 사용</td><td>82 · 9 · 10</td><td>83 · 8 · 10</td><td><b>84 · 8 · 9</b></td></tr>
     <tr><td rowspan="2"><b>물음표 없는 질문</b> (41)<br><span class="small">값으로 저장하면 안 되는 말</span></td><td>규칙만</td><td>29 · 12 · 0</td><td>29 · 12 · 0</td><td>38 · 3 · 0</td></tr>
     <tr><td>AI 사용</td><td>28 · 13 · 0</td><td>32 · 9 · 0</td><td><b>38 · 3 · 0</b></td></tr>
     <tr><td rowspan="2"><b>5~10단계·1단계 칸</b> (42)</td><td>규칙만</td><td>31 · 5 · 6</td><td>31 · 5 · 6</td><td>36 · 3 · 3</td></tr>
     <tr><td>AI 사용</td><td>31 · 5 · 6</td><td>31 · 5 · 6</td><td><b>36 · 3 · 3</b></td></tr>
     <tr><td rowspan="2"><b>4단계 ‘달라진 점’</b> (30)<br><span class="small">혐의사실 고쳐 반영</span></td><td>규칙만</td><td>14 · 7 · 9</td><td>14 · 7 · 9</td><td>20 · 5 · 5</td></tr>
     <tr><td>AI 사용</td><td>13 · 8 · 9</td><td>14 · 7 · 9</td><td><b>26 · 0 · 4</b></td></tr>
-    <tr><td rowspan="3" style="background:#E8EEFC"><b>합계</b> (215)</td><td style="background:#E8EEFC">규칙만</td><td style="background:#E8EEFC">154 · 34 · 27</td><td style="background:#E8EEFC">154 · 34 · 27</td><td style="background:#E8EEFC"><b>176 · 20 · 19</b></td></tr>
-    <tr><td style="background:#E8EEFC">AI 사용</td><td style="background:#E8EEFC">155 · 35 · 25</td><td style="background:#E8EEFC">161 · 29 · 25</td><td style="background:#E8EEFC"><b>185 · 14 · 16</b></td></tr>
-    <tr><td style="background:#E8EEFC">AI 효과</td><td style="background:#E8EEFC">바르게 +1 · 잘못 +1</td><td style="background:#E8EEFC">바르게 +7 · 잘못 −5</td><td style="background:#E8EEFC"><b>바르게 +9 · 잘못 −6</b></td></tr>
+    <tr><td rowspan="3" style="background:#E8EEFC"><b>합계</b> (214)</td><td style="background:#E8EEFC">규칙만</td><td style="background:#E8EEFC">153 · 34 · 27</td><td style="background:#E8EEFC">153 · 34 · 27</td><td style="background:#E8EEFC"><b>174 · 20 · 20</b></td></tr>
+    <tr><td style="background:#E8EEFC">AI 사용</td><td style="background:#E8EEFC">154 · 35 · 25</td><td style="background:#E8EEFC">160 · 29 · 25</td><td style="background:#E8EEFC"><b>184 · 14 · 16</b></td></tr>
+    <tr><td style="background:#E8EEFC">AI 효과</td><td style="background:#E8EEFC">바르게 +1 · 잘못 +1</td><td style="background:#E8EEFC">바르게 +7 · 잘못 −5</td><td style="background:#E8EEFC"><b>바르게 +10 · 잘못 −6</b></td></tr>
   </table>
   <div class="cards c2" style="margin-top:4mm">
     <div class="box"><h4>읽는 법</h4><p><b>잘못 저장</b>이 가장 나쁜 결과입니다(담당자가 모르고 지나칠 수 있음). <b>놓침</b>은 저장하지 않고 다시 묻는 경우라 담당자가 한 번 더 답하면 됩니다. ‘AI 사용’은 각 릴리스의 기본 방식(실제 AI 모델 A.X 4.0 Light)입니다.</p></div>
-    <div class="box"><h4>응답 시간(한 턴 중앙값, 사용자 PC)</h4><p>대화 전반 약 5초, 5~10단계 칸 약 6초, ‘달라진 점’ 약 12초(AI가 고칠 곳을 읽고 코드가 원문과 대조). 12. 9.자는 대화 전반 약 5초.</p></div>
+    <div class="box"><h4>응답 시간(한 턴 중앙값, 사용자 PC)</h4><p>대화 전반 약 5.5초, 5~10단계 칸 약 6.5초, ‘달라진 점’ 약 12초(AI가 고칠 곳을 읽고 코드가 원문과 대조). 12. 9.자는 대화 전반 약 5초.</p></div>
   </div>
-  <div class="callout" style="margin-top:4mm;padding:3mm 4.5mm;font-size:8.8pt;line-height:1.6">측정 조건: Windows 11·Core Ultra 7 255H·32GB(권장 사양보다 높은 PC), 2026. 12. 14. 같은 날 측정. 물음표 없는 질문·5~10단계 칸·‘달라진 점’ 세트는 12. 9.자 뒤에 만든 것이라, 이번 설치본은 같은 작성자가 쓴 <b>개발용</b> 문장으로 고친 효과가 함께 들어 있습니다(봉인 문장은 보지 않음). 12. 7.자의 대화 전반은 AI가 일부 질문에서만 쓰이던 방식입니다.</div>
+  <div class="callout" style="margin-top:4mm;padding:3mm 4.5mm;font-size:8.8pt;line-height:1.6">측정 조건: Windows 11·Core Ultra 7 255H·32GB(권장 사양보다 높은 PC), 2026. 12. 14.~15.(대화 전반은 없앤 질문의 사례 1건 제외). 12. 9.자 뒤에 만든 세 세트는 같은 작성자의 <b>개발용</b> 문장으로 고친 효과가 함께 들어 있습니다(봉인 문장은 보지 않음).</div>
   <div class="foot">징계업무보조 AI 설명자료 · 10</div>
 </section>
 
@@ -373,7 +373,7 @@ tr:nth-child(even) td { background: #F6F8FC; }
   <p class="lead">앞 쪽 점수표는 ‘대화 한 마디를 어느 칸에 넣는가’만 잽니다. AI(A.X 4.0 Light, 약 4.4GB)는 그 밖에 <b>규칙으로는 만들 수 없는 일</b>을 맡습니다. 기능마다 AI를 끈 프로그램(규칙만)과 켠 프로그램을 같은 세트로 견준 개발 기록의 실측값입니다.</p>
   <table class="score">
     <tr><th style="width:44mm">AI가 맡은 기능</th><th style="width:38mm">평가 세트</th><th>규칙만<br><span style="font-weight:400">(AI 없을 때)</span></th><th>AI 사용</th><th style="width:20mm">AI 응답<br><span style="font-weight:400">(중앙값)</span></th></tr>
-    <tr><td><b>2단계 의무 조항 추천</b><br><span class="small">1번 후보가 맞는 조항</span></td><td>봉인 34건<br><span class="small">개발 116건</span></td><td>9<br><span class="small">31</span></td><td><b>23</b><br><span class="small">87</span></td><td rowspan="2">사례당<br>11~15초<br><span class="small">(두 질문)</span></td></tr>
+    <tr><td><b>2단계 의무 조항 추천</b><br><span class="small">1번 후보가 맞는 조항</span></td><td>봉인 34건<br><span class="small">개발 116건</span></td><td>9<br><span class="small">31</span></td><td><b>22</b><br><span class="small">87</span></td><td rowspan="2">사례당<br>11~15초<br><span class="small">(두 질문)</span></td></tr>
     <tr><td><b>2단계 징계건명 추천</b><br><span class="small">추천 3개 안에 정답</span></td><td>봉인 34건<br><span class="small">개발 116건</span></td><td>18<br><span class="small">42</span></td><td><b>25</b><br><span class="small">86</span></td></tr>
     <tr><td><b>비위 유형 판정 보조</b><br><span class="small">요소 질문(부위·시각 등)을 고를 유형</span></td><td>봉인 120건</td><td>재현율 0.39<br><span class="small">정밀도 0.75</span></td><td><b>재현율 0.81</b><br><span class="small">정밀도 0.71</span></td><td>2초</td></tr>
     <tr><td><b>1단계 끝 혐의사실 문장 정리</b><br><span class="small">끝맺음·조사·겹친 말 정리</span></td><td>개발 80문장</td><td>기능 없음<br><span class="small">(규칙 문장 그대로)</span></td><td><b>47문장 정리</b><br><span class="small">사실 검사에 걸린 11문장은 그대로</span></td><td>4.7초</td></tr>
@@ -383,7 +383,7 @@ tr:nth-child(even) td { background: #F6F8FC; }
     <tr><td><b>규정 질문 답하기</b><br><span class="small">답하는 조문 문장 고르기·쉬운 설명</span></td><td>질문 15건</td><td>관련 조문 원문만 보임</td><td><b>15/15</b> 문장 강조<br><span class="small">+ AI 설명(검사 통과분만)</span></td><td>약 22초<br><span class="small">+ 설명 20~51초</span></td></tr>
   </table>
   <div class="cards c2" style="margin-top:4mm">
-    <div class="box"><h4>정리</h4><p>AI의 기여는 <b>추천·문장 정리·규정 설명·혐의사실 고치기</b>에 몰려 있습니다. 이 기능들은 AI가 없으면 아예 없거나(문장 정리·설명) 크게 떨어집니다(조항 추천 9 → 23). 대화 칸 넣기에서는 AI가 읽은 값을 코드가 원문과 대조해 통과할 때만 쓰도록 일부러 묶어 두어 기여가 작습니다.</p></div>
+    <div class="box"><h4>정리</h4><p>AI의 기여는 <b>추천·문장 정리·규정 설명·혐의사실 고치기</b>에 몰려 있습니다. 이 기능들은 AI가 없으면 아예 없거나(문장 정리·설명) 크게 떨어집니다(조항 추천 9 → 22). 대화 칸 넣기에서는 AI가 읽은 값을 코드가 원문과 대조해 통과할 때만 쓰도록 일부러 묶어 두어 기여가 작습니다.</p></div>
     <div class="box"><h4>AI가 없거나 응답하지 않으면</h4><p>모든 기능이 규칙 결과로 동작합니다(AI가 있을 때가 없을 때보다 나빠지지 않게). 추천은 규칙 후보 + ‘그 밖에 군기를 문란하게 하는 행위(제27조 제1항 제4호)’, 문장은 규칙이 만든 문장, 규정 질문은 원문만 보입니다.</p></div>
   </div>
   <div class="callout" style="margin-top:4mm;padding:3mm 4.5mm;font-size:8.8pt;line-height:1.6">측정 조건: 기능마다 측정한 날(2026. 12. 7.~12. 14.)과 세트가 다릅니다. 개발 세트 값은 그 세트로 고친 효과가 들어 있어 실제보다 높게 나옵니다 — 봉인 세트 값을 먼저 보십시오. 응답 시간은 사용자 PC(Core Ultra 7·32GB) 또는 개발 서버(Linux 4코어) 실측이며, 낮은 사양 배포 PC에서는 더 걸릴 수 있습니다.</div>
