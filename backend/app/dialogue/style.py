@@ -57,7 +57,9 @@ def _iga(word: str) -> str:
 # 입말 → 기재례 표현(뜻이 같은 것만). 숫자·사람·물건 낱말은 건드리지 않는다.
 _LEX: list[tuple[re.Pattern, object]] = [
     (re.compile(r"(\S+?)\s+안\s*해\s*놓고"), lambda m: f"{m.group(1)}{_eul(m.group(1))} 하지 않고도"),
-    (re.compile(r"(\S+?)\s+안\s*하고"), lambda m: f"{m.group(1)}{_eul(m.group(1))} 하지 않고"),
+    # 앞 낱말에 이미 조사(도·는·은·만·조차)가 붙었으면 목적격 조사를 더하지 않는다('보고도 안 하고' → '보고도 하지 않고',
+    # 2026-12-14 감사: '보고도를 하지 않고')
+    (re.compile(r"(\S+?)\s+안\s*하고"), lambda m: f"{m.group(1)}{'' if re.search(r'(?:도|는|은|만|조차)$', m.group(1)) else _eul(m.group(1))} 하지 않고"),
     (re.compile(r"근무\s+서다가"), "근무를 서던 중"),
     (re.compile(r"(?<![가-힣])(\S+?)\s+끝나고"), lambda m: f"{m.group(1)}{_iga(m.group(1))} 끝난 후"),
     (re.compile(r"했다고"), "하였다고"),

@@ -1,0 +1,1163 @@
+{
+ "divided": true,
+ "cases": [
+  {
+   "id": "S8-060",
+   "variant": "base",
+   "step": 7,
+   "slot": "legality",
+   "nth": 1,
+   "dim": "N",
+   "text": "2026년 12월 14일에 요청했습니다.",
+   "expect": {
+    "case/legality_review": "applicable",
+    "case/legality_requested_date": "2026-12-14"
+   },
+   "note": "기본",
+   "split": "dev"
+  },
+  {
+   "id": "S8-005",
+   "variant": "base",
+   "step": 7,
+   "slot": "legality",
+   "nth": 1,
+   "dim": "C",
+   "text": "일단 요청은 2026년 12월 15일에 했어요, 대대장님 지시로요.",
+   "expect": {
+    "case/legality_review": "applicable",
+    "case/legality_requested_date": "2026-12-15"
+   },
+   "note": "사정 설명",
+   "split": "dev"
+  },
+  {
+   "id": "S8-084",
+   "variant": "base",
+   "step": 7,
+   "slot": "legality",
+   "nth": 1,
+   "dim": "W",
+   "text": "언제 올렸더라… 기록을 찾아봐야겠네",
+   "expect": {},
+   "note": "혼잣말",
+   "split": "dev"
+  },
+  {
+   "id": "S8-025",
+   "variant": "base",
+   "step": 7,
+   "slot": "legality",
+   "nth": 1,
+   "dim": "C",
+   "text": "음 2026. 12. 14.에 올렸어요, 시스템 들어가는 데 좀 헤맸거든요.",
+   "expect": {
+    "case/legality_review": "applicable",
+    "case/legality_requested_date": "2026-12-14"
+   },
+   "note": "추임새",
+   "split": "dev"
+  },
+  {
+   "id": "S8-104",
+   "variant": "base",
+   "step": 7,
+   "slot": "legality",
+   "nth": 1,
+   "dim": "N",
+   "text": "26. 12. 15. 군인권지키미로 요청함",
+   "expect": {
+    "case/legality_review": "applicable",
+    "case/legality_requested_date": "2026-12-15"
+   },
+   "note": "메모체 점 날짜",
+   "split": "dev"
+  },
+  {
+   "id": "S8-001",
+   "variant": "base",
+   "step": 7,
+   "slot": "legality",
+   "nth": 1,
+   "dim": "W",
+   "text": "요청 날짜는 시스템 들어가서 확인해 볼게요",
+   "expect": {},
+   "note": "확인해 보겠다",
+   "split": "dev"
+  },
+  {
+   "id": "S8-055",
+   "variant": "base",
+   "step": 9,
+   "slot": "edu_recipient",
+   "nth": 1,
+   "dim": "C",
+   "text": "음 공문은 사단 군기교육대로 보내거든요.",
+   "expect": {
+    "case/recipient_edu": "*군기교육대"
+   },
+   "note": "추임새",
+   "split": "dev"
+  },
+  {
+   "id": "S8-076",
+   "variant": "base",
+   "step": 9,
+   "slot": "edu_recipient",
+   "nth": 1,
+   "dim": "N",
+   "text": "수신: 사단 군기교육대 행정실",
+   "expect": {
+    "case/recipient_edu": "*군기교육대"
+   },
+   "note": "메모체",
+   "split": "dev"
+  },
+  {
+   "id": "S8-002",
+   "variant": "base",
+   "step": 9,
+   "slot": "edu_recipient",
+   "nth": 1,
+   "dim": "Q",
+   "text": "입소 의뢰 공문에 의결서도 첨부해야 하는 건지 모르겠네요",
+   "expect": {},
+   "note": "혼잣말 꼴 질문",
+   "split": "dev"
+  },
+  {
+   "id": "S8-036",
+   "variant": "base",
+   "step": 9,
+   "slot": "edu_recipient",
+   "nth": 1,
+   "dim": "C",
+   "text": "일단 교육대로 보내고 전화로도 연락해 둘게요.",
+   "expect": {
+    "case/recipient_edu": "*교육대"
+   },
+   "note": "사정 설명",
+   "split": "dev"
+  },
+  {
+   "id": "S8-120",
+   "variant": "base",
+   "step": 9,
+   "slot": "edu_recipient",
+   "nth": 1,
+   "dim": "N",
+   "text": "사단 군기교육대로 보냅니다.",
+   "expect": {
+    "case/recipient_edu": "*군기교육대"
+   },
+   "note": "기본",
+   "split": "dev"
+  },
+  {
+   "id": "S8-012",
+   "variant": "base",
+   "step": 9,
+   "slot": "edu_recipient",
+   "nth": 1,
+   "dim": "N",
+   "text": "교육대 앞으로 공문 발송해요",
+   "expect": {
+    "case/recipient_edu": "*교육대"
+   },
+   "note": "서술형",
+   "split": "dev"
+  },
+  {
+   "id": "S8-003",
+   "variant": "base",
+   "step": 3,
+   "slot": "materials",
+   "nth": 1,
+   "dim": "W",
+   "text": "진술서 말고 뭐가 더 있었지…",
+   "expect": {},
+   "note": "혼잣말",
+   "split": "dev"
+  },
+  {
+   "id": "S8-053",
+   "variant": "base",
+   "step": 3,
+   "slot": "materials",
+   "nth": 1,
+   "dim": "N",
+   "text": "피해자 진술서하고 목격자 진술서 두 건이요",
+   "expect": {
+    "material/count": "2",
+    "material1/name": "*피해자",
+    "material2/name": "*목격자"
+   },
+   "note": "간단히",
+   "split": "dev"
+  },
+  {
+   "id": "S8-051",
+   "variant": "base",
+   "step": 3,
+   "slot": "materials",
+   "nth": 1,
+   "dim": "C",
+   "text": "음 일단 핵심은 피해자 A 진술서고요, 그다음이 목격자 이가상 진술서예요.",
+   "expect": {
+    "material/count": "2",
+    "material1/name": "*피해자 A",
+    "material2/name": "*이가상"
+   },
+   "note": "추임새",
+   "split": "dev"
+  },
+  {
+   "id": "S8-121",
+   "variant": "base",
+   "step": 3,
+   "slot": "materials",
+   "nth": 1,
+   "dim": "W",
+   "text": "자료 정리 좀 하고 알려 드릴게요",
+   "expect": {},
+   "note": "나중에",
+   "split": "dev"
+  },
+  {
+   "id": "S8-045",
+   "variant": "base",
+   "step": 3,
+   "slot": "materials",
+   "nth": 1,
+   "dim": "N",
+   "text": "1. 피해자 A 진술서 2. 목격자 진술서(일병 이가상)",
+   "expect": {
+    "material/count": "2",
+    "material1/name": "*피해자 A",
+    "material2/name": "*이가상"
+   },
+   "note": "번호 목록",
+   "split": "dev"
+  },
+  {
+   "id": "S8-008",
+   "variant": "base",
+   "step": 3,
+   "slot": "materials",
+   "nth": 1,
+   "dim": "N",
+   "text": "피해자 A가 쓴 진술서와, 옆에서 본 일병 이가상이 쓴 진술서를 넣으려고 합니다.",
+   "expect": {
+    "material/count": "2",
+    "material1/name": "*피해자 A",
+    "material2/name": "*이가상"
+   },
+   "note": "서술형",
+   "split": "dev"
+  },
+  {
+   "id": "S8-029",
+   "variant": "base",
+   "step": 6,
+   "slot": "record",
+   "nth": 1,
+   "dim": "C",
+   "text": "일단 문답 중에 피해자랑 합의했냐는 질문에 아직 못 했다고 답했어요.",
+   "expect": {
+    "case/main_qa": "*합의"
+   },
+   "note": "사정 설명",
+   "split": "dev"
+  },
+  {
+   "id": "S8-109",
+   "variant": "base",
+   "step": 6,
+   "slot": "record",
+   "nth": 1,
+   "dim": "C",
+   "text": "음… 최후 진술로 부모님께 죄송하다고 했거든요.",
+   "expect": {
+    "case/final_statement": "*부모님"
+   },
+   "note": "추임새",
+   "split": "dev"
+  },
+  {
+   "id": "S8-108",
+   "variant": "base",
+   "step": 6,
+   "slot": "record",
+   "nth": 1,
+   "dim": "Q",
+   "text": "위원끼리 논의한 내용도 의결서에 적는 게 맞는 건가요",
+   "expect": {},
+   "note": "물음표 없는 질문",
+   "split": "dev"
+  },
+  {
+   "id": "S8-066",
+   "variant": "base",
+   "step": 6,
+   "slot": "record",
+   "nth": 1,
+   "dim": "N",
+   "text": "위원회에서 초범이고 반성하고 있는 점을 고려하자는 의견이 나왔어요.",
+   "expect": {
+    "case/deliberation|case/main_qa": "*초범"
+   },
+   "note": "위원회 논의",
+   "split": "dev"
+  },
+  {
+   "id": "S8-013",
+   "variant": "base",
+   "step": 6,
+   "slot": "record",
+   "nth": 1,
+   "dim": "W",
+   "text": "남길 게 있었나… 메모장 어디 뒀더라",
+   "expect": {},
+   "note": "혼잣말",
+   "split": "dev"
+  },
+  {
+   "id": "S8-063",
+   "variant": "base",
+   "step": 6,
+   "slot": "record",
+   "nth": 1,
+   "dim": "N",
+   "text": "최후 진술에서 피해자에게 사과하고 싶다고 했어요.",
+   "expect": {
+    "case/final_statement": "*사과"
+   },
+   "note": "최후 진술",
+   "split": "dev"
+  },
+  {
+   "id": "S8-061",
+   "variant": "base",
+   "step": 5,
+   "slot": "committee",
+   "nth": 1,
+   "dim": "N",
+   "text": "제3보병대대 징계위원회에 요구하고 징계권자는 대대장님이세요.",
+   "expect": {
+    "case/committee_name": "제3보병대대 징계위원회",
+    "case/authority_title": "대대장"
+   },
+   "note": "높임 님",
+   "split": "dev"
+  },
+  {
+   "id": "S8-116",
+   "variant": "base",
+   "step": 5,
+   "slot": "committee",
+   "nth": 1,
+   "dim": "C",
+   "text": "어 그러니까 위원회는 제3보병대대 징계위원회고요, 징계권자는 대대장이에요.",
+   "expect": {
+    "case/committee_name": "제3보병대대 징계위원회",
+    "case/authority_title": "대대장"
+   },
+   "note": "추임새",
+   "split": "dev"
+  },
+  {
+   "id": "S8-007",
+   "variant": "base",
+   "step": 5,
+   "slot": "committee",
+   "nth": 1,
+   "dim": "Q",
+   "text": "중대장이 징계권자가 될 수도 있는 건지 궁금하네요",
+   "expect": {},
+   "note": "물음표 없는 질문",
+   "split": "dev"
+  },
+  {
+   "id": "S8-126",
+   "variant": "base",
+   "step": 5,
+   "slot": "committee",
+   "nth": 1,
+   "dim": "N",
+   "text": "3대대 징계위원회요. 징계권자 대대장",
+   "expect": {
+    "case/committee_name": "*징계위원회",
+    "case/authority_title": "대대장"
+   },
+   "note": "줄임",
+   "split": "dev"
+  },
+  {
+   "id": "S8-095",
+   "variant": "base",
+   "step": 5,
+   "slot": "committee",
+   "nth": 1,
+   "dim": "W",
+   "text": "징계권자가 대대장인가 연대장인가… 잠깐만요",
+   "expect": {},
+   "note": "혼잣말",
+   "split": "dev"
+  },
+  {
+   "id": "S8-079",
+   "variant": "base",
+   "step": 5,
+   "slot": "committee",
+   "nth": 1,
+   "dim": "N",
+   "text": "저희 대대 위원회로 올려요, 제3보병대대 징계위원회고 대대장이 징계권자예요",
+   "expect": {
+    "case/committee_name": "제3보병대대 징계위원회",
+    "case/authority_title": "대대장"
+   },
+   "note": "서술형",
+   "split": "dev"
+  },
+  {
+   "id": "S8-102",
+   "variant": "base",
+   "step": 10,
+   "slot": "recipient_report",
+   "nth": 1,
+   "dim": "N",
+   "text": "연대장님께 보고드려요",
+   "expect": {
+    "case/recipient_report": "*연대장"
+   },
+   "note": "높임 님",
+   "split": "dev"
+  },
+  {
+   "id": "S8-068",
+   "variant": "base",
+   "step": 10,
+   "slot": "recipient_report",
+   "nth": 1,
+   "dim": "W",
+   "text": "보고처는 지난 사건 서류 보고 알려 드릴게요",
+   "expect": {},
+   "note": "나중에",
+   "split": "dev"
+  },
+  {
+   "id": "S8-075",
+   "variant": "base",
+   "step": 10,
+   "slot": "recipient_report",
+   "nth": 1,
+   "dim": "C",
+   "text": "음 늘 하던 대로 연대 법무실이거든요.",
+   "expect": {
+    "case/recipient_report": "*법무실"
+   },
+   "note": "추임새",
+   "split": "dev"
+  },
+  {
+   "id": "S8-009",
+   "variant": "base",
+   "step": 10,
+   "slot": "recipient_report",
+   "nth": 1,
+   "dim": "Q",
+   "text": "결과보고에 의결서 사본도 붙여야 하는 건가요",
+   "expect": {},
+   "note": "물음표 없는 질문",
+   "split": "dev"
+  },
+  {
+   "id": "S8-019",
+   "variant": "base",
+   "step": 10,
+   "slot": "recipient_report",
+   "nth": 1,
+   "dim": "N",
+   "text": "사단 법무실로 보내요",
+   "expect": {
+    "case/recipient_report": "*사단 법무실"
+   },
+   "note": "짧은 답",
+   "split": "dev"
+  },
+  {
+   "id": "S8-049",
+   "variant": "base",
+   "step": 10,
+   "slot": "recipient_report",
+   "nth": 1,
+   "dim": "W",
+   "text": "법무실이 연대에 있었나 사단에 있었나…",
+   "expect": {},
+   "note": "혼잣말",
+   "split": "dev"
+  },
+  {
+   "id": "S8-111",
+   "variant": "base",
+   "step": 9,
+   "slot": "order",
+   "nth": 1,
+   "dim": "N",
+   "text": "본부중대 인사담당관에게 통보함",
+   "expect": {
+    "case/recipient_order": "*인사담당관"
+   },
+   "note": "메모체",
+   "split": "dev"
+  },
+  {
+   "id": "S8-010",
+   "variant": "base",
+   "step": 9,
+   "slot": "order",
+   "nth": 1,
+   "dim": "W",
+   "text": "어디로 보내더라… 지난번엔 어디였지",
+   "expect": {},
+   "note": "혼잣말",
+   "split": "dev"
+  },
+  {
+   "id": "S8-096",
+   "variant": "base",
+   "step": 9,
+   "slot": "order",
+   "nth": 1,
+   "dim": "Q",
+   "text": "인사명령 통보는 징계권자 명의로 하는 건가요",
+   "expect": {},
+   "note": "물음표 없는 질문",
+   "split": "dev"
+  },
+  {
+   "id": "S8-042",
+   "variant": "base",
+   "step": 9,
+   "slot": "order",
+   "nth": 1,
+   "dim": "W",
+   "text": "통보처는 인사과에 물어보고 알려 드릴게요",
+   "expect": {},
+   "note": "확인해 보겠다",
+   "split": "dev"
+  },
+  {
+   "id": "S8-089",
+   "variant": "base",
+   "step": 9,
+   "slot": "order",
+   "nth": 1,
+   "dim": "N",
+   "text": "인사과장님께 통보할 예정입니다",
+   "expect": {
+    "case/recipient_order": "*인사과장"
+   },
+   "note": "높임 님",
+   "split": "dev"
+  },
+  {
+   "id": "S8-027",
+   "variant": "base",
+   "step": 9,
+   "slot": "order",
+   "nth": 1,
+   "dim": "N",
+   "text": "인사과로 통보합니다.",
+   "expect": {
+    "case/recipient_order": "인사과"
+   },
+   "note": "기본",
+   "split": "dev"
+  },
+  {
+   "id": "S8-099",
+   "variant": "base",
+   "step": 10,
+   "slot": "result_summary",
+   "nth": 1,
+   "dim": "Q",
+   "text": "비고란에 피해자 통보 여부까지 적는 게 맞나요",
+   "expect": {},
+   "note": "물음표 없는 질문",
+   "split": "dev"
+  },
+  {
+   "id": "S8-083",
+   "variant": "base",
+   "step": 10,
+   "slot": "result_summary",
+   "nth": 1,
+   "dim": "N",
+   "text": "징계처분서 교부했고 피해자에게 결과 통보함",
+   "expect": {
+    "case/result_summary": "*통보"
+   },
+   "note": "기록체",
+   "split": "dev"
+  },
+  {
+   "id": "S8-124",
+   "variant": "base",
+   "step": 10,
+   "slot": "result_summary",
+   "nth": 1,
+   "dim": "W",
+   "text": "비고란 문구는 선임 간사님께 여쭤보고 쓸게요",
+   "expect": {},
+   "note": "나중에",
+   "split": "dev"
+  },
+  {
+   "id": "S8-011",
+   "variant": "base",
+   "step": 10,
+   "slot": "result_summary",
+   "nth": 1,
+   "dim": "C",
+   "text": "음 그러니까 군기교육 10일로 처분했고요, 피해자에게도 알려 줬어요.",
+   "expect": {
+    "case/result_summary": "*군기교육"
+   },
+   "note": "추임새",
+   "split": "dev"
+  },
+  {
+   "id": "S8-059",
+   "variant": "base",
+   "step": 10,
+   "slot": "result_summary",
+   "nth": 1,
+   "dim": "N",
+   "text": "군기교육 10일 처분, 피해자 결과 통보 완료",
+   "expect": {
+    "case/result_summary": "*군기교육"
+   },
+   "note": "메모체",
+   "split": "dev"
+  },
+  {
+   "id": "S8-091",
+   "variant": "base",
+   "step": 10,
+   "slot": "result_summary",
+   "nth": 1,
+   "dim": "C",
+   "text": "일단 처분은 군기교육 10일이고 집행까지 끝났거든요.",
+   "expect": {
+    "case/result_summary": "*군기교육"
+   },
+   "note": "사정 설명",
+   "split": "dev"
+  },
+  {
+   "id": "S8-100",
+   "variant": "base",
+   "step": 10,
+   "slot": "remaining",
+   "nth": 1,
+   "dim": "Q",
+   "text": "항고 기간은 처분서 받은 날부터 세는 건가요",
+   "expect": {},
+   "note": "물음표 없는 질문",
+   "split": "dev"
+  },
+  {
+   "id": "S8-015",
+   "variant": "base",
+   "step": 10,
+   "slot": "remaining",
+   "nth": 1,
+   "dim": "N",
+   "text": "없습니다, 다 끝났어요.",
+   "expect": {
+    "case/remaining_procedures": "<없음>"
+   },
+   "note": "없음",
+   "split": "dev"
+  },
+  {
+   "id": "S8-085",
+   "variant": "base",
+   "step": 10,
+   "slot": "remaining",
+   "nth": 1,
+   "dim": "W",
+   "text": "남은 게 있는지 법무실에 확인하고 말할게요",
+   "expect": {},
+   "note": "확인해 보겠다",
+   "split": "dev"
+  },
+  {
+   "id": "S8-077",
+   "variant": "base",
+   "step": 10,
+   "slot": "remaining",
+   "nth": 1,
+   "dim": "C",
+   "text": "일단 군기교육 집행이 남았어요, 다음 주에 입소하거든요.",
+   "expect": {
+    "case/remaining_procedures": "*집행"
+   },
+   "note": "사정 설명",
+   "split": "dev"
+  },
+  {
+   "id": "S8-078",
+   "variant": "base",
+   "step": 10,
+   "slot": "remaining",
+   "nth": 1,
+   "dim": "N",
+   "text": "군기교육 입소 전이라 집행이 남았어요.",
+   "expect": {
+    "case/remaining_procedures": "*입소"
+   },
+   "note": "집행",
+   "split": "dev"
+  },
+  {
+   "id": "S8-069",
+   "variant": "base",
+   "step": 10,
+   "slot": "remaining",
+   "nth": 1,
+   "dim": "N",
+   "text": "항고 제기 기간 30일 남음",
+   "expect": {
+    "case/remaining_procedures": "*항고"
+   },
+   "note": "메모체",
+   "split": "dev"
+  },
+  {
+   "id": "S8-054",
+   "variant": "base",
+   "step": 6,
+   "slot": "participation",
+   "nth": 1,
+   "dim": "Q",
+   "text": "변호인 대신 동료가 도와준 경우도 여기 적는 건가요",
+   "expect": {},
+   "note": "물음표 없는 질문",
+   "split": "dev"
+  },
+  {
+   "id": "S8-057",
+   "variant": "base",
+   "step": 6,
+   "slot": "participation",
+   "nth": 1,
+   "dim": "N",
+   "text": "대상자 출석했어요. 변호인은 없었고 중대장이 옆에서 도와줬대요.",
+   "expect": {
+    "case/participation": "*중대장"
+   },
+   "note": "도움 준 사람",
+   "split": "dev"
+  },
+  {
+   "id": "S8-050",
+   "variant": "base",
+   "step": 6,
+   "slot": "participation",
+   "nth": 1,
+   "dim": "C",
+   "text": "일단 출석은 했거든요, 변호인 선임은 안 했어요.",
+   "expect": {
+    "case/participation": "*출석"
+   },
+   "note": "사정 설명",
+   "split": "dev"
+  },
+  {
+   "id": "S8-017",
+   "variant": "base",
+   "step": 6,
+   "slot": "participation",
+   "nth": 1,
+   "dim": "N",
+   "text": "김가상 상병 직접 나왔고 변호인은 따로 선임 안 했습니다.",
+   "expect": {
+    "case/participation": "*출석"
+   },
+   "note": "서술형",
+   "split": "dev"
+  },
+  {
+   "id": "S8-032",
+   "variant": "base",
+   "step": 6,
+   "slot": "participation",
+   "nth": 1,
+   "dim": "C",
+   "text": "음… 본인은 나왔어요, 변호인은 없었고요.",
+   "expect": {
+    "case/participation": "*출석"
+   },
+   "note": "추임새",
+   "split": "dev"
+  },
+  {
+   "id": "S8-035",
+   "variant": "base",
+   "step": 6,
+   "slot": "participation",
+   "nth": 1,
+   "dim": "W",
+   "text": "회의록 보고 다시 알려 드릴게요",
+   "expect": {},
+   "note": "나중에",
+   "split": "dev"
+  },
+  {
+   "id": "S8-094",
+   "variant": "base",
+   "step": 6,
+   "slot": "vote",
+   "nth": 1,
+   "dim": "N",
+   "text": "만장일치로 군기교육 10일, 5표요.",
+   "expect": {
+    "vote1/disposition": "군기교육",
+    "vote1/period": "10일",
+    "vote1/count": "5"
+   },
+   "note": "만장일치",
+   "split": "dev"
+  },
+  {
+   "id": "S8-105",
+   "variant": "base",
+   "step": 6,
+   "slot": "vote",
+   "nth": 1,
+   "dim": "N",
+   "text": "군기교육 십일 세 표, 근신 십일 두 표",
+   "expect": {
+    "vote1/disposition": "군기교육",
+    "vote1/period": "10일",
+    "vote1/count": "3",
+    "vote2/disposition": "근신",
+    "vote2/period": "10일",
+    "vote2/count": "2"
+   },
+   "note": "한글 수",
+   "split": "dev"
+  },
+  {
+   "id": "S8-020",
+   "variant": "base",
+   "step": 6,
+   "slot": "vote",
+   "nth": 1,
+   "dim": "C",
+   "text": "일단 결과만 말씀드리면 군기교육 10일 세 명, 근신 10일 두 명이요.",
+   "expect": {
+    "vote1/disposition": "군기교육",
+    "vote1/period": "10일",
+    "vote1/count": "3",
+    "vote2/disposition": "근신",
+    "vote2/period": "10일",
+    "vote2/count": "2"
+   },
+   "note": "사정 설명",
+   "split": "dev"
+  },
+  {
+   "id": "S8-062",
+   "variant": "base",
+   "step": 6,
+   "slot": "vote",
+   "nth": 1,
+   "dim": "N",
+   "text": "5명 중에 3명이 군기교육 10일, 나머지 2명은 근신 7일 의견이었습니다.",
+   "expect": {
+    "vote1/disposition": "군기교육",
+    "vote1/period": "10일",
+    "vote1/count": "3",
+    "vote2/disposition": "근신",
+    "vote2/period": "7일",
+    "vote2/count": "2"
+   },
+   "note": "서술형",
+   "split": "dev"
+  },
+  {
+   "id": "S8-041",
+   "variant": "base",
+   "step": 6,
+   "slot": "vote",
+   "nth": 1,
+   "dim": "C",
+   "text": "음 그러니까 군기교육 10일이 3표 나왔고요, 근신 10일이 2표였거든요.",
+   "expect": {
+    "vote1/disposition": "군기교육",
+    "vote1/period": "10일",
+    "vote1/count": "3",
+    "vote2/disposition": "근신",
+    "vote2/period": "10일",
+    "vote2/count": "2"
+   },
+   "note": "추임새",
+   "split": "dev"
+  },
+  {
+   "id": "S8-037",
+   "variant": "base",
+   "step": 6,
+   "slot": "vote",
+   "nth": 1,
+   "dim": "Q",
+   "text": "기권한 위원이 있으면 표 수를 어떻게 적어야 하나요",
+   "expect": {},
+   "note": "물음표 없는 질문",
+   "split": "dev"
+  },
+  {
+   "id": "S8-119",
+   "variant": "base",
+   "step": 1,
+   "slot": "position",
+   "nth": 1,
+   "dim": "C",
+   "text": "일단 운전병이에요, 인사과 기록으로 확인한 거라서요.",
+   "expect": {
+    "subject/position": "*운전병"
+   },
+   "note": "사정 설명",
+   "split": "dev"
+  },
+  {
+   "id": "S8-056",
+   "variant": "base",
+   "step": 1,
+   "slot": "position",
+   "nth": 1,
+   "dim": "W",
+   "text": "잠깐만요, 인사기록 보고 다시 말씀드릴게요.",
+   "expect": {},
+   "note": "기다려 달라",
+   "split": "dev"
+  },
+  {
+   "id": "S8-097",
+   "variant": "base",
+   "step": 1,
+   "slot": "position",
+   "nth": 1,
+   "dim": "N",
+   "text": "직책은 운전병이래요, 중대 행정반에서 그렇게 들었어요.",
+   "expect": {
+    "subject/position": "*운전병"
+   },
+   "note": "전해 들은 말",
+   "split": "dev"
+  },
+  {
+   "id": "S8-071",
+   "variant": "base",
+   "step": 1,
+   "slot": "position",
+   "nth": 1,
+   "dim": "C",
+   "text": "음… 운전병이었던 걸로 아는데, 네 운전병 맞아요.",
+   "expect": {
+    "subject/position": "*운전병"
+   },
+   "note": "추임새",
+   "split": "dev"
+  },
+  {
+   "id": "S8-086",
+   "variant": "base",
+   "step": 1,
+   "slot": "position",
+   "nth": 1,
+   "dim": "Q",
+   "text": "지금 직책을 적는 건지 사건 당시 직책을 적는 건지 헷갈리네요",
+   "expect": {},
+   "note": "물음표 없는 질문",
+   "split": "dev"
+  },
+  {
+   "id": "S8-081",
+   "variant": "base",
+   "step": 1,
+   "slot": "position",
+   "nth": 1,
+   "dim": "W",
+   "text": "직책이 뭐였더라… 찾아보고 올게요",
+   "expect": {},
+   "note": "혼잣말",
+   "split": "dev"
+  },
+  {
+   "id": "S8-118",
+   "variant": "base",
+   "step": 2,
+   "slot": "duty",
+   "nth": 1,
+   "dim": "N",
+   "text": "두 번째 거요",
+   "expect": {
+    "act1/duty_basis": "*제27조"
+   },
+   "note": "한글 서수",
+   "split": "dev"
+  },
+  {
+   "id": "S8-117",
+   "variant": "base",
+   "step": 2,
+   "slot": "duty",
+   "nth": 1,
+   "dim": "Q",
+   "text": "제26조랑 제27조 중에 어떤 게 더 적절한지 알려 주실 수 있을까요",
+   "expect": {},
+   "note": "물음표 없는 질문",
+   "split": "dev"
+  },
+  {
+   "id": "S8-034",
+   "variant": "base",
+   "step": 2,
+   "slot": "duty",
+   "nth": 1,
+   "dim": "W",
+   "text": "법무관한테 물어보고 정할게요.",
+   "expect": {},
+   "note": "나중에",
+   "split": "dev"
+  },
+  {
+   "id": "S8-082",
+   "variant": "base",
+   "step": 2,
+   "slot": "duty",
+   "nth": 1,
+   "dim": "C",
+   "text": "어 그러니까 첫 번째 거, 사적 제재 금지로 넣어 주세요.",
+   "expect": {
+    "act1/duty_basis": "*제26조"
+   },
+   "note": "추임새",
+   "split": "dev"
+  },
+  {
+   "id": "S8-090",
+   "variant": "base",
+   "step": 2,
+   "slot": "duty",
+   "nth": 1,
+   "dim": "C",
+   "text": "음 이건 후임을 때린 거니까 1번이 맞겠네요, 1번이요.",
+   "expect": {
+    "act1/duty_basis": "*제26조"
+   },
+   "note": "사정 설명",
+   "split": "dev"
+  },
+  {
+   "id": "S8-087",
+   "variant": "base",
+   "step": 2,
+   "slot": "duty",
+   "nth": 1,
+   "dim": "N",
+   "text": "일번이요 사적 제재 쪽",
+   "expect": {
+    "act1/duty_basis": "*제26조"
+   },
+   "note": "한글 수 + 조문 이름",
+   "split": "dev"
+  },
+  {
+   "id": "S8-093",
+   "variant": "base",
+   "step": 6,
+   "slot": "admission",
+   "nth": 1,
+   "dim": "W",
+   "text": "일부 인정이라고 해야 하나… 애매하네",
+   "expect": {},
+   "note": "혼잣말",
+   "split": "dev"
+  },
+  {
+   "id": "S8-123",
+   "variant": "base",
+   "step": 6,
+   "slot": "admission",
+   "nth": 1,
+   "dim": "N",
+   "text": "뺨 때린 사실은 인정했고 손바닥으로 한 것도 맞대요.",
+   "expect": {
+    "case/fact_admission": "*인정"
+   },
+   "note": "전해 들은 말",
+   "split": "dev"
+  },
+  {
+   "id": "S8-043",
+   "variant": "base",
+   "step": 6,
+   "slot": "admission",
+   "nth": 1,
+   "dim": "C",
+   "text": "어 그러니까 때린 건 맞다고 했거든요, 다만 장난이었다고 하더라고요.",
+   "expect": {
+    "case/fact_admission": "*장난"
+   },
+   "note": "사정 설명",
+   "split": "dev"
+  },
+  {
+   "id": "S8-038",
+   "variant": "base",
+   "step": 6,
+   "slot": "admission",
+   "nth": 1,
+   "dim": "N",
+   "text": "때린 건 인정하는데 두 번이 아니라 한 번이라고 했어요.",
+   "expect": {
+    "case/fact_admission": "*한 번"
+   },
+   "note": "일부 인정",
+   "split": "dev"
+  },
+  {
+   "id": "S8-064",
+   "variant": "base",
+   "step": 6,
+   "slot": "admission",
+   "nth": 1,
+   "dim": "N",
+   "text": "전부 인정했습니다.",
+   "expect": {
+    "case/fact_admission": "*인정"
+   },
+   "note": "짧은 답",
+   "split": "dev"
+  },
+  {
+   "id": "S8-106",
+   "variant": "base",
+   "step": 6,
+   "slot": "admission",
+   "nth": 1,
+   "dim": "C",
+   "text": "음 처음엔 머뭇거리다가 결국 다 인정했어요.",
+   "expect": {
+    "case/fact_admission": "*인정"
+   },
+   "note": "추임새",
+   "split": "dev"
+  }
+ ]
+}

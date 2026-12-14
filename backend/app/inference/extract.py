@@ -482,7 +482,8 @@ def rule_extract(text: str, spec: QuestionSpec, context: dict) -> list[Candidate
             c = _cand(text, "/subject/unit", u, u)
             if c:
                 out.append(c)
-        lab = re.search(r"직책\s*(?:은|는|이|:)?\s*([^\s,.]+?)(?:이에요|예요|이요|입니다|이고|이며|요)?(?=[\s,.]|$)", text)
+        # '직책을·직책의·직책에'처럼 이름표 뒤에 다른 조사가 붙으면 이름표 꼴이 아니다(조사 '을'을 값으로 읽던 결함, 2026-12-14 세트 8 개발)
+        lab = re.search(r"직책(?![을를의에도만])\s*(?:은|는|이|:)?\s*([^\s,.]+?)(?:이에요|예요|이요|입니다|이고|이며|요)?(?=[\s,.]|$)", text)
         # 직책은 계급·성명 앞에 올 수도 있다('군수과 보급병 상병 손희진', 2026-12-05). 문장 전체에서 찾되 소속·성명 자리는 뺀다.
         skip = tuple((i, i + len(x)) for x in (u, name) if x for i in [text.find(x)] if i >= 0)
         pm = None if lab else find_position(text, 0, skip)

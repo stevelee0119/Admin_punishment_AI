@@ -31,6 +31,7 @@ def spoken_period(text: str) -> str:
 
 
 # 표결: '근신 10일 3표', '근신 10일에 3표', '근신 10일(3표)'(괄호는 미리 지움), '3표는 근신 10일'
+_KOR_COUNT = {"한": 1, "두": 2, "세": 3, "네": 4, "다섯": 5, "여섯": 6, "일곱": 7}
 _VOTE = re.compile(_DISP_NAMED + r"\s*(?:에|은|는|이|가|로)?\s*(?P<n>\d+)\s*표")
 _VOTE_REV = re.compile(r"(?P<n>\d+)\s*표\s*(?:는|은|가|이|로)?\s*" + _DISP_NAMED)
 from ..domain import ranks as _ranks  # noqa: E402  계급 목록 하나(domain/ranks, 진·임 표기 포함)
@@ -532,6 +533,15 @@ def unknown(slot: str, case: dict, st: dict) -> tuple[list[dict], list[str]]:
                 "victim_result": ["victim_result"]}.get(slot, [])
 
 
+# 날짜를 말했는지: '12월 14일'·'14일' 또는 점·빗금으로 적은 날짜('2026. 12. 14.', '26. 12. 15.', '2026-12-14', 2026-12-14 세트 8 개발)
+_SAYS_DATE = re.compile(r"\d+\s*월|\d+\s*일|(?<!\d)\d{2,4}\s*[.\-/]\s*\d{1,2}\s*[.\-/]\s*\d{1,2}(?!\d)")
+
+
+# 요청을 마친 서술(지난 일): '요청했어요', '올렸습니다', '신청함', '접수했어요'. 날짜·요청 사실이 없는 말('요청 날짜는 확인해 볼게요')은
+# 값으로 넣지 않고 그 말을 짚어 다시 묻는다(예전: 어떤 말이든 '심사 대상'으로 저장, 2026-12-14 세트 8 개발).
+_REQUESTED = re.compile(r"해당\s*(?:돼|됩|되|됨|함|해|이|맞)|(?:요청|신청|접수|의뢰|상신|제출)\s*(?:했|하였|함|됐|되었|완료)|(?:올렸|보냈|냈)")
+
+
 _EDU_ORG = re.compile(r"(?:(\S+)\s)?(\S*(?:교육대|부대|기관))")
 _NOT_NAME_END = re.compile(r"(?:은|는|이|가|을|를|고|며|에|로|서)$")
 
@@ -629,7 +639,9 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
         # 원인(사용자 의견 2026-12-02): '본부근무대장이 징계권자입니다'처럼 직위를 앞에 말하면 징계권자를 못 읽어,
         # 두 칸이 다 차야 넘어가는 질문이 그대로 다시 나왔다. 앞뒤 어순을 모두 읽고, 징계권자에서 위원회 이름을 만든다.
         com, auth = committee_parts(text)
-        if not com and not auth and not _cf(case, "committee_name") and not re.search(r"징계권자", text):
+        if not com and not auth and not _cf(case, "committee_name") and not re.search(r"징계권자", text) and "위원회" in text:
+            # 읽지 못한 말은 위원회 이름이라는 표시('위원회')가 있을 때만 그대로 받는다. 없으면 AI가 자리를 고르고 코드가 검증한다
+            # (2026-12-14 감사: '5대대장님이세요'가 위원회 이름 '5대대장님이세'로 저장됨)
             com = E.clean(text) or None
         if not auth and not _cf(case, "authority_title") and _cf(case, "committee_name") and not com:
             auth = E.clean(text) or None  # 위원회만 들은 뒤 '징계권자 직위도…'에 대한 짧은 답('3대대장이요')
@@ -825,15 +837,26 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
     elif slot == "record":
         flags.append("record")
         if not E._short_no(text):
-            items.append(it("/case/main_qa", E.record_sentence(text)))
+            # 말에 진술란 칸 이름표('최후 진술'·'위원회 논의') 하나만 있으면 그 칸에(칸 이름표는 place.FIELDS에서 읽음, 낱말 목록 없음).
+            # 여러 칸이 섞인 말은 AI가 나누고(engine._place_step) 코드가 원문 구절을 검증한다(2026-12-14 세트 8 개발).
+            from . import place as P  # noqa: PLC0415
+            flat = re.sub(r"\s+", "", text)
+            named = [k for k in ("main_qa", "final_statement", "deliberation") if re.sub(r"\s+", "", P.FIELDS[k][0]) in flat]
+            items.append(it(f"/case/{named[0] if len(named) == 1 else 'main_qa'}", E.record_sentence(text)))
     elif slot == "vote":
         t = re.sub(r"[()（）\[\]]", " ", text)
-        pairs = [(m.group("d"), m.group("p"), m.group("n")) for m in _VOTE.finditer(t)] or \
-                [(m.group("d"), m.group("p"), m.group("n")) for m in _VOTE_REV.finditer(t)]
-        each = re.search(r"각\s*(\d+)\s*표|(\d+)\s*표\s*씩", t)
+        # 표결을 사람 수로 말한 꼴('두 명은 근신 10일, 한 명은 견책'): 고유어 수와 '명'을 표 수로 읽는다(2026-12-14 감사).
+        # 합계가 출석 인원과 맞는지는 아래 검사가 그대로 본다.
+        # 표결을 읽을 글(tv)에서만 사람 수를 표 수로 본다. 출석 인원('출석 4명')·기권 인원은 원래 글(t)에서 읽는다.
+        tv = re.sub(r"(?<![가-힣])(한|두|세|네|다섯|여섯|일곱)\s*(명|표)", lambda m: f"{_KOR_COUNT[m.group(1)]}{m.group(2)}", t)
+        # 'N명 중에·가운데'는 전체 인원, '출석·참석·재적·위원 N명'은 출석 인원이라 표 수가 아니다('5명 중에 3명이 …')
+        tv = re.sub(r"(?<!출석)(?<!참석)(?<!재적)(?<!위원)(\s?)(\d+)\s*명(?!\s*(?:중|가운데))", r"\1\2표", tv)
+        pairs = [(m.group("d"), m.group("p"), m.group("n")) for m in _VOTE.finditer(tv)] or \
+                [(m.group("d"), m.group("p"), m.group("n")) for m in _VOTE_REV.finditer(tv)]
+        each = re.search(r"각\s*(\d+)\s*표|(\d+)\s*표\s*씩", tv)
         if not pairs and each:  # '군기교육 1일, 감봉 1월, 근신 10일 각 1표'
             n_each = each.group(1) or each.group(2)
-            pairs = [(m.group(1), m.group(2), n_each) for m in _DISP.finditer(t[: each.start()])]
+            pairs = [(m.group(1), m.group(2), n_each) for m in _DISP.finditer(tv[: each.start()])]
         if not pairs and re.search(r"만장일치|전원\s*일치|모두\s*같", t):
             m = re.search(_DISP_NAMED, t)
             present = [x for x in case["members"] if (x["fields"].get("attendance") or {}).get("value") == "출석"]
@@ -917,14 +940,14 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
                 st["after"] = "tally_cmp"  # 반영 뒤 참고 집계와 다르면 알려 준다(값은 바꾸지 않음, engine)
     elif slot == "legality":
         pend = st.get("pending") or {}
-        if pend.get("slot") != slot and re.search(r"아직|안\s*했|못\s*했|하지\s*않|요청\s*전|준비\s*중", text) and not re.search(r"\d+\s*월|\d+\s*일", text):
+        if pend.get("slot") != slot and re.search(r"아직|안\s*했|못\s*했|하지\s*않|요청\s*전|준비\s*중", text) and not _SAYS_DATE.search(text):
             # '아직이요': 군기교육이라 심사 대상이지만 요청 전 — 요청일은 모름, 회신은 묻지 않는다(2026-12-13 실측)
             items += [it("/case/legality_review", "applicable"), it("/case/legality_requested_date", None, "unknown")]
         elif pend.get("slot") != slot and E._is_no(text) and not re.search(r"요청|신청", text):
             items.append(it("/case/legality_review", "not_applicable"))
-        else:
+        elif pend.get("slot") == slot or _SAYS_DATE.search(text) or _REQUESTED.search(text) or E._SHORT_YES.fullmatch(E._bare(text).strip()):
             items.append(it("/case/legality_review", "applicable"))
-            if pend.get("slot") == slot or re.search(r"\d+\s*월|\d+\s*일", text):
+            if pend.get("slot") == slot or _SAYS_DATE.search(text):
                 v, follow, _src = _resolve_dt(slot, text, st, need_time=False)
                 if v:
                     items.append(it("/case/legality_requested_date", v))
@@ -1022,7 +1045,7 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
             items.append(it("/case/approval_needed", "no"))
         else:
             items.append(it("/case/approval_needed", "yes"))
-            if pend.get("slot") == slot or re.search(r"\d+\s*월|\d+\s*일", text):
+            if pend.get("slot") == slot or _SAYS_DATE.search(text):
                 v, follow, _src = _resolve_dt(slot, text, st, need_time=False)
                 if v:
                     items.append(it("/case/approval_request_date", v))
@@ -1116,7 +1139,7 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
     elif slot == "edu":
         flags.append("edu")
         pend = st.get("pending") or {}
-        if pend.get("slot") == slot or re.search(r"\d+\s*월|\d+\s*일", text):
+        if pend.get("slot") == slot or _SAYS_DATE.search(text):
             v, follow, _src = _resolve_dt(slot, text, st, need_time=False)
             if v:
                 items.append(it("/case/edu_planned_date", v))

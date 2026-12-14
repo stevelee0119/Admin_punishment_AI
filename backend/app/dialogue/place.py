@@ -36,6 +36,8 @@ FIELDS: dict[str, tuple[str, str, int]] = {
     "participation": ("출석·진술 상황", "text", 6),
     "fact_admission": ("혐의사실 인정 여부", "text", 6),
     "main_qa": ("주요 문답", "text", 6),
+    "final_statement": ("최후 진술", "text", 6),  # 의결서 진술란: 한 말에 문답·최후 진술·논의를 함께 말하면 AI가 나눈다(2026-12-14)
+    "deliberation": ("위원회 논의", "text", 6),
     "action_date": ("징계권자 조치일", "date", 7),
     "disposition_date": ("처분일", "date", 8),
     "delivered_at": ("처분서 전달 일시", "delivery", 8),
@@ -51,11 +53,12 @@ SLOT_OF: dict[str, tuple[str, ...]] = {
     "committee_name": ("committee",), "authority_title": ("committee",), "referral_date": ("referral_date",),
     "hearing_datetime": ("hearing",), "hearing_place": ("hearing",), "hearing_directions": ("directions",),
     "notice_received_at": ("notice_delivery",), "attend_received_at": ("attend_delivery",), "victim_notice_at": ("victim_notice",),
-    "hearing_held_at": ("held_at",), "participation": ("participation",), "fact_admission": ("admission",), "main_qa": ("record",),
+    "hearing_held_at": ("held_at",), "participation": ("participation",), "fact_admission": ("admission",), "main_qa": ("record",), "final_statement": ("record",), "deliberation": ("record",),
     "action_date": ("final", "action_date"), "disposition_date": ("disposition_date",), "delivered_at": ("delivery",),
     "recipient_order": ("order",), "order_date": ("order_date",), "result_summary": ("result_summary",),
     "remaining_procedures": ("remaining",), "recipient_report": ("recipient_report",), "report_date": ("report_date",),
 }
+RECORD_KEYS = {"main_qa", "final_statement", "deliberation"}
 _STATUS = {"notice_received_at": "notice_doc_status", "attend_received_at": "attend_doc_status", "delivered_at": "delivery_status"}
 _KIND_HINT = {"date": "날짜", "datetime": "날짜와 시간", "delivery": "날짜와 시간"}
 
@@ -117,7 +120,8 @@ def why_not(key: str, value) -> str | None:
     v = value.strip()
     if kind in ("date", "datetime", "delivery"):
         return None
-    if _CHATTER.search(v):
+    from .engine import strip_filler  # noqa: PLC0415 — 말머리 군말 뒤에 내용이 있으면 딴말로 보지 않는다(2026-12-14)
+    if _CHATTER.search(strip_filler(v)):
         return "chatter"
     if _question(v):
         return "question"
@@ -149,6 +153,22 @@ def why_not(key: str, value) -> str | None:
 
 def fits(key: str, value) -> bool:
     return why_not(key, value) is None
+
+
+# 모양 검사 이유 중 '그 칸다운 낱말·길이'로 짐작한 것(other·long)은 규칙의 짐작이다. AI가 문맥으로 그 칸의 값이라고 고르고
+# 코드가 원문 구절임을 확인했으면 받는다(2026-12-14 감사: '직접 소명했어요'·'인사계'·'정비대대장 직무대리'를 규칙 낱말 목록이 거절).
+# 날짜·질문·딴말·길 안내(다른 칸 내용)는 사실 보호 검사라 AI가 골라도 받지 않는다.
+_SOFT = {"other", "long"}
+
+
+def hard_why_not(key: str, value) -> str | None:
+    """AI가 고른 원문 구절에도 남기는 검사. 낱말·길이 짐작(_SOFT)은 풀되, 미루거나 기다려 달라는 꼴('…물어보고 알려 드릴게요')은
+    값이 아니므로 그대로 막는다(2026-12-14 세트 8 개발)."""
+    from . import shape as SH  # noqa: PLC0415
+    r = why_not(key, value)
+    if r in _SOFT and isinstance(value, str) and (SH.defers(value) or SH.waits(value) or asks_wait(value) or SH.muses(value)):
+        return "wait"
+    return None if r in _SOFT else r
 
 
 # 값의 일부만 떼어 읽는 칸(위원회 이름·장소·통보처 등)은 값만 보면 묻는 꼴이 드러나지 않는다('징계위원회는 누가 정해요' → '징계위원회').
@@ -203,7 +223,11 @@ def looks_like_question(text: str) -> bool:
 
 
 def is_chatter(text: str) -> bool:
-    return bool(_CHATTER.search((text or "").strip()))
+    """딴말: 기다려 달라·확인해 보겠다는 말, 또는 혼잣말('…어디에 뒀더라'). 말머리 군말('음 …') 뒤에 내용이 있으면 딴말이 아니다."""
+    from . import shape as SH  # noqa: PLC0415
+    from .engine import strip_filler  # noqa: PLC0415
+    t = (text or "").strip()
+    return bool(_CHATTER.search(strip_filler(t)) or SH._MUSING.search(SH.norm(t)))  # noqa: SLF001
 
 
 # 기다려 달라는 말(2026-12-06): '잠깐만요', '자료 찾아보고 올게요'. 답도 질문도 아니므로 어느 질문에서도 저장하지 않는다.
@@ -332,10 +356,15 @@ def verify(raw, text: str, keys: list[str]) -> Placement:
                 out.items.append((_STATUS[k], "delivered"))
         else:
             val = clean(q)
+            if k in RECORD_KEYS:
+                from .engine import record_sentence  # noqa: PLC0415 — 진술란은 규칙 경로와 같은 기록체로
+                val = record_sentence(q)
             if kind == "place":
                 from .late import _place  # noqa: PLC0415 — '…에서 열려요'의 끝맺음을 뗀다
                 val = _place(val) or ""
-            if len(val) < 2 or not fits(k, val) or has_dt(val):
+            if kind == "authority":
+                val = re.sub(r"\s*님$", "", val)  # 높임 '님'은 직위에 넣지 않는다('5대대장님' → '5대대장')
+            if len(val) < 2 or hard_why_not(k, val) or has_dt(val):
                 continue
             if _asked_about(q, text):  # 값이 나온 마디가 묻는 말이면 AI가 골라도 넣지 않는다(규칙 경로 drop_misfits와 같게, 2026-12-08)
                 continue
@@ -520,6 +549,16 @@ def need_year_note(p: Placement) -> str:
     kind = next((f[1] for f in FIELDS.values() if f[0] == lab), "datetime")
     miss = "year" if not d["y"] else "date" if not d["md"] else "time" if kind != "date" and not d["hm"] else "year"
     return f"‘{q}’{_eun(q)} {lab}인 것 같아요. 빠진 부분만 알려 주시면 이어서 넣을게요. {C.ASK[miss]}"
+
+
+def unread_note(said: str, keys: set[str]) -> str:
+    """읽은 것이 없는 말: 같은 문구 대신 그 말과 찾지 못한 칸을 짚는다(2026-12-14 감사)."""
+    labs = [FIELDS[k][0] for k in FIELDS if k in keys]
+    s = re.sub(r"\s+", " ", said or "").strip()
+    s = s if len(s) <= 30 else s[:29] + "…"
+    what = "·".join(labs) or "답"
+    from ..services.allegation import josa  # noqa: PLC0415
+    return f"말씀하신 ‘{s}’에서 {josa(what, '을/를')} 찾지 못해 넣지 않았어요."
 
 
 def misfit_note(bad: list[tuple[str, str, str]]) -> str:
