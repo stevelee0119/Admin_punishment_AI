@@ -91,3 +91,22 @@ def test_preview_marks_polished_part(flow):  # noqa: F811
                 for c in b["cells"]:
                     yield from runs(c["blocks"])
     assert any(r.get("ai") and "안에서" in r["text"] for r in runs(d["layout"]["blocks"]))
+
+
+def test_no_change_is_reported_as_perfect_and_rejected_edit_as_kept(flow):  # noqa: F811
+    # 2026-12-14 사용자 요청: 고칠 곳이 없으면 화면이 캐릭터로 알린다 — AI가 모든 문장을 그대로 둔 경우만 'perfect',
+    # 검사에 걸려 처음 문장을 둔 경우는 'kept'(완벽하다고 말하지 않음), 다듬었으면 'changed'
+    same = lambda s: s  # noqa: E731
+    cid, db, msgs = _last(flow, same)
+    note = next(m for m in msgs if (m.get("payload") or {}).get("polish") == "pending")
+    more = E.polish_now(db, flow.case(cid), 1, note["id"], None, same)
+    assert more[0]["payload"]["polish_result"] == "perfect" and C.POLISH_PERFECT in _payload_texts(more)
+    bad = lambda s: s.replace("2회", "3회")  # noqa: E731
+    cid, db, msgs = _last(flow, bad)
+    note = next(m for m in msgs if (m.get("payload") or {}).get("polish") == "pending")
+    more = E.polish_now(db, flow.case(cid), 1, note["id"], None, bad)
+    assert more[0]["payload"]["polish_result"] == "kept" and "완벽" not in _payload_texts(more)[0]
+    cid, db, msgs = _last(flow, GOOD)
+    note = next(m for m in msgs if (m.get("payload") or {}).get("polish") == "pending")
+    more = E.polish_now(db, flow.case(cid), 1, note["id"], None, GOOD)
+    assert more[0]["payload"]["polish_result"] == "changed"

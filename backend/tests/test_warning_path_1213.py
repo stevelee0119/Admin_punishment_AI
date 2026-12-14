@@ -113,14 +113,16 @@ def test_flow_skips_committee_and_ends_at_step8(api):
     t = _text(data)
     assert "제 3 호" in t or "제3호" in t.replace(" ", "")
     assert "2026. 12. 23." in t
-    # 9단계로는 가지 않는다
-    ev = api.post(f"/v1/cases/{c['id']}/evaluate", {"purpose": "transition"}, mutate=False).json()["data"]
-    body = {"target_step": 9, "expected_revision": c["revision"], "evaluation_id": ev["evaluation_id"],
-            "exception": {"result_ids": ev["blockers"], "reason": "x"}}
-    r = api.post(f"/v1/cases/{c['id']}/transitions", body)
-    assert r.status_code == 422 and r.json()["error"]["code"] == "WARNING_PATH_END"
+    # 8단계에서 종결(보관)할 수 있고(예전 그대로), 다음 단계는 9단계를 건너뛴 10단계 결과 정리다(2026-12-14 사용자 결정)
     r = api.post(f"/v1/cases/{c['id']}/lifecycle", {"action": "close", "reason": "경고장 수여", "expected_revision": c["revision"]})
     assert r.status_code == 200 and r.json()["data"]["lifecycle"] == "closed"
+    c = r.json()["data"]
+    r = api.post(f"/v1/cases/{c['id']}/lifecycle", {"action": "reopen", "reason": "결과 정리", "expected_revision": c["revision"]})
+    assert r.status_code == 200, r.text
+    c = api.get(f"/v1/cases/{c['id']}").json()["data"]
+    r, c = _advance(api, c, "가상 시험")
+    assert r.status_code == 200, r.text
+    assert c["current_step"] == 10 and r.json()["data"].get("skipped_steps") == [9]
 
 
 def test_withdraw_at_step7_closes_without_warning(api):
@@ -135,12 +137,17 @@ def test_withdraw_at_step7_closes_without_warning(api):
     m = say(api, c, "철회하기로 했어요. 2026년 12월 22일에요", 7)
     assert cf(api, c, "warning_decision")["value"] == "withdraw"
     assert any("철회" in (x["payload"].get("text") or "") and "경고장은 만들지 않아요" in x["payload"].get("text", "") for x in m)
+    # 7단계 정리 메시지는 정한 결과(철회)를 말하고, 철회 조치의 근거 조문을 눌러 볼 수 있다(2026-12-14 사용자 지적·요청)
+    done = [x for x in m if x["type"] == "step_done"]
+    assert done and done[-1]["payload"]["summary"] == "징계권자가 제출 의견을 고려해 서면경고를 철회하기로 결정하였습니다."
+    assert "유지할지" not in done[-1]["payload"]["summary"]
+    ids = {f'{s["doc_id"]}:{s["article_locator"]}' for s in done[-1]["payload"]["sources"]}
+    assert {"LAW_APA:제27조의2", "ADM_3084:제21조"} <= ids, ids
     c = api.get(f"/v1/cases/{c['id']}").json()["data"]
     assert _docs(api, c, 8)["D33"]["available"] is False  # 철회하면 경고장 없음
     ev = api.post(f"/v1/cases/{c['id']}/evaluate", {"purpose": "transition"}, mutate=False).json()["data"]
-    r = api.post(f"/v1/cases/{c['id']}/transitions", {"target_step": 8, "expected_revision": c["revision"], "evaluation_id": ev["evaluation_id"],
-                                                     "exception": {"result_ids": ev["blockers"], "reason": "x"}})
-    assert r.status_code == 422 and r.json()["error"]["code"] == "WARNING_WITHDRAWN"
+    # 철회하면 경고장 수여(8)·집행(9)을 건너뛰고 10단계 결과 정리로 간다(2026-12-14 사용자 결정). 7단계 종결(보관)도 그대로 된다.
+    assert ev["blockers"] == [], ev["blockers"]
     r = api.post(f"/v1/cases/{c['id']}/lifecycle", {"action": "close", "reason": "서면경고 철회", "expected_revision": c["revision"]})
     assert r.status_code == 200 and r.json()["data"]["lifecycle"] == "closed"
 

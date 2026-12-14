@@ -50,6 +50,3 @@ export function Skeleton({ lines = 3 }: { lines?: number }) {
   );
 }
 
-export function reviewLabel(state: string) {
-  return state === 'reviewed' ? '검토 완료' : state === 'under_review' ? '검토 전 원문' : state === 'draft' ? '검토 대기' : state;
-}

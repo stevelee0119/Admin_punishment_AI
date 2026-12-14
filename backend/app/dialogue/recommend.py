@@ -81,12 +81,19 @@ def rule_duty(db, act_text: str, act_date: str | None) -> list[str]:
                               for m in (re.findall(r"제\d+조(?:의\d+)?", r["label"]) or [r["label"]])))
 
 
+def duty_prompt(db, act_text: str, act_date: str | None) -> tuple[str, str, dict, int]:
+    """의무 조항 추천 호출의 입력(지시문, 입력 글, 형식, 출력 한도). 미리 계산(dialogue/ahead)도 같은 입력을 쓴다."""
+    cat = duty_catalog(db, act_date)
+    user = "[조문 목록]\n" + "\n".join(f"- {line}" for _, line in cat) + f"\n\n[행위]\n{act_text}\n\n답:"
+    return DUTY_SYSTEM, user, {"required": ["조문"]}, 60
+
+
 def ai_duty(db, act_text: str, act_date: str | None, ai) -> list[str] | None:
     """조문은 목록 번호가 아니라 조문 이름으로 답하게 한다: 줄 번호와 조 번호가 한 줄에 함께 있으면 모델이 둘을 섞는다(2026-12-11 실측)."""
     cat = duty_catalog(db, act_date)
-    user = "[조문 목록]\n" + "\n".join(f"- {line}" for _, line in cat) + f"\n\n[행위]\n{act_text}\n\n답:"
+    system, user, schema, mt = duty_prompt(db, act_text, act_date)
     try:
-        raw = ai.complete_json(DUTY_SYSTEM, user, {"required": ["조문"]}, 60)
+        raw = ai.complete_json(system, user, schema, mt)
     except Exception:  # noqa: BLE001 — 실패하면 규칙 결과를 쓴다
         return None
     v = raw.get("조문") if isinstance(raw, dict) else None
@@ -122,14 +129,27 @@ def rule_charges(act: dict, cls: str | None, duty_text: str | None) -> list[str]
     return [o["category"] for o in CH.recommend(act, cls, duty_text)]
 
 
+def charge_prompt(act_text: str, cls: str | None, duty_label: str | None = None) -> tuple[str, str, dict, int]:
+    """징계건명 추천 호출의 입력(미리 계산도 같은 입력을 쓴다)."""
+    names = CH.official_names(cls)
+    user = ("[건명 목록]\n" + "\n".join(f"- {n}" for n in names) + f"\n\n[행위]\n{act_text}\n"
+            + (f"\n[고른 의무 조항]\n{duty_label}\n" if duty_label else "") + "\n답:")
+    return CHARGE_SYSTEM, user, {"required": ["건명"]}, 200
+
+
+def charge_text(act: dict) -> str:
+    """건명 추천에 넣는 행위 글(charge_options와 같은 글)."""
+    f = act["fields"]
+    return " ".join(str((f.get(k) or {}).get("value")) for k in ("content", "specific") if (f.get(k) or {}).get("value"))
+
+
 def ai_charges(act_text: str, cls: str | None, duty_label: str | None, ai) -> list[str] | None:
     """건명도 번호가 아니라 건명 글로 답하게 한다: 번호로 답하게 하면 지시문의 보기 번호를 그대로 따라 쓴다(2026-12-11 실측).
     목록에 글자 그대로(띄어쓰기·가운뎃점 차이만 허용) 있는 건명만 받는다."""
     names = CH.official_names(cls)
-    user = ("[건명 목록]\n" + "\n".join(f"- {n}" for n in names) + f"\n\n[행위]\n{act_text}\n"
-            + (f"\n[고른 의무 조항]\n{duty_label}\n" if duty_label else "") + "\n답:")
+    system, user, schema, mt = charge_prompt(act_text, cls, duty_label)
     try:
-        raw = ai.complete_json(CHARGE_SYSTEM, user, {"required": ["건명"]}, 200)
+        raw = ai.complete_json(system, user, schema, mt)
     except Exception:  # noqa: BLE001 — 실패하면 규칙 결과를 쓴다
         return None
     v = raw.get("건명") if isinstance(raw, dict) else None
@@ -237,8 +257,7 @@ def charge_options(act: dict, cls: str | None, duty_text: str | None, ai=None) -
     rule = CH.recommend(act, cls, duty_text)
     if ai is None:
         return rule
-    f = act["fields"]
-    text = " ".join(str((f.get(k) or {}).get("value")) for k in ("content", "specific") if (f.get(k) or {}).get("value"))
+    text = charge_text(act)
     names = ai_charges(text, cls, None, ai) if text else None
     if not names:
         return rule

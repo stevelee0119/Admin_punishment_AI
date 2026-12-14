@@ -63,6 +63,11 @@ try {
   await page.getByLabel('비밀번호 확인').fill(PW);
   // 본인 확인 질문 3개(기본 질문 그대로)와 답(가상) — 복구키는 만들지 않는다
   for (const [i, a] of ['가상 제1대대', '가상동', '가상선생'].entries()) await page.getByLabel(`답 ${i + 1}`, { exact: true }).fill(a);
+  // 답 칸은 보이는 글 칸이어야 한다(비밀번호 칸이면 한글 입력기가 꺼져 영어로만 적힘, 2026-12-14 사용자 지적)
+  for (const i of [1, 2, 3]) {
+    const f = page.getByLabel(`답 ${i}`, { exact: true });
+    if ((await f.getAttribute('type')) !== 'text' || (await f.getAttribute('lang')) !== 'ko') throw new Error(`답 ${i} 칸이 보이는 한글 글 칸이 아님`);
+  }
   await shot('00-setup-questions');
   await page.getByRole('button', { name: '다음: 부대 기본정보' }).click();
   for (const [k, v] of [['writer.unit', '제3보병대대 1중대'], ['writer.position', '행정보급관'], ['writer.rank', '상사'], ['writer.name', '홍가상']]) {
@@ -166,6 +171,8 @@ try {
   }
   await expectSlot('specific', '두 번째 일');
   await say('2026년 11월 20일 새벽 2시에 위병소 근무 중에 허락 없이 PX 앞 자판기에 갔다가 2시 30분쯤 돌아왔어요.');
+  await expectSlot('more_acts', '더 반영할 사항');  // 2026-12-14 사용자 요청: 징계번호 전에 혐의사실에 더 반영할 일이 있는지 묻는다
+  await say('없어요.');
   await expectSlot('number', '징계번호');  // 2026-12-05: 징계번호(아직 없음 가능)
   await say('아직 없어요.');
   await expectSlot('notice', '통보');

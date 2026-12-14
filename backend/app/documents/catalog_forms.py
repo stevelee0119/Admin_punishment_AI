@@ -97,7 +97,10 @@ _AUTH_LINE = {"not_required": "징계의결불요구",
 
 def nonreferral_reason(case):
     """징계의결불요구 사유서(서면경고 경로 5단계, 2026-12-13 사용자 요청). 육군규정 서식을 받기 전까지는 자리와
-    4단계에서 말한 불요구 사유·혐의사실만 참고로 보여 준다(공식 서식 아님, 사용자 결정 2026-12-13 '자리만 두기')."""
+    4단계에서 말한 불요구 사유·혐의사실만 참고로 보여 준다(공식 서식 아님, 사용자 결정 2026-12-13 '자리만 두기').
+    설계(2026-12-14 사용자 결정): 4단계 질문 '징계의결불요구를 건의하는 이유'의 답(/case/not_required_reason)은 이 사유서에만
+    쓴다(조사결과 보고 건의란에는 넣지 않음). 서식 파일을 받으면 formset의 D32에 file·anchors를 넣고 사유 칸 앵커에 이 값을,
+    징계혐의자·혐의사실 칸에 아래 값을 연결한다(그때 구현)."""
     from .devtemplate import BOLD_MARK  # noqa: PLC0415
     from ..domain import route  # noqa: PLC0415
     m = Missing()
@@ -198,10 +201,9 @@ def _draft_rows(case) -> list[str]:
     """혐의사실 확정 전: 저장한 문안이 있으면 그것을, 없으면 대화로 모인 사실 요소로 엮은 기재례 문장을 보여 준다(1단계부터)."""
     from ..services import allegation  # noqa: PLC0415
     rows = [_cf(case, "allegation_position") or allegation.position_text(case)[0]]
-    for a in case["acts"]:
-        f = a["fields"]
-        head = f"{a['position']}. {v(f.get('charge_category'))}" if v(f.get("charge_category")) else f"{a['position']}."
-        rows.append(head + "\n" + (v(f.get("allegation_text")) or allegation.compose_act(case, a)))
+    # 같은 징계건명의 사실은 2단계 마지막 정리 뒤에 한 항으로 묶는다(2026-12-14 사용자 요청, allegation.group_rows)
+    rows += allegation.group_rows([(v(a["fields"].get("charge_category")), v(a["fields"].get("allegation_text")) or allegation.compose_act(case, a),
+                                    a["fields"]) for a in case["acts"]], merge=allegation.grouped(case))
     return rows
 
 

@@ -1,11 +1,11 @@
 import { watchHangul } from './useHangulSync';
 import { PrecedentList } from './Precedents';
 import { useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ApiError, invoke } from '../../lib/api';
+import { useQueryClient } from '@tanstack/react-query';
+import { ApiError } from '../../lib/api';
 import { useUi } from '../../lib/store';
 import type { AdviceItem, Case, DocEntry, Evaluation, RuleResult, StepInfo } from '../../lib/types';
-import { Chip, ErrorBanner, Skeleton, StatusLabel, reviewLabel } from '../ui';
+import { Chip, ErrorBanner, Skeleton, StatusLabel } from '../ui';
 import { useIdemMutation } from './hooks';
 import { CaseStatusPanel } from './LaterForms';
 import { FormPreview } from '../forms/FormPreview';
@@ -133,28 +133,7 @@ function RuleRow({ r }: { r: RuleResult }) {
   );
 }
 
-function HistoryList({ c }: { c: Case }) {
-  const [open, setOpen] = useState(false);
-  const q = useQuery({
-    queryKey: ['history', c.id, c.revision], enabled: open,
-    queryFn: async () => (await invoke<any[]>('cases.history', { params: { caseId: c.id } })).data,
-  });
-  const show = (v: any, st: string | null) => (st && st !== 'known' ? ({ unknown: '모름', explicitly_none: '없음', created: '새로 만듦', unset: '지움' } as Record<string, string>)[st] ?? st
-    : Array.isArray(v) ? v.join(', ') : v == null ? '—' : String(v));
-  return (
-    <details onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)} style={{ marginTop: 6 }}>
-      <summary style={{ cursor: 'pointer', fontWeight: 700, fontSize: 14 }}>변경 이력</summary>
-      {q.isLoading ? <Skeleton /> : q.isError ? <ErrorBanner error={q.error} /> : (q.data ?? []).length === 0 ? <p className="nt">아직 바뀐 내용이 없어요.</p> : (
-        <ul style={{ margin: '4px 0 0', paddingLeft: 18, fontSize: 13 }}>
-          {(q.data ?? []).map((h) => (
-            <li key={h.id}>{h.label} {h.old_state ? `${show(h.old_value, h.old_state)} → ` : ''}{show(h.new_value, h.new_state)}
-              <span className="nt"> · {new Date(h.created_at).toLocaleString('ko-KR')}{String(h.message_id).startsWith('undo:') ? ' · 되돌림' : ''}</span></li>
-          ))}
-        </ul>
-      )}
-    </details>
-  );
-}
+// '할 일' 탭의 변경 이력은 지움(2026-12-14 사용자 요청). 변경 기록 자체(되돌리기·재검토 표시)는 서버에 그대로 남는다.
 
 /** 1~4단계 대화 화면의 우측(대본 §1): 문서 초안 | 할 일 | 근거. 입력 칸이 없으므로 빈 내용은 이동 버튼 없이 글로만 보여 준다. */
 function DialoguePanelBody({ c, docs, docsLoading, ev, tab, advice, briefing, precedents }: {
@@ -191,19 +170,19 @@ function DialoguePanelBody({ c, docs, docsLoading, ev, tab, advice, briefing, pr
             <b style={{ fontSize: 14, marginTop: 6 }}>다음 단계 확인사항</b>
             {ev.results.filter((r) => r.status !== 'not_applicable').map((r) => <RuleRow key={r.id} r={r} />)}
           </>}
-          <HistoryList c={c} />
         </>
       )}
       {tab === 'src' && (
         <>
           {advice.length === 0 && sources.length === 0 && !precedents?.items.length && <p className="nt">아직 보여 드릴 근거가 없어요. 대화가 진행되면 유의사항과 함께 조문 원문이 여기에 모여요.</p>}
+          {/* 조문 옆 '검토 전 원문' 표시는 지움(2026-12-14 사용자 요청: 법령·훈령 원문 그 자체를 보는 것이라 별도 검토가 필요하지 않음) */}
           {advice.map((a) => (
             <details key={a.id} className="dc" open={a.level === 'caution'}>
               <summary style={{ cursor: 'pointer' }}><span className={a.level === 'caution' ? 'w-t' : ''} style={{ fontWeight: 700, fontSize: 14 }}>{a.title}</span></summary>
               <p style={{ margin: '4px 0', fontSize: 14 }}>{a.text}</p>
               {a.sources.map((s) => (
                 <div key={s.id} style={{ marginTop: 4 }}>
-                  <div className="nt"><b>{s.document_name} {s.article_locator}{s.title ? `(${s.title})` : ''}</b> · <Chip tone="w">{reviewLabel(s.review_state)}</Chip></div>
+                  <div className="nt"><b>{s.document_name} {s.article_locator}{s.title ? `(${s.title})` : ''}</b></div>
                   <div className="quote" style={{ maxHeight: 120, fontSize: 13 }}>{s.snippet}</div>
                 </div>
               ))}
@@ -211,7 +190,7 @@ function DialoguePanelBody({ c, docs, docsLoading, ev, tab, advice, briefing, pr
           ))}
           {sources.map((s) => (
             <div key={s.rule + s.id} className="dc">
-              <div className="row" style={{ minHeight: 24 }}><b style={{ fontSize: 14 }}>{s.document_name} {s.article_locator} {s.title && `(${s.title})`}</b><span className="sp" /><Chip tone="w">{reviewLabel(s.review_state)}</Chip></div>
+              <div className="row" style={{ minHeight: 24 }}><b style={{ fontSize: 14 }}>{s.document_name} {s.article_locator} {s.title && `(${s.title})`}</b></div>
               <p className="nt">관련 점검: {s.rule}</p>
               <div className="quote" style={{ maxHeight: 160 }}>{s.snippet}</div>
             </div>

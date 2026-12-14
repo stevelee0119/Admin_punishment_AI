@@ -7,8 +7,9 @@ import { useNavigate } from 'react-router-dom';
 import { invoke } from '../lib/api';
 import { BASE, HEIGHT, arcShapes } from '../components/reminders/deadlineArcs';
 
-type CellState = 'done' | 'planned' | 'empty' | 'na' | 'late' | 'late_excused';
-type Cell = { key: string; step: number; value: string | null; state: CellState; next?: boolean; note?: string };
+type CellState = 'done' | 'planned' | 'empty' | 'na' | 'late' | 'late_excused' | 'route';
+/** label: 날짜 대신 보일 결정(불요구 사건의 '징계의결요구일' 칸), sub: 날짜 아래 덧붙임('(서면경고)') — 2026-12-14 사용자 요청 */
+type Cell = { key: string; step: number; value: string | null; state: CellState; next?: boolean; note?: string; label?: string; sub?: string };
 type Row = {
   id: string; official_number: string | null; rank: string | null; name: string | null;
   charge: string | null; more_charges: number; current_step: number; done: boolean; cells: Cell[];
@@ -96,12 +97,13 @@ function DateText({ value }: { value: string }) {
 
 function CellView({ c }: { c: Cell }) {
   if (c.state === 'na') return <span className="rm-na">해당 없음</span>;
+  if (c.state === 'route') return <span className="rm-route">{c.label}</span>;
   if (c.state === 'late' && c.value)
     return <span className="rm-flag" title="출석통지서가 개최 3일 전보다 늦게 도달했어요(군인 징계령 제9조제1항)"><DateText value={c.value} /></span>;
   // 통지 관련 특별한 사정을 기록한 경우: 주황 '사유 있음'(2026-12-13 사용자 요청)
   if (c.state === 'late_excused' && c.value)
     return <span className="rm-flag excused" title={`출석통지서가 개최 3일 전보다 늦게 도달했어요(군인 징계령 제9조제1항). 기록한 특별한 사정: ${c.note ?? ''}`}><DateText value={c.value} /></span>;
-  if (c.state === 'done' && c.value) return <span className="rm-dt"><DateText value={c.value} /></span>;
+  if (c.state === 'done' && c.value) return <span className="rm-dt"><DateText value={c.value} />{c.sub && <small className="rm-sub">{c.sub}</small>}</span>;
   if (c.next) return (
     <span className="rm-next-wrap">
       <span className="rm-next">다음</span>

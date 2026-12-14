@@ -4,7 +4,7 @@ import { PEOPLE_FIELDS, PeopleFields, peopleChanges, type People } from '../comp
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { invoke } from '../lib/api';
 import { Chip, ErrorBanner, Skeleton } from '../components/ui';
-import { BackupCard, DeleteCaseCard, RestoreCard, RoutesCard, SystemCard, UpdateCard } from '../components/settings/DataSections';
+import { BackupCard, RestoreCard, RoutesCard, SystemCard, UpdateCard } from '../components/settings/DataSections';
 import { UpdateManual } from '../components/settings/UpdateManual';
 import { QuestionsCard } from '../components/settings/QuestionsCard';
 import { useSearchParams } from 'react-router-dom';
@@ -64,7 +64,6 @@ export function SettingsPage() {
               <BackupCard backups={d.backups} />
               <RestoreCard backups={d.backups} />
               <p className="nt">저장소: SQLCipher {d.cipher_version} · 스키마 v{d.schema_version}</p>
-              <DeleteCaseCard />
             </>
           )}
           {sec === '수신처' && (

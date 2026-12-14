@@ -36,3 +36,45 @@ test('정리 중에는 팝업과 진행 막대를 보이고, 끝나면 완료를
   expect(el.querySelector('[role="alertdialog"]')).toBeNull();
   act(() => root.unmount());
 });
+
+test('고칠 곳이 없으면 같은 팝업이 엄지 든 캐릭터 화면으로 바뀌어 3초 보이고 저절로 닫힌다(2026-12-14)', () => {
+  vi.useFakeTimers();
+  const el = document.createElement('div'); document.body.appendChild(el);
+  const root = createRoot(el);
+  act(() => root.render(<PolishProgress active count={3} />));
+  act(() => root.render(<PolishProgress active={false} count={1} result="perfect" />));
+  expect(el.textContent).toContain('수정할 게 없네요~!');
+  expect(el.textContent).toContain('완벽하십니다');
+  expect(el.textContent).toContain('문장 3개 확인');  // 정리하던 때의 문장 수
+  expect(el.querySelector('[role="progressbar"]')).toBeNull();
+  act(() => { vi.advanceTimersByTime(2000); });
+  expect(el.textContent).toContain('수정할 게 없네요~!');  // 1.2초 완료 화면보다 오래
+  act(() => { vi.advanceTimersByTime(1100); });
+  expect(el.querySelector('[role="alertdialog"]')).toBeNull();
+  act(() => root.unmount());
+});
+
+test('캐릭터 화면은 바로 닫기·Esc로 닫고, 고친 곳이 있거나 그대로 둔 경우에는 캐릭터를 보이지 않는다', () => {
+  vi.useFakeTimers();
+  const el = document.createElement('div'); document.body.appendChild(el);
+  const root = createRoot(el);
+  act(() => root.render(<PolishProgress active count={2} />));
+  act(() => root.render(<PolishProgress active={false} count={2} result="perfect" />));
+  act(() => { (el.querySelector('.pp-cdt button') as HTMLButtonElement).click(); });
+  expect(el.querySelector('[role="alertdialog"]')).toBeNull();
+
+  act(() => root.render(<PolishProgress active count={2} />));
+  act(() => root.render(<PolishProgress active={false} count={2} result="perfect" />));
+  act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
+  expect(el.querySelector('[role="alertdialog"]')).toBeNull();
+
+  for (const [result, text] of [['changed', '노란 표시'], ['kept', '처음 문장을 그대로']] as const) {
+    act(() => root.render(<PolishProgress active count={2} />));
+    act(() => root.render(<PolishProgress active={false} count={2} result={result} />));
+    expect(el.textContent).not.toContain('수정할 게 없네요');
+    expect(el.textContent).toContain(text);
+    act(() => { vi.advanceTimersByTime(1500); });
+    expect(el.querySelector('[role="alertdialog"]')).toBeNull();
+  }
+  act(() => root.unmount());
+});

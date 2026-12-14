@@ -93,7 +93,7 @@ PROCEDURE: dict[int, dict] = {
                  lambda c: (_cf(c, "referral_decision") == "request")
                  or (_cf(c, "referral_decision") == "not_required" and bool(_cf(c, "not_required_reason")))),
             # 불요구를 건의했을 때만: 단계는 징계권자의 최종 결정이 있을 때만 바뀐다(2026-12-13 사용자 결정)
-            Task("t04_nonref", "징계의결불요구를 건의했으면 불요구 사유서를 작성하고, 징계권자의 최종 결정(징계의결요구·징계의결불요구·징계의결불요구(서면경고))을 기록합니다. 불요구면 4단계에서 종결(보관), 서면경고면 위원회 없이 처분사전통지·경고장 순서로 진행합니다.",
+            Task("t04_nonref", "징계의결불요구를 건의했으면 불요구 사유서를 작성하고, 징계권자의 최종 결정(징계의결요구·징계의결불요구·징계의결불요구(서면경고))을 기록합니다. 불요구면 10단계 결과 정리로, 서면경고면 위원회 없이 처분사전통지·경고장 순서로 진행한 뒤 10단계 결과 정리를 합니다.",
                  ("D32",), ("ADM_3084:제21조",), lambda c: bool(_cf(c, "authority_referral")),
                  when=lambda c: _cf(c, "referral_decision") == "not_required"),
         ]},
@@ -200,7 +200,7 @@ WHY: dict[str, str] = {
 }
 
 
-# 징계의결불요구(서면경고) 경로(2026-12-13 사용자 요청): 위원회를 열지 않으므로 5·7·8단계 할 일이 다르다(6·9·10단계 없음).
+# 징계의결불요구(서면경고) 경로(2026-12-13 사용자 요청): 위원회를 열지 않으므로 5·7·8단계 할 일이 다르다(6·9단계 없음).
 WARNING_PROCEDURE: dict[int, dict] = {
     5: {"purpose": "위원회를 열지 않으므로 불요구 사유서를 작성하고, 경고장을 주기 전에 처분사전통지서로 의견제출 기회를 줍니다.",
         "tasks": [
@@ -212,13 +212,13 @@ WARNING_PROCEDURE: dict[int, dict] = {
     7: {"purpose": "징계권자가 제출 의견을 고려해 서면경고를 유지할지 철회할지 정합니다.",
         "tasks": [
             Task("w07_opinion", "징계혐의자가 낸 의견(또는 기한까지 의견 없음)을 기록합니다.", (), ("LAW_APA:제27조",), lambda c: _rec(c, "opinion_summary")),
-            Task("w07_decision", "의견에 상당한 이유가 있으면 반영해 서면경고를 철회할 수 있습니다. 유지·철회와 결정일을 기록하고, 철회하면 경고장 없이 종결(보관)합니다.",
+            Task("w07_decision", "의견에 상당한 이유가 있으면 반영해 서면경고를 철회할 수 있습니다. 유지·철회와 결정일을 기록하고, 철회하면 경고장 없이 10단계 결과 정리로 갑니다.",
                  (), ("LAW_APA:제27조의2", "ADM_3084:제21조"), lambda c: bool(_cf(c, "warning_decision"))),
         ]},
-    8: {"purpose": "징계권자가 경고장(훈령 별지 제4호서식)을 수여하고 사건을 종결(보관)합니다.",
+    8: {"purpose": "징계권자가 경고장(훈령 별지 제4호서식)을 수여합니다. 다음은 10단계 결과 정리입니다.",
         "tasks": [
             Task("w08_warning", "경고장을 작성해 수여하고 수여일과 일련번호를 기록합니다.", ("D33",), ("ADM_3084:제21조",), lambda c: bool(_cf(c, "warning_date"))),
-            Task("w08_close", "경고장 수여 뒤 ‘종결(보관)’로 사건을 마칩니다(9·10단계 없음)."),
+            Task("w08_close", "경고장 수여 뒤 10단계에서 징계사건기록·결과보고를 정리합니다(9단계 없음)."),
         ]},
 }
 
@@ -233,7 +233,31 @@ def briefing(case: dict, step: int) -> dict:
             continue
         status = "info" if t.done is None else ("done" if t.done(case) else "todo")
         tasks.append({"id": t.id, "text": t.text, "docs": [d for d in t.docs if d in CATALOG], "source_ids": list(t.source_ids), "status": status})
-    return {"purpose": p["purpose"], "tasks": tasks}
+    return {"purpose": _decided_purpose(case, step) or p["purpose"], "tasks": tasks}
+
+
+# 서면경고 경로 7단계: 징계권자가 유지·철회를 정한 뒤에는 '유지할지 철회할지 정합니다'가 아니라 정한 결과를 말한다
+# (2026-12-14 사용자 지적: 철회로 정했는데 7단계 정리 메시지가 아직 정하는 것처럼 안내함).
+_WARNING_DECIDED = {"withdraw": "징계권자가 제출 의견을 고려해 서면경고를 철회하기로 결정하였습니다.",
+                    "keep": "징계권자가 제출 의견을 고려해 서면경고를 유지하기로 결정하였습니다."}
+# 그 결정에 따른 조치의 근거(정리 메시지에서 눌러 원문을 봄): 제출 의견의 반영(행정절차법 제27조의2)·경고 수여와 불요구(훈령 제21조)
+_WARNING_DECIDED_REFS = {"withdraw": ("LAW_APA:제27조의2", "ADM_3084:제21조"),
+                         "keep": ("LAW_APA:제27조의2", "ADM_3084:제21조")}
+
+
+def _decided_purpose(case: dict, step: int) -> str | None:
+    from ..domain import route  # noqa: PLC0415
+    if step == 7 and route.warning_path(case):
+        return _WARNING_DECIDED.get(_cf(case, "warning_decision") or "")
+    return None
+
+
+def done_refs(case: dict, step: int) -> tuple[str, ...]:
+    """단계 정리 메시지에 붙일 근거 조문(누르면 원문). 정한 결과가 있는 단계만."""
+    from ..domain import route  # noqa: PLC0415
+    if step == 7 and route.warning_path(case):
+        return _WARNING_DECIDED_REFS.get(_cf(case, "warning_decision") or "", ())
+    return ()
 
 
 _PROC_Q = ("뭘 해야", "뭐 해야", "무엇을 해야", "뭘 하", "어떻게 해야", "할 일", "다음에", "다음 단계", "필요한 서류", "무슨 서류",

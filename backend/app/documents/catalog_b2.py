@@ -118,9 +118,9 @@ def fact_report(case):
     if decision == "request":
         suggestion = "징계의결요구"
     elif decision == "not_required":
-        word = "징계의결불요구(서면경고)" if _cf(case, "warning_planned") == "yes" else "징계의결불요구"
-        reason = m.need("/case/not_required_reason", "의결불요구 이유", _cf(case, "not_required_reason"))
-        suggestion = f"{word} (이유: {reason})" if reason else word  # 훈령 제20조④ 후단: 불요구 이유를 적는다
+        # 불요구 이유는 징계의결불요구 사유서(D32)에만 적는다(2026-12-14 사용자 결정 — 건의란에 '(이유: …)'를 붙이지 않음).
+        # 참고: 훈령 제20조④ 후단은 조사결과 보고에 불요구 이유를 명시하라고 정한다 — 사유서 서식이 오면 붙임으로 둘지 함께 정한다.
+        suggestion = "징계의결불요구(서면경고)" if _cf(case, "warning_planned") == "yes" else "징계의결불요구"
     else:
         m.items.append({"path": "/case/referral_decision", "label": "건의(징계의결요구·불요구)"})
         suggestion = None

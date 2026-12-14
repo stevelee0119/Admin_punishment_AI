@@ -89,3 +89,17 @@ def test_ai_still_splits_an_accepted_record_answer(flow):  # noqa: F811
                       {"field": lab["final_statement"], "quote": "다시는 안 그러겠다고 했어요"}]}
     diff = _record_turn(flow, text, raw)
     assert diff.get("case/main_qa") == "술을 마셔서 기억이 안 난다고 답함." and diff.get("case/final_statement") == "다시는 안 그러겠다고 함.", diff
+
+
+# ---- 징계의결불요구 이유는 사유서(D32)에만(2026-12-14 사용자 결정) ----
+def test_nonreferral_reason_goes_only_to_the_reason_statement():
+    from app.dialogue import copy as Cp
+    from app.documents import catalog_b2 as B, catalog_forms as F
+    case = {"subject": {}, "acts": [], "materials": [], "awards": [], "parties": [],
+            "case_fields": {k: {"value": v, "knowledge_state": "known"} for k, v in
+                            {"referral_decision": "not_required", "warning_planned": "yes", "not_required_reason": "사안이 경미"}.items()}}
+    _, fields, missing = B.fact_report(case)
+    assert fields["suggestion"] == "징계의결불요구(서면경고)" and not any(i["path"] == "/case/not_required_reason" for i in missing)
+    body, _, _ = F.nonreferral_reason(case)
+    assert any("사안이 경미" in line for line in body["body"])
+    assert Cp.ASK["not_required_reason"].endswith("징계의결불요구 사유서 작성에 반영돼요.")

@@ -10,6 +10,7 @@ import { AdviceSay, BotSay, BotTyping, UserSay } from './Bubbles';
 import { ClipboardGavel, LegalOfficer, SparkIcon, TaskIcons } from '../illustrations';
 import { canUndo, highlightFor, kindOf, questionLead, sentenceList } from './messages';
 import { ExplainReview, markFlags } from './ExplainReview';
+import { RecommendWait } from './RecommendWait';
 
 /** 강조 문장 안의 핵심어(2026-12-02 사용자 의견): 기한·수치 표현(예: '개최일 3일 전', '30일 이내')과 질문 낱말이 들어간 어절을
  *  진하게·밑줄로 한 번 더 표시한다. 원문 글자는 바꾸지 않는다. */
@@ -178,7 +179,7 @@ export function DialogueView({ c, messages, onUndo, undoError, undoing, onAdvanc
                 <p style={{ margin: 0, whiteSpace: 'pre-wrap' }} data-slot={p.slot}>{questionLead(p)}</p>
                 {p.recommendations?.length > 0 && (
                   <ol style={{ margin: '4px 0 0', paddingLeft: 20, fontSize: 14 }}>
-                    {p.recommendations.map((r: any) => <li key={r.category}><b>{r.category}</b> — {r.reason} <span className="nt">({r.basis})</span>{r.ref && <span className="nt"> {r.ref}</span>}</li>)}
+                    {p.recommendations.map((r: any) => <li key={r.category}><b>{r.category}</b>{!r.ai && <> — {r.reason}</>} <span className="nt">({r.basis})</span>{r.ref && <span className="nt"> {r.ref}</span>}</li>)}
                   </ol>
                 )}
                 {p.warning && <p className="w-t" style={{ margin: '4px 0 0', fontSize: 13 }}><Warn /> {p.warning}</p>}
@@ -227,7 +228,7 @@ export function DialogueView({ c, messages, onUndo, undoError, undoing, onAdvanc
                   notice="질문과 쟁점이 겹치는 판례예요. 요지는 사용자 정리이며 판결 원문 전체가 아니고, AI 설명에는 쓰지 않아요." items={p.precedents.items} />}
                 {(p.term_hints ?? []).map((h: any) => (
                   <p key={h.term} className="nt" style={{ margin: '4px 0 0' }}>‘{h.term}’은 지금은 쓰지 않는 용어예요. 현행 용어는 ‘{h.current}’이에요. {h.note}
-                    {h.review_state !== 'reviewed' && <> <Chip tone="w">법무 검토 전</Chip></>}</p>
+                    {' '}<Chip tone="w">구법</Chip>{/* 구법 용어 안내 표시(2026-12-15 사용자 요청: '법무 검토 전' 대신 '구법') */}</p>
                 ))}
               </BotSay>
             );
@@ -248,6 +249,12 @@ export function DialogueView({ c, messages, onUndo, undoError, undoing, onAdvanc
               </BotSay>
             );
           case 'notice':
+            if (p.recommend === 'pending') {
+              // 2단계 추천 기다림(시안 5판): 추천 질문이 오면 이 자리는 사라지고 질문 말풍선이 대신한다
+              if (shown.some((x) => x.payload?.recommend_for === m.id)) return null;
+              return <RecommendWait key={m.id} title={String(p.text)} actLabel={p.act_label} slot={p.slot === 'charge' ? 'charge' : 'duty'}
+                expect={Number(p.expect_seconds) || 0} failed={hlFailed?.has(`recommend:${m.id}`)} />;
+            }
             return (
               <div key={m.id}>
                 {p.level === 'warning' && p.procedural ? (
@@ -266,6 +273,7 @@ export function DialogueView({ c, messages, onUndo, undoError, undoing, onAdvanc
             return (
               <BotSay key={m.id} wide>
                 <p style={{ margin: 0 }}><b>{p.text}</b> {p.summary}</p>
+                {p.sources?.length > 0 && <div style={{ marginTop: 4 }}><ArticleRefs refs={p.sources} /></div>}
                 {p.todo?.length > 0 && (
                   <div className="check-box"><b style={{ fontSize: 14 }}>직접 하실 일</b>
                     <ul style={{ margin: '4px 0 0', paddingLeft: 18, fontSize: 14 }}>{p.todo.map((t: string) => <li key={t}>{t}</li>)}</ul></div>

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Message } from '../../lib/types';
 import { Warn } from '../icons';
-import { Chip, reviewLabel } from '../ui';
+import { Chip } from '../ui';
 import { ArticleRefs } from '../knowledge/ArticleRefs';
 
 
@@ -20,7 +20,8 @@ export function AnswerCard({ m }: { m: Message }) {
           <ul style={{ margin: '4px 0', paddingLeft: 18 }}>
             {p.related_articles.map((a: any) => (
               <li key={a.id}><b>{a.document_name} {a.article_locator}</b>{' '}
-                <Chip tone="w">{/참고|통계/.test(a.document_kind) ? a.document_kind : reviewLabel(a.review_state)}</Chip>
+                {/* 조문 옆 '검토 전 원문' 표시는 지움(2026-12-15 사용자 요청: 원문 그대로라 검토 표시가 필요 없음). 참고자료·통계는 종류만 표시 */}
+                {/참고|통계/.test(a.document_kind) && <Chip tone="w">{a.document_kind}</Chip>}
                 <div className="nt">{a.snippet}</div>
               </li>
             ))}

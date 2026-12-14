@@ -32,15 +32,13 @@ def transition(db: Database, case_id: str, body: dict, *, development: bool, ctx
             raise ApiError(400, "INVALID_TARGET", "다음 단계로만 이동할 수 있습니다. 결과 정리 후 종결은 별도 명령입니다.")
         # 징계의결불요구(서면경고, 2026-12-13 사용자 요청): 위원회를 열지 않으므로 6단계(위원회 심의)를 건너뛰고
         # 5단계(불요구 사유서·처분사전통지) 다음은 7단계(징계권자 조치). 경고장을 수여하는 8단계가 마지막이고, 철회하면 7단계에서 종결한다.
+        # 불요구 경로도 10단계 결과 정리(징계사건기록 표지·결과보고)는 거친다(2026-12-14 사용자 결정): 불요구는 4 → 10,
+        # 서면경고는 6·9단계를, 철회하면 8단계도 건너뛴다(route.skipped).
         skipped: list[int] = []
-        if route.warning_path(case):
-            if cur >= route.WARNING_LAST_STEP:
-                raise ApiError(422, "WARNING_PATH_END", "징계의결불요구(서면경고) 사건은 경고장 수여 뒤 종결(보관)로 마칩니다.")
-            if route.withdrawn(case):
-                raise ApiError(422, "WARNING_WITHDRAWN", "서면경고를 철회했습니다. 경고장을 만들지 않으므로 종결(보관)로 마쳐 주세요.")
-            while target in route.WARNING_SKIPPED:
-                skipped.append(target)
-                target += 1
+        gone = route.skipped(case)
+        while target in gone and target < 10:
+            skipped.append(target)
+            target += 1
         supplied = db.q1("SELECT * FROM rule_evaluations WHERE id = ? AND case_id = ?", (evaluation_id, case_id))
         if supplied is None or supplied["purpose"] != "transition" or supplied["step"] != cur:
             raise ApiError(409, "EVALUATION_STALE", "진행 조건을 다시 확인해 주세요.")

@@ -18,11 +18,11 @@ INTRO = {
     9: "처분에 맞게 인사명령과 집행 관련 연락을 하는 단계예요. 실제 집행 결과는 따로 추적하지 않아요.",
     10: "마지막으로 결과를 정리하는 단계예요. 결과보고 내용을 정리하고, 모든 조치가 끝나면 사건을 종결해요.",
 }
-# 징계의결불요구(서면경고) 경로의 단계 소개(2026-12-13 사용자 요청): 위원회를 열지 않는다(6·9·10단계 없음)
+# 징계의결불요구(서면경고) 경로의 단계 소개(2026-12-13 사용자 요청): 위원회를 열지 않는다(6·9단계 없음, 10단계 결과 정리는 거침 — 2026-12-14)
 INTRO_WARNING = {
     5: "징계의결불요구(서면경고)라 위원회는 열지 않아요. 이 단계에서는 불요구 사유서를 준비하고, 경고장을 주기 전에 처분사전통지서로 징계혐의자에게 의견을 낼 기회를 드려요. 6단계(위원회 심의)는 건너뛰어요.",
     7: "징계혐의자가 낸 의견을 보고 징계권자가 서면경고를 그대로 할지, 철회할지 정하는 단계예요.",
-    8: "징계권자가 경고장을 수여하는 단계예요. 수여일과 일련번호를 알려 주시면 경고장 초안에 채워 둘게요. 수여한 뒤 종결(보관)하면 끝나요.",
+    8: "징계권자가 경고장을 수여하는 단계예요. 수여일과 일련번호를 알려 주시면 경고장 초안에 채워 둘게요. 수여한 뒤 10단계에서 징계사건기록과 결과보고를 정리해요.",
 }
 TASKS_HEAD = "이 단계에서 할 일"
 DOC_NOTE = "말씀해 주시는 대로 오른쪽 서식 초안에 채워 둘게요."
@@ -68,6 +68,8 @@ ASK = {
     "after_text": "어떤 내용으로 고쳤나요? 예: 11월 5일. 모르면 “모름”이라고 해 주세요.",
     "vehicle": "어떤 차량을 운전했나요? 예: 승용차량, 오토바이. 모르면 “모름”이라고 해 주세요.",
     "device": "어떤 기기를 썼나요? 예: 개인 휴대폰, USB. 모르면 “모름”이라고 해 주세요.",
+    "more_acts": "징계조사가 필요한 사실(혐의사실)에 반영될 사항이 더 있으신가요? 있으면 그 일을 말씀해 주세요(언제·어디서·무엇을). 없으면 ‘없어요’라고 해 주세요.",
+    "more_acts_which": "어떤 일인지 말씀해 주세요. 언제, 어디서, 무엇을 했는지 한 번에 말씀하셔도 돼요.",
     "number": "공식 징계번호를 받으셨나요? 받았으면 번호를 알려 주세요(예: 2026-12). 아직이면 “아직 없음”이라고 해 주세요. 나중에 “징계번호는 …”이라고 말씀하시면 넣어 둘게요.",
     "notice": "이 일로 수사기관(군사경찰 등)이나 감사원에서 받은 통보가 있나요?",
     "proceed": "징계권자는 절차를 진행하기로 했나요, 진행하지 않기로 했나요? 아직이면 “미정”이라고 해 주세요.",
@@ -83,7 +85,7 @@ ASK = {
     "decision": "조사결과 보고의 ‘건의’란에 담당자 의견으로 무엇을 건의할까요? ‘징계의결요구’, ‘징계의결불요구’, ‘징계의결불요구(서면경고)’ 중에서 골라 주세요. 최종 결정은 징계권자가 출력한 보고서를 보고 ‘징계권자의 조치’란에 직접 적어요.",
     "violation": "확인서에 넣을 게 두 가지 남았어요. 성폭력·성희롱·음주운전·직무태만·갑질·은폐·채용비리·부정청탁·비밀 이용 중 해당하는 게 있나요? 그리고 형사처벌이나 변상이 진행된 게 있나요?",
     "confirm_snapshot": "이제 혐의사실을 확정할까요? 확정하면 고지서·의결서·처분서에 그대로 쓰여요. 나중에 바뀌면 다시 확정하면 돼요.",
-    "not_required_reason": "징계의결불요구를 건의하는 이유를 알려 주세요. 조사결과 보고의 건의란에 들어가요.",
+    "not_required_reason": "징계의결불요구를 건의하는 이유를 알려 주세요. 징계의결불요구 사유서 작성에 반영돼요.",  # 2026-12-14 사용자 결정: 사유서에만
     "warning": "징계의결불요구에 서면경고(경고장)도 함께 건의할까요?",
     # 징계권자의 최종 결정(2026-12-13 사용자 결정): 이 답이 있을 때만 다음 단계가 바뀐다
     "authority_referral": "보고를 받은 징계권자는 최종적으로 어떻게 결정했나요? ‘징계의결요구’, ‘징계의결불요구’, ‘징계의결불요구(서면경고)’ 중 하나예요. 아직 결정 전이면 ‘아직’이라고 해 주세요.",
@@ -183,9 +185,9 @@ ACKS = ["{items} 적었어요.", "네, {items} 정리했어요.", "알겠어요.
 ACK_UNKNOWN = "{label}{eun} 모르는 것으로 두고, 알게 되면 말씀해 주세요."
 ACK_FIX = "말씀하신 대로 고쳤어요. {items}"
 # 2026-12-12 사용자 요청: 조문 이름만 한 줄에 하나씩(설명·들어갈 문장·긴 안내는 빼고 간결하게)
-DUTY_RECOMMEND = "혐의사실 문안에 쓸 의무 조항을 추천해 볼게요.\n{options}"
+DUTY_RECOMMEND = "혐의사실 문안에 쓸 의무 조항을 추천해 볼게요.\n\n{options}"  # 머리 문장 뒤 빈 줄: 첫 추천이 들여 쓴 것처럼 보이지 않게(2026-12-14 사용자 요청)
 # 일이 여럿이면 어느 일의 의무 조항인지 앞머리에 한 문장으로(2026-12-12 사용자 지정)
-DUTY_RECOMMEND_ACT = "{act}에 대한 의무 조항을 추천해 볼게요.\n{options}"
+DUTY_RECOMMEND_ACT = "{act}에 대한 의무 조항을 추천해 볼게요.\n\n{options}"
 DUTY_REFERENCE = "맞는 조문을 바로 찾지 못했어요. 군인의 지위 및 복무에 관한 기본법 제20조({first})부터 {last_loc}({last})까지의 의무 규정을 아래에서 눌러 원문을 확인하고 골라 주세요."
 VIOLATION_CRIMINAL = ("비위 유형은 ‘{types}’(으)로 넣었어요. 이것 말고 더 해당하는 유형이 있으면 함께 말씀해 주세요. "
                       "남은 하나는 형사처벌이나 변상이 진행된 게 있나요?")
@@ -219,6 +221,9 @@ REASK_HELP = ("같은 질문을 다시 드리게 됐어요. 제가 말씀을 제
               "① 한 가지만 짧게 말하기{ex} ② 모르면 ‘모름’, 나중에 하려면 ‘나중에’ ③ 우측 문서의 ‘내용 고치기’나 ‘한글에서 수정’으로 직접 적기.")
 REASK_SKIP = ("세 번째로 같은 질문을 드리지 않을게요. ‘{label}’{eun} ‘모름’(확인 필요)으로 두고 다음으로 넘어가요. "
               "앞서 말씀하신 내용은 지우지 않았어요. 나중에 ‘{label}{eun} …’처럼 말씀하시거나 우측 문서에서 직접 고치시면 돼요.")
+# 적을 칸 없이 넘어가는 질문(더 반영할 사실)의 세 번째 되풀이(2026-12-15 전체 시험에서 찾은 무한 반복)
+REASK_SKIP_MORE = ("세 번째로 같은 질문을 드리지 않을게요. 더 반영할 일은 없는 것으로 보고 다음으로 넘어가요. "
+                   "나중에 생기면 언제·어디서·무엇을 했는지 한 번에 말씀해 주시면 다음 항으로 더해요.")
 # 4단계 '달라진 점'을 혐의사실에 반영(2026-12-06 사용자 요청): 읽지 못하면 지금 문장을 보여 주고 어디가 어떻게 달라졌는지 묻는다
 CHANGE_HOW = ("어느 부분이 어떻게 달라졌는지 알려 주시면 징계혐의사실에 반영할게요. "
               "예: ‘횟수가 2회가 아니라 3회였어요’, ‘장소는 화장실이었어요’. 지금 징계혐의사실은 아래와 같아요.\n{acts}\n"
@@ -268,6 +273,17 @@ WHICH_DROPPED = "어느 일의 내용인지 알 수 없어 반영하지 않았�
 POLISHING = "AI가 징계혐의사실 초안의 문장을 정리하고 있어요. 잠시만 기다려 주세요."
 POLISH_DROPPED = "\n  (조사·처리에 관한 말로 보여 혐의사실 문장에서 뺐어요: ‘{words}’ — 필요하면 3단계 자료나 4단계에서 말씀해 주세요)"
 POLISH_NONE = "AI가 문장을 살펴봤지만 고칠 곳이 없거나, 고친 글이 원래 사실과 맞는지 확인되지 않아 처음 문장을 그대로 두었어요."
+# 2단계 마지막: 같은 징계건명의 사실 묶기(2026-12-14 사용자 요청)
+GROUPING = "같은 징계건명의 사실을 한 항으로 정리하고 있어요…"
+GROUPED = ("징계건명이 같은 사실을 한 항으로 묶었어요. 의무 조항은 같은 것은 한 번만, 다른 것은 이어서 적고, "
+           "‘이로써 …하였다.’는 그 건명 끝에 한 번만 적었어요(사실 문장은 그대로예요).\n{lines}\n"
+           "원래처럼 사실마다 따로 적으려면 ‘취소해 주세요’라고 해 주세요.")
+GROUP_NONE = "징계건명이 같은 사실이 없어 따로 묶지 않았어요."
+# 2단계 추천을 기다리는 동안 화면이 보이는 말(2026-12-14 사용자 지정 문구, 시안 5판). 대화 기록에 남는 글이기도 하다.
+RECOMMENDING = {"duty": "적절한 의무 조항을 추천해 드릴게요", "charge": "적절한 징계건명을 추천해 드릴게요"}
+RECOMMENDING_SUB = {"duty": "{act}의 사실관계에 맞는\n군인복무기본법의 조항을 검토하고 있어요",
+                    "charge": "{act}의 사실관계에 맞는\n별표의 공식 징계건명을 검토하고 있어요"}
+POLISH_PERFECT = "AI가 혐의사실 문장을 살펴봤는데 고칠 곳이 없었어요. 수정할 게 없네요~! 완벽하십니다! 초안 문장을 그대로 씁니다."
 POLISHED = "혐의사실 문장을 AI가 다듬었어요(날짜·숫자·이름·인용한 말은 그대로인지 프로그램이 확인했어요).\n{lines}\n원래 문장으로 되돌리려면 ‘취소해 주세요’라고 해 주세요."
 ANSWER_CONFIRM = "말씀하신 ‘{text}’ — 지금 질문의 답으로 그대로 적을까요? 맞으면 ‘네’, 아니면 ‘아니요’라고 해 주세요. 다른 말을 하시면 새로 하신 말로 받을게요."
 ANSWER_DROPPED = "네, 그 말은 적지 않았어요."
@@ -304,7 +320,7 @@ LEGALITY_NOT_REQUESTED = ("적법성심사를 아직 요청하지 않았어요. 
 AUTHORITY_PENDING = ("징계권자의 결정은 아직이라고 적었어요. 결정 전에는 단계를 바꾸지 않아요(표준 10단계 그대로). "
                      "결정이 나면 ‘징계권자가 징계의결불요구(서면경고)로 결정했어요’처럼 알려 주세요.")
 WARNING_WITHDRAWN = ("서면경고 철회로 적었어요. 경고장은 만들지 않아요. 철회한 사실과 날짜, 고려한 제출 의견은 사건 기록에 남아 있어요. "
-                     "징계혐의자에게 서면경고를 하지 않기로 했다는 것을 알려 주고, 남은 할 일이 없으면 ‘종결(보관)’로 사건을 마쳐 주세요.")
+                     "징계혐의자에게 서면경고를 하지 않기로 했다는 것을 알려 주고, 다음 단계(10단계 결과 정리)에서 징계사건기록과 결과보고를 정리해 주세요.")
 DEFERRAL_LIMIT = ("유예로 적었어요. 다만 {why}. 징계유예는 ‘장교, 준사관 및 부사관에 대한 징계위원회의 근신, 견책의결’에 대해서만 할 수 있어요"
                   "(군인 징계령 제21조제1항, 훈령 제46조제1항). 조치 내용을 다시 확인해 주세요.")
 TALLY_BASE_PRESENT = "출석위원 {n}명의"
@@ -348,6 +364,7 @@ EXAMPLE = {
     "before_text": "11월 3일이었어요",
     "after_text": "11월 5일로 고쳤어요",
     "device": "개인 휴대폰이요",
+    "more_acts": "없어요",
     "number": "아직 없음",
     "notice": "2026년 11월 25일에 군사경찰대에서 수사 개시 통보를 받았어요",
     "proceed": "수사 끝날 때까지 진행 안 하기로 했어요. 결정은 11월 26일이에요",
@@ -419,9 +436,9 @@ EXAMPLE = {
 
 DUTY_NO_OPTIONS = "이 일에는 번호로 고를 추천 조항이 없어요. 조문 번호(예: ‘제21조’)나 의무 내용을 문장으로 알려 주세요. 아래 목록에서 조문을 눌러 볼 수 있어요."
 
-ALL: list[str] = [*INTRO.values(), *INTRO_WARNING.values(), *ACKS, ACK_UNKNOWN, ACK_FIX, ACK_VOTES, ACK_MEMBERS, ACK_MEMBERS_FEWER, DUTY_RECOMMEND, DUTY_RECOMMEND_ACT, DUTY_REFERENCE, DUTY_MORE, VIOLATION_CRIMINAL, VIOLATION_TYPES_ONLY, DUTY_ITEM, DUTY_NO_OPTIONS, ACK_ACT, PREVIEW, YEAR_OF, FROM_SETTINGS, TALLY_PROPOSE, REVIEW_GUIDE, NOTICE_EXCUSED, CHANGE_AI_DONE, CHANGE_AI_NOT_FOUND, CHANGE_AI_UNSURE, CHANGE_AI_DATETIME, CHANGE_PARTIAL, CHANGE_LEFT, CHANGE_AI_NEW_ACT, CHANGE_AI_NEW_ACT_NOTE, CHANGE_NOW, CHANGE_UNREAD, CHANGE_UNCONFIRMED, CHANGE_PROGRESS, CHANGE_NONE_UNSURE, CHANGE_AI_VAGUE, CHANGE_AI_WHICH, LEGALITY_BEFORE_ACTION, LEGALITY_NOT_REQUESTED, AUTHORITY_PENDING, REASK_HELP, REASK_SKIP, WARNING_WITHDRAWN, DEFERRAL_LIMIT, GENDER_SHORT, GENDER_OK, GENDER_MEMBER_UNKNOWN, GENDER_VICTIM_UNKNOWN, TALLY_BASE_PRESENT, TALLY_BASE_VOTES, CLEARED, DROPPED, CHARGE_SEARCH, EDIT_WHICH, EDIT_EMPTY, EDIT_DATE, BACK_TO, SUBJECT_MORE, TASKS_HEAD, DOC_NOTE, *ASK.values(), APPLIED, FIXED, SNAPSHOT_STALE, NOTHING, SKIPPED,
+ALL: list[str] = [*INTRO.values(), *INTRO_WARNING.values(), *ACKS, ACK_UNKNOWN, ACK_FIX, ACK_VOTES, ACK_MEMBERS, ACK_MEMBERS_FEWER, DUTY_RECOMMEND, DUTY_RECOMMEND_ACT, DUTY_REFERENCE, DUTY_MORE, VIOLATION_CRIMINAL, VIOLATION_TYPES_ONLY, DUTY_ITEM, DUTY_NO_OPTIONS, ACK_ACT, PREVIEW, YEAR_OF, FROM_SETTINGS, TALLY_PROPOSE, REVIEW_GUIDE, NOTICE_EXCUSED, CHANGE_AI_DONE, CHANGE_AI_NOT_FOUND, CHANGE_AI_UNSURE, CHANGE_AI_DATETIME, CHANGE_PARTIAL, CHANGE_LEFT, CHANGE_AI_NEW_ACT, CHANGE_AI_NEW_ACT_NOTE, CHANGE_NOW, CHANGE_UNREAD, CHANGE_UNCONFIRMED, CHANGE_PROGRESS, CHANGE_NONE_UNSURE, CHANGE_AI_VAGUE, CHANGE_AI_WHICH, LEGALITY_BEFORE_ACTION, LEGALITY_NOT_REQUESTED, AUTHORITY_PENDING, REASK_HELP, REASK_SKIP, REASK_SKIP_MORE, WARNING_WITHDRAWN, DEFERRAL_LIMIT, GENDER_SHORT, GENDER_OK, GENDER_MEMBER_UNKNOWN, GENDER_VICTIM_UNKNOWN, TALLY_BASE_PRESENT, TALLY_BASE_VOTES, CLEARED, DROPPED, CHARGE_SEARCH, EDIT_WHICH, EDIT_EMPTY, EDIT_DATE, BACK_TO, SUBJECT_MORE, TASKS_HEAD, DOC_NOTE, *ASK.values(), APPLIED, FIXED, SNAPSHOT_STALE, NOTHING, SKIPPED,
                   WITHHELD, GUIDED, STEP_DONE, ACTS_SORTED, SNAPSHOT_DONE, ACT_PREFIX, CONCRETE_LEAD,
-                  WHICH_DROPPED, AFTER_DONE, Q_OR_A, ANSWER_CONFIRM, ANSWER_DROPPED, POLISHED, POLISHING, POLISH_DROPPED, POLISH_NONE, PLACE_CONFIRM, PLACE_DROPPED, UNDONE, NOTHING_TO_UNDO, TALLY_NONE, TALLY_DIFF, VICTIM_KEPT, ACK_MEMBER_ATTR, CLOSE_BY_BUTTON, CITED, REFERENCE_ONLY, FACTS_HEAD, *EXAMPLE.values()]
+                  WHICH_DROPPED, AFTER_DONE, Q_OR_A, ANSWER_CONFIRM, ANSWER_DROPPED, POLISHED, POLISHING, POLISH_DROPPED, POLISH_NONE, POLISH_PERFECT, *RECOMMENDING.values(), GROUPING, GROUPED, GROUP_NONE, PLACE_CONFIRM, PLACE_DROPPED, UNDONE, NOTHING_TO_UNDO, TALLY_NONE, TALLY_DIFF, VICTIM_KEPT, ACK_MEMBER_ATTR, CLOSE_BY_BUTTON, CITED, REFERENCE_ONLY, FACTS_HEAD, *EXAMPLE.values()]
 
 
 def lint(text: str) -> list[str]:

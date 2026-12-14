@@ -107,7 +107,7 @@ def test_late_arrival_asks_only_year(api):
     pv = next(x for x in m if x["type"] == "applied")["payload"]["preview"]
     assert pv == ("징계혐의자는 2026. 12. 2. 늦잠을 자서 08:30경까지 근무지인 본부근무대 행정반에 출근하여야 함에도 "
                   "09:00경 출근하여 08:30경부터 09:00경까지 근무지를 이탈하였다.")
-    assert q(m)["slot"] == "number"
+    assert q(m)["slot"] == "more_acts"  # 징계번호 전 '더 반영할 사항'(2026-12-14 사용자 요청)
 
 
 def test_late_arrival_year_unknown_keeps_month_day(api):
@@ -168,7 +168,7 @@ def test_d09_suggestion_and_authority_cell_blank():
     assert pv["charge"] == "복종의무위반(근무지이탈금지의무 위반)" and fields["suggestion"] == "징계의결요구"
     assert fields["mitigation"] == ["상벌발췌확인서"]
     _, fields, _ = B.fact_report(case(referral_decision="not_required", warning_planned="yes", not_required_reason="초범"))
-    assert fields["suggestion"] == "징계의결불요구(서면경고) (이유: 초범)"
+    assert fields["suggestion"] == "징계의결불요구(서면경고)"  # 이유는 불요구 사유서(D32)에만(2026-12-14 사용자 결정)
     assert fields["authority_action"] is None  # '징계권자의 조치'란은 비움(2026-12-03: 서식 문구 '요구'도 지움)
 
 

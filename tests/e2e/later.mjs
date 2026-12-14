@@ -185,10 +185,26 @@ try {
   await page.getByText('이 PC 점검 · 최소/권장 사양').waitFor();
   await shot('c-09-settings-pc');
   await click(page.getByRole('button', { name: '자료·백업' }));
-  await page.locator('.card.danger tbody input[type=checkbox]').first().check();  // 여러 사건 일괄 선택(2026-12-04)
-  await click(page.getByRole('button', { name: '삭제 범위 확인' }));
-  await page.getByText('확인 문구').first().waitFor();
-  await shot('c-10-settings-delete');
+  if (await page.getByText('사건 삭제').count()) fail('설정에 사건 삭제가 남음(사건 목록으로 옮김, 2026-12-14)');
+  // ---- 사건 목록의 '삭제': '정말로 삭제하시겠습니까?' 확인 → 취소하면 남고, 삭제하면 목록에서 사라짐(2026-12-14 사용자 요청) ----
+  await page.goto(`${BASE}#/cases`);
+  await settle();
+  const rowsBefore = await page.locator('table.tbl tbody tr').count();
+  if (rowsBefore === 0) fail('삭제 시험에 쓸 사건이 없음');
+  const delBtn = page.locator('table.tbl tbody tr').first().getByRole('button', { name: /삭제$/ });
+  await click(delBtn);
+  await page.getByRole('alertdialog').getByText('정말로 삭제하시겠습니까?').waitFor();
+  await page.getByText(/지울 내용: 대화/).waitFor();
+  await shot('c-10-cases-delete-confirm');
+  await click(page.getByRole('alertdialog').getByRole('button', { name: '취소' }));
+  await settle();
+  if ((await page.locator('table.tbl tbody tr').count()) !== rowsBefore) fail('취소했는데 사건이 지워짐');
+  await click(delBtn);
+  await page.getByText(/지울 내용: 대화/).waitFor();
+  await click(page.getByRole('alertdialog').getByRole('button', { name: '삭제', exact: true }));
+  await page.getByRole('alertdialog').waitFor({ state: 'detached' });
+  await settle();
+  if ((await page.locator('table.tbl tbody tr').count()) !== rowsBefore - 1) fail('삭제했는데 목록에서 사라지지 않음');
 } catch (e) { await shot('c-FAIL'); console.log('[later] step failed:', String(e).split('\n')[0]); errors.push('step'); }
 console.log('[later] errors', errors);
 await browser.close();

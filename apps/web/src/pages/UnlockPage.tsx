@@ -5,6 +5,7 @@ import { ApiError, invoke } from '../lib/api';
 import { useAuthStatus } from '../App';
 import { LockIcon, Warn } from '../components/icons';
 import { LegalOfficer, SymbolArt } from '../components/illustrations';
+import { ANSWER_INPUT } from '../components/settings/QuestionsFields';
 
 const msg = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 
@@ -131,7 +132,7 @@ export function UnlockPage() {
               <p className="nt">처음 설정할 때 정한 질문에 답해 주세요. 세 답이 모두 맞으면 새 비밀번호를 정할 수 있어요. 띄어쓰기·대소문자는 구분하지 않아요.</p>
               {questions.map((q, i) => (
                 <div className="f" key={i}><label htmlFor={`qa${i}`}>{q}</label>
-                  <input id={`qa${i}`} className="inp" type="password" autoComplete="off" autoFocus={i === 0} value={answers[i] ?? ''}
+                  <input id={`qa${i}`} className="inp" {...ANSWER_INPUT} autoFocus={i === 0} value={answers[i] ?? ''}
                     onChange={(e) => setAnswers(answers.map((a, j) => (j === i ? e.target.value : a)))} /></div>
               ))}
               {errLine}

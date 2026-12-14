@@ -163,6 +163,8 @@ FIELDS: dict[str, FieldSpec] = {
         _f("case", "allegation_position", "혐의사실 직책 문장", "text", 4, 1000),
         _f("act", "charge_category", "비위 유형", "text", 2, 100),  # 징계건명: 2단계에서 묻는다(2026-12-05 순서 변경, 2026-12-06 단계 정리)
         _f("act", "duty_basis", "의무 근거", "text", 2, 2000),  # 의무 조항: 2단계, 징계건명 앞
+        # 같은 징계건명의 사실을 한 항으로 묶었는지(2026-12-14 사용자 요청: 2단계 마지막에 정리, '취소해 주세요'로 되돌림)
+        _f("case", "allegation_grouped", "같은 징계건명 사실 묶기", "enum", 2, choices=("yes", "no")),
         _f("act", "allegation_text", "징계혐의사실 문안", "text", 4, 6000),
         # S05 — 의결요구·통지 (PRD §4.6). 실제 받은 일시는 사용자 입력이며 증빙 업로드 없음.
         _f("case", "authority_title", "징계권자(직위)", "text", 5, 100),

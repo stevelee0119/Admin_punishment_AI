@@ -94,8 +94,7 @@ def _p04_decision(case: dict, ctx: dict) -> Outcome:
     if d == "warning":  # 서면경고는 5단계(불요구 사유서·처분사전통지)로 진행
         return Outcome("pass", "징계권자가 징계의결불요구(서면경고)로 결정했습니다. 다음 단계에서 불요구 사유서와 처분사전통지서를 작성합니다.")
     if d == "not_required":
-        return Outcome("fail", "징계권자가 징계의결불요구로 결정했습니다. 다음 단계 대신 종결(보관)을 이용하세요.",
-                       [{"action": "focus_field", "target": "/case/authority_referral"}])
+        return Outcome("pass", "징계권자가 징계의결불요구로 결정했습니다. 다음은 10단계 결과 정리(징계사건기록·결과보고)입니다.")
     if route.proposed_nonref(case):
         return Outcome("fail", "징계의결불요구를 건의했습니다. 징계권자의 최종 결정(징계의결요구·징계의결불요구·징계의결불요구(서면경고))을 알려 주세요.",
                        [{"action": "focus_field", "target": "/case/authority_referral"}])
@@ -292,8 +291,7 @@ def _w07_decision(case: dict, ctx: dict) -> Outcome:
     if d == "keep":
         return Outcome("pass", "징계권자가 서면경고를 유지했습니다. 다음 단계에서 경고장을 작성합니다.")
     if d == "withdraw":
-        return Outcome("fail", "서면경고를 철회했습니다. 경고장을 만들지 않으므로 다음 단계 대신 종결(보관)을 이용하세요.",
-                       _focus("/case/warning_decision"))
+        return Outcome("pass", "서면경고를 철회했습니다. 경고장을 만들지 않으므로 다음은 10단계 결과 정리입니다.")
     return Outcome("fail", "제출 의견을 고려해 서면경고를 유지할지 철회할지 알려 주세요.", _focus("/case/warning_decision"))
 
 
@@ -301,15 +299,8 @@ def _w08_warning(case: dict, ctx: dict) -> Outcome:
     if not route.warning_path(case):
         return Outcome("not_applicable", "서면경고 사건에서만 확인합니다.")
     if _known(case, "warning_date"):
-        return Outcome("pass", "경고장 수여일을 입력했습니다. 종결(보관)로 사건을 마칠 수 있습니다.")
+        return Outcome("pass", "경고장 수여일을 입력했습니다. 다음은 10단계 결과 정리입니다.")
     return Outcome("fail", "경고장 수여일을 입력해 주세요.", _focus("/case/warning_date"))
-
-
-def _warning_end(case: dict, ctx: dict) -> Outcome:
-    if route.warning_path(case):
-        return Outcome("fail", "징계의결불요구(서면경고) 사건은 경고장 수여 뒤 종결(보관)로 마칩니다(9·10단계 없음).",
-                       _focus("/case/warning_date"))
-    return Outcome("not_applicable", "서면경고 사건에서만 확인합니다.")
 
 
 REGISTRY: list[RuleDef] = [
@@ -355,7 +346,6 @@ REGISTRY: list[RuleDef] = [
             source_ids=("LAW_APA:제27조의2",)),
     RuleDef("W08_WARNING", "1.0.0", "product", "reviewed", (8,), "경고장 수여", "block_transition", True, _w08_warning,
             source_ids=("ADM_3084:제21조",)),
-    RuleDef("W08_END", "1.0.0", "product", "reviewed", (8,), "서면경고 종결", "block_transition", False, _warning_end),
     # S09
     RuleDef("R09_EXECUTION", "0.1.0", "legal", "under_review", (9,), "집행 시기·기간", "warning", True, _hearing_only(_r09_execution),
             source_ids=("LAW_MPA:제57조",)),

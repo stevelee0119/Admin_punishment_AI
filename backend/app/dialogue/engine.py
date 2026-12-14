@@ -28,6 +28,7 @@ from . import place as P
 from . import revise as RV
 from . import interpret as R
 from . import shape as SH
+from . import ahead as AH
 from . import copy as C
 from . import style as ST
 from . import structure as SU
@@ -136,7 +137,9 @@ def clean(text: str) -> str:
 
 
 # 여러 일을 나눌 때 앞 일 끝에 남는 연결 어미('…갚아주지 않고,', '…하며')를 맺는다(2026-12-05 사용자 점검).
-_CONNECTIVE_END = ((re.compile(r"지\s*않(?:고|으며)$"), "지 않았음"), (re.compile(r"(했|였|었|았)(?:고|으며|며)$"), r"\1음"),
+# 받침 ㅆ인 음절(했·였·었·았·렀·웠·셨·졌 …): 지난 일 서술 + 이음 어미('질렀고')를 꼴로 가린다(2026-12-14: '…소리를 질렀고.'가 남던 결함)
+_PAST_SYL = "".join(chr(c) for c in range(0xAC00, 0xD7A4) if (c - 0xAC00) % 28 == 20)
+_CONNECTIVE_END = ((re.compile(r"지\s*않(?:고|으며)$"), "지 않았음"), (re.compile(rf"([{_PAST_SYL}])(?:고|으며|며)$"), r"\1음"),
                    (re.compile(r"하(?:고|며)$"), "함"), (re.compile(r"되(?:고|며)$"), "됨"),
                    (re.compile(r"(?<=[가-힣])주(?:고|며)$"), "주었음"))
 
@@ -340,12 +343,102 @@ def _rec_keep(db, case_id: str, act_id: str, kind: str, sig: str, recs: list[dic
     case_svc.save_draft(db, case_id, 2, _REC_WIDGET, cont)
 
 
+# ── 2단계 추천 미리 계산·기다림 화면(2026-12-14 사용자 요청) ─────────────────────────────────────────
+_RECOMMEND_LATER: "_cv.ContextVar" = _cv.ContextVar("recommend_later", default=False)
+
+
+def _rec_prompt(db, case, a: dict, kind: str):
+    """이 일의 추천 AI 호출 입력(지시문·입력 글·형식·출력 한도). 입력 글이 없으면 None(AI를 부르지 않는 경우)."""
+    from . import recommend as RC  # noqa: PLC0415
+    f = a["fields"]
+    if kind == "duty":
+        hint = plan.val(f, "specific") or plan.val(f, "content")
+        return RC.duty_prompt(db, hint, plan.val(f, "date_exact") or plan.val(f, "date_start")) if hint else None
+    text = RC.charge_text(a)
+    return RC.charge_prompt(text, CH.subject_class(case)) if text else None
+
+
+def recommend_jobs(db, case) -> list[tuple]:
+    """2단계에서 앞으로 물을 추천 호출(묻는 순서: 일마다 의무 조항 → 징계건명). 이미 정한 칸·이미 보인 목록은 뺀다."""
+    jobs = []
+    for a in sorted(case.get("acts", []), key=lambda x: x.get("position") or 0):
+        f = a["fields"]
+        for kind, field in (("duty", "duty_basis"), ("charge", "charge_category")):
+            if plan.val(f, field):
+                continue
+            pr = _rec_prompt(db, case, a, kind)
+            if pr:
+                jobs.append(pr)
+    return jobs
+
+
+def plan_ahead(db, case, recommender) -> None:
+    """뒤에서 미리 돌릴 추천 호출을 정한다(미리 계산을 지원하는 추천 AI일 때만, 사건 정보는 메모리에만)."""
+    if recommender is None or not hasattr(recommender, "plan"):
+        return
+    try:
+        recommender.plan(recommend_jobs(db, case))
+    except Exception:  # noqa: BLE001 — 미리 계산은 보조 기능
+        pass
+
+
+def _rec_wait(db, case, q: plan.Question) -> float:
+    """이 추천 질문을 보이기까지 걸릴 예상 시간(초). 보인 목록이 있거나 AI를 부르지 않으면 0."""
+    ai = _RECOMMENDER.get()
+    if ai is None or not hasattr(ai, "estimate") or not q.act_id or q.slot not in ("duty", "charge"):
+        return 0.0
+    a = _act(case, q.act_id)
+    if not a:
+        return 0.0
+    f = a["fields"]
+    if q.slot == "duty":
+        sig = _rec_sig(plan.val(f, "charge_category"), plan.val(f, "date_exact") or plan.val(f, "date_start"),
+                       plan.val(f, "specific") or plan.val(f, "content"))
+    else:
+        sig = _rec_sig(*(plan.val(f, k) for k in ("content", "specific", "title", "on_duty", "location")),
+                       CH.subject_class(case), plan.val(f, "duty_basis"))
+    if _rec_shown(db, case["id"], q.act_id, q.slot, sig) is not None:
+        return 0.0
+    pr = _rec_prompt(db, case, a, q.slot)
+    return ai.estimate(pr[0], pr[1], pr[3]) if pr else 0.0
+
+
+def _act_label(case, act_id: str) -> str:
+    """'첫 번째 일(12. 3. 14:00경 행정반)' — 기다림 화면에 지금 추천하는 일을 밝힌다(일이 하나면 '이 일')."""
+    acts = sorted(case.get("acts", []), key=lambda x: x.get("position") or 0)
+    a = _act(case, act_id)
+    if not a:
+        return "이 일"
+    f = a["fields"]
+    from ..services import allegation as AL_  # noqa: PLC0415
+    when, _end = AL_._when_phrase(f)  # noqa: SLF001
+    bits = " ".join(x for x in ("" if when.startswith("일시불상") else when, plan.val(f, "location") or "") if x)
+    if len(acts) == 1:
+        return f"이 일({bits})" if bits else "이 일"
+    n = next((i for i, x in enumerate(acts, 1) if x["id"] == act_id), 1)
+    ordn = _ORD_KO.get(n, f"{n}번째")
+    return f"{ordn} 일({bits})" if bits else f"{ordn} 일"
+
+
 def _structured(text: str) -> "list[SU.Part] | None":
     """행위 답을 AI가 나누고 끝맺은 조각들. 단순한 말(SU.simple)·AI 없음·검사 실패는 None."""
     ask = _STRUCTURER.get()
     if ask is None or SU.simple(text):
         return None
-    return SU.apply(text, ask(text))
+    raw = ask(text)
+    review = SU.hint(text, raw)
+    if review:
+        # 날짜 역할이 문장 꼴과 맞지 않으면(2026-12-14): ① AI가 낸 행위 수·끝맺음은 두고 행위 시작 날짜만 꼴로 다시 고르고,
+        # ② 그래도 안 되면 까닭과 꼴을 알려 한 번 다시 묻고, ③ 그래도 맞지 않으면 규칙 결과(apply가 None)
+        fixed = SU.reconcile(text, raw)
+        if fixed:
+            return SU.apply(text, fixed)
+        try:
+            raw = ask(text, review)
+        except TypeError:  # 검토 글을 받지 않는 구조 해석기(시험용 가짜 등)
+            return None
+        raw = SU.reconcile(text, raw) or raw if SU.hint(text, raw) else raw
+    return SU.apply(text, raw)
 
 
 def _act_clauses(text: str) -> "list[tuple[str, list | None]]":
@@ -382,7 +475,7 @@ def _split_by_dates(text: str) -> list[str]:
     hits = X.find_dates(text, known_only=False)
     cuts = []
     for prev, h in zip(hits, hits[1:]):
-        if when.has_content(text[prev.end:h.start]) and not when.inner_date(text, prev.end, h.start, h.end):
+        if when.has_content(text[prev.end:h.start]) and not when.inner_date(text, prev.end, h.start, h.end, prev.quote):
             cuts.append(h.start)
     if not cuts:
         return [text]
@@ -498,6 +591,16 @@ _PLACE_STOP = r"(?:을|를|이|가|은|는|에게|한테|께|로|와|과|고|며
 _LOC_DATE = re.compile(r"(?<![\d.])\d{1,2}\s*\.\s*\d{1,2}\s*\.(?!\s*\d+\s*(?:[a-zA-Z가-힣%]))|\d{1,2}\s*월\s*\d{1,2}\s*일")
 
 
+def _clause_start(before: str) -> bool:
+    """앞말이 없거나, 쉼표·마침표로 끝났거나, 지난 일 서술의 이음꼴(받침 ㅆ + 고·으며·는데)로 끝났는가 — 새 마디의 첫머리."""
+    b = before.rstrip()
+    if not b or b[-1] in ",.!?":
+        return True
+    w = b.split()[-1]
+    mm = re.search(r"([가-힣])(?:고|으며|는데)$", w)
+    return bool(mm) and (ord(mm.group(1)) - 0xAC00) % 28 == 20  # 받침 ㅆ('때렸고·했으며' — '창고·하고'는 아님)
+
+
 def _loc(text: str) -> str | None:
     """'어제 생활관에서' → '생활관'(때를 나타내는 말은 장소가 아님)."""
     dates = list(_LOC_DATE.finditer(text))
@@ -507,8 +610,17 @@ def _loc(text: str) -> str | None:
     if not m:
         return None
     toks = [t for t in m.group(1).split() if not _TIMEWORD.match(t) and not re.fullmatch(r"[\d.\-/:~]+", t)]
+    words = m.group(1).split()
+    if len(words) == 2 and re.search(r"(?:은|는|던)$", words[0]):
+        # 꾸미는 말('…않은 상태에서', '…근무하던 초소에서') 뒤의 '…에서'는 앞말과 한 마디라 장소만 떼면 문장이 깨진다 —
+        # 꾸밈인지 주제어('피해자는')인지 꼴로 가를 수 없으므로 규칙은 정하지 않는다(위와 같음).
+        return None
     while len(toks) > 1 and re.search(r"(?:을|를|이|가|은|는|에게|한테|께|로|으로)$", toks[0]):  # 와·과는 부서 이름 끝(인사기획과)과 겹쳐 보지 않는다
         toks = toks[1:]  # '트럭을 영내에서' → '영내'(조사가 붙은 앞 낱말은 장소를 꾸미는 말이 아님)
+    if len(toks) == 2 and len(toks[0]) == 1 and toks == words and _clause_start(text[: m.start()]):
+        # 끝난 마디(‘…때렸고’·쉼표·문장 첫머리) 바로 뒤의 한 글자 말은 장소 이름이 아니라 이음말이다
+        # ('…때렸고 또 행정반에서' → '또 행정반'으로 적히던 것, 2026-12-15 사용자 요청). '부대 앞 카페'처럼 명사 뒤의 '앞'은 그대로
+        toks = toks[1:]
     if len(toks) == 2 and toks == m.group(1).split():
         # '부대 자체 조사에서' — 조사 없이 이어진 앞 이름도 장소 이름의 일부다(두 낱말만 떼면 '부대'가 홀로 남음, 2026-12-12).
         # 앞 이름 바로 앞이 문장 첫머리·날짜·때 낱말·조사가 붙은 말일 때만(이름 묶음의 시작이 뚜렷할 때만) 넓힌다.
@@ -1623,6 +1735,9 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
         first = _ALIAS.sub("", first).replace("로 할게", "").strip(" ,.")
         # '피해자 A(후임 일병)'처럼 별칭 뒤 괄호로 말한 관계는 별칭을 뗀 뒤 괄호만 남는다 — 괄호를 벗겨 한 번만 적는다
         # (예전: '(후임 일병)(피해자 A)' → 문장 '피해자 A((후임 일병))', 2026-12-14 감사 재현)
+        # 받는 말 조사('…에게·한테·께·을·를')는 상대방 이름이 아니다 — 괄호 벗기기 전에 뗀다
+        # ('피해자 A(후임 일병)에게' → '(후임 일병)에게(피해자 A)'로 깨지던 것, 2026-12-15 도움말 점검)
+        first = re.sub(r"(?<=\S)\s*(?:에게|한테)$|(?<=\))\s*(?:께|을|를)$", "", first)  # 이름 끝 글자('김가을')는 건드리지 않음
         first = re.sub(r"^\(\s*([^()]*?)\s*\)$", r"\1", first)
         target = (first or "상대방") + (f"({al.group(0)})" if al else "")
         items.append(_it(_ap(aid, "target"), target))
@@ -1678,6 +1793,9 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
                 place = _loc(text)
                 if place and not plan.rec(act["fields"], "location"):
                     items.append(_it(_ap(aid, "location"), place))
+    elif slot in _NOT_A_COUNT and aid and _ONLY_COUNT.fullmatch(text.strip()):
+        items.append(_it(_ap(aid, "count_text"), _count(text)))  # 횟수만 말한 답은 장소가 아니다(아래 body_part 앞의 같은 처리 참고)
+        follow = C.ASK.get(slot, "")
     elif slot == "location":
         if _short_no(text):  # '없어'를 장소 이름으로 적지 않는다(모르는 것으로, 2026-12-06 점검)
             items.append(_it(_ap(aid, "location"), None, "unknown"))
@@ -1697,6 +1815,11 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
             items.append(_it(_ap(aid, "count_text"), None, "unknown"))
         else:  # 횟수의 꼴이 없는 말('음', '네')은 횟수로 적지 않는다(2026-12-13 실측에서 찾음)
             follow = C.NOTHING + " " + C.ASK["count"]
+    elif slot in _NOT_A_COUNT and aid and _ONLY_COUNT.fullmatch(text.strip()):
+        # 횟수만 말한 답('한 번이요')은 부위·장소·수단이 아니다 — 횟수로 적고 지금 질문을 다시 묻는다(2026-12-14: 횟수 질문을 없앤 뒤
+        # 앞서 말하던 횟수가 부위 칸에 '한 번'으로 들어가 '피해자 A의 한 번을'이 됨)
+        items.append(_it(_ap(aid, "count_text"), _count(text)))
+        follow = C.ASK.get(slot, "")
     elif slot == "body_part":
         items.append(_it(_ap(aid, "body_part"), clean(re.sub(r"(?:을|를)\s*(?:때렸|맞았|쳤)\S*", "", text))))
     elif slot == "bac":
@@ -1739,6 +1862,21 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
             items.append(_it(_ap(aid, "used_for"), None, "explicitly_none"))
         else:
             items.append(_it(_ap(aid, "used_for"), clean(text)))
+    elif slot == "more_acts":  # 혐의사실에 더 반영할 사실(2026-12-14 사용자 요청)
+        bare = re.sub(r"[\s.!~,]+", "", text)
+        if (_short_no(text) or re.fullmatch(r"(?:더\s*)?(?:없|없어|없어요|없습니다|없음|아니요|아뇨|아니|끝|그게\s*다|다\s*했)\S*", bare)
+                or re.fullmatch(r"모름|모르겠\S*|몰라\S*", bare) or (len(bare) <= 12 and SH.undecided(text))):
+            flags.append("more_acts_done")  # 더 없다 · 모르겠다(아는 것은 다 말함) → 징계번호로. 나중에 생기면 말로 더할 수 있다
+        elif _SHORT_YES.fullmatch(text.strip()) or re.fullmatch(r"(?:네|예|응)?(?:더)?있(?:어|어요|습니다|음|다)", bare):
+            follow = C.ASK["more_acts_which"]  # 있다고만 했으면 어떤 일인지 묻는다(같은 칸에서 다음 말을 새 일로 받음)
+        elif not _tells_act(text):
+            follow = C.ASK["more_acts_which"]  # '행정반'처럼 한 일이 없는 말은 새 일로 만들지 않고 어떤 일인지 묻는다(2026-12-14)
+        else:  # 새 일을 말했으면 행위 질문과 같은 길로 새 항을 만든다(이후 그 일의 확인 질문을 거쳐 이 질문으로 돌아옴)
+            more, _c, follow, fl = _answer("acts", plan.Question("acts", ""), case, text, st, extractor)
+            items += more
+            flags += fl
+            if not any("/acts/+" in str(x.get("path", "")) for x in more) and not follow:
+                follow = C.ASK["more_acts_which"]  # 새 일로 읽지 못했으면 같은 질문을 되풀이하지 않고 어떤 일인지 묻는다
     elif slot == "number":  # 공식 징계번호(2026-12-05 사용자 요청: 묻고 '아직 없음'을 고를 수 있게)
         nm = _OFFICIAL_NO.search(text)
         if nm:
@@ -1918,6 +2056,10 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
             flags.append("authority_pending")
         elif got:
             items.append(_it("/case/authority_referral", got))
+            # '서면경고 후 철회하기로 했어요'처럼 철회까지 말했으면 서면경고 철회도 함께 적는다(2026-12-14 사용자 지적).
+            # 결정일은 7단계에서 묻는다(짐작하지 않음).
+            if got == "warning" and re.search(r"철회|취소", text):
+                items.append(_it("/case/warning_decision", "withdraw"))
         else:
             follow = C.ASK["authority_referral"]
     elif slot == "subject_duty":
@@ -2134,6 +2276,19 @@ def _material_date_items(undated: list[dict], text: str, others: list[dict] | No
 
 
 # 횟수 답의 꼴: 숫자, 수 + 번·회·차례, 여러·수차례·매일·자주·계속·반복 등(낱말 목록이 아니라 '횟수를 말하는 꼴')
+# 횟수만으로 된 답('한 번이요'·'세 차례'·'3회요'): 부위·장소·수단 칸에 넣지 않는다(2026-12-14)
+_ONLY_COUNT = re.compile(r"(?:총\s*|모두\s*)?(?:\d+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(?:번|회|차례|대)(?:\s*(?:이요|요|입니다|이에요|예요|정도요?|쯤이요?))?[.!~]*")
+def _tells_act(text: str) -> bool:
+    """새 일을 말한 꼴인가: 서술어(지난 일 받침 ㅆ·'…함/음/다/요'로 끝나는 낱말)가 있거나, 낱말이 셋 이상이고 맨 명사 하나가 아님.
+    '행정반'·'생활관이요'처럼 이름 하나뿐인 말은 아니다(그런 말은 어떤 일인지 다시 묻는다)."""
+    words = re.sub(r"[.!~,?]+", " ", text).split()
+    if any(re.search(r"[" + _PAST_SYL + r"]|(?:함|음|했|하였|한다|했다|다)$", w) for w in words):
+        return True
+    words = [w for w in words if not re.fullmatch(r"(?:이요|요|입니다|이에요|예요)", w)]
+    return len(words) >= 3
+
+
+_NOT_A_COUNT = ("location", "body_part", "force", "vehicle", "device", "gamble_kind")
 _COUNTISH = re.compile(r"\d|(?:한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|몇|여러|수)\s*(?:번|회|차례)|여러|수\s*차례|수회|"
                        r"매\s*(?:일|번|주|달|회)|자주|계속|반복|번번|날마다|그때마다|처음|한\s*번|단\s*한")
 
@@ -2252,6 +2407,8 @@ def _unknown_items(q: plan.Question, case: dict) -> tuple[list[dict], list[str]]
                 "doc_permission": "doc_permission", "before_text": "before_text", "after_text": "after_text"}
     if q.slot in simple:
         return [_it(simple[q.slot], None, "unknown")], []
+    if q.slot == "more_acts":  # 더 반영할 사실을 모른다 = 아는 것은 다 말함 → 징계번호로(같은 질문 반복 방지, 2026-12-15)
+        return [], ["more_acts_done"]
     if q.slot == "subject":  # 일부만 들은 뒤 '모름' — 남은 항목만 모름으로
         return [_it(f"/subject/{k}", None, "unknown") for k in ("unit", "rank", "name") if not plan.rec(case["subject"], k)], []
     if q.slot == "body_part" and a:  # 사용자 결정(2026-12-01): 신체 부위를 모르면 '신체 불상 부위'(문장 흐름을 고려한 표기)
@@ -2507,8 +2664,14 @@ def _example(case: dict, slot: str) -> str:
     return C.EXAMPLE.get(slot, "")
 
 
-def _question_msg(db, case, step, q: plan.Question, rid, lead: str = "") -> dict:
-    payload = {"slot": q.slot, "text": lead + q.text, "why": q.why, "act_id": q.act_id, "example": _example(case, q.slot)}
+def _question_msg(db, case, step, q: plan.Question, rid, lead: str = "", extra: dict | None = None) -> dict:
+    if (_RECOMMEND_LATER.get() and q.slot in ("duty", "charge") and q.act_id
+            and _rec_wait(db, case, q) >= AH.SHOW_WAIT_AT):
+        # 추천에 3초 이상 걸릴 것 같으면 질문 대신 알림을 먼저 보내고, 화면이 기다림 화면을 보이며 /recommend 요청으로 질문을 받는다
+        return _msg(db, case, step, "assistant", "notice", {
+            "text": C.RECOMMENDING[q.slot], "recommend": "pending", "slot": q.slot, "act_id": q.act_id, "act_label": _act_label(case, q.act_id),
+            "q_text": q.text, "q_why": q.why, "lead": lead, "expect_seconds": round(_rec_wait(db, case, q))}, rid)
+    payload = {"slot": q.slot, "text": lead + q.text, "why": q.why, "act_id": q.act_id, "example": _example(case, q.slot), **(extra or {})}
     if q.slot == "duty" and q.act_id:  # 군인복무기본법 의무 조문 원문으로 만든 후보(번호로 고름, 2026-12-03 사용자 요청)
         recs = _duty_options(db, case, q.act_id, ask=True)
         if recs:
@@ -2543,7 +2706,10 @@ def _question_msg(db, case, step, q: plan.Question, rid, lead: str = "") -> dict
         a = _act(case, q.act_id)
         recs = _charge_options(db, case, a, ask=True)
         payload["recommendations"] = recs
-        payload["text"] += " " + " / ".join(f"{i}. {r['category']} — {r['reason']}" for i, r in enumerate(recs, start=1))
+        # AI가 고른 후보에는 'AI 추천 · 확인 필요'를 붙이지 않는다 — 모든 추천이 확인이 필요한 추천이다(2026-12-14 사용자 지정,
+        # 의무 조항 12-12와 같음). 규칙이 밝힌 까닭은 그대로 보인다.
+        payload["text"] += " " + " / ".join(f"{i}. {r['category']}" + ("" if r.get("ai") else f" — {r['reason']}")
+                                           for i, r in enumerate(recs, start=1))
         warn = next((r["warning"] for r in recs if r.get("warning")), None)  # 규칙 첫째 후보의 경고(AI 후보가 앞에 와도)
         if warn:
             payload["warning"] = warn
@@ -2551,7 +2717,8 @@ def _question_msg(db, case, step, q: plan.Question, rid, lead: str = "") -> dict
 
 
 _WORD = {"unknown": "모름", "exact": "하루", "range": "기간", "free_text": "원문 그대로", "yes": "예", "no": "아니요", "none": "없음",
-         "changed": "바뀜", "request": "징계의결요구", "not_required": "징계의결불요구", "not_proceed": "진행하지 않음", "proceed": "진행",
+         "changed": "바뀜", "request": "징계의결요구", "not_required": "징계의결불요구", "warning": "징계의결불요구(서면경고)",
+         "withdraw": "철회", "keep": "유지", "not_proceed": "진행하지 않음", "proceed": "진행",
          "exists": "있음", "ok": "이상 없음", "issue": "확인할 사정 있음", "applicable": "해당", "not_applicable": "해당 없음", "reduced": "감경", "delivered": "교부함", "not_yet": "아직 교부 안 함", "undeliverable": "교부하지 못함"}
 
 
@@ -2703,7 +2870,12 @@ def _step_done(db, case, step, rid) -> dict:
                 if (a["fields"].get(key) or {}).get("knowledge_state") == "unknown":
                     missing.append(f"{a['position']}번째 일의 {spec.label}")
     text = C.STEP_DONE.format(step=step)
-    return _msg(db, case, step, "assistant", "step_done", {"text": text, "summary": b["purpose"], "todo": todo, "missing": missing}, rid)
+    payload = {"text": text, "summary": b["purpose"], "todo": todo, "missing": missing}
+    refs = procedure.done_refs(case, step)
+    if refs:  # 정한 결과에 따른 조치의 근거 조문(누르면 원문, 2026-12-14 사용자 요청)
+        from ..retrieval import knowledge  # noqa: PLC0415
+        payload["sources"] = knowledge.get_articles(db, list(refs))
+    return _msg(db, case, step, "assistant", "step_done", payload, rid)
 
 
 _ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -2762,6 +2934,64 @@ def _polish_targets(case) -> list[tuple[int, dict, str]]:
     return out
 
 
+def _group_needed(case) -> bool:
+    from ..services import allegation as AL_  # noqa: PLC0415
+    return bool(AL_.shared_charges(case)) and not AL_.grouped(case)
+
+
+def _group_acts(db, case, step, rid, group_for: str | None = None) -> tuple[list[dict], dict]:
+    """같은 징계건명의 사실을 한 항으로 묶는다(사건 정보 allegation_grouped = yes, '취소해 주세요'로 되돌림).
+    사실 문장은 바꾸지 않고 문서의 항 배치만 바꾼다(services/allegation.group_rows)."""
+    from ..services import allegation as AL_  # noqa: PLC0415
+    sh = AL_.shared_charges(case)
+    if not sh:
+        return [], case
+    lines = "\n".join(f"‘{cat}’: " + ", ".join(f"{n}항" for n in nums) + " → 한 항(" + ", ".join(
+        "가나다라마바사아자차카타파하"[i] for i in range(len(nums))) + ")" for cat, nums in sh.items())
+    note = _msg(db, case, step, "assistant", "applied", {"text": C.GROUPED.format(lines=lines), "changes": [],
+                                                          **({"group_for": group_for, "group_result": "grouped"} if group_for else {})}, rid)
+    A.apply_values(db, case, [_it("/case/allegation_grouped", "yes")], note["id"])
+    return [note], _fresh(db, case["id"])
+
+
+def group_now(db, case, step: int, notice_id: str, rid) -> list[dict]:
+    """'정리하고 있어요' 알림(notice_id) 뒤의 별도 요청: 같은 징계건명의 사실을 묶고 단계 정리 메시지를 붙인다.
+    같은 알림에 두 번 부르면 앞 결과를 그대로 쓴다."""
+    from ..domain.util import loads  # noqa: PLC0415
+    rows = db.q("SELECT * FROM chat_messages WHERE case_id = ? AND step = ? ORDER BY rowid", (case["id"], step))
+    note = next((r for r in rows if r["id"] == notice_id), None)
+    if note is None or (loads(note["payload_json"]) or {}).get("group") != "pending":
+        raise ApiError(422, "NOT_GROUP_NOTICE", "정리를 기다리는 알림이 아니에요.")
+    if any((loads(r["payload_json"]) or {}).get("group_for") == notice_id for r in rows):
+        return []
+    more, case = _group_acts(db, case, step, rid, group_for=notice_id)
+    if not more:  # 그사이 건명이 바뀌어 묶을 것이 없어졌으면 그 사실만 알린다
+        more = [_msg(db, case, step, "assistant", "notice", {"text": C.GROUP_NONE, "group_for": notice_id, "group_result": "none"}, rid)]
+    return more + [_step_done(db, case, step, rid)]
+
+
+def recommend_now(db, case, step: int, notice_id: str, rid, recommender) -> list[dict]:
+    """'추천하고 있어요' 알림(notice_id) 뒤의 별도 요청: 추천 후보를 만들어 질문 메시지를 보낸다(2026-12-14).
+    같은 알림에 두 번 부르면 앞 결과를 그대로 쓴다. AI가 없거나 실패하면 규칙 후보로 질문한다."""
+    from ..domain.util import loads  # noqa: PLC0415
+    rows = db.q("SELECT * FROM chat_messages WHERE case_id = ? AND step = ? ORDER BY rowid", (case["id"], step))
+    note = next((r for r in rows if r["id"] == notice_id), None)
+    p = (loads(note["payload_json"]) or {}) if note else {}
+    if p.get("recommend") != "pending":
+        raise ApiError(422, "NOT_RECOMMEND_NOTICE", "추천을 기다리는 알림이 아니에요.")
+    if any((loads(r["payload_json"]) or {}).get("recommend_for") == notice_id for r in rows):
+        return []
+    tok, tok2 = _RECOMMENDER.set(recommender), _RECOMMEND_LATER.set(False)  # 여기서는 기다리지 않고 바로 추천한다
+    try:
+        q = plan.Question(p["slot"], p.get("q_text") or "", p.get("q_why"), p.get("act_id"))
+        msg = _question_msg(db, case, step, q, rid, p.get("lead") or "", extra={"recommend_for": notice_id})
+    finally:
+        _RECOMMENDER.reset(tok)
+        _RECOMMEND_LATER.reset(tok2)
+    plan_ahead(db, case, recommender)  # 사용자가 이 질문에 답하는 동안 다음 추천을 미리 돌린다
+    return [msg]
+
+
 def polish_now(db, case, step: int, notice_id: str, rid, polisher) -> list[dict]:
     """'정리하고 있어요' 알림(notice_id) 뒤의 별도 요청: AI가 문장을 정리하고(검사 통과한 글만) 단계 정리 메시지를 붙인다.
     같은 알림에 두 번 부르면 앞의 결과를 그대로 돌려준다. AI가 없거나 고칠 곳이 없어도 단계 정리는 마친다."""
@@ -2773,16 +3003,21 @@ def polish_now(db, case, step: int, notice_id: str, rid, polisher) -> list[dict]
     if any((loads(r["payload_json"]) or {}).get("polish_for") == notice_id for r in rows):
         return []  # 이미 정리함(화면은 메시지 목록을 다시 읽는다)
     tok = _POLISHER.set(polisher)
+    reasons: list[str] = []
     try:
-        more, case = _polish_acts(db, case, step, rid, polish_for=notice_id)
+        more, case = _polish_acts(db, case, step, rid, polish_for=notice_id, reasons=reasons)
     finally:
         _POLISHER.reset(tok)
     if not more:
-        more = [_msg(db, case, step, "assistant", "notice", {"text": C.POLISH_NONE, "polish_for": notice_id}, rid)]
+        # AI가 모든 문장을 '그대로'라고 답했으면 고칠 곳이 없는 것(화면이 캐릭터로 알림, 2026-12-14 사용자 요청).
+        # 검사에 걸리거나 AI가 답하지 못해 처음 문장을 둔 경우와는 다르게 말한다.
+        perfect = bool(reasons) and all(r == "그대로" for r in reasons)
+        more = [_msg(db, case, step, "assistant", "notice", {"text": C.POLISH_PERFECT if perfect else C.POLISH_NONE, "polish_for": notice_id,
+                                                              "polish_result": "perfect" if perfect else "kept"}, rid)]
     return more + [_step_done(db, case, step, rid)]
 
 
-def _polish_acts(db, case, step, rid, polish_for: str | None = None) -> tuple[list[dict], dict]:
+def _polish_acts(db, case, step, rid, polish_for: str | None = None, reasons: list | None = None) -> tuple[list[dict], dict]:
     """1단계 마무리: 규칙이 만든 행위 문장을 AI가 다듬고 코드가 원문과 대조해(polish.check) 통과한 글만 넣는다(2026-12-09 사용자 요청).
     걸리면 규칙 문장 그대로. 다듬은 글은 알림으로 보이고 '취소해 주세요'로 되돌린다. 사용자가 직접 고친 문장은 건드리지 않는다."""
     ask = _POLISHER.get()
@@ -2796,6 +3031,8 @@ def _polish_acts(db, case, step, rid, polish_for: str | None = None) -> tuple[li
         if not rule or plan.val(a["fields"], "polished_from") == rule:
             continue
         new, why = PL.polish(rule, ask, AL.STYLE_TEXT)
+        if reasons is not None:
+            reasons.append(why or "다듬음")
         if why is None:
             items += [_it(f"/acts/{a['id']}/polished", new), _it(f"/acts/{a['id']}/polished_from", rule)]
             gone = PL.dropped(rule, new)
@@ -2803,7 +3040,7 @@ def _polish_acts(db, case, step, rid, polish_for: str | None = None) -> tuple[li
     if not items:
         return [], case
     note = _msg(db, case, step, "assistant", "applied", {"text": C.POLISHED.format(lines="\n".join(lines)), "changes": [],
-                                                          **({"polish_for": polish_for, "ai_marked": True} if polish_for else {})}, rid)
+                                                          **({"polish_for": polish_for, "ai_marked": True, "polish_result": "changed"} if polish_for else {})}, rid)
     A.apply_values(db, case, items, note["id"])
     return [note], _fresh(db, case["id"])
 
@@ -2825,6 +3062,16 @@ def _finish(db, case, step, rid, polish: bool = False) -> list[dict]:
         if polish:
             more, case = _polish_acts(db, case, step, rid)
             out += more
+    if step == 2 and polish and _group_needed(case):
+        # 같은 징계건명의 사실 묶기(2026-12-14 사용자 요청): 1단계 문장 정리와 같은 두 단계 — 화면이 '정리하고 있어요' 팝업을 보이고
+        # /group 요청으로 묶은 뒤 결과 알림 → 단계 정리. API가 두 단계를 켜지 않으면(시험·예전 경로) 한 번에 처리한다.
+        if _POLISH_LATER.get():
+            sh = A_.shared_charges(case)
+            out.append(_msg(db, case, step, "assistant", "notice", {"text": C.GROUPING, "group": "pending",
+                                                                     "count": sum(len(v) for v in sh.values())}, rid))
+            return out
+        more, case = _group_acts(db, case, step, rid)
+        out += more
     out.append(_step_done(db, case, step, rid))
     if step == 10 and case.get("lifecycle", "active") == "active":
         out.append(_msg(db, case, step, "assistant", "notice", {"text": C.CLOSE_BY_BUTTON}, rid))
@@ -2881,8 +3128,9 @@ def _tally_diff(db, case, step, rid) -> list[dict]:
 
 
 # ---------- 공개 함수 ----------
-def start_step(db: Database, case: dict, step: int, rid, recommender=None) -> list[dict]:
+def start_step(db: Database, case: dict, step: int, rid, recommender=None, recommend_later: bool = False) -> list[dict]:
     _RECOMMENDER.set(recommender)
+    _RECOMMEND_LATER.set(recommend_later)
     _DB.set(db)
     from ..services import procedure  # noqa: PLC0415
     st = _state(db, case["id"], step)
@@ -4532,6 +4780,7 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
     _CHANGER.set(changer)
     _POLISH_LATER.set(polish_later)
     _RECOMMENDER.set(recommender)
+    _RECOMMEND_LATER.set(polish_later)  # 화면이 두 단계 요청을 지원하면(polish_later와 같은 경로) 추천 기다림도 두 단계
     _DB.set(db)
     rev0 = case["revision"]
     contract = bool(getattr(reader, "contract", False))  # 칸 계약 1단계(마디 해석기, 2~4단계)
@@ -5283,7 +5532,11 @@ def _reask(db, case, step, st, q, changed: bool, rid, uid=None) -> tuple[list[di
         ex = _example(case, q.slot)
         return [_msg(db, case, step, "assistant", "notice", {"text": C.REASK_HELP.format(ex=f"(예: {ex})" if ex else "")}, rid)], False
     if n >= 2:
-        items, _f = _unknown_items(q, case)
+        items, fl = _unknown_items(q, case)
+        if not items and fl:  # 적을 칸이 없는 질문(더 반영할 사실): 넘어간다는 표시만 두고 다음으로(끝없는 되풀이 방지, 2026-12-15)
+            st["flags"] = sorted(set(st.get("flags", [])) | set(fl))
+            st.pop("reask", None)
+            return [_msg(db, case, step, "assistant", "notice", {"text": C.REASK_SKIP_MORE}, rid)], True
         if not items:
             return [], False
         A.apply_values(db, case, items, uid)

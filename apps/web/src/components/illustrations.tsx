@@ -163,3 +163,57 @@ export const TaskIcons = [
   ic('M3 15.5h12M5 15.5V8l4-4 4 4v7.5M7.5 15.5v-4h3v4'),
   ic('M3 4.5h12v9H3zM3 4.5l6 5 6-5'),
 ];
+
+
+/** 엄지를 든 군인(환영 화면의 군인을 다시 씀, 손만 엄지척): 1단계 문장 정리에서 고칠 곳이 없을 때(2026-12-14 사용자 승인 시안 1 2판). */
+export function ThumbsUpSoldier({ width = 150 }: { width?: number }) {
+  return (
+    <svg viewBox="60 20 200 300" width={width} height={width * 1.5} aria-hidden="true">
+            <defs>
+              <linearGradient id="pt-cap" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#3E5A45" /><stop offset="1" stopColor="#2C4233" /></linearGradient>
+              <linearGradient id="pt-coat" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#47664F" /><stop offset="1" stopColor="#36513F" /></linearGradient>
+            </defs>
+            {/* 바닥 그림자 */}
+            <ellipse cx="150" cy="312" rx="92" ry="11" fill="#2C4233" opacity=".10" />
+            {/* 다리·구두 */}
+            <rect x="122" y="236" width="22" height="66" rx="8" fill="#2F4636" />
+            <rect x="156" y="236" width="22" height="66" rx="8" fill="#2F4636" />
+            <path d="M116 300h32a6 6 0 0 1 0 12h-34a4 4 0 0 1-4-4 8 8 0 0 1 6-8z" fill="#1E1E24" />
+            <path d="M152 300h32a8 8 0 0 1 6 8 4 4 0 0 1-4 4h-34a6 6 0 0 1 0-12z" fill="#1E1E24" />
+            {/* 몸통(제복) */}
+            <path d="M100 168c0-22 22-36 50-36s50 14 50 36v78H100z" fill="url(#pt-coat)" />
+            <path d="M136 134l14 22 14-22" fill="#F7F7F2" />
+            <path d="M147 146l3 24 3-24-3-4z" fill="#1B2A55" />
+            <circle cx="150" cy="190" r="3" fill="#E8B64A" />
+            <circle cx="150" cy="212" r="3" fill="#E8B64A" />
+            <rect x="112" y="176" width="22" height="5" rx="2.5" fill="#E8B64A" opacity=".9" />
+            <rect x="100" y="228" width="100" height="10" rx="3" fill="#2C4233" />
+            {/* 왼팔(내린 팔) */}
+            <path d="M104 160c-12 10-16 36-12 62" stroke="url(#pt-coat)" strokeWidth="22" strokeLinecap="round" fill="none" />
+            <circle cx="92" cy="226" r="10" fill="#F2C9A5" />
+            {/* 오른팔(엄지 든 손) */}
+            <g className="pp-thumb">
+              <path d="M194 160c14-6 26-24 32-46" stroke="url(#pt-coat)" strokeWidth="22" strokeLinecap="round" fill="none" />
+              <path d="M216 96c0-6 4-9 8-8l3 1 1-12c0-5 7-5 8 0l1 13 8 1c5 1 6 6 3 9 3 2 3 6 0 8 2 3 1 6-2 8 1 3-1 6-5 6h-16c-6 0-9-4-9-9z" fill="#F7D6B8" />
+            </g>
+            {/* 목·얼굴 */}
+            <rect x="140" y="114" width="20" height="22" rx="7" fill="#F2C9A5" />
+            <ellipse cx="150" cy="92" rx="31" ry="33" fill="#F7D6B8" />
+            <ellipse cx="119" cy="95" rx="5.5" ry="8" fill="#F2C9A5" />
+            <ellipse cx="181" cy="95" rx="5.5" ry="8" fill="#F2C9A5" />
+            <path d="M120 82c3-14 15-22 30-22s27 8 30 22c-8-5-17-7-30-7s-22 2-30 7z" fill="#2B2B33" />
+            {/* 웃는 눈·입·볼 */}
+            <path d="M131 92q6-6 12 0M157 92q6-6 12 0" stroke="#2B2B33" strokeWidth="3" fill="none" strokeLinecap="round" />
+            <path d="M138 106q12 10 24 0" stroke="#C2654D" strokeWidth="3" fill="#fff" strokeLinecap="round" />
+            <ellipse cx="128" cy="103" rx="6" ry="3.4" fill="#F4A9A0" opacity=".6" />
+            <ellipse cx="172" cy="103" rx="6" ry="3.4" fill="#F4A9A0" opacity=".6" />
+            {/* 정모 */}
+            <path d="M114 64c0-20 16-32 36-32s36 12 36 32z" fill="url(#pt-cap)" />
+            <rect x="111" y="59" width="78" height="10" rx="4" fill="#24372A" />
+            <path d="M116 69c10 6 58 6 68 0l-3 6c-12 4-50 4-62 0z" fill="#1E2B22" />
+            <rect x="118" y="62" width="64" height="3" rx="1.5" fill="#E8B64A" />
+            <circle cx="150" cy="46" r="9" fill="#E8B64A" />
+            <path d="M150 40v12M144 43.5h12M144 43.5l-2 5h4zM156 43.5l-2 5h4z" stroke="#7A5A12" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}

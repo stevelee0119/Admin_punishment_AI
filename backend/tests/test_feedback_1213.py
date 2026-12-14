@@ -338,6 +338,8 @@ def test_step4_unconfirmed_forms_behave_alike(flow):  # noqa: F811
 def test_step4_round8_fixes(flow):  # noqa: F811
     """2026-12-13 8회차(개발 세트) 결함 — 꼴로."""
     cid, _q = flow.at("base", 4, "change")  # 문장은 이미 2회, 횟수 칸만 1회: 칸을 고친다
+    # 1단계 횟수 질문은 없앴다(2026-12-14 사용자 결정) — 이 시험의 전제(횟수 칸 1회)는 직접 넣는다
+    flow.api.patch(cid, [(f"/acts/{flow.case(cid)['acts'][0]['id']}/count_text", "1회")])
     t = flow.say(cid, 4, "횟수 1회 아니고 2회입니다. 같은 날 두 차례 그랬다고 확인됐어요.")
     assert t.diff.get("act1/count_text") in ("총 2회", "2회") and t.diff.get("case/allegation_change") == "changed", t.diff
     cid, _q = flow.at("base", 4, "change")  # 나중에 하겠다는 말은 저장하지 않는다

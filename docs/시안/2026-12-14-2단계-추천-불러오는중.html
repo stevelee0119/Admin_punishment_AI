@@ -1,0 +1,51 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>시안: 2단계 추천 불러오는 중 화면 (2026-12-14)</title>
+<style>
+body{font-family:"Malgun Gothic",sans-serif;background:#EFEBE3;margin:0;padding:28px;color:#222}
+h1{font-size:22px;margin:0 0 6px}.lead{color:#555;margin:0 0 20px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.opt{background:#fff;border-radius:14px;padding:18px;box-shadow:0 2px 10px rgba(0,0,0,.06)}
+.opt h2{font-size:17px;margin:0 0 4px}.opt .sub{font-size:13px;color:#666;margin:0 0 12px}
+.chat{background:#FAF8F4;border-radius:10px;padding:16px;min-height:420px;position:relative;overflow:hidden}
+.bub{background:#fff;border:1px solid #E4DCCD;border-radius:12px 12px 12px 2px;padding:10px 13px;font-size:14px;margin-bottom:10px;max-width:88%}
+.intro{background:#EEF2FC;border-color:#C9D5F5}
+/* 불러오는 중 카드 */
+.load{display:flex;gap:16px;align-items:center;background:linear-gradient(135deg,#1B2A55,#2F4FA8);color:#fff;border-radius:14px;padding:16px 18px;max-width:92%;box-shadow:0 8px 24px rgba(27,42,85,.25)}
+.coin{width:64px;height:64px;perspective:400px;flex:none}
+.coin img{width:64px;height:64px;animation:spin 2.4s linear infinite;transform-style:preserve-3d;filter:drop-shadow(0 4px 8px rgba(0,0,0,.35))}
+@keyframes spin{from{transform:rotateY(0)}to{transform:rotateY(360deg)}}
+.load b{display:block;font-size:15px}.load small{display:block;opacity:.8;font-size:12.5px;margin-top:2px}
+.steps{display:flex;gap:6px;margin-top:8px}.steps span{font-size:11.5px;padding:2px 8px;border-radius:10px;background:rgba(255,255,255,.14)}
+.steps span.on{background:#F2C94C;color:#1B2A55;font-weight:700}
+.skel{margin-top:12px;max-width:88%}.skel i{display:block;height:12px;border-radius:6px;margin:8px 0;background:linear-gradient(90deg,#ECE7DE 25%,#F7F3EC 50%,#ECE7DE 75%);background-size:200% 100%;animation:sh 1.4s infinite}
+@keyframes sh{from{background-position:200% 0}to{background-position:-200% 0}}
+/* B: 가운데 */
+.ov{position:absolute;inset:0;background:rgba(250,248,244,.86);backdrop-filter:blur(2px);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.ov .coin,.ov .coin img{width:96px;height:96px}.ov b{font-size:16px;color:#1B2A55;margin-top:12px}.ov small{color:#666;font-size:13px;margin-top:4px}
+.bar{width:220px;height:6px;border-radius:3px;background:#E1E6F2;margin-top:12px;overflow:hidden}.bar i{display:block;height:100%;width:40%;background:#2F5BD8;border-radius:3px;animation:mv 1.6s ease-in-out infinite}
+@keyframes mv{0%{margin-left:-40%}100%{margin-left:100%}}
+.rec{margin-top:22px;background:#fff;border-left:5px solid #2F5BD8;padding:12px 16px;border-radius:8px;font-size:14px}
+.note{font-size:12px;color:#777;margin-top:8px}
+@media (prefers-reduced-motion: reduce){.coin img,.skel i,.bar i{animation:none}}
+</style></head><body>
+<h1>시안: 2단계 의무 조항 추천을 불러오는 동안의 화면</h1>
+<p class="lead">2단계 안내 말풍선을 먼저 바로 보이고, AI가 의무 조항을 추천하는 동안(처음 약 40초)에는 불러오는 중 화면을 보입니다. 회전하는 그림은 첫 화면·사이드바의 금색 휘장을 동전처럼 3D로 돌립니다.</p>
+<div class="row">
+ <div class="opt"><h2>A. 대화창 안의 불러오는 중 카드 (추천)</h2><p class="sub">안내 말풍선 아래에 카드가 붙고, 추천이 오면 그 자리에 추천 말풍선이 들어옵니다. 기다리는 동안 위 안내를 읽을 수 있습니다.</p>
+  <div class="chat">
+   <div class="bub intro"><b>2단계 · 의무 조항·징계건명 정리</b><br>이번에는 행위마다 위반한 의무 조항과 징계건명을 정해 볼게요. 추천은 해 드리지만 결정은 직접 해 주세요.</div>
+   <div class="bub">이 단계에서 할 일 · 행위마다 의무 조항 고르기 → 징계건명 고르기 …</div>
+   <div class="load"><div class="coin"><img src="../../apps/web/src/assets/brand/emblem.png" alt=""></div>
+    <div><b>첫 번째 일에 맞는 의무 조항을 찾고 있어요</b><small>혐의사실과 군인의 지위 및 복무에 관한 기본법 조문을 견주는 중 · 18초</small>
+    <div class="steps"><span>혐의사실 읽기</span><span class="on">조문 견주기</span><span>추천 정리</span></div></div></div>
+   <div class="skel"><i style="width:70%"></i><i style="width:92%"></i><i style="width:60%"></i></div>
+  </div></div>
+ <div class="opt"><h2>B. 대화창 전체를 덮는 화면</h2><p class="sub">안내 말풍선 위에 반투명 화면을 덮고 가운데에서 휘장이 돕니다. 더 눈에 띄지만 기다리는 동안 안내를 읽기 어렵습니다.</p>
+  <div class="chat">
+   <div class="bub intro"><b>2단계 · 의무 조항·징계건명 정리</b><br>이번에는 행위마다 위반한 의무 조항과 징계건명을 정해 볼게요. …</div>
+   <div class="bub">이 단계에서 할 일 …</div>
+   <div class="ov"><div class="coin"><img src="../../apps/web/src/assets/brand/emblem.png" alt=""></div><b>의무 조항을 추천하고 있어요</b><small>처음에는 30~40초쯤 걸릴 수 있어요 · 18초 경과</small><div class="bar"><i></i></div></div>
+  </div></div>
+</div>
+<div class="rec"><b>추천: A</b> — 안내를 먼저 읽게 하고, 카드의 세 단계 표시(혐의사실 읽기 → 조문 견주기 → 추천 정리)는 서버가 중간 진행을 알려 주지 않아 이 PC에서 실제로 걸린 시간 기록으로 계산한 예상 표시입니다(문구에 ‘예상’을 밝힘). 추천이 도착하면 카드가 추천 말풍선으로 자연스럽게 바뀝니다. 입력창은 추천이 올 때까지 잠깁니다(질문이 먼저 와야 답할 수 있으므로).</div>
+<p class="note">이 화면과 함께, 1단계 끝에서 AI가 추천 지시문을 미리 읽어 두도록 해 실제 대기 시간 자체도 줄이는 작업을 함께 진행합니다(측정 뒤 보고). 움직임 줄이기 설정이면 휘장은 돌지 않습니다.</p>
+</body></html>

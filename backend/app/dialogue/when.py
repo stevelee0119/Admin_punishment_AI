@@ -185,11 +185,44 @@ def unfinished(before: str) -> bool:
 _DATE_PREDICATE = re.compile(r"\s*(?:자|일자|작성|부)?\s*(?:이[고며에야었]|입니다|임|였|예요|이다|야\b|[,.;]|$)")
 
 
-def inner_date(text: str, prev_end: int, start: int, end: int) -> bool:
+def inner_date(text: str, prev_end: int, start: int, end: int, prev_quote: str | None = None) -> bool:
     """앞 날짜(prev_end) 뒤, 이 날짜(start~end)가 같은 문장 안의 일시(행위 내용)인가:
-    사이에 내용이 있고, 그 말이 끝나지 않은 마디이며, 이 날짜 뒤에 서술이 이어진다."""
+    사이에 내용이 있고, 그 말이 끝나지 않은 마디이며, 이 날짜 뒤에 서술이 이어진다.
+    prev_quote(앞 날짜 글)를 주면 '되짚는 날짜'도 본다(refers_back)."""
     between = text[prev_end:start]
-    return has_content(between) and unfinished(between) and not _DATE_PREDICATE.match(text[end:])
+    if not has_content(between) or _DATE_PREDICATE.match(text[end:]):
+        return False
+    return unfinished(between) or (prev_quote is not None and refers_back(prev_quote, between, text[start:end]))
+
+
+def _day_no(quote: str) -> int | None:
+    m = re.search(r"(\d{1,2})\s*(?:\.|월)\s*(\d{1,2})\s*(?:\.|일)?\s*$", quote.strip())
+    return int(m.group(1)) * 31 + int(m.group(2)) if m else None
+
+
+def clause_closed(before: str) -> bool:
+    """날짜 앞의 말이 마디의 끝인가: 쉼표·마침표로 끝나거나, 마지막 낱말이 지난 일 서술('…했다', '…했어요')이거나
+    지난 일 서술을 잇는 끝('…했고', '…지르고', '…하며')이다."""
+    b = before.rstrip()
+    if not b or b[-1] in ",.;":
+        return True
+    w = b.split()[-1]
+    if re.search(r"[가-힣](?:고|며|고서|면서)$", w) and len(w) >= 2:
+        return True
+    for i, ch in enumerate(w):
+        if "가" <= ch <= "힣" and (ord(ch) - 0xAC00) % 28 == 20:  # 받침 ㅆ 뒤에 맺는 끝
+            # 지난 일 서술의 맺는 끝과 잇는 끝('…적었는데', '…했지만', '…했으니') — 받침 ㅆ 뒤의 이음 끝도 끝난 마디다
+            # ('12월 4일로 잘못 적었는데 12월 3일로 고쳐 주세요'의 12월 3일을 앞 문장 속 날짜로 읽던 것, 2026-12-15 회귀 시험)
+            return bool(re.fullmatch(r"(?:어요?|다|습니다|음|대요?|네요?|죠|지요|는데요?|지만|으니까?|으므로|으나|던데)?", w[i + 1:]))
+    return False
+
+
+def refers_back(prev_quote: str, between: str, quote: str) -> bool:
+    """이 날짜가 앞 행위를 되짚는 문장 속 날짜인가(2026-12-14 사용자 점검: '…12. 5. 이계약 소령에게 지난 12. 3. 소리질렀던 일을
+    없었던 일로 해달라고 요구'). 새 행위의 날이면 앞 마디가 끝난 자리에 오고, 행위는 보통 일어난 순서로 말한다 —
+    앞 마디가 끝나지 않은 자리에서(clause_closed 아님) 앞 날짜보다 앞선 날(반년 안)을 말하면 그 날은 지금 마디 속에서 가리키는 날이다."""
+    a, b = _day_no(prev_quote), _day_no(quote)
+    return a is not None and b is not None and 0 < a - b < 186 and not clause_closed(between)
 
 
 def head_end(text: str) -> int:
@@ -205,7 +238,7 @@ def head_end(text: str) -> int:
                 return hits[i].start
         return len(text)
     for prev, h in zip(hits, hits[1:]):
-        if inner_date(text, prev.end, h.start, h.end):
+        if inner_date(text, prev.end, h.start, h.end, prev.quote):
             return h.start
     return len(text)
 

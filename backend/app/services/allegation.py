@@ -382,3 +382,126 @@ def act_from_snapshot(row: dict) -> dict:
     """혐의사실 스냅샷 한 줄을 compose_act가 읽는 행위 모양으로 바꾼다."""
     return {"id": row.get("act_id"), "position": row.get("position"),
             "fields": {k: {"value": v, "knowledge_state": "known"} for k, v in row.items() if v not in (None, "") and k not in ("act_id", "position")}}
+
+
+# ── 같은 징계건명의 사실 묶기(2026-12-14 사용자 요청) ─────────────────────────────────────────────
+# 여러 사실의 징계건명이 같으면 건명 제목 항을 하나로 묶고, 사실마다 '가. 2024. 12. 3. 08시경 관련' 같은 하위 항을 둔다.
+# 의무 조항 문장은 같은 것은 한 번, 다른 것은 이어서 적고, '이로써 …하였다.'는 그 건명의 맨 끝에 한 번만 적는다.
+# 사실 문장(징계혐의자는 …)은 고치지 않는다 — 문장 앞의 '그럼에도 불구하고'만 묶음 머리로 올린다.
+
+_SUB = "가나다라마바사아자차카타파하"
+_LAW_HEAD = re.compile(r"^(.*?)\s*(제\d+조(?:의\d+)?.*)$")
+
+
+def _parts(text: str) -> tuple[str | None, str, str | None]:
+    """compose_act 결과(의무 문장\\n사실 문장\\n결론)를 나눈다. 사용자가 직접 저장한 문안도 같은 꼴로 읽는다."""
+    lines = [x for x in str(text).split("\n") if x.strip()]
+    concl = lines.pop() if lines and lines[-1].lstrip().startswith("이로써") else None
+    duty = lines.pop(0) if len(lines) > 1 and "징계혐의자" not in lines[0] else None
+    return duty, " ".join(lines), concl
+
+
+def _continuative(sentence: str) -> str | None:
+    """'…아니 된다.'·'…하여야 한다.' → '…아니 되고,'·'…하여야 하고,' (앞 문장을 다음 문장과 잇는 꼴). 못 바꾸면 None."""
+    s = sentence.rstrip()
+    if not s.endswith("다."):
+        return None
+    stem = s[:-2]
+    if stem.endswith("는"):            # '지킨다'꼴이 아닌 '…하는다'는 없음 — '-는다'(먹는다) → '먹고'
+        return stem[:-1] + "고,"
+    last = stem[-1:]
+    code = ord(last) - 0xAC00 if last else -1
+    if 0 <= code < 11172 and code % 28 == 4:  # 받침 ㄴ(된·한·간): ㄴ을 떼면 어간(되·하·가)
+        return stem[:-1] + chr(ord(last) - 4) + "고,"
+    if 0 <= code < 11172 and code % 28 == 0:  # '…이다'처럼 받침 없는 어간
+        return stem + "고,"
+    return None
+
+
+def merge_duties(duties: list[str]) -> str:
+    """의무 문장들을 하나로: 같은 문장은 한 번, 같은 법이면 뒤 문장의 법 이름을 뺀다.
+    '…아니 되고, 제26조에 따르면 …아니 된다.' 끝맺음을 이을 수 없으면 문장을 그대로 나란히 둔다."""
+    seen: list[str] = []
+    for d in duties:
+        if d and d.strip() not in seen:
+            seen.append(d.strip())
+    if len(seen) <= 1:
+        return seen[0] if seen else ""
+    out, law_prev = [], None
+    for i, d in enumerate(seen):
+        m = _LAW_HEAD.match(d)
+        law, rest = (m.group(1).strip(), m.group(2)) if m else (None, d)
+        piece = rest if (law and law == law_prev) else d
+        law_prev = law or law_prev
+        if i < len(seen) - 1:
+            joined = _continuative(piece)
+            if joined is None:
+                return " ".join(seen)
+            piece = joined
+        out.append(piece)
+    return " ".join(out)
+
+
+def _sub_title(f: dict, n: int) -> str:
+    """하위 항 제목: '2024. 12. 3. 08시경 관련'(시각 'HH:MM경' → 'HH시경'·'HH시 MM분경'). 일시를 모르면 '○번째 사실 관련'."""
+    start, _end = _when_phrase(f)
+    if not start or start.startswith("일시불상"):
+        return f"{n}번째 사실 관련"
+    start = re.sub(r"(\d{1,2}):00경", r"\1시경", start)
+    start = re.sub(r"(\d{1,2}):(\d{2})경", r"\1시 \2분경", start)
+    return f"{start} 관련"
+
+
+def grouped(case: dict) -> bool:
+    """2단계 마지막 정리에서 같은 징계건명의 사실을 묶었는가(사건 정보 allegation_grouped, 2026-12-14 사용자 요청)."""
+    return (case.get("case_fields", {}).get("allegation_grouped") or {}).get("value") == "yes"
+
+
+def shared_charges(case: dict) -> dict[str, list[int]]:
+    """둘 이상의 사실이 같은 징계건명을 가진 건명 → 그 사실들의 항 번호."""
+    by: dict[str, list[int]] = {}
+    for a in sorted(case.get("acts", []), key=lambda x: x.get("position") or 0):
+        cat = _v(a["fields"].get("charge_category"))
+        if cat:
+            by.setdefault(cat, []).append(a.get("position"))
+    return {k: v for k, v in by.items() if len(v) > 1}
+
+
+def group_rows(entries: list[tuple[str | None, str, dict]], merge: bool = True) -> list[str]:
+    """[(징계건명, compose_act 결과, 행위 칸)] → 붙임에 넣을 항 목록('N. 건명\\n…'). merge이고 같은 건명이 둘 이상이면 하나로 묶는다.
+    건명이 없거나 하나뿐인 건명, 묶지 않을 때(merge=False)는 예전 그대로."""
+    if not merge:
+        return [(f"{i}. {cat}" if cat else f"{i}.") + "\n" + text for i, (cat, text, _f) in enumerate(entries, 1)]
+    order: list[str | None] = []
+    by: dict[str, list] = {}
+    for cat, text, f in entries:
+        key = cat or None
+        if key and key in by:
+            by[key].append((text, f))
+            continue
+        if key:
+            by[key] = [(text, f)]
+        order.append(key if key else ("", text, f))  # type: ignore[arg-type]
+    rows, n = [], 0
+    for item in order:
+        n += 1
+        if isinstance(item, tuple):  # 건명 없는 사실
+            rows.append(f"{n}.\n{item[1]}")
+            continue
+        group = by[item]
+        if len(group) == 1:
+            rows.append(f"{n}. {item}\n{group[0][0]}")
+            continue
+        parts = [_parts(t) for t, _f in group]
+        duty = merge_duties([d for d, _s, _c in parts if d])
+        concl = next((c for _d, _s, c in reversed(parts) if c), None)
+        lines = [f"{n}. {item}", ""]
+        if duty:
+            lines += ["  " + duty, "", "  그럼에도 불구하고", ""]
+        for k, ((_d, sent, _c), (_t, f)) in enumerate(zip(parts, (g for g in group), strict=True)):
+            body = sent.removeprefix(SOFT_LEAD).strip()
+            lines += [f"  {_SUB[k % len(_SUB)]}. {_sub_title(f, k + 1)}", "", "    " + body, ""]
+        if concl:
+            lines.append("  " + concl.strip())
+        rows.append("\n".join(lines).rstrip())
+    return rows

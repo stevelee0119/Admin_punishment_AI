@@ -32,8 +32,8 @@ b, strong { font-weight: 700; }
 .cover .bottom { background: var(--cream); height: 101mm; padding: 13mm 20mm 0; }
 .cover .bottom h3 { font-size: 12pt; margin: 0 0 5mm; color: var(--navy); font-weight: 700; }
 .toc { display: grid; grid-template-columns: 1fr 1fr; column-gap: 11mm; }
-.toc div { display: flex; justify-content: space-between; border-bottom: 1px dashed #B9BFCB; padding: 2.4mm 0; font-size: 10.5pt; }
-.cover .note { font-size: 8.5pt; color: var(--mute); margin-top: 6mm; line-height: 1.55; }
+.toc div { display: flex; justify-content: space-between; border-bottom: 1px dashed #B9BFCB; padding: 1.7mm 0; font-size: 10.5pt; }
+.cover .note { font-size: 8.5pt; color: var(--mute); margin-top: 4mm; line-height: 1.55; }
 /* 공통 상자 */
 .cards { display: grid; gap: 4mm; }
 .c4 { grid-template-columns: repeat(4, 1fr); } .c3 { grid-template-columns: repeat(3, 1fr); } .c2 { grid-template-columns: 1fr 1fr; }
@@ -79,6 +79,7 @@ tr:nth-child(even) td { background: #F6F8FC; }
 .rel li { margin-bottom: 0.8mm !important; }
 .rel td:first-child b { display: block; font-size: 9.6pt; }
 .rel ul { margin: 0; padding-left: 4.5mm; } .rel li { margin-bottom: 1.2mm; }
+.score td, .score th { padding: 1.6mm 3mm; font-size: 8.8pt; line-height: 1.45; }
 .route { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 3mm; margin-top: 4mm; }
 .route div { border-radius: 3mm; padding: 3.5mm 4mm; font-size: 8.8pt; line-height: 1.6; }
 .route b:first-child { display: block; font-size: 9.6pt; margin-bottom: 1mm; }
@@ -97,11 +98,12 @@ tr:nth-child(even) td { background: #F6F8FC; }
   <div class="bottom">
     <h3>목차</h3>
     <div class="toc">
-      <div><span>1. 한눈에 보기</span><span>2</span></div><div><span>6. 규정 질문·근거와 한글 연동</span><span>7</span></div>
-      <div><span>2. 화면 구성</span><span>3</span></div><div><span>7. 보안과 데이터의 일생</span><span>8</span></div>
-      <div><span>3. 10단계 업무 흐름과 서식</span><span>4</span></div><div><span>8. 릴리스별 개선 내용</span><span>9</span></div>
-      <div><span>4. 작동 원리 — 말이 서식이 되기까지</span><span>5</span></div><div><span>9. 설치·사양과 사용 시 유의점</span><span>10</span></div>
-      <div><span>5. AI의 역할과 안전장치</span><span>6</span></div><div style="border:0"></div>
+      <div><span>1. 한눈에 보기</span><span>2</span></div><div><span>7. 보안과 데이터의 일생</span><span>8</span></div>
+      <div><span>2. 화면 구성</span><span>3</span></div><div><span>8. 릴리스별 개선 내용</span><span>9</span></div>
+      <div><span>3. 10단계 업무 흐름과 서식</span><span>4</span></div><div><span>9. 릴리스별 평가 점수 비교</span><span>10</span></div>
+      <div><span>4. 작동 원리 — 말이 서식이 되기까지</span><span>5</span></div><div><span>10. AI 기능별 기여</span><span>11</span></div>
+      <div><span>5. AI의 역할과 안전장치</span><span>6</span></div><div><span>11. 작은 AI 모델과의 기능 비교</span><span>12</span></div>
+      <div><span>6. 규정 질문·근거와 한글 연동</span><span>7</span></div><div><span>12. 설치·사양과 사용 시 유의점</span><span>13</span></div>
     </div>
     <p class="note">이 자료의 화면은 시험용 가상 사건(이가상 병)으로 만든 것입니다. 수치는 개발 기록(CLAUDE.md·평가 기록)에 적힌 실측값이며, 낮은 사양 배포 PC에서의 실측은 아직 하지 않았습니다.</p>
   </div>
@@ -319,22 +321,104 @@ tr:nth-child(even) td { background: #F6F8FC; }
       <li>한 문장 속 둘째 일시에서 행위를 나누지 않기, 꾸밈말 뒤 명사 끝맺음</li>
       <li>‘…여야 하나·…어도 되나’처럼 묻는 어미로 끝난 말이 값으로 저장되던 네 가지 경로 차단</li>
       <li>화면에 연결되지 않은 예전 경로·잔여 코드 정리</li></ul></td></tr>
-    <tr><td><b>{{RELEASE}}</b><span class="small">{{COMMIT}}</span></td><td>{{BUILD_DATE}}<br><span class="small">(현재 최신)</span></td><td><ul>
-      <li><b>AI 기능 확대</b>: 1단계 끝 혐의사실 문장 AI 정리(바뀐 낱말 노란 표시·조사 경과 마디 뺌), 2단계 의무 조항·징계건명 AI 추천(규칙 1순위 유지, 기본법 제27조 제1항 제4호 마지막 후보), AI 비위 유형 판정 보조, 규칙과 AI가 엇갈리면 되묻기</li>
-      <li><b>징계의결불요구(서면경고) 경로</b>와 <b>징계권자 최종 결정 때만 바뀌는 진행 단계</b>(경로 전환 모션), ‘혐의사실 확정’ 질문 삭제 → 다음 단계 이동 때 자동 확정</li>
-      <li><b>한글에서 고쳐 저장하면 자동 되가져오기</b>, 10단계 사건 종결 = 자료 삭제(문서 전체 zip 내려받기), 교재 검색·자료 업데이트로 법령·교재 교체</li>
-      <li>대화 개선: 같은 질문은 두 번까지, 구체화 답이 다른 마디를 지우지 않음, ‘A를 B로 바꿔 줘’ 구절 바꾸기, 숫자만 한 답을 물은 뜻대로, 사용자 점검 반영(연도 ‘26’, 의결서 출석란·결론 등)</li>
-      <li>절차 안내: 통지 특별 사정 기록 시 기한 경고를 주황 ‘사유 있음’으로, 7단계 군인권지키미 적법성심사 → 회신 뒤 조치 순서</li>
-      <li><b>Windows 실측 첫 실시</b>(대화 한 턴 중앙값 6.1초)와 결함 수정, 안정성(작업 스레드·모델 뒤 로딩·백엔드 자동 재시작·운영 로그), Python 3.14·Node 26·Electron 45.7</li>
-      <li>화면: 챗봇 창 나눔스퀘어 라운드·할 일/근거 탭 IBM Plex Sans KR, 한 줄 탭, 그림 위주 도움말, 좌하단 프로그램 버전 표시</li></ul></td></tr>
+    <tr><td><b>{{RELEASE}}</b><span class="small">{{COMMIT}}</span></td><td>{{BUILD_DATE}}<br><span class="small">(이번 설치본)</span></td><td><ul>
+      <li><b>AI가 맡는 일 확대</b>: 1단계 끝 혐의사실 문장 정리, 2단계 의무 조항·징계건명 추천, 비위 유형 판정 보조, 4단계 ‘달라진 점’ 고치기 — AI가 읽고 코드는 원문과 대조만</li>
+      <li><b>2단계 기다림 줄이기·사실 묶기</b>: 추천을 미리 계산해 첫 추천 대기 약 35초 → 16초(이후 0초), 같은 징계건명 사실은 한 항(가·나)으로 정리</li>
+      <li><b>서면경고(징계의결불요구) 경로</b>: 징계권자 최종 결정 때만 진행 단계가 바뀜, 혐의사실은 다음 단계로 갈 때 자동 확정</li>
+      <li><b>한글에서 고쳐 저장하면 자동 반영</b>, 사건 종결 때 문서 전체 zip 내려받기 뒤 자료 삭제</li>
+      <li><b>대화</b>: 물음꼴 말을 값으로 저장하지 않음, 같은 질문은 두 번까지, ‘A를 B로 바꿔 줘’, 숫자만 한 답을 물은 뜻대로, 혐의사실 추가 질문</li>
+      <li><b>안정성·화면</b>: Windows 실측(한 턴 중앙값 약 6초), 백엔드 자동 재시작·운영 로그, 그림 도움말·버전 표시, 근거 탭 ‘검토 전 원문’·변경 이력 정리</li></ul></td></tr>
   </table>
   <p class="small" style="margin-top:4mm">AI 모델 묶음(model-ax4-ba21c20e-q4km-v2)은 모델이 바뀌지 않아 그대로 씁니다.</p>
   <div class="foot">징계업무보조 AI 설명자료 · 9</div>
 </section>
 
-<!-- 10. 설치 -->
+<!-- 10. 평가 점수 -->
 <section class="page">
   <span class="num">9</span>
+  <h1>릴리스별 평가 점수 비교</h1>
+  <p class="lead">세 릴리스의 코드를 <b>같은 PC·같은 평가 세트·같은 채점 기준</b>으로 다시 재었습니다. 평가 문장은 개발자가 아닌 별도 작성자가 쓴 것이고, 그중 <b>봉인 세트</b>(규칙·지시문을 고칠 때 문장을 보지 않는 세트)만 실었습니다.</p>
+  <div class="cards c3">
+    <div class="stat"><div class="big sm">154 → <b>185</b></div><p>바르게 처리한 말(215건 중)<br>12. 7.자 규칙만 72% → 이번 설치본 AI 사용 <b>86%</b> (규칙 개선 +22, AI +9)</p></div>
+    <div class="stat"><div class="big sm">34 → <b>14</b></div><p>잘못 저장한 말(215건 중)<br>12. 7.자 규칙만 → 이번 설치본 AI 사용 (규칙 개선 −14, AI −6)</p></div>
+    <div class="stat"><div class="big sm">1,996 → 2,074 → <b>2,488</b></div><p>자동 시험 수(백엔드)<br>기능이 뒤로 가지 않게 고정한 확인</p></div>
+  </div>
+  <h2 style="margin-top:5mm">봉인 세트별 결과 — 바르게 · 잘못 저장 · 놓침</h2>
+  <table class="score">
+    <tr><th style="width:40mm">봉인 세트(건수)</th><th>방식</th><th>12. 7.자<br><span style="font-weight:400">pilot.195</span></th><th>12. 9.자<br><span style="font-weight:400">pilot.212</span></th><th>이번 설치본<br><span style="font-weight:400">{{RELEASE}}</span></th></tr>
+    <tr><td rowspan="2"><b>1~10단계 대화 전반</b> (102)</td><td>규칙만</td><td>80 · 10 · 12</td><td>80 · 10 · 12</td><td>82 · 9 · 11</td></tr>
+    <tr><td>AI 사용</td><td>83 · 9 · 10</td><td>84 · 8 · 10</td><td><b>85 · 8 · 9</b></td></tr>
+    <tr><td rowspan="2"><b>물음표 없는 질문</b> (41)<br><span class="small">값으로 저장하면 안 되는 말</span></td><td>규칙만</td><td>29 · 12 · 0</td><td>29 · 12 · 0</td><td>38 · 3 · 0</td></tr>
+    <tr><td>AI 사용</td><td>28 · 13 · 0</td><td>32 · 9 · 0</td><td><b>38 · 3 · 0</b></td></tr>
+    <tr><td rowspan="2"><b>5~10단계·1단계 칸</b> (42)</td><td>규칙만</td><td>31 · 5 · 6</td><td>31 · 5 · 6</td><td>36 · 3 · 3</td></tr>
+    <tr><td>AI 사용</td><td>31 · 5 · 6</td><td>31 · 5 · 6</td><td><b>36 · 3 · 3</b></td></tr>
+    <tr><td rowspan="2"><b>4단계 ‘달라진 점’</b> (30)<br><span class="small">혐의사실 고쳐 반영</span></td><td>규칙만</td><td>14 · 7 · 9</td><td>14 · 7 · 9</td><td>20 · 5 · 5</td></tr>
+    <tr><td>AI 사용</td><td>13 · 8 · 9</td><td>14 · 7 · 9</td><td><b>26 · 0 · 4</b></td></tr>
+    <tr><td rowspan="3" style="background:#E8EEFC"><b>합계</b> (215)</td><td style="background:#E8EEFC">규칙만</td><td style="background:#E8EEFC">154 · 34 · 27</td><td style="background:#E8EEFC">154 · 34 · 27</td><td style="background:#E8EEFC"><b>176 · 20 · 19</b></td></tr>
+    <tr><td style="background:#E8EEFC">AI 사용</td><td style="background:#E8EEFC">155 · 35 · 25</td><td style="background:#E8EEFC">161 · 29 · 25</td><td style="background:#E8EEFC"><b>185 · 14 · 16</b></td></tr>
+    <tr><td style="background:#E8EEFC">AI 효과</td><td style="background:#E8EEFC">바르게 +1 · 잘못 +1</td><td style="background:#E8EEFC">바르게 +7 · 잘못 −5</td><td style="background:#E8EEFC"><b>바르게 +9 · 잘못 −6</b></td></tr>
+  </table>
+  <div class="cards c2" style="margin-top:4mm">
+    <div class="box"><h4>읽는 법</h4><p><b>잘못 저장</b>이 가장 나쁜 결과입니다(담당자가 모르고 지나칠 수 있음). <b>놓침</b>은 저장하지 않고 다시 묻는 경우라 담당자가 한 번 더 답하면 됩니다. ‘AI 사용’은 각 릴리스의 기본 방식(실제 AI 모델 A.X 4.0 Light)입니다.</p></div>
+    <div class="box"><h4>응답 시간(한 턴 중앙값, 사용자 PC)</h4><p>대화 전반 약 5초, 5~10단계 칸 약 6초, ‘달라진 점’ 약 12초(AI가 고칠 곳을 읽고 코드가 원문과 대조). 12. 9.자는 대화 전반 약 5초.</p></div>
+  </div>
+  <div class="callout" style="margin-top:4mm;padding:3mm 4.5mm;font-size:8.8pt;line-height:1.6">측정 조건: Windows 11·Core Ultra 7 255H·32GB(권장 사양보다 높은 PC), 2026. 12. 14. 같은 날 측정. 물음표 없는 질문·5~10단계 칸·‘달라진 점’ 세트는 12. 9.자 뒤에 만든 것이라, 이번 설치본은 같은 작성자가 쓴 <b>개발용</b> 문장으로 고친 효과가 함께 들어 있습니다(봉인 문장은 보지 않음). 12. 7.자의 대화 전반은 AI가 일부 질문에서만 쓰이던 방식입니다.</div>
+  <div class="foot">징계업무보조 AI 설명자료 · 10</div>
+</section>
+
+<!-- 11. AI 기능별 기여 -->
+<section class="page">
+  <span class="num">10</span>
+  <h1>AI 기능별 기여</h1>
+  <p class="lead">앞 쪽 점수표는 ‘대화 한 마디를 어느 칸에 넣는가’만 잽니다. AI(A.X 4.0 Light, 약 4.4GB)는 그 밖에 <b>규칙으로는 만들 수 없는 일</b>을 맡습니다. 기능마다 AI를 끈 프로그램(규칙만)과 켠 프로그램을 같은 세트로 견준 개발 기록의 실측값입니다.</p>
+  <table class="score">
+    <tr><th style="width:44mm">AI가 맡은 기능</th><th style="width:38mm">평가 세트</th><th>규칙만<br><span style="font-weight:400">(AI 없을 때)</span></th><th>AI 사용</th><th style="width:20mm">AI 응답<br><span style="font-weight:400">(중앙값)</span></th></tr>
+    <tr><td><b>2단계 의무 조항 추천</b><br><span class="small">1번 후보가 맞는 조항</span></td><td>봉인 34건<br><span class="small">개발 116건</span></td><td>9<br><span class="small">31</span></td><td><b>23</b><br><span class="small">87</span></td><td rowspan="2">사례당<br>11~15초<br><span class="small">(두 질문)</span></td></tr>
+    <tr><td><b>2단계 징계건명 추천</b><br><span class="small">추천 3개 안에 정답</span></td><td>봉인 34건<br><span class="small">개발 116건</span></td><td>18<br><span class="small">42</span></td><td><b>25</b><br><span class="small">86</span></td></tr>
+    <tr><td><b>비위 유형 판정 보조</b><br><span class="small">요소 질문(부위·시각 등)을 고를 유형</span></td><td>봉인 120건</td><td>재현율 0.39<br><span class="small">정밀도 0.75</span></td><td><b>재현율 0.81</b><br><span class="small">정밀도 0.71</span></td><td>2초</td></tr>
+    <tr><td><b>1단계 끝 혐의사실 문장 정리</b><br><span class="small">끝맺음·조사·겹친 말 정리</span></td><td>개발 80문장</td><td>기능 없음<br><span class="small">(규칙 문장 그대로)</span></td><td><b>47문장 정리</b><br><span class="small">사실 검사에 걸린 11문장은 그대로</span></td><td>4.7초</td></tr>
+    <tr><td><b>혐의사실에서 조사·처리 내용 빼기</b><br><span class="small">‘진술서도 받았어요’ 같은 마디</span></td><td>봉인 120건</td><td>조사 정보가 남은 문장 25</td><td><b>15</b><br><span class="small">새로 빠진 행위 0</span></td><td>(위와 함께)</td></tr>
+    <tr><td><b>4단계 ‘달라진 점’ 반영</b><br><span class="small">혐의사실의 바뀐 부분 고치기</span></td><td>봉인 30건</td><td>20 · 5 · 5<br><span class="small">바르게·잘못·놓침</span></td><td><b>26 · 0 · 4</b></td><td>약 12초</td></tr>
+    <tr><td><b>여러 날짜가 섞인 행위 답 나누기</b></td><td>봉인 18건<br><span class="small">개발 54건</span></td><td>16<br><span class="small">41</span></td><td>16 <span class="small">(차이 없음)</span><br><span class="small">48</span></td><td>6~8초</td></tr>
+    <tr><td><b>규정 질문 답하기</b><br><span class="small">답하는 조문 문장 고르기·쉬운 설명</span></td><td>질문 15건</td><td>관련 조문 원문만 보임</td><td><b>15/15</b> 문장 강조<br><span class="small">+ AI 설명(검사 통과분만)</span></td><td>약 22초<br><span class="small">+ 설명 20~51초</span></td></tr>
+  </table>
+  <div class="cards c2" style="margin-top:4mm">
+    <div class="box"><h4>정리</h4><p>AI의 기여는 <b>추천·문장 정리·규정 설명·혐의사실 고치기</b>에 몰려 있습니다. 이 기능들은 AI가 없으면 아예 없거나(문장 정리·설명) 크게 떨어집니다(조항 추천 9 → 23). 대화 칸 넣기에서는 AI가 읽은 값을 코드가 원문과 대조해 통과할 때만 쓰도록 일부러 묶어 두어 기여가 작습니다.</p></div>
+    <div class="box"><h4>AI가 없거나 응답하지 않으면</h4><p>모든 기능이 규칙 결과로 동작합니다(AI가 있을 때가 없을 때보다 나빠지지 않게). 추천은 규칙 후보 + ‘그 밖에 군기를 문란하게 하는 행위(제27조 제1항 제4호)’, 문장은 규칙이 만든 문장, 규정 질문은 원문만 보입니다.</p></div>
+  </div>
+  <div class="callout" style="margin-top:4mm;padding:3mm 4.5mm;font-size:8.8pt;line-height:1.6">측정 조건: 기능마다 측정한 날(2026. 12. 7.~12. 14.)과 세트가 다릅니다. 개발 세트 값은 그 세트로 고친 효과가 들어 있어 실제보다 높게 나옵니다 — 봉인 세트 값을 먼저 보십시오. 응답 시간은 사용자 PC(Core Ultra 7·32GB) 또는 개발 서버(Linux 4코어) 실측이며, 낮은 사양 배포 PC에서는 더 걸릴 수 있습니다.</div>
+  <div class="foot">징계업무보조 AI 설명자료 · 11</div>
+</section>
+
+<!-- 11. 모델 비교 -->
+<section class="page">
+  <span class="num">11</span>
+  <h1>작은 AI 모델(Kanana)과의 기능 비교</h1>
+  <p class="lead">더 작은 모델로 같은 일을 할 수 있으면 설치 용량과 메모리를 줄일 수 있습니다. 지금 모델(A.X 4.0 Light, 4.4GB)과 Kanana 1.5 2.1B(1.5GB, 같은 4비트 양자화)를 <b>같은 프로그램 경로·같은 평가 세트</b>로 견줬습니다(사용자 PC, Core Ultra 7·32GB, 2026. 12. 14.). A.X 값은 이전 실측을 썼습니다.</p>
+  <table class="score">
+    <tr><th style="width:52mm">기능</th><th style="width:34mm">평가 세트</th><th>규칙만</th><th>A.X 4.0 Light<br><span style="font-weight:400">4.4GB</span></th><th>Kanana 2.1B<br><span style="font-weight:400">1.5GB</span></th></tr>
+    <tr><td><b>대화 칸 넣기</b><br><span class="small">바르게·잘못 저장·놓침</span></td><td>봉인 102건</td><td>82·9·11</td><td><b>85·8·9</b></td><td>82·8·12</td></tr>
+    <tr><td><b>물음꼴·5~10단계 칸</b></td><td>봉인 41건 · 42건</td><td>38·3·0 · 36·3·3</td><td>38·3·0 · 36·3·3</td><td>38·3·0 · 35·<b style="color:#B42318">4</b>·3</td></tr>
+    <tr><td><b>4단계 ‘달라진 점’</b></td><td>봉인 30건</td><td>20·5·5</td><td><b>26·0·4</b></td><td>15·<b style="color:#B42318">13</b>·2</td></tr>
+    <tr><td><b>의무 조항 추천</b><br><span class="small">1번 후보 적중(무관 후보)</span></td><td>봉인 34건</td><td>9</td><td><b>23</b> (11)</td><td>17 (17)</td></tr>
+    <tr><td><b>징계건명 추천</b><br><span class="small">1번 적중 · 3개 안 적중(무관)</span></td><td>봉인 34건</td><td>15 · 18</td><td><b>17 · 25</b> (9)</td><td>10 · 20 (14)</td></tr>
+    <tr><td><b>비위 유형 판정 보조</b><br><span class="small">재현율 · 정밀도</span></td><td>봉인 120건</td><td>0.39 · 0.75</td><td>0.81 · <b>0.71</b></td><td><b>0.82</b> · 0.68</td></tr>
+    <tr><td><b>말 의도 판별</b></td><td>25건</td><td>—</td><td><b>22/25</b></td><td>16/25</td></tr>
+    <tr><td><b>대화 정보 추출</b><br><span class="small">재현율</span></td><td>56건</td><td>0.702</td><td>0.974</td><td><b>0.991</b></td></tr>
+    <tr><td><b>여러 날짜 행위 나누기</b></td><td>봉인 18 · 개발 54</td><td>16 · 41</td><td><b>16</b> · 48</td><td>14 · <b>50</b></td></tr>
+    <tr><td><b>규정 질문 답 문장 고르기</b></td><td>15건</td><td>원문만</td><td><b>15/15</b></td><td>14/15</td></tr>
+  </table>
+  <div class="cards c2" style="margin-top:4mm">
+    <div class="box"><h4>결론: A.X 4.0 Light 유지</h4><p>Kanana는 추출·행위 나누기(개발)·유형 판정 재현율에서는 비슷하거나 조금 낫지만, <b>추천</b>(의무 조항 23 → 17, 무관 후보 11 → 17), <b>의도 판별</b>(22 → 16), <b>규정 질문</b>(15 → 14)에서 떨어지고, 4단계 ‘달라진 점’에서는 30건 중 <b>13건을 잘못 고칩니다</b>(A.X 0건). 담당자가 그대로 쓸 수 있는 추천과 사실 보존이 이 프로그램의 핵심이라 용량 2.9GB를 아끼려고 바꾸지 않습니다.</p></div>
+    <div class="box"><h4>속도와 용량</h4><p>Kanana는 한 번 응답이 대체로 빠릅니다(대화 칸 중앙값 3.2초 대 5.1초, 정보 추출 2.7초). 다만 추천은 사례당 14초로 A.X와 비슷하고, 문장 정리는 구조 해석까지 함께 돌려 8.8초였습니다. 모델 파일 1.5GB 대 4.4GB로 설치 묶음과 메모리는 약 3분의 1입니다.</p></div>
+  </div>
+  <div class="callout" style="margin-top:4mm;padding:3mm 4.5mm;font-size:8.8pt;line-height:1.6">측정 조건: Kanana는 비교 평가 전용으로 원본(kakaocorp/kanana-1.5-2.1b-instruct-2505)에서 변환했고 프로그램 코드는 그대로 두었습니다. 지시문은 A.X에 맞춰 다듬어진 것이라 Kanana에 불리할 수 있습니다. 문장 정리는 두 모델의 측정 방식이 달라(Kanana는 구조 해석 포함 71문장 중 36문장 정리) 표에 넣지 않았습니다. 낮은 사양 배포 PC에서의 실측은 하지 않았습니다.</div>
+  <div class="foot">징계업무보조 AI 설명자료 · 12</div>
+</section>
+
+<!-- 12. 설치 -->
+<section class="page">
+  <span class="num">12</span>
   <h1>설치·사양과 사용 시 유의점</h1>
   <p class="lead">설치 파일과 AI 모델 묶음을 함께 받아 설치합니다.</p>
   <div class="flow">
@@ -362,7 +446,7 @@ tr:nth-child(even) td { background: #F6F8FC; }
     <div class="box amber"><h4>빈 칸·육군규정 서식</h4><p>노란 빈 칸과 ‘공식 서식 아님’ 문서는 직접 보완하거나 한글에서 작성합니다. 적법성심사요청서는 군인권지키미에서 진행합니다.</p></div>
   </div>
   <div class="callout">아직 하지 않은 확인: 낮은 사양 배포 PC에서의 AI 응답 시간, 실제 한글 2018이 저장한 파일의 되가져오기, Windows에서의 문서 전체 zip 저장 창, 서면경고 경로 서식(처분사전통지서)의 한글 화면. 법적 판정 규칙은 모두 ‘검토 전’ 상태라 자동 판정하지 않고 확인을 요청합니다.</div>
-  <div class="foot">징계업무보조 AI 설명자료 · 10</div>
+  <div class="foot">징계업무보조 AI 설명자료 · 13</div>
 </section>
 </body>
 </html>

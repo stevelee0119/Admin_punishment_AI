@@ -141,6 +141,8 @@ def _canon_answer(answers: dict, slot: str, seen: dict) -> str | None:
 
 
 _AFTER_DONE = {"confirm_snapshot"}  # 질문이 없어진 칸: 단계가 끝난 자리로 본다
+# 사용자 결정으로 더는 묻지 않는 질문의 평가 사례는 세지 않는다(판정을 바꾸지 않고 '폐기'로 따로 보인다).
+_RETIRED = {"count": "‘한 번이었나요, 여러 번이었나요?’ 질문 삭제(2026-12-14 사용자 결정)"}
 
 
 def position(api: Api, canon: dict, step: int, slot: str, record: dict | None = None, nth: int = 1) -> tuple[str, dict]:
@@ -385,6 +387,9 @@ def main() -> int:
                 continue
             sw.target = mock
             sealed[0] = c.get("split") == "holdout"
+            if c["slot"] in _RETIRED and c["step"] == 1:
+                print(f"- {c['id']} 폐기: {_RETIRED[c['slot']]}")
+                continue
             try:
                 cid, q = position(api, canon_all[c.get("variant", "base")], c["step"], c["slot"], nth=int(c.get("nth", 1)))
             except (LookupError, RuntimeError) as exc:

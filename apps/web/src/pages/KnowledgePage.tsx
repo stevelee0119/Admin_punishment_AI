@@ -108,7 +108,7 @@ export function KnowledgePage() {
                 {(hints.data ?? []).map((h) => (
                   <div key={h.term} className="banner" role="note" style={{ display: 'block' }}>
                     <p style={{ margin: 0 }}>‘{h.term}’은 지금은 쓰지 않는 용어예요. 현행 용어는 ‘{h.current}’이에요.
-                      {h.review_state !== 'reviewed' && <> <Chip tone="w">법무 검토 전</Chip></>}</p>
+                      {' '}<Chip tone="w">구법</Chip>{/* 구법 용어 안내 표시(2026-12-15 사용자 요청: '법무 검토 전' 대신 '구법') */}</p>
                     <p className="nt" style={{ margin: '2px 0' }}>{h.note} 출처: {h.source}</p>
                     <button className="btn sm" onClick={() => { setQ(h.current); setSubmitted(h.current); }}>{h.current}으로 찾기</button>
                   </div>

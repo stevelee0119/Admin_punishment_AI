@@ -150,7 +150,7 @@ def test_no_parties_moves_on_without_complaint(api):
 
 def test_message_after_step_done_is_answered(api):
     c = _one_act(api)
-    for t in ("2026년 11월 3일 21시예요", "위병소요", "모름", "모름", "아직 없어요", "없어요"):  # 근무지 이탈 틀(이탈 시간·동기)은 모름
+    for t in ("2026년 11월 3일 21시예요", "위병소요", "모름", "모름", "아직 없어요", "없어요", "없어요"):  # 근무지 이탈 틀(이탈 시간·동기)은 모름, 더 있는 사실 질문(more_acts)도 없음
         m = say(api, c, t)
         if any(x["type"] == "step_done" for x in m):
             break

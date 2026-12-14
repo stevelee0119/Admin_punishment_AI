@@ -1,0 +1,104 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>시안 2판: 문장 정리 ‘고칠 곳 없음’ 팝업 (2026-12-14)</title>
+<style>
+@font-face{font-family:Roka;src:url(../../apps/web/src/assets/fonts/roka/RokaMedium.ttf)}@font-face{font-family:Roka;font-weight:700;src:url(../../apps/web/src/assets/fonts/roka/RokaB.ttf)}
+body{font-family:Roka,"Malgun Gothic",sans-serif;background:#EFEBE3;margin:0;padding:28px;color:#222}
+h1{font-size:22px;margin:0 0 6px}.lead{color:#555;margin:0 0 20px;font-size:14px}
+.row{display:grid;grid-template-columns:1fr 1.25fr;gap:24px;align-items:start}
+.cap{font-size:14px;font-weight:700;margin:0 0 8px;color:#1B2A55}
+.stage{position:relative;height:470px;border-radius:12px;background:#D9DDE6;overflow:hidden}
+.back{position:absolute;inset:0;background:rgba(20,26,38,.42);display:flex;align-items:center;justify-content:center}
+.box{width:430px;background:#fff;border-radius:16px;padding:26px 26px 20px;text-align:center;border-top:5px solid #2F5BD8;box-shadow:0 18px 48px rgba(20,26,38,.28)}
+.box h2{margin:12px 0 6px;font-size:20px;color:#1B2A55}.box p{margin:0 0 16px;font-size:14.5px;color:#444}
+.ic{width:52px;height:52px;margin:0 auto;border-radius:50%;background:#E8EEFC;display:flex;align-items:center;justify-content:center}
+.sp{width:24px;height:24px;border:3px solid #C9D5F5;border-top-color:#2F5BD8;border-radius:50%;animation:r 1s linear infinite}@keyframes r{to{transform:rotate(360deg)}}
+.bar{height:12px;border-radius:6px;background:#E8ECF5;overflow:hidden}.bar i{display:block;height:100%;width:62%;background:linear-gradient(90deg,#5B7FE6,#2F5BD8);border-radius:6px}
+.meta{display:flex;justify-content:space-between;margin-top:8px;font-size:13px;color:#666}
+/* 고칠 곳 없음 */
+.ok{width:470px;background:#fff;border-radius:22px;overflow:hidden;box-shadow:0 22px 56px rgba(20,26,38,.32);animation:pop .45s cubic-bezier(.2,1.4,.4,1) both}
+@keyframes pop{from{transform:scale(.86);opacity:0}to{transform:none;opacity:1}}
+.hero{position:relative;height:250px;background:radial-gradient(120% 90% at 30% 100%,#DDF3E6 0,#EEF8F2 45%,#F7FBF8 100%)}
+.hero svg{position:absolute;left:34px;bottom:4px;filter:drop-shadow(0 6px 10px rgba(44,66,51,.18))}
+.thumb{transform-origin:200px 160px;animation:th 1.2s ease-in-out infinite}@keyframes th{0%,100%{transform:rotate(0)}50%{transform:rotate(-7deg)}}
+.say{position:absolute;left:196px;top:42px;background:#fff;border:2px solid #BFE3CD;border-radius:20px;padding:14px 18px 13px;box-shadow:0 8px 20px rgba(30,107,69,.14)}
+.say:before{content:"";position:absolute;left:-13px;top:50px;border:7px solid transparent;border-right:12px solid #BFE3CD}
+.say:after{content:"";position:absolute;left:-9px;top:52px;border:5px solid transparent;border-right:10px solid #fff}
+.say b{display:block;font-size:22px;color:#1E6B45;letter-spacing:-.3px}.say span{display:block;font-size:17px;color:#2C4233;margin-top:4px}
+.spark{position:absolute;color:#F2B632;font-size:18px;animation:tw 1.6s ease-in-out infinite}@keyframes tw{0%,100%{opacity:.25;transform:scale(.7)}50%{opacity:1;transform:scale(1.1)}}
+.chk{position:absolute;right:18px;bottom:16px;width:46px;height:46px;border-radius:50%;background:#2E9E63;color:#fff;font-size:26px;font-weight:700;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 6px rgba(46,158,99,.18)}
+.body{padding:18px 24px 18px;text-align:center}.body h2{margin:0 0 6px;font-size:19px;color:#1B2A55}.body p{margin:0;font-size:14px;color:#555}
+.chips{display:flex;justify-content:center;gap:8px;margin:12px 0 14px}.chips span{font-size:12.5px;padding:4px 11px;border-radius:14px;background:#EEF6F1;color:#1E6B45;border:1px solid #CFE8DA}
+.cd{height:5px;border-radius:3px;background:#E6EEE9;overflow:hidden}.cd i{display:block;height:100%;background:#2E9E63;animation:cd 3s linear infinite}@keyframes cd{from{width:100%}to{width:0}}
+.cdt{display:flex;justify-content:space-between;font-size:12px;color:#888;margin-top:6px}.cdt u{text-decoration:none;color:#2F5BD8;cursor:pointer}
+.notes{margin-top:22px;background:#fff;border-left:5px solid #2F5BD8;padding:12px 16px;border-radius:8px;font-size:14px;line-height:1.7}
+@media (prefers-reduced-motion: reduce){*{animation:none!important}}
+</style></head><body>
+<h1>시안 2판: 1단계 문장 정리 — ‘고칠 곳 없음’ (A안 다듬기)</h1>
+<p class="lead">정리 진행 팝업이 끝나는 순간, 같은 팝업이 캐릭터 화면으로 바뀌어 3초 보이고 저절로 닫힙니다. 고친 곳이 있을 때는 지금처럼 ‘바뀐 곳(노란 표시)을 확인해 주세요’로 닫힙니다.</p>
+<div class="row">
+ <div><p class="cap">① 정리 중 (지금 팝업 그대로)</p>
+  <div class="stage"><div class="back"><div class="box" style="width:330px"><div class="ic"><span class="sp"></span></div><h2>AI가 징계혐의사실 문장을 정리하고 있어요</h2><p>문장 3개를 다듬는 중이에요. 잠시만 기다려 주세요.</p><div class="bar"><i></i></div><div class="meta"><span>62%</span><span>21초 경과 · 예상 약 34초</span></div></div></div></div></div>
+ <div><p class="cap">② 고칠 곳 없음 → 3초 뒤 저절로 닫힘</p>
+  <div class="stage"><div class="back"><div class="ok">
+   <div class="hero">          <svg viewBox="60 20 200 300" width="150" height="225" aria-hidden="true">
+            <defs>
+              <linearGradient id="wl-cap" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3E5A45" /><stop offset="1" stop-color="#2C4233" /></linearGradient>
+              <linearGradient id="wl-coat" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#47664F" /><stop offset="1" stop-color="#36513F" /></linearGradient>
+            </defs>
+            
+            <ellipse cx="150" cy="312" rx="92" ry="11" fill="#2C4233" opacity=".10" />
+            
+            
+            
+            <rect x="122" y="236" width="22" height="66" rx="8" fill="#2F4636" />
+            <rect x="156" y="236" width="22" height="66" rx="8" fill="#2F4636" />
+            <path d="M116 300h32a6 6 0 0 1 0 12h-34a4 4 0 0 1-4-4 8 8 0 0 1 6-8z" fill="#1E1E24" />
+            <path d="M152 300h32a8 8 0 0 1 6 8 4 4 0 0 1-4 4h-34a6 6 0 0 1 0-12z" fill="#1E1E24" />
+            
+            <path d="M100 168c0-22 22-36 50-36s50 14 50 36v78H100z" fill="url(#wl-coat)" />
+            <path d="M136 134l14 22 14-22" fill="#F7F7F2" />
+            <path d="M147 146l3 24 3-24-3-4z" fill="#1B2A55" />
+            <circle cx="150" cy="190" r="3" fill="#E8B64A" />
+            <circle cx="150" cy="212" r="3" fill="#E8B64A" />
+            <rect x="112" y="176" width="22" height="5" rx="2.5" fill="#E8B64A" opacity=".9" />
+            <rect x="100" y="228" width="100" height="10" rx="3" fill="#2C4233" />
+            
+            <path d="M104 160c-12 10-16 36-12 62" stroke="url(#wl-coat)" stroke-width="22" stroke-linecap="round" fill="none" />
+            <circle cx="92" cy="226" r="10" fill="#F2C9A5" />
+            
+            <g class="thumb">
+              <path d="M194 160c14-6 26-24 32-46" stroke="url(#wl-coat)" stroke-width="22" stroke-linecap="round" fill="none" />
+              <path d="M216 96c0-6 4-9 8-8l3 1 1-12c0-5 7-5 8 0l1 13 8 1c5 1 6 6 3 9 3 2 3 6 0 8 2 3 1 6-2 8 1 3-1 6-5 6h-16c-6 0-9-4-9-9z" fill="#F7D6B8" />
+            </g>
+            
+            <rect x="140" y="114" width="20" height="22" rx="7" fill="#F2C9A5" />
+            <ellipse cx="150" cy="92" rx="31" ry="33" fill="#F7D6B8" />
+            <ellipse cx="119" cy="95" rx="5.5" ry="8" fill="#F2C9A5" />
+            <ellipse cx="181" cy="95" rx="5.5" ry="8" fill="#F2C9A5" />
+            <path d="M120 82c3-14 15-22 30-22s27 8 30 22c-8-5-17-7-30-7s-22 2-30 7z" fill="#2B2B33" />
+            
+            <path d="M131 92q6-6 12 0M157 92q6-6 12 0" stroke="#2B2B33" stroke-width="3" fill="none" stroke-linecap="round" />
+            <path d="M138 106q12 10 24 0" stroke="#C2654D" stroke-width="3" fill="#fff" stroke-linecap="round" />
+            <ellipse cx="128" cy="103" rx="6" ry="3.4" fill="#F4A9A0" opacity=".6" />
+            <ellipse cx="172" cy="103" rx="6" ry="3.4" fill="#F4A9A0" opacity=".6" />
+            
+            <path d="M114 64c0-20 16-32 36-32s36 12 36 32z" fill="url(#wl-cap)" />
+            <rect x="111" y="59" width="78" height="10" rx="4" fill="#24372A" />
+            <path d="M116 69c10 6 58 6 68 0l-3 6c-12 4-50 4-62 0z" fill="#1E2B22" />
+            <rect x="118" y="62" width="64" height="3" rx="1.5" fill="#E8B64A" />
+            <circle cx="150" cy="46" r="9" fill="#E8B64A" />
+            <path d="M150 40v12M144 43.5h12M144 43.5l-2 5h4zM156 43.5l-2 5h4z" stroke="#7A5A12" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+    <span class="spark" style="left:180px;top:22px">✦</span><span class="spark" style="left:420px;top:30px;animation-delay:.5s">✦</span><span class="spark" style="left:440px;top:150px;font-size:13px;animation-delay:.9s">✦</span><span class="spark" style="left:190px;top:170px;font-size:12px;animation-delay:1.2s">✦</span>
+    <div class="say"><b>수정할 게 없네요~!</b><span>완벽하십니다 👍</span></div>
+    <div class="chk">✓</div></div>
+   <div class="body"><h2>문장 정리가 끝났어요</h2><p>AI가 살펴봤는데 고칠 곳이 없었어요. 초안 문장을 그대로 씁니다.</p>
+    <div class="chips"><span>문장 3개 확인</span><span>고칠 곳 0곳</span></div>
+    <div class="cd"><i></i></div><div class="cdt"><span>잠시 뒤 자동으로 닫혀요</span><u>바로 닫기</u></div></div>
+  </div></div></div></div>
+</div>
+<div class="notes">
+ <b>바뀐 점(1판 대비)</b> · 캐릭터를 연한 초록 배경 무대에 크게 두고, 엄지를 까딱이며 반짝이 별이 깜빡입니다 · 말풍선을 캐릭터 옆 큰 글씨로 · 오른쪽 아래 초록 확인 표시 · 3초 남은 시간 막대와 ‘바로 닫기’(Esc·Enter도) · 팝업이 톡 튀어나오는 등장.<br>
+ <b>보이는 조건</b> · AI가 모든 문장을 ‘그대로’라고 답했을 때만. 검사에 걸리거나 AI가 답하지 못해 처음 문장을 둔 경우에는 이 화면을 쓰지 않고 지금처럼 ‘처음 문장을 그대로 두었어요’라고 알립니다(완벽하다고 말하지 않음). 대화창에도 같은 말을 한 줄 남겨 나중에 볼 수 있습니다.<br>
+ <b>움직임 줄이기</b> 설정이면 움직이지 않습니다.
+</div>
+</body></html>

@@ -576,7 +576,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             return None
         from ..dialogue import structure  # noqa: PLC0415
 
-        return lambda text: structure.ask_with(adapter.complete_json, text)
+        return lambda text, review=None: structure.ask_with(adapter.complete_json, text, review)
 
     def _kinder():
         """비위 유형 판정 보조(dialogue/kinds): 실제 AI 모델이 있을 때만. 받는 유형·근거 검사는 kinds.pick(코드)."""
@@ -596,12 +596,34 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
 
         return lambda acts, said: change.ask_with(adapter.complete_json, acts, said)
 
+    aheads: dict[int, Any] = {}
+
     def _recommender():
-        """의무 조항·건명 AI 추천(dialogue/recommend): 실제 AI 모델이 있을 때만. 목록 밖 답은 코드가 버린다."""
+        """의무 조항·건명 AI 추천(dialogue/recommend): 실제 AI 모델이 있을 때만. 목록 밖 답은 코드가 버린다.
+        미리 계산(dialogue/ahead, 2026-12-14)을 거쳐 부른다: 같은 입력의 추천을 뒤에서 미리 돌렸으면 그 결과를 바로 쓴다."""
         st = adapter.status()
         if not settings.recommend or not (st.available and st.kind == "llm" and hasattr(adapter, "complete_json")):
             return None
-        return adapter
+        from ..dialogue import ahead  # noqa: PLC0415
+        if id(adapter) not in aheads:
+            aheads.clear()
+            aheads[id(adapter)] = ahead.Ahead(adapter)
+        return aheads[id(adapter)]
+
+    def _plan_ahead(db, case_id: str, step: int, msgs) -> None:
+        """1단계를 마칠 때와 2단계 동안: 앞으로 물을 추천을 뒤에서 미리 돌린다(사용자가 읽고 답하는 시간을 씀)."""
+        # 1단계는 문장 정리가 끝난 뒤(단계 정리 메시지)에만: 정리 요청보다 먼저 모델을 잡지 않게
+        done1 = step == 1 and any(m.get("type") == "step_done" for m in msgs or [])
+        if step != 2 and not done1:
+            return
+        rec = _recommender()
+        if rec is None:
+            return
+        from ..dialogue import engine as dlg  # noqa: PLC0415
+        try:
+            dlg.plan_ahead(db, case_svc.get_case(db, case_id), rec)
+        except Exception:  # noqa: BLE001 — 미리 계산은 보조 기능
+            pass
 
     def _polisher():
         """혐의사실 문장 다듬기(dialogue/polish): 실제 AI 모델이 있을 때만. 검사는 polish.check(코드)."""
@@ -646,7 +668,10 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         def run():
             from ..dialogue import engine as dlg  # noqa: PLC0415
             c = case_svc.get_case(ov.db, case_id)
-            return dlg.start_step(ov.db, c, _dialogue_step(b, c), request.state.rid, recommender=_recommender()), c["revision"]
+            step = _dialogue_step(b, c)
+            msgs = dlg.start_step(ov.db, c, step, request.state.rid, recommender=_recommender(), recommend_later=True)
+            _plan_ahead(ov.db, case_id, step, msgs)
+            return msgs, c["revision"]
         return await idem_off(request, ov, "dialogue.start", b, run, status=201)
 
     @app.post("/v1/cases/{case_id}/dialogue/messages")
@@ -667,6 +692,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
                               read_all=settings.interpret == "always", read_wide=settings.interpret == "wide",
                               structurer=_structurer(), polisher=_polisher(), recommender=_recommender(), polish_later=True,
                               kinder=_kinder(), changer=_changer())
+            _plan_ahead(ov.db, case_id, step, msgs)
             return msgs, case_svc.get_case(ov.db, case_id)["revision"]
         # 추출에 AI를 쓰면 다른 요청(문장 강조)이 모델을 쓰는 동안 기다릴 수 있다. 이벤트 루프를 막지 않게 작업 스레드에서 처리한다.
         return await run_in_threadpool(idem, request, ov, "dialogue.message", b, run, 201)
@@ -685,9 +711,45 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
                 raise not_found("메시지")
             c = case_svc.get_case(ov.db, case_id)
             msgs = dlg.polish_now(ov.db, c, r["step"], message_id, request.state.rid, _polisher())
+            _plan_ahead(ov.db, case_id, r["step"], msgs)
             return msgs, case_svc.get_case(ov.db, case_id)["revision"]
         async with _hl_lock("polish", case_id, message_id):
             return await run_in_threadpool(idem, request, ov, "messages.polish", b, run, 201)
+
+    @app.post("/v1/cases/{case_id}/messages/{message_id}/recommend")
+    async def message_recommend(request: Request, case_id: str, message_id: str):
+        """2단계 추천 질문(2026-12-14 사용자 요청): 추천에 3초 이상 걸릴 것 같으면 엔진이 '추천하고 있어요' 알림을 먼저 보내고,
+        화면이 기다림 화면을 보이며 이 요청으로 추천 질문을 받는다. 같은 알림에 겹친 요청은 앞 결과를 쓴다."""
+        ov = session(request)
+        b = await body_of(request)
+
+        def run():
+            from ..dialogue import engine as dlg  # noqa: PLC0415
+            r = ov.db.q1("SELECT * FROM chat_messages WHERE id = ? AND case_id = ?", (message_id, case_id))
+            if not r:
+                raise not_found("메시지")
+            c = case_svc.get_case(ov.db, case_id)
+            msgs = dlg.recommend_now(ov.db, c, r["step"], message_id, request.state.rid, _recommender())
+            return msgs, case_svc.get_case(ov.db, case_id)["revision"]
+        async with _hl_lock("recommend", case_id, message_id):
+            return await run_in_threadpool(idem, request, ov, "messages.recommend", b, run, 201)
+
+    @app.post("/v1/cases/{case_id}/messages/{message_id}/group")
+    async def message_group(request: Request, case_id: str, message_id: str):
+        """2단계 마지막 정리(2026-12-14 사용자 요청): 같은 징계건명의 사실을 한 항으로 묶고 단계 정리 메시지를 붙인다."""
+        ov = session(request)
+        b = await body_of(request)
+
+        def run():
+            from ..dialogue import engine as dlg  # noqa: PLC0415
+            r = ov.db.q1("SELECT * FROM chat_messages WHERE id = ? AND case_id = ?", (message_id, case_id))
+            if not r:
+                raise not_found("메시지")
+            c = case_svc.get_case(ov.db, case_id)
+            msgs = dlg.group_now(ov.db, c, r["step"], message_id, request.state.rid)
+            return msgs, case_svc.get_case(ov.db, case_id)["revision"]
+        async with _hl_lock("group", case_id, message_id):
+            return await run_in_threadpool(idem, request, ov, "messages.group", b, run, 201)
 
     @app.post("/v1/cases/{case_id}/messages/{message_id}/undo")
     async def message_undo(request: Request, case_id: str, message_id: str):

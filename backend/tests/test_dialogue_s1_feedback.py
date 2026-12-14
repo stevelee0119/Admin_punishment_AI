@@ -81,7 +81,7 @@ def test_dialogue_asks_target_for_hitting(api):
     say(api, c, "2026년 11월 3일 21시 30분쯤이요")
     say(api, c, "2생활관이요")
     m = say(api, c, "점호 준비가 늦었다는 이유로요")
-    assert q(m)["slot"] == "count"
+    assert q(m)["slot"] == "body_part"  # 횟수 질문은 묻지 않음(2026-12-14 사용자 결정) → 폭행 틀의 부위
     assert f(api, c)["circumstance"]["value"] == "점호 준비가 늦었다는 이유로"
 
 

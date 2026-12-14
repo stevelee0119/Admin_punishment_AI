@@ -61,6 +61,9 @@ export function useDialogue(c: Case, step: number) {
   const polishNote = list.find((m) => m.payload?.polish === 'pending' && !list.some((x) => x.payload?.polish_for === m.id) && !hlFailed.has(`polish:${m.id}`));
   const polishing = polishNote !== undefined;
   const polishCount: number = Number(polishNote?.payload?.count) || 1;  // 정리할 문장 수(진행 막대의 예상 시간)
+  // 가장 최근 정리 요청의 결과(고칠 곳 없음이면 팝업이 캐릭터 화면을 3초 보인다, 2026-12-14)
+  const lastPolish = [...list].reverse().find((m) => m.payload?.polish === 'pending');
+  const polishResult = lastPolish ? list.find((x) => x.payload?.polish_for === lastPolish.id && x.payload?.polish_result)?.payload?.polish_result : undefined;
   useEffect(() => {
     const all = msgs.data ?? [];
     for (const m of all) {
@@ -71,6 +74,33 @@ export function useDialogue(c: Case, step: number) {
         .catch(() => { polishAsked.current.delete(m.id); setHlFailed((x) => new Set(x).add(`polish:${m.id}`)); });
     }
   }, [msgs.data, c.id, step, qc]);
+
+  // 2단계 마지막: 같은 징계건명 사실 묶기 — 1단계 문장 정리와 같은 흐름(알림 → 요청 → 결과·단계 정리, 2026-12-14 사용자 요청)
+  const groupNote = list.find((m) => m.payload?.group === 'pending' && !list.some((x) => x.payload?.group_for === m.id) && !hlFailed.has(`group:${m.id}`));
+  const grouping = groupNote !== undefined;
+  const groupCount: number = Number(groupNote?.payload?.count) || 2;
+  const lastGroup = [...list].reverse().find((m) => m.payload?.group === 'pending');
+  const groupResultRaw = lastGroup ? list.find((x) => x.payload?.group_for === lastGroup.id && x.payload?.group_result)?.payload?.group_result : undefined;
+  const groupResult = groupResultRaw === 'none' ? 'kept' : groupResultRaw ? 'changed' : undefined;
+  // 2단계 추천: '추천하고 있어요' 알림이 오면 추천 질문 요청을 한 번만 보낸다(기다림 화면은 DialogueView가 그 알림 자리에 그림)
+  const runOnce = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const all = msgs.data ?? [];
+    const jobs: [string, 'group' | 'recommend', string][] = [
+      ['group', 'group', 'messages.group'], ['recommend', 'recommend', 'messages.recommend'],
+    ].flatMap(([field, kind, op]) => all
+      .filter((m) => m.payload?.[field] === 'pending' && !all.some((x) => x.payload?.[`${field}_for`] === m.id))
+      .map((m) => [m.id, kind as 'group' | 'recommend', op] as [string, 'group' | 'recommend', string]));
+    for (const [id, kind, op] of jobs) {
+      const k = `${kind}:${id}`;
+      if (runOnce.current.has(k)) continue;
+      runOnce.current.add(k);
+      invoke(op, { params: { caseId: c.id, messageId: id }, body: {}, idempotencyKey: newKey() })
+        .then(() => Promise.all([qc.invalidateQueries({ queryKey: ['messages', c.id, step] }), refresh(), qc.invalidateQueries({ queryKey: ['layout', c.id] })]))
+        .catch(() => { runOnce.current.delete(k); setHlFailed((x) => new Set(x).add(k)); });
+    }
+  }, [msgs.data, c.id, step, qc]);
+  const recommending = list.some((m) => m.payload?.recommend === 'pending' && !list.some((x) => x.payload?.recommend_for === m.id) && !hlFailed.has(`recommend:${m.id}`));
 
   const send = useIdemMutation<string, unknown>('dialogue.message',
     (text) => ({ params: { caseId: c.id }, body: { step, text, expected_revision: c.revision } }), refresh);
@@ -85,6 +115,7 @@ export function useDialogue(c: Case, step: number) {
     messages: msgs.data ?? [], loading: msgs.isLoading, listError: msgs.error || startError,
     send: (text: string) => send.mutateAsync(text), sending: send.isPending, sendError: send.error,
     pendingText: send.isPending ? (send.variables as string | undefined) ?? null : null,  // 보내는 동안 내 말과 '답 정리 중'을 먼저 보여 줌
-    undo, undoing: undoM.isPending, undoError, hlFailed, polishing, polishCount,
+    undo, undoing: undoM.isPending, undoError, hlFailed, polishing, polishCount, polishResult,
+    grouping, groupCount, groupResult: groupResult as 'changed' | 'kept' | undefined, recommending,
   };
 }

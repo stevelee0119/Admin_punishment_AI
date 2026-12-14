@@ -64,7 +64,9 @@ def run_steps_1_to_4(api):
     r = _say(api, c, 1, "점호 준비가 늦었다는 이유로요. 그날 한 번이었어요.")
     assert r["q"]["slot"] == "specific"  # 두 번째 일(근무지 이탈)로 넘어감 — 횟수도 함께 말해 따로 묻지 않음
     r = _say(api, c, 1, "2026년 11월 20일 새벽 2시에 위병소 근무 중에 허락 없이 PX 앞 자판기에 갔다가 2시 30분쯤 돌아왔어요.")
-    assert r["q"]["slot"] == "number"  # 일시·장소·행동을 한 번에 말해 더 묻지 않음
+    assert r["q"]["slot"] == "more_acts"  # 일시·장소·행동을 한 번에 말해 더 묻지 않음 → 징계번호 전 '더 반영할 사항'(2026-12-14 사용자 요청)
+    r = _say(api, c, 1, "없어요.")
+    assert r["q"]["slot"] == "number"
     r = _say(api, c, 1, "아직 없어요.")
     assert r["q"]["slot"] == "notice"
     r = _say(api, c, 1, "없어요.")

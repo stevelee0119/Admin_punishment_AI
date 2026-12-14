@@ -5,6 +5,7 @@ import { invoke } from '../lib/api';
 import { STEP_TITLES, caseName, type CaseRow } from '../lib/types';
 import { Chip, ErrorBanner, Skeleton } from '../components/ui';
 import { useCreateCase } from '../components/AppShell';
+import { DeleteCaseButton } from '../components/case/CaseDelete';
 
 const LIFECYCLE: Record<string, { label: string; tone: 'brand' | 'ok' | 'w' | 'e' }> = {
   active: { label: '진행 중', tone: 'brand' }, waiting: { label: '회신 대기', tone: 'w' }, suspended: { label: '중지', tone: 'w' },
@@ -65,7 +66,7 @@ export function CasesPage() {
                       <td>{c.current_step} {STEP_TITLES[c.current_step - 1]}</td>
                       <td><Chip tone={LIFECYCLE[c.lifecycle]?.tone}>{LIFECYCLE[c.lifecycle]?.label ?? c.lifecycle}</Chip></td>
                       <td className="nw">{fmt(c.updated_at)}</td>
-                      <td><button className="btn sm" onClick={() => nav(`/cases/${c.id}/steps/${c.current_step}`)}>이어서 작업</button></td>
+                      <td className="nw"><button className="btn sm" onClick={() => nav(`/cases/${c.id}/steps/${c.current_step}`)}>이어서 작업</button>{' '}<DeleteCaseButton c={c} /></td>
                     </tr>
                   ))}
                 </tbody>

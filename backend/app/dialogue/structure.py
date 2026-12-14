@@ -94,9 +94,10 @@ def marked(text: str) -> tuple[str, list]:
     return out, hits
 
 
-def ask_with(complete_json: Callable[..., dict], text: str) -> dict | None:
+def ask_with(complete_json: Callable[..., dict], text: str, review: str | None = None) -> dict | None:
+    """review: 앞 답이 문장 꼴과 맞지 않아 다시 물을 때의 검토 글(hint)."""
     try:
-        return complete_json(SYSTEM, "입력: " + marked(text)[0] + "\n답:", {"required": ["비위"]}, 200)
+        return complete_json(SYSTEM, "입력: " + marked(text)[0] + ("\n" + review if review else "") + "\n답:", {"required": ["비위"]}, 200)
     except Exception:  # noqa: BLE001 — 실패하면 규칙 결과를 쓴다
         return None
 
@@ -156,6 +157,75 @@ def is_act(raw: dict | None) -> bool | None:
     return v if isinstance(v, bool) else None
 
 
+def conflicts(text: str, hits: list, roles: list) -> list[str]:
+    """AI가 정한 날짜 역할 가운데 문장 꼴과 맞지 않는 것(코드 검사, 2026-12-14 사용자 점검). 까닭 문장 목록 — 비면 맞음.
+    - 앞 마디가 끝난 자리('…했고,')에 오는, 앞 행위보다 앞선 날을 '이어짐·내용'으로 둠: 되풀이·적발·복귀는 뒤의 날이다.
+    - 앞 마디가 끝나지 않은 자리('…에게 지난 12. 3. …')에 오는, 앞 행위보다 앞선 날을 '행위'로 둠: 그 마디 속에서 되짚는 날이다.
+    '…까지'가 붙은 날짜(기한)는 보지 않는다."""
+    out, last, prev = [], None, None
+    for i, (h, r) in enumerate(zip(hits, roles), start=1):
+        if last is None:
+            last = prev = h
+            continue
+        if re.match(r"\s*까지", text[h.end:]):
+            prev = h
+            continue
+        between = text[last.end:h.start]
+        a, b = W._day_no(last.quote), W._day_no(h.quote)
+        earlier = a is not None and b is not None and 0 < a - b < 186
+        near = text[prev.end:h.start]  # 바로 앞 날짜(역할과 상관없이) 뒤의 말
+        tail = " ".join(near.split()[-2:])
+        if r != "행위" and earlier and W.clause_closed(between):
+            out.append(f"<{i}>는 앞 마디가 ‘{tail}’로 끝난 뒤에 오는, 앞 행위보다 앞선 날이라 새 행위가 시작된 날입니다.")
+        elif r == "행위" and W.refers_back(prev.quote, near, h.quote):
+            out.append(f"<{i}>는 ‘{tail}’에 바로 이어지는(마디가 끝나지 않은) 앞 날짜보다 앞선 날이라 그 마디 속에서 가리키는 날입니다.")
+        if r == "행위":
+            last = h
+        prev = h
+    return out
+
+
+def reconcile(text: str, raw: dict | None) -> dict | None:
+    """AI 답의 날짜 역할이 꼴과 맞지 않을 때, AI가 낸 행위 수(끝맺음 수)는 그대로 믿고 행위가 시작된 날짜만 꼴로 다시 고른다
+    (2026-12-14: A.X는 행위를 둘로 보고 끝맺음도 맞게 냈으나 날짜 역할을 한 칸씩 밀어 적음). 새 행위 후보는 첫 날짜와,
+    앞 마디가 끝난 자리('…지르고,')에 오고 '…까지'가 붙지 않은 날짜. 후보 수가 AI의 행위 수와 같을 때만 그 날짜들을 '행위'로 하고,
+    나머지는 되짚는 날(refers_back)이면 '내용', 아니면 '이어짐'. 맞출 수 없으면 None."""
+    hits = X.find_dates(text, known_only=False)
+    ends = (raw or {}).get("끝") or []
+    if is_act(raw) is not True or not hits or not isinstance(ends, list) or not ends:
+        return None
+    starts = [0] + [i for i in range(1, len(hits)) if not re.match(r"\s*까지", text[hits[i].end:])
+                    and W.clause_closed(text[hits[i - 1].end:hits[i].start])
+                    and not W.refers_back(hits[i - 1].quote, text[hits[i - 1].end:hits[i].start], hits[i].quote)]
+    if len(starts) != len(ends):
+        return None
+    roles = []
+    for i, h in enumerate(hits):
+        if i in starts:
+            roles.append("행위")
+        else:
+            back = W.refers_back(hits[i - 1].quote, text[hits[i - 1].end:h.start], h.quote)
+            roles.append("내용" if back else "이어짐")
+    fixed = {**raw, "날짜": roles}
+    return fixed if not conflicts(text, hits, roles) else None
+
+
+def hint(text: str, raw: dict | None) -> str | None:
+    """AI 답이 꼴과 맞지 않을 때 다시 물을 때 덧붙일 검토 글(맞지 않는 까닭 + 날짜마다 앞 마디가 끝났는지). 맞으면 None."""
+    hits = X.find_dates(text, known_only=False)
+    roles = (raw or {}).get("날짜") or []
+    if not isinstance(roles, list) or len(roles) != len(hits):
+        return None
+    why = conflicts(text, hits, roles)
+    if not why:
+        return None
+    facts = []
+    for i, (p, h) in enumerate(zip(hits, hits[1:]), start=2):
+        tail = " ".join(text[p.end:h.start].split()[-2:])
+        facts.append(f"<{i}> 바로 앞 ‘{tail}’: " + ("마디가 끝남" if W.clause_closed(text[p.end:h.start]) else "마디가 끝나지 않음"))
+    return "검토: " + " ".join(why) + " (" + ", ".join(facts) + ") 이것을 보고 날짜 역할을 다시 정해 같은 형식으로 답하라."
+
+
 def apply(text: str, raw: dict | None) -> list[Part] | None:
     """AI 답을 검사해 원문을 행위 조각으로 나눈다. 꼴이 틀리면 None(부른 쪽이 규칙 결과를 쓴다)."""
     if is_act(raw) is not True:
@@ -167,6 +237,8 @@ def apply(text: str, raw: dict | None) -> list[Part] | None:
         return None
     if hits and roles[0] != "행위":
         return None  # 첫 날짜 앞의 말을 버리지 않는다(첫 행위는 첫 날짜에서 시작)
+    if conflicts(text, hits, roles):
+        return None
     starts = [h for h, r in zip(hits[1:], roles[1:]) if r == "행위"]
     if len(starts) > 7:
         return None

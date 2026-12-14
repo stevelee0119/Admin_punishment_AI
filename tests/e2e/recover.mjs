@@ -33,6 +33,7 @@ try {
   await page.getByRole('heading', { name: '본인 확인' }).waitFor();
   const labels = ['처음 근무한 부대의 이름은?', '어릴 때 살던 동네 이름은?', '기억에 남는 선생님의 성함은?'];
   for (const l of labels) await page.getByLabel(l).fill('틀린 답');
+  for (const l of labels) if ((await page.getByLabel(l).getAttribute('type')) !== 'text') throw new Error('본인 확인 답 칸이 보이는 글 칸이 아님');
   await page.getByRole('button', { name: '확인', exact: true }).click();
   await page.getByText('남은 기회 4번').waitFor();
   await shot('r1-wrong');

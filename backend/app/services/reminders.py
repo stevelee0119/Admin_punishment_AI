@@ -40,12 +40,49 @@ def _attend_late(case: dict) -> bool:
     return DL.attend_late(case)
 
 
+# 징계권자가 의결을 요구하지 않은 사건(2026-12-14 사용자 요청): 위원회 절차 칸은 해당 없음, '징계의결요구일' 칸에는 결정을 적는다.
+# 서면경고는 '지휘관 조치일'에 유지·철회 결정일, '처분서 교부'에 경고장 수여일(날짜 아래 '(서면경고)').
+_NONREF_NA = {"attend", "notice", "victim", "hearing", "action", "delivered", "order"}
+_WARNING_NA = {"attend", "notice", "victim", "hearing", "order"}
+
+
+def _route_cell(case: dict, key: str, step: int) -> dict | None:
+    """불요구·서면경고 사건의 칸. 표준 경로(또는 결정 전)면 None."""
+    from ..domain import route  # noqa: PLC0415
+    final = route.final(case)
+    if final not in ("not_required", "warning"):
+        return None
+    cf = case["case_fields"]
+    if key == "referral":
+        return {"key": key, "step": step, "value": None, "state": "route",
+                "label": "종결(불요구)" if final == "not_required" else "불요구(서면경고)"}
+    if final == "not_required":
+        return {"key": key, "step": step, "value": None, "state": "na"} if key in _NONREF_NA else None
+    if key in _WARNING_NA:
+        return {"key": key, "step": step, "value": None, "state": "na"}
+    withdrawn = route.withdrawn(case)
+    if key == "action":
+        v = _val(cf.get("warning_decision_date"))
+        return {"key": key, "step": step, "value": v, "state": "done" if v else "empty",
+                **({"sub": "(서면경고 철회)" if withdrawn else "(서면경고 유지)"} if v else {})}
+    if key == "delivered":
+        if withdrawn:
+            return {"key": key, "step": step, "value": None, "state": "na"}
+        v = _val(cf.get("warning_date"))
+        return {"key": key, "step": step, "value": v, "state": "done" if v else "empty", **({"sub": "(서면경고)"} if v else {})}
+    return None
+
+
 def _row(case: dict) -> dict:
     from ..documents.catalog_c import _charge_names  # noqa: PLC0415
     cf = case["case_fields"]
     s = case["subject"]
     cells = []
     for key, field, step in COLUMNS:
+        rc = _route_cell(case, key, step)
+        if rc is not None:
+            cells.append(rc)
+            continue
         value = _val(cf.get(field))
         if key == "hearing" and not value:  # 열리기 전에는 예정 일시를 보여 준다
             planned = _val(cf.get("hearing_datetime"))

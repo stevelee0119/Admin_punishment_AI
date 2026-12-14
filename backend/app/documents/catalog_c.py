@@ -57,9 +57,15 @@ def _snapshot_rows_raw(case, m: Missing) -> list[str]:
     if any(a.get("allegation_text") or a.get("specific") for a in content):  # 기재례 ① 직책 문장(저장한 것, 없으면 사건 정보로)
         from ..services import allegation  # noqa: PLC0415
         rows.append(pos["value"] if pos.get("knowledge_state") == "known" and pos.get("value") else allegation.position_text(case)[0])
+    from ..services import allegation  # noqa: PLC0415
+    written = [a for a in content if a.get("allegation_text") or a.get("specific")]
+    if written and len(written) == len(content) and allegation.grouped(case):
+        # 같은 징계건명의 사실은 2단계 마지막 정리 뒤에 한 항으로 묶는다(2026-12-14 사용자 요청, allegation.group_rows)
+        return rows + allegation.group_rows([(a.get("charge_category"), a.get("allegation_text")
+                                              or allegation.compose_act(case, allegation.act_from_snapshot(a)),
+                                              allegation.act_from_snapshot(a)["fields"]) for a in content])
     for a in content:
         if a.get("allegation_text") or a.get("specific"):  # 저장한 문안, 없으면 대화로 모인 사실 요소로 엮은 기재례 문장
-            from ..services import allegation  # noqa: PLC0415
             head = f"{a['position']}. {a['charge_category']}" if a.get("charge_category") else f"{a['position']}."
             rows.append(head + "\n" + (a.get("allegation_text") or allegation.compose_act(case, allegation.act_from_snapshot(a))))
             continue
@@ -362,6 +368,16 @@ def case_record(case):
               "secretary": " ".join(x for x in (_set(case, "writer.rank"), _set(case, "writer.name")) if x) or None,
               # 원심 쪽 '비고': 10단계에서 받은 결과 요약(2026-12-05 사용자 요청). 없으면 빈칸(빠진 값으로 알리지 않음).
               "note": _cf(case, "result_summary")}
+    from ..domain import route  # noqa: PLC0415
+    if not route.requested(case) and route.final(case):
+        # 불요구·서면경고 사건(2026-12-14 사용자 결정: 10단계 결과 정리를 거침): 의결요구·의결이 없으므로 그 칸은 비워 두고(빠진 값 아님),
+        # 징계권자 결정은 '비고' 앞에, 서면경고 유지·철회는 '조치 일자·결과' 칸에 적는다.
+        dec = _cf(case, "warning_decision")
+        if route.warning_path(case) and dec:
+            fields["action"] = {"withdraw": "서면경고 철회", "keep": "서면경고"}.get(dec)
+            fields["action_date"] = _fmt_date(_cf(case, "warning_decision_date"))
+        fields["note"] = " ".join(x for x in (route.label(case), fields["note"]) if x)
+        return {"subject": _join(s["unit"], s["rank"], s["name"]), "charge": charge, "original": route.label(case)}, fields, m.items
     # '조치 결과'(확인·감경·심사청구)는 의결기록에 자필로 적은 것을 옮겨 적으므로 빈 내용으로 알리지 않는다(2026-12-05)
     for k, label in (("referral_date", "의결요구일"), ("decision", "의결 결과"), ("action_date", "징계권자 조치 일자")):
         if not fields[k]:

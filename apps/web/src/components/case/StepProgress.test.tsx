@@ -55,13 +55,13 @@ test('위원회 경로: 예전 그대로(배지·해당 없음 없음)', () => {
   expect(items(el)[4].textContent).toContain('의결요구·통지');
 });
 
-test('서면경고: 10칸 유지, 6·9·10 해당 없음, 5·7·8 이름 바뀜, 첫 화면에는 모션 없음', () => {
+test('서면경고: 10칸 유지, 6·9 해당 없음(10단계 결과 정리는 거침, 2026-12-14), 5·7·8 이름 바뀜, 첫 화면에는 모션 없음', () => {
   const el = mount(mkCase({ referral_decision: known('not_required'), authority_referral: known('warning') }));
   expect(items(el)).toHaveLength(10);
   expect(el.querySelector('.frac')!.textContent).toBe('4/10');
   expect(el.querySelector('.route-badge')!.textContent).toBe('서면경고');
   const na = items(el).map((li, i) => (li.classList.contains('na') ? i + 1 : 0)).filter(Boolean);
-  expect(na).toEqual([6, 9, 10]);
+  expect(na).toEqual([6, 9]);
   expect(items(el)[4].textContent).toContain('불요구 사유서·사전통지');
   expect(items(el)[6].textContent).toContain('징계권자 조치(유지·철회)');
   expect(items(el)[7].textContent).toContain('경고장 수여');
@@ -78,19 +78,19 @@ test('4단계에서 건의가 바뀌는 순간 전환 모션을 한 번 보이�
   const band = el.querySelector('.route-band')!;
   expect(band.classList.contains('show')).toBe(true);
   expect(band.getAttribute('role')).toBe('status');
-  expect(band.textContent).toContain('6·9·10단계는 해당 없어요');
+  expect(band.textContent).toContain('6·9단계는 해당 없고 10단계에서 결과를 정리해요');
   act(() => { vi.advanceTimersByTime(3500); });
   expect(st.classList.contains('route-shift')).toBe(false);
   expect(band.classList.contains('show')).toBe(false);
 });
 
-test('경고 없는 불요구는 5~10단계 해당 없음, 철회는 8단계도 해당 없음', () => {
+test('경고 없는 불요구는 5~9단계 해당 없음, 철회는 8단계도 해당 없음(둘 다 10단계는 거침)', () => {
   let el = mount(mkCase({ referral_decision: known('not_required'), authority_referral: known('not_required') }));
-  expect(el.querySelector('.route-badge')!.textContent).toBe('불요구 종결');
-  expect(el.querySelectorAll('li.na')).toHaveLength(6);
+  expect(el.querySelector('.route-badge')!.textContent).toBe('징계의결불요구');
+  expect(el.querySelectorAll('li.na')).toHaveLength(5);
   act(() => root!.unmount()); host!.remove();
   el = mount(mkCase({ referral_decision: known('not_required'), authority_referral: known('warning'), warning_decision: known('withdraw') }, 7));
   const na = items(el).map((li, i) => (li.classList.contains('na') ? i + 1 : 0)).filter(Boolean);
-  expect(na).toEqual([6, 8, 9, 10]);
-  expect(items(el)[6].textContent).toContain('서면경고 철회·종결');
+  expect(na).toEqual([6, 8, 9]);
+  expect(items(el)[6].textContent).toContain('서면경고 철회');
 });

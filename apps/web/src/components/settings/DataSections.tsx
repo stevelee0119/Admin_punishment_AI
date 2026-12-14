@@ -2,9 +2,9 @@ import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { invoke, newKey } from '../../lib/api';
-import { caseName, type CaseRow } from '../../lib/types';
 import { Check, Warn } from '../icons';
 import { Chip, ErrorBanner } from '../ui';
+import { ANSWER_INPUT } from './QuestionsFields';
 
 export type BackupRow = { id: string; created_at: string; kind: string; app_version: string; verified_state: string; file_name: string };
 const KIND: Record<string, string> = { daily: '자동', manual: '수동·종료 시', pre_update: '업데이트 전 안전', pre_restore: '복원 전 안전' };
@@ -113,7 +113,7 @@ export function RestoreCard({ backups }: { backups: BackupRow[] }) {
             {!questions.length && <p className="nt" style={{ margin: 0 }}>본인 확인 질문이 없어요. 백업 당시 비밀번호로 열어 주세요.</p>}
             {questions.map((q, i) => (
               <div className="f" key={q}><label htmlFor={`rs-a${i}`}>{q}</label>
-                <input id={`rs-a${i}`} className="inp" type="password" autoComplete="off" value={answers[i] ?? ''}
+                <input id={`rs-a${i}`} className="inp" {...ANSWER_INPUT} value={answers[i] ?? ''}
                   onChange={(e) => setAnswers(answers.map((a, j) => (j === i ? e.target.value : a)))} /></div>
             ))}
           </div>
@@ -131,63 +131,6 @@ export function RestoreCard({ backups }: { backups: BackupRow[] }) {
           <label style={{ display: 'flex', gap: 6, marginTop: 6 }}><input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />현재 자료를 이 백업으로 대체합니다.</label>
           {commit.error ? <ErrorBanner error={commit.error} /> : null}
           <button className="btn dg sm" style={{ marginTop: 6 }} disabled={!ack || commit.isPending} onClick={() => commit.mutate()}>현재 자료 대체</button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** 사건 삭제(§12.6): 종결과 분리된 별도 동작. 여러 사건을 골라(2026-12-04 사용자 요청) 미리보기 → 확인 문구 한 번 → 일괄 삭제. */
-export function DeleteCaseCard() {
-  const qc = useQueryClient();
-  const cases = useQuery({ queryKey: ['cases', 'all-for-delete'], queryFn: async () => (await invoke<CaseRow[]>('cases.list', { query: {} })).data });
-  const [sel, setSel] = useState<string[]>([]);
-  const [text, setText] = useState('');
-  // 삭제 완료 안내는 미리보기와 따로 둔다(2026-12-03 사용자 보고: 결과를 남겨 두면 다음 삭제 버튼이 꺼져 있었다).
-  const [done, setDone] = useState('');
-  const preview = useMutation({ mutationFn: async () => (await invoke<any>('cases.deletionPreviewMany', { body: { case_ids: sel } })).data });
-  const del = useIdem<any>('cases.deleteMany');
-  const rows = cases.data ?? [];
-  const reset = () => { preview.reset(); del.reset(); setText(''); setDone(''); };
-  const toggle = (id: string) => { setSel(sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id]); reset(); };
-  const all = rows.length > 0 && sel.length === rows.length;
-  return (
-    <div className="card danger">
-      <b className="e-t">사건 삭제</b>
-      <p className="nt">종결한 사건은 삭제되지 않고 보관돼요. 삭제는 이 화면에서만 할 수 있어요. 여러 사건을 골라 한 번에 지울 수 있어요. 이미 만든 백업과 내보낸 HWPX는 지워지지 않으며, 백업을 복원하면 삭제한 사건이 다시 나타날 수 있어요.</p>
-      {rows.length === 0 ? <p className="nt">삭제할 사건이 없어요.</p> : (
-        <div className="tbl-wrap" style={{ maxHeight: 260, overflowY: 'auto' }}><table className="tbl">
-          <thead><tr>
-            <th style={{ width: 36 }}><input type="checkbox" aria-label="모두 선택" checked={all} onChange={() => { setSel(all ? [] : rows.map((c) => c.id)); reset(); }} /></th>
-            <th>번호</th><th>사건명</th></tr></thead>
-          <tbody>{rows.map((c) => (
-            <tr key={c.id} onClick={() => toggle(c.id)} style={{ cursor: 'pointer' }}>
-              <td><input type="checkbox" aria-label={`${c.title} 선택`} checked={sel.includes(c.id)} onChange={() => toggle(c.id)} onClick={(e) => e.stopPropagation()} /></td>
-              <td className="nt">{c.internal_number}</td><td>{caseName(c)}</td></tr>
-          ))}</tbody>
-        </table></div>
-      )}
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 6 }}>
-        <span className="nt" style={{ flex: 1 }}>{sel.length ? `${sel.length}건 선택` : '삭제할 사건을 고르세요.'}</span>
-        <button className="btn" disabled={!sel.length || preview.isPending} onClick={() => preview.mutate()}>삭제 범위 확인</button>
-      </div>
-      {preview.error ? <ErrorBanner error={preview.error} /> : null}
-      {done && !preview.data && <p className="nt ok-t">{done}</p>}
-      {preview.data && (
-        <div className="check-box" style={{ marginTop: 6 }}>
-          <p style={{ margin: 0 }}><Warn /> <b>사건 {preview.data.cases.length}건</b> — 대화 {preview.data.counts.messages}건, 문서 {preview.data.counts.documents}종({preview.data.counts.document_versions}개 버전), 예외 기록 {preview.data.counts.exceptions}건, 상태 기록 {preview.data.counts.events}건</p>
-          <ul className="nt" style={{ margin: '4px 0', paddingLeft: 18 }}>
-            {preview.data.cases.map((c: any) => <li key={c.case_id}>{c.internal_number} · {c.title}</li>)}
-          </ul>
-          {preview.data.notices.map((n: string) => <p key={n} className="nt" style={{ margin: 0 }}>· {n}</p>)}
-          <div className="f" style={{ marginTop: 6 }}><label htmlFor="del-text">확인 문구 ‘{preview.data.confirm_text}’를 입력하세요</label>
-            <input id="del-text" className="inp" value={text} onChange={(e) => setText(e.target.value)} /></div>
-          {del.error ? <ErrorBanner error={del.error} /> : null}
-          <button className="btn dg sm" disabled={text !== preview.data.confirm_text || del.isPending}
-            onClick={() => del.mutate({ body: { case_ids: sel, preview_token: preview.data.preview_token, confirm_text: text,
-              expected_revisions: Object.fromEntries(rows.filter((c) => sel.includes(c.id)).map((c) => [c.id, c.revision])) } },
-              { onSuccess: (r: any) => { qc.invalidateQueries({ queryKey: ['cases'] }); setSel([]); setText(''); preview.reset(); del.reset(); setDone(r?.notice ?? '사건을 삭제했어요.'); } })}>
-            선택한 사건 {preview.data.cases.length}건 삭제</button>
         </div>
       )}
     </div>

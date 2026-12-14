@@ -115,6 +115,7 @@ def test_charge_ai_only_official_names_and_rule_first_kept(api, with_ai):
     assert rule_first in cats
     ai_items = [r for r in q["recommendations"] if r.get("ai")]
     assert "성실의무위반(직무태만)" in cats and all(r["reason"] == RC.AI_REASON for r in ai_items)
+    assert ai_items and "AI 추천 · 확인 필요" not in q["text"]  # 2026-12-14 사용자 지정: 건명 후보에도 표시하지 않음(모두 추천·모두 확인 필요)
     pick = cats.index(cats[-1]) + 1
     ai.charges = ["품위유지의무위반(그 밖의 비행사실)"]  # 다시 불러도 보인 목록을 쓴다
     _talk(api, c, 2, [str(pick)])

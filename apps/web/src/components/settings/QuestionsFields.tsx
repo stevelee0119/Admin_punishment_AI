@@ -1,6 +1,9 @@
-import { useId, useState } from 'react';
+import { useId } from 'react';
 
-/** 본인 확인 질문 3개(2026-12-05 사용자 결정: 복구키 대신). 답은 저장하지 않고 암호화 열쇠를 만드는 데만 쓴다. */
+/** 본인 확인 질문 3개(2026-12-05 사용자 결정: 복구키 대신). 답은 저장하지 않고 암호화 열쇠를 만드는 데만 쓴다.
+ * 답 칸은 보이는 글 칸이다(2026-12-14 사용자 요청): 비밀번호 칸(type=password)에서는 브라우저가 한글 입력기를 꺼
+ * 영어로만 적히고 적은 글도 보이지 않았다. 답은 보통 한글이다. */
+export const ANSWER_INPUT = { type: 'text', lang: 'ko', autoComplete: 'off', spellCheck: false } as const;
 export const PRESET_QUESTIONS = [
   '처음 근무한 부대의 이름은?',
   '어릴 때 살던 동네 이름은?',
@@ -31,7 +34,6 @@ export const questionsBody = (qs: QA[]) => qs.map((q) => ({ question: questionTe
 
 export function QuestionsFields({ value, onChange }: { value: QA[]; onChange: (v: QA[]) => void }) {
   const id = useId();
-  const [show, setShow] = useState(false);
   const set = (i: number, patch: Partial<QA>) => onChange(value.map((q, j) => (j === i ? { ...q, ...patch } : q)));
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -49,13 +51,10 @@ export function QuestionsFields({ value, onChange }: { value: QA[]; onChange: (v
                 placeholder="나만 아는 내용을 묻는 질문" /></div>
           )}
           <div className="f"><label htmlFor={`${id}-a${i}`}>답 {i + 1}</label>
-            <input id={`${id}-a${i}`} className="inp" type={show ? 'text' : 'password'} autoComplete="off" maxLength={100} value={q.answer}
+            <input id={`${id}-a${i}`} className="inp" {...ANSWER_INPUT} maxLength={100} value={q.answer}
               onChange={(e) => set(i, { answer: e.target.value })} placeholder="띄어쓰기·대소문자는 구분하지 않아요" /></div>
         </fieldset>
       ))}
-      <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13.5 }}>
-        <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} /> 답 보이기
-      </label>
     </div>
   );
 }

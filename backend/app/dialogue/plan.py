@@ -75,6 +75,7 @@ def _why(slot: str) -> str | None:
              "violation": "확인서의 비위유형·형사처벌 칸에 들어가요.",
              "charge": "조사결과 보고의 징계건명과 혐의사실 결론 문장에 들어가요.",
              "deferral_reason": "징계유예 통지서(별지 제14호) ‘4. 유예사유’에 들어가요.",
+             "more_acts": "더 말씀하신 일은 징계혐의사실의 다음 항으로 들어가고, 앞의 일과 같은 확인 질문을 거쳐요.",
              "number": "사건 목록의 사건 이름과 조사결과 보고(별지 제1호) 등 서식의 징계번호 칸에 들어가요.",
              "prenotice_date": "처분사전통지서(행정절차법 시행규칙 별지 제8호서식)의 시행일과 의견제출기한 계산에 써요.",
              "opinion_deadline": "처분사전통지서 ‘제출기한’에 들어가요. 의견제출에 필요한 기간을 10일 이상으로 고려해 정해요(행정절차법 제21조제3항).",
@@ -83,7 +84,7 @@ def _why(slot: str) -> str | None:
              "warning_decision": "유지하면 8단계에서 경고장을 작성하고, 철회하면 경고장 없이 종결(보관)해요.",
              "subject_duty": "경고장 ③란(징계혐의자의 임무)에 들어가요.",
              "future_attitude": "경고장 ⑦란(앞으로의 근무자세)에 들어가요.",
-             "authority_referral": "징계권자가 최종 결정해야 다음 단계가 정해져요. 불요구면 4단계에서 종결, 서면경고면 위원회 없이 사전통지·경고장 순서로 바뀌어요.",
+             "authority_referral": "징계권자가 최종 결정해야 다음 단계가 정해져요. 불요구면 10단계 결과 정리로, 서면경고면 위원회 없이 사전통지·경고장 순서로 바뀌어요.",
              "warning_date": "경고장의 날짜와 ①란 일련번호에 들어가요. 일련번호는 연도마다 수여일 순서로 매겨요(훈령 제21조제3항).",
              "decision": "조사결과 보고의 ‘건의’란에 들어가요. ‘징계권자의 조치’란은 징계권자가 출력본에 직접 적도록 비워 둬요."}
     return extra.get(slot) or WHY.get(WHY_ID.get(slot) or legacy.get(slot, ""))
@@ -255,8 +256,8 @@ def _act_question(case: dict, act: dict, asked_acts: set) -> Question | None:
         return _q("location", None, act, pre)
     if needs_target(act) and not rec(f, "circumstance"):
         return _q("circumstance", None, act, pre)
-    if needs_target(act) and not rec(f, "count_text"):
-        return _q("count", None, act, pre)
+    # '이런 일이 한 번이었나요, 여러 번이었나요?'는 묻지 않는다(2026-12-14 사용자 결정). 횟수를 말했으면 그대로 적고,
+    # 도박처럼 횟수가 기재례 요소인 유형은 _frame_question이 묻는다.
     return _frame_question(act, pre)
 
 
@@ -404,6 +405,10 @@ def next_question(case: dict, step: int, state: dict) -> Question | None:
             q = _act_question(case, a, asked)
             if q:
                 return q
+        if "more_acts_done" not in flags:
+            # 사실관계 확인이 끝나면 징계번호 전에 더 반영할 사실이 있는지 묻는다(2026-12-14 사용자 요청). 있다고 하면 새 일로 받아
+            # 앞과 같은 확인 질문을 거치고 다시 이 질문으로 돌아온다. 없다고 하면 징계번호로 넘어간다.
+            return _q("more_acts")
         if not rec(cf, "official_number"):  # 2026-12-05 사용자 요청: 징계번호를 묻고 '아직 없음'을 고를 수 있게
             return _q("number")
         if not (rec(cf, "notice_kind") or rec(cf, "investigation_notice")):
@@ -474,7 +479,7 @@ def next_question(case: dict, step: int, state: dict) -> Question | None:
             # 경고장 칸(임무·앞으로의 근무자세)은 묻지 않는다: 처분사전통지서를 보내고 의견을 받은 뒤 경고장을 줄지 정하므로
             # 8단계(경고장 수여)에서 묻는다(2026-12-13 사용자 지적).
         return None
-    if route.warning_path(case):
+    if route.warning_path(case) and step != 10:  # 10단계 결과 정리는 모든 경로가 같다(2026-12-14)
         return _warning_step(case, step, cf)
     if step == 5:
         if not (rec(cf, "committee_name") or rec(cf, "authority_title")):

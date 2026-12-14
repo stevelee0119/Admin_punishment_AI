@@ -26,7 +26,7 @@ const NEXT_HINT: Record<number, string> = {
 const WARNING_HINT: Record<number, string> = {
   5: '불요구 사유서와 처분사전통지서를 작성하고, 의견제출 기한·제출처를 정리합니다.',
   7: '제출된 의견을 보고 징계권자가 서면경고를 유지할지 철회할지 기록합니다.',
-  8: '경고장(별지 제4호)을 작성해 수여하고 종결(보관)합니다.',
+  8: '경고장(별지 제4호)을 작성해 수여합니다. 다음은 10단계 결과 정리입니다.',
 };
 
 /** 다음 단계로 가기 전 확인할 항목 대화상자. 2026-12-03 사용자 결정: 남은 항목이 있어도 담당자 판단으로 넘어갈 수 있다
@@ -106,7 +106,7 @@ export function TransitionFooter({ c, viewing, ev, onShowChecks, registerAdvance
   let ns = c.current_step + 1;
   while (rt.na.includes(ns) && ns < 10) ns += 1;
   const next = rt.titles[ns] ?? STEP_TITLES[ns - 1];
-  const hint = rt.kind === 'warning' ? WARNING_HINT[ns] : NEXT_HINT[ns];
+  const hint = (rt.kind === 'warning' && WARNING_HINT[ns]) || NEXT_HINT[ns];
 
   async function go(exception?: { reason: string; ev: Evaluation }) {
     setBusy(true);

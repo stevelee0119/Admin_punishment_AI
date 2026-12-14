@@ -90,7 +90,7 @@ KEY_LABELS = {"official_number": "문서 번호", "subject_ref": "개요의 계�
               "kind": "징계의 종류", "disposition_date": "처분일"}
 # 직접 채운 칸과 같은 '빈 내용' 항목(경로) — 이름표가 서로 다른 경우
 KEY_MISSING_PATHS = {"authority_unit": {"settings.authority"}, "evidence": {"materials"}, "duty": {"acts#duty"},
-                     "suggestion": {"/case/referral_decision", "/case/not_required_reason"}, "charge": {"acts"}}
+                     "suggestion": {"/case/referral_decision", "/case/warning_planned"}, "charge": {"acts"}}
 
 
 def doc_overrides(case: dict) -> dict:
@@ -161,7 +161,8 @@ def build_catalog(data: dict) -> dict[str, TemplateDef]:
         official_form = f["kind"] == "official_public"
         path = formsets.form_path(data, f) if official_form else None
         steps = list(f["steps"])
-        if min(steps) >= 5 and f["condition"] not in ("warning", "warning_given", "nonref_proposed"):
+        # 10단계 징계사건기록(D38)은 불요구·서면경고 사건도 만든다(2026-12-14 사용자 결정: 모든 경로가 10단계 결과 정리를 거침)
+        if min(steps) >= 5 and f["condition"] not in ("warning", "warning_given", "nonref_proposed") and f["role"] != "case_record":
             cond = _hearing_doc(cond)  # 위원회 절차 문서는 서면경고 사건에서 만들지 않는다(2026-12-13)
         out[f["doc"]] = TemplateDef(
             f["doc"], f["title"], steps[0], "official", data.get("review_state", "under_review"), f["kind"],
@@ -629,8 +630,11 @@ def _act_lines(case: dict) -> list[tuple[str, str, str, str]]:
         for line in AL.compose_act(case, a).split("\n"):
             kind = "duty" if duty and line == duty else "sentence" if "징계혐의자는 " in line else None
             if kind:
+                # 같은 건명으로 묶인 항(allegation.group_rows)은 사실 문장 앞의 '그럼에도 불구하고'를 묶음 머리로 올리므로 그 꼴도 둔다
+                forms = [line] + ([line.removeprefix(AL.SOFT_LEAD)] if kind == "sentence" and line.startswith(AL.SOFT_LEAD) else [])
                 for term in (C.TERM_FACT, C.TERM_HEARING, C.TERM_DISPOSITION):
-                    out.append((a["id"], kind, line.replace(C.TERM_FACT, term), term))
+                    for form in forms:
+                        out.append((a["id"], kind, form.replace(C.TERM_FACT, term), term))
     return out
 
 
