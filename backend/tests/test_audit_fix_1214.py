@@ -65,7 +65,7 @@ def test_unread_duty_answer_is_specific(flow):  # noqa: F811
 def test_discourse_endings_become_record_style():
     assert record_sentence("위원들 사이에서는 초범이라 감경하자는 의견이 있었거든요") == "위원들 사이에서는 초범이라 감경하자는 의견이 있었음."
     assert record_sentence("다시는 안 그러겠다고 했잖아요") == "다시는 안 그러겠다고 함."
-    assert formal("손바닥으로 왼쪽 어깨를 두 번 세게 때렸거든요") == "손바닥으로 왼쪽 어깨를 두 번 세게 때렸다"
+    assert formal("손바닥으로 왼쪽 어깨를 두 번 세게 때렸거든요") == "손바닥으로 왼쪽 어깨를 두 번 세게 때렸음"
     assert formal("항고 기간이 남아 있어서 기다려야 되거든요") == "항고 기간이 남아 있어서 기다려야 됨"
     assert record_sentence("인정했어요") == "인정함."  # 예전 동작
 

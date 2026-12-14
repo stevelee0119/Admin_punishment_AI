@@ -1,0 +1,59 @@
+"""말끝 갈래 한곳 정의(shape.REMARK·RECALL·SEEK)와 자료 이름의 날짜 뒤 꾸밈말(2026-12-14)."""
+from __future__ import annotations
+
+import re
+
+import pytest
+
+from app.dialogue import change as CG, engine as E, shape as SH, style as ST
+
+
+@pytest.mark.parametrize("tail", ["거든요", "잖아요", "더라고요", "더라구요", "더군요"])
+def test_every_remark_ending_is_treated_alike(tail):
+    """같은 갈래의 말끝은 어느 모듈에서든 똑같이 다룬다(예전에는 '-거든요·-더라고요'만 처리하던 곳이 있었음)."""
+    assert re.fullmatch(SH.REMARK_YO, tail)
+    assert ST.past("후임의 어깨를 때렸" + tail) == "후임의 어깨를 때렸다"
+    assert E.formal("소속 중대장 입회하에 전달했" + tail) == "소속 중대장 입회하에 전달했음"
+    assert E.record_sentence("선처해 달라고 했" + tail, "징계심의대상자") == "징계심의대상자는 선처해 달라고 함."
+    assert CG._SPEECH.search("그건 제가 확인했" + tail)
+
+
+def test_endings_are_defined_once():
+    import pathlib
+    root = pathlib.Path(E.__file__).parent
+    for f in root.glob("*.py"):
+        if f.name == "shape.py":
+            continue
+        code = "\n".join(l for l in f.read_text(encoding="utf-8").splitlines() if not l.strip().startswith("#"))
+        for word in ("거든", "잖아", "더라구", "더군"):
+            assert not re.search(r're\.compile\([^)]*' + word, code), (f.name, word)
+
+
+@pytest.mark.parametrize("said,name", [
+    ("2026. 12. 1. 작성한 진술서", "진술서"),
+    ("2026년 12월 1일 작성한 진술서", "진술서"),
+    ("2026. 12. 2. 발급받은 계좌 거래 내역", "계좌 거래 내역"),
+    ("2026년 11월 30일 촬영한 CCTV 영상", "CCTV 영상"),
+    ("2026. 12. 1. 받은 진술서", "진술서"),
+    ("피해자 진술서(2026. 12. 1. 작성)", "피해자 진술서"),
+    ("2026. 12. 1. 피해자 진술서", "피해자 진술서"),
+    ("2026. 12. 1. 이서현 진술서", "이서현의 진술서"),
+])
+def test_word_modifying_the_document_after_a_date_is_not_its_name(said, name):
+    got = E.material_entries(said)
+    assert got and got[0][0] == name, got
+
+
+@pytest.mark.parametrize("said,want", [
+    ("후임 어깨를 두 번 세게 때렸", "후임 어깨를 두 번 세게 때렸다"),   # 끝맺음이 잘린 과거형: '때렸하였다'가 아님
+    ("오늘 다 끝냈", "오늘 다 끝냈다"),
+    ("후임에게 욕햇음", "후임에게 욕하였다"),                          # 키보드 오타(ㅆ → ㅅ)
+    ("보고서를 늦게 제출하겟습니다", "보고서를 늦게 제출하겠다"),
+    ("행정반에서 근무한 후임", "행정반에서 근무한 후임"),
+])
+def test_past_closes_cut_or_mistyped_endings(said, want):
+    assert ST.past(said) == want
+
+
+def test_bare_predicate_never_glues_to_a_past_verb():
+    assert ST.bare_predicate("후임 어깨를 두 번 세게 때렸", "함") == "후임 어깨를 두 번 세게 때렸음"

@@ -556,7 +556,7 @@ def _edu_place(text: str) -> str | None:
     return None
 
 
-_AUTH_WORD = r"[가-힣\d○]+(?:장|관|사령관)"
+_AUTH_WORD = r"[가-힣\d○]+(?:장|관|사령관)(?:\s*(?:직무\s*)?대리)?"  # '정비대대장 직무대리'(Antigravity 91b21f2)
 
 
 def committee_parts(text: str) -> tuple[str | None, str | None]:
@@ -839,10 +839,27 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
         if not E._short_no(text):
             # 말에 진술란 칸 이름표('최후 진술'·'위원회 논의') 하나만 있으면 그 칸에(칸 이름표는 place.FIELDS에서 읽음, 낱말 목록 없음).
             # 여러 칸이 섞인 말은 AI가 나누고(engine._place_step) 코드가 원문 구절을 검증한다(2026-12-14 세트 8 개발).
+            # 이름표가 나온 자리에서 말을 나눈다(앞부분은 주요 문답): '…답했고, 최후 진술에서는 …'(Antigravity 91b21f2의 나누기를
+            # 낱말 목록 없이 칸 이름표로만 일반화).
             from . import place as P  # noqa: PLC0415
-            flat = re.sub(r"\s+", "", text)
-            named = [k for k in ("main_qa", "final_statement", "deliberation") if re.sub(r"\s+", "", P.FIELDS[k][0]) in flat]
-            items.append(it(f"/case/{named[0] if len(named) == 1 else 'main_qa'}", E.record_sentence(text)))
+            marks = []
+            for k in ("main_qa", "final_statement", "deliberation"):
+                lab = r"\s*".join(map(re.escape, re.sub(r"\s+", "", P.FIELDS[k][0])))
+                m = re.search(lab, text)
+                if m:
+                    marks.append((m.start(), k))
+            marks.sort()
+            parts = []
+            if marks and text[: marks[0][0]].strip(" ,."):
+                parts.append(("main_qa", text[: marks[0][0]]))
+            for i, (pos, k) in enumerate(marks):
+                parts.append((k, text[pos: marks[i + 1][0] if i + 1 < len(marks) else len(text)]))
+            done = set()
+            for k, seg in (parts or [("main_qa", text)]):
+                seg = seg.strip(" ,.")
+                if seg and k not in done:
+                    done.add(k)
+                    items.append(it(f"/case/{k}", E.record_sentence(seg)))
     elif slot == "vote":
         t = re.sub(r"[()（）\[\]]", " ", text)
         # 표결을 사람 수로 말한 꼴('두 명은 근신 10일, 한 명은 견책'): 고유어 수와 '명'을 표 수로 읽는다(2026-12-14 감사).

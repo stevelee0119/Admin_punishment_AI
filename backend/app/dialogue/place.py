@@ -93,7 +93,7 @@ def _residual(v: str) -> str:
 
 # 전한 물음(간접 인용): '왜 …했냐는 질문에', '…했는지 묻자', '…냐고 물었고'. 진술·문답 기록 칸에서는 묻는 말이 아니라 기록 내용이다.
 _REPORTED_Q = re.compile(r"[^,.]*?(?:냐|느냐|니|는지|은지|인지|ㄴ지|을지|ㄹ지|던지|는가|은가|인가|까)\s*(?:는|고|를|라는|하는)?\s*"
-                         r"(?:질문|물음|물어|물었|묻|문의|추궁|신문)\S*")
+                         r"(?:질문|물음|물어|물었|물으니|묻|문의|추궁|신문)\S*")
 _QUOTED = re.compile(r"[\"“”'‘’][^\"“”'‘’]*[\"“”'‘’]")
 
 
@@ -132,7 +132,7 @@ def why_not(key: str, value) -> str | None:
             return "long"
     if kind == "committee" and "징계위원회" not in v and _PRED.search(v):
         return "other"
-    if kind == "authority" and not re.search(r"(?:장|관|사령관)$", v):
+    if kind == "authority" and not re.search(r"(?:장|관|사령관)(?:\s*(?:직무\s*)?대리)?$", v):
         return "other"
     if kind == "place" and re.fullmatch(r"(?:오전|오후|새벽|아침|낮|저녁|밤|쯤|경|중)\S{0,2}", v):
         return "datetime"
@@ -207,6 +207,9 @@ def drop_misfits(items: list[dict], answered: bool = False, said: str = "") -> t
         reason = why_not(k, v) if live else None
         if (reason == "question" and answered and not _QWORD.search(strip_reported(str(v or "")))
                 and not _Q_END.search(strip_reported(str(v or "")))):
+            reason = None
+        if reason == "other" and answered and k in _EXPECT:
+            # AI가 지금 질문의 답이라고 본 진술 칸 값은 칸다운 낱말 짐작(_EXPECT)으로 막지 않는다(Antigravity 91b21f2: '혼자 들어와서 직접 소명했어요')
             reason = None
         if (not reason and live and said and k in FIELDS and isinstance(v, str) and v.strip()
                 and FIELDS[k][1] not in ("date", "datetime", "delivery") and _asked_about(v.strip(), said)):

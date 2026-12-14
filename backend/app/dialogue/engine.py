@@ -128,6 +128,8 @@ def clean(text: str) -> str:
     for a, b in (("이에요", ""), ("예요", ""), ("이요", ""), ("입니다", "")):
         if t.endswith(a):
             return t[: -len(a)].rstrip()
+    if re.search(SH.REMARK + r"요$", t):  # '요'만 떼면 '…거든'이 남는다(Antigravity 91b21f2)
+        return t
     if t.endswith("요") and len(t) > 1 and t[-2] not in "어아었았했되해워와봐줘져":
         return t[:-1].rstrip()
     return t
@@ -193,16 +195,30 @@ def _stem_past(stem: str) -> str | None:
     return stem[:-1] + chr(lead * 588 + to * 28 + 20 + 0xAC00)
 
 
+_TAILS = r"(?:" + SH.REMARK_YO + r")$"
+_COLLOQ_TAIL = (
+    (re.compile(r"(?:했|하였)" + _TAILS), "했음"),
+    (re.compile(r"(?:됐|되었)" + _TAILS), "됨"),
+    (re.compile(r"(?<![했됐])(였|었|았|웠|갔|왔|봤|줬|렸|켰|쳤|났|겼|셨|냈|졌)" + _TAILS), r"\1음"),
+    (re.compile(r"(있|없)" + _TAILS), r"\1음"),
+    (re.compile(r"하" + _TAILS), "함"),
+    (re.compile(r"(?:되|돼)" + _TAILS), "됨"),
+    (re.compile(r"이" + _TAILS), "임"),
+    (re.compile(r"(?<=[가-힣])" + _TAILS), ""),
+)
+
+
 def close_connective(t: str) -> str:
     """끝이 이어지는 말로 끝난 조각을 끝맺는다. 날짜로 나눈 앞 조각('…현금 30만원을 받은 다음')도
     한 항으로 매듭짓는다('…받았음', 2026-12-05 사용자 점검)."""
     t = t.strip().rstrip(",. ")
-    # 서술 뒤에 붙은 말끝 '-거든요·-잖아요'(까닭·확인을 덧붙이는 말끝)는 서술을 끝맺는 꼴로 읽는다: '때렸거든요' → '때렸다',
-    # '있었거든요' → '있었다'(기록체 규칙이 '있었음'으로), '기다려야 되거든요' → '기다려야 됨'(2026-12-14 감사: '때렸거든요함'·
-    # '…있었거든요.'가 서식에 남음). 서술어 낱말은 바꾸지 않는다.
-    if re.search(r"[가-힣](?:거든|잖아)요?$", t):
-        t = re.sub(r"(?:거든|잖아)요?$", "다", t)
-        t = re.sub(r"되다$", "됨", t) if t.endswith("되다") else re.sub(r"(?<![가-힣]하)하다$", "함", t) if t.endswith("하다") else t
+    # 서술 뒤에 붙은 말끝 '-거든요·-잖아요·-더라고요·-더군요'(까닭·확인·회상을 덧붙이는 말끝)는 서술을 기록 문체로 끝맺는다:
+    # '때렸거든요' → '때렸음', '되거든요' → '됨', '하더라고요' → '함'(2026-12-14 감사: '때렸거든요함'·'…있었거든요.'가 서식에 남음;
+    # 끝맺음 표는 Antigravity 91b21f2의 _COLLOQ_TAIL을 받아 합침). 서술어 낱말은 바꾸지 않는다.
+    for rx, rep in _COLLOQ_TAIL:
+        if rx.search(t):
+            t = rx.sub(rep, t, count=1).rstrip()
+            break
     m = _THEN_END.search(t)
     if m:
         done = _adnominal_past(m.group(1))
@@ -229,14 +245,14 @@ def formal(text: str) -> str:
 
 # 기록 문체 끝맺음(의결서 '나. 징계등 심의대상자의 진술' 등, 2026-12-05 사용자 점검): 마지막 말의 끝만 바꾼다.
 _RECORD_END = (
-    (re.compile(r"(?:했|하였)(?:어요|어|습니다|다|음|고요|지요|죠|네요)?$"), "함"),
-    (re.compile(r"(?:됐|되었)(?:어요|어|습니다|다|음|고요)?$"), "됨"),
+    (re.compile(r"(?:했|하였)(?:어요|어|습니다|다|음|고요|지요|죠|네요|" + SH.REMARK_YO + r")?$"), "함"),
+    (re.compile(r"(?:됐|되었)(?:어요|어|습니다|다|음|고요|" + SH.REMARK_YO + r")?$"), "됨"),
     (re.compile(r"(했|였|었|았)대요?$"), r"\1다고 함"),
-    (re.compile(r"(?<![했됐])(였|었|았|웠|갔|왔|봤|줬|렸|켰|쳤|났|겼|셨)(?:어요|어|습니다|다|고요)$"), r"\1음"),
-    (re.compile(r"(있|없)(?:어요|어|습니다|다|네요)$"), r"\1음"),
+    (re.compile(r"(?<![했됐])(였|었|았|웠|갔|왔|봤|줬|렸|켰|쳤|났|겼|셨|냈|졌)(?:어요|어|습니다|다|고요|" + SH.REMARK_YO + r")$"), r"\1음"),
+    (re.compile(r"(있|없)(?:어요|어|습니다|다|네요|" + SH.REMARK_YO + r")$"), r"\1음"),
     (re.compile(r"아니(?:에요|예요|야|다|ㅂ니다)$|아닙니다$"), "아님"),
-    (re.compile(r"(?:해요|해|합니다|한다)$"), "함"),
-    (re.compile(r"(?:이에요|예요|이야|입니다|이다)$"), "임"),
+    (re.compile(r"(?:해요|해|합니다|한다|하" + SH.REMARK_YO + r")$"), "함"),
+    (re.compile(r"(?:이에요|예요|이야|입니다|이다|이" + SH.REMARK_YO + r")$"), "임"),
 )
 # 진술의 주어(징계심의대상자를 가리키는 말)
 _SUBJECT_HEAD = re.compile(r"^(?:징계\s*(?:등\s*)?심의\s*대상자|심의\s*대상자|징계\s*혐의자|혐의자|피징계자|대상자|본인|당사자)\s*(?:은|는|이|가|도)\s*")
@@ -1980,7 +1996,7 @@ def _not_material_sentence(sent: str) -> bool:
 _MATERIAL_ASK = re.compile(r"(?:[?？]|나요|까요|는지요?|(?:는|은|인|던|된|한|건)가요|니까)[\s.!~…]*$")
 # 확인을 구하는 끝맺음은 목록을 내밀며 맞는지 묻는 말('진술서, 계좌 내역 이 정도 넣으면 되겠죠')일 수 있다 — 조건 뒤 마디에 제 주어가 있거나
 # ('…넣으면 피해자 실명이 그대로 나가는 건 아니죠') 가능·허용을 물을 때('…쓸 수 있는 거죠')만 자료 목록이 아니다
-_MATERIAL_SEEK = re.compile(r"(?:죠|지요|잖아요|잖습니까)[\s.!~…]*$")
+_MATERIAL_SEEK = re.compile(SH.SEEK + r"[\s.!~…]*$")
 _MATERIAL_SEEK_ABOUT = re.compile(r"(?:면|으면)\s+(?:\S+\s+)*?\S+[이가]\s|수\s*있|(?:해|어|아|여)도\s")
 _WILL_TAIL = re.compile(r"([가-힣])(?:게요?|께요?|래요?)[\s.!~…]*$")
 
@@ -1989,6 +2005,12 @@ def _will_end(text: str) -> bool:
     """'…ㄹ게요·…ㄹ래요'로 끝나는가(하겠다는 말). 낱말 목록이 아니라 받침으로 본다."""
     m = _WILL_TAIL.search(text.strip())
     return bool(m) and (ord(m.group(1)) - 0xAC00) % 28 == 8
+
+
+def _adnominal(word: str) -> bool:
+    """꾸미는 꼴로 끝난 낱말인가: 끝 글자 받침이 ㄴ('작성한·받은·쓴·보낸·제출된') 또는 '는·던'."""
+    c = word[-1]
+    return c in "는던" or ("가" <= c <= "힣" and (ord(c) - 0xAC00) % 28 == 4)
 
 
 def material_entries(text: str, _count: bool = True) -> list[tuple[str, str | None]]:
@@ -2027,11 +2049,21 @@ def material_entries(text: str, _count: bool = True) -> list[tuple[str, str | No
     for seg in segs:
         date = None
         seg0 = seg
+        last_end = None
         for h in X.find_dates(seg, known_only=False):
             if h.value:
                 date = h.value
             seg = seg[:h.start] + " " * (h.end - h.start) + seg[h.end:]
-        seg = re.sub(r"\(\s*\)|작성(?:일)?|에\s*(?:쓴|작성한|받은)", " ", seg)
+            last_end = h.end
+        if last_end is not None:
+            # 날짜 바로 뒤에서 서류를 꾸미는 말('2026. 12. 1. 작성한 진술서', '…에 발급받은 …')은 이름이 아니다: 낱말째 뗀다.
+            # 꾸미는 꼴(끝 글자 받침 ㄴ·'는·던')이고 뒤에 이름이 이어질 때만, 사람 이름 꼴('이서현')이면 남긴다(2026-12-14).
+            mm = re.match(r"(\s*(?:에\s+|에(?=[가-힣]))?)([가-힣]+)(?=\s+\S)", seg[last_end:])
+            if mm and _adnominal(mm.group(2)) and not re.fullmatch(_BARE_NAME, mm.group(2)):
+                a0 = last_end + mm.start(1)
+                seg = seg[:a0] + " " * (mm.end(2) - mm.start(1)) + seg[last_end + mm.end(2):]
+        seg = re.sub(r"(?<![가-힣])작성(?:일)?(?![가-힣])|에\s*(?:쓴|작성한|받은)", " ", seg)
+        seg = re.sub(r"\(\s*\)", " ", seg)  # 날짜·'작성'을 뗀 뒤 빈 괄호('진술서(2026. 12. 1. 작성)')
         if date is not None or seg != seg0:
             # 날짜를 떼고 남은 조사('진술서는 12월 2일에' → '진술서는  에')는 이름이 아니다
             seg = re.sub(r"(?<=\s)(?:에|자|자로|부로)(?=\s|$)", " ", seg).rstrip()
@@ -3306,7 +3338,7 @@ def _vet(rd: "R.Reading | None", targets: list) -> "R.Reading | None":
 _LAST_WORD = re.compile(r"(\S+?)[\s.!~…?]*$")
 
 
-_SEEK_END = re.compile(r"(?:죠|지요|잖아요|잖습니까)[\s.!~…?]*$")  # 확인을 구하는 끝맺음('…는 건 아니죠', '…하잖아요')
+_SEEK_END = re.compile(SH.SEEK + r"[\s.!~…?]*$")  # 확인을 구하는 끝맺음('…는 건 아니죠', '…하잖아요')
 
 
 def _ai_dissents(raw: "R.Reading | None", text: str = "") -> bool:
@@ -3367,7 +3399,7 @@ def _rule_reads(case: dict, st: dict, cur: plan.Question, text: str) -> bool:
 # (2) A가 그 칸의 지금 값(날짜·시각은 말한 부분)과 맞을 때만 그 칸을 B로 고친다. 둘 중 하나라도 아니면 건드리지 않는다(그 문장은 답으로 남는다).
 _NB_SPLIT = re.compile(r"^(?P<pre>.+?)(?:이|가|은|는)?\s*(?:아니라|아니고|말고)\s*,?\s*(?P<post>.+)$")
 _LEAD_IN = re.compile(r"^(?:(?:아|어|음|참|근데|그런데|그리고|그리구|참고로|다만|그리고요)[\s,]+)+")
-_NEW_END = re.compile(r"\s*(?:(?:으)?로\s*(?:바뀌|변경|정정|수정|고쳐|바꿔)\S*(?:\s+주\S*)?|(?:이)?(?:었|였)(?:네요|군요|어요|습니다|음|다|대요|답니다|더라고요|구요|고요|네|어)"
+_NEW_END = re.compile(r"\s*(?:(?:으)?로\s*(?:바뀌|변경|정정|수정|고쳐|바꿔)\S*(?:\s+주\S*)?|(?:이)?(?:었|였)(?:네요|군요|어요|습니다|음|다|대요|답니다|" + SH.RECALL + r"요|구요|고요|네|어)"
                       r"|이에요|예요|이야|입니다|이래요|이요|요|임|야)\s*[.!~…]*$")
 _DAY_ONLY = re.compile(r"(?<![\d월])\s*(\d{1,2})\s*일(?![\d가-힣]*\s*(?:전|후|뒤|간|동안))")
 _KIND_WORDS = {"date": ("날짜", "일자", "일시"), "datetime": ("날짜", "일자", "일시", "시각", "시간"), "delivery": ("날짜", "일자", "일시", "시각", "시간"),
@@ -5040,7 +5072,7 @@ def handle(db: Database, case: dict, step: int, text: str, extractor: Extractor,
         st["pending"] = {"need": "confirm_answer", "text": text}
         follow, slot = C.ANSWER_CONFIRM.format(text=ftext.strip()), "confirm_answer"
     if (items and not cands and not follow and confirm is None and not force_answer and not fix_extra and not (extra and extra[0])
-            and cur.slot not in _FREE_SLOTS and cur.slot not in ("done", "confirm_snapshot") and not st.get("pending")
+            and not _label(ftext) and cur.slot not in _FREE_SLOTS and cur.slot not in ("done", "confirm_snapshot") and not st.get("pending")
             and _ai_dissents(read.get("raw"), ftext) and _verbatim_items(items, ftext)):
         # 규칙이 말을 그대로 값으로 넣으려는데 AI는 이 말에 지금 질문의 답이 없다고 읽었다: 넣기 전에 되묻는다(2026-12-09)
         st["flags"] = sorted(flags_before)

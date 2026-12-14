@@ -15,6 +15,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Callable
 
+from . import shape as SH
+
 # 고칠 수 있는 행위 칸(사실 서술 칸). 날짜·시각·건명·의무 근거·AI 표시 칸은 건드리지 않는다.
 TEXT_KEYS = ("content", "specific", "act_sentence", "location", "target", "count_text", "means", "amount",
              "circumstance", "on_duty", "title")
@@ -66,7 +68,7 @@ _NUM_KO = {"한": 1, "두": 2, "세": 3, "네": 4, "다섯": 5, "여섯": 6, "�
            "하나": 1, "둘": 2, "셋": 3, "넷": 4}
 _NUM_KO_RX = re.compile(r"(?<![가-힣])(" + "|".join(sorted(_NUM_KO, key=len, reverse=True)) + r")\s*(?=[번회차명개대잔장건시])")
 # 담당자의 말투가 그대로 들어간 꼴: 결정·약속('…걸로 하겠습니다'), 전해 들은 말끝('…답니다·…더라고요·…래요')
-_SPEECH = re.compile(r"(?:겠습니다|하겠|할게요|걸로|것으로\s*하)|(?:답니다|더라고요|더라구요|더군요|대요|래요|랍니다|네요|거든요|슴다|음다|습죠)\s*$")
+_SPEECH = re.compile(r"(?:겠습니다|하겠|할게요|걸로|것으로\s*하)|(?:답니다|" + SH.REMARK + r"요|대요|래요|랍니다|네요|슴다|음다|습죠)\s*$")
 _REPORTED = re.compile(r"진술|주장|변명|(?:라고|다고)\s*(?:함|했|하|말)")
 def _said_speech(new: str, said: str) -> bool:
     """새 구절의 '…라고/다고 했' 꼴이 담당자 말에도 같은 꼴('…라고 했대요')로 있다(진술·주장·변명 낱말은 제외)."""
@@ -367,7 +369,7 @@ def check(acts: list[dict], raw: dict | None, said: str) -> Reading:
         r.ask = ask
     if r.kind != "고침":
         return r
-    from . import shape as SH  # noqa: PLC0415
+
     if unsure_said(said):
         # 말 전체가 가능성·확인 전 꼴(이미 쓰는 꼴 검사): 사실로 고치지 않는다 — 까닭을 알려 AI가 다시 판단하게 하고,
         # 그래도 고치려 하면 받지 않는다(확인되지 않은 내용을 혐의사실에 적지 않음)
@@ -485,7 +487,7 @@ def check(acts: list[dict], raw: dict | None, said: str) -> Reading:
     return r
 
 
-_HEARSAY_PAST = re.compile(r"([가-힣])(?:답니다|대요|대|래요|더라고요|더라구요|더군요|다네요|다더라고요|다고\s*해요|다고\s*합니다)$")
+_HEARSAY_PAST = re.compile(r"([가-힣])(?:답니다|대요|대|래요|" + SH.RECALL + r"요|다네요|다" + SH.RECALL + r"요|다고\s*해요|다고\s*합니다)$")
 
 
 _COUNT_KO = re.compile(r"(?<![가-힣])(" + "|".join(sorted(_NUM_KO, key=len, reverse=True)) + r")\s*(?:대|번|차례)(?![가-힣])")
@@ -626,7 +628,7 @@ def items(r: Reading, path_of: Callable[[str, str], str]) -> list[dict]:
 
 def unsure_said(said: str) -> bool:
     """말 전체가 가능성·확인 전 꼴(이미 쓰는 꼴 검사 shape.conjecture·undecided)이다. 빼라는 말은 제외."""
-    from . import shape as SH  # noqa: PLC0415
+
     sents = [x for x in SH.sentences(said) if x.strip()] or [said]
     return all(SH.conjecture(x) or (SH.undecided(x) and not _DROP.search(x) and not SH.requests(x)) for x in sents)
 
