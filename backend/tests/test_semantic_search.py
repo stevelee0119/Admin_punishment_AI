@@ -93,6 +93,32 @@ def test_real_model_finds_paraphrase(api):
     assert "DEC_MDD:제27조" in _keys(A.find_sources(_db(api), "항고하면서 변호인을 쓸 수 있나요?", semantic=sem))
 
 
+def test_opening_model_loads_cpu_engines_first(monkeypatch, tmp_path):
+    """(2026-12-13 Windows 실측) 설치본의 llama.cpp는 CPU 엔진을 동적으로 불러온다(GGML_BACKEND_DL). 의미 검색이 A.X보다 먼저
+    모델을 열면(AI 모델이 없거나 뒤에서 아직 여는 중) 'no backends are loaded'로 실패하고, 실패를 삼켜 낱말 검색만 남았다.
+    모델을 열기 전에 A.X와 같은 엔진 불러오기를 부른다."""
+    import sys
+    import types
+
+    from app.inference import llm
+
+    order = []
+    monkeypatch.setattr(llm, "_load_cpu_backends", lambda: order.append("engines"))
+
+    class FakeLlama:
+        def __init__(self, **_k):
+            order.append("model")
+
+        def embed(self, _t, truncate=True):
+            return [1.0, 0.0]
+
+    monkeypatch.setitem(sys.modules, "llama_cpp", types.SimpleNamespace(Llama=FakeLlama))
+    (tmp_path / "m.json").write_text(json.dumps({"file": "x.gguf", "model_id": "t", "source_revision": "r", "quantization": "q"}), "utf-8")
+    s = S.SemanticSearch(tmp_path / "m.json", index_dir=tmp_path)
+    s._vecs(["질문"])  # noqa: SLF001
+    assert order == ["engines", "model"]
+
+
 def test_byeolpyo_chunks_are_not_cut_at_40_rows():
     """(2026-12-02) 별표는 행이 많아도 모두 검색 조각으로 넣는다(조문 항은 40개까지)."""
     rows = [{"id": "t", "document_name": "훈령", "article_locator": "별표 1", "title": "양정기준", "chapter": "별표",
