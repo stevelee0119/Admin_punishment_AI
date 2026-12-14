@@ -3136,10 +3136,13 @@ def _place_step(case, step, cur, ftext, items, misfit, follow, qtext, placer, no
         return None, C.HOLD + " " + cur.text, qtext, items
     if misfit and P.looks_like_question(ftext):
         return None, None, ftext, items
-    if cur.slot == "record" and (placer or fallback):
+    if cur.slot == "record" and (placer or fallback) and not misfit and any(
+            i["path"].startswith("/case/") and i["path"][6:] in P.RECORD_KEYS for i in items):
         # 의결서 진술란에 여러 문장을 말하면 AI가 주요 문답·최후 진술·위원회 논의로 나눈다(2026-12-14 감사: 한 칸에 몰림).
         # 코드는 구절이 원문인지 확인하고(verify), 두 칸 이상으로 나뉘었거나 한 칸이라도 주요 문답이 아닌 칸(최후 진술·위원회 논의)을
         # 골랐을 때만 규칙 값(말 전체를 주요 문답에)을 바꾼다('최후 진술로 … 했거든요' 한 문장, 2026-12-14 세트 8 개발).
+        # 답인지는 규칙·검사가 정한다: 규칙이 진술란 값으로 받은 말만 나눈다(묻는 말·기다려 달라는 말을 AI가 세 칸에 넣던 회귀,
+        # 봉인 세트 H027, 2026-12-14 릴리스 비교에서 찾음).
         rec = P.RECORD_KEYS
         for pick in (placer, fallback):
             if not pick:

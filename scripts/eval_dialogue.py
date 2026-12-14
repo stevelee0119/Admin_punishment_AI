@@ -234,6 +234,10 @@ def _match(e, v) -> bool:
     return str(e) == str(v)
 
 
+# AI 기능이 행위 칸에 남기는 작업 칸(사용자가 말한 사실이 아님): 1단계 끝 문장 정리 결과(polished·polished_from, 2026-12-11)와
+# AI 비위 유형 판정 표시(kind_ai·kind_ai_from, 2026-12-12). 기대값에 없으면 잘못 저장으로 세지 않는다 — 평가 세트 작성자가 적을 수 없는
+# 칸이라 예전에는 이 기능이 켜진 턴을 모두 '잘못 저장'으로 셌다(2026-12-14 릴리스 비교에서 찾음). 정리 글의 사실 보존은 polish.check가 막는다.
+_AI_WORK = re.compile(r"^act\d+/(?:polished|polished_from|kind_ai|kind_ai_from)$")
 _VICTIM_INTENT = re.compile(r"^party\d+/(?:statement_intent|schedule_notice|result_notice)$")
 
 
@@ -258,6 +262,8 @@ def judge(before: dict, after: dict, expect: dict, text: str = "", slot: str = "
         if e == "?":
             continue
         if e == "__absent__" and v and _DETAIL.match(k) and _squash(v) in _squash(text):
+            continue
+        if e == "__absent__" and _AI_WORK.match(k):
             continue
         if e == "__absent__" and slot == "victim_prefs" and v == "<모름>" and _VICTIM_INTENT.match(k):
             continue

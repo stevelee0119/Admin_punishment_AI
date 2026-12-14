@@ -57,3 +57,35 @@ def test_past_closes_cut_or_mistyped_endings(said, want):
 
 def test_bare_predicate_never_glues_to_a_past_verb():
     assert ST.bare_predicate("후임 어깨를 두 번 세게 때렸", "함") == "후임 어깨를 두 번 세게 때렸음"
+
+
+# ---- 진술란 AI 나누기는 규칙이 답으로 받은 말에만(봉인 세트 H027 회귀, 2026-12-14 릴리스 비교) ----
+from app.dialogue import place as P  # noqa: E402
+from tests.flow24 import EV, flow  # noqa: E402,F401
+from tests.test_dialogue_engine import fake_extractor  # noqa: E402
+
+
+def _record_turn(flow, text, raw):  # noqa: F811
+    db = flow.api.c.app.state.da.require(flow.api.session).db
+    cid, _q = flow.at("base", 6, "record")
+    before = EV.flatten(flow.case(cid))
+    E.handle(db, flow.case(cid), 6, text, fake_extractor, None, placer=lambda t, q, keys: raw)
+    after = EV.flatten(flow.case(cid))
+    return {k: v for k, v in after.items() if before.get(k) != v}
+
+
+def test_ai_does_not_split_a_question_into_the_record(flow):  # noqa: F811
+    lab = {k: P.FIELDS[k][0] for k in P.RECORD_KEYS}
+    text = "주요 문답이랑 최후 진술은 어디까지 적어야 하나요?"
+    raw = {"values": [{"field": lab["main_qa"], "quote": "주요 문답이랑"}, {"field": lab["final_statement"], "quote": "최후 진술은 어디까지 적어야 하나요"}]}
+    diff = _record_turn(flow, text, raw)
+    assert not any(k in diff for k in ("case/main_qa", "case/final_statement", "case/deliberation")), diff
+
+
+def test_ai_still_splits_an_accepted_record_answer(flow):  # noqa: F811
+    lab = {k: P.FIELDS[k][0] for k in P.RECORD_KEYS}
+    text = "술을 마셔서 기억이 안 난다고 답했어요. 다시는 안 그러겠다고 했어요."
+    raw = {"values": [{"field": lab["main_qa"], "quote": "술을 마셔서 기억이 안 난다고 답했어요"},
+                      {"field": lab["final_statement"], "quote": "다시는 안 그러겠다고 했어요"}]}
+    diff = _record_turn(flow, text, raw)
+    assert diff.get("case/main_qa") == "술을 마셔서 기억이 안 난다고 답함." and diff.get("case/final_statement") == "다시는 안 그러겠다고 함.", diff
