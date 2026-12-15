@@ -16,7 +16,7 @@ import re
 from . import hwpx
 
 _TOKEN = re.compile(r"<hp:tbl\b[^>]*>|</hp:tbl>|<hp:tc\b[^>]*>|</hp:tc>|<hp:pos\b[^>]*?/?>|<hp:p\b[^>]*>")
-_SECTION = re.compile(r"^Contents/section\d+\.xml$")
+_SECTION = hwpx._SECTION  # 본문 구역 파일 이름(한 곳 정의: documents/hwpx)
 
 
 def _attr(tag: str, name: str) -> str | None:

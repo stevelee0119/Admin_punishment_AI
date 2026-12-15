@@ -13,17 +13,8 @@ from typing import Callable
 from ..domain.steps import STEPS
 
 
-def _cell(d: dict, k: str):
-    return d.get(k) or {}
-
-
-def _known(d: dict, k: str):
-    c = _cell(d, k)
-    return c.get("value") if c.get("knowledge_state") == "known" else None
-
-
-def _recorded(d: dict, k: str) -> bool:
-    return bool(_cell(d, k))  # known·없음·해당 없음·모름 중 하나라도 기록됨
+# 칸 값 읽기(known일 때만 값)·기록 여부(known·없음·해당 없음·모름 중 하나라도)는 대화 계획과 같은 것을 쓴다(2026-12-15 중복 정리)
+from ..dialogue.plan import _cell, rec as _recorded, val as _known  # noqa: E402, F401
 
 
 @dataclass(frozen=True)

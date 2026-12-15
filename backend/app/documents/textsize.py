@@ -13,7 +13,7 @@ from . import hwpx
 
 _INNER_P = re.compile(r"<hp:p\b[^>]*>(?:(?!<hp:p\b).)*?</hp:p>", re.S)
 _TC = re.compile(r"<hp:tc\b|</hp:tc>")
-_SECTION = re.compile(r"^Contents/section\d+\.xml$")
+_SECTION = hwpx._SECTION  # 본문 구역 파일 이름(한 곳 정의: documents/hwpx)
 
 
 def _clone_char(header: str, cid: str, height: int, cache: dict[str, str]) -> tuple[str, str]:

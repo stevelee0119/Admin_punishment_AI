@@ -39,20 +39,6 @@ SYSTEM_PROMPT = (
 
 
 PATHS = ["/subject/name", "/subject/rank", "/subject/unit", "/acts/+/date_mode", "/acts/+/date_exact", "/acts/+/location", "/acts/+/content"]
-OUTPUT_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "intent": {"type": "string", "enum": list(INTENTS)},
-        "candidates": {"type": "array", "items": {
-            "type": "object",
-            "properties": {"path": {"type": "string", "enum": PATHS}, "value": {"type": "string"},
-                           "source_quote": {"type": "string"}},
-            "required": ["path", "value", "source_quote"]}},
-        "unanswered_fields": {"type": "array", "items": {"type": "string"}},
-        "clarification": {"type": ["string", "null"]},
-    },
-    "required": ["intent", "candidates", "unanswered_fields", "clarification"],
-}
 
 
 def _load_cpu_backends() -> str | None:
@@ -81,7 +67,6 @@ def cpu_level() -> str:
     if _avx2():
         return "AVX2"
     return "AVX(호환 모드)" if _avx() else "기본(호환 모드)"
-
 
 
 def find_json(raw: str) -> dict:
@@ -237,7 +222,7 @@ def _retrying(adapter, system: str, user: str, max_tokens: int, parse):
     - 형식 오류: 앞 답 뒤에 'JSON만 다시 출력하세요'를 붙인다."""
     history, limit, last = None, max_tokens, None
     for attempt in range(2):
-        with adapter.use(_tag(system)):
+        with adapter.use(_tag(system), system):
             ch = _chat(adapter._llm, system, user, limit, history)  # noqa: SLF001
         raw = ch["message"]["content"] or ""
         if ch.get("finish_reason") == "length":
@@ -321,7 +306,7 @@ class LlamaAdapter:
             pass
 
     @contextlib.contextmanager
-    def use(self, tag: str = "-"):
+    def use(self, tag: str = "-", system: str | None = None):
         """사용자 요청용 모델 사용 권한. 기다리는 동안 waiting을 올려 예열이 다음 단계로 넘어가지 않게 한다.
         WAIT_SECONDS 안에 차례를 얻지 못하면 ModelBusy(부른 쪽은 규칙으로 계속). 대기·사용 시간은 로그에 남긴다(사건 내용 없음)."""
         import time  # noqa: PLC0415
@@ -339,7 +324,11 @@ class LlamaAdapter:
             yield
         finally:
             self.lock.release()
-            log.info("AI 호출 [%s] 대기 %.1f초, 사용 %.1f초", tag, waited, time.monotonic() - asked - waited)
+            used = time.monotonic() - asked - waited
+            log.info("AI 호출 [%s] 대기 %.1f초, 사용 %.1f초", tag, waited, used)
+            if system is not None:
+                from ..dialogue import trace as _TR  # noqa: PLC0415 — 결정 기록(꺼져 있으면 아무 일도 안 함)
+                _TR.ai_call(system, waited, used)
 
     def start_warmup(self, prompts: list[tuple[str, dict]] | None = None) -> None:
         if self._llm is not None:
@@ -370,7 +359,7 @@ class LlamaAdapter:
                 if not self.waiting:
                     break
                 time.sleep(0.2)
-        with self.use(_tag(system)):
+        with self.use(_tag(system), system):
             ch = _chat(self._llm, system, user, max_tokens)
         return ch["message"]["content"] or ""
 

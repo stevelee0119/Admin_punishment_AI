@@ -94,3 +94,39 @@ def test_old_general_evaluations_are_pruned_but_referenced_ones_kept(flow):  # n
                          "(SELECT last_evaluation_id FROM case_step_states WHERE last_evaluation_id IS NOT NULL)", (cid,))["n"]
     assert kept <= left and gone_general == 0
     assert db.q1("SELECT COUNT(*) AS n FROM rule_results WHERE evaluation_id NOT IN (SELECT id FROM rule_evaluations)")["n"] == 0
+
+
+def test_internal_number_counts_past_999(flow):  # noqa: F811
+    """내부 번호(yymm-NNN)는 수로 견준다: 글자로 견주면 1000번째 사건부터 같은 번호를 다시 만들어 새 사건을 만들 수 없었다(2026-12-15)."""
+    from app.services import cases as CS
+    db = _db(flow)
+    prefix = CS._next_internal_number(db).split("-")[0]  # noqa: SLF001
+    first = CS.create_case(db)
+    db.x("UPDATE cases SET internal_number=? WHERE id=?", (f"{prefix}-999", first["id"]))
+    second = CS.create_case(db)
+    assert second["internal_number"] == f"{prefix}-1000"
+    third = CS.create_case(db)
+    assert third["internal_number"] == f"{prefix}-1001"
+
+
+def test_wrong_value_kinds_get_400_not_500(flow):  # noqa: F811
+    """본문 값 종류가 틀리면(목록 자리에 숫자 등) 서버 오류(500)가 아니라 400과 틀린 칸(2026-12-15, 165건 중 22건이 500이던 것)."""
+    api = flow.api
+    cid = api.post("/v1/cases")["id"]
+    rev = api.get(f"/v1/cases/{cid}")["revision"]
+    bad = [("PATCH", f"/v1/cases/{cid}/facts", {"expected_revision": rev, "changes": 123}, "/changes"),
+           ("PATCH", "/v1/settings", {"values": [1]}, "/values"),
+           ("POST", "/v1/case-deletions/preview", {"case_ids": 123}, "/case_ids"),
+           ("POST", f"/v1/cases/{cid}/documents", {"expected_revision": rev, "type_id": [1]}, "/type_id"),
+           ("POST", f"/v1/cases/{cid}/evaluate", {"step": None}, "/step"),
+           ("POST", f"/v1/cases/{cid}/messages", {"step": "xxx", "text": "운전병입니다"}, "/step")]
+    for meth, path, body, field in bad:
+        r = api.c.request(meth, path, headers=api.h(True), json=body)
+        assert r.status_code == 400, (path, r.status_code)
+        err = r.json()["error"]
+        assert err["code"] == "BAD_REQUEST" and err["field_errors"][0]["path"] == field
+    # 예전에 받던 값은 그대로: 글자로 된 단계 번호, step 없음
+    r = api.c.request("POST", f"/v1/cases/{cid}/evaluate", headers=api.h(True), json={"step": "1"})
+    assert r.status_code == 200
+    r = api.c.request("POST", f"/v1/cases/{cid}/evaluate", headers=api.h(True), json={})
+    assert r.status_code == 200

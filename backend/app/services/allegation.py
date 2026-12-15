@@ -49,17 +49,6 @@ def fmt_date(iso: str | None) -> str | None:
     return f"{m.group(1)}. {int(m.group(2))}. {int(m.group(3))}." if m else None
 
 
-def date_phrase(f: dict) -> str | None:
-    mode = _v(f.get("date_mode"))
-    if mode == "exact":
-        return fmt_date(_v(f.get("date_exact")))
-    if mode == "range":
-        a, b = fmt_date(_v(f.get("date_start"))), fmt_date(_v(f.get("date_end")))
-        return f"{a}부터 {b}까지 사이에" if a and b else None
-    if mode == "free_text":
-        return _v(f.get("date_text"))
-    return None
-
 
 def formal_ending(s: str) -> tuple[str, bool]:
     """'~함', '~했음' 같은 메모체 끝을 '~하였다.'로 바꾼다. 바꿀 수 없으면 원문 + 경고."""

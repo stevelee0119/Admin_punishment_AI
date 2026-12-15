@@ -17,7 +17,7 @@ from defusedxml import ElementTree as DET
 from . import hwpx
 
 HP = "{http://www.hancom.co.kr/hwpml/2011/paragraph}"
-_SECTION = re.compile(r"^Contents/section\d+\.xml$")
+_SECTION = hwpx._SECTION  # 본문 구역 파일 이름(한 곳 정의: documents/hwpx)
 
 
 def _key(s: str) -> str:
