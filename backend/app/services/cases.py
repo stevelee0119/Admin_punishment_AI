@@ -17,11 +17,12 @@ SEOUL = ZoneInfo("Asia/Seoul")
 
 def _next_internal_number(db: Database) -> str:
     prefix = datetime.now(SEOUL).strftime("%y%m")
+    # 번호는 수로 견준다: 글자로 견주면 '-1000'이 '-999'보다 앞서 같은 번호를 다시 만들고, 그달에는 새 사건을 만들 수 없었다(2026-12-15)
     row = db.q1(
-        "SELECT internal_number FROM cases WHERE internal_number LIKE ? ORDER BY internal_number DESC LIMIT 1",
-        (prefix + "-%",),
+        "SELECT MAX(CAST(substr(internal_number, ?) AS INTEGER)) AS n FROM cases WHERE internal_number LIKE ?",
+        (len(prefix) + 2, prefix + "-%"),
     )
-    n = int(row["internal_number"].split("-")[1]) + 1 if row else 1
+    n = int(row["n"]) + 1 if row and row["n"] is not None else 1
     return f"{prefix}-{n:03d}"
 
 
