@@ -480,17 +480,6 @@ def _partial_reply(case: dict, text: str, items: list[dict], n: int | None) -> s
     return C.CHANGE_PARTIAL.format(said=_short(text), read=head, left="’, ‘".join(left) or "나머지")
 
 
-def _mentions_record(case: dict, text: str) -> bool:
-    """말이 혐의사실의 구체적인 내용(기록의 낱말·값)을 가리키는가: 그런 말은 '달라진 점' 처리기(규칙 + AI)가 본다
-    ('아직 모르겠어요'처럼 가리키는 것이 없는 말만 바로 '모름')."""
-    if any(RV.tokens(text, k) for k in ("time", "amount", "count")):
-        return True
-    rec = set()
-    for a in case["acts"]:
-        for k in ("content", "location", "target", "means", "amount", "circumstance"):
-            rec |= {w[:2] for w in re.findall(r"[가-힣]{2,}", str(plan.val(a["fields"], k) or ""))}
-    return any(w[:2] in rec for w in re.findall(r"[가-힣]{2,}", text))
-
 
 def _left_values(case: dict, text: str, items: list[dict], n: int | None) -> list[str]:
     """말 속 값(시각·금액·횟수) 가운데 반영한 값에도, 지금 기록에도 없는 것(오후로 읽은 시각도 같은 값으로 본다)."""
@@ -946,7 +935,6 @@ def _facts_from_sentence(act_id: str, text: str, include_specific: bool) -> list
             items.append(_it(_ap(act_id, "location"), d.group(1)))
         rest = rest.replace(d.group(0), " ")
     else:
-        loc = re.search(r"(\S+(?:\s\S+)?)에서\s", text)
         place = _loc(text)
         if place:
             items.append(_it(_ap(act_id, "location"), place))

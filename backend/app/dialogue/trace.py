@@ -22,7 +22,8 @@ from dataclasses import dataclass, field
 
 # 갈림길을 기록할 함수(대화 엔진의 턴 처리 함수들). 이름으로 찾는다.
 WATCH = {"handle", "_handle", "_edit", "_place_step", "_change_ai_first", "_change_by_ai", "_value_fixes", "_split_question",
-         "_says_act", "_reask", "_unread_ask", "_finish", "_polish_acts", "answer", "verify", "decide", "route_with"}
+         "_says_act", "_reask", "_unread_ask", "_finish", "_polish_acts", "answer", "verify", "decide", "route_with",
+         "_turn_begin", "_turn_commands", "_turn_pending", "_turn_interpret", "_turn_slot", "_turn_settle", "_turn_apply", "_turn_next"}
 
 
 @dataclass

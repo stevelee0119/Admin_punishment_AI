@@ -205,7 +205,6 @@ from .engine_read import (  # noqa: F401
     _left_values,
     _listed_date_items,
     _loc,
-    _mentions_record,
     _nth,
     _partial_reply,
     _past_connective,
