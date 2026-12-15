@@ -8,6 +8,9 @@ type UiState = {
   drawerOpen: boolean;
   paletteOpen: boolean;
   sidebarCollapsed: boolean;
+  /** '보완하기'로 고른 칸 이름: 대화 입력창 위에 보이고 다음 말을 보내면 지운다(2026-12-15) */
+  fillHint: string | null;
+  setFillHint: (label: string | null) => void;
   setLastCase: (id: string | null, step?: number) => void;
   setDrawer: (open: boolean) => void;
   setPalette: (open: boolean) => void;
@@ -25,6 +28,8 @@ export const useUi = create<UiState>((set) => ({
   drawerOpen: false,
   paletteOpen: false,
   sidebarCollapsed: readCollapsed(),
+  fillHint: null,
+  setFillHint: (label) => set({ fillHint: label }),
   setLastCase: (id, step = 1) => set({ lastCaseId: id, lastStep: step }),
   setDrawer: (open) => set({ drawerOpen: open }),
   setPalette: (open) => set({ paletteOpen: open }),

@@ -1,5 +1,6 @@
 import type React from 'react';
 import type { ReactElement } from 'react';
+import { useState } from 'react';
 import { ArticleRefs, FoldedRefs } from '../knowledge/ArticleRefs';
 import type { Case, Message } from '../../lib/types';
 import { Check, Warn } from '../icons';
@@ -136,9 +137,9 @@ function quickReplies(text: string): string[] {
   return out;
 }
 
-export function DialogueView({ c, messages, onUndo, undoError, undoing, onAdvance, hlFailed, pendingText, onQuick, sending }: {
+export function DialogueView({ c, messages, onUndo, undoError, undoing, onAdvance, hlFailed, onRetry, pendingText, onQuick, sending }: {
   c: Case; messages: Message[]; onUndo: (messageId: string) => void; undoError: Record<string, unknown>; undoing: boolean; onAdvance?: () => void;
-  hlFailed?: Set<string>; pendingText?: string | null; onQuick?: (text: string) => void; sending?: boolean;
+  hlFailed?: Set<string>; onRetry?: (key: string) => void; pendingText?: string | null; onQuick?: (text: string) => void; sending?: boolean;
 }) {
   const closed = c.lifecycle !== 'active';
   const shown = messages.filter((m) => kindOf(m) !== 'highlight');
@@ -201,9 +202,7 @@ export function DialogueView({ c, messages, onUndo, undoError, undoing, onAdvanc
               <BotSay key={m.id} cont={cont} tone="ok">
                 <div className="ok-head"><span className="ok-badge"><Check />반영</span>
                   {canUndo(m) && !closed && <button className="btn plain sm link-btn" disabled={undoing} onClick={() => onUndo(p.undo_message_id)}>되돌리기</button>}</div>
-                {pills.length > 0 && pills.length <= 8 && (
-                  <div className="pills">{pills.map((x) => <span key={x.path} className="pill"><span className="pl">{x.label}</span>{pillValue(x.new)}</span>)}</div>
-                )}
+                {pills.length > 0 && <AppliedPills pills={pills} />}
                 <p className="ok-text">{p.text}</p>
                 {p.refs?.length > 0 && <ArticleRefs refs={p.refs} />}
                 {p.preview && <p className="nt draft-note">{p.preview_head}</p>}
@@ -253,7 +252,7 @@ export function DialogueView({ c, messages, onUndo, undoError, undoing, onAdvanc
               // 2단계 추천 기다림(시안 5판): 추천 질문이 오면 이 자리는 사라지고 질문 말풍선이 대신한다
               if (shown.some((x) => x.payload?.recommend_for === m.id)) return null;
               return <RecommendWait key={m.id} title={String(p.text)} actLabel={p.act_label} slot={p.slot === 'charge' ? 'charge' : 'duty'}
-                expect={Number(p.expect_seconds) || 0} failed={hlFailed?.has(`recommend:${m.id}`)} />;
+                expect={Number(p.expect_seconds) || 0} failed={hlFailed?.has(`recommend:${m.id}`)} onRetry={onRetry ? () => onRetry(`recommend:${m.id}`) : undefined} />;
             }
             return (
               <div key={m.id}>
@@ -266,6 +265,16 @@ export function DialogueView({ c, messages, onUndo, undoError, undoing, onAdvanc
                 ) : (
                   <p className={'nt ' + (p.level === 'warning' ? 'w-t' : '')} style={{ display: 'flex', gap: 4, alignItems: 'center', fontSize: 13, margin: 0 }}><Warn />{p.text}</p>
                 )}
+                {(() => {
+                  const job = p.polish === 'pending' ? `polish:${m.id}` : p.group === 'pending' ? `group:${m.id}` : null;
+                  if (!job || !hlFailed?.has(job)) return null;
+                  return (
+                    <p className="nt e-t" role="alert" style={{ margin: '4px 0 0 20px' }}>
+                      AI 정리를 마치지 못했어요.{' '}
+                      {onRetry && <button type="button" className="btn sm" onClick={() => onRetry(job)}>다시 시도</button>}
+                    </p>
+                  );
+                })()}
                 {(p.sources?.length > 0 || p.refs?.length > 0) && <div style={{ marginLeft: 20 }}><ArticleRefs refs={[...(p.sources ?? []), ...(p.refs ?? [])]} /></div>}
               </div>
             );
@@ -314,4 +323,22 @@ function markParts(text: string, marks: unknown): React.ReactNode[] {
     rest = rest.slice(best + hit.length);
   }
   return out;
+}
+
+const PILL_MAX = 8;
+
+/** 반영한 값 표시: 8개가 넘으면 앞 8개만 보이고 '+N개 더 보기'로 펼친다(예전에는 9개 이상이면 모두 숨겼다, 2026-12-15 외부 감사). */
+function AppliedPills({ pills }: { pills: any[] }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? pills : pills.slice(0, PILL_MAX);
+  return (
+    <div className="pills">
+      {shown.map((x) => <span key={x.path} className="pill"><span className="pl">{x.label}</span>{pillValue(x.new)}</span>)}
+      {pills.length > PILL_MAX && (
+        <button type="button" className="btn plain sm" style={{ padding: 0, minHeight: 0 }} onClick={() => setAll(!all)}>
+          {all ? '접기' : `+${pills.length - PILL_MAX}개 더 보기`}
+        </button>
+      )}
+    </div>
+  );
 }

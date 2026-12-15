@@ -22,6 +22,9 @@ test('path params are validated (no traversal)', async () => {
   const r = await bridge.invoke('cases.get', { params: { caseId: '../auth/lock' } });
   assert.equal(r.body.error.code, 'BAD_PAYLOAD');
   assert.equal((await bridge.invoke('cases.list', { query: { evil: 1 } })).body.error.code, 'BAD_PAYLOAD');
+  for (const caseId of ['..', '.']) {  // 한 칸짜리 '..'도 경로를 거슬러 올라간다(2026-12-15)
+    assert.equal((await bridge.invoke('cases.get', { params: { caseId } })).body.error.code, 'BAD_PAYLOAD');
+  }
 });
 
 test('mutations require an idempotency key', async () => {

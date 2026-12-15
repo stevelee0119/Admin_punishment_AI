@@ -50,7 +50,7 @@ function ExceptionDialog({ blockers, onCancel, onClose, onSubmit, pending, error
             <tr key={b.id}>
               <td className="e-t" style={{ whiteSpace: 'nowrap' }}><span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}><Warn /> 미충족</span></td>
               <td><b>{b.title}</b> · {b.message}</td>
-              <td style={{ whiteSpace: 'nowrap' }}><button className="btn sm" onClick={() => { onCancel(); const t = b.remediation[0]?.target; if (t) window.setTimeout(() => focusPath(t), 0); }}>보완하기</button></td>
+              <td style={{ whiteSpace: 'nowrap' }}><button className="btn sm" onClick={() => { onCancel(); const r = b.remediation[0]; window.setTimeout(() => focusPath(r?.target ?? '', r?.label ?? b.title), 0); }}>보완하기</button></td>
             </tr>
           ))}
         </tbody></table>

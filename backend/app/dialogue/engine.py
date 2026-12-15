@@ -243,6 +243,10 @@ def formal(text: str) -> str:
                  ("해요", "함"), ("있어요", "있음"), ("없어요", "없음"), ("이에요", "임"), ("예요", "임")):
         if t.endswith(a):
             return t[: -len(a)] + b
+    # 받침 ㅆ인 지난 일 서술 + '어요/습니다'('끝냈어요'·'마쳤어요'·'알렸습니다'): 낱말 목록 대신 꼴로(2026-12-15 감사 F7a — '었·았'만 보던 결함)
+    m = re.search(rf"([{_PAST_SYL}])(?:어요|습니다)$", t)
+    if m:
+        return t[: m.end(1)] + "음"
     return clean(t)
 
 
@@ -3017,7 +3021,8 @@ def polish_now(db, case, step: int, notice_id: str, rid, polisher) -> list[dict]
     return more + [_step_done(db, case, step, rid)]
 
 
-def _polish_acts(db, case, step, rid, polish_for: str | None = None, reasons: list | None = None) -> tuple[list[dict], dict]:
+def _polish_acts(db, case, step, rid, polish_for: str | None = None, reasons: list | None = None,
+                 stale_only: bool = False) -> tuple[list[dict], dict]:
     """1단계 마무리: 규칙이 만든 행위 문장을 AI가 다듬고 코드가 원문과 대조해(polish.check) 통과한 글만 넣는다(2026-12-09 사용자 요청).
     걸리면 규칙 문장 그대로. 다듬은 글은 알림으로 보이고 '취소해 주세요'로 되돌린다. 사용자가 직접 고친 문장은 건드리지 않는다."""
     ask = _POLISHER.get()
@@ -3030,6 +3035,8 @@ def _polish_acts(db, case, step, rid, polish_for: str | None = None, reasons: li
         rule = AL.rule_sentence(case, a)
         if not rule or plan.val(a["fields"], "polished_from") == rule:
             continue
+        if stale_only and not plan.val(a["fields"], "polished_from"):
+            continue  # 4단계: 1단계에서 다듬었는데 사실이 바뀐 일만 다시 다듬는다(다듬지 못했던 일은 같은 입력이라 다시 부르지 않음)
         new, why = PL.polish(rule, ask, AL.STYLE_TEXT)
         if reasons is not None:
             reasons.append(why or "다듬음")
@@ -3062,6 +3069,12 @@ def _finish(db, case, step, rid, polish: bool = False) -> list[dict]:
         if polish:
             more, case = _polish_acts(db, case, step, rid)
             out += more
+    if step == 4 and polish and _POLISHER.get() is not None:
+        # 4단계 '달라진 점'으로 사실이 바뀌면 1단계에서 다듬은 문장은 쓰지 않고 규칙 문장으로 돌아간다(allegation.compose_act).
+        # 바뀐 일만 AI가 다시 다듬고 같은 검사(polish.check)를 거친다 — 다음 단계로 갈 때 확정되는 혐의사실이 1단계보다
+        # 거칠어지지 않게(2026-12-15 외부 감사 P1). 걸리면 규칙 문장 그대로.
+        more, case = _polish_acts(db, case, step, rid, stale_only=True)
+        out += more
     if step == 2 and polish and _group_needed(case):
         # 같은 징계건명의 사실 묶기(2026-12-14 사용자 요청): 1단계 문장 정리와 같은 두 단계 — 화면이 '정리하고 있어요' 팝업을 보이고
         # /group 요청으로 묶은 뒤 결과 알림 → 단계 정리. API가 두 단계를 켜지 않으면(시험·예전 경로) 한 번에 처리한다.
@@ -3370,6 +3383,15 @@ def _drop_shadowed_date(cur, items: list[dict], placed: list) -> list[dict]:
     return items
 
 
+def _left_out(said: str, quotes: list[str]) -> bool:
+    """AI가 고른 구절들을 말에서 빼고도 내용(한글 6글자 이상)이 남는가. 이음말·문장부호만 남으면 거짓."""
+    rest = said
+    for q in sorted(quotes, key=len, reverse=True):
+        rest = rest.replace(q, " ", 1)
+    rest = re.sub(r"(?:^|\s)(?:그리고|그래서|또|및|그다음|다음)(?=\s|$)|[^가-힣]", "", rest)
+    return len(rest) >= 6
+
+
 def _place_step(case, step, cur, ftext, items, misfit, follow, qtext, placer, nothing: bool, st: dict | None = None,
                 fallback=None):
     """5~10단계 자리 고르기(place). 반환: (알림 문장, follow, qtext, items).
@@ -3395,8 +3417,11 @@ def _place_step(case, step, cur, ftext, items, misfit, follow, qtext, placer, no
         for pick in (placer, fallback):
             if not pick:
                 continue
-            got = [(k, v) for k, v in P.placements(pick, ftext, cur.text, case, step).items if k in rec]
+            pl = P.placements(pick, ftext, cur.text, case, step)
+            got = [(k, v) for k, v in pl.items if k in rec]
             keys = {k for k, _v in got}
+            if _left_out(ftext, [q for _lab, q in pl.placed]):
+                continue  # 나눈 구절 밖에 남은 마디가 있으면 받지 않는다 — 규칙 값(말 전체)을 두어 진술이 빠지지 않게(2026-12-15 감사 P8c: 위원회 논의 유실)
             if len(keys) >= 2 or (keys and "main_qa" not in keys):
                 items = [i for i in items if not (i["path"].startswith("/case/") and i["path"][6:] in rec)]
                 return None, follow, qtext, items + [_it(f"/case/{k}", v) for k, v in got]
@@ -3608,12 +3633,18 @@ def _verbatim_items(items: list[dict], text: str) -> bool:
     m = _LAST_WORD.search(_bare(text).strip())
     tail = sq(m.group(1)) if m else ""
     stem = tail[: max(2, len(tail) - 2)] if len(tail) >= 3 else ""
+    past = re.match(rf"(.*?[{_PAST_SYL}])", tail)
+    if past and len(past.group(1)) >= 2 and len(past.group(1)) < len(stem):
+        stem = past.group(1)  # '들었습니다' → '들었'(기록 끝맺음 '들었음'으로 바뀐 값도 말 그대로 받은 값, 2026-12-15)
     if not stem:
         return False
     whole = sq(text)
     for i in items:
         v = i.get("value")
-        if i.get("knowledge_state", "known") == "known" and isinstance(v, str) and len(sq(v)) >= 4 and sq(v) in whole and stem in sq(v):
+        if not (i.get("knowledge_state", "known") == "known" and isinstance(v, str)):
+            continue
+        core = re.sub(rf"(?<=[{_PAST_SYL}])음$", "", sq(v))  # 기록 끝맺음으로 바꾼 값('…들었습니다' → '…들었음')도 말 그대로 받은 값
+        if len(core) >= 4 and core in whole and stem in core:
             return True
     return False
 

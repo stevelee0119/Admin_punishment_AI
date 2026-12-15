@@ -67,13 +67,13 @@ export function useDialogue(c: Case, step: number) {
   useEffect(() => {
     const all = msgs.data ?? [];
     for (const m of all) {
-      if (m.payload?.polish !== 'pending' || all.some((x) => x.payload?.polish_for === m.id) || polishAsked.current.has(m.id)) continue;
+      if (m.payload?.polish !== 'pending' || all.some((x) => x.payload?.polish_for === m.id) || polishAsked.current.has(m.id) || hlFailed.has(`polish:${m.id}`)) continue;
       polishAsked.current.add(m.id);
       invoke('messages.polish', { params: { caseId: c.id, messageId: m.id }, body: {}, idempotencyKey: newKey() })
         .then(() => Promise.all([qc.invalidateQueries({ queryKey: ['messages', c.id, step] }), refresh(), qc.invalidateQueries({ queryKey: ['layout', c.id] })]))
         .catch(() => { polishAsked.current.delete(m.id); setHlFailed((x) => new Set(x).add(`polish:${m.id}`)); });
     }
-  }, [msgs.data, c.id, step, qc]);
+  }, [msgs.data, c.id, step, qc, hlFailed]);
 
   // 2단계 마지막: 같은 징계건명 사실 묶기 — 1단계 문장 정리와 같은 흐름(알림 → 요청 → 결과·단계 정리, 2026-12-14 사용자 요청)
   const groupNote = list.find((m) => m.payload?.group === 'pending' && !list.some((x) => x.payload?.group_for === m.id) && !hlFailed.has(`group:${m.id}`));
@@ -93,13 +93,15 @@ export function useDialogue(c: Case, step: number) {
       .map((m) => [m.id, kind as 'group' | 'recommend', op] as [string, 'group' | 'recommend', string]));
     for (const [id, kind, op] of jobs) {
       const k = `${kind}:${id}`;
-      if (runOnce.current.has(k)) continue;
+      if (runOnce.current.has(k) || hlFailed.has(k)) continue;
       runOnce.current.add(k);
       invoke(op, { params: { caseId: c.id, messageId: id }, body: {}, idempotencyKey: newKey() })
         .then(() => Promise.all([qc.invalidateQueries({ queryKey: ['messages', c.id, step] }), refresh(), qc.invalidateQueries({ queryKey: ['layout', c.id] })]))
         .catch(() => { runOnce.current.delete(k); setHlFailed((x) => new Set(x).add(k)); });
     }
-  }, [msgs.data, c.id, step, qc]);
+  }, [msgs.data, c.id, step, qc, hlFailed]);
+  // 실패한 AI 작업(문장 정리·사실 묶기·추천)은 다음 화면 갱신 때 몰래 다시 돌리지 않고, '다시 시도'를 누를 때만 다시 보낸다(2026-12-15 외부 감사)
+  const retryJob = (key: string) => setHlFailed((x) => { const n = new Set(x); n.delete(key); return n; });
   const recommending = list.some((m) => m.payload?.recommend === 'pending' && !list.some((x) => x.payload?.recommend_for === m.id) && !hlFailed.has(`recommend:${m.id}`));
 
   const send = useIdemMutation<string, unknown>('dialogue.message',
@@ -115,7 +117,7 @@ export function useDialogue(c: Case, step: number) {
     messages: msgs.data ?? [], loading: msgs.isLoading, listError: msgs.error || startError,
     send: (text: string) => send.mutateAsync(text), sending: send.isPending, sendError: send.error,
     pendingText: send.isPending ? (send.variables as string | undefined) ?? null : null,  // 보내는 동안 내 말과 '답 정리 중'을 먼저 보여 줌
-    undo, undoing: undoM.isPending, undoError, hlFailed, polishing, polishCount, polishResult,
+    undo, undoing: undoM.isPending, undoError, hlFailed, retryJob, polishing, polishCount, polishResult,
     grouping, groupCount, groupResult: groupResult as 'changed' | 'kept' | undefined, recommending,
   };
 }

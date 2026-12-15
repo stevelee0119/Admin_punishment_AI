@@ -607,6 +607,56 @@ _V_RAISE = r"올[려렸릴린림리]"
 _V_TELL = r"알[려렸릴린림리]"
 
 
+# 받는 곳 + 서술어('인사계로 통보해요', '연대 법무실로 보내요')에서 받는 곳(칸마다 받는 동사가 다르다)
+_TO_ORDER = rf"(\S+?)(?:으로|로|에|에게)\s*(?:통보|{_V_SEND}|요청|{_V_TELL})"
+_TO_EDU = rf"(\S+(?:\s\S+)?)(?:으로|로|에|에게)\s*(?:의뢰|통보|{_V_SEND}|요청|{_V_TELL})"
+_TO_REPORT = rf"^\s*(.+?)\s*(?:으로|로|에게|께|에)\s*(?:보고|{_V_SEND}|{_V_RAISE})"
+_TO = {"recipient_order": _TO_ORDER, "recipient_edu": _TO_EDU, "recipient_report": _TO_REPORT}
+# 말을 기록 문체로 적는 칸(규칙 경로 answer와 같은 끝맺음)
+_FORMAL_KEYS = {"notice_special", "deferral_reason", "legality_reply", "approval_reply", "reduction_reason", "opinion_summary",
+                "undeliverable_reason", "order_request_note", "result_summary", "remaining_procedures"}
+
+
+def sent_to(key: str, quote: str, said: str) -> bool:
+    """받는 곳 칸이 아니면 참. 받는 곳 칸이면 고른 구절이 원문에서 받는 곳으로 쓰였는지 본다: 구절 안에 '…로 보고/보내/통보'가 있거나,
+    원문에서 구절 바로 뒤에 받는 말 조사와 보내는 동사가 온다(2026-12-15 외부 감사 P10b: 남은 절차 답의 '군기교육대 입교'를
+    AI가 결과보고 받는 곳으로 골라 저장)."""
+    if key not in _TO:
+        return True
+    if re.search(_TO[key], quote) or _e().clean(said).strip(" .") == quote.strip():  # 받는 곳만 말한 답('인사계요')
+        return True
+    verbs = _TO[key].rsplit("(?:", 1)[-1]  # 그 칸의 보내는 동사 묶음
+    return bool(re.search(re.escape(quote.strip()) + r"\s*(?:으로|로|에게|께|에)\s*(?:\S+\s+){0,2}?(?:" + verbs, said))  # 사이 목적어 허용('…로 결과보고서를 올려요')
+
+
+def shape(key: str, text: str, case: dict | None = None) -> str:
+    """칸 값의 모양을 한곳에서 정한다: AI 자리 고르기(place.verify)가 고른 원문 구절도 규칙 경로와 같은 값이 되게 한다
+    (2026-12-15 외부 감사: AI가 고른 '인사계로 통보해요'·'…소명했어요'가 끝맺음·받는 곳 떼기 없이 그대로 저장됨).
+    받는 곳 칸은 받는 곳만, 출석·진술 상황은 정해진 문장, 인정 여부는 '징계심의대상자는 …', 기록 칸은 기록 끝맺음."""
+    from . import shape as SH  # noqa: PLC0415
+    E = _e()
+    t = (text or "").strip()
+    if key in _TO:
+        r = re.search(_TO[key], t)
+        return r.group(1) if r else E.clean(t)
+    if key == "participation":
+        attended, counsel, name = participation_parts(t)
+        if attended is not None and not (counsel and not attended) and not (counsel and not name) and not participation_other(t):
+            return participation_text(attended, name)
+        return E.formal(t)
+    if key == "fact_admission":
+        return admission_object(E.record_sentence(t, "징계심의대상자", _subject_names(case) if case else ()))
+    if key in _FORMAL_KEYS:
+        return E.formal(t)
+    if key == "hearing_directions":
+        # 서식 괄호 안에 들어가는 안내: 이름 + '이거든요'는 이름만, 서술어 + '거든요'는 기록 끝맺음('…오시면 되거든요' → '…오시면 됨',
+        # 2026-12-15 감사 P7a — clean은 '…거든'이 남지 않게 말을 그대로 둔다)
+        m = re.search(r"(이)?(?:" + SH.REMARK + r")요\s*[.!~]*$", t)
+        if m:
+            return t[: m.start()].rstrip() if m.group(1) else E.close_connective(t.rstrip(".!~ "))
+    return E.clean(t)
+
+
 def answer(slot: str, q, case: dict, text: str, st: dict):
     from . import place as P  # noqa: PLC0415 — place가 이 모듈을 쓰므로 여기서 불러온다
     E = _e()
@@ -674,7 +724,7 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
                 if place:
                     items.append(it("/case/hearing_place", place))
     elif slot == "directions":
-        items.append(it("/case/hearing_directions", None, "explicitly_none") if E._short_no(text) else it("/case/hearing_directions", E.clean(text)))
+        items.append(it("/case/hearing_directions", None, "explicitly_none") if E._short_no(text) else it("/case/hearing_directions", shape("hearing_directions", text)))
     elif slot == "notice_special":
         items.append(it("/case/notice_special", None, "explicitly_none") if E._short_no(text) else it("/case/notice_special", E.formal(text)))
     elif slot == "attend_delivery" and not (st.get("pending") or {}).get("slot") and _SAME.search(text) and not when.parse(text).dates \
@@ -833,7 +883,7 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
                                 if attended is not None and not (counsel and not attended) and not participation_other(text)
                                 else E.formal(text)))
     elif slot == "admission":
-        items.append(it("/case/fact_admission", admission_object(E.record_sentence(text, "징계심의대상자", _subject_names(case)))))
+        items.append(it("/case/fact_admission", shape("fact_admission", text, case)))
     elif slot == "record":
         flags.append("record")
         if not E._short_no(text):
@@ -1142,8 +1192,8 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
         if victims and not items:
             st["after"] = "victim_kept"
     elif slot == "order":
-        r = re.search(rf"(\S+?)(?:으로|로|에|에게)\s*(?:통보|{_V_SEND}|요청|{_V_TELL})", text)
-        items.append(it("/case/recipient_order", r.group(1) if r else E.clean(text)))
+        r = re.search(_TO_ORDER, text)
+        items.append(it("/case/recipient_order", shape("recipient_order", text)))
         # 통보처 뒤에 남은 말: 서술어의 나머지('통보하고'의 '하고')는 떼고, 날짜를 말한 마디는 메모가 아니다.
         # 명령·발령을 말한 날짜(이름표 낱말)는 명령 발령일로 읽는다(2026-12-06, 메모에 '하고 명령은 …'이 들어가던 결함).
         rest = re.sub(r"^\S*", "", text[r.end():]).strip(" ,.") if r else ""
@@ -1175,14 +1225,13 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
         if place:
             items.append(it("/case/edu_place", place))
     elif slot == "edu_recipient":  # '교육대로 통보해요' → '교육대'(인사명령 통보처와 같은 서술어 꼴, 2026-12-13 실측)
-        r = re.search(rf"(\S+(?:\s\S+)?)(?:으로|로|에|에게)\s*(?:의뢰|통보|{_V_SEND}|요청|{_V_TELL})", text)
-        items.append(it("/case/recipient_edu", r.group(1) if r else E.clean(text)))
+        items.append(it("/case/recipient_edu", shape("recipient_edu", text)))
     elif slot == "result_summary":
-        items.append(it("/case/result_summary", E.formal(text)))
+        items.append(it("/case/result_summary", shape("result_summary", text)))
     elif slot == "remaining":
-        items.append(it("/case/remaining_procedures", None, "explicitly_none") if E._short_no(text) else it("/case/remaining_procedures", E.formal(text)))
+        items.append(it("/case/remaining_procedures", None, "explicitly_none") if E._short_no(text) else it("/case/remaining_procedures", shape("remaining_procedures", text)))
     elif slot == "recipient_report":
-        pat = rf"^\s*(.+?)\s*(?:으로|로|에게|께|에)\s*(?:보고|{_V_SEND}|{_V_RAISE})"  # '직근 상급부대 법무실로 보내요'(여러 낱말)
+        pat = _TO_REPORT  # '직근 상급부대 법무실로 보내요'(여러 낱말)
         r = re.search(pat, text)
         if r and P.has_dt(r.group(1)):
             # 받는 곳과 서술어 사이에 날짜를 말한 꼴('연대 법무실로 2026년 12월 22일에 보고할 예정'): 날짜를 떼고 받는 곳을 읽고,

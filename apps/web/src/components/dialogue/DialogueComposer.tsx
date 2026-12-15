@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ErrorBanner } from '../ui';
+import { useUi } from '../../lib/store';
 
 const MAX = 8000;
 
@@ -13,6 +14,7 @@ export function DialogueComposer({ disabled, placeholder, onSend, sending, error
   disabled?: boolean; placeholder: string; onSend: (text: string) => Promise<unknown>; sending: boolean; error: unknown; focusKey?: string;
 }) {
   const [text, setText] = useState('');
+  const fillHint = useUi((u) => u.fillHint);
   // placeholder '답변 입력 (예: …)'에서 예시 문장만 뽑는다.
   const example = /\(예: (.+)\)\s*$/.exec(placeholder)?.[1]?.trim() ?? '';
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -30,11 +32,17 @@ export function DialogueComposer({ disabled, placeholder, onSend, sending, error
   async function submit() {
     if (!text.trim() || over || sending || busy.current || disabled) return;
     busy.current = true;
-    try { await onSend(text); setText(''); } catch { /* 오류는 아래에 표시, 문장은 유지 */ } finally { busy.current = false; }
+    try { await onSend(text); setText(''); useUi.getState().setFillHint(null); } catch { /* 오류는 아래에 표시, 문장은 유지 */ } finally { busy.current = false; }
   }
   return (
     <div>
       {error ? <ErrorBanner error={error} /> : null}
+      {fillHint && !disabled ? (
+        <p className="nt fill-hint" role="status" style={{ margin: '0 0 6px' }}>
+          보완할 항목: <b>{fillHint}</b> — 이 내용을 대화로 알려 주세요.{' '}
+          <button type="button" className="btn plain sm" style={{ padding: 0, minHeight: 0 }} onClick={() => useUi.getState().setFillHint(null)}>닫기</button>
+        </p>
+      ) : null}
       {error && text.trim() ? <div style={{ marginBottom: 6 }}><button type="button" className="btn sm" onClick={submit} disabled={sending}>다시 보내기</button></div> : null}
       <form className="cmp" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <label className="sr-only" htmlFor="dialogue-input">답변 입력</label>

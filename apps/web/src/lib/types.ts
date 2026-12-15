@@ -60,7 +60,7 @@ export type RuleResult = {
   severity: string;
   title: string;
   message: string;
-  remediation: { action: string; target: string }[];
+  remediation: { action: string; target: string; label?: string }[];
   exception_allowed: boolean;
   sources: Article[];
 };

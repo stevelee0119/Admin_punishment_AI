@@ -12,31 +12,16 @@ import { FormPreview } from '../forms/FormPreview';
 import { ChecklistIcon, DocIcon, GuideIcon } from '../illustrations';
 import { Check } from '../icons';
 
-export function focusPath(path: string) {
-  // 누락 항목을 누르면 해당 입력 칸으로 이동(PRD §3.7).
-  const m = /^\/acts\/([0-9a-f-]{36})\/(\w+)$/.exec(path);
-  let el: HTMLElement | null = null;
-  if (path.startsWith('/subject/') || path.startsWith('/case/')) {
-    const id = path.startsWith('/case/') ? { official_number: 's-on', numbering_authority: 's-na', investigation_notice: 's-inv' }[path.split('/')[2]] : 's-' + path.split('/')[2];
-    if (id && !document.getElementById(id)) document.querySelector<HTMLButtonElement>('[data-action="edit-subject"]')?.click();
-    window.setTimeout(() => { const t = id ? document.getElementById(id) : null; t?.scrollIntoView({ block: 'center' }); t?.focus(); }, 0);
-    useUi.getState().setDrawer(false);
-    return;
-  } else if (m) {
-    const key = { date_mode: 'mode', title: 'title', content: 'content', location: 'loc' }[m[2]] ?? m[2];
-    el = document.getElementById(`a-${m[1]}-${key}`) ?? document.getElementById(`act-${m[1]}`);
-  } else if (path === 'allegation_snapshot' || path === '/case/referral_decision') {
-    el = document.getElementById(path === 'allegation_snapshot' ? 'allegation-snapshot' : 'referral-decision');
-  } else if (path.startsWith('/case/')) {
-    el = document.getElementById('cf-' + path.split('/')[2]) ?? document.getElementById('final-notes');
-  } else if (/^\/(parties|materials|awards)\//.test(path)) {
-    const [, coll, id, key] = path.split('/');
-    el = document.getElementById(coll === 'parties' ? `pa-${id}` : `${id}-${key}`);
-  } else if (path === 'acts') {
-    el = document.querySelector('[aria-label="징계혐의사실"] .btn');
-  }
-  if (el) { el.scrollIntoView({ block: 'center' }); el.focus(); }
+export function focusPath(path: string, label?: string) {
+  // 빠진 항목·확인할 항목을 누르면 대화 입력창으로 간다(모든 값은 대화로 넣는다).
+  // 예전 입력 카드의 칸 id를 찾던 코드는 그 카드가 없어진 뒤 아무 일도 하지 않았다(2026-12-15 외부 감사).
   useUi.getState().setDrawer(false);
+  if (label) useUi.getState().setFillHint(label);
+  window.setTimeout(() => {
+    const t = document.getElementById('dialogue-input');
+    if (t) { t.scrollIntoView?.({ block: 'nearest' }); (t as HTMLTextAreaElement).focus(); }
+  }, 0);
+  void path;
 }
 
 function DocumentCard({ c, d, plain = false }: { c: Case; d: DocEntry; plain?: boolean }) {
@@ -113,7 +98,7 @@ function DocumentCard({ c, d, plain = false }: { c: Case; d: DocEntry; plain?: b
       {missing > 0 && (
         <ul className="nt" style={{ margin: 0, paddingLeft: 18 }}>
           {(v ? v.missing : d.missing_now).slice(0, 5).map((m) => (
-            <li key={m.path}>{plain ? m.label : <button className="btn plain sm" style={{ padding: 0, minHeight: 0 }} onClick={() => focusPath(m.path)}>{m.label}</button>}</li>
+            <li key={m.path}>{plain ? m.label : <button className="btn plain sm" style={{ padding: 0, minHeight: 0 }} onClick={() => focusPath(m.path, m.label)}>{m.label}</button>}</li>
           ))}
         </ul>
       )}

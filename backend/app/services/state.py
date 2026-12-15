@@ -54,6 +54,7 @@ class AppState:
     def _open_vault(self, dek: bytes) -> str:
         keys = derive_subkeys(dek)
         db = Database(self.settings.vault_dir / "cases.db", keys["db"])
+        _prune_idempotency(db)
         sid = secrets.token_urlsafe(32)
         with self._lock:
             if self._open:
@@ -200,3 +201,25 @@ def _check_password_policy(pw: str) -> None:
                        field_errors=[{"path": "password"}])
     if len(pw) > 256:
         raise ApiError(422, "PASSWORD_TOO_LONG", "비밀번호가 너무 깁니다.", field_errors=[{"path": "password"}])
+
+
+IDEMPOTENCY_KEEP_HOURS = 24
+
+
+def _prune_idempotency(db) -> None:
+    """같은 요청을 다시 보낼 때 앞 응답을 돌려주는 기록(idempotency_keys)은 재시도 동안만 쓴다. 하루 지난 것은 잠금 해제 때 지운다
+    (지우지 않아 백업과 DB가 계속 커지던 것, 2026-12-15 외부 감사). 실패해도 잠금 해제는 계속한다."""
+    from datetime import datetime, timedelta, timezone  # noqa: PLC0415
+    cutoff = (datetime.now(timezone.utc) - timedelta(hours=IDEMPOTENCY_KEEP_HOURS)).isoformat(timespec="milliseconds")
+    try:
+        db.x("DELETE FROM idempotency_keys WHERE created_at < ?", (cutoff,))
+    except Exception:  # noqa: BLE001
+        pass
+    # 화면의 일반 점검('general')은 사건이 바뀔 때마다 평가 기록을 남기지만 다시 읽지 않는다. 하루 지났고 예외 진행 기록·단계 상태가
+    # 가리키지 않는 것만 지운다(단계 이동 평가 'transition'은 그대로, 결과 행은 함께 지워짐).
+    try:
+        db.x("DELETE FROM rule_evaluations WHERE purpose = 'general' AND evaluated_at < ? "
+             "AND id NOT IN (SELECT evaluation_id FROM exception_records) "
+             "AND id NOT IN (SELECT last_evaluation_id FROM case_step_states WHERE last_evaluation_id IS NOT NULL)", (cutoff,))
+    except Exception:  # noqa: BLE001
+        pass

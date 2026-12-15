@@ -41,10 +41,10 @@ jobs:
           .venv/bin/pip install -r requirements.lock.txt
           .venv/bin/python -m pytest -q
       - name: bridge tests
-        run: node --test tests/unit/bridge.test.mjs tests/unit/hangul.test.mjs tests/unit/installer.test.mjs
-      - name: web typecheck + build
+        run: node --test tests/unit/bridge.test.mjs tests/unit/hangul.test.mjs tests/unit/installer.test.mjs tests/unit/desktop.test.mjs
+      - name: web typecheck + unit tests + build
         working-directory: apps/web
-        run: npm ci && npx tsc -b --noEmit && npx vite build
+        run: npm ci && npx tsc -b --noEmit && npx vitest run && npx vite build
   windows:
     runs-on: windows-latest
     # 설치본 빌드는 요청할 때만(2026-12-02 사용자 결정): 수동 실행(workflow_dispatch), 버전 태그, 커밋 메시지에 [build] 또는 [release]

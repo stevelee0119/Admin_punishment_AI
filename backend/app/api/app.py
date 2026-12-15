@@ -60,12 +60,15 @@ LOADING_REASON = "AI 모델을 불러오는 중입니다(처음 실행 때는 �
 
 
 def _start_warmup(adapter) -> None:
-    """첫 질문 지연을 줄이기 위해 1단계 질문의 지시문을 시작 직후 미리 처리(백그라운드)."""
+    """첫 질문 지연을 줄이기 위해 자주 쓰는 지시문을 시작 직후 미리 처리(백그라운드, 사용자 요청이 오면 멈춤).
+    말 해석기·행위 구조 해석 지시문을 먼저 둔다(2026-12-15 외부 감사 뒤 실측, 실제 A.X·이 PC: 첫 호출 해석기 16.5초 → 5.2초,
+    구조 해석 14.4초 → 3.0초; 예전에는 추출 지시문만 미리 처리해 대부분의 턴이 쓰는 해석기는 첫 호출 때 지시문을 처음 읽었다)."""
+    from ..dialogue import interpret as _I, structure as _ST  # noqa: PLC0415
     from ..inference import extract as _X  # noqa: PLC0415
     from ..services import guide as _G  # noqa: PLC0415
     texts = {it.id: it.text for it in _G.GUIDE[1]["items"]}
-    adapter.start_warmup([(_X.prompt_for(_X.SPECS[i], texts.get(i, i)), _X.llm_schema(_X.SPECS[i]))
-                          for i in ("s01_subject", "s01_acts")])
+    adapter.start_warmup([(_I.SYSTEM, {}), (_ST.SYSTEM, {})]
+                         + [(_X.prompt_for(_X.SPECS[i], texts.get(i, i)), _X.llm_schema(_X.SPECS[i])) for i in ("s01_subject", "s01_acts")])
 
 
 def model_missing_reason(settings: Settings) -> str:
@@ -217,7 +220,9 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
     def session(request: Request) -> OpenVault:
         return state.require(request.headers.get("X-DA-Session"))
 
-    def idem(request: Request, ov: OpenVault, op: str, body: dict, fn: Callable[[], tuple[Any, int | None]], status: int = 200):
+    def idem(request: Request, ov: OpenVault, op: str, body: dict, fn: Callable[[], tuple[Any, int | None]], status: int = 200,
+             keep: Callable[[Any], bool] | None = None):
+        """keep: 성공한 응답을 저장할지(False면 저장하지 않음). 아무것도 바꾸지 않은 주기 확인(한글 저장 반영)이 3초마다 행을 쌓지 않게(2026-12-15 외부 감사)."""
         key = request.headers.get("Idempotency-Key")
         if not key or not is_uuid(key):
             raise ApiError(400, "IDEMPOTENCY_KEY_REQUIRED", "Idempotency-Key(UUID)가 필요합니다.")
@@ -231,6 +236,8 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             data, rev = fn()
             resp = {"data": data, "meta": {"request_id": request.state.rid, **({"case_revision": rev} if rev is not None else {})}}
             code = status
+            if keep is not None and not keep(data):
+                return JSONResponse(resp, status_code=code)
         except ApiError as e:
             if e.status in (409, 401) or e.status >= 500:
                 raise  # 재시도 가능한 충돌·잠금은 저장하지 않는다.
@@ -940,8 +947,10 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
     @app.get("/v1/cases/{case_id}/documents/{type_id}/layout")
     async def doc_layout(request: Request, case_id: str, type_id: str):
         ov = session(request)
-        c = case_svc.get_case(ov.db, case_id)
-        return _ok(doc_svc.layout_for(ov.db, c, type_id, settings.is_development, settings.blobs_dir, ov.keys["blob"]), request.state.rid, c["revision"])
+        c = await off(case_svc.get_case, ov.db, case_id)
+        # 서식 채움·그리기는 수백 ms가 걸려 이벤트 루프에서 하면 그동안 다른 요청이 멈춘다(2026-12-15 외부 감사)
+        lay = await off(doc_svc.layout_for, ov.db, c, type_id, settings.is_development, settings.blobs_dir, ov.keys["blob"])
+        return _ok(lay, request.state.rid, c["revision"])
 
     @app.get("/v1/document-versions/{version_id}/preview")
     async def doc_preview(request: Request, version_id: str):
@@ -1073,7 +1082,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
                         "사건 정보가 바뀌면 새 초안이 만들어지니, 그때 문서 위의 ‘한글 수정본 계속 쓰기’를 눌러 주세요.")}, request.state.rid)
                 done.append({"type_id": got["type_id"], "title": got["title"], "labels": got["labels"], "free": bool(got["free"])})
             return {"applied": done, "watching": watching}, case_svc.get_case(ov.db, case_id)["revision"]
-        return await run_in_threadpool(idem, request, ov, "documents.hangulSync", b, run)
+        return await run_in_threadpool(idem, request, ov, "documents.hangulSync", b, run, 200, lambda d: bool(d.get("applied")))
 
     @app.post("/v1/document-versions/{version_id}/hangul-adopt")
     async def hangul_adopt(request: Request, version_id: str):

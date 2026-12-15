@@ -121,7 +121,12 @@ def _known(case: dict, key: str):
 
 
 def _focus(path: str) -> list[dict]:
-    return [{"action": "focus_field", "target": path}]
+    """보완할 칸(화면 '보완하기'가 대화 입력창에 이 칸 이름을 보인다, 2026-12-15 외부 감사: 예전 입력 칸 id를 찾아 아무 일도 하지 않았음)."""
+    from ..domain import fields as F  # noqa: PLC0415
+    parts = path.strip("/").split("/")
+    key = ("act/" + parts[-1]) if parts[0] == "acts" else "/".join(parts[:2])
+    spec = F.FIELDS.get(key)
+    return [{"action": "focus_field", "target": path, **({"label": spec.label} if spec else {})}]
 
 
 def _r05_notice_period(case: dict, ctx: dict) -> Outcome:

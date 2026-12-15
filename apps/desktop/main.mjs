@@ -21,7 +21,9 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
   '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.map': 'application/json', '.txt': 'text/plain; charset=utf-8' };
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
 
-if (!app.requestSingleInstanceLock()) app.quit();
+// 두 번째 실행은 첫 창을 앞으로 보내고 끝난다. app.quit()는 바로 끝나지 않으므로 아래 준비(백엔드 실행)도 건너뛴다(2026-12-15 외부 감사)
+const PRIMARY = app.requestSingleInstanceLock();
+if (!PRIMARY) app.quit();
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: false } }]);
 
 let win = null;
@@ -231,6 +233,7 @@ app.commandLine.appendSwitch('disable-background-networking');
 app.commandLine.appendSwitch('no-pings');
 
 app.whenReady().then(() => {
+  if (!PRIMARY) return;
   const ses = session.defaultSession;
   ses.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
   ses.setPermissionCheckHandler(() => false);
@@ -265,9 +268,19 @@ app.whenReady().then(() => {
 });
 
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
-app.on('before-quit', async () => {
+// 종료: Electron은 before-quit의 비동기 처리를 기다리지 않아, 잠금 요청을 기다리는 사이 앱이 끝나면 백엔드가 남을 수 있었다(2026-12-15 외부 감사).
+// 첫 종료 요청은 막고 잠금(최대 5초)·백엔드 종료를 마친 뒤 다시 끝낸다. will-quit에서도 한 번 더 백엔드를 끈다.
+let quitReady = false;
+app.on('before-quit', (e) => {
   app.isQuitting = true;
-  try { await bridge?.invoke('auth.lock', { body: {} }); } catch { /* noop */ }
-  backend?.stop();
+  if (quitReady || !backend) return;
+  e.preventDefault();
+  const lock = bridge ? bridge.invoke('auth.lock', { body: {} }).catch(() => {}) : Promise.resolve();
+  Promise.race([lock, new Promise((r) => setTimeout(r, 5000))]).finally(() => {
+    backend?.stop();
+    quitReady = true;
+    app.quit();
+  });
 });
+app.on('will-quit', () => { backend?.stop(); });
 app.on('window-all-closed', () => app.quit());

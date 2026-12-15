@@ -9,8 +9,8 @@ const LONG_WAIT = 20;
  * 서버가 예상 시간 3초 이상일 때만 '추천하고 있어요' 알림을 보내므로, 이 화면도 그때만 나온다.
  * 진행 선은 끝을 모르는 표시(예상 퍼센트를 꾸미지 않음), 경과 초는 실제 시간이다.
  */
-export function RecommendWait({ title, actLabel, slot, expect, failed }: {
-  title: string; actLabel?: string; slot: 'duty' | 'charge'; expect?: number; failed?: boolean;
+export function RecommendWait({ title, actLabel, slot, expect, failed, onRetry }: {
+  title: string; actLabel?: string; slot: 'duty' | 'charge'; expect?: number; failed?: boolean; onRetry?: () => void;
 }) {
   const t0 = useRef(Date.now());
   const [sec, setSec] = useState(0);
@@ -30,7 +30,7 @@ export function RecommendWait({ title, actLabel, slot, expect, failed }: {
         {m ? <>{m[1]}<span className="rw-when">{m[2]}</span></> : actLabel ?? '이 일'}의 사실관계에 맞는<br />{what} 검토하고 있어요
       </p>
       {failed ? (
-        <p className="rw-time">추천을 불러오지 못했어요. 잠시 뒤 다시 시도해요.</p>
+        <p className="rw-time">추천을 불러오지 못했어요.{onRetry && <> <button type="button" className="btn sm" onClick={onRetry}>다시 시도</button></>}</p>
       ) : (
         <>
           <div className="rw-line" aria-hidden="true"><i /></div>

@@ -39,7 +39,8 @@ export function createBridge({ operations, getBackend, chooseExportDir, chooseEx
       const v = params?.[k];
       if (typeof v !== 'string' && typeof v !== 'number') throw new Error(`missing param ${k}`);
       const s = String(v);
-      if (!PARAM_RE.test(s)) throw new Error(`bad param ${k}`);
+      // '.'·'..'는 경로 한 칸을 가리켜(…/cases/../auth/…) 허용 목록 밖 경로로 갈 수 있다(2026-12-15 외부 감사)
+      if (!PARAM_RE.test(s) || /^\.+$/.test(s)) throw new Error(`bad param ${k}`);
       return encodeURIComponent(s);
     });
   }

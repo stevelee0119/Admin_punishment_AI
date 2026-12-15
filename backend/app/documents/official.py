@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import copy
 import re
+import threading
 import unicodedata
 from dataclasses import dataclass, field
 from xml.etree import ElementTree as ET
@@ -76,6 +77,9 @@ def _plain(t) -> bool:
 
 
 _parents: dict = {}
+# 채움 단계들이 함께 쓰는 부모 표(_parents)는 모듈 하나에 있으므로 서식 채움은 한 번에 하나씩 한다.
+# 작업 스레드(한글 저장 반영·문서 묶음 내려받기)와 다른 요청이 동시에 채우면 서로의 표를 지워 엉뚱한 문단에 쓸 수 있다(2026-12-15 외부 감사).
+_FILL_LOCK = threading.RLock()
 
 
 def _para_of(el):
@@ -681,6 +685,11 @@ def _fill_rows(root, tables, ops: Ops) -> None:
 
 
 def fill_section(xml: bytes, ops: Ops) -> bytes:
+    with _FILL_LOCK:
+        return _fill_section(xml, ops)
+
+
+def _fill_section(xml: bytes, ops: Ops) -> bytes:
     hwpx._register_namespaces(xml)  # noqa: SLF001
     root = DET.fromstring(xml)
     _parents.clear()

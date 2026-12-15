@@ -320,7 +320,6 @@ _SAME_DAY = re.compile(r"같은\s*날|당일|그\s*날")
 
 def verify(raw, text: str, keys: list[str]) -> Placement:
     """AI 출력 검사(판정은 코드): 원문 구절·날짜 재해석·모양 검사를 통과한 값만."""
-    from .engine import clean  # noqa: PLC0415
     out = Placement()
     if not isinstance(raw, dict):
         return out
@@ -358,7 +357,10 @@ def verify(raw, text: str, keys: list[str]) -> Placement:
             if k in _STATUS:
                 out.items.append((_STATUS[k], "delivered"))
         else:
-            val = clean(q)
+            from .late import shape, sent_to  # noqa: PLC0415 — 규칙 경로와 같은 값 모양(받는 곳만·기록 끝맺음·정해진 문장, 2026-12-15 감사)
+            if not sent_to(k, q, text):  # 받는 곳 칸: 원문에서 그 구절이 받는 곳으로 쓰였는가('…입교시키는 거랑 상급부대 보고만' → 받는 곳 아님)
+                continue
+            val = shape(k, q)
             if k in RECORD_KEYS:
                 from .engine import record_sentence  # noqa: PLC0415 — 진술란은 규칙 경로와 같은 기록체로
                 val = record_sentence(q)
