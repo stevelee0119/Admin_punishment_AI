@@ -15,6 +15,7 @@ from typing import Callable
 
 from ..inference import extract as X
 from . import when as W
+from . import shape as SH
 
 Asker = Callable[[str], "dict | None"]
 
@@ -53,8 +54,7 @@ _SENT_BREAK = re.compile(r"[.!?]\s+\S")
 _DATE_DOT = re.compile(r"\d\s*\.\s*$")
 
 
-def _jong(ch: str) -> int:
-    return (ord(ch) - 0xAC00) % 28 if "가" <= ch <= "힣" else -1
+_jong = SH._jong  # 받침 번호(한 곳 정의: dialogue/shape, 2026-12-15 중복 정리)
 
 
 def _past_end(word: str) -> bool:

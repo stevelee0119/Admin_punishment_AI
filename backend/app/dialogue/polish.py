@@ -18,6 +18,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from typing import Callable
+from . import shape as SH
 
 Polisher = Callable[[str], "str | None"]
 
@@ -90,8 +91,7 @@ _QCH = "'\"‘’“”"
 _NEG = re.compile(r"않|(?<![가-힣])안\s|(?<![가-힣])못\s|없|아니|(?:지|치)\s*말")
 
 
-def _jong(ch: str) -> int:
-    return (ord(ch) - 0xAC00) % 28 if "가" <= ch <= "힣" else -1
+_jong = SH._jong  # 받침 번호(한 곳 정의: dialogue/shape, 2026-12-15 중복 정리)
 
 
 

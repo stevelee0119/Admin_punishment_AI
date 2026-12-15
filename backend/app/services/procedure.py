@@ -44,10 +44,6 @@ def _acts_ok(c):
     return bool(c["acts"]) and all(_known(a["fields"].get("date_mode")) for a in c["acts"])
 
 
-def _snap_ok(c):
-    s = c.get("allegation_snapshot")
-    return bool(s and s["is_current"])
-
 
 PROCEDURE: dict[int, dict] = {
     1: {"purpose": "누구의 어떤 행위인지 정리하고, 징계 절차를 시작해도 되는지(관할·시효·수사 통보) 확인합니다.",

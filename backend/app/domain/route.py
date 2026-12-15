@@ -38,10 +38,6 @@ def requested(case: dict) -> bool:
     return final(case) == "request"
 
 
-def awaiting_authority(case: dict) -> bool:
-    """불요구를 건의했고 징계권자의 최종 결정을 아직 적지 않았다."""
-    return proposed_nonref(case) and not _val(case, "authority_referral")
-
 
 def nonref_final(case: dict) -> bool:
     """징계권자가 징계의결불요구(서면경고 없음)로 최종 결정했다 → 4단계 종결."""
@@ -60,8 +56,6 @@ def withdrawn(case: dict) -> bool:
 
 # 서면경고 경로에서 경고장을 수여하는 단계(이 단계 또는 철회한 7단계에서 종결(보관)할 수도 있다).
 WARNING_LAST_STEP = 8
-# 서면경고 경로에서 건너뛰는 단계(위원회 심의 — 5단계와 합침)
-WARNING_SKIPPED = (6,)
 
 
 def skipped(case: dict) -> tuple[int, ...]:

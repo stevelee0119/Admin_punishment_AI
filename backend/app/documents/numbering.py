@@ -19,7 +19,7 @@ from defusedxml import ElementTree as DET
 from . import hwpx
 
 HP = "{http://www.hancom.co.kr/hwpml/2011/paragraph}"
-_SECTION = re.compile(r"^Contents/section\d+\.xml$")
+_SECTION = hwpx._SECTION  # 본문 구역 파일 이름(한 곳 정의: documents/hwpx)
 H1 = re.compile(r"^\s*\d{1,2}\.\s*\S")
 H2 = re.compile(r"^\s*[가-하]\.\s*\S")
 _MARKER = re.compile(r"^(?:\d{1,2}\.|[가-하]\.|\(\d{1,2}\)|\([가-하]\)|[①-⑳]|[㉠-㉭]|※|■|□|▣|◆|◇|○|●|◦|▶|►|-|·|•|\*|「|붙임|\d{4}\.\s*\d)")
