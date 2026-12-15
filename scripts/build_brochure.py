@@ -44,13 +44,15 @@ def main() -> None:
     ap.add_argument("--commit", default="")
     ap.add_argument("--build-date", default="")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--src", default=str(SRC), help="원본 HTML(docs/설명자료/ 안의 파일, 기본 설명자료.html; 사용자 안내서·개발 경과도 같은 방식)")
     a = ap.parse_args()
-    html = SRC.read_text(encoding="utf-8")
+    src = Path(a.src).resolve()
+    html = src.read_text(encoding="utf-8")
     for k, v in {"VERSION": a.version, "RELEASE": a.release, "COMMIT": a.commit, "BUILD_DATE": a.build_date}.items():
         html = html.replace("{{" + k + "}}", v)
     if "{{" in html:
         sys.exit("바꾸지 않은 자리표시가 남았습니다: " + html[html.index("{{"):html.index("{{") + 20])
-    tmp = SRC.with_name("_build.html")  # 같은 폴더에 두어야 글꼴·그림 상대 경로가 맞는다
+    tmp = src.with_name("_build.html")  # 같은 폴더에 두어야 글꼴·그림 상대 경로가 맞는다
     tmp.write_text(html, encoding="utf-8")
     out = (ROOT / a.out).resolve() if not os.path.isabs(a.out) else Path(a.out)
     try:

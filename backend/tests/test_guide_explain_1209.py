@@ -105,3 +105,32 @@ def test_reference_only_without_ai_is_unavailable(api, db, monkeypatch):
     monkeypatch.setattr(engine, "_prev_question", lambda *_a: None)
     engine._answer_msg(db, {"id": "c1", "acts": []}, 5, "위원 친족 제척?", "r1", can_summarize=False)  # noqa: SLF001
     assert sent["highlight"] == "unavailable" and sent["reference_only"] is True
+
+
+# ---- 답 없는 질문 거르기(2026-12-16 실측: 개발 멈춤 7→11/12, 봉인 2→4/6, 답 있는 질문 손실 개발 1·봉인 0) ----
+
+def test_reference_only_not_found_hides_excerpt_and_skips_explanation(api, db, monkeypatch):
+    monkeypatch.setattr(X, "get", lambda: X.Explainer(complete=lambda s, u: "설명 [1]"))
+    monkeypatch.setattr(qa, "select", lambda *a, **k: {"state": "not_found", "picks": []})
+    c = _new(api)
+    ans, _ref = _reference_answer(api, c, monkeypatch, db)
+    d = api.post(f"/v1/cases/{c['id']}/messages/{ans['id']}/highlight", {}).json()["data"]["payload"]
+    assert d["state"] == "not_found" and d["reference_hidden"] is True and "explanation" not in d
+
+
+def test_reference_only_found_keeps_old_behaviour(api, db, monkeypatch):
+    monkeypatch.setattr(X, "get", lambda: X.Explainer(complete=lambda s, u: "설명 [1]"))
+    monkeypatch.setattr(qa, "select", lambda *a, **k: {"state": "ok", "picks": [{"label": "1-1", "source": 1, "text": "x"}]})
+    c = _new(api)
+    ans, _ref = _reference_answer(api, c, monkeypatch, db)
+    d = api.post(f"/v1/cases/{c['id']}/messages/{ans['id']}/highlight", {}).json()["data"]["payload"]
+    assert d["state"] == "skipped" and d["picks"] == [] and d["explanation"]["state"] == "pending"  # 교재 글에는 강조를 만들지 않는다
+
+
+def test_reference_only_select_failure_keeps_excerpt(api, db, monkeypatch):
+    monkeypatch.setattr(X, "get", lambda: None)
+    monkeypatch.setattr(qa, "select", lambda *a, **k: {"state": "failed", "picks": [], "reason": "AI 응답을 받지 못함"})
+    c = _new(api)
+    ans, _ref = _reference_answer(api, c, monkeypatch, db)
+    d = api.post(f"/v1/cases/{c['id']}/messages/{ans['id']}/highlight", {}).json()["data"]["payload"]
+    assert d["state"] == "skipped" and "reference_hidden" not in d

@@ -81,3 +81,22 @@ test('교재만으로 만든 AI 설명은 법령이 아님을 밝히고, 섞인 
   const hl3 = { ...hl2, payload: { ...(hl2 as any).payload, explanation: { state: 'ok', text: '경고장을 줄 수 있습니다. [1]', reference_nos: [] } } } as unknown as Message;
   expect(render(mixed, [mixed, hl3]).querySelector('.ax-ref')).toBeNull();
 });
+
+test('교재 대목에 답이 없다고 AI가 판단하면 대목을 접고 다시 물어 달라고 알린다(2026-12-16)', () => {
+  const guide = { id: 'g1', doc_id: 'REF_GUIDE', document_name: '가상 교재', document_kind: '참고자료', article_locator: '제2장 > 가. 제척', title: '',
+    quotes: ['피해자와 친족 관계에 있는 위원은 그 사건의 심의에서 제척된다.'], reference: true, reference_label: '참고자료 · 가상 교재(근거 법령 아님)' };
+  const only = { id: 'a1', type: 'answer', payload: { status: 'cited', question: '주말 영화?', text: '교재에서 찾았어요.', sources: [guide], reference_only: true, highlight: 'pending' } } as unknown as Message;
+  const hid = { id: 'h1', type: 'answer_highlight', payload: { for: 'a1', state: 'not_found', picks: [], reference_hidden: true } } as unknown as Message;
+  const host = render(only, [only, hid]);
+  expect(host.textContent).toContain('답하는 내용이 없다고 AI가 판단했어요');
+  expect(host.textContent).not.toContain('딱 맞는 문장을 고르지 못했어요');
+  const outer = host.querySelector('details.ref-hidden') as HTMLDetailsElement;
+  expect(outer).not.toBeNull();
+  expect(outer.open).toBe(false);
+  expect((outer.querySelector('details[data-source]') as HTMLDetailsElement).open).toBe(false);
+  // 법령 답의 not_found는 예전 그대로
+  const law = { ...only, payload: { ...(only as any).payload, reference_only: false } } as unknown as Message;
+  const h2 = render(law, [law, { ...hid, payload: { for: 'a1', state: 'not_found', picks: [] } } as unknown as Message]);
+  expect(h2.textContent).toContain('딱 맞는 문장을 고르지 못했어요');
+  expect(h2.querySelector('details.ref-hidden')).toBeNull();
+});

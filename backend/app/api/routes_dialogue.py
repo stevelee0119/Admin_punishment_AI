@@ -312,11 +312,17 @@ def register(app, ctx) -> None:
                 q_text, prev, srcs, red = _qa_inputs(ov, case_id, p)
                 if p.get("reference_only"):  # 교재만 찾은 답: 문장 강조 없이 AI 설명만 만든다(2026-12-09)
                     res = {"state": "skipped", "picks": []}
+                    if ctx.adapter.status().available and hasattr(ctx.adapter, "complete_json"):
+                        # 답 없는 질문 거르기(2026-12-16 실측): 교재 대목에 질문에 답하는 문장이 없다고 AI가 판단하면
+                        # 대목을 접고 설명을 만들지 않는다. 문장 강조는 예전처럼 만들지 않는다(실패하면 예전대로 보인다).
+                        got = await run_in_threadpool(qa.select, ctx.adapter, q_text, srcs, red, prev)
+                        if got.get("state") == "not_found":
+                            res = {"state": "not_found", "picks": [], "reference_hidden": True}
                 elif ctx.adapter.status().available and hasattr(ctx.adapter, "complete_json"):
                     res = await run_in_threadpool(qa.select, ctx.adapter, q_text, srcs, red, prev)
                 else:
                     res = {"state": "failed", "picks": [], "reason": "AI를 쓸 수 없음"}
-                if await run_in_threadpool(explainer.get) is not None:  # AI 설명은 /explain에서 만든다(화면은 '설명 정리 중…')
+                if not res.get("reference_hidden") and await run_in_threadpool(explainer.get) is not None:  # AI 설명은 /explain에서 만든다(화면은 '설명 정리 중…')
                     res = {**res, "explanation": {"state": "pending", "notice": explainer.NOTICE}}
 
             def run():

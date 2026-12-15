@@ -52,6 +52,9 @@ export function CitedAnswer({ c, m, messages, failed, exFailed }: { c: Case; m: 
   const ex = hl?.explanation;
   // 교재(참고자료) 대목으로 만든 설명(2026-12-09): 어느 근거가 법령이 아닌지는 서버가 번호로 알려 준다(모델 말에 기대지 않음).
   const refOnly = p.reference_only === true;
+  // 답 없는 질문 거르기(2026-12-16): 교재 대목에 답하는 문장이 없다고 AI가 판단하면 대목을 접어 둔다.
+  const hidden = refOnly && hl?.reference_hidden === true;
+  const sourceList = <SourceList sources={p.sources ?? []} sents={sents} picked={picked} question={p.question ?? ''} collapsed={hidden} />;
   const refNos: number[] = ex?.reference_nos ?? [];
   const refNote = refNos.length > 0 && (
     <p className="ax-ref" data-ref-nos={refNos.join(',')}>
@@ -97,11 +100,25 @@ export function CitedAnswer({ c, m, messages, failed, exFailed }: { c: Case; m: 
       )}
       {ex?.state === 'not_found' && <p className="nt" style={{ margin: '4px 0 0' }}>{refOnly ? 'AI가 찾은 교재 대목에서 질문에 대한 답을 찾지 못했어요. 아래 대목이 질문과 맞는지 확인해 주세요.' : 'AI가 찾은 원문에서 질문에 대한 답을 찾지 못했어요. 아래 원문을 확인해 주세요.'}</p>}
       {hl?.state === 'ok' && <p className="nt" style={{ margin: '4px 0 0' }}>답이 되는 문장을 표시했어요. <Chip tone="w">{hl.notice}</Chip></p>}
-      {hl?.state === 'not_found' && <p className="nt" style={{ margin: '4px 0 0' }}>찾은 규정에서 질문에 딱 맞는 문장을 고르지 못했어요. 원문을 확인해 주세요.</p>}
-      {(p.sources ?? []).map((s: any, i: number) => {
+      {hl?.state === 'not_found' && !hidden && <p className="nt" style={{ margin: '4px 0 0' }}>찾은 규정에서 질문에 딱 맞는 문장을 고르지 못했어요. 원문을 확인해 주세요.</p>}
+      {hidden && <p className="nt" role="status" style={{ margin: '4px 0 0' }}>찾은 교재 대목에는 이 질문에 답하는 내용이 없다고 AI가 판단했어요. 근거 법령도 찾지 못했으니 질문을 바꿔 다시 물어 주세요.</p>}
+      {hidden ? (
+        <details className="ref-hidden" style={{ marginTop: 6 }}>
+          <summary className="nt" style={{ cursor: 'pointer' }}>찾은 교재 대목 보기(질문과 맞지 않을 수 있어요)</summary>
+          {sourceList}
+        </details>
+      ) : sourceList}
+    </div>
+  );
+}
+
+function SourceList({ sources, sents, picked, question, collapsed }: { sources: any[]; sents: ReturnType<typeof sentenceList>; picked: Set<string>; question: string; collapsed: boolean }) {
+  return (
+    <>
+      {sources.map((s: any, i: number) => {
         const mine = sents.filter((x) => x.source === i + 1);
         // 강조된 문장이 있는 근거만 펼친다(강조가 없으면 첫 근거). 나머지는 제목만 보이고 눌러서 연다.
-        const open = picked.size ? mine.some((x) => picked.has(x.label)) : i === 0;
+        const open = collapsed ? false : picked.size ? mine.some((x) => picked.has(x.label)) : i === 0;
         return (
           <details key={s.id} open={open} style={{ marginTop: 6 }} data-source={`${s.doc_id}:${s.article_locator}`}>
             <summary className="nt" style={{ cursor: 'pointer' }}><span className="src-no">{i + 1}</span><b>{s.document_name} {s.article_locator}{s.title ? `(${s.title})` : ''}{s.reference && s.page ? ` · ${s.page_estimated ? '약 ' : ''}${s.page}쪽` : ''}</b> {s.note ? <Chip tone="ok">사용자 확인 해석 · 조문 원문 아님</Chip> : s.reference ? <Chip tone="w">{s.reference_label || '참고자료 · 근거 법령 아님'}</Chip> : <Chip>{String(s.document_kind || '법령 원문').replace(/\s*\(.*\)\s*$/, '')}</Chip>}</summary>
@@ -109,13 +126,13 @@ export function CitedAnswer({ c, m, messages, failed, exFailed }: { c: Case; m: 
             {s.lead && <div className="quote quote-lead"><span className="lead-tag">함께 보는 제1항</span>{s.lead}</div>}
             <div className="quote" style={{ fontSize: 13 }}>
               {mine.map((x) => (
-                <span key={x.label}>{picked.has(x.label) ? <mark data-picked={x.label}>{keyTerms(x.text, p.question ?? '')}</mark> : x.text} </span>
+                <span key={x.label}>{picked.has(x.label) ? <mark data-picked={x.label}>{keyTerms(x.text, question)}</mark> : x.text} </span>
               ))}
             </div>
           </details>
         );
       })}
-    </div>
+    </>
   );
 }
 
