@@ -1,0 +1,86 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>시안: AI 설명 멈추기 (2026-12-17)</title>
+<style>
+@font-face{font-family:NSR;src:url(../../apps/web/src/assets/fonts/nanum-square-round/NanumSquareRoundR.ttf)}@font-face{font-family:NSR;font-weight:700;src:url(../../apps/web/src/assets/fonts/nanum-square-round/NanumSquareRoundB.ttf)}
+@font-face{font-family:Roka;src:url(../../apps/web/src/assets/fonts/roka/RokaMedium.ttf)}@font-face{font-family:Roka;font-weight:700;src:url(../../apps/web/src/assets/fonts/roka/RokaB.ttf)}
+body{font-family:Roka,"Malgun Gothic",sans-serif;background:#EFEBE3;margin:0;padding:26px;color:#222}
+h1{font-size:21px;margin:0 0 4px}.lead{color:#555;margin:0 0 18px;font-size:14px;line-height:1.6}
+.cols{display:grid;grid-template-columns:repeat(2,560px);gap:24px;align-items:start}
+.col h2{font-size:16px;margin:0 0 8px;color:#1B2A55}.col h2 small{font-weight:400;color:#6B6358;font-size:13px;margin-left:6px}
+.state{font-size:12.5px;color:#7A6230;font-weight:700;margin:14px 0 6px}
+.ch{font-family:NSR,sans-serif}
+.row{display:flex;gap:10px;align-items:flex-start}
+.av{width:30px;height:30px;border-radius:50%;background:#1B2A55 url(../../apps/web/src/assets/brand/emblem.png) center/22px no-repeat;flex:none}
+.bub{background:#fff;border:1px solid #E4DCCD;border-radius:4px 16px 16px 16px;padding:11px 14px;font-size:14.5px;line-height:1.65;flex:1}
+.nt{font-size:13px;color:#6B6358;line-height:1.5;margin:4px 0 0}
+.btn{min-height:30px;padding:0 10px;border-radius:9px;border:1px solid #3559E0;background:#fff;color:#1B2A55;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.btn[disabled]{opacity:.55;cursor:default}
+.src{margin-top:6px;font-size:13px;color:#6B6358}.src b{color:#222}.no{display:inline-flex;width:18px;height:18px;border-radius:9px;background:#1B2A55;color:#fff;font-size:11px;align-items:center;justify-content:center;margin-right:6px}
+.quote{background:#F6F3EE;border-radius:10px;padding:9px 12px;font-size:13px;margin-top:4px;line-height:1.65}
+mark{background:#FFF0A8;padding:0 2px;border-radius:3px}
+.chip{display:inline-flex;align-items:center;padding:0 9px;min-height:22px;border-radius:11px;font-size:12px;background:#FFF4DE;color:#9A6200}
+/* 안 B: AI 설명이 나올 자리에 같은 모양의 상자 */
+.ax{margin-top:8px;padding:10px 14px;border-radius:14px;background:linear-gradient(120deg,#F3F6FF,#F0FBFD);border:1px solid #DCE5FF}
+.ax.stop{background:#FAF8F4;border:1px dashed #CFC6B5}
+.axh{display:flex;align-items:center;gap:7px;font-size:13px;color:#1B2A55}
+.axh svg{color:#3559E0}.axh .sp{flex:1}
+.axl{position:relative;height:2px;margin:10px 0 0;background:#E3E8F7;border-radius:1px;overflow:hidden}
+.axl i{position:absolute;top:0;left:0;height:100%;width:30%;background:linear-gradient(90deg,transparent,#3559E0 45%,#5BB4D8 60%,transparent);animation:mv 1.9s cubic-bezier(.45,0,.55,1) infinite}
+@keyframes mv{0%{transform:translateX(-100%)}100%{transform:translateX(340%)}}
+.axt{margin:8px 0 0;font-size:12.5px;color:#5E667A;font-variant-numeric:tabular-nums}
+.axs{margin:6px 0 0;font-size:13px;color:#5E667A;line-height:1.6}
+.notes{margin-top:22px;background:#fff;border-left:5px solid #2F5BD8;padding:14px 18px;border-radius:8px;font-size:14px;line-height:1.75;max-width:1144px}
+.notes h3{margin:0 0 6px;font-size:15px;color:#1B2A55}.notes ul{margin:0;padding-left:20px}
+@media (prefers-reduced-motion:reduce){.axl i{animation:none;width:100%;opacity:.35}}
+</style></head><body>
+<h1>시안: 규정 질문의 AI 설명을 멈출 때</h1>
+<p class="lead">규정 질문에 답하면 원문과 강조 문장이 먼저 나오고, AI 설명은 20~50초 뒤에 붙습니다. 그동안과 멈춘 뒤의 표시입니다.<br>안 A는 지금 구현(커밋 f0ec74b)이고, 안 B는 설명이 나올 자리에 상자를 미리 두는 개선안입니다.</p>
+<div class="cols ch">
+<!-- 안 A -->
+<div class="col"><h2>안 A · 지금 구현<small>설명 자리에 회색 한 줄과 버튼</small></h2>
+ <p class="state">① 설명을 만드는 중</p>
+ <div class="row"><div class="av"></div><div class="bub">징계위원회 출석통지서는 언제까지 보내야 하는지 찾은 규정이에요.
+  <p class="nt">설명 정리 중… (아래 원문과 강조 문장은 먼저 볼 수 있어요) <span class="sec" data-from="12">12초</span> <button class="btn">설명 멈추기</button></p>
+  <p class="nt">답이 되는 문장을 표시했어요.</p>
+  <div class="src"><span class="no">1</span><b>군인 징계령 제9조(징계등 심의대상자의 출석)</b></div>
+  <div class="quote">① 징계위원회가 징계등 심의대상자의 출석을 요구할 때에는 <mark>위원회 개최일 3일 전까지 그 징계등 심의대상자에게 도달되도록</mark> 출석통지서를 보내야 한다. …</div>
+ </div></div>
+ <p class="state">② 누른 직후</p>
+ <div class="row"><div class="av"></div><div class="bub">…찾은 규정이에요.
+  <p class="nt">설명 정리 중… (아래 원문과 강조 문장은 먼저 볼 수 있어요) 13초 <button class="btn" disabled>멈추는 중…</button></p></div></div>
+ <p class="state">③ 멈춘 뒤</p>
+ <div class="row"><div class="av"></div><div class="bub">…찾은 규정이에요.
+  <p class="nt">AI 설명 만들기를 멈췄어요. 아래 원문은 그대로 볼 수 있어요. <button class="btn">설명 다시 만들기</button></p>
+  <p class="nt">답이 되는 문장을 표시했어요.</p>
+  <div class="src"><span class="no">1</span><b>군인 징계령 제9조(징계등 심의대상자의 출석)</b></div></div></div>
+</div>
+<!-- 안 B -->
+<div class="col"><h2>안 B · 개선안<small>설명이 나올 자리에 같은 모양의 상자</small></h2>
+ <p class="state">① 설명을 만드는 중</p>
+ <div class="row"><div class="av"></div><div class="bub">징계위원회 출석통지서는 언제까지 보내야 하는지 찾은 규정이에요.
+  <div class="ax" role="status"><div class="axh"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 6.6L21 11l-6.8 2.4L12 20l-2.2-6.6L3 11l6.8-2.4z"/></svg><b>AI 설명</b><span class="sp"></span><button class="btn">멈추기</button></div>
+   <div class="axl"><i></i></div>
+   <p class="axt"><span class="sec" data-from="12">12초</span> 지났어요 · 보통 20~40초 걸려요. 아래 원문은 지금 볼 수 있어요.</p></div>
+  <p class="nt">답이 되는 문장을 표시했어요.</p>
+  <div class="src"><span class="no">1</span><b>군인 징계령 제9조(징계등 심의대상자의 출석)</b></div>
+  <div class="quote">① 징계위원회가 징계등 심의대상자의 출석을 요구할 때에는 <mark>위원회 개최일 3일 전까지 그 징계등 심의대상자에게 도달되도록</mark> 출석통지서를 보내야 한다. …</div>
+ </div></div>
+ <p class="state">② 누른 직후</p>
+ <div class="row"><div class="av"></div><div class="bub">…찾은 규정이에요.
+  <div class="ax"><div class="axh"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 6.6L21 11l-6.8 2.4L12 20l-2.2-6.6L3 11l6.8-2.4z"/></svg><b>AI 설명</b><span class="sp"></span><button class="btn" disabled>멈추는 중…</button></div>
+   <div class="axl"><i></i></div><p class="axt">13초 지났어요</p></div></div></div>
+ <p class="state">③ 멈춘 뒤</p>
+ <div class="row"><div class="av"></div><div class="bub">…찾은 규정이에요.
+  <div class="ax stop"><div class="axh"><b style="color:#6B6358">AI 설명 · 멈춤</b><span class="sp"></span><button class="btn">다시 만들기</button></div>
+   <p class="axs">설명 만들기를 멈췄어요. 원문과 강조 문장은 아래에 그대로 있어요.</p></div>
+  <p class="nt">답이 되는 문장을 표시했어요.</p>
+  <div class="src"><span class="no">1</span><b>군인 징계령 제9조(징계등 심의대상자의 출석)</b></div></div></div>
+</div>
+</div>
+<div class="notes"><h3>두 안의 차이</h3><ul>
+<li><b>안 A</b>: 설명 자리에 회색 안내 한 줄과 작은 버튼. 지금 구현이라 바로 쓸 수 있으나, 원문 안내 글과 섞여 눈에 덜 띄고 '무엇을 멈추는지'가 글로만 보입니다.</li>
+<li><b>안 B</b>: 설명이 붙을 자리에 'AI 설명' 상자를 미리 두고, 움직이는 선(2단계 추천 기다림 화면과 같은 꼴, 색은 AI 설명의 파랑)과 경과 초를 보입니다. 다 만들어지면 같은 자리·같은 모양의 상자에 설명 글이 들어가 화면이 덜 흔들립니다. 멈춘 뒤에는 점선 상자로 남아 '다시 만들기'를 누를 수 있습니다.</li>
+<li>두 안 모두: 설명 글은 검사를 마친 뒤에만 보입니다(만드는 중 글을 흘려 보이지 않음). 원문·강조는 처음부터 보입니다. 움직임 줄이기 설정이면 선이 멈춰 보입니다.</li>
+<li>'보통 20~40초'는 이 PC 실측(설명 20~51초) 기준이고, 배포 PC는 더 걸릴 수 있어요.</li>
+</ul></div>
+<script>document.querySelectorAll('.sec[data-from]').forEach(s=>{let n=+s.dataset.from;setInterval(()=>{n=n>=38?12:n+1;s.textContent=n+'초'},1000)})</script>
+</body></html>

@@ -101,19 +101,19 @@ test('교재 대목에 답이 없다고 AI가 판단하면 대목을 접고 다�
   expect(h2.querySelector('details.ref-hidden')).toBeNull();
 });
 
-test('AI 설명을 만드는 동안 경과 초와 ‘설명 멈추기’, 멈춘 뒤에는 ‘설명 다시 만들기’를 보인다(2026-12-16)', () => {
+test('AI 답변 준비 중에는 안내·경과 초·‘멈추기’, 멈춘 뒤에는 ‘다시 만들기’를 보인다(2026-12-16, 문구 2026-12-17)', () => {
   const m = answer([src({})]);
   const waiting = { ...hl, payload: { ...(hl as any).payload, explanation: { state: 'pending' } } } as unknown as Message;
   const host = render(m, [m, waiting]);
-  expect(host.querySelector('.ax-wait')?.textContent).toContain('설명 정리 중');
+  expect(host.querySelector('.ax-wait')?.textContent).toContain('AI 답변을 준비 중입니다. 잠시만 기다려 주세요.');
   expect(host.querySelector('.ax-sec')?.textContent).toContain('0초');
-  expect([...host.querySelectorAll('button')].map((b) => b.textContent)).toContain('설명 멈추기');
+  expect([...host.querySelectorAll('button')].map((b) => b.textContent)).toContain('멈추기');
   // 설명 글은 검사 전에 보이지 않는다(흘려 보이지 않음)
   expect(host.querySelector('.ai-explain')).toBeNull();
   document.body.innerHTML = '';
   const stopped = { ...hl, payload: { ...(hl as any).payload, explanation: { state: 'cancelled', text: '' } } } as unknown as Message;
   const host2 = render(m, [m, stopped]);
-  expect(host2.textContent).toContain('AI 설명 만들기를 멈췄어요');
-  expect([...host2.querySelectorAll('button')].map((b) => b.textContent)).toContain('설명 다시 만들기');
+  expect(host2.textContent).toContain('AI 답변 준비를 멈췄어요');
+  expect([...host2.querySelectorAll('button')].map((b) => b.textContent)).toContain('다시 만들기');
   expect(host2.querySelector('mark')).not.toBeNull();  // 원문 강조는 그대로
 });
