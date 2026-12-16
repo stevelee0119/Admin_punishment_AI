@@ -107,6 +107,8 @@ test('AI 답변 준비 중에는 안내·경과 초·‘멈추기’, 멈춘 뒤
   const host = render(m, [m, waiting]);
   expect(host.querySelector('.ax-wait')?.textContent).toContain('AI 답변을 준비 중입니다. 잠시만 기다려 주세요.');
   expect(host.querySelector('.ax-sec')?.textContent).toContain('0초');
+  // 이 답변이 찾은 근거 조문 이름표(시안 5안 '읽는 조문', 2026-12-17)
+  expect(host.querySelector('.axw-chips')?.textContent).toContain(m.payload.sources[0].document_name);
   expect([...host.querySelectorAll('button')].map((b) => b.textContent)).toContain('멈추기');
   // 설명 글은 검사 전에 보이지 않는다(흘려 보이지 않음)
   expect(host.querySelector('.ai-explain')).toBeNull();

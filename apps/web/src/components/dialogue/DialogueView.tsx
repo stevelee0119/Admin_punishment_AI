@@ -101,7 +101,7 @@ export function CitedAnswer({ c, m, messages, failed, exFailed }: { c: Case; m: 
         </div>
       )}
       {ex?.state === 'not_found' && <p className="nt" style={{ margin: '4px 0 0' }}>{refOnly ? 'AI가 찾은 교재 대목에서 질문에 대한 답을 찾지 못했어요. 아래 대목이 질문과 맞는지 확인해 주세요.' : 'AI가 찾은 원문에서 질문에 대한 답을 찾지 못했어요. 아래 원문을 확인해 주세요.'}</p>}
-      {hl?.state === 'ok' && <p className="nt" style={{ margin: '4px 0 0' }}>답이 되는 문장을 표시했어요. <Chip tone="w">{hl.notice}</Chip></p>}
+      {/* '답이 되는 문장을 표시했어요' 줄은 지움(2026-12-17 사용자 요청) — 강조(노란 표시)는 원문에 그대로 */}
       {hl?.state === 'not_found' && !hidden && <p className="nt" style={{ margin: '4px 0 0' }}>찾은 규정에서 질문에 딱 맞는 문장을 고르지 못했어요. 원문을 확인해 주세요.</p>}
       {hidden && <p className="nt" role="status" style={{ margin: '4px 0 0' }}>찾은 교재 대목에는 이 질문에 답하는 내용이 없다고 AI가 판단했어요. 근거 법령도 찾지 못했으니 질문을 바꿔 다시 물어 주세요.</p>}
       {hidden ? (

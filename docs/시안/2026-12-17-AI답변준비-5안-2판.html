@@ -1,0 +1,203 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>시안 5안(2판): AI 답변 준비 중 (2026-12-17)</title>
+<style>
+@font-face{font-family:NSR;src:url(../../apps/web/src/assets/fonts/nanum-square-round/NanumSquareRoundR.ttf)}
+@font-face{font-family:NSR;font-weight:700;src:url(../../apps/web/src/assets/fonts/nanum-square-round/NanumSquareRoundB.ttf)}
+@font-face{font-family:Roka;font-weight:700;src:url(../../apps/web/src/assets/fonts/roka/RokaB.ttf)}
+:root{--signal-ink:#1B2A55;--signal:#3559E0;--gold:#B8892E;--gold2:#D9B45E}
+*{box-sizing:border-box}
+body{margin:0;padding:30px 32px 44px;background:#E9E6DF;font-family:NSR,sans-serif;color:#2B2F3A}
+header h1{margin:0;font-family:Roka;font-size:22px;color:var(--signal-ink)}
+header p{margin:6px 0 0;font-size:14px;color:#555;line-height:1.6}
+section{margin-top:30px}
+section h2{margin:0;font-family:Roka;font-size:17px;color:var(--signal-ink)}
+section h2 span{font-family:NSR;font-size:13px;font-weight:400;color:#6B6358;margin-left:8px}
+.pair{display:grid;grid-template-columns:repeat(2,560px);gap:22px;margin-top:10px}
+.cap{font-size:12px;color:#7A6230;margin:0 0 6px 40px}
+.row{display:flex;gap:10px;align-items:flex-start}
+.av{width:30px;height:30px;border-radius:50%;background:var(--signal-ink) url(../../apps/web/src/assets/brand/emblem.png) center/22px no-repeat;flex:none}
+.bub{flex:1;background:#fff;border:1px solid #E4DCCD;border-radius:4px 16px 16px 16px;padding:12px 14px;font-size:14.5px;line-height:1.65}
+.src{margin-top:12px;font-size:13px}.no{display:inline-flex;width:18px;height:18px;border-radius:9px;background:var(--signal-ink);color:#fff;font-size:11px;align-items:center;justify-content:center;margin-right:6px}
+.q{background:#F6F3EE;border-radius:10px;padding:8px 12px;font-size:12.5px;margin-top:4px;color:#444;line-height:1.6}
+mark{background:#FFF0A8;padding:0 2px}
+button{font:inherit;cursor:pointer}button:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
+.t{margin:0;font-weight:700;font-size:15.5px;letter-spacing:-.015em;line-height:1.45}
+.m{margin:0;font-size:12.5px;line-height:1.55;font-variant-numeric:tabular-nums}
+/* 입체 책: 원근을 둔 무대 위에서 책을 눕혀(위에서 비스듬히 본 각도) 책장을 Y축으로 넘긴다 */
+.bk3 { position: relative; flex: none; width: 96px; height: 70px; perspective: 520px; }
+.bk3-book { position: absolute; left: 6px; top: 6px; width: 84px; height: 54px; transform-style: preserve-3d; transform: rotateX(48deg) rotateZ(-8deg); }
+.bk3-cover { position: absolute; inset: -3px -4px; border-radius: 4px; background: linear-gradient(135deg, #2A3D78, #1B2A55 60%, #14204A);
+  box-shadow: 0 2px 0 #101935, 0 4px 0 #0C142C; transform: translateZ(-1px); }
+.bk3-side { position: absolute; top: 0; width: 41px; height: 54px; background: #FBF9F3; transform: translateZ(3px); overflow: hidden;
+  box-shadow: 0 1px 0 #EDE7D7, 0 2px 0 #E2DAC6, 0 3px 0 #D6CDB6; }
+.bk3-l { left: 1px; border-radius: 3px 1px 1px 3px; background: linear-gradient(90deg, #F3EFE4, #FBF9F3 70%, #E9E3D4); }
+.bk3-r { right: 1px; border-radius: 1px 3px 3px 1px; background: linear-gradient(90deg, #E9E3D4, #FBF9F3 30%, #F6F2E8); }
+.bk3-side i { position: absolute; inset: 8px 7px 9px; background: repeating-linear-gradient(#CFC7B3 0 1.5px, transparent 1.5px 6px); opacity: .8; }
+.bk3-r b { position: absolute; left: 7px; top: 19px; width: 22px; height: 4px; border-radius: 2px; background: #F5C542; opacity: .85; }
+.bk3-leaf { position: absolute; right: 1px; top: 0; width: 41px; height: 54px; transform-origin: left center; transform-style: preserve-3d;
+  transform: translateZ(3.4px) rotateY(0deg); animation: bk3-flip 3.3s cubic-bezier(.45, .05, .35, 1) infinite; }
+.bk3-front, .bk3-back { position: absolute; inset: 0; backface-visibility: hidden; border-radius: 1px 3px 3px 1px;
+  background: linear-gradient(90deg, #EFE9DB, #FFFEFA 35%, #F7F3E9);
+  box-shadow: inset 0 0 0 .5px #E3DCCB; }
+.bk3-front::after, .bk3-back::after { content: ""; position: absolute; inset: 8px 7px 9px; background: repeating-linear-gradient(#D8D0BD 0 1.5px, transparent 1.5px 6px); opacity: .7; }
+.bk3-back { transform: rotateY(180deg); border-radius: 3px 1px 1px 3px; background: linear-gradient(270deg, #EFE9DB, #FFFEFA 35%, #F7F3E9); }
+@keyframes bk3-flip {
+  0% { transform: translateZ(3.4px) rotateY(0deg); }
+  12% { transform: translateZ(3.4px) rotateY(0deg); }
+  55% { transform: translateZ(6px) rotateY(-100deg); }
+  88%, 100% { transform: translateZ(3.6px) rotateY(-180deg); }
+}
+.bk3-ribbon { position: absolute; left: 40px; top: -2px; width: 4px; height: 66px; background: linear-gradient(#D9B45E, #B8892E); transform: translateZ(4px);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 92%, 0 100%); }
+.bk3-shadow { position: absolute; left: 12px; right: 4px; bottom: 0; height: 12px; border-radius: 50%; background: radial-gradient(rgba(27, 42, 85, .28), transparent 70%); filter: blur(1px); }
+.bk3.closed .bk3-book { transform: rotateX(48deg) rotateZ(-8deg) translateX(18px); width: 46px; }
+.bk3-block { position: absolute; inset: 1px 0 1px 2px; border-radius: 2px 4px 4px 2px; background: #F6F2E7; transform: translateZ(1px);
+  box-shadow: 0 1px 0 #EDE7D7, 0 2px 0 #E2DAC6, 0 3px 0 #D6CDB6, 0 4px 0 #1B2A55, 0 5px 0 #14204A; }
+.bk3-lid { position: absolute; inset: -2px -3px -2px 0; border-radius: 3px 5px 5px 3px; transform: translateZ(5px);
+  background: linear-gradient(135deg, #2D4180, #1B2A55 60%, #14204A); box-shadow: inset 3px 0 0 #14204A; }
+.bk3-lid i { position: absolute; left: 12px; right: 9px; top: 14px; height: 18px; border: 1px solid rgba(217, 180, 94, .75); border-radius: 2px; }
+.bk3-tail { position: absolute; left: 30px; bottom: -11px; width: 5px; height: 14px; background: linear-gradient(#D9B45E, #B8892E); transform: translateZ(4px);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%); }
+
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+
+/* ── 1 서고 조명 ── */
+.a1{position:relative;margin-top:10px;display:flex;gap:14px;align-items:center;padding:16px 16px 16px 10px;border-radius:16px;overflow:hidden;
+ background:radial-gradient(90px 80px at 58px 50%,rgba(255,214,140,.30),transparent 70%),linear-gradient(150deg,#22336A,#16224A 70%);color:#F3EEDF}
+.a1::before{content:"";position:absolute;left:30px;top:-30px;width:60px;height:70px;background:linear-gradient(rgba(255,226,170,.35),transparent);clip-path:polygon(40% 0,60% 0,100% 100%,0 100%);animation:lamp 3.3s ease-in-out infinite}
+@keyframes lamp{0%,100%{opacity:.8}50%{opacity:1}}
+.a1 .lamp{position:absolute;left:46px;top:-2px;width:28px;height:9px;border-radius:0 0 14px 14px;background:linear-gradient(#D9B45E,#9C7226)}
+.a1 .body{flex:1}.a1 .t{color:#FBF4E2}.a1 .m{color:#B9C3E2;margin-top:5px}
+.a1 .ring{flex:none;position:relative;width:46px;height:46px;border:0;background:none;padding:0;border-radius:50%}
+.a1 .ring svg{position:absolute;inset:0}.a1 .ring .arc{stroke-dasharray:132;stroke-dashoffset:132;animation:fill 40s linear forwards;transform:rotate(-90deg);transform-origin:23px 23px}
+@keyframes fill{to{stroke-dashoffset:0}}
+.a1 .ring b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.a1 .ring b i{width:11px;height:11px;border-radius:2px;background:#F1DCA6}
+.a1 .ring:hover b i{background:#fff}
+.a1 .lbl{display:block;text-align:center;font-size:11px;color:#C9B98C;margin-top:3px}
+.a1.off{background:linear-gradient(150deg,#2A3150,#1F2540)}.a1.off::before{display:none}.a1.off .lamp{background:#6B6A66}
+.a1 .again{flex:none;border:1px solid var(--gold2);background:transparent;color:#F1DCA6;border-radius:999px;padding:7px 14px;font-weight:700;font-size:13px}
+.a1 .again:hover{background:rgba(217,180,94,.16)}
+
+/* ── 2 책갈피 ── */
+.a2{position:relative;margin-top:10px;display:flex;gap:14px;align-items:center;padding:16px 70px 16px 12px;border-radius:14px;background:#FFFEFB;border:1px solid #E7DFCC;box-shadow:0 1px 0 #EFE8D7,0 2px 0 #E7DFCC}
+.a2 .t{color:var(--signal-ink)}.a2 .m{color:#7A715E;margin-top:5px}
+.a2 .rib{position:absolute;right:20px;top:-6px;width:40px;height:74px;background:linear-gradient(#C9993F,#B8892E);color:#FFF6DD;text-align:center;padding-top:14px;
+ clip-path:polygon(0 0,100% 0,100% 100%,50% 86%,0 100%);box-shadow:0 2px 4px rgba(0,0,0,.2);animation:sway 3s ease-in-out infinite;transform-origin:50% 0}
+@keyframes sway{0%,100%{transform:rotate(-1.5deg)}50%{transform:rotate(1.5deg)}}
+.a2 .rib b{display:block;font-size:17px;line-height:1}.a2 .rib small{font-size:10px}
+.a2 .lnk{border:0;background:none;padding:0;margin-top:6px;color:var(--signal-ink);font-weight:700;font-size:13px;text-decoration:underline;text-decoration-color:#D9B45E;text-decoration-thickness:2px;text-underline-offset:4px}
+.a2 .lnk:hover{color:var(--signal)}
+.a2.off .rib{background:linear-gradient(#9BA0AE,#858A99);animation:none}
+
+/* ── 3 도장 ── */
+.a3{position:relative;margin-top:10px;display:flex;gap:14px;align-items:center;padding:16px 16px 16px 12px;border-radius:6px 16px 16px 6px;
+ background:repeating-linear-gradient(#FFFDF7 0 23px,#E6EEF9 23px 24px);border:1px solid #E2DCCB;border-left:3px double #E7A7A0}
+.a3 .t{color:var(--signal-ink);display:inline-block;background:linear-gradient(transparent 60%,rgba(247,211,90,.6) 60%) no-repeat;background-size:0 100%;animation:hlt 4s ease-in-out infinite}
+@keyframes hlt{0%{background-size:0 100%}45%,90%{background-size:100% 100%}100%{background-size:100% 100%;opacity:1}}
+.a3 .m{color:#6B7080;margin-top:6px}.a3 .body{flex:1}
+.a3 .btn{flex:none;align-self:flex-end;border:1.5px solid var(--signal-ink);background:#fff;color:var(--signal-ink);border-radius:8px;padding:6px 12px;font-weight:700;font-size:13px;box-shadow:2px 2px 0 var(--signal-ink)}
+.a3 .btn:hover{transform:translate(1px,1px);box-shadow:1px 1px 0 var(--signal-ink)}
+.a3 .seal{position:absolute;right:120px;top:8px;width:58px;height:58px;border-radius:50%;border:2.5px solid rgba(27,42,85,.75);color:rgba(27,42,85,.8);display:flex;align-items:center;justify-content:center;
+ font-family:Roka;font-weight:700;font-size:16px;transform:rotate(-14deg);box-shadow:inset 0 0 0 3px rgba(255,255,255,.6),inset 0 0 0 4.5px rgba(27,42,85,.55);animation:stamp .5s cubic-bezier(.2,1.6,.4,1) both;mix-blend-mode:multiply}
+@keyframes stamp{from{transform:rotate(-14deg) scale(1.8);opacity:0}to{transform:rotate(-14deg) scale(1);opacity:1}}
+
+/* ── 4 책장 선반 ── */
+.a4{position:relative;margin-top:10px;display:flex;gap:14px;align-items:flex-end;padding:14px 16px 20px 12px;border-radius:14px 14px 6px 6px;background:linear-gradient(#F4F6FC,#EEF1FA)}
+.a4::after{content:"";position:absolute;left:0;right:0;bottom:0;height:8px;border-radius:0 0 6px 6px;background:#C8CFE3;box-shadow:inset 0 2px 0 #DDE2F0}
+.a4 .fill{position:absolute;left:0;bottom:0;height:8px;width:0;border-radius:0 0 0 6px;background:linear-gradient(90deg,#B8892E,#E8C877);z-index:1;animation:grow 40s linear forwards}
+@keyframes grow{to{width:100%}}
+.a4 .body{flex:1;padding-bottom:2px}.a4 .t{color:var(--signal-ink)}.a4 .m{color:#5E667A;margin-top:4px}
+.a4 .btn{flex:none;border:0;background:var(--signal-ink);color:#fff;border-radius:10px 10px 4px 4px;padding:8px 14px;font-weight:700;font-size:13px;box-shadow:0 3px 0 #0F183A}
+.a4 .btn:hover{background:#243870}
+.a4.off .fill{animation:none;width:36%;background:#B9B3A6}
+.a4 .btn.g{background:#fff;color:var(--signal-ink);box-shadow:0 3px 0 #C8CFE3;border:1px solid #C8CFE3}
+
+/* ── 5 읽는 조문 ── */
+.a5{margin-top:10px;display:grid;grid-template-columns:auto 1fr;gap:6px 14px;align-items:center;padding:14px 16px 14px 12px;border-radius:16px;background:#fff;border:1px solid #DCE2F2;box-shadow:0 6px 18px -10px rgba(27,42,85,.35)}
+.a5 .t{color:var(--signal-ink)}.a5 .m{color:#6B7080}
+.a5 .chips{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;padding-top:8px;border-top:1px dashed #E3E7F3}
+.a5 .chip{font-size:12px;padding:3px 10px;border-radius:999px;background:#F2F4FA;color:#7A8199;border:1px solid transparent;animation:read 4.5s infinite}
+.a5 .chip:nth-child(2){animation-delay:1.5s}.a5 .chip:nth-child(3){animation-delay:3s}
+@keyframes read{0%,30%{background:#FFF4CF;color:#6E5218;border-color:#E9CF85}36%,100%{background:#F2F4FA;color:#7A8199;border-color:transparent}}
+.a5 .foot{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.a5 .btn{border:1px solid #DCE2F2;background:#fff;color:#4A5578;border-radius:999px;padding:5px 12px;font-weight:700;font-size:12.5px;display:inline-flex;gap:6px;align-items:center}
+.a5 .btn:hover{border-color:var(--signal-ink);color:var(--signal-ink)}
+.a5 .btn.p{background:var(--signal-ink);color:#fff;border-color:var(--signal-ink)}
+.a5.off .chip{animation:none}
+
+.notes{margin-top:34px;background:#fff;border-radius:10px;padding:16px 20px;font-size:14px;line-height:1.75;max-width:1142px}
+.notes h3{margin:0 0 6px;font-family:Roka;font-size:15px;color:var(--signal-ink)}.notes ol{margin:0;padding-left:20px}
+</style></head><body>
+<header><h1>시안 2판: AI 답변 준비 중 · 멈춘 뒤 (5안)</h1>
+<p>입체 책장 넘김과 문구는 그대로 두고, 상자·버튼·색을 다섯 방향으로 바꿨습니다. 왼쪽은 준비 중, 오른쪽은 멈춘 뒤입니다. 화면 파일을 열면 움직임까지 볼 수 있습니다.</p></header>
+
+<template id="quote"><div class="src"><span class="no">1</span><b>군인 징계령 제9조(징계등 심의대상자의 출석)</b></div><div class="q">① 징계위원회가 징계등 심의대상자의 출석을 요구할 때에는 <mark>위원회 개최일 3일 전까지 그 징계등 심의대상자에게 도달되도록</mark> 출석통지서를 보내야 한다. …</div></template>
+<template id="open"><div class="bk3" aria-hidden="true"><div class="bk3-book"><div class="bk3-cover"></div><div class="bk3-side bk3-l"><i></i></div><div class="bk3-side bk3-r"><i></i><b></b></div><div class="bk3-leaf" style="animation-delay:0s"><span class="bk3-front"></span><span class="bk3-back"></span></div><div class="bk3-leaf" style="animation-delay:1.1s"><span class="bk3-front"></span><span class="bk3-back"></span></div><div class="bk3-leaf" style="animation-delay:2.2s"><span class="bk3-front"></span><span class="bk3-back"></span></div><div class="bk3-ribbon"></div></div><div class="bk3-shadow"></div></div></template><template id="closed"><div class="bk3 closed" aria-hidden="true"><div class="bk3-book"><div class="bk3-block"></div><div class="bk3-lid"><i></i></div><div class="bk3-tail"></div></div><div class="bk3-shadow"></div></div></template>
+<template id="lead">징계위원회 출석통지서는 언제까지 보내야 하는지 찾은 규정이에요.</template>
+
+<section><h2>1 · 서고 조명<span>밤의 서고에서 탁상등이 법전을 비춤. 멈추기는 지난 시간만큼 차오르는 고리 버튼</span></h2>
+<div class="pair">
+<div><p class="cap">준비 중</p><div class="row"><div class="av"></div><div class="bub"><span class="lead"></span>
+ <div class="a1"><span class="lamp"></span><span class="book-open"></span>
+  <div class="body"><p class="t">AI 답변을 준비 중입니다.<br>잠시만 기다려 주세요.</p><p class="m"><span class="sec" data-from="14">14</span>초 지났어요 · 보통 20~40초</p></div>
+  <div><button class="ring" aria-label="멈추기"><svg viewBox="0 0 46 46" width="46" height="46"><circle cx="23" cy="23" r="21" fill="rgba(255,255,255,.06)" stroke="rgba(241,220,166,.25)" stroke-width="2.5"/><circle class="arc" cx="23" cy="23" r="21" fill="none" stroke="#D9B45E" stroke-width="2.5" stroke-linecap="round"/></svg><b><i></i></b></button><span class="lbl">멈추기</span></div>
+ </div><div class="slot"></div></div></div></div>
+<div><p class="cap">멈춘 뒤 — 등이 꺼지고 책이 덮임</p><div class="row"><div class="av"></div><div class="bub"><span class="lead"></span>
+ <div class="a1 off"><span class="lamp"></span><span class="book-closed"></span>
+  <div class="body"><p class="t">AI 답변 준비를 멈췄어요.</p><p class="m">원문은 아래에 그대로 있어요.</p></div>
+  <button class="again">↻ 다시 만들기</button></div><div class="slot"></div></div></div></div>
+</div></section>
+
+<section><h2>2 · 책갈피<span>상자 오른쪽 위에 금색 책갈피가 걸려 지난 초를 보여 줌. 버튼은 밑줄 글자로 가볍게</span></h2>
+<div class="pair">
+<div><p class="cap">준비 중</p><div class="row"><div class="av"></div><div class="bub"><span class="lead"></span>
+ <div class="a2"><span class="book-open"></span><div><p class="t">AI 답변을 준비 중입니다. 잠시만 기다려 주세요.</p><p class="m">보통 20~40초 걸려요. 원문은 아래에서 먼저 볼 수 있어요.</p><button class="lnk">■ 멈추기</button></div>
+  <div class="rib"><b class="sec" data-from="14">14</b><small>초</small></div></div><div class="slot"></div></div></div></div>
+<div><p class="cap">멈춘 뒤 — 책갈피가 회색으로</p><div class="row"><div class="av"></div><div class="bub"><span class="lead"></span>
+ <div class="a2 off"><span class="book-closed"></span><div><p class="t">AI 답변 준비를 멈췄어요.</p><p class="m">원문은 아래에 그대로 있어요.</p><button class="lnk">↻ 다시 만들기</button></div>
+  <div class="rib"><b>‖</b><small>멈춤</small></div></div><div class="slot"></div></div></div></div>
+</div></section>
+
+<section><h2>3 · 도장<span>줄 노트 위에 제목을 형광펜이 칠하고, 멈추면 ‘멈춤’ 도장이 찍힘. 버튼은 도장 같은 각진 그림자</span></h2>
+<div class="pair">
+<div><p class="cap">준비 중</p><div class="row"><div class="av"></div><div class="bub"><span class="lead"></span>
+ <div class="a3"><span class="book-open"></span><div class="body"><p class="t">AI 답변을 준비 중입니다.<br>잠시만 기다려 주세요.</p><p class="m"><span class="sec" data-from="14">14</span>초 지났어요 · 보통 20~40초 걸려요</p></div><button class="btn">멈추기</button></div><div class="slot"></div></div></div></div>
+<div><p class="cap">멈춘 뒤 — 도장이 쾅</p><div class="row"><div class="av"></div><div class="bub"><span class="lead"></span>
+ <div class="a3"><span class="book-closed"></span><div class="body"><p class="t" style="animation:none;background-size:0 0">AI 답변 준비를 멈췄어요.</p><p class="m">원문은 아래에 그대로 있어요.</p></div><span class="seal">멈춤</span><button class="btn">다시 만들기</button></div><div class="slot"></div></div></div></div>
+</div></section>
+
+<section><h2>4 · 책장 선반<span>책이 선반 위에 놓이고, 선반 앞면이 지난 시간만큼 금색으로 차오름. 버튼은 선반에 얹힌 블록</span></h2>
+<div class="pair">
+<div><p class="cap">준비 중</p><div class="row"><div class="av"></div><div class="bub"><span class="lead"></span>
+ <div class="a4"><span class="book-open"></span><div class="body"><p class="t">AI 답변을 준비 중입니다.<br>잠시만 기다려 주세요.</p><p class="m"><span class="sec" data-from="14">14</span>초 지났어요 · 보통 20~40초</p></div><button class="btn g">멈추기</button><span class="fill"></span></div><div class="slot"></div></div></div></div>
+<div><p class="cap">멈춘 뒤 — 차오르던 선이 멈춤</p><div class="row"><div class="av"></div><div class="bub"><span class="lead"></span>
+ <div class="a4 off"><span class="book-closed"></span><div class="body"><p class="t">AI 답변 준비를 멈췄어요.</p><p class="m">원문은 아래에 그대로 있어요.</p></div><button class="btn">다시 만들기</button><span class="fill"></span></div><div class="slot"></div></div></div></div>
+</div></section>
+
+<section><h2>5 · 읽는 조문<span>책 옆에 지금 읽는 조문 이름표가 차례로 빛남 — 무엇을 읽고 있는지가 보임</span></h2>
+<div class="pair">
+<div><p class="cap">준비 중</p><div class="row"><div class="av"></div><div class="bub"><span class="lead"></span>
+ <div class="a5"><span class="book-open"></span><div><p class="t">AI 답변을 준비 중입니다. 잠시만 기다려 주세요.</p><p class="m">찾은 조문을 읽고 설명을 정리하고 있어요</p></div>
+  <div class="chips"><span class="chip">군인 징계령 제9조</span><span class="chip">징계업무처리 훈령 제25조</span><span class="chip">군인사법 제59조</span></div>
+  <div class="foot"><p class="m"><span class="sec" data-from="14">14</span>초 지났어요 · 보통 20~40초</p><button class="btn">■ 멈추기</button></div></div><div class="slot"></div></div></div></div>
+<div><p class="cap">멈춘 뒤</p><div class="row"><div class="av"></div><div class="bub"><span class="lead"></span>
+ <div class="a5 off"><span class="book-closed"></span><div><p class="t">AI 답변 준비를 멈췄어요.</p><p class="m">원문은 아래에 그대로 있어요.</p></div>
+  <div class="foot"><p class="m">필요하면 언제든 다시 만들 수 있어요.</p><button class="btn p">↻ 다시 만들기</button></div></div><div class="slot"></div></div></div></div>
+</div></section>
+
+<div class="notes"><h3>안별 한 줄 평</h3><ol>
+<li><b>서고 조명</b>: 가장 분위기 있는 안. 조명이 기다림을 ‘공부하는 시간’처럼 보이게 하고, 고리 버튼이 지난 시간을 겸합니다. 흰 대화창 안에서 가장 눈에 띕니다.</li>
+<li><b>책갈피</b>: 가장 깔끔한 안. 책갈피 하나가 시간 표시와 장식을 겸하고, 버튼은 밑줄 글자라 화면이 조용합니다.</li>
+<li><b>도장</b>: 가장 군 행정다운 안. 줄 노트·형광펜·도장으로 서류 업무 느낌을 냅니다. 멈출 때 도장이 찍히는 순간이 기억에 남습니다.</li>
+<li><b>책장 선반</b>: 가장 정돈된 안. 진행 표시가 상자 바닥(선반)에 녹아 있어 따로 선이 필요 없습니다.</li>
+<li><b>읽는 조문</b>: 가장 쓸모 있는 안. 실제로 찾은 조문 이름을 보여 주어 무엇을 읽는지 알 수 있습니다(구현 때는 이 답변의 근거 조문 이름을 그대로 씀, 빛나는 순서는 장식).</li>
+</ol></div>
+<script>
+const q=document.getElementById('quote').innerHTML, o=document.getElementById('open').innerHTML, c=document.getElementById('closed').innerHTML, l=document.getElementById('lead').innerHTML;
+document.querySelectorAll('.slot').forEach(s=>s.innerHTML=q);
+document.querySelectorAll('.lead').forEach(s=>s.innerHTML=l);
+document.querySelectorAll('.book-open').forEach(s=>s.outerHTML=o);
+document.querySelectorAll('.book-closed').forEach(s=>s.outerHTML=c);
+document.querySelectorAll('.sec[data-from]').forEach(s=>{let n=+s.dataset.from;setInterval(()=>{n=n>=38?12:n+1;s.textContent=n},1000)});
+</script>
+</body></html>

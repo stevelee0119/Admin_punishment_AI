@@ -1,0 +1,208 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>시안 5안: AI 답변 준비 중 (2026-12-17)</title>
+<style>
+@font-face{font-family:NSR;src:url(../../apps/web/src/assets/fonts/nanum-square-round/NanumSquareRoundR.ttf)}
+@font-face{font-family:NSR;font-weight:700;src:url(../../apps/web/src/assets/fonts/nanum-square-round/NanumSquareRoundB.ttf)}
+@font-face{font-family:Roka;src:url(../../apps/web/src/assets/fonts/roka/RokaMedium.ttf)}
+@font-face{font-family:Roka;font-weight:700;src:url(../../apps/web/src/assets/fonts/roka/RokaB.ttf)}
+@font-face{font-family:Plex;src:url(../../apps/web/src/assets/fonts/ibm-plex-sans-kr/IBMPlexSansKR-Regular.ttf)}
+@font-face{font-family:Plex;font-weight:700;src:url(../../apps/web/src/assets/fonts/ibm-plex-sans-kr/IBMPlexSansKR-Bold.ttf)}
+:root{--navy:#1B2A55;--signal:#3559E0;--gold:#B8892E;--ink:#2B2F3A;--mute:#6B7080}
+*{box-sizing:border-box}
+body{margin:0;padding:30px 32px 40px;background:#E9E6DF;font-family:Roka,"Malgun Gothic",sans-serif;color:var(--ink)}
+header h1{margin:0;font-size:22px;color:var(--navy)}
+header p{margin:6px 0 0;font-size:14px;color:#555;line-height:1.6}
+section{margin-top:30px}
+section h2{margin:0;font-size:17px;color:var(--navy);display:flex;gap:10px;align-items:baseline}
+section h2 span{font-size:13px;font-weight:400;color:#6B6358}
+.pair{display:grid;grid-template-columns:repeat(2,540px);gap:22px;margin-top:10px}
+.cap{font-size:12px;color:#7A6230;margin:0 0 6px 40px}
+/* 대화 말풍선(현재 앱과 같은 꼴) */
+.row{display:flex;gap:10px;align-items:flex-start;font-family:NSR,sans-serif}
+.av{width:30px;height:30px;border-radius:50%;background:var(--navy) url(../../apps/web/src/assets/brand/emblem.png) center/22px no-repeat;flex:none}
+.bub{flex:1;background:#fff;border:1px solid #E4DCCD;border-radius:4px 16px 16px 16px;padding:12px 14px;font-size:14.5px;line-height:1.65}
+.src{margin-top:10px;font-size:13px}.no{display:inline-flex;width:18px;height:18px;border-radius:9px;background:var(--navy);color:#fff;font-size:11px;align-items:center;justify-content:center;margin-right:6px}
+.q{background:#F6F3EE;border-radius:10px;padding:8px 12px;font-size:12.5px;margin-top:4px;color:#444;line-height:1.6}
+mark{background:#FFF0A8;padding:0 2px}
+button{font:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
+.sec{font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+
+/* ── 1안 법전 넘기기 ── */
+.s1{margin-top:10px;display:grid;grid-template-columns:76px 1fr;gap:14px;align-items:center;padding:14px 16px;border-radius:12px;background:#fff;border:1px solid #D9DEEC;box-shadow:inset 4px 0 0 var(--navy)}
+.s1 .t{font-family:Roka;font-weight:700;font-size:17px;color:var(--navy);letter-spacing:-.02em;margin:0}
+.s1 .rule{height:1px;background:linear-gradient(90deg,var(--gold),transparent);margin:8px 0 7px;width:160px}
+.s1 .m{font-family:Plex;font-size:12.5px;color:var(--mute);margin:0;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.s1 .b{border:1px solid var(--navy);background:#fff;color:var(--navy);border-radius:6px;padding:4px 12px;font-family:Plex;font-weight:700;font-size:12.5px}
+.s1.off{box-shadow:inset 4px 0 0 #B9B3A6;background:#FBFAF7;border-style:dashed}.s1.off .t{color:#6B6358}
+.book .pg{transform-origin:38px 30px;animation:flip 2.4s ease-in-out infinite}
+.book .pg2{animation-delay:1.2s}
+@keyframes flip{0%{transform:scaleX(1)}45%,55%{transform:scaleX(0)}100%{transform:scaleX(-1)}}
+
+/* ── 2안 형광펜 ── */
+.s2{margin-top:10px;padding:14px 16px 12px;border-radius:14px;background:#FFFDF4;border:1px solid #F0E3B0}
+.s2 .top{display:flex;align-items:center;gap:10px}
+.s2 .t{flex:1;margin:0;font-family:NSR;font-weight:700;font-size:15.5px;color:#3A3420}
+.s2 .b{border:0;background:#F5C542;color:#3A3420;border-radius:999px;padding:5px 14px;font-family:NSR;font-weight:700;font-size:12.5px}
+.s2 .lines{margin:12px 0 9px;display:grid;gap:7px}
+.s2 .ln{position:relative;height:8px;border-radius:4px;background:#ECE6D3;overflow:hidden}
+.s2 .ln::after{content:"";position:absolute;inset:0;width:0;background:#F7D35A;border-radius:4px;mix-blend-mode:multiply}
+.s2 .ln:nth-child(1){width:92%}.s2 .ln:nth-child(2){width:78%}.s2 .ln:nth-child(3){width:86%}
+.s2 .ln:nth-child(2)::after{animation:hl 3.6s ease-in-out infinite}
+.s2 .ln:nth-child(3)::after{animation:hl 3.6s ease-in-out infinite 1.2s}
+@keyframes hl{0%{width:0}40%,85%{width:100%}100%{width:100%;opacity:0}}
+.s2 .m{margin:0;font-family:NSR;font-size:12.5px;color:#7A6E4A}
+.s2.off{background:#FAF8F2;border:1px dashed #D8D0BC}.s2.off .ln::after{animation:none}.s2.off .t{color:#6B6358}
+.s2.off .b{background:#fff;border:1px solid #C9B87C}
+
+/* ── 3안 휘장 야간 ── */
+.s3{margin-top:10px;display:flex;gap:16px;align-items:center;padding:16px 18px;border-radius:16px;background:radial-gradient(120% 140% at 0% 0%,#2C4285 0%,#1B2A55 55%,#141F40 100%);color:#fff;position:relative;overflow:hidden}
+.s3::before{content:"";position:absolute;right:-40px;top:-40px;width:160px;height:160px;border-radius:50%;border:1px solid rgba(216,180,94,.18)}
+.s3 .stage{width:58px;height:58px;flex:none;perspective:400px}
+.s3 .stage img{width:58px;height:58px;animation:spin 3s linear infinite;filter:drop-shadow(0 4px 8px rgba(0,0,0,.4))}
+@keyframes spin{to{transform:rotateY(360deg)}}
+.s3 .t{margin:0;font-family:Roka;font-weight:700;font-size:16.5px;letter-spacing:-.015em;line-height:1.45}
+.s3 .m{margin:6px 0 0;font-family:Plex;font-size:12.5px;color:#C9D2EC}
+.s3 .gl{height:2px;margin-top:10px;background:rgba(255,255,255,.12);border-radius:1px;overflow:hidden;position:relative}
+.s3 .gl i{position:absolute;inset:0 auto 0 0;width:32%;background:linear-gradient(90deg,transparent,#D9B45E,transparent);animation:mv 2s ease-in-out infinite}
+@keyframes mv{from{transform:translateX(-100%)}to{transform:translateX(320%)}}
+.s3 .b{align-self:flex-start;border:1px solid rgba(217,180,94,.7);background:transparent;color:#F1DCA6;border-radius:8px;padding:5px 12px;font-family:Plex;font-size:12.5px;font-weight:700}
+.s3 .body{flex:1}
+.s3.off{background:#2A3350}.s3.off .stage img{animation:none;filter:grayscale(.7) brightness(.8)}
+
+/* ── 4안 법무관 캐릭터 ── */
+.s4{margin-top:10px;display:flex;gap:6px;align-items:flex-end;padding:14px 16px 14px 10px;border-radius:18px;background:linear-gradient(160deg,#EEF5F1,#F4F1FB)}
+.s4 .who{position:relative;flex:none;width:72px}
+.s4 .think{position:absolute;left:46px;top:-6px;width:42px;height:30px;border-radius:15px;background:#fff;box-shadow:0 2px 6px rgba(27,42,85,.12);display:flex;align-items:center;justify-content:center;gap:4px}
+.s4 .think::after{content:"";position:absolute;left:4px;bottom:-6px;width:8px;height:8px;border-radius:50%;background:#fff}
+.s4 .think b{width:5px;height:5px;border-radius:50%;background:#3E5A45;animation:dot 1.2s ease-in-out infinite}
+.s4 .think b:nth-child(2){animation-delay:.2s}.s4 .think b:nth-child(3){animation-delay:.4s}
+@keyframes dot{0%,100%{transform:translateY(0);opacity:.35}40%{transform:translateY(-4px);opacity:1}}
+.s4 .card{flex:1;background:#fff;border-radius:14px 14px 14px 4px;padding:11px 14px;box-shadow:0 1px 3px rgba(27,42,85,.08)}
+.s4 .t{margin:0;font-family:NSR;font-weight:700;font-size:15.5px;color:#2C4233}
+.s4 .m{margin:5px 0 0;font-family:NSR;font-size:12.5px;color:#68756B;display:flex;justify-content:space-between;align-items:center}
+.s4 .b{border:1px solid #3E5A45;background:#fff;color:#2C4233;border-radius:999px;padding:4px 12px;font-family:NSR;font-weight:700;font-size:12px}
+.s4.off{background:#F3F1EC}.s4.off .think{display:none}.s4.off .who{filter:grayscale(.6);opacity:.8}
+
+/* ── 5안 저울 링 ── */
+.s5{margin-top:10px;display:flex;gap:16px;align-items:center;padding:12px 16px 12px 12px;border-radius:999px 16px 16px 999px;background:#F1F3FC;border:1px solid #DCE2F7}
+.s5 .ring{position:relative;width:70px;height:70px;flex:none}
+.s5 .ring svg{position:absolute;inset:0}
+.s5 .ring .arc{stroke-dasharray:201;stroke-dashoffset:201;animation:fill 40s linear forwards;transform:rotate(-90deg);transform-origin:35px 35px}
+@keyframes fill{to{stroke-dashoffset:0}}
+.s5 .scale{animation:tilt 2.4s ease-in-out infinite;transform-origin:35px 26px}
+@keyframes tilt{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(8deg)}}
+.s5 .t{margin:0;font-family:Plex;font-weight:700;font-size:15.5px;color:var(--navy);letter-spacing:-.01em}
+.s5 .m{margin:4px 0 0;font-family:Plex;font-size:12.5px;color:#5E667A}
+.s5 .big{font-family:Plex;font-weight:700;font-size:20px;color:var(--signal)}
+.s5 .b{margin-left:auto;align-self:center;border:0;background:var(--navy);color:#fff;border-radius:999px;padding:7px 14px;font-family:Plex;font-weight:700;font-size:12.5px}
+.s5.off{background:#F4F3EF;border:1px dashed #D3CDC0}.s5.off .arc{animation:none;stroke-dashoffset:120;stroke:#B9B3A6}.s5.off .scale{animation:none}
+.s5.off .b{background:#fff;color:var(--navy);border:1px solid var(--navy)}
+
+.notes{margin-top:34px;background:#fff;border-radius:10px;padding:16px 20px;font-size:14px;line-height:1.75;max-width:1102px}
+.notes h3{margin:0 0 6px;font-size:15px;color:var(--navy)}.notes ol{margin:0;padding-left:20px}
+</style></head><body>
+<header><h1>시안: AI 답변 준비 중 · 멈춘 뒤 (5안)</h1>
+<p>규정 질문에 답하면 원문이 먼저 나오고 AI 설명은 20~50초 뒤에 붙습니다. 그사이 설명이 붙을 자리에 보이는 상자입니다. ‘답이 되는 문장을 표시했어요’ 줄은 모든 안에서 뺐습니다.<br>글꼴은 프로그램에 이미 들어 있는 강한육군체·IBM Plex Sans KR·나눔스퀘어 라운드만 썼고, 그림은 직접 그린 도형과 프로그램의 금색 휘장입니다.</p></header>
+
+<template id="quote"><div class="src"><span class="no">1</span><b>군인 징계령 제9조(징계등 심의대상자의 출석)</b></div><div class="q">① 징계위원회가 징계등 심의대상자의 출석을 요구할 때에는 <mark>위원회 개최일 3일 전까지 그 징계등 심의대상자에게 도달되도록</mark> 출석통지서를 보내야 한다. …</div></template>
+
+<!-- 1안 -->
+<section><h2>1안 · 법전 넘기기 <span>강한육군체 제목, 남색 책등 띠, 책장이 넘어가는 그림</span></h2>
+<div class="pair">
+<div><p class="cap">준비 중</p><div class="row"><div class="av"></div><div class="bub">징계위원회 출석통지서는 언제까지 보내야 하는지 찾은 규정이에요.
+ <div class="s1" role="status">
+  <svg class="book" viewBox="0 0 76 60" width="76" height="60" aria-hidden="true">
+   <rect x="6" y="10" width="64" height="44" rx="3" fill="#1B2A55"/><rect x="9" y="8" width="29" height="44" rx="2" fill="#F7F5EF"/><rect x="38" y="8" width="29" height="44" rx="2" fill="#FBFAF6"/>
+   <g stroke="#CFC8B6" stroke-width="1.6" stroke-linecap="round"><path d="M14 17h19M14 23h19M14 29h15M14 35h18M43 17h19M43 23h16M43 29h19"/></g>
+   <path d="M43 35h14" stroke="#F5C542" stroke-width="4" stroke-linecap="round" opacity=".8"/>
+   <g class="pg"><rect x="38" y="9" width="27" height="42" rx="2" fill="#fff" stroke="#E3DDCC"/></g>
+   <g class="pg pg2"><rect x="38" y="9" width="27" height="42" rx="2" fill="#fff" stroke="#E3DDCC"/></g>
+   <path d="M38 8v44" stroke="#B8892E" stroke-width="1.2"/>
+  </svg>
+  <div><p class="t">AI 답변을 준비 중입니다. 잠시만 기다려 주세요.</p><div class="rule"></div>
+   <p class="m"><span><span class="sec" data-from="12">12</span>초 지났어요 · 보통 20~40초</span><button class="b">멈추기</button></p></div>
+ </div><div class="slot"></div></div></div></div>
+<div><p class="cap">멈춘 뒤</p><div class="row"><div class="av"></div><div class="bub">징계위원회 출석통지서는 언제까지 보내야 하는지 찾은 규정이에요.
+ <div class="s1 off"><svg viewBox="0 0 76 60" width="76" height="60" aria-hidden="true" style="filter:grayscale(1);opacity:.55"><rect x="6" y="10" width="64" height="44" rx="3" fill="#1B2A55"/><rect x="9" y="8" width="58" height="44" rx="2" fill="#F7F5EF"/><path d="M38 8v44" stroke="#B8892E"/></svg>
+  <div><p class="t">AI 답변 준비를 멈췄어요.</p><div class="rule" style="background:#D8D2C4"></div>
+   <p class="m"><span>원문은 아래에 그대로 있어요.</span><button class="b">다시 만들기</button></p></div></div><div class="slot"></div></div></div></div>
+</div></section>
+
+<!-- 2안 -->
+<section><h2>2안 · 형광펜 <span>그림 대신 ‘원문 줄에 형광펜이 지나가는’ 움직임 — AI가 하는 일을 그대로 보여 줌</span></h2>
+<div class="pair">
+<div><p class="cap">준비 중</p><div class="row"><div class="av"></div><div class="bub">징계위원회 출석통지서는 언제까지 보내야 하는지 찾은 규정이에요.
+ <div class="s2" role="status"><div class="top"><p class="t">AI 답변을 준비 중입니다. 잠시만 기다려 주세요.</p><button class="b">멈추기</button></div>
+  <div class="lines" aria-hidden="true"><div class="ln"></div><div class="ln"></div><div class="ln"></div></div>
+  <p class="m">원문을 읽고 설명을 정리하고 있어요 · <span class="sec" data-from="12">12</span>초 (보통 20~40초)</p></div><div class="slot"></div></div></div></div>
+<div><p class="cap">멈춘 뒤</p><div class="row"><div class="av"></div><div class="bub">징계위원회 출석통지서는 언제까지 보내야 하는지 찾은 규정이에요.
+ <div class="s2 off"><div class="top"><p class="t">AI 답변 준비를 멈췄어요.</p><button class="b">다시 만들기</button></div>
+  <div class="lines" aria-hidden="true"><div class="ln"></div><div class="ln"></div><div class="ln"></div></div>
+  <p class="m">원문은 아래에 그대로 있어요.</p></div><div class="slot"></div></div></div></div>
+</div></section>
+
+<!-- 3안 -->
+<section><h2>3안 · 휘장 야간 <span>남색 바탕에 금색 휘장이 도는 격식 있는 상자 (2단계 추천 기다림 화면과 같은 휘장 움직임)</span></h2>
+<div class="pair">
+<div><p class="cap">준비 중</p><div class="row"><div class="av"></div><div class="bub">징계위원회 출석통지서는 언제까지 보내야 하는지 찾은 규정이에요.
+ <div class="s3" role="status"><div class="stage"><img src="../../apps/web/src/assets/brand/emblem.png" alt=""></div>
+  <div class="body"><p class="t">AI 답변을 준비 중입니다.<br>잠시만 기다려 주세요.</p><div class="gl"><i></i></div>
+   <p class="m"><span class="sec" data-from="12">12</span>초 지났어요 · 보통 20~40초 걸려요</p></div><button class="b">멈추기</button></div><div class="slot"></div></div></div></div>
+<div><p class="cap">멈춘 뒤</p><div class="row"><div class="av"></div><div class="bub">징계위원회 출석통지서는 언제까지 보내야 하는지 찾은 규정이에요.
+ <div class="s3 off"><div class="stage"><img src="../../apps/web/src/assets/brand/emblem.png" alt=""></div>
+  <div class="body"><p class="t">AI 답변 준비를 멈췄어요.</p><p class="m">원문은 아래에 그대로 있어요.</p></div><button class="b">다시 만들기</button></div><div class="slot"></div></div></div></div>
+</div></section>
+
+<!-- 4안 -->
+<section><h2>4안 · 법무관이 생각 중 <span>챗봇 얼굴인 법무관 캐릭터와 생각 말풍선, 부드러운 녹색·연보라</span></h2>
+<div class="pair">
+<div><p class="cap">준비 중</p><div class="row"><div class="av"></div><div class="bub">징계위원회 출석통지서는 언제까지 보내야 하는지 찾은 규정이에요.
+ <div class="s4" role="status"><div class="who"><div class="think" aria-hidden="true"><b></b><b></b><b></b></div><svg class="officer" width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"></svg></div>
+  <div class="card"><p class="t">AI 답변을 준비 중입니다. 잠시만 기다려 주세요.</p>
+   <p class="m"><span><span class="sec" data-from="12">12</span>초 지났어요 · 보통 20~40초</span><button class="b">멈추기</button></p></div></div><div class="slot"></div></div></div></div>
+<div><p class="cap">멈춘 뒤</p><div class="row"><div class="av"></div><div class="bub">징계위원회 출석통지서는 언제까지 보내야 하는지 찾은 규정이에요.
+ <div class="s4 off"><div class="who"><svg class="officer" width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"></svg></div>
+  <div class="card"><p class="t">AI 답변 준비를 멈췄어요.</p><p class="m"><span>원문은 아래에 그대로 있어요.</span><button class="b">다시 만들기</button></p></div></div><div class="slot"></div></div></div></div>
+</div></section>
+
+<!-- 5안 -->
+<section><h2>5안 · 저울 링 <span>지난 시간만큼 차오르는 고리 안에서 저울이 기울며 따져 봄 (고리는 실제 경과 초, 40초에 한 바퀴)</span></h2>
+<div class="pair">
+<div><p class="cap">준비 중</p><div class="row"><div class="av"></div><div class="bub">징계위원회 출석통지서는 언제까지 보내야 하는지 찾은 규정이에요.
+ <div class="s5" role="status"><div class="ring" aria-hidden="true">
+   <svg viewBox="0 0 70 70" width="70" height="70"><circle cx="35" cy="35" r="32" fill="#fff" stroke="#DCE2F7" stroke-width="4"/><circle class="arc" cx="35" cy="35" r="32" fill="none" stroke="#3559E0" stroke-width="4" stroke-linecap="round"/></svg>
+   <svg viewBox="0 0 70 70" width="70" height="70"><path d="M35 22v24M28 47h14" stroke="#1B2A55" stroke-width="2.2" stroke-linecap="round"/>
+    <g class="scale"><path d="M21 26h28" stroke="#1B2A55" stroke-width="2.2" stroke-linecap="round"/><path d="M21 26l-5 10h10zM49 26l-5 10h10z" fill="#B8892E"/></g><circle cx="35" cy="21" r="2.4" fill="#B8892E"/></svg></div>
+  <div><p class="t">AI 답변을 준비 중입니다.<br>잠시만 기다려 주세요.</p><p class="m"><span class="big sec" data-from="12">12</span>초 · 보통 20~40초</p></div>
+  <button class="b">멈추기</button></div><div class="slot"></div></div></div></div>
+<div><p class="cap">멈춘 뒤</p><div class="row"><div class="av"></div><div class="bub">징계위원회 출석통지서는 언제까지 보내야 하는지 찾은 규정이에요.
+ <div class="s5 off"><div class="ring" aria-hidden="true">
+   <svg viewBox="0 0 70 70" width="70" height="70"><circle cx="35" cy="35" r="32" fill="#fff" stroke="#E6E1D6" stroke-width="4"/><circle class="arc" cx="35" cy="35" r="32" fill="none" stroke-width="4" stroke-linecap="round" style="transform:rotate(-90deg);transform-origin:35px 35px"/></svg>
+   <svg viewBox="0 0 70 70" width="70" height="70" style="opacity:.5"><path d="M35 22v24M28 47h14M21 26h28" stroke="#6B6358" stroke-width="2.2" stroke-linecap="round"/><path d="M21 26l-5 10h10zM49 26l-5 10h10z" fill="#B9B3A6"/></svg></div>
+  <div><p class="t" style="color:#6B6358">AI 답변 준비를 멈췄어요.</p><p class="m">원문은 아래에 그대로 있어요.</p></div>
+  <button class="b">다시 만들기</button></div><div class="slot"></div></div></div></div>
+</div></section>
+
+<div class="notes"><h3>안별 성격</h3><ol>
+<li><b>법전 넘기기</b>: 공문서처럼 단정한 흰 상자와 남색 책등 띠. 법령을 찾아 읽는다는 뜻이 가장 직접적이고 차분합니다.</li>
+<li><b>형광펜</b>: 그림 없이 원문 줄을 형광펜이 칠하는 움직임만. AI가 실제로 하는 일(원문에서 문장을 찾아 설명)과 가장 가깝고 가볍습니다.</li>
+<li><b>휘장 야간</b>: 남색·금색으로 가장 격식 있고 눈에 띕니다. 2단계 추천 기다림 화면과 같은 휘장 움직임이라 프로그램 안에서 통일감이 있습니다. 다만 흰 대화창 안에서 가장 무겁습니다.</li>
+<li><b>법무관이 생각 중</b>: 챗봇 얼굴인 법무관이 생각 말풍선을 띄워 가장 친근합니다. 기다림이 덜 지루하게 느껴지는 쪽.</li>
+<li><b>저울 링</b>: 고리가 실제 지난 초만큼 차서 ‘얼마나 기다렸는지’가 한눈에 보입니다. 고리는 40초에 한 바퀴라, 오래 걸리는 PC에서는 다 찬 채로 기다릴 수 있습니다.</li>
+</ol><p style="margin:8px 0 0">모든 안 공통: 설명 글은 검사를 마친 뒤에만 보이고, 원문·강조는 처음부터 보입니다. 윈도우의 ‘애니메이션 효과’를 끈 PC에서는 움직이지 않습니다.</p></div>
+
+<script>
+// 법무관 그림(프로그램의 LegalOfficer와 같은 도형)
+const officer = `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ECEFFC"/><stop offset="1" stop-color="#F3E6D6"/></linearGradient><clipPath id="c"><circle cx="32" cy="32" r="32"/></clipPath></defs>
+<circle cx="32" cy="32" r="32" fill="url(#g)"/><g clip-path="url(#c)"><path d="M10 66c2-12 10-18 22-18s20 6 22 18z" fill="#3E5A45"/><path d="M26 48l6 9 6-9" fill="#F7F7F2"/><path d="M30.5 52l1.5 9 1.5-9-1.5-2z" fill="#1B2A55"/><circle cx="22" cy="55" r="2.2" fill="#E8B64A"/><circle cx="42" cy="55" r="2.2" fill="#E8B64A"/>
+<rect x="28" y="40" width="8" height="9" rx="3" fill="#F2C9A5"/><ellipse cx="32" cy="32" rx="12.5" ry="13.5" fill="#F7D6B8"/><ellipse cx="19.8" cy="33" rx="2.2" ry="3.2" fill="#F2C9A5"/><ellipse cx="44.2" cy="33" rx="2.2" ry="3.2" fill="#F2C9A5"/>
+<path d="M19.5 28c1-6 6-9 12.5-9s11.5 3 12.5 9c-3-2-7-3-12.5-3s-9.5 1-12.5 3z" fill="#2B2B33"/><path d="M24.5 30.5q2.5-1.6 5 0M34.5 30.5q2.5-1.6 5 0" stroke="#2B2B33" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+<ellipse cx="27" cy="34" rx="1.6" ry="1.9" fill="#2B2B33"/><ellipse cx="37" cy="34" rx="1.6" ry="1.9" fill="#2B2B33"/><path d="M28.5 39.5q3.5 2.6 7 0" stroke="#C2654D" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+<path d="M17 22c2-9 8-13 15-13s13 4 15 13l-2 3c-4-2-8-3-13-3s-9 1-13 3z" fill="#3E5A45"/><path d="M15 24c5-3 11-4 17-4s12 1 17 4l-1 3c-5-2-10-3-16-3s-11 1-16 3z" fill="#2C4233"/><circle cx="32" cy="15" r="3" fill="#E8B64A"/></g>`;
+document.querySelectorAll('svg.officer').forEach(s => s.innerHTML = officer);
+const q = document.getElementById('quote').innerHTML;
+document.querySelectorAll('.slot').forEach(s => s.innerHTML = q);
+document.querySelectorAll('.sec[data-from]').forEach(s => { let n = +s.dataset.from; setInterval(() => { n = n >= 38 ? 12 : n + 1; s.textContent = n; }, 1000); });
+</script>
+</body></html>
