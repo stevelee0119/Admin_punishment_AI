@@ -321,6 +321,11 @@
    "path": "/v1/cases/{caseId}/messages/{messageId}/explain",
    "idem": true
   },
+  "messages.explainCancel": {
+   "method": "POST",
+   "path": "/v1/cases/{caseId}/messages/{messageId}/explain/cancel",
+   "idem": true
+  },
   "dialogue.start": {
    "method": "POST",
    "path": "/v1/cases/{caseId}/dialogue/start",

@@ -12,6 +12,7 @@ import { ClipboardGavel, LegalOfficer, SparkIcon, TaskIcons } from '../illustrat
 import { canUndo, highlightFor, kindOf, questionLead, sentenceList } from './messages';
 import { ExplainReview, markFlags } from './ExplainReview';
 import { RecommendWait } from './RecommendWait';
+import { ExplainStopped, ExplainWait } from './ExplainWait';
 
 /** 강조 문장 안의 핵심어(2026-12-02 사용자 의견): 기한·수치 표현(예: '개최일 3일 전', '30일 이내')과 질문 낱말이 들어간 어절을
  *  진하게·밑줄로 한 번 더 표시한다. 원문 글자는 바꾸지 않는다. */
@@ -68,7 +69,8 @@ export function CitedAnswer({ c, m, messages, failed, exFailed }: { c: Case; m: 
       {p.on_date?.date && <p className="nt" style={{ margin: '2px 0 0' }}>{pillValue(p.on_date.date)} {p.on_date.basis ?? ''}에 시행 중인 조문으로 찾았어요.</p>}
       {pending && !refOnly && <p className="nt" role="status" style={{ margin: '4px 0 0' }}>답이 되는 문장을 고르는 중이에요… (잠시 걸릴 수 있어요)</p>}
       {pending && refOnly && <p className="nt" role="status" style={{ margin: '4px 0 0' }}>교재 대목으로 설명을 준비하는 중이에요… (아래 교재 원문은 먼저 볼 수 있어요)</p>}
-      {ex?.state === 'pending' && !exFailed && <p className="nt" role="status" style={{ margin: '4px 0 0' }}>{refOnly ? '설명 정리 중… (아래 교재 원문은 먼저 볼 수 있어요)' : '설명 정리 중… (아래 원문과 강조 문장은 먼저 볼 수 있어요)'}</p>}
+      {ex?.state === 'pending' && !exFailed && <ExplainWait c={c} answer={m} refOnly={refOnly} />}
+      {ex?.state === 'cancelled' && <ExplainStopped c={c} answer={m} refOnly={refOnly} />}
       {ex?.state === 'pending' && exFailed && <p className="nt" style={{ margin: '4px 0 0' }}>AI 설명을 만들지 못했어요. 아래 원문을 확인해 주세요.</p>}
       {ex?.state === 'failed' && <p className="nt" style={{ margin: '4px 0 0' }}>AI 설명을 만들지 못했어요. 아래 원문을 확인해 주세요.</p>}
       {ex?.state === 'ok' && (

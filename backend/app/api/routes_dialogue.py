@@ -5,6 +5,8 @@ ctx는 create_app이 만든 공용 상태(설정·잠금 해제 상태·지금 A
 """
 from __future__ import annotations
 
+import threading
+
 from ..domain.errors import ApiError
 from ..domain.errors import not_found
 from ..domain.util import dumps
@@ -17,6 +19,8 @@ from starlette.concurrency import run_in_threadpool
 from typing import Any
 from .app import _ok
 from . import schemas
+
+_EXPLAINING: dict[tuple[str, str], threading.Event] = {}  # 만드는 중인 AI 설명의 멈춤 신호
 
 
 def register(app, ctx) -> None:
@@ -344,30 +348,47 @@ def register(app, ctx) -> None:
         from ..inference import explainer  # noqa: PLC0415
         ov = ctx.session(request)
         b = await ctx.body_of(request)
+        retry = isinstance(b, dict) and b.get("retry") is True  # 멈춘 설명을 '다시 만들기'(2026-12-16)
         async with _hl_lock("explain", case_id, message_id):
             r, p = _cited_target(ov, case_id, message_id)
             hl = _highlight_of(ov, case_id, message_id, r["step"])
             if hl is None:
                 raise ApiError(409, "HIGHLIGHT_FIRST", "문장 강조가 끝난 뒤 AI 설명을 만들 수 있어요.", retryable=True)
             e = None
-            if (hl["payload"].get("explanation") or {}).get("state") == "pending":
+            state = (hl["payload"].get("explanation") or {}).get("state")
+            if state == "pending" or (retry and state == "cancelled"):
                 ex = await run_in_threadpool(explainer.get)
                 if ex is None:
                     e = {"state": "failed", "text": "", "outside_numbers": []}
                 else:
                     q_text, prev, srcs, red = _qa_inputs(ov, case_id, p)
                     srcs = qa.fit(ctx.adapter, q_text, srcs, red, prev)  # 문장 고르기와 같은 근거
-                    e = await run_in_threadpool(ex.explain, q_text, srcs, red, prev)
+                    stop = threading.Event()
+                    _EXPLAINING[(case_id, message_id)] = stop
+                    try:
+                        e = await run_in_threadpool(ex.explain, q_text, srcs, red, prev, stop)
+                    finally:
+                        _EXPLAINING.pop((case_id, message_id), None)
 
             def run():
                 r2, _p = _cited_target(ov, case_id, message_id)
                 cur = _highlight_of(ov, case_id, message_id, r2["step"])
-                if e is not None and (cur["payload"].get("explanation") or {}).get("state") == "pending":
+                if e is not None and (cur["payload"].get("explanation") or {}).get("state") in ("pending", "cancelled"):
                     pl = {**cur["payload"], "explanation": {**e, "notice": explainer.NOTICE}}
                     ov.db.x("UPDATE chat_messages SET payload_json = ? WHERE id = ?", (dumps(pl), cur["id"]))
                     cur = {**cur, "payload": pl}
                 return cur, None
             return ctx.idem(request, ov, "messages.explain", b, run)
+
+    @app.post("/v1/cases/{case_id}/messages/{message_id}/explain/cancel")
+    async def message_explain_cancel(request: Request, case_id: str, message_id: str):
+        """만드는 중인 AI 설명을 멈춘다(2026-12-16). 모델은 다음 토큰에서 멈추고, 설명 요청은 '멈춤'으로 끝난다(원문·강조는 그대로).
+        만드는 중이 아니면 아무것도 하지 않는다."""
+        ctx.session(request)
+        stop = _EXPLAINING.get((case_id, message_id))
+        if stop is not None:
+            stop.set()
+        return _ok({"stopping": stop is not None}, request.state.rid)
 
     @app.post("/v1/cases/{case_id}/messages/{message_id}/feedback")
     async def message_feedback(request: Request, case_id: str, message_id: str):

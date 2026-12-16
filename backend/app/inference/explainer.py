@@ -152,20 +152,31 @@ def check(text: str, sources: list[dict]) -> dict:
 
 
 class Explainer:
-    def __init__(self, complete):
-        """complete(system, user) → 글. 주 모델 인스턴스(share) 또는 시험·개발용 가짜 함수."""
+    def __init__(self, complete, cancellable: bool = False):
+        """complete(system, user) → 글. 주 모델 인스턴스(share) 또는 시험·개발용 가짜 함수.
+        cancellable: complete가 세 번째 인수로 멈춤 신호(threading.Event)를 받는다."""
         self._complete = complete
+        self._cancellable = cancellable
 
-    def _run(self, system: str, user: str) -> str:
+    def _run(self, system: str, user: str, cancel=None) -> str:
+        if self._cancellable:
+            return self._complete(system, user, cancel)
+        if cancel is not None and cancel.is_set():
+            from .llm import Cancelled  # noqa: PLC0415
+            raise Cancelled
         return self._complete(system, user)
 
-    def explain(self, question: str, sources: list[dict], redact: list[str] | None = None, prev: str | None = None) -> dict:
+    def explain(self, question: str, sources: list[dict], redact: list[str] | None = None, prev: str | None = None,
+                cancel=None) -> dict:
         """question: 사용자가 한 말 그대로. prev: 이어 묻기로 합쳐 찾았을 때만 앞 질문.
-        sources는 문장 고르기와 같은 것(qa.fit으로 자른 것)."""
+        sources는 문장 고르기와 같은 것(qa.fit으로 자른 것). cancel: 사용자가 '멈추기'를 누르면 켜지는 신호."""
+        from .llm import Cancelled  # noqa: PLC0415
         if not sources:
             return {"state": "not_found", "text": "", "outside_numbers": []}
         try:
-            raw = self._run(system_for(sources), build_user(question, sources, redact, prev))
+            raw = self._run(system_for(sources), build_user(question, sources, redact, prev), cancel)
+        except Cancelled:
+            return {"state": "cancelled", "text": "", "outside_numbers": []}
         except Exception:  # noqa: BLE001 — 모델 오류: 설명 없이 원문만(내용은 로그에 남기지 않음)
             return {"state": "failed", "text": "", "outside_numbers": []}
         out = check(raw, sources)
@@ -186,7 +197,9 @@ def share(adapter) -> None:
     global _INSTANCE, _CHECKED
     from .llm import AX4_ID  # noqa: PLC0415
     if getattr(adapter, "model_id", None) == AX4_ID and hasattr(adapter, "complete_text"):
-        _INSTANCE = Explainer(lambda s, u: adapter.complete_text(s, u, MAX_TOKENS, yield_to_waiting=True))
+        _INSTANCE = Explainer(lambda s, u, c=None: adapter.complete_text(s, u, MAX_TOKENS, yield_to_waiting=True,
+                                                                         **({"cancel": c} if c is not None else {})),
+                              cancellable=True)
         _CHECKED = True
 
 

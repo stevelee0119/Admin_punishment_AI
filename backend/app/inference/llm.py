@@ -207,12 +207,59 @@ def prompt_cache(capacity_bytes: int = CACHE_BYTES):
     return _PromptCache(capacity_bytes=capacity_bytes)
 
 
-def _chat(llm, system: str, user: str, max_tokens: int, history: list[dict] | None = None):
+class Cancelled(Exception):
+    """사용자가 생성을 멈췄다(AI 설명 '멈추기', 2026-12-16)."""
+
+
+def _chat(llm, system: str, user: str, max_tokens: int, history: list[dict] | None = None, cancel=None):
     """JSON 문법 제약(response_format) 없이 생성한다(사용자 결정 2026-11-30: 지연의 주원인, 출력 문장은 같음).
-    history: 재시도 때 앞 답과 고쳐 달라는 말(앞부분이 같아 이미 처리한 지시문을 다시 계산하지 않는다)."""
+    history: 재시도 때 앞 답과 고쳐 달라는 말(앞부분이 같아 이미 처리한 지시문을 다시 계산하지 않는다).
+    cancel(threading.Event): 주면 토큰마다 확인해 멈출 수 있게 생성한다(화면에 글을 흘려 보내지는 않음 — 설명 검사 전 글을 보이지 않는다).
+    온도 0이라 한 번에 만든 글과 같다."""
     msgs = [{"role": "system", "content": system}, {"role": "user", "content": user}, *(history or [])]
-    out = llm.create_chat_completion(messages=msgs, temperature=0, max_tokens=max_tokens)
-    return out["choices"][0]
+    if cancel is None:
+        out = llm.create_chat_completion(messages=msgs, temperature=0, max_tokens=max_tokens)
+        return out["choices"][0]
+    if cancel.is_set():
+        raise Cancelled
+    parts, finish = [], None
+    with _abort_on(llm, cancel):
+        it = llm.create_chat_completion(messages=msgs, temperature=0, max_tokens=max_tokens, stream=True)
+        try:
+            for chunk in it:
+                if cancel.is_set():
+                    raise Cancelled
+                ch = chunk["choices"][0]
+                parts.append((ch.get("delta") or {}).get("content") or "")
+                finish = ch.get("finish_reason") or finish
+        except RuntimeError as e:
+            if cancel.is_set() and "llama_decode" in str(e):
+                raise Cancelled from None  # 지시문을 읽는 중에 멈춤(아래 중단 콜백)
+            raise
+        finally:
+            close = getattr(it, "close", None)
+            if close is not None:
+                close()  # 멈추면 생성기를 닫아 남은 계산을 하지 않는다
+    return {"message": {"role": "assistant", "content": "".join(parts)}, "finish_reason": finish}
+
+
+@contextlib.contextmanager
+def _abort_on(llm, cancel):
+    """멈춤 신호를 llama.cpp 계산 중에도 보게 한다(llama_set_abort_callback, 2026-12-16 실측: 지시문 읽기 중 멈춤 4.7초 → 0.02초,
+    멈춘 뒤 같은 지시문의 출력은 새로 연 모델과 같음 — llama.cpp가 끊긴 묶음의 기억을 지우고, 다음 호출은 처리한 앞부분부터 다시 읽는다).
+    멈출 수 있는 호출 동안만 걸고 끝나면 뗀다(다른 호출은 그대로). 실제 모델이 아니면(시험용 가짜) 아무것도 하지 않는다."""
+    ctx = getattr(getattr(llm, "_ctx", None), "ctx", None)
+    if ctx is None:
+        yield
+        return
+    import ctypes  # noqa: PLC0415
+    import llama_cpp  # noqa: PLC0415
+    cb = llama_cpp.ggml_abort_callback(lambda _data: cancel.is_set())
+    llama_cpp.llama_set_abort_callback(ctx, cb, None)
+    try:
+        yield
+    finally:
+        llama_cpp.llama_set_abort_callback(ctx, ctypes.cast(None, llama_cpp.ggml_abort_callback), None)
 
 
 def _retrying(adapter, system: str, user: str, max_tokens: int, parse):
@@ -348,7 +395,7 @@ class LlamaAdapter:
                 return len(llm.tokenize(text.encode("utf-8"), add_bos=False))
         return _C()
 
-    def complete_text(self, system: str, user: str, max_tokens: int = 400, yield_to_waiting: bool = False) -> str:
+    def complete_text(self, system: str, user: str, max_tokens: int = 400, yield_to_waiting: bool = False, cancel=None) -> str:
         """자유 글(AI 설명). 검사는 호출한 쪽(inference/explainer.check)이 한다.
         yield_to_waiting: 다른 요청(대화 정보 추출 등)이 모델을 기다리고 있으면 먼저 쓰게 하고 시작한다(최대 YIELD_MAX번)."""
         if self._llm is None:
@@ -359,8 +406,10 @@ class LlamaAdapter:
                 if not self.waiting:
                     break
                 time.sleep(0.2)
+        if cancel is not None and cancel.is_set():  # 모델 차례를 기다리는 동안 멈췄으면 시작하지 않는다
+            raise Cancelled
         with self.use(_tag(system), system):
-            ch = _chat(self._llm, system, user, max_tokens)
+            ch = _chat(self._llm, system, user, max_tokens, cancel=cancel)
         return ch["message"]["content"] or ""
 
     def complete_json(self, system: str, user: str, schema: dict, max_tokens: int = 320) -> dict:
