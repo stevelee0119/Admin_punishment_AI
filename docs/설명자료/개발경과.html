@@ -89,7 +89,7 @@ tr:nth-child(even) td { background: #F6F8FC; }
   <div class="top">
     <div class="logo"><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M7 21h10M5 7h14M5 7l-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z"/></svg></div>
     <h1 class="t">징계업무보조 AI<br>개발 경과와 기술 개선 내역</h1>
-    <p class="sub">이어받을 개발자를 위한 자료 — 구조, 설계 원칙,<br>2026. 11. 29. ~ 12. 16. 일자별 변경·실측, 채택하지 않은 실험</p>
+    <p class="sub">이어받을 개발자를 위한 자료 — 구조, 설계 원칙,<br>2026. 11. 29. ~ 12. 17. 일자별 변경·실측, 채택하지 않은 실험</p>
     <span class="ver">{{VERSION}}</span><span class="ver">릴리스 {{RELEASE}}</span><br>
     <span class="ver">커밋 {{COMMIT}}</span><span class="ver">작성 {{BUILD_DATE}}</span>
   </div>
@@ -100,7 +100,7 @@ tr:nth-child(even) td { background: #F6F8FC; }
       <div><span>2. 설계 원칙·평가 체계</span><span>3</span></div><div><span>5. 평가 수치 변화(봉인 세트 위주)</span><span>19</span></div>
       <div><span>3. 일자별 기술 개선 내역</span><span>5</span></div><div><span>6. 남은 과제·미실시 항목</span><span>20</span></div>
     </div>
-    <p class="note">근거: 저장소의 <code>CLAUDE.md</code> ‘사용자 결정’ 절(날짜별 결정·구현·실측 기록), <code>git log</code>(커밋 298개, 날짜는 작성일 기준), <code>docs/eval/</code> 날짜별 평가 기록. 이 세 곳에 없는 수치는 적지 않았다. 표기: ‘바르게·잘못 저장·놓침’은 대화 평가 판정 건수, ‘봉인’은 규칙·지시문을 고칠 때 보지 않는 평가 세트다. 응답 시간은 따로 적지 않으면 Linux 4코어 개발 컨테이너 값이며, Windows 값은 ‘Windows’로 표시했다. 낮은 사양 배포 PC 실측은 아직 하지 않았다.</p>
+    <p class="note">근거: 저장소의 <code>CLAUDE.md</code> ‘사용자 결정’ 절(날짜별 결정·구현·실측 기록), <code>git log</code>(커밋 311개, 날짜는 작성일 기준), <code>docs/eval/</code> 날짜별 평가 기록. 이 세 곳에 없는 수치는 적지 않았다. 표기: ‘바르게·잘못 저장·놓침’은 대화 평가 판정 건수, ‘봉인’은 규칙·지시문을 고칠 때 보지 않는 평가 세트다. 응답 시간은 따로 적지 않으면 Linux 4코어 개발 컨테이너 값이며, Windows 값은 ‘Windows’로 표시했다. 낮은 사양 배포 PC 실측은 아직 하지 않았다.</p>
   </div>
 </section>
 
@@ -321,7 +321,7 @@ tr:nth-child(even) td { background: #F6F8FC; }
 
 <!-- 일자별 (6) 12-10, 12-11 -->
 <section class="page">
-  <div class="day"><div class="dh"><span class="d">12. 10.</span><span class="dt">칸 계약 1단계(마디 해석기)·적극 수용 조건(D4)·LoRA 보류</span><span class="dc">커밋 13</span></div><ul>
+  <div class="day"><div class="dh"><span class="d">12. 10.</span><span class="dt">칸 계약 1단계(마디 해석기)·적극 수용 조건(D4)·LoRA 보류</span><span class="dc">커밋 12</span></div><ul>
     <li><span class="k ev">평가</span>단계별 AI 호출 비율 실측(실제 모델, 프로그램 경로), Q8_0 대 Q4 비교, 구조 병목 분석과 칸 계약 설계(<code>docs/eval/2026-12-10-AI호출실측-구조분석/</code>).</li>
     <li><span class="k no">미채택</span><b>마디 해석기</b> <code>dialogue/clause.py</code>(<code>DA_SLOT_CONTRACT=clause</code>, 기본 꺼짐): 코드가 말을 마디로 나누고 AI는 마디마다 칸 번호·묻기·기타·모름 하나만 고름. 실측: 개발 3종 넓게 읽기 381·10·21 → 384·11·17, 봉인 3종 175·19·34 → 177·21·32, 2~4단계 응답 중앙값 약 6~10초 → 2.5~4.3초. 통과 기준(잘못 저장 30% 감소) 미달 → 기본은 넓게 읽기. 칸 목록에 앞 질문은 고쳐 말하는 표지가 있을 때만 보인다(표지 없이 보이면 오류 증가).</li>
     <li><b>D4 말을 그대로 받는 칸의 적극 수용 조건</b>(꼴): 의무 근거는 규범 문장 또는 의무·법령·조문·‘위반’을 말한 글만, 자료 목록은 물음 끝맺음·확인 끝맺음이면 자료 아님(<code>engine._duty_statement</code>·<code>_material_asks</code>). 개발 W 규칙만 144·16·20 → 150·12·18, 봉인 세 방식 모두 사례 변화 0 → 나빠짐이 없어 유지.</li>
@@ -401,7 +401,7 @@ tr:nth-child(even) td { background: #F6F8FC; }
 
 <!-- 일자별 (11) 12-16 -->
 <section class="page">
-  <div class="day"><div class="dh"><span class="d">12. 16.</span><span class="dt">구조 정리(동작 변경 없음)·규칙 사용 점검·AI 대체 실험·외부 제안 실측</span><span class="dc">커밋 8</span></div><ul>
+  <div class="day"><div class="dh"><span class="d">12. 16.</span><span class="dt">구조 정리·규칙 사용 점검·AI 대체 실험·외부 제안·성능 개선 실측 (12. 17. 포함)</span><span class="dc">커밋 12</span></div><ul>
     <li><span class="k ev">도구</span><b>골든 기록</b> <code>scripts/golden.py</code>: 정상 경로 6종 1~10단계 전체 턴·단계 끝 문서 26종 미리보기 + 대화 평가 세트 25종 1,686건의 턴 결과를 한 글자 단위로 비교(봉인은 해시만, id·현재 시각 문구는 같은 꼴로). <code>record</code>는 실제 A.X 입출력을 테이프에 남기고 <code>replay</code>는 모델 없이 되돌림(추천 기다림 예상·미리 읽기는 끔, 날짜 의존 안내가 있어 기준과 비교는 같은 날). <b>결정 기록</b> <code>dialogue/trace.py</code>(기본 꺼짐: 턴마다 갈림길 함수·줄, AI 호출 지시문·대기·사용 시간, 사건 내용 없음; <code>golden.py --trace</code>).</li>
     <li><b>대화 엔진 나누기</b>: <code>engine.py</code> 5,140줄 → 1,900줄 + 조각 8개(<code>engine_base·text·ctx·read·slots·msgs·public·interp</code>, engine이 모든 이름을 다시 내보내 <code>E.이름</code> 그대로), <code>_handle</code> 750줄 → 단계 함수 8개(단계 사이 값 66개만 <code>_Turn</code>으로, 기계적 변환). 시험이 바꿔 끼우는 함수(<code>_msg·_current·_prev_question·_rec_prompt·handle·start_step·reask</code>)와 그것을 부르는 함수는 engine.py에 남김(옮기면 바꿔 끼우기가 듣지 않음).</li>
     <li><b>API 나누기</b>: <code>api/app.py</code> 1,424줄 → 약 300줄 + <code>routes_*.py</code> 11개. <b>입력 검사</b>: 변경 요청 본문에 틀린 종류의 값을 넣은 165건 중 22건이 서버 오류(500) → 8개 경로만 Pydantic으로 검사해 400 ‘BAD_REQUEST’와 틀린 칸(받던 값·맞는 요청 처리는 그대로).</li>
@@ -410,6 +410,7 @@ tr:nth-child(even) td { background: #F6F8FC; }
     <li><span class="k ev">평가</span><b>규칙 사용 점검</b>: 대화 코드 함수 중 평가 입력·전체 시험 어디서도 안 쓰인 것 22개(21개는 실제 AI 경로·평가 스크립트 전용, 1개 <code>_mentions_record</code> 삭제), 시험에서만 쓰인 222개는 사용자 지적 문장을 지키는 규칙이라 유지. 평가 입력만의 대화 코드 갈래 실행 비율 63%(규칙만).</li>
     <li><span class="k no">미채택</span><b>AI 대체 실험</b>: 실제 A.X 개발 6종 743건 실패 52건 중 50건은 이미 AI를 불렀고 30여 칸에 흩어짐. 가장 큰 갈래(한 답 속 다른 질문 정보, 약 20건)에 ‘갈림길 너머 질문도 AI 칸 목록에 보이기’를 실험 — 개발 4종 좋아짐 1·나빠짐 1로 사전 기준(나빠짐 0·좋아짐 3) 미달, 응답 중앙값 4.4 → 4.5초. 모델이 맞는 질문이 목록에 있어도 조각을 보내지 못함(12-09 결론과 같음: 병목은 모델의 자리 고르기 정확도).</li>
     <li>결정: 불요구 경로에서 묻지 않는 질문(집행 여건·형사처벌)의 정보는 저장하지 않음(12-07부터 대기하던 결정, 현행 유지).</li>
+    <li><span class="k ev">평가</span><b>성능 개선 후보 4종</b>(<code>docs/eval/2026-12-16-성능개선4종-실측/</code>, 실제 A.X·사용자 PC): ④ 달라진 점 AI 결과 검증의 활용형 허용을 조임(<code>change._inflected</code>, 지어낸 낱말 차단 — 기록 호출 413건 재생 개발 변화 0·봉인 좋아짐 1) <b>반영</b>. ② AI 설명 ‘멈추기’(토큰마다 + 지시문 읽는 중에는 llama.cpp 중단 콜백, 멈춤 0.00~0.05초·출력 같음·속도 변화 없음) <b>반영</b> — 화면은 12-17 시안 2판 5안 ‘읽는 조문’(입체 법전 책장 넘김·근거 조문 이름표·[멈추기]/[다시 만들기], ‘답이 되는 문장을 표시했어요’ 줄 삭제). ① 추측 디코딩(출력 23/134 달라짐·25% 느려짐)·③ 보관소 1GB(메모리 약 240MB 더)는 <b>미반영</b>.</li>
     <li><span class="k ev">평가</span><b>외부 제안 실측</b>(<code>docs/eval/2026-12-16-외부제안-실측/</code>, 실제 A.X·사용자 PC·사전 기준): A. 건명 추천 목록에 원문 뜻풀이 — 1차(지시문 한 줄 추가)는 모델이 JSON 열쇠를 바꿔 개발 3개 안 적중 87 → 42(형식 붕괴), 2차(목록 뜻풀이만)는 87 → 88·좋아짐 3·나빠짐 3으로 기준(+3, 나빠짐 2 이하) 미달 → 미채택, 코드 되돌림. B. 교재만 답할 때 문장 고르기로 ‘답 없는 질문’ 거르기(<code>reference_only</code>에 <code>qa.select</code>, found=false면 대목을 접고 설명 안 만듦) — 멈춤 개발 7/12 → 11/12·봉인 2/6 → 4/6, 재현율@2 개발 31 → 30/47·봉인 20 → 20/25, 문장 고르기 중앙값 10.2~11.3초 → 기준 통과, 채택(대리 자료 측정, 교재를 넣은 뒤부터 작동). C. AI가 나눈 말을 지금 칸에 다시 합치는 갈림길 — 개발 6종 739건에서 탄 38건 중 바르게 29·놓침 6(모두 다른 칸 정보 미저장)·잘못 저장 3(표결 판정 2), ‘다시 섞어서 틀림’은 확인되지 않아 바꾸지 않음.</li>
   </ul></div>
   <div class="foot">징계업무보조 AI 개발 경과 · 16</div>
@@ -453,6 +454,7 @@ tr:nth-child(even) td { background: #F6F8FC; }
     <tr><td>12. 14.</td><td>Kanana 1.5 2.1B로 교체 또는 두 모델 나눠 쓰기</td><td>속도·추출은 앞서나 판단 과업(달라진 점·의도·추천·대화 봉인·규정 질문)에서 뒤짐, 특히 ‘달라진 점’ 잘못 저장 13건. 메모리·12-01 통합 결정 → A.X 유지.</td></tr>
     <tr><td>12. 15.</td><td>큰 구조 변경 일부(규정 질문 한 번 호출·스트리밍·e5 내리기)</td><td>회귀 위험이 커 이번에 하지 않음 — 따로 결정. (엔진·API 나누기와 입력 검사는 12-16에 골든 기록으로 확인하며 진행)</td></tr>
     <tr><td>12. 16.</td><td>갈림길 너머 질문도 AI 칸 목록에 보이기</td><td>개발 4종 좋아짐 1·나빠짐 1, 기준(나빠짐 0·좋아짐 3) 미달. 스위치 삭제, 봉인은 재지 않음.</td></tr>
+    <tr><td>12. 16.</td><td>추측 디코딩 / 지시문 보관소 1GB</td><td>추측 디코딩은 출력 23/134 달라짐·전체 25% 느려짐. 보관소 확대는 규정 질문 대여섯 개 뒤 한 번 약 12초 아끼는 대신 메모리 약 240MB 더 → 512MB 유지.</td></tr>
     <tr><td>12. 16.</td><td>징계건명 추천 목록에 원문 뜻풀이</td><td>지시문 한 줄 추가는 JSON 형식 붕괴(87 → 42). 목록 뜻풀이만은 87 → 88·좋아짐 3·나빠짐 3으로 기준 미달. 건명 오답의 주된 갈래는 ‘기타·그 밖의 비행사실’과 세부 항목 사이의 선택.</td></tr>
   </table>
   <div class="callout"><b>공통 교훈.</b> ① 개발 세트 개선은 일반화의 근거가 아니다(12-06·12-07). ② 이 모델(A.X 4.0 Light)은 칸 목록을 넓혀도 한 말을 여러 칸으로 잘 나누지 못한다(12-09·12-10·12-16 세 번 같은 결론). ③ 지시문 한 줄이 출력 형식을 깨뜨릴 수 있다(12-16 A) — 지시문 변경은 형식 정상 여부부터 확인한다. ④ 번호로 답하게 하면 줄 번호·보기 번호를 따라 쓴다(12-11) — 목록의 글로 답하게 하고 코드가 목록 밖 답을 버린다.</div>

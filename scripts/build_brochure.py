@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -55,11 +56,22 @@ def main() -> None:
     tmp = src.with_name("_build.html")  # 같은 폴더에 두어야 글꼴·그림 상대 경로가 맞는다
     tmp.write_text(html, encoding="utf-8")
     out = (ROOT / a.out).resolve() if not os.path.isabs(a.out) else Path(a.out)
+    out.unlink(missing_ok=True)
     try:
-        with tempfile.TemporaryDirectory() as prof:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as prof:
             subprocess.run([browser(), "--headless=new", "--disable-gpu", f"--user-data-dir={prof}", "--no-pdf-header-footer",
                             "--allow-file-access-from-files", f"--print-to-pdf={out}", tmp.as_uri()], check=True, timeout=180,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            # Windows Edge는 시작 프로그램이 먼저 끝나고 인쇄는 뒤 프로세스가 마친다(2026-12-17 실측) — 파일이 다 써질 때까지 기다린다.
+            deadline, last = time.time() + 180, -1
+            while time.time() < deadline:
+                size = out.stat().st_size if out.exists() else -1
+                if size > 0 and size == last:
+                    break
+                last = size
+                time.sleep(1)
+            else:
+                sys.exit("PDF가 만들어지지 않았습니다: " + str(out))
     finally:
         tmp.unlink(missing_ok=True)
     print(out, out.stat().st_size)
