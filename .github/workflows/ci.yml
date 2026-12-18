@@ -63,7 +63,8 @@ jobs:
       - name: install
         run: |
           python -m venv backend/.venv && backend/.venv/bin/pip install -q -r backend/requirements.lock.txt
-          cd apps/web && npm ci && npx playwright install --with-deps chromium
+          (cd apps/web && npm ci)
+          cd tests/e2e && npm ci && npx playwright install --with-deps chromium  # playwright는 tests/e2e의 개발 의존성
       - name: screen flows
         run: node tests/e2e/all.mjs e2e-out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
