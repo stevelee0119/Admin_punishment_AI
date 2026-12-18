@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -20,6 +21,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "docs" / "설명자료" / "설명자료.html"
+REJECTED = ROOT / "docs" / "eval" / "채택하지_않은_방안.md"  # 실측 뒤 접은 방안의 원본 목록
 BROWSERS = [
     r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
     r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
@@ -53,6 +55,13 @@ def main() -> None:
         html = html.replace("{{" + k + "}}", v)
     if "{{" in html:
         sys.exit("바꾸지 않은 자리표시가 남았습니다: " + html[html.index("{{"):html.index("{{") + 20])
+    if 'class="rej"' in html:  # 개발 경과: 접은 방안 목록(REJECTED)의 줄이 모두 실렸는지 본다
+        plain = lambda x: re.sub(r"<[^>]+>|[`*\s]", "", x)  # noqa: E731
+        shown = {(plain(d), plain(n)) for d, n in re.findall(r"<tr><td>(.*?)</td><td>(.*?)</td>", html)}
+        rows = [r.split(" | ") for r in REJECTED.read_text(encoding="utf-8").split("## 목록")[1].split("## ")[0].splitlines() if r.startswith("| ")][2:]
+        missing = [f"{r[0][2:]} {r[1]}" for r in rows if (plain(r[0][2:]), plain(r[1])) not in shown]
+        if missing:
+            sys.exit("docs/eval/채택하지_않은_방안.md의 다음 줄이 개발경과.html 4장 표에 없습니다:\n  " + "\n  ".join(missing))
     tmp = src.with_name("_build.html")  # 같은 폴더에 두어야 글꼴·그림 상대 경로가 맞는다
     tmp.write_text(html, encoding="utf-8")
     out = (ROOT / a.out).resolve() if not os.path.isabs(a.out) else Path(a.out)
