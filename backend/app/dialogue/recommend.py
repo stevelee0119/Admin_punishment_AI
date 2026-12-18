@@ -117,14 +117,6 @@ def with_fallback(picked: list[str]) -> list[str]:
     return picked if FALLBACK_DUTY in picked else picked + [FALLBACK_DUTY]
 
 
-def duty_articles(db, act_text: str, act_date: str | None, ai, mode: str = "merge") -> list[str]:
-    rule = rule_duty(db, act_text, act_date)
-    got = ai_duty(db, act_text, act_date, ai) if ai is not None else None
-    if not got:
-        return with_fallback(rule)
-    return got if mode == "ai" else with_fallback(_merge(got, rule, 3))
-
-
 def rule_charges(act: dict, cls: str | None, duty_text: str | None) -> list[str]:
     return [o["category"] for o in CH.recommend(act, cls, duty_text)]
 
@@ -160,16 +152,6 @@ def ai_charges(act_text: str, cls: str | None, duty_label: str | None, ai) -> li
         if k and k in names and k not in out:
             out.append(k)
     return out[:MAX_CHARGES]
-
-
-def charge_names(db, act: dict, cls: str | None, duty_text: str | None, ai, mode: str = "merge", duty_label: str | None = None) -> list[str]:
-    rule = rule_charges(act, cls, duty_text)
-    f = act["fields"]
-    text = " ".join(str((f.get(k) or {}).get("value")) for k in ("content", "specific") if (f.get(k) or {}).get("value"))
-    got = ai_charges(text, cls, duty_label, ai) if ai is not None else None
-    if not got:
-        return rule
-    return got if mode == "ai" else _merge(got, rule, MAX_CHARGES)
 
 
 # ---------- 프로그램 연결(2026-12-11 사용자 결정 '연결') ----------

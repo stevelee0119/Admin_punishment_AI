@@ -13,6 +13,7 @@ from . import early as EY
 from . import intent as I
 from . import place as P
 from . import revise as RV
+from .revise import _sq
 from . import interpret as R
 from . import shape as SH
 from . import copy as C
@@ -292,10 +293,6 @@ _KIND_WORDS = {"date": ("날짜", "일자", "일시"), "datetime": ("날짜", "�
 _TEXT_KINDS = ("text", "place", "short", "authority", "committee")
 
 
-def _sq(x) -> str:
-    return re.sub(r"\s+", "", str(x or ""))
-
-
 def _dt_old_matches(value: str, pre: str) -> bool:
     """고치기 전 값으로 말한 날짜·시각이 지금 값과 맞는가(말한 부분은 모두 같아야 한다)."""
     p = late.dt_parts(pre)
@@ -446,9 +443,6 @@ _REREAD_SLOTS = ("service_number", "position", "at_act", "notice", "decision", "
 PREV_MAX = 8  # 지시문에 보일 '앞에서 답한 질문' 수(가까운 것부터)
 
 
-_CONTRACT_REREAD = ("victim_prefs", "victim_request")  # 칸 계약 모드에서 더 보이는 앞 질문(3단계 피해자 의사·신청: 답한 뒤 바뀌었다고 덧붙이는 말)
-
-
 def _slot_paths(q: plan.Question, case: dict) -> list[str]:
     """그 질문이 채우는 칸 경로(이미 답한 칸 포함). 피해자 질문은 _unknown_items가 빈 칸만 돌려주므로 칸 전체를 적는다."""
     if q.slot in ("victim_prefs", "victim_request"):
@@ -458,12 +452,11 @@ def _slot_paths(q: plan.Question, case: dict) -> list[str]:
     return [i["path"] for i in _unknown_items(q, case)[0]]
 
 
-def _prev_targets(case: dict, step: int, st: dict, cur: plan.Question, contract: bool = False) -> list[tuple]:
-    """말 해석기(AI)에 보일 '앞에서 이미 답한 질문'(이름표, 질문 칸, 현재 값, 일, 질문 글). 고쳐 말한 조각을 그 질문의 규칙으로 다시 읽는다.
-    contract(마디 해석기): 이름표를 칸 이름 대신 질문 글로 적고, 피해자 의사·신청 질문도 보인다."""
+def _prev_targets(case: dict, step: int, st: dict, cur: plan.Question) -> list[tuple]:
+    """말 해석기(AI)에 보일 '앞에서 이미 답한 질문'(이름표, 질문 칸, 현재 값, 일, 질문 글). 고쳐 말한 조각을 그 질문의 규칙으로 다시 읽는다."""
     acts = case.get("acts") or []
     out: list[tuple] = []
-    for slot in reversed(_REREAD_SLOTS + (_CONTRACT_REREAD if contract else ())):
+    for slot in reversed(_REREAD_SLOTS):
         for act in (acts if slot in ("duty", "charge") else [None]):
             if slot == cur.slot and (act["id"] if act else None) == cur.act_id:
                 continue
@@ -472,17 +465,15 @@ def _prev_targets(case: dict, step: int, st: dict, cur: plan.Question, contract:
                 fields = _slot_paths(q, case)
             except Exception:  # noqa: BLE001
                 continue
-            if not fields or not (any if slot in _CONTRACT_REREAD else all)(
-                    _known_path(case, pth) for pth in fields if not pth.endswith("criminal_status")):
+            if not fields or not all(_known_path(case, pth) for pth in fields if not pth.endswith("criminal_status")):
                 continue
             labs = _slot_labels(q, case, st)
             if not labs:
                 continue
-            head = R.first_sentence(C.ASK.get(slot, "")) if contract and C.ASK.get(slot) else "·".join(labs[:2])
-            lab = head + (f"({C.NTH[act['position']]} 일)" if act and len(acts) > 1 and act["position"] in C.NTH else "")
+            lab = "·".join(labs[:2]) + (f"({C.NTH[act['position']]} 일)" if act and len(acts) > 1 and act["position"] in C.NTH else "")
             v = _path_value(case, fields[0])
             now_v = f"현재 값: {R._show(v)}" if v not in (None, "") else "이미 답함"  # noqa: SLF001
-            out.append((lab, slot, (f"칸: {'·'.join(labs[:3])} · " if contract else "") + now_v, q.act_id, q.text))
+            out.append((lab, slot, now_v, q.act_id, q.text))
             if len(out) >= PREV_MAX:
                 return out
     return out
@@ -1257,14 +1248,12 @@ def _topic_reading(case: dict, step: int, st: dict, cur: plan.Question, ftext: s
 
 
 def _extra_items(db, case: dict, step: int, st: dict, cur: plan.Question, parts: list, said: str, extractor: Extractor,
-                 cued: bool = False, contract: bool = False):
+                 cued: bool = False):
     """말 해석기가 지금 질문 밖의 자리로 고른 조각을 반영할 항목으로 만든다. 판정·검증은 코드가 한다.
     - 이 단계의 다른 빈 칸(open): 원문·날짜 재해석·모양 검사(place.verify) + 근거 검사(place.sift)
     - 곧 물을 질문(next): 그 질문의 규칙(_answer)으로 읽는다. 다 읽히지 않으면 넣지 않는다(곧 묻는다)
     - 항목 이름으로 받는 칸(label)·이미 입력된 값(filled): 말에 그 이름표 낱말이 있어야 하고, 고칠 때는 고쳐 말하는 표지도 있어야 한다
     cued: 주제어 규칙이 가리킨 조각 — 주제어가 곧 그 질문을 가리킨 단서라 이름표 낱말 검사(_cued)를 다시 하지 않는다.
-    contract(칸 계약, 마디 해석기): 갈림길 너머 질문은 조건(_cond_holds)이 맞을 때만, 앞 질문은 고쳐 말하는 표지가 없어도
-    그 마디에 앞 질문 칸 이름의 낱말이 있고 그 질문의 규칙이 다 읽으면 받는다(AI 표시 + 이름표 낱말 + 규칙, 세 가지가 맞을 때).
     반환: (항목, 알림에 쓸 (자리 이름, 구절), 근거가 없어 되물을 배정 | None, 근거가 없어 버린 조각 수)"""
     import copy as _copy  # noqa: PLC0415
     items: list[dict] = []
@@ -1285,9 +1274,6 @@ def _extra_items(db, case: dict, step: int, st: dict, cur: plan.Question, parts:
         its: list[dict] = []
         lab = t.label
         if t.kind == "next":
-            if t.cond is not None and not _cond_holds(case, st, cur, said, t.cond):
-                loose += 1
-                continue
             st2 = _copy.deepcopy(st)
             q2 = plan.Question(t.key, t.text, None, t.act_id)
             quote = p.quote
@@ -1336,8 +1322,7 @@ def _extra_items(db, case: dict, step: int, st: dict, cur: plan.Question, parts:
         elif t.kind == "prev":
             # 앞 답 고치기는 고쳐 말하는 표지가 말에 있고, 같은 조각을 다른 자리에도 배정하지 않았을 때만(AI 표시를 꼴로 확인)
             dup = any(o is not p and o.quote == p.quote for o in parts)
-            cue = _FIX_CUE.search(_bare(said)) or _CHANGE_REQ.search(_bare(said)) or (
-                contract and _cued(_slot_labels(plan.Question(t.key, t.text, None, t.act_id), case, st) + [t.label], p.quote, own))
+            cue = _FIX_CUE.search(_bare(said)) or _CHANGE_REQ.search(_bare(said))
             its = [] if dup or not cue else _prev_items(db, case, st, t, p.quote)
             if not its:
                 loose += 1

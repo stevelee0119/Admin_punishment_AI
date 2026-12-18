@@ -86,7 +86,7 @@ def prompt_name(system: str) -> str:
 def _known() -> dict[str, str]:
     import importlib  # noqa: PLC0415
     out = {}
-    for mod in ("interpret", "structure", "recommend", "polish", "change", "kinds", "choose", "clause", "intent", "place"):
+    for mod in ("interpret", "structure", "recommend", "polish", "change", "kinds", "choose", "intent", "place"):
         try:
             m = importlib.import_module(f"app.dialogue.{mod}")
         except Exception:  # noqa: BLE001

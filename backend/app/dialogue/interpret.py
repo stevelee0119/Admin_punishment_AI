@@ -23,6 +23,8 @@ import re
 from dataclasses import dataclass, field as dc_field
 from typing import Callable
 
+from ..domain.util import known
+
 PREV_TARGETS = os.environ.get("DA_INTERPRET_PREV", "1") != "0"  # 평가용: 0이면 '앞서 답한 질문' 자리를 칸 목록에서 뺀다(작은 모델 비교)
 ASK, CHAT, UNK = "Q", "X", "U"
 QUOTE_MIN = 2
@@ -38,7 +40,6 @@ class Target:
     hint: str = ""      # 값의 종류·현재 값·답 예시
     act_id: str | None = None
     text: str = ""      # next: 그 질문의 글(규칙으로 읽을 때 쓴다)
-    cond: tuple | None = None  # next: 갈림길 너머 질문의 조건(칸 계약 모드에서만 보임, 엔진이 _cond_holds로 확인)
 
 
 @dataclass
@@ -340,7 +341,6 @@ def first_sentence(text: str, limit: int = 70) -> str:
 
 # ---- 이 턴의 칸 목록 ----
 NEXT_MAX = 4        # 곧 물을 질문은 가까운 것만(지시문 길이)
-CONTRACT_NEXT_MAX = 6  # 칸 계약 모드: 갈림길 너머 질문까지 보이므로 조금 더
 FILLED_MAX = 6      # 고칠 수 있는 값도 가까운 것만
 EXAMPLE_MAX = 40    # 답 보기는 짧은 것만 붙인다
 LABEL_STEP_MAX = 2  # 인적사항·장소·상대방을 항목 이름으로 받는 단계(그 뒤 단계에서는 '…로 바꿔 줘'로 고친다)
@@ -351,28 +351,18 @@ def _show(v) -> str:
     return s if len(s) <= 30 else s[:30] + "…"
 
 
-def targets_for(case: dict, step: int, st: dict, cur, said: str | None = None, contract: bool = False) -> list[Target]:
-    """이 턴에 조각을 보낼 수 있는 자리. 칸 이름·종류·질문 글은 모두 이미 있는 자료(place.FIELDS·plan·domain.fields)에서 읽는다.
-    contract(칸 계약 1단계, 마디 해석기): 갈림길 너머 질문도 조건과 함께 보이고(엔진이 조건을 확인), 앞서 답한 질문은
-    예전처럼 고쳐 말하는 표지가 있을 때만 보이고(표지 없이 보이면 오류가 늘었음, 2026-12-10 실측), 앞 질문의 이름은 질문 글로 적는다
-    (칸 이름 '비위 유형'이 징계건명과 확인서 비위 유형에 함께 쓰여 모델이 헷갈림, 2026-12-10 실측)."""
+def targets_for(case: dict, step: int, st: dict, cur, said: str | None = None) -> list[Target]:
+    """이 턴에 조각을 보낼 수 있는 자리. 칸 이름·종류·질문 글은 모두 이미 있는 자료(place.FIELDS·plan·domain.fields)에서 읽는다."""
     from . import engine as E, place as P, plan  # noqa: PLC0415
     from .copy import EXAMPLE  # noqa: PLC0415
     out: list[Target] = []
 
-    def add(kind, label, key="", hint="", act_id=None, text="", cond=None):
-        out.append(Target(len(out) + 1, kind, label, key, hint, act_id, text, cond))
-
-    def fields_of(q) -> str:  # 칸 계약 모드: 질문 글만으로는 무엇을 받는지 모를 때가 있어(확인서 질문의 '형사처벌') 칸 이름을 붙인다
-        try:
-            labs = field_labels([i["path"] for i in slot_items(q, case, st)[0]])
-        except Exception:  # noqa: BLE001
-            labs = []
-        return f"칸: {'·'.join(labs[:3])}" if contract and labs else ""
+    def add(kind, label, key="", hint="", act_id=None, text=""):
+        out.append(Target(len(out) + 1, kind, label, key, hint, act_id, text))
 
     if cur.slot != "done":
         ex = EXAMPLE.get(cur.slot) or ""
-        hint = " · ".join(x for x in (fields_of(cur), f"답 보기: {ex}" if 0 < len(ex) <= EXAMPLE_MAX else "") if x)
+        hint = f"답 보기: {ex}" if 0 < len(ex) <= EXAMPLE_MAX else ""
         add("now", first_sentence(cur.text), cur.slot, hint, cur.act_id, cur.text)
     mine = P.asked(cur.slot) if step >= 5 else set()
     covered: set[str] = set()  # 값 칸으로 따로 보인 칸(같은 칸을 '곧 물을 질문'으로 또 보이지 않는다)
@@ -399,31 +389,28 @@ def targets_for(case: dict, step: int, st: dict, cur, said: str | None = None, c
             if full in now_paths:
                 continue
             shown.add(full)
-            v = cell.get("value") if cell.get("knowledge_state") == "known" else None
+            v = known(cell)
             if v not in (None, ""):
                 add("filled", lab, lab, f"현재 값: {_show(v)}")
             else:
                 add("label", lab, lab)
     n = 0
-    for q in upcoming(case, step, st, cur, (CONTRACT_NEXT_MAX if contract else NEXT_MAX) + 3):
-        cond = getattr(q, "cond", None)
-        if cond is not None and not contract:  # 갈림길 너머 질문(지금 답에 달림)은 AI 자리로 보이지 않는다(예전 목록 그대로)
+    for q in upcoming(case, step, st, cur, NEXT_MAX + 3):
+        if getattr(q, "cond", None) is not None:  # 갈림길 너머 질문(지금 답에 달림)은 AI 자리로 보이지 않는다(예전 목록 그대로)
             continue
         paths = {i["path"] for i in slot_items(q, case, st)[0]}
         if (paths and paths <= shown) or (P.asked(q.slot) & covered):
             continue
-        add("next", first_sentence(q.text), q.slot, fields_of(q), q.act_id, q.text, cond)
+        add("next", first_sentence(q.text), q.slot, "", q.act_id, q.text)
         n += 1
-        if n >= (CONTRACT_NEXT_MAX if contract else NEXT_MAX):
+        if n >= NEXT_MAX:
             break
     # 이미 답한 자리는 고쳐 말하는 표지가 말에 있을 때만 보인다: 표지가 없으면 코드가 그 조각을 어차피 받지 않으므로
     # 목록만 길어져 작은 모델이 칸 이름을 베끼게 한다(2026-12-08 외부 검토·실측). said를 주지 않으면 예전처럼 모두 보인다.
     b = E._bare(said) if said is not None else None  # noqa: SLF001
-    # 칸 계약 모드도 앞 질문은 표지가 있을 때만: 표지 없이 보이면 '모름'·묻는 말을 지금 질문의 답으로 고르는 오류가 늘었다
-    # (2026-12-10 실측, 마디 해석기·말 해석기 모두 W2-007·W3-036·W4-039·W4-040).
     fixing = b is None or bool(E._FIX_CUE.search(b) or E._CHANGE_REQ.search(b))  # noqa: SLF001
     if PREV_TARGETS and fixing and 2 <= step <= 4:  # 앞에서 이미 답한 질문(고쳐 말할 때만): 그 질문의 규칙으로 다시 읽는다
-        for lab, slot, hint, act_id, text in E._prev_targets(case, step, st, cur, contract):  # noqa: SLF001
+        for lab, slot, hint, act_id, text in E._prev_targets(case, step, st, cur):  # noqa: SLF001
             add("prev", lab, slot, hint, act_id, text)
     if step >= 5:  # 이 단계에서 이미 입력된 값(고쳐 말할 때만)
         filled = [k for k, (_lab, _kind, s) in P.FIELDS.items() if s == step and plan.val(case["case_fields"], k) not in (None, "")]

@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+from ..domain.util import known as _val
 from ..repositories.db import Database
 from . import cases as case_svc
 
@@ -22,11 +23,6 @@ COLUMNS = [
     ("report", "report_date", 10),
 ]
 DONE = ("closed", "archived")
-
-
-def _val(cell: dict | None):
-    c = cell or {}
-    return c.get("value") if c.get("knowledge_state") == "known" else None
 
 
 def _victim_requested(case: dict) -> bool:

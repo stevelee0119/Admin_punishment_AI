@@ -12,6 +12,7 @@ import re
 from collections import Counter
 
 from ..dialogue import style as ST
+from ..domain.util import known as _v
 from ..dialogue import when as _when
 from ..dialogue.concrete import kind as ST_kind
 
@@ -38,10 +39,6 @@ def josa(word: str, pair: str) -> str:
     if pair == "으로/로":
         return word + ("로" if b in (0, 8) else "으로")  # ㄹ 받침은 '로'
     return word + (c if b == 0 else a)
-
-
-def _v(cell: dict | None):
-    return cell.get("value") if cell and cell.get("knowledge_state") == "known" else None
 
 
 def fmt_date(iso: str | None) -> str | None:

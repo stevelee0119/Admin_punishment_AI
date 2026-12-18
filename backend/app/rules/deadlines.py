@@ -7,14 +7,15 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
+from ..domain.util import known
+
 DAYS = 3
 # 받은 일시를 비교하는 문서: (사건 칸, 이름). 3일 기준 조문은 출석통지서에만 있다.
 DOCS = (("attend_received_at", "출석통지서"), ("notice_received_at", "요구 고지서"))
 
 
 def _known(case: dict, key: str):
-    c = (case.get("case_fields") or {}).get(key) or {}
-    return c.get("value") if c.get("knowledge_state") == "known" else None
+    return known((case.get("case_fields") or {}).get(key))
 
 
 def parse(v) -> datetime | None:

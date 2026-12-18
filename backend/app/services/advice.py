@@ -10,10 +10,11 @@ from dataclasses import dataclass
 import re
 from typing import Callable
 
+from ..domain.util import known
+
 
 def _cf(c, k):
-    cell = c["case_fields"].get(k) or {}
-    return cell.get("value") if cell.get("knowledge_state") == "known" else None
+    return known(c["case_fields"].get(k))
 
 
 def _final_kind(c) -> str | None:

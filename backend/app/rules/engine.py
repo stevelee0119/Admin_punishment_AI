@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 from ..domain import route
-from ..domain.util import dumps, fingerprint, new_id, now_utc
+from ..domain.util import dumps, fingerprint, known, new_id, now_utc
 from ..repositories.db import Database
 
 RULESET_VERSION = "dev-0.1.0"
@@ -116,8 +116,7 @@ def _p04_snapshot(case: dict, ctx: dict) -> Outcome:
 
 # ---- S05~S10 ----
 def _known(case: dict, key: str):
-    c = case["case_fields"].get(key) or {}
-    return c.get("value") if c.get("knowledge_state") == "known" else None
+    return known(case["case_fields"].get(key))
 
 
 def _focus(path: str) -> list[dict]:

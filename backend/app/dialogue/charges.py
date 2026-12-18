@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import re
 
+from ..domain.util import known as _v
+
 # ── 공식 징계건명(2026-12-04 사용자 결정: 법령·훈령에 명시된 건명만 쓴다) ──────────────────────
 # 원문: 국방부 군인·군무원 징계업무처리 훈령 별표 7(장교·준사관·부사관), 별표 8(병)의 '비행의 유형'.
 # 건명 = '○○의무위반(세부 항목)'. 세부 항목이 없는 유형은 '○○의무위반'만. 글자는 원문 그대로 두고
@@ -101,8 +103,7 @@ def rank_class(rank: str | None) -> str | None:
 
 def subject_class(case: dict | None) -> str | None:
     s = (case or {}).get("subject") or {}
-    cell = (s.get("fields") or s).get("rank") or {}
-    return rank_class(cell.get("value") if cell.get("knowledge_state") == "known" else None)
+    return rank_class(_v((s.get("fields") or s).get("rank")))
 
 
 def _key(t: str) -> str:
@@ -310,10 +311,6 @@ VIOLENCE_GENERAL = ("품위유지의무위반(폭행·협박·상해·명예훼�
 MAX_RECS = 3
 FALLBACK = ("품위유지의무위반(기타)", "품위유지의무위반(그 밖의 비행사실)", "다른 유형에 딱 맞지 않을 때 쓰는 유형이에요.", "case13")
 _BARRACKS_VIOLENCE = re.compile(r"(?:생활관|영내|내무반|부대\s*안).*(?:때렸|폭행|구타|가혹|얼차려)|(?:때렸|폭행|구타|가혹행위|얼차려).*(?:후임|동기|선임)")
-
-
-def _v(cell):
-    return (cell or {}).get("value") if (cell or {}).get("knowledge_state") == "known" else None
 
 
 def _names(officer: str, enlisted: str, cls: str | None) -> list[tuple[str, str]]:

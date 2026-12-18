@@ -58,6 +58,26 @@ def act_of(text: str) -> dict:
     return {"fields": {"content": {"value": text, "knowledge_state": "known"}}}
 
 
+def duty_articles(db, act_text: str, act_date: str | None, ai, mode: str = "merge") -> list[str]:
+    from app.dialogue import recommend as RC  # noqa: PLC0415
+    rule = RC.rule_duty(db, act_text, act_date)
+    got = RC.ai_duty(db, act_text, act_date, ai) if ai is not None else None
+    if not got:
+        return RC.with_fallback(rule)
+    return got if mode == "ai" else RC.with_fallback(RC._merge(got, rule, 3))
+
+
+def charge_names(db, act: dict, cls: str | None, duty_text: str | None, ai, mode: str = "merge", duty_label: str | None = None) -> list[str]:
+    from app.dialogue import recommend as RC  # noqa: PLC0415
+    rule = RC.rule_charges(act, cls, duty_text)
+    f = act["fields"]
+    text = " ".join(str((f.get(k) or {}).get("value")) for k in ("content", "specific") if (f.get(k) or {}).get("value"))
+    got = RC.ai_charges(text, cls, duty_label, ai) if ai is not None else None
+    if not got:
+        return rule
+    return got if mode == "ai" else RC._merge(got, rule, RC.MAX_CHARGES)
+
+
 def judge_duty(got: list[str], want: list[str]) -> str:
     if not got:
         return "없음"
@@ -114,14 +134,14 @@ def main() -> int:
                 opts = RC.duty_options(db, c["act"], ACT_DATE, None, ai)
                 first_text[c["id"]] = opts[0]["text"] if opts else None
                 return list(dict.fromkeys(x for o in opts for x in sorted(RC._arts_of(o))))  # noqa: SLF001
-            return RC.rule_duty(db, c["act"], ACT_DATE) if mode == "rule" else RC.duty_articles(db, c["act"], ACT_DATE, ai, mode)
+            return RC.rule_duty(db, c["act"], ACT_DATE) if mode == "rule" else duty_articles(db, c["act"], ACT_DATE, ai, mode)
 
         def f_charges(c, duty):
             if mode == "program":
                 return [o["category"] for o in RC.charge_options(act_of(c["act"]), c["cls"], first_text.get(c["id"]), ai)]
             if mode == "rule":
                 return RC.rule_charges(act_of(c["act"]), c["cls"], None)
-            return RC.charge_names(db, act_of(c["act"]), c["cls"], None, ai, mode, duty_label=(duty[0] if duty and a.with_duty else None))
+            return charge_names(db, act_of(c["act"]), c["cls"], None, ai, mode, duty_label=(duty[0] if duty and a.with_duty else None))
         rows = []
         for c in cases:
             t0 = time.perf_counter()

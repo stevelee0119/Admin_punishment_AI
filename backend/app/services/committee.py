@@ -12,15 +12,11 @@ import re
 
 from ..domain.errors import ApiError
 from ..domain.fields import DISPOSITIONS
-from ..domain.util import dumps, fingerprint, new_id, now_utc
+from ..domain.util import dumps, fingerprint, known as _val, new_id, now_utc
 from ..repositories.db import Database
 from . import cases as case_svc
 
 SOURCE_IDS = ["DEC_MDD:제14조", "LAW_MPA:제57조"]
-
-
-def _val(cell):
-    return cell.get("value") if cell and cell.get("knowledge_state") == "known" else None
 
 
 def _period_days(p: str | None) -> float | None:

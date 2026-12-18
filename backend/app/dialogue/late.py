@@ -34,6 +34,7 @@ def spoken_period(text: str) -> str:
 _KOR_COUNT = {"한": 1, "두": 2, "세": 3, "네": 4, "다섯": 5, "여섯": 6, "일곱": 7}
 _VOTE = re.compile(_DISP_NAMED + r"\s*(?:에|은|는|이|가|로)?\s*(?P<n>\d+)\s*표")
 _VOTE_REV = re.compile(r"(?P<n>\d+)\s*표\s*(?:는|은|가|이|로)?\s*" + _DISP_NAMED)
+from ..domain.util import known  # noqa: E402
 from ..domain import ranks as _ranks  # noqa: E402  계급 목록 하나(domain/ranks, 진·임 표기 포함)
 _RANKS = _ranks.ALL
 _RANK_ALT = _ranks.BARE
@@ -54,8 +55,7 @@ def _e():
 
 
 def _cf(case: dict, k: str):
-    c = case["case_fields"].get(k) or {}
-    return c.get("value") if c.get("knowledge_state") == "known" else None
+    return known(case["case_fields"].get(k))
 
 
 _YEAR_ONLY = re.compile(r"(?<!\d)(20\d{2})(?!\d)(?!\s*(?:호|층|번|동|명|원|차|회|기|대|중|연))|(?<!\d)(\d{2})\s*년")
@@ -322,8 +322,7 @@ def _plain_member(mb: dict) -> bool:
     f = mb["fields"]
 
     def v(k):
-        c = f.get(k) or {}
-        return c.get("value") if c.get("knowledge_state") == "known" else None
+        return known(f.get(k))
     return v("role") == "위원" and not any(v(k) for k in ("position", "rank", "gender")) and v("recusal") in (None, "해당 없음", "확인 필요")
 
 

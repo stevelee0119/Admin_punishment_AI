@@ -357,7 +357,6 @@ from .engine_interp import (  # noqa: F401
     _AFTER_STEM,
     _ASK_END,
     _CODE,
-    _CONTRACT_REREAD,
     _DATE_KEY,
     _DAY_ONLY,
     _DETERMINER,
@@ -969,7 +968,7 @@ class _Turn:
 
 def _turn_read(tn, _t: str = ""):
     if "rd" not in tn.read:
-        ts = R.targets_for(tn.case, tn.step, tn.st, tn.cur, tn.said, contract=tn.contract)
+        ts = R.targets_for(tn.case, tn.step, tn.st, tn.cur, tn.said)
         from ..services.conversation import list_messages  # noqa: PLC0415
         turns = R.turns_of([m for m in list_messages(tn.db, tn.case["id"], tn.step, 6) if m["id"] != tn.u["id"]])
         tn.read["raw"] = tn.reader(tn.said, ts, turns)
@@ -1051,7 +1050,6 @@ def _turn_begin(tn: _Turn):
     _RECOMMEND_LATER.set(tn.polish_later)  # 화면이 두 단계 요청을 지원하면(polish_later와 같은 경로) 추천 기다림도 두 단계
     _DB.set(tn.db)
     tn.rev0 = tn.case["revision"]
-    tn.contract = bool(getattr(tn.reader, "contract", False))  # 칸 계약 1단계(마디 해석기, 2~4단계)
     if tn.structurer is not None:  # 한 턴에 같은 말을 여러 번 읽어도(미리 보기 등) AI는 한 번만 부른다
         seen: dict[str, dict | None] = {}
 
@@ -1286,7 +1284,7 @@ def _turn_interpret(tn: _Turn):
                     # 다른 자리 조각은 근거(이름표 낱말·값 모양)가 있어야 넣는다. 근거 없는 조각이 있고 지금 질문의 답으로
                     # 표시된 부분이 없으면 말을 통째로 지금 칸의 규칙에 맡긴다(규칙이 읽으면 그 값, 못 읽으면 되묻는다).
                     tn.settled = True
-                    tn.extra = _extra_items(tn.db, tn.case, tn.step, tn.st, tn.cur, tn.rd.others + tn.rd.fixes, tn.said, tn.extractor, contract=tn.contract)
+                    tn.extra = _extra_items(tn.db, tn.case, tn.step, tn.st, tn.cur, tn.rd.others + tn.rd.fixes, tn.said, tn.extractor)
                     if asks:
                         if not tn.qtext:
                             tn.search_q = " ".join(tn.rd.keywords)

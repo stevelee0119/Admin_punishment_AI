@@ -40,6 +40,11 @@ def clean_text(v: Any) -> Any:
     return v
 
 
+def known(cell: dict | None) -> Any:
+    """칸의 확인된 값. 비었거나 '모름'이면 None(여러 곳에 따로 적혀 있던 같은 식을 모음, 2026-12-18)."""
+    return cell.get("value") if cell and cell.get("knowledge_state") == "known" else None
+
+
 def loads(s: str | None) -> Any:
     return None if s is None else json.loads(s)
 

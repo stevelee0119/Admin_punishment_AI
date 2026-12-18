@@ -10,6 +10,7 @@ import re
 from dataclasses import dataclass
 
 from ..domain import route
+from ..domain.util import known
 from . import charges as CH
 from . import concrete
 from . import copy as C
@@ -34,8 +35,7 @@ def rec(d: dict, k: str) -> bool:
 
 
 def val(d: dict, k: str):
-    c = _cell(d, k)
-    return c.get("value") if c.get("knowledge_state") == "known" else None
+    return known(_cell(d, k))
 
 
 def act_kind(act: dict) -> str | None:

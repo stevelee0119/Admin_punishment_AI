@@ -8,9 +8,7 @@ from __future__ import annotations
 
 import re
 
-
-def v(cell):
-    return cell.get("value") if cell and cell.get("knowledge_state") == "known" else None
+from ..domain.util import known as v
 
 
 class Missing:

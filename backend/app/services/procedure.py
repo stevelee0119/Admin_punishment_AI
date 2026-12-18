@@ -13,13 +13,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Callable
 
-
-def _known(cell: dict | None):
-    return (cell or {}).get("value") if (cell or {}).get("knowledge_state") == "known" else None
-
-
-def _cf(c, k):
-    return _known(c["case_fields"].get(k))
+from ..domain.util import known as _known
+from .advice import _cf, _final_kind
 
 
 def _rec(c, k) -> bool:
@@ -152,10 +147,6 @@ PROCEDURE: dict[int, dict] = {
 def _s07_final_done(c) -> bool:
     from .guide import _s07_final_done as done  # noqa: PLC0415  (대화 안내와 같은 기준: 조치 일자 + 규칙 P07_FINAL)
     return done(c)
-
-
-def _final_kind(c) -> str | None:
-    return _cf(c, "final_disposition") or _cf(c, "decision_disposition")
 
 
 # 질문별 '이 답이 어디에 쓰이는지'
