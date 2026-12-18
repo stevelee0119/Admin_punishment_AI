@@ -13,6 +13,7 @@ import logging
 import os
 import threading
 import time
+import weakref
 from pathlib import Path
 from typing import Any, Callable
 
@@ -22,8 +23,9 @@ from starlette.concurrency import run_in_threadpool
 
 from ..backup import service as backup_svc
 from ..config import Settings
+from ..documents import opencopies
 from ..domain.errors import ApiError
-from ..domain.util import dumps, is_uuid, loads, new_id, now_utc
+from ..domain.util import clean_text, dumps, is_uuid, loads, new_id, now_utc
 from ..inference.base import InferenceAdapter, UnavailableAdapter
 from ..inference.llm import LlamaAdapter
 from ..inference.mock import MockInferenceAdapter
@@ -84,6 +86,17 @@ def _err(e: ApiError, request_id: str) -> JSONResponse:
     body = {"error": {"code": e.code, "message": e.message, "field_errors": e.field_errors, "retryable": e.retryable,
                       **({"details": e.details} if e.details else {})}, "meta": {"request_id": request_id}}
     return JSONResponse(body, status_code=e.status)
+
+
+def _case_of(request: Request, db, op: str, data: Any) -> str | None:
+    """응답 기록을 어느 사건에 이을지(사건을 지우면 함께 지움). 사건과 관계없는 요청은 None."""
+    cid, vid = request.path_params.get("case_id"), request.path_params.get("version_id")
+    if cid is None and vid:
+        row = db.q1("SELECT d.case_id FROM document_versions dv JOIN documents d ON d.id = dv.document_id WHERE dv.id = ?", (vid,))
+        cid = row["case_id"] if row else None
+    if cid is None and op == "cases.create" and isinstance(data, dict):
+        cid = data.get("id")
+    return cid
 
 
 class ApiContext:
@@ -170,6 +183,8 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
     restore_tokens: dict[str, dict] = {}
     app.state.da = state
     backup_svc.rollback_restore(settings.data_dir)  # 중단된 복원이 있으면 이전 vault로 되돌린다(§12.4)
+    backup_svc.clear_staging(settings.data_dir)  # 검사만 하고 끝낸 복원 준비 폴더(토큰은 메모리에만 있어 다시 켜면 쓸 수 없음)
+    open_copies: dict[str, dict] = {}  # 한글로 연 사본 경로 → {사건, 판, 마지막으로 읽은 수정 시각}
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
@@ -213,7 +228,17 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             raise ApiError(400, "BAD_JSON", "요청 형식이 올바르지 않습니다.") from exc
         if not isinstance(d, dict):
             raise ApiError(400, "BAD_JSON", "요청 형식이 올바르지 않습니다.")
-        return d
+        # 붙여 넣은 글의 보이지 않는 제어 문자는 문서 파일을 열 수 없게 만든다(2026-12-17). 비밀번호·답이 든 요청은 바꾸지 않는다.
+        return d if request.url.path.startswith(("/v1/auth/", "/v1/restores/")) else clean_text(d)
+
+    # 처리 중인 변경 요청 {키: 잠금}(쓰는 요청이 없으면 저절로 사라짐)(2026-12-17 점검 9번): 응답을 저장하기 전에 같은 요청이 또 오면 두 번 처리됐다.
+    # 메모리에만 두므로 처리 중에 프로그램이 꺼져도 걸린 채 남지 않는다. 이벤트 루프에서 바로 처리하는 경로는 겹칠 수 없어 기다리지 않는다.
+    in_flight: weakref.WeakValueDictionary = weakref.WeakValueDictionary()
+    in_flight_guard = threading.Lock()
+
+    def _in_flight(key: str):
+        with in_flight_guard:
+            return in_flight.setdefault(key, threading.Lock())
 
     def session(request: Request) -> OpenVault:
         return state.require(request.headers.get("X-DA-Session"))
@@ -225,6 +250,10 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         if not key or not is_uuid(key):
             raise ApiError(400, "IDEMPOTENCY_KEY_REQUIRED", "Idempotency-Key(UUID)가 필요합니다.")
         h = hashlib.sha256((op + "|" + request.url.path + "|" + dumps(body)).encode()).hexdigest()
+        with _in_flight(key):  # 같은 키의 앞 요청이 아직 처리 중이면 끝나기를 기다렸다가 그 응답을 돌려준다
+            return _idem_once(request, ov, op, fn, status, keep, key, h)
+
+    def _idem_once(request: Request, ov: OpenVault, op: str, fn, status: int, keep, key: str, h: str):
         row = ov.db.q1("SELECT * FROM idempotency_keys WHERE key = ?", (key,))
         if row:
             if row["payload_hash"] != h:
@@ -242,8 +271,9 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
             resp = {"error": {"code": e.code, "message": e.message, "field_errors": e.field_errors, "retryable": e.retryable,
                               **({"details": e.details} if e.details else {})}, "meta": {"request_id": request.state.rid}}
             code = e.status
-        ov.db.x("INSERT INTO idempotency_keys(key, operation, payload_hash, status_code, response_json, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-                (key, op, h, code, dumps(resp), now_utc()))
+        ov.db.x("INSERT INTO idempotency_keys(key, operation, payload_hash, status_code, response_json, created_at, case_id) "
+                "VALUES (?, ?, ?, ?, ?, ?, (SELECT id FROM cases WHERE id = ?))",
+                (key, op, h, code, dumps(resp), now_utc(), _case_of(request, ov.db, op, resp.get("data"))))
         return JSONResponse(resp, status_code=code)
 
     # 오래 걸리는 일(AI 호출·암호 키 계산·백업·복원·자료 설치)은 이벤트 루프 밖 작업 스레드에서 한다(2026-12-12 감사 T1).
@@ -276,19 +306,40 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
                 knowledge.install_package(ov.db, d)
         _sync_index(ov.db)  # 색인에 없는 조각(자료 업데이트 뒤 등)이 있으면 뒤에서 보충한다. 없으면 모델을 열지 않는다.
         deletion.cleanup_blobs(ov.db, settings.data_dir, settings.blobs_dir)  # 중단된 삭제 정리
+        for job in (
+            lambda: opencopies.finish_delete(ov.db, settings.data_dir, settings.open_copies_dir),  # 삭제할 때 한글에서 열려 있던 사본
+            lambda: opencopies.sweep(ov.db, settings.blobs_dir, ov.keys["blob"], settings.open_copies_dir, open_copies),
+            lambda: backup_svc.prune_old_vaults(settings.data_dir),  # 복원 때 남긴 이전 자료는 30일 뒤 지운다
+        ):
+            try:
+                job()
+            except Exception:  # noqa: BLE001 — 정리 실패가 잠금 해제를 막지 않는다(다음 잠금 해제 때 다시)
+                log.exception("잠금 해제 때 정리 실패")
         # 자동 백업은 잠금 해제 때 하지 않고, 잠금되지 않은 채 30분 넘게 쓰면 한 번씩 한다(/v1/backups/auto, 2026-12-04 사용자 결정).
 
+
+    def before_lock() -> None:
+        """삭제한 사건의 사본이 한글에서 열려 있어 남았으면 잠글 때(종료 포함) 한 번 더 지운다. 실패해도 잠금은 한다."""
+        db = state.current_db()
+        if db is None:
+            return
+        try:
+            opencopies.finish_delete(db, settings.data_dir, settings.open_copies_dir)
+        except Exception:  # noqa: BLE001
+            log.info("잠그기 전 한글 사본 정리 실패")
 
     # 경로는 구역별 모듈에 둔다(2026-12-15 구조 정리). 등록 순서는 예전 정의 순서와 같다.
     ctx._semantic = _semantic
     ctx._sync_index = _sync_index
     ctx.after_unlock = after_unlock
+    ctx.before_lock = before_lock
     ctx.body_of = body_of
     ctx.capabilities = capabilities
     ctx.dev_ctx = dev_ctx
     ctx.idem = idem
     ctx.idem_off = idem_off
     ctx.off = off
+    ctx.open_copies = open_copies
     ctx.restore_tokens = restore_tokens
     ctx.session = session
     from . import (  # noqa: PLC0415 — 경로 모듈이 이 모듈(_ok 등)을 읽으므로 여기서 불러 순환을 피한다

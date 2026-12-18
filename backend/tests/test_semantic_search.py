@@ -139,6 +139,7 @@ def test_verify_uses_cache(tmp_path, monkeypatch):
     man.write_text(json.dumps({"file": "e5.gguf", "sha256": hashlib.sha256(b"e5").hexdigest()}), "utf-8")
     monkeypatch.setattr(S, "VERIFY_CACHE", tmp_path / "embed-verified.json")
     from app.inference import llm as K
+    monkeypatch.setattr(K, "pinned", lambda _m, _role: True)  # 여기서는 확인값 캐시만 본다
     calls = []
     real = hashlib.sha256
     monkeypatch.setattr(K.hashlib, "sha256", lambda *a: calls.append(1) or real(*a))

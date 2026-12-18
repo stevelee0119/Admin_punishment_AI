@@ -10,13 +10,16 @@ from __future__ import annotations
 
 import hashlib
 import io
-import shutil
-import time
 import json
+import logging
 import os
+import re
+import shutil
 import struct
 import tempfile
+import time
 import zipfile
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from cryptography.exceptions import InvalidTag
@@ -27,6 +30,7 @@ from ..repositories.db import Database
 from ..security import crypto
 from ..security.vault import _AAD_PW, _AAD_RK, VaultHeader, derive_subkeys, unwrap_questions  # noqa: PLC2701
 
+log = logging.getLogger("da")
 MAGIC = b"DABK"
 FORMAT_VERSION = 1
 APP_VERSION = "0.1.0-dev"
@@ -142,22 +146,46 @@ def fingerprint(db: Database) -> str:
     return hashlib.sha256(json.dumps([parts, sett], ensure_ascii=False, default=str).encode()).hexdigest()
 
 
-def has_changes(db: Database) -> bool:
-    r = db.q1("SELECT value_json FROM settings WHERE key = ?", (FINGERPRINT_KEY,))
-    return r is None or json.loads(r["value_json"]) != fingerprint(db)
+# 백업 상태 알림(2026-12-17 점검 10번). 설정 표의 'backup.*' 값은 바뀐 내용 비교(fingerprint)에 들어가지 않는다.
+FAILED_KEY = "backup.failed_at"       # 마지막 백업이 실패한 때. 다음에 성공하면 지운다
+EXPORTED_KEY = "backup.exported_at"   # 다른 저장장치로 내보낸 마지막 때
+EXPORT_REMIND_DAYS = 30
 
 
-def _mark_backed_up(db: Database) -> None:
+def _get(db: Database, key: str):
+    r = db.q1("SELECT value_json FROM settings WHERE key = ?", (key,))
+    return json.loads(r["value_json"]) if r else None
+
+
+def _set(db: Database, key: str, value) -> None:
     db.x("INSERT INTO settings(key, value_json) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json",
-         (FINGERPRINT_KEY, json.dumps(fingerprint(db))))
+         (key, json.dumps(value, ensure_ascii=False)))
+
+
+def health(db: Database) -> dict:
+    """화면 알림용: 마지막 실패한 때(없으면 None), 외부 보관이 필요한지. 사건이 하나도 없으면 권하지 않는다."""
+    exported = _get(db, EXPORTED_KEY)
+    first = db.q1("SELECT min(created_at) AS t FROM cases")["t"]
+    since = max(filter(None, (exported, first)), default=None) if first else None
+    limit = (datetime.now(timezone.utc) - timedelta(days=EXPORT_REMIND_DAYS)).isoformat(timespec="milliseconds")
+    return {"failed_at": _get(db, FAILED_KEY), "exported_at": exported, "export_due": bool(since and since < limit)}
+
+
+def has_changes(db: Database) -> bool:
+    return _get(db, FINGERPRINT_KEY) != fingerprint(db)
 
 
 def backup_and_prune(db: Database, header: VaultHeader, keys: dict[str, bytes], blobs_dir: Path, out_dir: Path, kind: str) -> dict:
     """백업을 만들고(성공한 뒤에만) 직전 백업을 지운다. 일상 백업이면 '바뀐 내용 없음' 표시를 남긴다."""
-    res = create_backup(db, header, keys, blobs_dir, out_dir, kind)
+    try:
+        res = create_backup(db, header, keys, blobs_dir, out_dir, kind)
+    except Exception:
+        _set(db, FAILED_KEY, now_utc())
+        raise
+    db.x("DELETE FROM settings WHERE key = ?", (FAILED_KEY,))
     res["removed_previous"] = prune_previous(db, out_dir, res["backup_id"], kind)
     if kind in ROUTINE_KINDS:
-        _mark_backed_up(db)
+        _set(db, FINGERPRINT_KEY, fingerprint(db))
     return res
 
 
@@ -171,7 +199,8 @@ def auto_backup_if_due(db: Database, header: VaultHeader, keys: dict[str, bytes]
         return {"ok": True, "skipped": "no_changes"}
     try:
         res = backup_and_prune(db, header, keys, blobs_dir, out_dir, "auto")
-    except Exception:  # noqa: BLE001 — 자동 백업 실패로 사용을 막지 않는다
+    except Exception as exc:  # noqa: BLE001 — 자동 백업 실패로 사용을 막지 않는다(화면에 알리고 다음 확인 때 다시 한다)
+        log.error("자동 백업 실패: %s", type(exc).__name__)
         return {"ok": False}
     return {"ok": True, **{k: res[k] for k in ("backup_id", "file_name", "removed_previous")}}
 
@@ -201,6 +230,7 @@ def export_backup(db: Database, backups_dir: Path, backup_id: str, dest_dir: Pat
         tmp.unlink(missing_ok=True)
         raise ApiError(500, "EXPORT_VERIFY_FAILED", "내보낸 파일 확인에 실패했습니다. 다시 시도해 주세요.")
     os.replace(tmp, dest_dir / name)
+    _set(db, EXPORTED_KEY, now_utc())
     return {"file_name": name, "path": str(dest_dir / name), "size": len(data),
             "notice": "내보낸 백업은 앱이 자동으로 지우지 않습니다. 같은 디스크 백업은 디스크 고장 대비 별도 보관을 대신하지 않습니다."}
 
@@ -250,6 +280,7 @@ def _unwrap_any(hdr: dict, password, recovery_key, answers=None) -> bytes:
 
 
 JOURNAL = "restore-journal.json"
+STAGING = "restore-staging"
 
 
 def _journal_write(data_dir: Path, j: dict) -> None:
@@ -287,9 +318,45 @@ def commit_restore(data_dir: Path, staged: dict) -> dict:
         rollback_restore(data_dir)
         raise
     (data_dir / JOURNAL).unlink(missing_ok=True)
-    shutil.rmtree(stage, ignore_errors=True)
+    clear_staging(data_dir)
     return {"restored": True, "previous_vault": old_vault.name,
-            "notice": "복원을 마쳤습니다. 백업 당시 비밀번호로 다시 잠금 해제해 주세요. 이전 자료는 보관해 두었습니다."}
+            "notice": f"복원을 마쳤습니다. 백업 당시 비밀번호로 다시 잠금 해제해 주세요. 이전 자료는 {OLD_VAULT_DAYS}일 동안 보관한 뒤 지웁니다."}
+
+
+OLD_VAULT_DAYS = 30  # 복원 때 남긴 이전 자료를 보관하는 기간(2026-12-17 사용자 결정)
+_OLD_VAULT = re.compile(r"^vault\.old-(\d{14})$")
+
+
+def prune_old_vaults(data_dir: Path, now: float | None = None) -> int:
+    """복원한 지 30일이 지난 이전 자료(vault.old-*)와 그 봉투를 지운다. 복원이 진행 중이면(저널 있음) 지우지 않는다.
+    폴더가 다 지워진 뒤에 봉투를 지운다(한글·백신이 잡고 있어 남으면 다음 잠금 해제 때 다시)."""
+    if (data_dir / JOURNAL).exists():
+        return 0
+    n = 0
+    for p in data_dir.glob("vault.old-*"):
+        m = _OLD_VAULT.match(p.name)
+        if not m:
+            continue
+        try:
+            at = time.mktime(time.strptime(m.group(1), "%Y%m%d%H%M%S"))
+        except (ValueError, OverflowError):
+            continue
+        if (now or time.time()) - at < OLD_VAULT_DAYS * 86400:
+            continue
+        shutil.rmtree(p, ignore_errors=True)
+        if not p.exists():
+            (data_dir / f"vault-header.old-{m.group(1)}.json").unlink(missing_ok=True)
+            n += 1
+    return n
+
+
+def clear_staging(data_dir: Path, keep: set[str] | None = None) -> None:
+    """복원 검사 때 풀어 둔 폴더를 지운다(keep: 아직 쓸 수 있는 검사 토큰)."""
+    root = data_dir / STAGING
+    if root.is_dir():
+        for p in root.iterdir():
+            if p.name not in (keep or ()):
+                shutil.rmtree(p, ignore_errors=True)
 
 
 def rollback_restore(data_dir: Path) -> bool:

@@ -16,6 +16,8 @@ from xml.etree import ElementTree as ET
 
 import defusedxml.ElementTree as DET
 
+from ..domain.util import clean_chars
+
 HP = "http://www.hancom.co.kr/hwpml/2011/paragraph"
 MAX_ENTRY = 20 * 1024 * 1024
 MAX_TOTAL = 80 * 1024 * 1024
@@ -78,6 +80,26 @@ def _register_namespaces(xml: bytes) -> None:
         ET.register_namespace(prefix, uri)
 
 
+def to_xml(root) -> bytes:
+    """문서 XML로 쓴다. 예전에 저장된 값에 남은 제어 문자도 여기서 빼, 열 수 없는 파일을 만들지 않는다(2026-12-17)."""
+    for el in root.iter():
+        if el.text:
+            el.text = clean_chars(el.text)
+        if el.tail:
+            el.tail = clean_chars(el.tail)
+    return ET.tostring(root, encoding="utf-8", xml_declaration=True)
+
+
+def check_xml(data: bytes) -> None:
+    """저장하기 전에 본문 XML을 다시 읽어 본다(깨진 파일을 문서로 저장하지 않음)."""
+    for name, xml in read_package(data).items():
+        if _SECTION.match(name):
+            try:
+                DET.fromstring(xml)
+            except ET.ParseError as exc:
+                raise HwpxError(f"broken xml: {name}") from exc
+
+
 def set_t(t, text: str) -> None:
     """텍스트 노드에 값을 쓴다. 줄바꿈(\\n)은 한글이 인식하는 <hp:lineBreak/>로 바꾼다."""
     for c in list(t):
@@ -136,7 +158,7 @@ def fill_section(xml: bytes, values: dict, id_seed: list[int]) -> tuple[bytes, s
             parent_of = {c: p for p in root.iter() for c in p}
         else:
             set_t(t, str(val))  # ElementTree가 & < > 를 이스케이프한다.
-    out = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+    out = to_xml(root)
     return out, used
 
 

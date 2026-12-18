@@ -5,10 +5,22 @@ ctx는 create_app이 만든 공용 상태(설정·잠금 해제 상태·지금 A
 """
 from __future__ import annotations
 
+import logging
+import sys
+import time
+from pathlib import Path
+
+from ..domain.errors import ApiError
+from ..services import diagnostics
 from ..services import system
+from ..updates.service import APP_VERSION
 from fastapi import Request
 from starlette.concurrency import run_in_threadpool
 from .app import _ok
+from . import schemas
+
+log = logging.getLogger("da")
+MAX_CLIENT_ERRORS = 100  # 한 번 켠 동안 적는 화면 오류 수
 
 
 def register(app, ctx) -> None:
@@ -29,3 +41,50 @@ def register(app, ctx) -> None:
                       if ctx._semantic.sync_state()["running"] and ctx._semantic.sync_state()["pending"] else None)},
         ]
         return _ok(d, request.state.rid)
+
+    # ---------- 화면 오류 기록·진단 정보(2026-12-17 점검) ----------
+    reported = {"n": 0}
+
+    @app.post("/v1/system/client-error")
+    async def client_error(request: Request):
+        """화면에서 난 오류의 종류와 코드 위치를 로그에 남긴다(잠긴 화면에서도 남길 수 있게 로그인은 보지 않음)."""
+        b = await ctx.body_of(request)
+        schemas.check(b, schemas.ClientError)
+        reported["n"] += 1
+        if reported["n"] <= MAX_CLIENT_ERRORS:  # 되풀이되는 오류가 로그를 채우지 않게
+            log.info("화면 오류 [%s] %s 화면=%s 위치=%s", b["source"], b["name"], b["screen"] or "-", " < ".join(b["where"]) or "-")
+        return _ok({"logged": reported["n"] <= MAX_CLIENT_ERRORS}, request.state.rid)
+
+    @app.get("/v1/system/diagnostics")
+    async def diagnostics_preview(request: Request):
+        ov = ctx.session(request)
+        st = ctx.adapter.status()
+        ai = {"available": st.available, "kind": st.kind, "build_id": st.build_id, "reason": st.reason}
+
+        def run():
+            return diagnostics.preview(ctx.settings.data_dir, system.check(ctx.settings.data_dir, ai),
+                                       {"백엔드 판": APP_VERSION, "실행 구성": ctx.settings.profile, "Python": sys.version.split()[0],
+                                        "저장소 판": ov.db.schema_version, "SQLCipher": ov.db.cipher_version()})
+        return _ok(await ctx.off(run), request.state.rid)
+
+    @app.get("/v1/internal/system/diagnostics-name")
+    async def diagnostics_name(request: Request):
+        """main 전용: 저장 대화상자의 기본 파일 이름."""
+        ctx.session(request)
+        return _ok({"file_name": diagnostics.file_name(), "case_folder": None}, request.state.rid)
+
+    @app.post("/v1/system/diagnostics")
+    async def diagnostics_save(request: Request):
+        ctx.session(request)
+        b = await ctx.body_of(request)
+        schemas.check(b, schemas.CapabilityExport)
+        if b.get("capability_id"):
+            cap = ctx.capabilities.get(b["capability_id"])
+            if not cap or cap["expires"] < time.time() or cap["kind"] != "export_file":
+                raise ApiError(409, "CAPABILITY_EXPIRED", "저장 위치를 다시 선택해 주세요.")
+            dest = Path(cap["path"])
+        elif ctx.settings.is_development:
+            dest = ctx.settings.exports_dir / diagnostics.file_name()
+        else:
+            raise ApiError(400, "CAPABILITY_REQUIRED", "저장 위치를 먼저 선택해 주세요.")
+        return _ok(await ctx.off(diagnostics.save, b.get("diagnostic_id"), dest), request.state.rid)

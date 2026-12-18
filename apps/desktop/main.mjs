@@ -14,6 +14,7 @@ const res = (...p) => (packaged ? path.join(process.resourcesPath, ...p) : path.
 
 const { createBridge } = await import(pathToFileURL(res(packaged ? 'bridge' : 'packages/bridge', 'bridge.mjs')).href);
 const { startBackend } = await import(pathToFileURL(res(packaged ? 'bridge' : 'packages/bridge', 'backend-process.mjs')).href);
+const { createLog, dataDir, safeStderr } = await import(pathToFileURL(res(packaged ? 'bridge' : 'packages/bridge', 'desktop-log.mjs')).href);
 const operations = JSON.parse(fs.readFileSync(res(packaged ? 'contracts' : 'packages/contracts', 'operations.json'), 'utf-8')).operations;
 const WEB_ROOT = packaged ? path.join(process.resourcesPath, 'web') : path.join(repo, 'apps/web/dist');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
@@ -25,6 +26,8 @@ const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inl
 const PRIMARY = app.requestSingleInstanceLock();
 if (!PRIMARY) app.quit();
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: false } }]);
+
+const log = createLog(dataDir(process.env, app.getPath('home')));  // 창·백엔드 종료 기록(사건 내용 없음)
 
 let win = null;
 let backend = null;
@@ -67,22 +70,41 @@ function backendCommand() {
 const RESTART_WINDOW_MS = 5 * 60_000;
 const RESTART_MAX = 3;
 let backendSpec = null;
+// 백엔드는 화면을 불러온 뒤에 띄운다(2026-12-17 실측): 창과 동시에 띄우면 화면 프로세스가 죽어도 Electron이 render-process-gone을
+// 보내지 않는 일이 잦아(8번 중 6번) 빈 창이 남았다. 화면이 뜬 뒤 띄우면 모두 알렸다. 그 사이 온 요청은 기다렸다가 처리한다.
+let markStarted;
+const backendStarted = new Promise((r) => { markStarted = r; });
+function startBackendOnce() {
+  if (backend || app.isQuitting) return;
+  backend = startBackend({ ...backendSpec, onExit: onBackendExit, onStderr: onBackendStderr });
+  markStarted();
+}
 let restarts = [];
+let screenRestarts = [];
 
-function onBackendExit(code) {
+let stderrLines = 0;
+function onBackendStderr(line) {
+  if (!packaged) console.error(line);
+  const s = safeStderr(line);
+  if (s && stderrLines++ < 500) log(`백엔드 오류 출력: ${s}`);
+}
+
+function onBackendExit(code, signal) {
   console.error('backend exited', code);
+  log(`백엔드 종료: 코드 ${code}${signal ? ` 신호 ${signal}` : ''}${app.isQuitting ? ' (프로그램 종료 중)' : ` · 최근 5분 재시작 ${restarts.length}회`}`);
   if (app.isQuitting || !backendSpec) return;
   bridge?.clearSession();
   const now = Date.now();
   restarts = restarts.filter((t) => now - t < RESTART_WINDOW_MS);
   if (restarts.length >= RESTART_MAX) {
+    log('백엔드를 다시 시작하지 않음(5분에 3회 초과)');
     win?.webContents.reload();
     dialog.showErrorBox('징계업무보조 AI', '로컬 서비스가 계속 종료되어 다시 시작하지 않았습니다. 프로그램을 닫고 다시 실행해 주세요. 입력한 내용은 이 PC에 암호화되어 저장되어 있습니다.');
     return;
   }
   restarts.push(now);
-  backend = startBackend({ ...backendSpec, onExit: onBackendExit });
-  backend.ready.then(() => { if (!app.isQuitting) win?.webContents.reload(); }, (e) => console.error('backend restart failed', e?.message || e));
+  backend = startBackend({ ...backendSpec, onExit: onBackendExit, onStderr: onBackendStderr });
+  backend.ready.then(() => { if (!app.isQuitting) win?.webContents.reload(); }, (e) => { console.error('backend restart failed', e?.message || e); log('백엔드 다시 시작 실패'); });
 }
 
 function launchBackend() {
@@ -106,10 +128,9 @@ function launchBackend() {
   const embed = packaged ? path.join(process.resourcesPath, 'embed', 'model-manifest.json') : path.join(repo, 'models/e5/model-manifest.json');
   if (fs.existsSync(embed)) env.DA_EMBED_MANIFEST = embed;
   backendSpec = { ...cmd, env };
-  backend = startBackend({ ...backendSpec, onExit: onBackendExit });
   bridge = createBridge({
     operations,
-    getBackend: () => backend.ready,
+    getBackend: async () => { await backendStarted; return backend.ready; },
     chooseExportDir: async () => {
       const r = await dialog.showOpenDialog(win, { title: 'HWPX 저장 위치 선택', properties: ['openDirectory', 'createDirectory'] });
       return r.canceled ? null : r.filePaths[0];
@@ -117,7 +138,10 @@ function launchBackend() {
     // HWPX 저장: OS 저장 대화상자에 기본 이름('YYMMDD 문서명(계급 성명).hwpx')을 넣어 연다. 같은 이름이 있으면 OS가 덮어쓸지 묻는다.
     // 기본 위치(2026-12-03 사용자 요청): C:\ProgramData\DisciplineAssistant\[사건명] — 사건별로 모아 둔다. 폴더를 만들 수 없으면 문서 폴더.
     chooseExportFile: async (suggested, caseFolder, kind) => {
-      const zip = kind === 'zip';  // 문서 전체 일괄 내려받기(2026-12-12)
+      // zip: 문서 전체 일괄 내려받기(2026-12-12), txt: 진단 정보(2026-12-17)
+      const k = { zip: { title: '문서 전체 내려받기', name: '문서 전체.zip', ext: '.zip', filter: { name: '압축 파일(ZIP)', extensions: ['zip'] } },
+        txt: { title: '진단 정보 저장', name: '진단 정보.txt', ext: '.txt', filter: { name: '텍스트 파일', extensions: ['txt'] } } }[kind]
+        || { title: 'HWPX 저장', name: '문서.hwpx', ext: '.hwpx', filter: { name: '한글 문서(HWPX)', extensions: ['hwpx'] } };
       let base = app.getPath('documents');
       try { if (lastExportDir && fs.statSync(lastExportDir).isDirectory()) base = lastExportDir; } catch { /* 지워진 폴더 */ }
       const safe = String(caseFolder || '').replace(/[\\/:*?"<>|\x00-\x1f]/g, '').trim().replace(/\.+$/, '');
@@ -126,13 +150,12 @@ function launchBackend() {
         try { fs.mkdirSync(dir, { recursive: true }); base = dir; } catch { /* 권한 없음: 문서 폴더(또는 마지막 위치) */ }
       }
       const r = await dialog.showSaveDialog(win, {
-        title: zip ? '문서 전체 내려받기' : 'HWPX 저장', defaultPath: path.join(base, suggested || (zip ? '문서 전체.zip' : '문서.hwpx')),
-        filters: zip ? [{ name: '압축 파일(ZIP)', extensions: ['zip'] }] : [{ name: '한글 문서(HWPX)', extensions: ['hwpx'] }], properties: ['createDirectory', 'showOverwriteConfirmation'],
+        title: k.title, defaultPath: path.join(base, suggested || k.name),
+        filters: [k.filter], properties: ['createDirectory', 'showOverwriteConfirmation'],
       });
       if (r.canceled || !r.filePath) return null;
-      const ext = zip ? '.zip' : '.hwpx';
-      const file = r.filePath.toLowerCase().endsWith(ext) ? r.filePath : r.filePath + ext;
-      lastExportDir = path.dirname(file);
+      const file = r.filePath.toLowerCase().endsWith(k.ext) ? r.filePath : r.filePath + k.ext;
+      if (kind !== 'txt') lastExportDir = path.dirname(file);
       return file;
     },
     chooseImportFile: async (kind) => {
@@ -216,6 +239,33 @@ function createWindow() {
     e.preventDefault();
     confirmClose().then((ok) => { if (ok) { closeConfirmed = true; win?.close(); } }).catch(() => { closeConfirmed = true; win?.close(); });
   });
+  // 화면 프로세스가 죽거나 멈추면 빈 창으로 남지 않게 한다(2026-12-17 점검). 입력은 그때그때 저장되므로 다시 불러와도 남아 있다.
+  win.webContents.on('render-process-gone', (_e, d) => {
+    log(`화면 프로세스 종료: ${d.reason} 코드 ${d.exitCode}`);
+    if (app.isQuitting || SMOKE || d.reason === 'clean-exit') return;
+    const now = Date.now();
+    screenRestarts = screenRestarts.filter((t) => now - t < RESTART_WINDOW_MS);
+    if (screenRestarts.length >= RESTART_MAX) {
+      dialog.showErrorBox('징계업무보조 AI', '화면이 계속 멈춰 다시 불러오지 않았습니다. 프로그램을 닫고 다시 실행해 주세요. 입력한 내용은 이 PC에 암호화되어 저장되어 있습니다.');
+      return;
+    }
+    screenRestarts.push(now);
+    win?.webContents.reload();
+  });
+  let asking = false;
+  win.on('unresponsive', async () => {
+    log('화면 응답 없음');
+    if (asking || app.isQuitting || SMOKE) return;
+    asking = true;
+    const r = await dialog.showMessageBox(win, {
+      type: 'warning', title: '화면 응답 없음', message: '화면이 응답하지 않습니다.',
+      detail: '잠시 기다리면 돌아올 수 있습니다. 다시 불러오면 아직 보내지 않은 글은 사라질 수 있고, 이미 저장된 내용은 남아 있습니다.',
+      buttons: ['기다리기', '화면 다시 불러오기'], defaultId: 0, cancelId: 0, noLink: true,
+    }).catch(() => ({ response: 0 }));
+    asking = false;
+    if (r.response === 1) { log('사용자가 화면을 다시 불러옴'); win?.webContents.forcefullyCrashRenderer(); }
+  });
+  win.on('responsive', () => log('화면 응답 돌아옴'));
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('app://')) e.preventDefault(); });
   win.webContents.on('will-attach-webview', (e) => e.preventDefault());
@@ -263,8 +313,11 @@ app.whenReady().then(() => {
   });
   powerMonitor.on('lock-screen', () => lockNow('lock-screen'));
   powerMonitor.on('suspend', () => lockNow('suspend'));
+  log(`프로그램 시작: ${app.getVersion()} Electron ${process.versions.electron}`);
   launchBackend();
   createWindow();
+  win.webContents.once('did-finish-load', startBackendOnce);
+  setTimeout(startBackendOnce, 5000); // 화면을 불러오지 못해도 백엔드는 시작한다
 });
 
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });

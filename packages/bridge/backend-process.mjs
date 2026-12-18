@@ -6,14 +6,17 @@ import { createInterface } from 'node:readline';
 
 export const START_TIMEOUT_MS = 120_000;
 
-export function startBackend({ python, cwd, env = {}, args = ['-m', 'app.main'], onExit }) {
+export function startBackend({ python, cwd, env = {}, args = ['-m', 'app.main'], onExit, onStderr }) {
   const token = randomBytes(32).toString('base64url');
   const child = spawn(python, args, {
     cwd,
     env: { ...process.env, ...env },
-    stdio: ['pipe', 'pipe', 'inherit'],
+    stdio: ['pipe', 'pipe', onStderr ? 'pipe' : 'inherit'],
     windowsHide: true,
   });
+  // 받는 쪽(Electron main)이 사건 내용이 섞일 수 있는 줄을 걸러 파일에 남긴다(desktop-log.mjs)
+  if (onStderr) createInterface({ input: child.stderr }).on('line', onStderr);
+  child.stdin.on('error', () => {}); // 시작하자마자 끝난 백엔드에 쓰다 난 오류(EPIPE)가 앱을 멈추지 않게. 종료는 exit에서 처리한다.
   child.stdin.write(token + '\n');
   child.stdin.end();
   const ready = new Promise((resolve, reject) => {
@@ -24,7 +27,16 @@ export function startBackend({ python, cwd, env = {}, args = ['-m', 'app.main'],
       const m = /^DA_READY (\d+)$/.exec(line.trim());
       if (m) { clearTimeout(timer); resolve({ port: Number(m[1]), token }); }
     });
-    child.on('exit', (code) => { clearTimeout(timer); reject(new Error(`backend exited ${code}`)); onExit?.(code); });
+    let ended = false;
+    const end = (code, signal) => {
+      if (ended) return;
+      ended = true;
+      clearTimeout(timer);
+      reject(new Error(`backend exited ${code}`));
+      onExit?.(code, signal);
+    };
+    child.on('exit', end);
+    child.on('error', (e) => end(e?.code || 'spawn-error', null)); // 실행 파일이 없거나 막힘(백신 등)
   });
   return { child, ready, stop: () => { if (!child.killed) child.kill(); } };
 }

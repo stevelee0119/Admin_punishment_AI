@@ -403,6 +403,7 @@ def generate(db: Database, blobs_dir: Path, blob_key: bytes, case: dict, type_id
         raise ApiError(422, "TEMPLATE_NOT_AVAILABLE", why or "지금은 만들 수 없는 문서입니다.")
     values, missing = t.build_values(case)
     data = _render(t, values)
+    hwpx.check_xml(data)
     values = {k: val for k, val in values.items() if k != "__ops__"}
     with db.tx():
         cur = db.q1("SELECT revision FROM cases WHERE id = ?", (case["id"],))["revision"]
@@ -438,6 +439,10 @@ def _version_row(db: Database, version_id: str):
     if v is None:
         raise not_found("문서 버전")
     return v
+
+
+def title_of_version(db: Database, version_id: str) -> str:
+    return _template_of(_version_row(db, version_id)["type_id"]).title
 
 
 def preview(db: Database, version_id: str) -> dict:

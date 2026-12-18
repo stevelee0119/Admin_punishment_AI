@@ -53,6 +53,9 @@ button, input, select, textarea { font: inherit; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 .app { position: relative; width: 100%; height: 100vh; min-height: 680px; display: flex; overflow: hidden; background: var(--bg); }
+.app-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.app-main > .banner { margin: 10px 16px 0; align-items: center; }
+.app-page { flex: 1; min-height: 0; display: flex; }
 
 /* 사이드바 */
 .sb { width: 208px; flex: none; background: var(--sidebar); color: #fff; padding: 16px 12px; display: flex; flex-direction: column; gap: 4px; }

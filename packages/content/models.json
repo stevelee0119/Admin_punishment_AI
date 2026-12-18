@@ -1,0 +1,11 @@
+{
+ "note": "이 프로그램 버전이 쓰는 AI 모델 파일. 모델을 바꾸면 여기만 고쳐 앱과 함께 배포한다. 앱(inference/llm.py pinned)과 CI(scripts/check_model_pins.py)가 같이 읽는다.",
+ "llm": {
+  "model_id": "skt/A.X-4.0-Light",
+  "sha256": "29b5737b0d34be143cdde2624e77225864f3aa2a6add9c0807c47712c71eb15b"
+ },
+ "embed": {
+  "model_id": "intfloat/multilingual-e5-base",
+  "sha256": "7babdba693b906c853bf12b8b82a0ce9abac162c381257352d3248606079eeeb"
+ }
+}

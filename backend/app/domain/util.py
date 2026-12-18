@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import uuid
 from datetime import datetime, timezone
 from typing import Any
@@ -17,6 +18,26 @@ def new_id() -> str:
 
 def dumps(v: Any) -> str:
     return json.dumps(v, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+# XML 1.0이 허용하지 않는 글자(제어 문자·짝 없는 대리 문자 등). 이 글자가 든 HWPX는 한글이 열지 못한다.
+_BAD_CHAR = re.compile("[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
+
+
+def clean_chars(s: str) -> str:
+    """문서에 쓸 수 없는 글자를 뺀다. 워드·한글에서 붙여 넣은 세로 탭·쪽 나눔은 줄바꿈이었으므로 줄바꿈으로 둔다."""
+    return _BAD_CHAR.sub("", s.replace("\x0b", "\n").replace("\x0c", "\n")) if _BAD_CHAR.search(s) else s
+
+
+def clean_text(v: Any) -> Any:
+    """요청 본문처럼 겹친 값 안의 글자를 모두 clean_chars로 다듬는다."""
+    if isinstance(v, str):
+        return clean_chars(v)
+    if isinstance(v, list):
+        return [clean_text(x) for x in v]
+    if isinstance(v, dict):
+        return {k: clean_text(x) for k, x in v.items()}
+    return v
 
 
 def loads(s: str | None) -> Any:

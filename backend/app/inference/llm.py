@@ -17,12 +17,20 @@ import sys
 import threading
 from pathlib import Path
 
+from ..resources import content_root
 from .base import AdapterStatus, Candidate, Extraction, INTENTS
 
 # (2026-12-01 사용자 결정) AI 모델을 A.X 4.0 Light 하나로 합쳤다: 추출·문장 고르기·AI 설명을 한 모델이 맡는다.
-# 이 어댑터는 llama.cpp 채팅 모델 공용이며, 아래 목록의 모델만 연다(kind는 내부 호환을 위해 'llm'로 둔다 = 로컬 LLM).
+# 이 어댑터는 llama.cpp 채팅 모델 공용이며, 앱에 고정한 모델만 연다(pinned)(kind는 내부 호환을 위해 'llm'로 둔다 = 로컬 LLM).
 AX4_ID = "skt/A.X-4.0-Light"
-ALLOWED_MODELS = (AX4_ID,)
+
+
+def pinned(manifest: dict, role: str) -> bool:
+    """manifest가 이 프로그램 버전에 고정한 모델 파일을 가리키는지(2026-12-17 점검 13번). manifest는 모델 옆에 있어 모델과 함께
+    바꿔 놓을 수 있으므로 앱에 든 값(packages/content/models.json, role: llm·embed)과 맞춰 본다."""
+    want = json.loads((content_root() / "models.json").read_text("utf-8"))[role]
+    return all(manifest.get(k) == v for k, v in want.items())
+
 
 SYSTEM_PROMPT = (
     "당신은 징계업무 보조 프로그램의 입력 정리기입니다. 사용자 문장에서 사건정보 후보만 JSON으로 추출합니다.\n"
@@ -36,9 +44,6 @@ SYSTEM_PROMPT = (
     "- path는 /subject/name, /subject/rank, /subject/unit, /acts/+/date_mode, /acts/+/date_exact, "
     "/acts/+/location, /acts/+/content 만 사용합니다."
 )
-
-
-PATHS = ["/subject/name", "/subject/rank", "/subject/unit", "/acts/+/date_mode", "/acts/+/date_exact", "/acts/+/location", "/acts/+/content"]
 
 
 def _load_cpu_backends() -> str | None:
@@ -293,15 +298,14 @@ class LlamaAdapter:
         A.X 모델(4.4GB)은 시작마다 전체를 다시 읽으면 처음 실행 때 수십 초~2분이 더 걸려, 파일이 바뀌지 않았으면 다시 계산하지 않는다."""
         self._llm = None
         self.lock = threading.Lock()  # llama.cpp 인스턴스는 동시에 한 요청만 처리한다(예열 스레드와 요청 직렬화)
-        self.warm = False
         self.waiting = 0  # 실제 요청이 기다리는 중이면 예열을 멈춘다
         self._status = AdapterStatus(False, "none", "llm", "모델 manifest가 지정되지 않았습니다.")
         if manifest_path is None:
             return
         try:
             m = json.loads(manifest_path.read_text("utf-8"))
-            if m.get("model_id") not in ALLOWED_MODELS:
-                self._status = AdapterStatus(False, "none", "llm", "지정 모델이 아닙니다.")
+            if not pinned(m, "llm"):
+                self._status = AdapterStatus(False, "none", "llm", "이 프로그램 버전에 맞는 AI 모델 파일이 아닙니다. 설치본과 함께 받은 모델 묶음을 다시 설치해 주세요.")
                 return
             gguf = manifest_path.parent / m["file"]
             if not verify_file(gguf, m["sha256"], verify_cache):
@@ -348,7 +352,6 @@ class LlamaAdapter:
                     self._llm.create_chat_completion(
                         messages=[{"role": "system", "content": system_prompt}, {"role": "user", "content": "."}],
                         temperature=0, max_tokens=1)
-            self.warm = True
         except Exception:  # noqa: BLE001
             pass
 

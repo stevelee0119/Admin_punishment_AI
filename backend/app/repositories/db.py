@@ -32,6 +32,7 @@ class Database:
         self._conn.execute("PRAGMA cipher_memory_security = ON")
         self._conn.execute("PRAGMA temp_store = MEMORY")
         self._conn.execute("PRAGMA foreign_keys = ON")
+        self._conn.execute("PRAGMA secure_delete = ON")  # 지운 행의 자리를 0으로 덮는다(키가 있어도 지운 사건을 되살리지 못하게, 2026-12-17)
         self._conn.execute("PRAGMA journal_mode = WAL")
         # 잘못된 키면 여기서 실패한다.
         self._conn.execute("SELECT count(*) FROM sqlite_master").fetchone()
@@ -82,6 +83,12 @@ class Database:
     def x(self, sql: str, params: tuple | dict = ()) -> None:
         with self._lock:
             self._conn.execute(sql, params)
+
+    def compact(self) -> None:
+        """WAL에 남은 지운 내용을 본 파일에 합치고 WAL을 비운다(사건 삭제 뒤). 실패해도 다음 정리 때 다시 된다."""
+        with self._lock:
+            if not self._conn.in_transaction:
+                self._conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
 
     def backup_to(self, dest: Path, key: bytes) -> None:
         """일관된 스냅샷을 같은 키의 SQLCipher 파일로 복제(WAL 변경분 포함)."""

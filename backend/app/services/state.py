@@ -170,6 +170,11 @@ class AppState:
         except VaultError as e:
             raise ApiError(401, e.code, e.message) from e
 
+    def current_db(self) -> Database | None:
+        """열려 있으면 지금 DB(잠그기 직전 정리용)."""
+        with self._lock:
+            return self._open.db if self._open else None
+
     def lock(self) -> None:
         with self._lock:
             if self._open:

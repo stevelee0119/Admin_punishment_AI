@@ -40,6 +40,7 @@ def register(app, ctx) -> None:
 
     @app.post("/v1/auth/lock")
     async def auth_lock(request: Request):
+        ctx.before_lock()
         ctx.state.lock()
         return _ok({"locked": True}, request.state.rid)
 

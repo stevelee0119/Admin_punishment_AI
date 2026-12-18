@@ -4,14 +4,21 @@ from __future__ import annotations
 import hashlib
 import json
 
+import pytest
+
 from app.inference import llm as K
+
+
+@pytest.fixture(autouse=True)
+def _any_model(monkeypatch):
+    monkeypatch.setattr(K, "pinned", lambda _m, _role: True)  # 여기서는 확인값 계산·캐시만 본다(고정값 대조는 test_priority2_1217.py)
 
 
 def _setup(tmp_path, data: bytes, sha: str | None = None):
     g = tmp_path / "m.gguf"
     g.write_bytes(data)
     man = tmp_path / "model-manifest.json"
-    man.write_text(json.dumps({"model_id": K.AX4_ID, "file": "m.gguf", "sha256": sha or hashlib.sha256(data).hexdigest()}), "utf-8")
+    man.write_text(json.dumps({"model_id": "t", "file": "m.gguf", "sha256": sha or hashlib.sha256(data).hexdigest()}), "utf-8")
     return g, man
 
 

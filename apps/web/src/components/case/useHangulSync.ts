@@ -28,23 +28,23 @@ export function useHangulSync(c: Case, step: number) {
     return () => { listeners.delete(f); };
   }, [c.id]);
   useEffect(() => {
-    if (!on) return undefined;
     let busy = false;
     const tick = async () => {
       if (busy) return;
       busy = true;
       try {
-        const r = await invoke<{ applied: unknown[]; watching: number }>('documents.hangulSync',
+        const r = await invoke<{ applied: unknown[]; failed?: unknown[]; watching: number }>('documents.hangulSync',
           { params: { caseId: c.id }, body: { step }, idempotencyKey: newKey() });
-        if (r.data.applied.length) {
+        if (r.data.applied.length || r.data.failed?.length) {  // 반영하지 못한 것도 대화에 알림이 남는다
           await Promise.all([
             qc.invalidateQueries({ queryKey: ['case', c.id] }), qc.invalidateQueries({ queryKey: ['messages', c.id] }),
             qc.invalidateQueries({ queryKey: ['layout', c.id] }), qc.invalidateQueries({ queryKey: ['step', c.id] }),
           ]);
         }
-        if (r.data.watching === 0) { watched.delete(c.id); setOn(false); }
+        if (r.data.watching === 0) { watched.delete(c.id); setOn(false); } else if (!on) { watched.add(c.id); setOn(true); }
       } catch { /* 다음 확인 때 다시 */ } finally { busy = false; }
     };
+    if (!on) { void tick(); return undefined; }  // 사건을 열 때 한 번: 잠긴 동안·프로그램을 끈 동안 한글에서 저장한 사본이 있는지(2026-12-17)
     const t = window.setInterval(tick, SYNC_MS);
     return () => window.clearInterval(t);
   }, [on, c.id, step, qc]);

@@ -125,8 +125,10 @@ def test_deadlines_one_calculation_shared():
 
 
 def test_only_ax4_model_allowed():
-    from app.inference.llm import ALLOWED_MODELS, AX4_ID
-    assert ALLOWED_MODELS == (AX4_ID,)
+    import json
+
+    from app.resources import content_root
+    assert json.loads((content_root() / "models.json").read_text("utf-8"))["llm"]["model_id"] == "skt/A.X-4.0-Light"
 
 
 def test_removed_operations_absent():

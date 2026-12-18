@@ -167,7 +167,7 @@ def apply(data: bytes, template: bytes | None = None, body_all: bool = False) ->
         for parent in [root, *root.iter(HP + "subList")]:
             hit |= _container(parent, keep, seed, body_all and parent is root)
         if hit:
-            entries[name] = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+            entries[name] = hwpx.to_xml(root)
             changed = True
     if not changed:
         return data

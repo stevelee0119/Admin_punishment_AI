@@ -31,7 +31,8 @@ def register(app, ctx) -> None:
                                     "ORDER BY created_at DESC LIMIT 20")]
         return _ok({"profile": ctx.settings.profile, "operator": ctx.settings.is_operator, "auto_lock_minutes": ctx.settings.auto_lock_minutes, "values": rows,
                     "ai": {"available": st.available, "kind": st.kind, "build_id": st.build_id, "reason": st.reason},
-                    "cipher_version": ov.db.cipher_version(), "schema_version": ov.db.schema_version, "backups": backups},
+                    "cipher_version": ov.db.cipher_version(), "schema_version": ov.db.schema_version, "backups": backups,
+                    "backup_health": backup_svc.health(ov.db)},
                    request.state.rid)
 
     @app.patch("/v1/settings")
@@ -71,7 +72,7 @@ def register(app, ctx) -> None:
         ov = ctx.state.require(request.headers.get("X-DA-Session"), touch=False)
         now = time.monotonic()
         res = await ctx.off(backup_svc.auto_backup_if_due, ov.db, ctx.state.header, ov.keys, ctx.settings.blobs_dir, ctx.settings.backups_dir, ov.backup_since, now)
-        if res.get("skipped") != "not_due":
+        if res["ok"] and res.get("skipped") != "not_due":  # 실패했으면 30분을 기다리지 않고 다음 확인(5분) 때 다시 한다
             ov.backup_since = now  # 바뀐 내용이 없어도 다음 확인은 30분 뒤
         return _ok(res, request.state.rid)
 
@@ -79,7 +80,7 @@ def register(app, ctx) -> None:
     async def backup_status(request: Request):
         """종료 확인용: 마지막 백업 뒤 바뀐 내용이 있는지."""
         ov = ctx.state.require(request.headers.get("X-DA-Session"), touch=False)
-        return _ok({"has_changes": backup_svc.has_changes(ov.db)}, request.state.rid)
+        return _ok({"has_changes": backup_svc.has_changes(ov.db), **backup_svc.health(ov.db)}, request.state.rid)
 
     def _cap_path(cap_id, kind):
         cap = ctx.capabilities.get(cap_id or "")
@@ -130,7 +131,10 @@ def register(app, ctx) -> None:
                 raise ApiError(404, "BACKUP_FILE_MISSING", "백업 파일이 없습니다.")
         else:  # 내보낸 백업 등 다른 곳의 .dabk 파일(데스크톱: 파일 선택 창)
             p = _import_path(b, ".dabk", ctx.settings.backups_dir)
-        staging = ctx.settings.data_dir / "restore-staging"
+        staging = ctx.settings.data_dir / backup_svc.STAGING
+        for t in [t for t, v in ctx.restore_tokens.items() if v["expires"] < time.time()]:
+            ctx.restore_tokens.pop(t, None)
+        backup_svc.clear_staging(ctx.settings.data_dir, set(ctx.restore_tokens))  # 검사만 하고 쓰지 않은 준비 폴더
         answers = b.get("answers") if isinstance(b.get("answers"), list) else None
         res = await ctx.off(lambda: backup_svc.stage_restore(p, staging, password=b.get("password"), recovery_key=b.get("recovery_key"), answers=answers))
         ctx.restore_tokens[res["inspect_token"]] = res

@@ -75,7 +75,7 @@ def apply(data: bytes, part: dict | None) -> bytes:
             ET.register_namespace(prefix, uri)
         root = DET.fromstring(xml)
         if _cut(root, part.get("from"), part.get("until")):
-            entries[name] = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+            entries[name] = hwpx.to_xml(root)
             changed = True
     if not changed:
         return data

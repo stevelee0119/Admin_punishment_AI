@@ -9,6 +9,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
+OPEN_COPIES = "hangul-open"
+
+
 @dataclass(frozen=True)
 class Settings:
     profile: str
@@ -73,8 +76,8 @@ class Settings:
 
     @property
     def open_copies_dir(self) -> Path:
-        # '한글로 열기'용 사본(암호화 밖). 열 때마다 새 이름으로 쓰고 덮어쓰지 않는다.
-        return self.data_dir / "hangul-open"
+        # '한글로 열기'용 사본(암호화 밖). 열 때마다 새 이름으로 쓰고 덮어쓰지 않는다. 정리는 documents/opencopies.py.
+        return self.data_dir / OPEN_COPIES
 
 
 INTERPRET_MODES = ("off", "rules", "wide", "always")

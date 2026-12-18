@@ -9,6 +9,8 @@
 """
 from __future__ import annotations
 
+from typing import Annotated, Literal
+
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from ..domain.errors import ApiError
@@ -41,6 +43,15 @@ class CapabilityExport(_Body):
 class StepBody(_Body):
     """step이 없으면 지금 단계(경로가 정함). 있으면 정수여야 한다(null도 안 됨: 예전에는 int(None)으로 500)."""
     step: int = Field(default=None, validate_default=False)
+
+
+class ClientError(_Body):
+    """화면 오류 보고: 종류·위치만 받는다(오류 문장에는 사건 내용이 섞일 수 있어 꼴이 다르면 거절)."""
+    model_config = ConfigDict(extra="forbid")
+    source: Literal["render", "error", "rejection"]
+    name: str = Field(pattern=r"^[A-Za-z]{1,40}$")
+    where: list[Annotated[str, Field(pattern=r"^[A-Za-z0-9_.-]{1,80}:\d{1,7}:\d{1,7}$")]] = Field(max_length=12)
+    screen: str = Field(pattern=r"^[a-z]{0,20}$")
 
 
 def check(body: dict, model: type[_Body]) -> dict:

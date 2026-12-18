@@ -35,14 +35,14 @@ export function BackupCard({ backups }: { backups: BackupRow[] }) {
         <thead><tr><th>만든 때</th><th>종류</th><th>파일</th><th><span className="sr-only">작업</span></th></tr></thead>
         <tbody>{backups.length === 0 ? <tr><td colSpan={4}><Chip tone="w">아직 없음</Chip></td></tr> : backups.map((b) => (
           <tr key={b.id}><td>{new Date(b.created_at).toLocaleString('ko-KR', { hour12: false })}</td><td>{KIND[b.kind] ?? b.kind}</td><td className="nt">{b.file_name}</td>
-            <td><button className="btn sm" disabled={exp.isPending} onClick={() => exp.mutate({ params: { backupId: b.id }, body: {} })}>내보내기</button></td></tr>
+            <td><button className="btn sm" disabled={exp.isPending} onClick={() => exp.mutate({ params: { backupId: b.id }, body: {} }, { onSuccess: () => qc.invalidateQueries({ queryKey: ['settings'] }) })}>내보내기</button></td></tr>
         ))}</tbody>
       </table></div>
       {(create.error || exp.error) ? <ErrorBanner error={create.error || exp.error} /> : null}
       {exp.data && <p className="nt ok-t">내보냈습니다: {exp.data.file_name}. {exp.data.notice}</p>}
       {create.data && <p className="nt ok-t">백업 파일을 만들었습니다: {create.data.file_name}</p>}
       <div style={{ marginTop: 8 }}><button className="btn" disabled={create.isPending}
-        onClick={() => create.mutate({ body: {} }, { onSuccess: () => qc.invalidateQueries({ queryKey: ['settings'] }) })}>지금 백업 만들기</button></div>
+        onClick={() => create.mutate({ body: {} }, { onSettled: () => qc.invalidateQueries({ queryKey: ['settings'] }) })}>지금 백업 만들기</button></div>
     </div>
   );
 }

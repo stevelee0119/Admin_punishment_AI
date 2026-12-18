@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { invoke } from '../lib/api';
 import { Chip, ErrorBanner, Skeleton } from '../components/ui';
 import { BackupCard, RestoreCard, RoutesCard, SystemCard, UpdateCard } from '../components/settings/DataSections';
+import { DiagnosticsCard } from '../components/settings/DiagnosticsCard';
 import { UpdateManual } from '../components/settings/UpdateManual';
 import { QuestionsCard } from '../components/settings/QuestionsCard';
 import { useSearchParams } from 'react-router-dom';
@@ -99,6 +100,7 @@ export function SettingsPage() {
               <p className="nt" style={{ marginTop: 6 }}>AI는 입력한 말을 읽어 사건 정보로 정리하고, 혐의사실 문장을 다듬고, 의무 조항·징계건명을 추천합니다. AI가 정리한 값은 원문과 대조해 맞을 때만 바로 반영되고, 반영 알림의 ‘되돌리기’나 ‘취소해 주세요’로 되돌릴 수 있습니다. 단계 진행·문서 완료·법적 판단은 하지 않으며, 클라우드 AI로 자동 전환하지 않습니다.</p>
             </div>
           )}
+          {sec === 'AI·PC 사양' && <DiagnosticsCard />}
           {sec === '비밀번호·본인 확인' && <QuestionsCard />}
           {sec === '비밀번호·본인 확인' && (
             <form className="card" style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 520 }} onSubmit={(e) => { e.preventDefault(); changePw.mutate(); }}>

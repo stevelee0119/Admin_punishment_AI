@@ -24,15 +24,18 @@ env:
 concurrency:
   group: ci-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
+# 기본은 읽기만(2026-12-17 점검 16번). 릴리스를 올리는 작업만 아래에서 쓰기를 따로 받는다. 외부 액션은 커밋으로 고정한다.
+permissions:
+  contents: read
 jobs:
   linux:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7
         with: { python-version: "3.14" }
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7
         with: { node-version: "26" }
       - name: backend tests
         working-directory: backend
@@ -41,20 +44,41 @@ jobs:
           .venv/bin/pip install -r requirements.lock.txt
           .venv/bin/python -m pytest -q
       - name: bridge tests
-        run: node --test tests/unit/bridge.test.mjs tests/unit/hangul.test.mjs tests/unit/installer.test.mjs tests/unit/desktop.test.mjs
+        run: node --test tests/unit/*.test.mjs
       - name: web typecheck + unit tests + build
         working-directory: apps/web
         run: npm ci && npx tsc -b --noEmit && npx vitest run && npx vite build
+      - name: extraction rules eval (AI 없이)
+        run: backend/.venv/bin/python -I scripts/eval_extraction.py --no-llm
+  e2e:
+    # 화면 흐름 시험(2026-12-17 점검 15번): 개발 서버와 가짜 AI로 실제 화면을 처음부터 끝까지 눌러 본다
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7
+        with: { python-version: "3.14" }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7
+        with: { node-version: "26" }
+      - name: install
+        run: |
+          python -m venv backend/.venv && backend/.venv/bin/pip install -q -r backend/requirements.lock.txt
+          cd apps/web && npm ci && npx playwright install --with-deps chromium
+      - name: screen flows
+        run: node tests/e2e/all.mjs e2e-out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
+        if: failure()
+        with: { name: e2e-screens, path: e2e-out, retention-days: 7 }
   windows:
     runs-on: windows-latest
     # 설치본 빌드는 요청할 때만(2026-12-02 사용자 결정): 수동 실행(workflow_dispatch), 버전 태그, 커밋 메시지에 [build] 또는 [release]
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[build]') || contains(github.event.head_commit.message, '[release]')
     timeout-minutes: 60  # 백엔드 시험만 약 32~40분(2026-12-10)
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7
         with: { python-version: "3.14" }
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7
         with: { node-version: "26" }
       - name: backend tests (Windows)
         working-directory: backend
@@ -77,14 +101,14 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
       - id: cache
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6
         with:
           path: models/ax4
           key: ax4light-ba21c20e-q4km-lcp0.3.38-v1
           enableCrossOsArchive: true
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7
         if: steps.cache.outputs.cache-hit != 'true'
         # 3.14: 백엔드 venv(양자화 엔진), 3.11: 변환 도구 venv(prepare_llama_tools.sh — 모델 묶음 재현성, numpy<2.3·transformers 4.48.3)
         with:
@@ -126,7 +150,7 @@ jobs:
       # 모델이 그대로면(캐시 키 동일) 설치된 기존 묶음을 계속 쓰므로 수동 실행에서는 요청할 때만 올린다(2026-12-03 사용자 결정).
       - name: model bundle artifact
         if: github.event_name != 'workflow_dispatch' || inputs.model_bundle
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
         with:
           name: DisciplineAssistant-model-ax4
           path: models/ax4
@@ -138,14 +162,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
       - id: cache
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6
         with:
           path: models/e5
           key: e5base-d1287505-q8-lcp0.3.38-v1
           enableCrossOsArchive: true
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7
         if: steps.cache.outputs.cache-hit != 'true'
         # 3.14: 백엔드 venv(양자화 엔진), 3.11: 변환 도구 venv(prepare_llama_tools.sh — 모델 묶음 재현성, numpy<2.3·transformers 4.48.3)
         with:
@@ -173,17 +197,18 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7
         with: { python-version: "3.14" }
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7
         with: { node-version: "26" }
       - name: backend packages
         working-directory: backend
         shell: pwsh
         run: |
           python -m venv .venv
-          .venv\Scripts\pip install -r requirements.lock.txt pyinstaller==6.22.3
+          .venv\Scripts\pip install -r requirements.lock.txt
+          .venv\Scripts\pip install -r requirements-build.lock.txt
           powershell -ExecutionPolicy Bypass -File ..\scripts\windows\build_llama_variants.ps1 -Venv .venv
       - name: PyInstaller backend
         working-directory: backend
@@ -192,19 +217,25 @@ jobs:
       # AI 모델 A.X 4.0 Light(4.4GB, 2026-12-01 통합)는 설치 파일에 넣지 않는 별도 묶음이다. 캐시 전송 한도 등으로 받지 못하면 AI 점검만 건너뛴다(로그에 '미실시').
       - name: restore A.X explain model
         id: ax4
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6
         continue-on-error: true
         with:
           path: models/ax4
           key: ax4light-ba21c20e-q4km-lcp0.3.38-v1
           enableCrossOsArchive: true
       - name: restore e5 embedding model
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6
         with:
           path: models/e5
           key: e5base-d1287505-q8-lcp0.3.38-v1
           enableCrossOsArchive: true
           fail-on-cache-miss: true
+      - name: model files match the pinned values
+        shell: pwsh
+        run: |
+          $m = @("embed=models\e5\model-manifest.json"); if (Test-Path models\ax4\model-manifest.json) { $m += "llm=models\ax4\model-manifest.json" }
+          backend\.venv\Scripts\python -I scripts\check_model_pins.py @m
+          if ($LASTEXITCODE -ne 0) { throw "모델 확인값이 앱의 고정값과 다름(packages/content/models.json)" }
       - name: packaged backend smoke without model (production profile)
         shell: pwsh
         run: |
@@ -281,7 +312,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "package_release installer failed" }
           "PKG_TAG=$tag" >> $env:GITHUB_ENV; "PKG_NAME=$name" >> $env:GITHUB_ENV
           Get-ChildItem dist-pkg\out | Format-Table Name, Length
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
         # 설치본 묶음(압축을 푼 폴더). AI 모델은 별도 묶음. 실패해도 빌드 결과 판정에는 영향 없음.
         continue-on-error: true
         with:

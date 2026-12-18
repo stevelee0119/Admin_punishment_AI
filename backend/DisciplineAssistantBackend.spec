@@ -34,6 +34,7 @@ a = Analysis(
         # 교재(scripts/build_guide_package.py로 만든 뒤에만 있다)
         *([('../packages/content/dev-package-guide', 'content/dev-package-guide')] if os.path.isdir('../packages/content/dev-package-guide') else []),
         ('../packages/content/form-candidates.json', 'content'),
+        ('../packages/content/models.json', 'content'),
         ('../packages/content/form-sets', 'content/form-sets'),
         ('../packages/content/interpretations', 'content/interpretations'),
         ('../packages/content/precedents', 'content/precedents'),

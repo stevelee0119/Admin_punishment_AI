@@ -40,10 +40,6 @@ class Readback:
     free: list[str] = field(default_factory=list)              # 칸으로 옮기지 못한 바뀐 줄(새 글)
     changed: bool = False                                       # 글이 하나라도 달라졌는가
 
-    @property
-    def mapped(self) -> bool:
-        return bool(self.values or self.sentences or self.duties)
-
 
 def _pairs(a: list[str], b: list[str]) -> tuple[dict[int, int], list[tuple[int | None, int | None]]]:
     """원본 줄 번호 → 저장한 파일 줄 번호(같거나 자리가 대응하는 줄), 그리고 바뀐 줄 쌍(원본, 새)."""

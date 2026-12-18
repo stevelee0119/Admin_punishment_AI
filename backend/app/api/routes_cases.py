@@ -5,6 +5,7 @@ ctx는 create_app이 만든 공용 상태(설정·잠금 해제 상태·지금 A
 """
 from __future__ import annotations
 
+from ..documents import opencopies
 from ..services import cases as case_svc
 from fastapi import Request
 from .app import _ok
@@ -88,6 +89,8 @@ def register(app, ctx) -> None:
 
         def run():
             rev = case_svc.set_lifecycle(ov.db, case_id, b)
+            if b.get("action") == "close":  # 종결한 사건의 한글 사본(반영하지 않은 저장은 남김)
+                opencopies.sweep(ov.db, ctx.settings.blobs_dir, ov.keys["blob"], ctx.settings.open_copies_dir, ctx.open_copies, case_id)
             return case_svc.get_case(ov.db, case_id), rev
         return ctx.idem(request, ov, "cases.lifecycle", b, run)
 

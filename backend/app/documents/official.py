@@ -711,7 +711,7 @@ def _fill_section(xml: bytes, ops: Ops) -> bytes:
         _parents.clear()  # 앞 단계가 만든 글자 노드까지 부모를 다시 잡는다
         _parents.update({c: p for p in root.iter() for c in p})
         step(root, ops)
-    return ET.tostring(root, encoding="utf-8", xml_declaration=True)
+    return hwpx.to_xml(root)
 
 
 _BREAK = {"글자": "BREAK_WORD", "어절": "KEEP_WORD"}

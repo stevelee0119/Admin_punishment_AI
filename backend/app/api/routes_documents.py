@@ -11,12 +11,18 @@ from ..domain.errors import not_found
 from ..services import cases as case_svc
 from fastapi import Request
 from pathlib import Path
+import logging
 import time
 from .app import _ok
 from . import schemas
 
 
+log = logging.getLogger("da")
+
+
 def register(app, ctx) -> None:
+    open_copies = ctx.open_copies  # 한글로 연 사본(api/app.py, 정리는 documents/opencopies.py)
+
     # ---------- 문서 ----------
     @app.post("/v1/cases/{case_id}/documents")
     async def doc_create(request: Request, case_id: str):
@@ -115,7 +121,50 @@ def register(app, ctx) -> None:
                                    "이 사본은 이 PC의 프로그램 데이터 폴더에 암호화 없이 저장됩니다."}, None
         return ctx.idem(request, ov, "documents.openCopy", b, run)
 
-    open_copies: dict[str, dict] = {}  # 한글로 연 사본 경로 → {사건, 판, 마지막으로 읽은 수정 시각}
+    SYNC_TRIES = 5  # 같은 저장을 이만큼 반영하지 못하면 되풀이하지 않고 한 번 알린다(화면이 3초마다 물으므로 약 15초)
+
+    def _apply_copy(ov, case_id: str, rec: dict, step: int | None, data: bytes, rid) -> dict | None:
+        """한글에서 저장한 파일 하나를 반영한다. 알림·사건 정보·새 판은 한 트랜잭션이라 중간에 실패하면 아무것도 남지 않는다
+        (예전에는 '반영했어요'를 먼저 쓰고 실패하면 다시 시도하지도 않았다, 2026-12-17 점검). 바뀐 것이 없으면 None."""
+        from ..dialogue import apply as A, engine as dlg  # noqa: PLC0415
+        c = case_svc.get_case(ov.db, case_id)
+        got = doc_svc.import_hangul(ov.db, ctx.settings.blobs_dir, ov.keys["blob"], c, rec["version_id"], data)
+        if not got["changed"]:
+            return None
+        step = step or c.get("current_step") or 1
+        version_id = rec["version_id"]
+        with ov.db.tx():
+            case_svc.assert_revision(ov.db, case_id, c["revision"])  # 읽는 사이 사건이 바뀌었으면 다음에 다시 읽는다
+            if got["items"]:
+                text = (f"한글에서 저장한 「{got['title']}」의 고친 내용을 반영했어요: {', '.join(dict.fromkeys(got['labels']))}. "
+                        "잘못 반영되었으면 ‘취소해 주세요’라고 말씀해 주세요.")
+                note = dlg._msg(ov.db, c, step, "assistant", "applied", {"text": text, "changes": []}, rid)  # noqa: SLF001
+                A.apply_values(ov.db, c, got["items"], note["id"])
+                c = case_svc.get_case(ov.db, case_id)
+                if any(it["path"].startswith("/acts/") for it in got["items"]) and c.get("allegation_snapshot"):
+                    case_svc.create_allegation_snapshot(ov.db, case_id, c["revision"])  # 이후 단계 문서가 고친 혐의사실을 쓰게
+                    c = case_svc.get_case(ov.db, case_id)
+            if got["free"] or got["items"]:
+                version_id = doc_svc.store_hangul_version(ov.db, ctx.settings.blobs_dir, ov.keys["blob"], case_id, got["type_id"], data)["id"]
+            if got["free"]:
+                dlg._msg(ov.db, c, step, "assistant", "notice", {"text": (  # noqa: SLF001
+                    f"한글에서 저장한 「{got['title']}」의 서식 칸 밖 수정(문구·줄·글자 모양)은 저장한 파일 그대로 이 문서로 써요. "
+                    "사건 정보가 바뀌면 새 초안이 만들어지니, 그때 문서 위의 ‘한글 수정본 계속 쓰기’를 눌러 주세요.")}, rid)
+        rec["version_id"] = version_id  # 다음 저장은 이 판과 견준다
+        return {"type_id": got["type_id"], "title": got["title"], "labels": got["labels"], "free": bool(got["free"])}
+
+    def _sync_failed(ov, case_id: str, rec: dict, step: int | None, reason: str | None, rid) -> dict:
+        """반영하지 못한 저장을 대화에 한 번 알린다(다시 저장하면 다시 시도한다)."""
+        from ..dialogue import engine as dlg  # noqa: PLC0415
+        title = doc_svc.title_of_version(ov.db, rec["version_id"])
+        text = (f"한글에서 저장한 「{title}」의 고친 내용을 반영하지 못했어요{'(' + reason.rstrip('.') + ')' if reason else ''}. "
+                "사건 정보와 초안은 바뀌지 않았고, 저장한 한글 파일은 그대로 있어요. 한글에서 다시 저장하면 다시 반영해 볼게요.")
+        try:
+            c = case_svc.get_case(ov.db, case_id)
+            dlg._msg(ov.db, c, step or c.get("current_step") or 1, "assistant", "notice", {"text": text}, rid)  # noqa: SLF001
+        except Exception as exc:  # noqa: BLE001 — 알림을 못 써도 응답으로는 알린다
+            log.info("한글 반영 실패 알림을 쓰지 못함: %s", type(exc).__name__)
+        return {"title": title, "message": text}
 
     @app.post("/v1/cases/{case_id}/hangul-sync")
     async def hangul_sync(request: Request, case_id: str):
@@ -124,52 +173,48 @@ def register(app, ctx) -> None:
         from starlette.concurrency import run_in_threadpool  # noqa: PLC0415
         ov = ctx.session(request)
         b = await ctx.body_of(request)
+        schemas.check(b, schemas.StepBody)  # 값 종류 검사(틀리면 400)
+        step = int(b["step"]) if b.get("step") else None
 
         def run():
             from ..documents import hwpx as _H  # noqa: PLC0415
-            from ..dialogue import apply as A, engine as dlg  # noqa: PLC0415
-            done, watching = [], 0
+            case_svc.get_case(ov.db, case_id)  # 없는 사건이면 404
+            done, failed, watching = [], [], 0
             for path, rec in list(open_copies.items()):
                 if rec["case_id"] != case_id:
                     continue
                 f = Path(path)
-                if not f.exists():
+                try:
+                    m = f.stat().st_mtime_ns
+                except OSError:
                     open_copies.pop(path, None)
                     continue
                 watching += 1
-                m = f.stat().st_mtime_ns
                 if m == rec["mtime"]:
                     continue
+                if rec.get("trying") != m:
+                    rec["trying"], rec["tries"] = m, 0
+                reason, final = None, False
                 try:
                     data = f.read_bytes()
                     _H.read_package(data)  # 한글이 아직 쓰는 중이면 다음에 다시 읽는다
-                except Exception:  # noqa: BLE001
+                    got = _apply_copy(ov, case_id, rec, step, data, request.state.rid)
+                    rec["mtime"] = m  # 반영이 끝난 뒤에만 읽은 것으로 적는다
+                    if got:
+                        done.append(got)
                     continue
-                rec["mtime"] = m
-                c = case_svc.get_case(ov.db, case_id)
-                got = doc_svc.import_hangul(ov.db, ctx.settings.blobs_dir, ov.keys["blob"], c, rec["version_id"], data)
-                if not got["changed"]:
-                    continue
-                step = int(b.get("step") or c.get("current_step") or 1)
-                if got["items"]:
-                    text = (f"한글에서 저장한 「{got['title']}」의 고친 내용을 반영했어요: {', '.join(dict.fromkeys(got['labels']))}. "
-                            "잘못 반영되었으면 ‘취소해 주세요’라고 말씀해 주세요.")
-                    note = dlg._msg(ov.db, c, step, "assistant", "applied", {"text": text, "changes": []}, request.state.rid)  # noqa: SLF001
-                    A.apply_values(ov.db, c, got["items"], note["id"])
-                    c = case_svc.get_case(ov.db, case_id)
-                    if any(it["path"].startswith("/acts/") for it in got["items"]) and c.get("allegation_snapshot"):
-                        case_svc.create_allegation_snapshot(ov.db, case_id, c["revision"])  # 이후 단계 문서가 고친 혐의사실을 쓰게
-                        c = case_svc.get_case(ov.db, case_id)
-                if got["free"] or got["items"]:
-                    v = doc_svc.store_hangul_version(ov.db, ctx.settings.blobs_dir, ov.keys["blob"], case_id, got["type_id"], data)
-                    rec["version_id"] = v["id"]  # 다음 저장은 이 판과 견준다
-                if got["free"]:
-                    dlg._msg(ov.db, c, step, "assistant", "notice", {"text": (  # noqa: SLF001
-                        f"한글에서 저장한 「{got['title']}」의 서식 칸 밖 수정(문구·줄·글자 모양)은 저장한 파일 그대로 이 문서로 써요. "
-                        "사건 정보가 바뀌면 새 초안이 만들어지니, 그때 문서 위의 ‘한글 수정본 계속 쓰기’를 눌러 주세요.")}, request.state.rid)
-                done.append({"type_id": got["type_id"], "title": got["title"], "labels": got["labels"], "free": bool(got["free"])})
-            return {"applied": done, "watching": watching}, case_svc.get_case(ov.db, case_id)["revision"]
-        return await run_in_threadpool(ctx.idem, request, ov, "documents.hangulSync", b, run, 200, lambda d: bool(d.get("applied")))
+                except ApiError as exc:
+                    if exc.status != 409:
+                        reason, final = exc.message, exc.status < 500  # 값이 너무 김·종결된 사건 등: 다시 해도 같다
+                except Exception as exc:  # noqa: BLE001 — 한 문서의 실패가 다른 문서의 반영을 막지 않게
+                    log.info("한글 저장 반영 실패 %d회째: %s", rec["tries"] + 1, type(exc).__name__)
+                rec["tries"] += 1
+                if final or rec["tries"] >= SYNC_TRIES:
+                    rec["mtime"] = m
+                    failed.append(_sync_failed(ov, case_id, rec, step, reason, request.state.rid))
+            return {"applied": done, "failed": failed, "watching": watching}, case_svc.get_case(ov.db, case_id)["revision"]
+        return await run_in_threadpool(ctx.idem, request, ov, "documents.hangulSync", b, run, 200,
+                                       lambda d: bool(d.get("applied") or d.get("failed")))
 
     @app.post("/v1/document-versions/{version_id}/hangul-adopt")
     async def hangul_adopt(request: Request, version_id: str):

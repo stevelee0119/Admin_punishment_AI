@@ -261,10 +261,10 @@ VERIFY_CACHE: Path | None = None  # 모델 확인값 기록 파일(create_app이
 
 def _verify(manifest: Path) -> bool:
     """확인값(sha256)은 한 번 맞은 뒤 파일 크기·수정 시각과 함께 적어 두고 다시 계산하지 않는다(A.X와 같은 방식, 시작마다 303MB를 읽지 않음)."""
-    from ..inference.llm import verify_file  # noqa: PLC0415
+    from ..inference.llm import pinned, verify_file  # noqa: PLC0415
     m = json.loads(manifest.read_text("utf-8"))
     p = manifest.parent / m["file"]
-    if not p.exists():
+    if not pinned(m, "embed") or not p.exists():
         return False
     return verify_file(p, m["sha256"], VERIFY_CACHE)
 

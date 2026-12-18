@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ApiError, invoke, newKey } from '../../lib/api';
 import type { Case } from '../../lib/types';
 import { useUi } from '../../lib/store';
+import { COPY_NOTE, pendingNote } from './CaseDelete';
 import { ErrorBanner } from '../ui';
 
 /** 삭제 진행 단계(서버는 한 번에 지우므로 단계마다 실제 요청이 끝날 때 넘어간다). */
@@ -64,7 +65,7 @@ function ConfirmClose({ c, downloaded, onDownload, saving, onCancel, onStart }: 
       <div className="pp-box close-ask" role="alertdialog" aria-modal="true" aria-labelledby="cc-title" aria-describedby="cc-desc">
         <h2 id="cc-title">사건을 종결할까요?</h2>
         <p id="cc-desc">‘{c.title}’의 대화·사건 정보·문서 초안을 이 프로그램에서 삭제합니다. 삭제하면 되돌릴 수 없어요.
-          이미 만든 백업과 내려받은 파일은 남아요(백업을 복원하면 이 사건이 다시 나타날 수 있어요).</p>
+          {COPY_NOTE} 이미 만든 백업과 내려받은 파일은 남아요(백업을 복원하면 이 사건이 다시 나타날 수 있어요).</p>
         {!downloaded && (
           <p className="close-warn">아직 문서를 내려받지 않았어요.{' '}
             <button type="button" className="btn sm" disabled={saving} onClick={onDownload}>{saving ? '묶는 중…' : '문서 전체 내려받기(zip)'}</button>
@@ -83,6 +84,7 @@ function ConfirmClose({ c, downloaded, onDownload, saving, onCancel, onStart }: 
 function DeleteProgress({ c, onFail }: { c: Case; onFail: () => void }) {
   const [stage, setStage] = useState(0);
   const [done, setDone] = useState(false);
+  const [left, setLeft] = useState<string | null>(null);
   const [err, setErr] = useState<unknown>(null);
   const qc = useQueryClient();
   const nav = useNavigate();
@@ -94,8 +96,10 @@ function DeleteProgress({ c, onFail }: { c: Case; onFail: () => void }) {
       try {
         const p = (await invoke<any>('cases.deletionPreviewMany', { body: { case_ids: [c.id] } })).data;
         setStage(1);
-        await invoke('cases.deleteMany', { body: { case_ids: [c.id], preview_token: p.preview_token, confirm_text: p.confirm_text,
+        const r = await invoke<{ open_copies?: { pending: number } }>('cases.deleteMany', { body: { case_ids: [c.id], preview_token: p.preview_token, confirm_text: p.confirm_text,
           expected_revisions: { [c.id]: c.revision } }, idempotencyKey: newKey() });
+        const note = pendingNote(r.data.open_copies?.pending);
+        setLeft(note);
         setStage(2);
         await new Promise((r) => setTimeout(r, 500));
         setDone(true);
@@ -104,7 +108,7 @@ function DeleteProgress({ c, onFail }: { c: Case; onFail: () => void }) {
           qc.removeQueries({ queryKey: ['case', c.id] });
           qc.invalidateQueries({ queryKey: ['cases'] });
           nav('/cases', { replace: true });
-        }, FAREWELL_MS);
+        }, note ? FAREWELL_MS + 5000 : FAREWELL_MS);  // 남은 사본 안내를 읽을 시간
       } catch (e) { setErr(e); }
     })();
   }, []);  // eslint-disable-line react-hooks/exhaustive-deps
@@ -115,6 +119,7 @@ function DeleteProgress({ c, onFail }: { c: Case; onFail: () => void }) {
         <div className="pp-icon" aria-hidden="true">{done ? '✓' : err ? '!' : <span className="pp-spin" />}</div>
         <h2 id="dp-title">{done ? '수고 많으셨습니다.' : err ? '삭제하지 못했어요' : '사건 자료를 삭제하고 있어요'}</h2>
         <p id="dp-desc">{done ? '사건을 종결하고 이 사건의 자료를 삭제했어요. 사건 목록으로 이동할게요.' : err ? '사건 자료는 그대로 있어요. 다시 시도해 주세요.' : STAGES[stage]}</p>
+        {done && left && <p className="close-warn" role="status">{left}</p>}
         {err ? <><ErrorBanner error={err} /><div className="close-acts end"><button className="btn sm" onClick={onFail}>닫기</button></div></> : (
           <>
             <div className="pp-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label="삭제 진행률"><i style={{ width: `${pct}%` }} /></div>

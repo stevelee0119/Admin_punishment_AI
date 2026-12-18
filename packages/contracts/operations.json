@@ -195,11 +195,6 @@
    "path": "/v1/cases/{caseId}/entities",
    "idem": true
   },
-  "entities.archive": {
-   "method": "POST",
-   "path": "/v1/cases/{caseId}/entities/{entityId}/archive",
-   "idem": true
-  },
   "cases.lifecycle": {
    "method": "POST",
    "path": "/v1/cases/{caseId}/lifecycle",
@@ -253,6 +248,21 @@
    "method": "POST",
    "path": "/v1/case-deletions",
    "idem": true
+  },
+  "system.clientError": {
+   "method": "POST",
+   "path": "/v1/system/client-error"
+  },
+  "system.diagnostics": {
+   "method": "GET",
+   "path": "/v1/system/diagnostics"
+  },
+  "system.diagnosticsSave": {
+   "method": "POST",
+   "path": "/v1/system/diagnostics",
+   "capability": "export_file",
+   "file_kind": "txt",
+   "suggest_name": "/v1/internal/system/diagnostics-name"
   },
   "system.check": {
    "method": "GET",
