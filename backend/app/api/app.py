@@ -174,6 +174,8 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
     # 모델 확인값은 한 번만 계산해 데이터 폴더에 적어 둔다(시작마다 다시 읽지 않음, 2026-12-02 e5·별도 설명 모델에도 적용)
     _semantic.VERIFY_CACHE = settings.data_dir / "embed-verified.json"
     _semantic.EXTRA_INDEX = settings.data_dir / "semantic-extra"  # 자료 업데이트 뒤 이 PC에서 보충한 색인
+    from ..retrieval import rerank as _rerank  # noqa: PLC0415
+    _rerank.VERIFY_CACHE = settings.data_dir / "rerank-verified"
     _explainer.share(ctx.adapter)  # 주 모델이 A.X면 AI 설명도 같은 모델로(통합 구성)
     if isinstance(ctx.adapter, LlamaAdapter):
         _start_warmup(ctx.adapter)

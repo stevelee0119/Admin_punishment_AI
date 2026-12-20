@@ -1942,13 +1942,14 @@ def _answer_msg(db, case, step, qtext, rid, can_summarize: bool = False, search_
                                                             "tasks": b["tasks"]}, rid)
     if _procedure_q(db, qtext):  # 지금 단계에서 할 일만 묻는 말. 주제가 있는 질문은 아래 근거 검색으로 간다(2026-12-06)
         return guided()
-    from ..retrieval import answer, semantic, terms  # noqa: PLC0415
+    from ..retrieval import answer, rerank, semantic, terms  # noqa: PLC0415
     prev = _prev_question(db, case["id"])
     joined = answer.follow_up(prev, qtext)  # 이어 묻기: 짧은 후속 질문은 앞 질문과 합쳐 찾는다
     on_date = _act_date(case)  # 행위일에 시행 중인 조문(없으면 오늘). 화면에 기준일을 함께 보인다.
     # AI가 고른 핵심어(원문 구절)는 문장 앞에 붙여 무게를 더한다. 핵심어만으로 찾으면 문장의 다른 뜻('승인은 누가')을 잃는다(실측).
     query = joined or (f"{search_query} {qtext}" if search_query else qtext)
-    sources = answer.find_sources(db, query, on_date=on_date, semantic=semantic.get())  # 의미 검색 모델이 있으면 혼합 검색
+    # 의미 검색 모델이 있으면 혼합 검색, 재정렬 모델이 있으면 상위 후보를 다시 줄 세운다
+    sources = answer.find_sources(db, query, on_date=on_date, semantic=semantic.get(), rerank=rerank.get())
     if search_query and not joined:
         joined = search_query
     if sources:  # 사용자가 확인한 해석 메모(조문 원문 아님)를 근거 끝에 붙인다(2026-12-02 사용자 요청)

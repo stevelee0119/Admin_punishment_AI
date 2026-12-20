@@ -127,6 +127,9 @@ function launchBackend() {
   // 의미 검색 모델(e5, 근거 찾기 보조). 없으면 낱말 검색만 쓴다.
   const embed = packaged ? path.join(process.resourcesPath, 'embed', 'model-manifest.json') : path.join(repo, 'models/e5/model-manifest.json');
   if (fs.existsSync(embed)) env.DA_EMBED_MANIFEST = embed;
+  // 근거 재정렬 모델(찾은 조문을 질문과 함께 읽어 다시 줄 세움, 2026-12-20). 없으면 검색 순서 그대로 쓴다.
+  const rerank = packaged ? path.join(process.resourcesPath, 'rerank', 'model-manifest.json') : path.join(repo, 'models/rerank/model-manifest.json');
+  if (fs.existsSync(rerank)) env.DA_RERANK_MANIFEST = rerank;
   backendSpec = { ...cmd, env };
   bridge = createBridge({
     operations,

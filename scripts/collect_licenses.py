@@ -1,7 +1,7 @@
 """배포·시험 설치본에 넣을 라이선스·고지 모으기(사용자 결정 2026-12-01: 배포본·설치 시험본 모두 라이선스 내용 포함).
 
 출력: apps/web/licenses/ (도움말 화면이 읽어 보여 주고, 설치 폴더의 resources/licenses에도 그대로 복사됨)
-- models/  : AI 모델 고지·라이선스 전문(models/ax4, models/e5의 NOTICE·SOURCE_LICENSE·SOURCE_README.md 그대로)
+- models/  : AI 모델 고지·라이선스 전문(models/ax4, models/e5, models/rerank의 NOTICE·SOURCE_LICENSE·SOURCE_README.md 그대로)
 - python-packages.txt : 백엔드에 묶이는 Python 패키지(이 스크립트를 실행한 파이썬 환경)의 이름·버전·라이선스와 라이선스 파일 원문
 - npm-packages.txt    : 화면(apps/web)에 묶이는 npm 운영 의존성의 이름·버전·라이선스와 라이선스 파일 원문
 내용은 설치된 패키지 정보·파일에서 그대로 가져온다(지어내지 않음). 원문이 없는 패키지는 '라이선스 파일 없음'으로 적는다.
@@ -19,9 +19,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "apps/web/licenses"
-MODEL_FILES = {"ax4": ("NOTICE", "SOURCE_LICENSE", "SOURCE_README.md"), "e5": ("NOTICE", "SOURCE_LICENSE", "SOURCE_README.md")}
+MODEL_FILES = {"ax4": ("NOTICE", "SOURCE_LICENSE", "SOURCE_README.md"), "e5": ("NOTICE", "SOURCE_LICENSE", "SOURCE_README.md"),
+               "rerank": ("NOTICE", "SOURCE_LICENSE", "SOURCE_README.md")}
 REQUIRED = ["README.txt", "python-packages.txt", "npm-packages.txt", "native/llama.cpp_LICENSE.txt", "native/sqlcipher_LICENSE.txt",
-            "models/ax4/NOTICE.txt", "models/ax4/SOURCE_LICENSE.txt", "models/e5/NOTICE.txt", "models/e5/SOURCE_LICENSE.txt"]
+            "models/ax4/NOTICE.txt", "models/ax4/SOURCE_LICENSE.txt", "models/e5/NOTICE.txt", "models/e5/SOURCE_LICENSE.txt",
+            "models/rerank/NOTICE.txt", "models/rerank/SOURCE_LICENSE.txt"]
 _LIC_NAMES = ("LICENSE", "LICENCE", "COPYING", "NOTICE")
 
 

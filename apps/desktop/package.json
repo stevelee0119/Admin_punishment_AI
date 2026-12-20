@@ -53,6 +53,17 @@
         ]
       },
       {
+        "from": "../../models/rerank",
+        "to": "rerank",
+        "filter": [
+          "*.gguf",
+          "model-manifest.json",
+          "SOURCE_LICENSE",
+          "SOURCE_README.md",
+          "NOTICE"
+        ]
+      },
+      {
         "from": "../web/licenses",
         "to": "licenses"
       }

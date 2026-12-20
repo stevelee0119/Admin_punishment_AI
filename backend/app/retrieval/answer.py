@@ -191,8 +191,10 @@ def lexical_scores(question: str, rows: list) -> tuple[list[str], dict, list]:
     return kws, idf, scored
 
 
-def find_sources(db: Database, question: str, k: int = 3, on_date: str | None = None, semantic=None, reference: bool = True) -> list[dict]:
+def find_sources(db: Database, question: str, k: int = 3, on_date: str | None = None, semantic=None, reference: bool = True,
+                 rerank=None) -> list[dict]:
     """근거 조문 상위 k개와 발췌. semantic(질문, 조문들) → {조문 id: 유사도}가 있으면 낱말 순위와 합친다(혼합 검색, 개선안 C).
+    rerank(질문, 순위) → 순위가 있으면 상위 후보 조문을 다시 줄 세운다(retrieval/rerank.py, 2026-12-20). 순서만 바뀌고 발췌는 그대로.
     reference: 참고자료(교재·편람) 발췌를 맨 뒤에 덧붙인다(근거 조문 k개와 별도, 근거 조문이 없으면 참고자료만 — reference=True 표시)."""
     rows = legal_rows(db, on_date)
     kws, idf, scored = lexical_scores(question, rows)
@@ -201,6 +203,11 @@ def find_sources(db: Database, question: str, k: int = 3, on_date: str | None = 
             scored = _fuse(scored, semantic(question, rows), rows,
                            getattr(semantic, "sem_min", SEM_MIN), getattr(semantic, "sem_only_min", SEM_ONLY_MIN))
         except Exception:  # noqa: BLE001 — 의미 검색이 실패해도 낱말 검색 결과로 답한다
+            pass
+    if rerank is not None and scored and kws:
+        try:
+            scored = rerank(question, scored)
+        except Exception:  # noqa: BLE001 — 재정렬이 실패해도 원래 순서로 답한다
             pass
     if not scored:
         return _references(db, question, semantic, alone=True) if reference else []

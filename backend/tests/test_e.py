@@ -222,7 +222,8 @@ def test_system_check_reports_recommended_spec(api):
     keys = {i["key"] for i in d["items"]}
     assert {"cpu_cores", "ram_gb", "avx2", "free_disk_gb"} <= keys
     assert d["recommended"]["ram_gb"] == 16 and "Windows 11" in d["recommended"]["os"]
-    assert {m["key"] for m in d["models"]} == {"explain", "semantic"}  # 모델 묶음이 없는 시험 환경에서는 사용 불가로 표시
+    # 모델 묶음이 없는 시험 환경에서는 사용 불가로 표시. 근거 재정렬(rerank)은 2026-12-20 사용자 결정으로 더함
+    assert {m["key"] for m in d["models"]} == {"explain", "semantic", "rerank"}
 
 
 def test_malformed_dev_key_is_ignored_not_500(api, tmp_path, monkeypatch):

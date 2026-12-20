@@ -188,13 +188,45 @@ jobs:
           bash scripts/build_e5_gguf.sh
           rm -rf models/e5/hf-*
           ls -la models/e5
+  rerank-model:
+    # 설치본 빌드는 요청할 때만(2026-12-02 사용자 결정): 수동 실행(workflow_dispatch), 버전 태그, 커밋 메시지에 [build] 또는 [release]
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[build]') || contains(github.event.head_commit.message, '[release]')
+    # 근거 재정렬 모델 두 개(bge-reranker-v2-m3 → Q5_K_M, mmarco-mMiniLMv2-L12 → Q8_0, Apache-2.0) 공식 리비전 → GGUF(scripts/build_rerank_gguf.sh). 결과는 캐시에만 둔다.
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6
+        with:
+          path: models/rerank
+          key: rerank-bgev2m3-953dc6f6-q5km-mmarco-1427fd65-q8-lcp0.3.38-v1
+          enableCrossOsArchive: true
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7
+        if: steps.cache.outputs.cache-hit != 'true'
+        # 3.14: 백엔드 venv(양자화 엔진), 3.11: 변환 도구 venv(prepare_llama_tools.sh — 모델 묶음 재현성, numpy<2.3·transformers 4.48.3)
+        with:
+          python-version: |
+            3.11
+            3.14
+      - name: convert (cache miss only)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          python3.14 -m venv backend/.venv
+          backend/.venv/bin/pip install -q -r backend/requirements.lock.txt
+          # 양자화(llama_model_quantize)에 쓰는 엔진: prepare_llama_tools.sh --with-engine과 같은 CPU 빌드
+          CMAKE_ARGS="-DGGML_NATIVE=OFF -DGGML_AVX2=ON -DGGML_BLAS=OFF" backend/.venv/bin/pip install -q --no-cache-dir "llama-cpp-python==0.3.38"
+          bash scripts/prepare_llama_tools.sh
+          bash scripts/build_rerank_gguf.sh
+          rm -rf models/rerank/hf-*
+          ls -la models/rerank
   windows-package:
     # 설치본 빌드는 요청할 때만(2026-12-02 사용자 결정): 수동 실행(workflow_dispatch), 버전 태그, 커밋 메시지에 [build] 또는 [release]
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[build]') || contains(github.event.head_commit.message, '[release]')
     # Windows 설치본 빌드와 설치본 백엔드 실행 점검(A.X 포함). 모델은 model 작업의 캐시에서 받는다.
     runs-on: windows-latest
     timeout-minutes: 60
-    needs: [windows, embed-model, explain-model]
+    needs: [windows, embed-model, rerank-model, explain-model]
     permissions:
       contents: write
     steps:
@@ -231,10 +263,17 @@ jobs:
           key: e5base-d1287505-q8-lcp0.3.38-v1
           enableCrossOsArchive: true
           fail-on-cache-miss: true
+      - name: restore rerank models
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6
+        with:
+          path: models/rerank
+          key: rerank-bgev2m3-953dc6f6-q5km-mmarco-1427fd65-q8-lcp0.3.38-v1
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
       - name: model files match the pinned values
         shell: pwsh
         run: |
-          $m = @("embed=models\e5\model-manifest.json"); if (Test-Path models\ax4\model-manifest.json) { $m += "llm=models\ax4\model-manifest.json" }
+          $m = @("embed=models\e5\model-manifest.json", "rerank=models\rerank\model-manifest.json"); if (Test-Path models\ax4\model-manifest.json) { $m += "llm=models\ax4\model-manifest.json" }
           backend\.venv\Scripts\python -I scripts\check_model_pins.py @m
           if ($LASTEXITCODE -ne 0) { throw "모델 확인값이 앱의 고정값과 다름(packages/content/models.json)" }
       - name: packaged backend smoke without model (production profile)
@@ -242,11 +281,12 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path $env:RUNNER_TEMP\da-data | Out-Null
           backend\.venv\Scripts\python tests\smoke\packaged_backend.py backend\dist\DisciplineAssistantBackend\DisciplineAssistantBackend.exe $env:RUNNER_TEMP\da-data
-      - name: packaged backend smoke with A.X 4.0 Light and e5 on Windows
+      - name: packaged backend smoke with A.X 4.0 Light, e5 and rerank on Windows
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path $env:RUNNER_TEMP\da-data2 | Out-Null
           $env:DA_EMBED_MANIFEST = (Resolve-Path models\e5\model-manifest.json).Path
+          $env:DA_RERANK_MANIFEST = (Resolve-Path models\rerank\model-manifest.json).Path
           if (Test-Path models\ax4\model-manifest.json) { $env:DA_MODEL_MANIFEST = (Resolve-Path models\ax4\model-manifest.json).Path; $env:SMOKE_EXPLAIN = "1" } else { Write-Host "A.X 모델 없음: AI 점검 미실시" }
           $env:SMOKE_TIMEOUT = "600"
           backend\.venv\Scripts\python tests\smoke\packaged_backend.py backend\dist\DisciplineAssistantBackend\DisciplineAssistantBackend.exe $env:RUNNER_TEMP\da-data2
