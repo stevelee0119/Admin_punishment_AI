@@ -24,5 +24,6 @@ def same(role: str, manifest: Path, m: dict | None = None) -> bool:
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # Windows CI 콘솔(cp1252)은 한글을 못 내 첫 줄에서 멈췄다(2026-12-21)
     pairs = [a.split("=", 1) for a in sys.argv[1:]]
     sys.exit(0 if pairs and all([same(r, Path(p)) for r, p in pairs]) else 1)
