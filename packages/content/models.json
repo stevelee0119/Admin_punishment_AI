@@ -10,7 +10,7 @@
  },
  "rerank": {
   "model_id": "BAAI/bge-reranker-v2-m3",
-  "sha256": "3e52ae4a69b53f4a4cb70cb65b28a448ffaadb15c4e98461d1e9b65ded2d7dd6"
+  "sha256": "d320b52ca479e1140c77d93b799dfdd6f8251d32345737db46e1456567e1f63a"
  },
  "rerank_screen": {
   "model_id": "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1",
