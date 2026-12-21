@@ -17,6 +17,10 @@
     "appId": "kr.mil.discipline-assistant.dev",
     "productName": "DisciplineAssistant",
     "asar": true,
+    "electronLanguages": [
+      "ko",
+      "en-US"
+    ],
     "files": [
       "main.mjs",
       "hangul.mjs",

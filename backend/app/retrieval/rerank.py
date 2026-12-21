@@ -17,16 +17,18 @@ from __future__ import annotations
 import json
 import os
 import threading
-import time
 from pathlib import Path
+
+from . import idle as _idle
 
 TOP_N = 5          # 다시 매기는 후보 조문 수(4는 판정 세트 상위 3개 적중이 기준 미달, 6은 느리고 낫지 않음 — 실측)
 SURE = 3.0         # 원래 1위의 점수가 이 값 이상이면 나머지를 매기지 않는다(개발 세트: 결과 같음·시간 약 10% 단축, 2 이하는 정확도가 깎임)
 DOC_CHARS = 1000   # 후보 글: '문서 이름 조문 제목' + 본문 앞부분(줄여도 시간 이득이 작고 정확도가 깎임, 실측)
 QUESTION_CHARS = 300
 SEP = "</s></s>"   # 질문과 글 사이 구분 기호(특수 기호로 읽혀야 원본 모델과 점수가 같다)
-IDLE_SECONDS = 300.0       # 이 시간 동안 규정 질문이 없으면 모델을 내린다(약 0.65GB 반환, 다시 올리는 데 약 1초)
-KEEP_LOADED_RAM_GB = 24.0  # 메모리가 이보다 넉넉한 PC는 내리지 않고, 시작할 때 미리 올린다
+IDLE_SECONDS = _idle.IDLE_SECONDS              # 이 시간 동안 규정 질문이 없으면 모델을 내린다(약 0.65GB 반환, 다시 올리는 데 약 1초)
+KEEP_LOADED_RAM_GB = _idle.KEEP_LOADED_RAM_GB  # 메모리가 이보다 넉넉한 PC는 내리지 않고, 시작할 때 미리 올린다
+_roomy = _idle.roomy
 
 
 def doc_text(r, chars: int) -> str:
@@ -41,8 +43,7 @@ class _Scorer:
         self.path, self.n_ctx, self.idle = path, n_ctx, idle
         self._llm = None
         self._lock = threading.Lock()
-        self._used = 0.0
-        self._timer: threading.Timer | None = None
+        self._idle = _idle.IdleRelease(self._lock, idle, self._release)
 
     def _open(self) -> None:
         if self._llm is None:
@@ -60,7 +61,7 @@ class _Scorer:
         """모델을 미리 올린다(메모리가 넉넉한 PC에서 시작할 때)."""
         with self._lock:
             self._open()
-            self._touch()
+            self._idle.touch()
 
     def loaded(self) -> bool:
         return self._llm is not None
@@ -72,34 +73,12 @@ class _Scorer:
                 # 한 쌍씩 매긴다(여러 쌍을 묶으면 더 느리다, 실측). 점수는 결과의 첫 값이다.
                 return [float(self._llm.embed(question + SEP + d, truncate=True)[0]) for d in docs]
             finally:
-                self._touch()
+                self._idle.touch()
 
-    def _touch(self) -> None:
-        self._used = time.monotonic()
-        if self.idle is not None and self._timer is None:
-            self._arm(self.idle)
-
-    def _arm(self, delay: float) -> None:
-        t = self._timer = threading.Timer(max(delay, 0.01), self._release_if_idle)
-        t.daemon = True
-        t.start()
-
-    def _release_if_idle(self) -> None:
-        with self._lock:
-            self._timer = None
-            if self._llm is None or self.idle is None:
-                return
-            left = self.idle - (time.monotonic() - self._used)
-            if left > 0:  # 그사이 쓰였다 — 남은 시간만큼 다시 기다린다
-                self._arm(left)
-                return
-            m, self._llm = self._llm, None
-            close = getattr(m, "close", None)
-            if close:
-                try:
-                    close()
-                except Exception:  # noqa: BLE001
-                    pass
+    def _release(self) -> None:
+        m, self._llm = self._llm, None
+        if m is not None:
+            _idle.close_model(m)
 
 
 def _valid(sc, n: int) -> bool:
@@ -159,15 +138,6 @@ def _verify(manifest: Path) -> bool:
     if not pinned(m, "rerank") or not p.exists():
         return False
     return verify_file(p, m["sha256"], VERIFY_CACHE.with_name(VERIFY_CACHE.name + ".json") if VERIFY_CACHE else None)
-
-
-def _roomy() -> bool:
-    """메모리가 넉넉한 PC인가(모델을 올려 둔다). 알 수 없으면 아니라고 본다."""
-    try:
-        from ..services.system import _ram_gb  # noqa: PLC0415
-        return (_ram_gb() or 0) >= KEEP_LOADED_RAM_GB
-    except Exception:  # noqa: BLE001
-        return False
 
 
 def get() -> Reranker | None:

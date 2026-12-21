@@ -18,6 +18,7 @@ import threading
 from pathlib import Path
 
 from . import answer as A
+from . import idle as _idle
 
 QUERY_PREFIX = "query: "
 PASSAGE_PREFIX = "passage: "
@@ -65,8 +66,10 @@ def text_key(t: str) -> str:
 
 
 class SemanticSearch:
-    def __init__(self, manifest: Path | None, index_dir: Path | None = None, embed=None, n_batch: int = 128, extra_dir: Path | None = None):
-        """embed(글자 목록) → 벡터 목록. 주어지지 않으면 manifest의 GGUF를 llama-cpp로 연다(시험에서는 가짜 embed를 넣는다)."""
+    def __init__(self, manifest: Path | None, index_dir: Path | None = None, embed=None, n_batch: int = 128, extra_dir: Path | None = None,
+                 idle: float | None = None):
+        """embed(글자 목록) → 벡터 목록. 주어지지 않으면 manifest의 GGUF를 llama-cpp로 연다(시험에서는 가짜 embed를 넣는다).
+        idle(초) 동안 벡터 계산이 없으면 모델을 내리고 다음 계산 때 다시 연다(None이면 내리지 않음, 색인 벡터는 그대로 둔다)."""
         self.manifest = json.loads(Path(manifest).read_text("utf-8")) if manifest else {}
         self.model_path = Path(manifest).parent / self.manifest["file"] if manifest else None
         self._embed = embed
@@ -78,6 +81,7 @@ class SemanticSearch:
         self.pooling = {"mean": 1, "cls": 2}.get(self.manifest.get("pooling", "mean"), 1)
         self._llm = None
         self._lock = threading.Lock()
+        self._idle = _idle.IdleRelease(self._lock, idle, self._release)
         self.vectors: dict[str, list[float]] = {}
         index_dir = index_dir or _default_index()
         meta = index_dir / "index.json"
@@ -167,8 +171,19 @@ class SemanticSearch:
                     # 더 긴 글은 앞 128토큰만 쓴다(truncate). 색인은 build_semantic_index.py가 미리 계산한다.
                     self._llm = llama_cpp.Llama(model_path=str(self.model_path), embedding=True, n_ctx=512, n_batch=self.n_batch, n_ubatch=self.n_batch,
                                                 pooling_type=self.pooling, n_gpu_layers=0, verbose=False, n_threads=max(1, min(4, _cores())))
-                v = np.array([self._llm.embed(t, truncate=True) for t in texts], dtype="float32")
+                try:
+                    v = np.array([self._llm.embed(t, truncate=True) for t in texts], dtype="float32")
+                finally:
+                    self._idle.touch()
         return v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-9)
+
+    def loaded(self) -> bool:
+        return self._llm is not None
+
+    def _release(self) -> None:
+        m, self._llm = self._llm, None
+        if m is not None:
+            _idle.close_model(m)
 
     def score_texts(self, question: str, texts: list[str]) -> list[float]:
         """질문과 글들의 유사도(글 순서대로). 색인에 없는 글은 MISSING_MAX개까지만 새로 계산하고 나머지는 -1.
@@ -284,7 +299,8 @@ def get() -> SemanticSearch | None:
         import llama_cpp  # noqa: F401, PLC0415
         if manifest.exists() and _verify(manifest):
             idx = os.environ.get("DA_SEMANTIC_INDEX")
-            _INSTANCE = SemanticSearch(manifest, Path(idx) if idx else None, extra_dir=EXTRA_INDEX)
+            _INSTANCE = SemanticSearch(manifest, Path(idx) if idx else None, extra_dir=EXTRA_INDEX,
+                                           idle=None if _idle.roomy() else _idle.IDLE_SECONDS)
     except Exception:  # noqa: BLE001 — 의미 검색이 없어도 낱말 검색으로 동작
         _INSTANCE = None
     return _INSTANCE
