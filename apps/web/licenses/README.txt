@@ -35,13 +35,15 @@
 - multilingual-e5-base (intfloat), 원본 리비전 d128750597153bb5987e10b1c3493a34e5a4502a
   라이선스: MIT (모델 카드 표기). 출처: https://huggingface.co/intfloat/multilingual-e5-base
   라이선스 전문: licenses\models\e5\SOURCE_LICENSE.txt (설치본 resources\embed\SOURCE_LICENSE에도 있음)
-  사용 방식: 근거 조문을 의미로 찾는 데만 씀(답 문장을 만들지 않음). 원본 가중치를 GGUF로 바꾸고 Q8_0으로 양자화함(내용 수정 없음).
+  사용 방식: 근거 조문을 의미로 찾는 데만 씀(답 문장을 만들지 않음). 원본 가중치를 GGUF로 바꾸고 Q8_0으로 양자화한 뒤
+  다국어 낱말 표에서 한글·영문·숫자·기호·한자 밖의 글자가 든 낱말의 행을 뺌(남긴 값은 바꾸지 않음).
 
 - bge-reranker-v2-m3 (BAAI), 원본 리비전 953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e
   라이선스: Apache-2.0 (모델 카드 표기). 출처: https://huggingface.co/BAAI/bge-reranker-v2-m3
   라이선스 전문: licenses\models\rerank\SOURCE_LICENSE.txt (설치본 resources\rerank\SOURCE_LICENSE에도 있음)
   사용 방식: 찾은 근거 조문을 질문과 함께 읽어 순서를 다시 매기는 데만 씀(답 문장을 만들지 않음, 조문 글을 바꾸지 않음).
-  원본 가중치를 GGUF로 바꾸고 Q5_K_M으로 양자화함(내용 수정 없음).
+  원본 가중치를 GGUF로 바꾸고 Q5_K_M으로 양자화한 뒤 다국어 낱말 표에서 한글·영문·숫자·기호·한자 밖의 글자가 든 낱말의 행을 뺌
+  (남긴 값은 바꾸지 않음).
 
 - A.X 4.0 Light (SK Telecom, skt/A.X-4.0-Light), 원본 리비전 ba21c20ea1b31ded1ec3e2fb432335077dc4be98
   라이선스: Apache-2.0. 출처: https://huggingface.co/skt/A.X-4.0-Light (기반 모델 Qwen 2.5, Alibaba Cloud, Apache-2.0)

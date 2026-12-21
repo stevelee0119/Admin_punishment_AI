@@ -168,7 +168,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6
         with:
           path: models/e5
-          key: e5base-d1287505-q8-lcp0.3.38-v1
+          key: e5base-d1287505-q8-lcp0.3.38-v2
           enableCrossOsArchive: true
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7
         if: steps.cache.outputs.cache-hit != 'true'
@@ -188,6 +188,9 @@ jobs:
           bash scripts/build_e5_gguf.sh
           rm -rf models/e5/hf-*
           ls -la models/e5
+      - name: model file matches the pinned value
+        # 낱말 표를 줄인 파일의 확인값이 앱 고정값과 같은지 여기서 먼저 본다(Windows 작업까지 기다리지 않게)
+        run: python3 -I scripts/check_model_pins.py embed=models/e5/model-manifest.json
   rerank-model:
     # 설치본 빌드는 요청할 때만(2026-12-02 사용자 결정): 수동 실행(workflow_dispatch), 버전 태그, 커밋 메시지에 [build] 또는 [release]
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[build]') || contains(github.event.head_commit.message, '[release]')
@@ -200,7 +203,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6
         with:
           path: models/rerank
-          key: rerank-bgev2m3-953dc6f6-q5km-lcp0.3.38-v2
+          key: rerank-bgev2m3-953dc6f6-q5km-lcp0.3.38-v3
           enableCrossOsArchive: true
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7
         if: steps.cache.outputs.cache-hit != 'true'
@@ -262,14 +265,14 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6
         with:
           path: models/e5
-          key: e5base-d1287505-q8-lcp0.3.38-v1
+          key: e5base-d1287505-q8-lcp0.3.38-v2
           enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: restore rerank model
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6
         with:
           path: models/rerank
-          key: rerank-bgev2m3-953dc6f6-q5km-lcp0.3.38-v2
+          key: rerank-bgev2m3-953dc6f6-q5km-lcp0.3.38-v3
           enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: model files match the pinned values

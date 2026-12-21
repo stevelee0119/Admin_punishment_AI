@@ -1,4 +1,5 @@
 BAAI/bge-reranker-v2-m3 (https://huggingface.co/BAAI/bge-reranker-v2-m3)
 License: Apache-2.0 (모델 카드 표기). Copyright (c) the authors (Beijing Academy of Artificial Intelligence).
 
-이 파일은 원본 가중치를 llama.cpp 변환기로 GGUF로 바꾸고 양자화한 것이다(내용 수정 없음).
+이 파일은 원본 가중치를 llama.cpp 변환기로 GGUF로 바꾸고 양자화한 뒤, 다국어 낱말 표에서 한글·영문·숫자·기호·한자 밖의
+글자가 든 낱말의 행을 뺀 것이다(변경 사항: 형식 변환·양자화·낱말 표 줄이기. 남긴 값은 바꾸지 않음).

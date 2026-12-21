@@ -6,10 +6,10 @@
  },
  "embed": {
   "model_id": "intfloat/multilingual-e5-base",
-  "sha256": "7babdba693b906c853bf12b8b82a0ce9abac162c381257352d3248606079eeeb"
+  "sha256": "15f644fa91734aedc3845e91c09b1d34211a57c38989ae39b11e5311ad0efbeb"
  },
  "rerank": {
   "model_id": "BAAI/bge-reranker-v2-m3",
-  "sha256": "d320b52ca479e1140c77d93b799dfdd6f8251d32345737db46e1456567e1f63a"
+  "sha256": "7433f5c19332c5a3a097895e7e937c7a542ad565cacb6b3c407630a4fad6b13c"
  }
 }

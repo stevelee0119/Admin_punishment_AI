@@ -29,9 +29,14 @@ echo "[3/4] Q8_0 양자화"
 import ctypes, sys, llama_cpp
 out = sys.argv[1]
 p = llama_cpp.llama_model_quantize_default_params(); p.ftype = 7  # LLAMA_FTYPE_MOSTLY_Q8_0
-rc = llama_cpp.llama_model_quantize(f"{out}/multilingual-e5-base-f16.gguf".encode(), f"{out}/multilingual-e5-base-Q8_0.gguf".encode(), ctypes.byref(p))
+rc = llama_cpp.llama_model_quantize(f"{out}/multilingual-e5-base-f16.gguf".encode(), f"{out}/multilingual-e5-base-Q8_0-full.gguf".encode(), ctypes.byref(p))
 assert rc == 0, rc
 PYEOF
+# 낱말 표 줄이기(2026-12-21, docs/eval/2026-12-21-낱말표-잘라내기/): 쓰지 않는 글자의 낱말 행을 뺀다. 남긴 값은 바이트 그대로라
+# 벡터가 원본과 같다(색인을 다시 만들지 않아도 된다). 파일 303 → 183MB, 메모리 −180MB.
+"$PY" "$ROOT/scripts/prune_gguf_vocab.py" prune "$OUT/multilingual-e5-base-Q8_0-full.gguf" "$OUT/multilingual-e5-base-Q8_0.gguf" --gguf-py "$(dirname "$CONV")/gguf-py"
+"$ROOT/backend/.venv/bin/python" "$ROOT/scripts/prune_gguf_vocab.py" check "$OUT/multilingual-e5-base-Q8_0-full.gguf" "$OUT/multilingual-e5-base-Q8_0.gguf" "$ROOT/packages/content/dev-package/articles.json"
+rm -f "$OUT/multilingual-e5-base-Q8_0-full.gguf" "$OUT/multilingual-e5-base-Q8_0.gguf.keep.json"
 
 echo "[4/4] manifest·고지"
 cp "$SRC/README.md" "$OUT/SOURCE_README.md"
@@ -39,7 +44,8 @@ cp "$ROOT/scripts/licenses/e5_SOURCE_LICENSE.txt" "$OUT/SOURCE_LICENSE"  # 원�
 cat > "$OUT/NOTICE" <<'EOF'
 intfloat/multilingual-e5-base (https://huggingface.co/intfloat/multilingual-e5-base)
 License: MIT (모델 카드 표기). Copyright (c) the authors (Liang Wang et al., Microsoft).
-이 파일은 원본 가중치를 llama.cpp 변환기로 GGUF로 바꾸고 Q8_0으로 양자화한 것이다(내용 수정 없음).
+이 파일은 원본 가중치를 llama.cpp 변환기로 GGUF로 바꾸고 Q8_0으로 양자화한 뒤, 다국어 낱말 표에서 한글·영문·숫자·기호·한자 밖의
+글자가 든 낱말의 행을 뺀 것이다(변경 사항: 형식 변환·양자화·낱말 표 줄이기. 남긴 값은 바꾸지 않음).
 EOF
 "$ROOT/backend/.venv/bin/python" -I - "$OUT" "$REV" "$CONV" <<'PYEOF'
 import hashlib, json, pathlib, sys
@@ -47,7 +53,7 @@ out, rev, conv = pathlib.Path(sys.argv[1]), sys.argv[2], pathlib.Path(sys.argv[3
 f = out / "multilingual-e5-base-Q8_0.gguf"
 sha = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
 m = {"model_id": "intfloat/multilingual-e5-base", "source_revision": rev, "license": "MIT", "file": f.name, "sha256": sha(f),
-     "size": f.stat().st_size, "quantization": "Q8_0", "pooling": "mean", "query_prefix": "query: ", "passage_prefix": "passage: ",
+     "size": f.stat().st_size, "quantization": "Q8_0", "vocab": "pruned (scripts/prune_gguf_vocab.py)", "pooling": "mean", "query_prefix": "query: ", "passage_prefix": "passage: ",
      "source_weights_sha256": sha(out / f"hf-{rev}" / "model.safetensors"),
      "converter_commit": f"llama-cpp-python==0.3.38 vendored llama.cpp; convert_hf_to_gguf.py sha256={sha(conv)}",
      "runtime_version": "llama-cpp-python==0.3.38", "license_files": ["SOURCE_LICENSE", "SOURCE_README.md", "NOTICE"],

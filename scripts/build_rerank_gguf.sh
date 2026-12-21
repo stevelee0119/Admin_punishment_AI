@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # 근거 재정렬 모델 → GGUF (2026-12-20 사용자 결정, 실측 docs/eval/2026-12-20-재정렬-실측/ · 2026-12-21-재정렬-효율화/).
 #   BAAI/bge-reranker-v2-m3 (Apache-2.0) → Q5_K_M (실측: Q8과 정확도 같고 약 35% 빠름, Q4는 정확도가 깎임)
+#   12-21: 낱말 표 줄이기(scripts/prune_gguf_vocab.py, 파일 468 → 345MB·메모리 −250MB, 점수 같음 — docs/eval/2026-12-21-낱말표-잘라내기/).
 #   12-21: 거르기 모델(mmarco-MiniLM)은 뺐다(정확도 같은 수준, 파일 133MB·메모리 약 440MB 절감).
 # - 공식 원본 리비전을 고정해 내려받는다. 커뮤니티 GGUF를 쓰지 않는다.
 # - 변환기: llama-cpp-python 0.3.38 소스의 convert_hf_to_gguf.py(prepare_llama_tools.sh가 준비한 models/tools).
@@ -29,7 +30,7 @@ for spec in "$MAIN"; do
   done
   echo "[변환] $NAME f16 → $QN"
   "$PY" "$CONV" "$SRC" --outfile "$OUT/$NAME-f16.gguf" --outtype f16
-  "$BPY" - "$ROOT/backend" "$OUT/$NAME-f16.gguf" "$OUT/$NAME-$QN.gguf" "$FT" <<'PYEOF'
+  "$BPY" - "$ROOT/backend" "$OUT/$NAME-f16.gguf" "$OUT/$NAME-$QN-full.gguf" "$FT" <<'PYEOF'
 import ctypes, sys
 sys.path.insert(0, sys.argv[1])
 from app.inference import llm as engine
@@ -40,6 +41,10 @@ rc = llama_cpp.llama_model_quantize(sys.argv[2].encode(), sys.argv[3].encode(), 
 assert rc == 0, rc
 PYEOF
   rm -f "$OUT/$NAME-f16.gguf"
+  echo "[낱말 표 줄이기] 쓰지 않는 글자의 낱말 행을 뺀다(남긴 값은 바이트 그대로, scripts/prune_gguf_vocab.py)"
+  "$PY" "$ROOT/scripts/prune_gguf_vocab.py" prune "$OUT/$NAME-$QN-full.gguf" "$OUT/$NAME-$QN.gguf" --gguf-py "$(dirname "$CONV")/gguf-py"
+  "$BPY" "$ROOT/scripts/prune_gguf_vocab.py" check "$OUT/$NAME-$QN-full.gguf" "$OUT/$NAME-$QN.gguf" "$ROOT/packages/content/dev-package/articles.json"
+  rm -f "$OUT/$NAME-$QN-full.gguf" "$OUT/$NAME-$QN.gguf.keep.json"
 done
 
 echo "[manifest·고지]"
@@ -54,7 +59,7 @@ def part(spec, **extra):
     name, repo, rev, qn, _ft = spec.split("|")
     f = out / f"{name}-{qn}.gguf"
     return {"model_id": repo, "source_revision": rev, "license": "Apache-2.0", "file": f.name, "sha256": sha(f), "size": f.stat().st_size,
-            "quantization": qn, "source_weights_sha256": sha(out / f"hf-{name}-{rev}" / "model.safetensors"), **extra}, out / f"hf-{name}-{rev}" / "README.md"
+            "quantization": qn, "vocab": "pruned (scripts/prune_gguf_vocab.py)", "source_weights_sha256": sha(out / f"hf-{name}-{rev}" / "model.safetensors"), **extra}, out / f"hf-{name}-{rev}" / "README.md"
 main, r1 = part(sys.argv[3], doc_chars=1000, n_ctx=1024, top_n=5, sure=3.0)
 main.update({"converter_commit": f"llama-cpp-python==0.3.38 vendored llama.cpp; convert_hf_to_gguf.py sha256={sha(conv)}",
              "runtime_version": "llama-cpp-python==0.3.38", "license_files": ["SOURCE_LICENSE", "SOURCE_README.md", "NOTICE"],
@@ -63,7 +68,8 @@ main.update({"converter_commit": f"llama-cpp-python==0.3.38 vendored llama.cpp; 
 (out / "NOTICE").write_text(
     "BAAI/bge-reranker-v2-m3 (https://huggingface.co/BAAI/bge-reranker-v2-m3)\n"
     "License: Apache-2.0 (모델 카드 표기). Copyright (c) the authors (Beijing Academy of Artificial Intelligence).\n\n"
-    "이 파일은 원본 가중치를 llama.cpp 변환기로 GGUF로 바꾸고 양자화한 것이다(내용 수정 없음).\n", "utf-8")
+    "이 파일은 원본 가중치를 llama.cpp 변환기로 GGUF로 바꾸고 양자화한 뒤, 다국어 낱말 표에서 한글·영문·숫자·기호·한자 밖의\n"
+    "글자가 든 낱말의 행을 뺀 것이다(변경 사항: 형식 변환·양자화·낱말 표 줄이기. 남긴 값은 바꾸지 않음).\n", "utf-8")
 (out / "model-manifest.json").write_text(json.dumps(main, ensure_ascii=False, indent=2), "utf-8")
 print(json.dumps(main, ensure_ascii=False, indent=2))
 PYEOF
