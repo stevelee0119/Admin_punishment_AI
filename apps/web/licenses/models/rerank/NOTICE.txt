@@ -1,7 +1,4 @@
 BAAI/bge-reranker-v2-m3 (https://huggingface.co/BAAI/bge-reranker-v2-m3)
 License: Apache-2.0 (모델 카드 표기). Copyright (c) the authors (Beijing Academy of Artificial Intelligence).
 
-cross-encoder/mmarco-mMiniLMv2-L12-H384-v1 (https://huggingface.co/cross-encoder/mmarco-mMiniLMv2-L12-H384-v1)
-License: Apache-2.0 (모델 카드 표기). Copyright (c) the authors (Sentence Transformers / UKP Lab).
-
-이 파일들은 원본 가중치를 llama.cpp 변환기로 GGUF로 바꾸고 양자화한 것이다(내용 수정 없음).
+이 파일은 원본 가중치를 llama.cpp 변환기로 GGUF로 바꾸고 양자화한 것이다(내용 수정 없음).

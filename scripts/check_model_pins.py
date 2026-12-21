@@ -1,7 +1,6 @@
 """배포할 모델 파일이 앱에 고정한 값(packages/content/models.json)과 같은지 본다. 다르면 1.
 
 사용: python -I scripts/check_model_pins.py llm=models/ax4/model-manifest.json embed=models/e5/model-manifest.json rerank=models/rerank/model-manifest.json
-rerank는 manifest 하나에 정밀 모델과 거르기 모델(screen)이 함께 있어 둘 다 본다(고정값 rerank·rerank_screen).
 """
 import hashlib
 import json
@@ -11,11 +10,8 @@ from pathlib import Path
 PINS = json.loads((Path(__file__).resolve().parents[1] / "packages/content/models.json").read_text("utf-8"))
 
 
-def same(role: str, manifest: Path, m: dict | None = None) -> bool:
-    if m is None:
-        m = json.loads(manifest.read_text("utf-8"))
-        if role == "rerank":  # 거르기 모델도 함께
-            return all([same("rerank", manifest, {k: v for k, v in m.items() if k != "screen"}), same("rerank_screen", manifest, m.get("screen") or {"file": "-", "model_id": None, "sha256": None})])
+def same(role: str, manifest: Path) -> bool:
+    m = json.loads(manifest.read_text("utf-8"))
     with open(manifest.parent / m["file"], "rb") as fh:
         real = hashlib.file_digest(fh, "sha256").hexdigest()
     ok = PINS[role] == {"model_id": m["model_id"], "sha256": real} and m["sha256"] == real

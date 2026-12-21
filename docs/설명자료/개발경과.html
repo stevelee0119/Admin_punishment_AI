@@ -97,8 +97,8 @@ tr:nth-child(even) td { background: #F6F8FC; }
     <h3>목차</h3>
     <div class="toc">
       <div><span>1. 아키텍처 요약</span><span>2</span></div><div><span>4. 채택하지 않은 실험과 이유</span><span>18</span></div>
-      <div><span>2. 설계 원칙·평가 체계</span><span>3</span></div><div><span>5. 평가 수치 변화(봉인 세트 위주)</span><span>21</span></div>
-      <div><span>3. 일자별 기술 개선 내역</span><span>5</span></div><div><span>6. 남은 과제·미실시 항목</span><span>22</span></div>
+      <div><span>2. 설계 원칙·평가 체계</span><span>3</span></div><div><span>5. 평가 수치 변화(봉인 세트 위주)</span><span>22</span></div>
+      <div><span>3. 일자별 기술 개선 내역</span><span>5</span></div><div><span>6. 남은 과제·미실시 항목</span><span>23</span></div>
     </div>
     <p class="note">근거: 저장소의 <code>CLAUDE.md</code> ‘사용자 결정’ 절(날짜별 결정·구현·실측 기록), <code>git log</code>(커밋 311개, 날짜는 작성일 기준), <code>docs/eval/</code> 날짜별 평가 기록. 이 세 곳에 없는 수치는 적지 않았다. 표기: ‘바르게·잘못 저장·놓침’은 대화 평가 판정 건수, ‘봉인’은 규칙·지시문을 고칠 때 보지 않는 평가 세트다. 응답 시간은 따로 적지 않으면 Linux 4코어 개발 컨테이너 값이며, Windows 값은 ‘Windows’로 표시했다. 낮은 사양 배포 PC 실측은 아직 하지 않았다.</p>
   </div>
@@ -124,7 +124,7 @@ tr:nth-child(even) td { background: #F6F8FC; }
   </div></div>
   <div class="layer"><div class="lb">AI·검색</div><div class="mods" style="grid-template-columns:1fr 1fr 1fr">
     <div class="mod mint"><b>inference/llm.py</b>llama.cpp(llama-cpp-python 0.3.38) 공용 어댑터 <code>LlamaAdapter</code>. 모델 A.X 4.0 Light Q4_K_M 약 4.4GB(<code>models/ax4</code>, 별도 묶음 배포). JSON 문법 제약 없이 지시문 + <code>find_json</code>, 1회 재시도. CPU 변형 엔진(ggml-cpu-*) 동봉</div>
-    <div class="mod mint"><b>retrieval/</b>근거 검색 <code>answer.py</code>(번호 직행·trigram·띄어쓰기 무시, 동의어 <code>synonyms.py</code>, 별표 수치 범위 <code>ranges.py</code>) + 의미 검색 multilingual-e5-base Q8_0(<code>semantic.py</code>), 근거 재정렬 두 단계(<code>rerank.py</code>: mmarco-MiniLM 거르기 → bge-reranker-v2-m3 정밀), 교재 <code>guide.py</code>, 판례·검토된 해석</div>
+    <div class="mod mint"><b>retrieval/</b>근거 검색 <code>answer.py</code>(번호 직행·trigram·띄어쓰기 무시, 동의어 <code>synonyms.py</code>, 별표 수치 범위 <code>ranges.py</code>) + 의미 검색 multilingual-e5-base Q8_0(<code>semantic.py</code>), 근거 재정렬(<code>rerank.py</code>: bge-reranker-v2-m3가 상위 5개를 다시 매김, 쓰지 않으면 모델을 내림), 교재 <code>guide.py</code>, 판례·검토된 해석</div>
     <div class="mod mint"><b>규정 질문</b>AI는 답하는 원문 문장 번호만 고르고(15/15 지시문), 화면은 원문 강조 + 별도 ‘AI 설명’(<code>explainer.py</code>, 근거 밖 숫자·알려진 오독이면 숨김). 법령 조문을 AI가 바꿔 쓰지 않음</div>
   </div></div>
   <div class="layer"><div class="lb">문서·규칙·저장</div><div class="mods" style="grid-template-columns:1fr 1fr 1fr">
@@ -425,6 +425,11 @@ tr:nth-child(even) td { background: #F6F8FC; }
     <li><span class="k ev">평가</span><b>속도 대안</b>: 큰 모델 단독 Q8 4.7초 → 두 단계 + Q5 2.0초. 스레드 수·묶음 처리·모델 동시 실행·후보 글 줄이기·F16은 효과 없음, Q4·작은 모델 단독은 정확도를 내줌(4장 표, <code>docs/eval/2026-12-20-재정렬-실측/</code>).</li>
     <li><span class="k ops">운영</span>설치본 빌드로 확인: 정밀 모델(Q5_K_M)은 Windows와 CI(Linux)에서 만든 파일의 확인값이 달라 고정값을 CI 산출물 값으로 둠(거르기 Q8_0은 같음). 고정값 점검 스크립트가 Windows CI 콘솔에서 한글 출력 오류로 멈추던 것 수정, 재정렬 모델 작업에서 먼저 점검. GitHub의 Claude 작업 흐름 2개(코드 리뷰·댓글 호출) 추가. 종속성 갱신(sqlcipher3 0.7.0 등).</li>
   </ul></div>
+  <div class="day"><div class="dh"><span class="d">12. 21.</span><span class="dt">재정렬 효율화: 거르기 모델 제거·1위 직행·유휴 해제</span><span class="dc">커밋 1</span></div><ul>
+    <li><span class="k ai">검색</span><b>거르기 모델(mmarco) 제거</b>(사용자 결정): 정밀 모델 하나로 상위 5개를 매긴다. 원래 1위를 먼저 매겨 점수가 3.0 이상이면 나머지를 매기지 않는다(<code>rerank.TOP_N·SURE</code>). 전체 209문항 실제 경로: 첫 결과 정답 168 → 167, 상위 3개 190 → 191, 시간 중앙값 2.0 → 2.2초. 판정 세트 47·53으로 사전 기준(상위 3개 54)에 1건 미달이나 채택 — 모델 파일 601 → 468MB, 재정렬 메모리 약 1.1 → 0.7GB.</li>
+    <li><span class="k ops">운영</span><b>유휴 해제</b>: 규정 질문이 5분 없으면 재정렬 모델을 내린다(메모리 24GB 미만 PC, 654MB 반환·다시 올릴 때 +0.5초). 시작한 뒤 뒤에서 모델 파일 확인을 마치고 24GB 이상 PC는 모델도 올려 둔다. 예열 목록에 비위 유형 판정·문장 정리 지시문 추가(첫 호출 6.1 → 1.1초·10.5 → 1.1초). 릴리스 zip은 설치 파일을 다시 압축하지 않고 담는다.</li>
+    <li><span class="k no">미채택</span>e5 양자화 낮추기, 혼합 점수 격차 직행, 문맥 버퍼 축소, 압축 수준 ‘최대’, numpy 모듈 제외, ‘달라진 점’ 지시문 예열(4장 표, <code>docs/eval/2026-12-21-재정렬-효율화/</code>).</li>
+  </ul></div>
   <div class="foot">징계업무보조 AI 개발 경과 · 17</div>
 </section>
 
@@ -482,11 +487,23 @@ tr:nth-child(even) td { background: #F6F8FC; }
     <tr><td>12. 18.</td><td>llama.cpp <code>flash_attn</code> 켜기</td><td>기록한 호출 160건 재생: 끔 1,164초·1,167초, 켬 1,200초(3% 느림), 출력 30/160 달라짐. 기준(전체 10% 이상 단축) 미달. CPU 실행에서는 이득 없음 — GPU 실행으로 바뀔 때만 다시 본다.</td></tr>
     <tr><td>12. 18.</td><td>행위 답의 배경 설명 문장을 AI로 가려 혐의사실에서 빼기</td><td>문장 분류는 기준 통과(두 판단이 모두 배경이라 할 때만 뺌: 봉인 배경 57/75 제외·행위 문장 잘못 뺌 0/98, 판단 하나만 쓰면 잘못 뺌 3.2%). 그러나 프로그램 경로 실측에서 혐의사실 문장이 337자 입력 275 → 191자, 1,033자 953 → 522자, 1,925자 1,819 → 923자로 절반만 줄어 여전히 쓸 수 없는 길이이고, 응답이 19.6 → 40.9초·7.5 → 31.8초·9.1 → 54.1초로 늘었다. 기존 세트(행위 50/54·봉인 16/18·대화 157/164)는 같으나 대상 문장이 77건 중 6건뿐. 효과 부족으로 접음(사용자 결정) — 긴 경위의 주변 사정까지 줄이려면 문장 가르기가 아닌 다른 접근이 필요하다.</td></tr>
     <tr><td>12. 18.</td><td>마디 해석기 다시 재기(D4 보완 뒤) → 접고 코드 삭제</td><td>실제 A.X, 2~4단계, 현행 넓게 읽기(<code>wide</code>) 대비. 개발 3세트 412건: 바르게 374 → 381·잘못 저장 11 → 10·놓침 27 → 21, 응답 중앙값 3.7 → 1.3초(사례 좋아짐 7·나빠짐 0). 봉인 3세트 148건: 바르게 107 → 110·<b>잘못 저장 15 → 16</b>·놓침 26 → 22, 중앙값 5.2 → 2.2초(좋아짐 4·나빠짐 1 — 3단계 증거자료 질문). 합계 560건은 바르게 +10·놓침 −10·잘못 저장 같음(26). 접은 이유: 미리 정한 기준 ‘잘못 저장이 늘지 않을 것’을 봉인에서 넘김(잘못 저장은 틀린 값이 조용히 문서에 들어가 놓침보다 위험), 12-10에도 같은 약점(19 → 21)으로 접었고, 채택해도 1·5~10단계는 현행 방식이라 두 해석 경로가 함께 남음. 사용자 결정으로 접고 <code>dialogue/clause.py</code>·<code>DA_SLOT_CONTRACT</code>(<code>clause</code>·<code>targets</code>)·관련 분기를 삭제. 다시 볼 조건: 모델이 바뀔 때(LoRA 포함) — 코드는 이 커밋 이전 이력에 있다. 148건 중 1건은 우연과 구별되지 않는다는 점도 함께 적어 둔다.</td></tr>
+  </table>
+  <div class="foot">징계업무보조 AI 개발 경과 · 20</div>
+</section>
+
+<section class="page">
+  <table class="rej">
+    <tr><th style="width:15mm">날짜</th><th style="width:48mm">실험</th><th>결과와 이유</th></tr>
     <tr><td>12. 20.</td><td>논문 두 편의 검색 기법 중 받아들이지 않은 것(AI 질의 확장·답변 자유 생성)</td><td>「RAG 기반 한국어 규정 챗봇」·「RAR-Agent」 검토. 순위 결합(RRF)은 이미 접음(70 → 66). AI가 가상 답·쟁점 질의를 지어 검색어로 쓰는 방식은 지어낸 조문 번호가 번호 직행 검색에 걸릴 위험·A.X 호출 2회 추가·논문에서도 이득 1%p 안팎이라 실측하지 않고 접음. 표 행 직렬화·머리글은 이미 있음. 재정렬만 실측해 채택.</td></tr>
     <tr><td>12. 20.</td><td>근거 재정렬의 다른 구성(작은 모델 단독·큰 모델 단독·Q4·속도 설정)</td><td>전체 209문항(개발 147 + 판정 62), 첫 결과 정답·상위 3개·질문당 시간. 현행 142·188. 큰 모델(bge-reranker-v2-m3) Q8 후보 6개 168·191·4.7초(시간 기준 미달), Q4 163·192·2.8초(정확도 깎임), 후보 10개 165·189·7.6초. mmarco-MiniLM 단독 155·185·0.3초(현행보다 낫지만 이득이 절반·상위 3개 적중 감소), bge-reranker-base 단독 130·176(현행보다 나쁨). 스레드 6·8·16 차이 없음, 여러 쌍 묶음 처리 4.1 → 6.4초, 모델 2~3개 동시 실행 3.9 → 4.3~4.5초, 후보 글 700자 시간 그대로·바꿔 말한 질문 첫 결과 60 → 56, F16 5.9초, gte-multilingual-reranker-base는 엔진 미지원. 채택: mmarco가 10개를 거르고 큰 모델 Q5가 상위 3개 + 현행 1위만(170·190·2.0초).</td></tr>
+    <tr><td>12. 21.</td><td>의미 검색 모델 e5 양자화 낮추기(Q8_0 → Q6_K·Q5_K_M)</td><td>파일 290 → 225·217MB. 색인을 그 모델로 다시 만들어 측정: 기존 세트(기본 15/15·바꿔 말한 72/74·처음 보는 21/24)는 Q5_K_M 같음·Q6_K 처음 보는 20/24. 그러나 새 세트까지 넣은 209문항에서 Q5_K_M은 재정렬 전 상위 3개 188 → 184, 재정렬 포함 첫 결과 167 → 162·상위 3개 191 → 189 → 접음(73MB를 위해 검색 정확도를 내줌).</td></tr>
+    <tr><td>12. 21.</td><td>조건부 재정렬·버퍼·스레드 중 효과 없는 것</td><td>혼합 검색 점수 1·2위 격차로 재정렬 건너뛰기: 1.5배 이상이 개발 147건 중 5건뿐(시간 1%), 1.2배는 첫 결과 121 → 120. 문맥 버퍼 1,024 → 768·640: 입력이 최대 795토큰이라 잘리고 메모리 차이도 없음(667~671MB). 재정렬 스레드 수 6·8·16 차이 없음. A.X 입력 처리 스레드(<code>n_threads_batch</code>) 16 → 8은 예열 26 → 35초로 느림 — 이 PC는 기본값이 물리 코어 수와 같아 명시해도 같음(논리 코어가 더 많은 PC는 미실시).</td></tr>
+    <tr><td>12. 21.</td><td>재정렬 구성 중 고르지 않은 것(정밀 단독 N=3·4·6, 두 단계 + 거르기 격차로 정밀 생략)</td><td>개발 147·판정 62(첫 결과·상위 3개): 현행 두 단계 121·135 / 47·55. 단독 N=3 121·136 / 46·52, N=4 121·136 / 46·53(판정 상위 3개 미달), N=6 119·137(개발 미달·느림). 두 단계 + 거르기 1·2위 격차 1 이상이면 정밀 생략은 121·136 / 47·55·시간 −15%이나 거르기 모델을 빼는 쪽(단독 N=5 + 1위 직행)을 택해 쓰지 않음.</td></tr>
+    <tr><td>12. 21.</td><td>패키징: 압축 수준 ‘최대’·numpy 하위 모듈 제외</td><td>모델 파일(468MB)을 7z 보통·최대로 압축: 444,421,202 → 444,411,877바이트(9KB, 시간 2배) — 설치본 대부분이 이미 압축 안 되는 모델이라 효과 없음. numpy 시험·f2py 모듈 제외는 소스 약 6MB(압축 뒤 2MB 안팎 추정)로 기준(10MB)에 못 미치고 빠진 import 위험이 있어 설치본을 만들어 재지 않음.</td></tr>
+    <tr><td>12. 21.</td><td>예열에 ‘달라진 점’·자리 고르기 지시문 넣기</td><td>‘달라진 점’은 첫 호출 14.1 → 1.1초이나 넣으면 예열이 26 → 59초(기준 +30초 초과), 자리 고르기는 3.5 → 1.0초(기준 3초 미달). 비위 유형 판정·문장 정리만 채택(6.1 → 1.1초·10.5 → 1.1초, 예열 +17초).</td></tr>
   </table>
   <div class="callout"><b>공통 교훈.</b> ① 개발 세트 개선은 일반화의 근거가 아니다(12-06·12-07). ② 이 모델(A.X 4.0 Light)은 칸 목록을 넓혀도 한 말을 여러 칸으로 잘 나누지 못한다(12-09·12-10·12-16 세 번 같은 결론). ③ 지시문 한 줄이 출력 형식을 깨뜨릴 수 있다(12-16 A) — 지시문 변경은 형식 정상 여부부터 확인한다. ④ 번호로 답하게 하면 줄 번호·보기 번호를 따라 쓴다(12-11) — 목록의 글로 답하게 하고 코드가 목록 밖 답을 버린다.</div>
-  <div class="foot">징계업무보조 AI 개발 경과 · 20</div>
+  <div class="foot">징계업무보조 AI 개발 경과 · 21</div>
 </section>
 
 <!-- 5. 평가 수치 -->
@@ -521,7 +538,7 @@ tr:nth-child(even) td { background: #F6F8FC; }
     <tr><td>규정 질문(Windows)</td><td>문장 고르기 평균 21.7초 + AI 설명 20~51초(12-12)</td></tr>
     <tr><td>첫 호출 예열(사용자 PC)</td><td>해석기 16.5 → 5.2초, 구조 해석 14.4 → 3.0초(12-15). 2단계 추천 대기 합계 52.3 → 16.0초(12-15)</td></tr>
   </table>
-  <div class="foot">징계업무보조 AI 개발 경과 · 21</div>
+  <div class="foot">징계업무보조 AI 개발 경과 · 22</div>
 </section>
 
 <!-- 6. 남은 과제 -->
@@ -566,7 +583,7 @@ tr:nth-child(even) td { background: #F6F8FC; }
     </ul></div>
   </div>
   <div class="callout">이어받을 때 먼저 할 일: <code>CLAUDE.md</code>의 ‘반드시 지킬 것’과 ‘명령’ 절을 읽고, <code>scripts/golden.py</code>로 기준을 만든 뒤 변경 → 골든 비교 → 관련 시험·개발 세트 → 묶음 끝에 봉인 세트 순서로 확인한다. 봉인 세트 문장은 열어 보지 않는다.</div>
-  <div class="foot">징계업무보조 AI 개발 경과 · 22</div>
+  <div class="foot">징계업무보조 AI 개발 경과 · 23</div>
 </section>
 
 </body>

@@ -105,7 +105,8 @@ def build_installer(exe: Path, name: str, out: Path, licenses: Path | None = Non
     with zipfile.ZipFile(zp, "w", compression=zipfile.ZIP_DEFLATED, allowZip64=True) as z:
         for p in sorted(stage.rglob("*")):
             if p.is_file():
-                z.write(p, p.relative_to(stage).as_posix())
+                # 설치 파일은 이미 압축돼 있어 다시 압축해도 줄지 않는다(1.03GB에서 92KB, 2026-12-21) — 담기만 해 시간을 아낀다
+                z.write(p, p.relative_to(stage).as_posix(), compress_type=zipfile.ZIP_STORED if p.suffix == ".exe" else None)
     return zp
 
 

@@ -35,11 +35,28 @@ def metrics(got: list[str], expect: list[str]) -> tuple[int, int, float]:
 
 
 def rss_mb() -> float | None:
+    """이 프로세스가 쓰는 메모리(MB). Windows는 작업 집합, 그 밖은 /proc. 알 수 없으면 None(psutil을 쓰지 않는다 — 백엔드 의존성 아님)."""
     try:
-        import psutil  # noqa: PLC0415
-        return psutil.Process().memory_info().rss / 2**20
+        if sys.platform == "win32":
+            import ctypes  # noqa: PLC0415
+            from ctypes import wintypes  # noqa: PLC0415
+
+            class PMC(ctypes.Structure):
+                _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD)] + [(n, ctypes.c_size_t) for n in (
+                    "PeakWorkingSetSize", "WorkingSetSize", "QuotaPeakPagedPoolUsage", "QuotaPagedPoolUsage",
+                    "QuotaPeakNonPagedPoolUsage", "QuotaNonPagedPoolUsage", "PagefileUsage", "PeakPagefileUsage")]
+            c = PMC(); c.cb = ctypes.sizeof(c)
+            k = ctypes.windll.kernel32; k.GetCurrentProcess.restype = wintypes.HANDLE
+            ctypes.windll.psapi.GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(PMC), wintypes.DWORD]
+            if ctypes.windll.psapi.GetProcessMemoryInfo(k.GetCurrentProcess(), ctypes.byref(c), c.cb):
+                return c.WorkingSetSize / 2**20
+            return None
+        for line in open("/proc/self/status", encoding="ascii"):
+            if line.startswith("VmRSS:"):
+                return int(line.split()[1]) / 1024
     except Exception:  # noqa: BLE001
-        return None
+        pass
+    return None
 
 
 def main() -> int:

@@ -82,6 +82,10 @@ def test_installer_zip_has_setup_scripts_licenses(tmp_path):
     assert zp.name == f"{name}.zip"
     with zipfile.ZipFile(zp) as zf:
         names = set(zf.namelist())
+        kinds = {i.filename: i.compress_type for i in zf.infolist()}
+        assert zf.read(f"{name}.exe") == b"MZ fake"
+    # 설치 파일은 다시 압축하지 않고 담기만 한다(이미 압축돼 있음, 2026-12-21). 글 파일은 압축한다.
+    assert kinds[f"{name}.exe"] == zipfile.ZIP_STORED and kinds["README.txt"] == zipfile.ZIP_DEFLATED
     assert {f"{name}.exe", "README.txt", "install_all.cmd", "install_all.ps1", "install_model.cmd",
             "install_model.ps1", "release-unsigned.json", "licenses/README.txt", "licenses/models/x.txt"} <= names
     # 압축을 풀지 않은 폴더도 남겨 CI 산출물(artifact)로 올린다

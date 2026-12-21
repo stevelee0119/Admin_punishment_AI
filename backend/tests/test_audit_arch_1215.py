@@ -72,14 +72,15 @@ def test_old_request_rows_are_pruned(flow):  # noqa: F811
 def test_warmup_prefills_the_interpreter_and_structure_prompts_first():
     """대부분의 턴이 쓰는 말 해석기·구조 해석 지시문을 먼저 미리 처리한다(실측: 첫 호출 16.5초 → 5.2초)."""
     from app.api import app as A
-    from app.dialogue import interpret as I, structure as ST
+    from app.dialogue import interpret as I, kinds as K, polish as PO, structure as ST
     seen = []
 
     class Fake:
         def start_warmup(self, prompts):
             seen.extend(p for p, _s in prompts)
     A._start_warmup(Fake())  # noqa: SLF001
-    assert seen[:2] == [I.SYSTEM, ST.SYSTEM] and len(seen) == 4
+    assert seen[:2] == [I.SYSTEM, ST.SYSTEM] and len(seen) == 6
+    assert seen[4:] == [K.SYSTEM, PO.SYSTEM]  # 비위 유형 판정·문장 정리는 맨 뒤(2026-12-21 실측: 첫 호출 6.1 → 1.1초, 10.5 → 1.1초)
 
 
 def test_old_general_evaluations_are_pruned_but_referenced_ones_kept(flow):  # noqa: F811
