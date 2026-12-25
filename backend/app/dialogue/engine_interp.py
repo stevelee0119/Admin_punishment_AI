@@ -1067,6 +1067,42 @@ def _topic_parts(case: dict, step: int, st: dict, cur: plan.Question, ftext: str
     return out if any(p for _x, p in out) else []
 
 
+# 앞서 답한 일시의 일부만 고쳐 말하기(2026-12-25): '시간은 15시로 바뀌었습니다', '위원회 날짜는 12월 16일로 변경됐어요'
+_DT_PART_FIX = re.compile(r"^\s*(?P<lab>[가-힣 ]{0,14}?)\s*(?P<what>시간|시각|날짜|일자|일시)(?:은|는|이|가|만)\s+(?P<post>.+?)\s*(?:으로|로)\s*"
+                          r"(?:바뀌|바꼈|바뀐|변경|정정|수정|옮기|옮겼|옮겨|고쳐|고쳤|조정)")
+
+
+def _dt_part_fix(case: dict, step: int, cur: plan.Question, text: str) -> list[dict] | None:
+    """이 단계에 이미 적힌 일시 칸 하나의 말한 부분만 바꾼다(나머지는 그대로). 지금 질문의 칸은 대상이 아니다.
+    대상을 하나로 가릴 수 없으면 None(저장하지 않고 예전 흐름에 맡긴다 — 짐작하지 않음)."""
+    b = _bare(text).strip()
+    if len([x for x in I._SENT.split(b) if x.strip()]) != 1:  # noqa: SLF001
+        return None
+    m = _DT_PART_FIX.match(b)
+    if not m:
+        return None
+    timed = m.group("what") in ("시간", "시각")
+    mine = P.asked(cur.slot)
+    cands = []
+    for k, (_label, _kind, st_) in P.FIELDS.items():
+        v = plan.val(case.get("case_fields") or {}, k)
+        if st_ != step or k in mine or P._vtype(k) == "text" or not isinstance(v, str) or len(v) < 10:  # noqa: SLF001
+            continue
+        if timed and len(v) < 16:
+            continue
+        cands.append((k, v))
+    lab = m.group("lab").strip()
+    if len(cands) > 1 and lab:
+        cands = [(k, v) for k, v in cands if any(g in lab for g in P.label_grams(k))]
+    if len(cands) != 1:
+        return None
+    k, v = cands[0]
+    new = _dt_merge(v, m.group("post"), with_time=len(v) >= 16)
+    if not new or new == v:
+        return None
+    return [_it(f"/case/{k}", new)]
+
+
 _REASON_SENT = re.compile(r"(?:[아어여]서|해서|라서|이라서|니까|으니까)(?:요|예요|이에요|입니다)?\s*[.!]?\s*$|때문(?:입니다|이에요|이고요|이죠|이야|에요)\s*[.!]?\s*$")
 
 

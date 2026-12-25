@@ -145,6 +145,16 @@ def _without_dt(text: str) -> str:
     return E.clean(re.sub(r"\s+", " ", t).strip(" ,.")).strip(" ,")
 
 
+# 일시를 뗀 자리에 남는 이음 끝('2시고 장소는 …'의 '고')과 칸 이름('장소는')은 장소 값이 아니다(2026-12-25)
+_LEAD_JOIN = re.compile(r"^\s*(?:이고요?|고요?|이며|며|인데요?|이구요|구요)[,\s]+")
+_PLACE_TOPIC = re.compile(r"^\s*(?:장소|곳)(?:은|는|이|가|도)?[,\s]+(?=\S)")
+
+
+def _after_dt(text: str) -> str:
+    """일시를 뗀 나머지에서 이음 끝 찌꺼기와 '장소는'을 뗀 글."""
+    return _PLACE_TOPIC.sub("", _LEAD_JOIN.sub("", _without_dt(text)))
+
+
 def _place(t: str) -> str | None:
     t = _e().clean((t or "").strip(" ,."))
     t = re.sub(r"(?:에서|에)\s*(?:열려|열립니다|열렸어|열릴|해요|합니다|예정)\S*$", "", t).strip(" ,")
@@ -719,7 +729,7 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
             if v:
                 items.append(it("/case/hearing_datetime", v))
             if not continuing and not _cf(case, "hearing_place"):
-                place = _place(_without_dt(text))
+                place = _place(_after_dt(text))
                 if place:
                     items.append(it("/case/hearing_place", place))
     elif slot == "directions":
@@ -840,6 +850,8 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
                 before = re.split(r"[,.]", text[: k.start()])[-1]
                 if pos and pos in before:
                     hit[mb["id"]] = k.group(0)
+        if kinds and not hit and E._is_no(text) and not _member_spans(case, text):
+            kinds = []  # 위원을 짚지 않고 '기피 대상자는 없습니다': 제척·기피·회피는 주제어일 뿐이다(2026-12-25)
         reason_hits = {} if kinds else recusal_reasons(case, text)
         if reason_hits:  # '부소대장이 피해자야': 제척 사유(훈령 제30조①)에 해당하는 낱말 → 그 위원은 제척, 조문과 함께 제외 안내
             for mb in case["members"]:

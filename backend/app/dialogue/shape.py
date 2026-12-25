@@ -313,3 +313,29 @@ def waits(text: str) -> bool:
         return bool(_WAIT_TAIL.search(t)) and not re.search(r"\d", t)
     # 혼잣말('… 어디 뒀더라…')은 기다려 달라는 말과 함께일 때만 같은 말로 본다
     return any(one(s) for s in ss) and all(one(s) or _MUSING.search(norm(s)) for s in ss)
+
+
+# ---- 같은 말 안의 즉시 정정(2026-12-25): 'A요. 아 아니에요 B요' → 뒤 값을 쓴다 ----
+# 둘째 이후 문장이 부정·정정 표지로 시작하고 그 뒤에 말이 있을 때만, 바로 앞 문장을 버린다.
+# 첫 문장의 '아니요'(부정 답)와 표지뿐인 문장('아니에요.')은 건드리지 않는다.
+_RETRACT = re.compile(r"^\s*(?:아+[,\s]+)?(?:아니(?:요|에요|예요|야|다)?|아뇨|아닙니다|정정(?:합니다|할게요|하겠습니다|요)?|다시(?:\s*말씀드리면|\s*말하면)?)"
+                      r"[,.!\s]+(?P<rest>\S.*)$", re.S)
+_RETRACT_SENT = re.compile(r"(?<=[.!?…])\s+|\n+")
+
+
+def retract(text: str) -> str | None:
+    """즉시 정정을 반영한 말. 정정이 없으면 None."""
+    sents = [p for p in _RETRACT_SENT.split((text or "").strip()) if p.strip()]
+    if len(sents) < 2:
+        return None
+    out: list[str] = []
+    changed = False
+    for k, s in enumerate(sents):
+        m = _RETRACT.match(s) if k else None
+        if m and out and re.sub(r"[\s.!~]", "", m.group("rest")):
+            out.pop()
+            out.append(m.group("rest").strip())
+            changed = True
+        else:
+            out.append(s)
+    return " ".join(out) if changed else None

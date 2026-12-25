@@ -352,6 +352,7 @@ from .engine_public import (  # noqa: F401
 )
 from .engine_interp import (  # noqa: F401
     PREV_MAX,
+    _dt_part_fix,
     _ADMIT,
     _ADMIT_ONLY,
     _AFTER_STEM,
@@ -1192,6 +1193,14 @@ def _turn_interpret(tn: _Turn):
     tn.read: dict = {}
     # 답에 섞인 고쳐 말하기('…이요. 아 장소는 A가 아니라 B예요'): 이름표 낱말과 지금 값이 모두 맞는 문장만 떼어 고친다(AI 없이 규칙으로).
     tn.fix_extra: list[dict] = []
+    if (tn.ftext and tn.confirm is None and not tn.force_answer and not tn.st.get("pending")
+            and tn.cur.slot not in _FREE_SLOTS and tn.cur.slot not in ("changes", "change", "done")):
+        fixed = SH.retract(tn.ftext)  # 같은 말 안의 즉시 정정('2번이요. 아 아니에요 1번으로 할게요'): 뒤 값을 쓴다(2026-12-25)
+        if fixed:
+            tn.ftext = fixed
+        part_fix = _dt_part_fix(tn.case, tn.step, tn.cur, tn.ftext)  # 앞서 답한 일시의 일부만 고쳐 말하기
+        if part_fix:
+            tn.ftext, tn.fix_extra = "", part_fix
     if (tn.ftext and tn.confirm is None and not tn.force_answer and not tn.st.get("pending") and tn.cur.slot not in _READ_SKIP_SLOTS
             and tn.cur.slot not in ("changes", "change") and _NOT_BUT.search(tn.ftext) and not _FIX.match(_bare(tn.ftext))
             # '항목은 값' 한 문장은 항목 고치기 규칙이 읽는다. 문장이 더 있으면 뒤 문장의 고쳐 말하기를 떼어 읽는다
