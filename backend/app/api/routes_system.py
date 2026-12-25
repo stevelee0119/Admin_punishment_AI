@@ -33,6 +33,8 @@ def register(app, ctx) -> None:
         from ..retrieval import rerank, semantic  # noqa: PLC0415
         ex, sem = await run_in_threadpool(explainer.get), await run_in_threadpool(semantic.get)  # 첫 호출은 모델 파일 확인값 계산(수 초)
         rr = await run_in_threadpool(rerank.get)
+        from ..dialogue import morph  # noqa: PLC0415
+        mo = await run_in_threadpool(morph.available)  # 처음이면 분석기를 올린다(약 1.6초)
         d["models"] = [
             {"key": "explain", "label": "AI 설명(A.X 4.0 Light)", "available": ex is not None and not ctx.ai_off,
              "note": "설정에서 AI 사용을 꺼 두었어요. 규정 질문에 원문만 보여요." if ctx.ai_off
@@ -43,6 +45,8 @@ def register(app, ctx) -> None:
                       if ctx._semantic.sync_state()["running"] and ctx._semantic.sync_state()["pending"] else None)},
             {"key": "rerank", "label": "근거 재정렬", "available": rr is not None,
              "note": None if rr is not None else "찾은 조문을 다시 줄 세우지 않고 검색 순서대로 보여요."},
+            {"key": "morph", "label": "형태소 분석(Kiwi)", "available": mo,
+             "note": None if mo else "분석기를 불러오지 못했어요. 말을 마디로 나눠 읽지 못해 AI에게 더 자주 묻고 답이 느려질 수 있어요."},
         ]
         return _ok(d, request.state.rid)
 
