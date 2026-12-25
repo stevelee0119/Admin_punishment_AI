@@ -212,6 +212,9 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
     if os.environ.get("DA_RERANK_MANIFEST") and os.environ.get("DA_USE_MOCK") != "1":
         # 모델 파일 확인을 뒤에서 미리 마친다(메모리가 넉넉한 PC는 모델도 미리 올림) — 첫 규정 질문이 기다리지 않게
         threading.Thread(target=_rerank.prepare, name="rerank-prepare", daemon=True).start()
+    if settings.profile == "production":
+        from ..dialogue import morph as _morph  # noqa: PLC0415
+        threading.Thread(target=_morph.prepare, name="morph-prepare", daemon=True).start()  # 형태소 분석기 미리 올리기(약 1.6초)
     _explainer.share(ctx.model)  # 주 모델이 A.X면 AI 설명도 같은 모델로(통합 구성)
     if isinstance(ctx.model, LlamaAdapter) and not ctx.ai_off:
         _start_warmup(ctx.model)

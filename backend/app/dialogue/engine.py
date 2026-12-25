@@ -19,6 +19,7 @@ from ..inference.base import Candidate
 from ..repositories.db import Database
 from ..services import cases as case_svc
 from . import apply as A
+from . import morph as MO  # noqa: E402
 from . import charges as CH
 from . import concrete, late, plan, when
 from . import early as EY
@@ -351,6 +352,7 @@ from .engine_public import (  # noqa: F401
     _shown_changes,
 )
 from .engine_interp import (  # noqa: F401
+    _rule_settles,
     PREV_MAX,
     _dt_part_fix,
     _ADMIT,
@@ -1241,6 +1243,18 @@ def _turn_interpret(tn: _Turn):
     topical = False      # 주제어 규칙으로 다른 질문의 답을 떼어 냈다(이 말은 AI 해석기에 다시 보이지 않는다)
 
 
+    if (MO.on("q") and not tn.structural and not tn.fix_extra and tn.cur.slot not in _FREE_SLOTS
+            and tn.cur.slot not in ("done", "changes", "change")):
+        # v8 4.1 라(규칙 경로): 보류·유보 발화는 저장하지 않고 기다리고, 의문 부호 없는 질문은 질문으로 답한다
+        b8 = _bare(tn.ftext).strip()
+        s8 = [x for x in SH.sentences(b8) if x.strip()] or [b8]
+        if all(MO.defers(x) for x in s8) and not _is_unknown(b8):  # '나중에 …'·'모르겠어요 …'는 예전 결정대로 '모름'으로 두고 넘어간다
+            tn.settled, tn.hold, tn.ftext, tn.structural = True, True, "", True
+        elif len(s8) == 1 and MO.asks(b8) and not MO.lead_clause(b8):
+            # 묻는 마디 하나뿐인 말만 규칙이 바로 질문으로 답한다. 앞에 다른 마디가 있으면('피해자가 일병인데 진술권이 있는지 궁금해요')
+            # 그 마디의 새 사실을 넣을지 AI 판정·코드 검사가 본다(2026-12-03 '질문 속 입력되지 않은 정보는 그 항목에')
+            tn.settled, tn.structural = True, True
+            tn.qtext, tn.ftext = " ".join(x for x in (tn.qtext, tn.ftext) if x), ""
     if not tn.read_all:  # 'AI 먼저' 방식에서는 AI가 읽지 못했을 때만 쓴다
         topical = _turn_by_topic(tn)
     if tn.reader is not None:
@@ -1250,6 +1264,12 @@ def _turn_interpret(tn: _Turn):
         full = _fully_read(tn.cur, tn.ftext)
         tn.wide = tn.read_wide and tn.cur.slot not in _FREE_SLOTS and tn.cur.slot != "done" and not _plain_answer(tn.ftext) and not full
         wanted = not tn.structural and not topical and (tn.read_all or _read_wanted(tn.case, tn.step, tn.st, tn.cur, tn.ftext))
+        if (MO.on("g") and tn.wide and not wanted and not tn.structural and not topical
+                and MO.utype(_bare(tn.ftext)) == "S" and not _FIX_CUE.search(_bare(tn.ftext)) and not _NOT_BUT.search(tn.ftext)
+                and _rule_settles(tn.case, tn.st, tn.cur, tn.ftext)):
+            # v8 사전 판단: 진술 종결이고 규칙이 값을 읽었고 다른 칸·정정 단서가 없으면 AI를 부르지 않는다.
+            # 이 말은 AI가 없을 때와 똑같이 처리한다(끝맺음이 모호하다는 이유로 뒤에서 AI 판정을 다시 부르지 않는다)
+            tn.wide, blank = False, True
         if not tn.structural and not topical and (wanted or tn.wide):
             tn.rd = _turn_read(tn)
             blank = not wanted and (tn.rd is None or not tn.rd.parts)

@@ -9,6 +9,7 @@ from ..domain import fields as F
 from ..domain import ranks as _ranks
 from ..inference import extract as X
 from . import concrete, late, plan, when  # noqa: F401
+from . import morph as MO  # noqa: E402
 from . import early as EY
 from . import intent as I
 from . import place as P
@@ -172,6 +173,8 @@ _ASK_END = re.compile(r"(?:(?:건|인|는|은|던|된|한|하는|되는)가|([�
 
 def _asks_form(quote: str) -> bool:
     b = _bare(quote)
+    if MO.on("q") and MO.question_form(b):  # v8: 의문 종결·간접 의문이 있으면 AI의 '질문' 표시를 받는다(형태소 분석)
+        return True
     if _QUESTION.search(b) or _REQUEST.search(b) or I.wonders(b):
         return True
     if _is_unknown(quote):
@@ -997,12 +1000,13 @@ def _place_label(paths: list[str]) -> str:
     return "" if not labs else "·".join(labs) if len("·".join(labs)) <= 30 else labs[0]
 
 
-def _topic_parts(case: dict, step: int, st: dict, cur: plan.Question, ftext: str) -> "list[tuple[str, R.Part | None]]":
+def _topic_parts(case: dict, step: int, st: dict, cur: plan.Question, ftext: str, _allow_ec: bool = True) -> "list[tuple[str, R.Part | None]]":
     """문장마다 (문장, 주제어가 가리킨 곧 물을 질문의 조각 | None). 가리킨 문장이 하나도 없으면 빈 목록."""
     if cur.slot in _FREE_SLOTS or cur.slot == "done" or not ftext:
         return []
-    sents = _topic_clauses(ftext)
-    if not any(_TOPIC.match(x) or (k and _REASON_SENT.search(x)) for k, x in enumerate(sents)):
+    born: list[int] = []
+    sents = _topic_clauses(ftext, born if _allow_ec else None)
+    if not born and not any(_TOPIC.match(x) or (k and _REASON_SENT.search(x)) for k, x in enumerate(sents)):
         return []
     mine = _slot_labels(cur, case, st)
     own = cur.text + " " + " ".join(mine)
@@ -1040,9 +1044,16 @@ def _topic_parts(case: dict, step: int, st: dict, cur: plan.Question, ftext: str
             fresh = any(t not in own for t in toks)
             named = [(nq, paths, labs) for nq, paths, labs, words, qwords in ahead
                      if head and fresh and any(_same_head(head, w) for w in words) and _np_mods(toks[:-1], words, qwords, facts)]
-            if not named:  # 칸 이름표로 가리킨 질문이 없으면 질문 글의 낱말로('건명은' — 질문이 '이 일의 징계건명을 정해 볼게요')
+            if not named and k not in born:  # 칸 이름표로 가리킨 질문이 없으면 질문 글의 낱말로(연결어미에서 나눈 마디는 이름표로만) ('건명은' — 질문이 '이 일의 징계건명을 정해 볼게요')
                 named = [(nq, paths, labs) for nq, paths, labs, words, qwords in ahead
                          if head and fresh and any(_same_head(head, w) for w in qwords) and _np_mods(toks[:-1], words, qwords, facts)]
+        shaped = False
+        if not named and k in born and m is None:
+            named = _shape_named(case, step, cur, x, ahead)  # v8 4.1 나: 표지어가 없으면 값의 형태와 미입력 항목으로
+            shaped = bool(named)
+        if not named and k in born:
+            # v8 적용 범위 축소: 연결어미에서 나눈 마디가 다른 질문을 가리키지 않으면 그 나눔은 쓰지 않는다(쉼표·문장 나눔만으로 다시 읽음)
+            return _topic_parts(case, step, st, cur, ftext, _allow_ec=False)
         if not named and k and _REASON_SENT.search(x):
             # 주제어로 가리킨 질문이 없고 이유로 끝맺은 뒤 문장('…화해했고 선도를 원하고 있어서요'):
             # 칸 이름에 '사유·이유'가 든 곧 물을 질문이 하나면 그 질문의 답(문장 전체)
@@ -1058,13 +1069,54 @@ def _topic_parts(case: dict, step: int, st: dict, cur: plan.Question, ftext: str
         if len(named) > 1 and len({nq.slot for nq, _p, _l in named}) == 1:
             # 같은 질문이 일마다 있으면(일이 둘인 사건의 징계건명) 지금 묻는 일의 것만 — 다른 일의 질문은 고르지 않는다
             named = [n for n in named if n[0].act_id and n[0].act_id == cur.act_id] or named
+        if k in born and (len(named) != 1 or (out and out[-1][1] is not None and out[-1][1].target is not None
+                                              and out[-1][1].target.key == named[0][0].slot)):
+            # 가리킨 질문이 하나가 아니거나 앞 마디와 같은 질문이면(한 질문의 두 칸을 이어 말함) 연결어미 나눔을 쓰지 않는다
+            return _topic_parts(case, step, st, cur, ftext, _allow_ec=False)
         if len(named) == 1:  # 가리킨 질문이 하나일 때만(둘 이상이면 짐작하지 않는다)
             nq, paths, labs = named[0]
-            out.append((x.strip(), R.Part("0", m.group("rest").strip(),
+            quote = x.strip() if shaped or m is None else m.group("rest").strip()
+            if MO.on("k") and k:
+                quote = _inherit_day(quote, " ".join(sents[:k]))
+            out.append((x.strip(), R.Part("0", quote,
                                           R.Target(0, "next", _place_label(paths) or (labs[0] if labs else ""), nq.slot, "", nq.act_id, nq.text))))
         else:
             out.append((x.strip(), None))
     return out if any(p for _x, p in out) else []
+
+
+def _shape_named(case: dict, step: int, cur: plan.Question, clause: str, ahead: list) -> list:
+    """v8 4.1 나: 주제어 없는 절을 값의 형태(일시 / 그 칸다운 모양)와 이 단계의 미입력 항목으로 견줘 곧 물을 질문 하나를 고른다.
+    지금 질문도 같은 형태를 받으면 고르지 않는다(지금 답의 일부). 여럿이면 그 칸 이름표에만 있는 낱말이 절에 있는 것, 그래도 여럿이면 고르지 않는다."""
+    c = _bare(clause)
+    mine = [k for k in P.asked(cur.slot) if k in P.FIELDS]
+    dt = P.has_dt(c)
+    if dt and any(P._vtype(k) != "text" for k in mine):  # noqa: SLF001
+        return []
+    hits = []
+    for nq, paths, labs, _words, _qw in ahead:
+        keys = [k for k in P.asked(nq.slot) if k in P.FIELDS and not P._known(case, k)]  # noqa: SLF001
+        if dt:
+            ok = [k for k in keys if P._vtype(k) != "text"]  # noqa: SLF001
+        else:
+            ok = [k for k in keys if P.shape(k, c) and not any(P.shape(m_, c) for m_ in mine)]
+        if ok:
+            hits.append(((nq, paths, labs), ok))
+    if len(hits) > 1:
+        hits = [h for h in hits if any(P.cue(k, c, step) for k in h[1])]
+    return [hits[0][0]] if len(hits) == 1 else []
+
+
+def _inherit_day(quote: str, before: str) -> str:
+    """v8 4.1 나: '같은 날·그날'은 앞 절의 날짜를 이어받는다(이 절에 날짜가 없고 앞 절에 날짜가 하나 있을 때)."""
+    if not P._SAME_DAY.search(quote) or late.dt_parts(P._SAME_DAY.sub(" ", quote))["md"]:  # noqa: SLF001
+        return quote
+    d = late.dt_parts(before)
+    if not d["md"]:
+        return quote
+    mm, dd = d["md"].split("-")
+    day = (f"{d['y']}년 " if d["y"] else "") + f"{int(mm)}월 {int(dd)}일"
+    return P._SAME_DAY.sub(day, quote, count=1)  # noqa: SLF001
 
 
 # 앞서 답한 일시의 일부만 고쳐 말하기(2026-12-25): '시간은 15시로 바뀌었습니다', '위원회 날짜는 12월 16일로 변경됐어요'
@@ -1109,7 +1161,7 @@ _REASON_SENT = re.compile(r"(?:[아어여]서|해서|라서|이라서|니까|으
 _REASON_WORDS = {"사유", "이유"}
 
 
-def _topic_clauses(text: str) -> list[str]:
+def _topic_clauses(text: str, born: "list[int] | None" = None) -> list[str]:
     """문장으로 나누고, 문장 안에서는 쉼표 뒤 마디가 주제어로 시작할 때만 나눈다
     ('의무 근거는 1번으로 하고요, 징계건명도 …' → 두 마디). 목록의 쉼표('진술서, 진료기록')는 나누지 않는다."""
     out: list[str] = []
@@ -1117,9 +1169,14 @@ def _topic_clauses(text: str) -> list[str]:
         if not sent.strip():
             continue
         cur = ""
-        for piece in re.split(r"(?<=,)\s+", sent):
-            if cur and _TOPIC.match(piece):
+        pieces = [(piece, False) for piece in re.split(r"(?<=,)\s+", sent)]
+        if MO.on("k") and born is not None:  # v8: 연결어미('-고·-며·-는데') 뒤에서도 마디를 나눈다(형태소 분석)
+            pieces = [(c, bool(j)) for piece, _b in pieces for j, c in enumerate(MO.split_clauses(piece))]
+        for piece, by_ec in pieces:
+            if cur and (_TOPIC.match(piece) or by_ec):  # v8: 연결어미 뒤 마디는 주제어가 없어도 나눠 본다(값의 형태로 배정, 안 되면 되돌림)
                 out.append(cur.strip())
+                if by_ec:
+                    born.append(len(out))  # 연결어미에서 나뉜 마디의 순번
                 cur = piece
             else:
                 cur = f"{cur} {piece}" if cur else piece
@@ -1262,6 +1319,22 @@ def _cond_holds(case: dict, st: dict, cur: plan.Question, text: str, cond: tuple
         if path not in own:
             return False
     return True
+
+
+def _rule_settles(case: dict, st: dict, cur: plan.Question, text: str) -> bool:
+    """v8 사전 판단용: 지금 질문의 규칙(AI 없이)이 그 말에서 값을 읽고 되물을 것이 없는가(5~10단계 값은 모양 검사도 통과)."""
+    import copy as _copy  # noqa: PLC0415
+    try:
+        its, _c, fol, _fl = _answer(cur.slot, cur, case, text, _copy.deepcopy(st), lambda *_a, **_k: [])
+    except Exception:  # noqa: BLE001
+        return False
+    if cur.slot in late.SLOTS:
+        its, bad = P.drop_misfits(its, False, text)
+        if bad:
+            return False
+    if _verbatim_items(its, text):
+        return False  # 말을 그대로 값으로 받는 것은 '읽어 낸' 것이 아니다: AI가 답인지 보고, 아니라고 하면 넣기 전에 되묻는다(2026-12-09)
+    return bool(its) and not fol
 
 
 def _reads_nothing(case: dict, st: dict, cur: plan.Question, text: str) -> bool:

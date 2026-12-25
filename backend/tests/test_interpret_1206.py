@@ -8,13 +8,35 @@
 """
 from __future__ import annotations
 
+import pytest
+
 from app.dialogue import copy as C
 from app.dialogue import engine as E
 from app.dialogue import interpret as R
+from app.dialogue import morph as MO
 from app.dialogue import plan
 from tests.test_dialogue_engine import _case, _db, fake_extractor
 from tests.test_dialogue_review import _new
 from tests.test_dialogue_s5_10 import cf, q, start
+
+
+def ref_of(t, targets) -> str:
+    """AI가 칸을 가리키는 글: 명칭 지시문(2026-12-25 v8 요소 n)이면 칸 이름, 아니면 번호."""
+    return R.names_of(targets)[t.no] if MO.on("n") else str(t.no)
+
+
+@pytest.fixture
+def numbered(monkeypatch):
+    """번호로 칸을 가리키는 지시문 형식(명칭 지시문을 끈 구성)으로 시험한다. 이름 형식은 test_morph_1225.py."""
+    monkeypatch.setattr(MO, "_ONLY", {"k", "q", "g"})
+
+
+@pytest.fixture(params=["morph", "no_morph"])
+def mode(request, monkeypatch):
+    """형태소 요소를 켠 구성(기본, 2026-12-25 채택)과 끈 구성(분석기가 없을 때와 같음) 둘 다에서 시험한다."""
+    if request.param == "no_morph":
+        monkeypatch.setattr(MO, "_OFF", True)
+    return request.param
 
 
 def fake_reader(spec, fail=False):
@@ -30,9 +52,9 @@ def fake_reader(spec, fail=False):
             if to in ("Q", "X"):
                 no = to
             elif to == "now":
-                no = next((str(t.no) for t in targets if t.kind == "now"), None)
+                no = next((ref_of(t, targets) for t in targets if t.kind == "now"), None)
             else:
-                no = next((str(t.no) for t in targets if to in t.label and t.kind != "now"), None)
+                no = next((ref_of(t, targets) for t in targets if to in t.label and t.kind != "now"), None)
             if no:
                 parts.append({"to": no, "quote": quote})
         return R.parse({"parts": parts, "keywords": []}, text, targets)
@@ -54,7 +76,7 @@ def _targets():
             R.Target(3, "filled", "징계권자 직위", "authority_title", "현재 값: 대대장")]
 
 
-def test_parse_keeps_only_verbatim_quotes_and_listed_targets():
+def test_parse_keeps_only_verbatim_quotes_and_listed_targets(numbered):
     text = "2026년 12월 1일에 요구했고 장소는 본부 회의실이에요"
     raw = {"parts": [{"to": "1", "quote": "2026년 12월 1일에 요구했고"}, {"to": "2", "quote": "본부 회의실"},
                      {"to": "2", "quote": "대회의실"},            # 원문에 없는 구절
@@ -68,12 +90,12 @@ def test_parse_keeps_only_verbatim_quotes_and_listed_targets():
     assert R.parse({"parts": "x"}, text, _targets()) is None and R.parse("x", text, _targets()) is None
 
 
-def test_parse_allows_spacing_difference_only():
+def test_parse_allows_spacing_difference_only(numbered):
     rd = R.parse({"parts": [{"to": "2", "quote": "본부회의실"}]}, "장소는 본부 회의실이에요", _targets())
     assert rd.parts[0].quote == "본부 회의실"  # 말에 적힌 그대로
 
 
-def test_route_and_placement_shapes():
+def test_route_and_placement_shapes(numbered):
     text = "2026년 12월 1일에 요구했고 장소는 본부 회의실이에요"
     rd = R.parse({"parts": [{"to": "1", "quote": "2026년 12월 1일에 요구했고"}, {"to": "2", "quote": "본부 회의실"}]}, text, _targets())
     r = R.route_of(rd, ["소속"])
@@ -86,7 +108,7 @@ def test_route_and_placement_shapes():
 
 
 # ---- 이 턴의 자리 목록 ----
-def test_targets_come_from_existing_tables(api):
+def test_targets_come_from_existing_tables(api, numbered):
     c = start(api, 5)
     case = _case(api, c)
     st = E._state(_db(api), c["id"], 5)  # noqa: SLF001
@@ -139,23 +161,25 @@ def test_wait_request_is_never_stored_even_without_ai(api):
     assert _case(api, c1)["revision"] == rev1 and not _case(api, c1)["acts"] and q(m)["text"].startswith(C.HOLD)
 
 
-def test_question_only_is_answered_not_stored(api):
+def test_question_only_is_answered_not_stored(api, mode):
+    """의문 부호 없는 질문: 형태소 판정이 있으면 규칙 경로가 AI 없이 질문으로 답하고, 없으면 AI 표시(Q)로 답한다. 어느 쪽도 저장하지 않는다."""
     c = start(api, 5)
     rev = _case(api, c)["revision"]
     rd = fake_reader([("Q", "위원 명단은 같이 보내는 게 원칙인가")])
     m = say(api, c, "위원 명단은 같이 보내는 게 원칙인가", 5, rd, read_all=True)
-    assert len(rd.calls) == 1 and _case(api, c)["revision"] == rev
+    assert len(rd.calls) == (0 if mode == "morph" else 1) and _case(api, c)["revision"] == rev
     assert any(x["type"] in ("answer", "answer_highlight") or x["payload"].get("sources") is not None for x in m[1:])
     assert q(m)["slot"] == "committee"
 
 
-def test_answer_and_other_open_field_in_one_turn(api):
+def test_answer_and_other_open_field_in_one_turn(api, mode):
+    """한 답의 여러 정보: 형태소 절 분리가 있으면 규칙이 마디마다 읽어 AI를 부르지 않고, 없으면 AI가 자리를 표시한다. 저장 결과는 같다."""
     c = start(api, 5)
     say(api, c, "대대 징계위원회요, 징계권자는 대대장이에요.", 5)
     text = "2026년 12월 1일에 요구했고 위원회는 2026년 12월 15일 14시에 대대 본부 회의실에서 열려요"
     rd = fake_reader([("now", "2026년 12월 1일에 요구했고"), ("개최 일시", "2026년 12월 15일 14시"), ("위원회 장소", "대대 본부 회의실")])
     m = say(api, c, text, 5, rd)
-    assert len(rd.calls) == 1
+    assert len(rd.calls) == (0 if mode == "morph" else 1)
     assert cf(api, c, "referral_date")["value"] == "2026-12-01"
     assert cf(api, c, "hearing_datetime")["value"] == "2026-12-15 14:00" and "회의실" in cf(api, c, "hearing_place")["value"]
     assert any("위원회 개최 일시" in t and "취소해 주세요" in t for t in notices(m))
@@ -226,15 +250,15 @@ def test_label_piece_in_early_step(api):
     assert q(m)["slot"] == cur.slot  # 지금 질문은 그대로 다시 묻는다
 
 
-def test_reader_failure_falls_back_to_rules(api):
-    """해석에 실패하면(None) 해석기가 없을 때와 같은 결과여야 한다."""
+def test_reader_failure_falls_back_to_rules(api, mode):
+    """해석에 실패하면(None) 해석기가 없을 때와 같은 결과여야 한다(형태소 절 분리가 있으면 규칙이 다 읽어 해석기를 부르지도 않는다)."""
     text = "대대 징계위원회고 의결요구일은 2026년 12월 1일이에요"
     c0 = start(api, 5)
     say(api, c0, text, 5)
     c = start(api, 5)
     rd = fake_reader([], fail=True)
     m = say(api, c, text, 5, rd)
-    assert len(rd.calls) == 1 and q(m) is not None
+    assert len(rd.calls) == (0 if mode == "morph" else 1) and q(m) is not None
     assert {k: v.get("value") for k, v in _case(api, c)["case_fields"].items()} == {k: v.get("value") for k, v in _case(api, c0)["case_fields"].items()}
 
 

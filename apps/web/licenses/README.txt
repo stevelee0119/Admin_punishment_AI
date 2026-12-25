@@ -55,6 +55,7 @@
 
 - 백엔드 Python 패키지(llama-cpp-python·llama.cpp 포함): licenses\python-packages.txt (빌드 때 설치된 패키지 정보에서 자동 수집)
 - AI 실행 엔진 llama.cpp·ggml(MIT): licenses\native\llama.cpp_LICENSE.txt
+- 한국어 형태소 분석기 Kiwi(kiwipiepy·kiwipiepy_model, Apache-2.0, bab2min): 라이선스·고지 원문은 licenses\python-packages.txt에 자동 수집. 출처: https://github.com/bab2min/kiwipiepy
 - 암호화 데이터베이스 SQLCipher(BSD): licenses\native\sqlcipher_LICENSE.txt
 - 화면 npm 패키지: licenses\npm-packages.txt
 - Electron·Chromium: 설치 폴더의 LICENSE.electron.txt, LICENSES.chromium.html

@@ -276,9 +276,15 @@ def test_decide_skips_embedded_values():
     assert I.decide(r, [], _G3_028, ["장소"]).kind == "question"
 
 
-def test_embedded_question_does_not_change_case(flow):  # noqa: F811
+@pytest.mark.parametrize("morph", [True, False])
+def test_embedded_question_does_not_change_case(flow, monkeypatch, morph):  # noqa: F811
+    """묻는 마디 하나뿐인 말: 형태소 판정(2026-12-25)이 있으면 규칙이 AI 없이 질문으로 답하고, 없으면 AI 판정 뒤 코드 검사가 막는다.
+    어느 쪽도 사건 정보를 바꾸지 않는다."""
+    from app.dialogue import morph as MO  # noqa: PLC0415
+    if not morph:
+        monkeypatch.setattr(MO, "_OFF", True)
     calls, diff = _routed_turn(flow, _G3_028, ("edit", "", "", [("방법", "구두")], ["신청", "방법", "구두"]), ("base", 3, "victim_request"))
-    assert calls, "AI 판정까지 가야 한다"
+    assert bool(calls) is (not morph), "분석기가 없으면 AI 판정까지 가야 한다"
     assert not any(k.endswith("schedule_request_method") for k in diff), diff
 
 

@@ -85,3 +85,11 @@ def test_date_change_without_target_is_not_guessed(flow):  # noqa: F811
     """이 단계에 날짜 칸이 둘(의결요구일·개최 일시)인데 어느 것인지 말하지 않으면 바꾸지 않는다(찾아오는 방법으로도 넣지 않음)."""
     t = flow.turn("base", 5, "directions", "날짜는 12월 16일로 변경됐어요")
     assert not t.diff, t.diff
+
+
+def test_look_again_is_not_a_retraction():
+    """둘째 문장이 '다시 …'로 시작해도 다시 말한다는 뜻이 아니면 앞 답을 버리지 않는다(전체 시험에서 찾은 퇴보: '진술서요. 다시 볼게요')."""
+    from app.dialogue import shape as SH  # noqa: PLC0415
+    assert SH.retract("진술서요. 다시 볼게요") is None
+    assert SH.retract("CCTV 영상입니다. 다시 확인해 볼게요") is None
+    assert SH.retract("14시요. 다시 말씀드리면 15시입니다") == "15시입니다"

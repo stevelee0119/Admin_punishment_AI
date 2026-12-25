@@ -15,6 +15,7 @@ from app.dialogue import engine as E
 from app.dialogue import interpret as R
 from tests.flow24 import EV, flow  # noqa: F401
 from tests.test_dialogue_engine import fake_extractor
+from tests.test_interpret_1206 import mode, ref_of  # noqa: F401
 
 
 def reader_of(spec):
@@ -28,10 +29,10 @@ def reader_of(spec):
             if to in ("Q", "X", "U"):
                 no = to
             elif to == "now":
-                no = next((str(t.no) for t in targets if t.kind == "now"), None)
+                no = next((ref_of(t, targets) for t in targets if t.kind == "now"), None)
             else:
                 kind, lab = to
-                no = next((str(t.no) for t in targets if t.kind == kind and lab in t.label), None)
+                no = next((ref_of(t, targets) for t in targets if t.kind == kind and lab in t.label), None)
             if no:
                 parts.append({"to": no, "quote": quote})
         return R.parse({"parts": parts, "keywords": []}, text, targets)
@@ -60,12 +61,18 @@ def test_parse_accepts_unknown_mark():
     assert rd and [p.to for p in rd.unknowns] == ["U"] and R.only_unknown(rd)
 
 
-def test_wide_calls_reader_for_non_simple_answers_only(flow):  # noqa: F811
+def test_wide_calls_reader_for_non_simple_answers_only(flow, mode):  # noqa: F811
+    """단순한 답은 AI 없이. 단순하지 않은 말은 AI도 읽는다 — 다만 형태소 사전 판단(2026-12-25)이 있으면
+    진술로 끝나고 규칙이 선택지를 읽어 낸 말은 AI를 부르지 않는다(저장 결과는 같다)."""
     rd = reader_of([])
     turn(flow, "base", 4, "decision", "징계의결요구", rd)
     assert not rd.calls
-    turn(flow, "base", 4, "decision", "징계의결요구로 건의하려고 하는데 중대장님과 얘기 끝났습니다", rd)
-    assert len(rd.calls) == 1
+    diff, _m = turn(flow, "base", 4, "decision", "징계의결요구로 건의하려고 하는데 중대장님과 얘기 끝났습니다", rd)
+    assert len(rd.calls) == (0 if mode == "morph" else 1)
+    assert diff.get("case/referral_decision") == "request"
+    rd3 = reader_of([])
+    turn(flow, "base", 4, "decision", "징계의결요구로 건의하려는데 이렇게 해도 되는 건지 모르겠네요", rd3)
+    assert len(rd3.calls) == 1  # 진술로 끝나지 않은 말은 어느 구성에서도 AI가 읽는다
 
 
 def test_unknown_mark_with_unknown_form_stores_unknown(flow):  # noqa: F811
@@ -96,7 +103,16 @@ def test_prev_targets_are_listed_only_when_the_utterance_corrects_something(flow
     assert any("의무" in t.label for t in prev) and all(t.hint for t in prev)
     rd2 = reader_of([])
     turn(flow, "base", 2, "charge", "건명은 1번이고요, 인사과에서 그렇게 하라네요", rd2)
-    assert not [t for t in rd2.calls[0] if t.kind == "prev"]
+    # 고쳐 말하는 표지가 없는 진술: 형태소 사전 판단이 있으면 AI를 부르지 않고, 불러도 앞 질문 자리는 목록에 없다
+    assert not [t for c in rd2.calls for t in c if t.kind == "prev"]
+
+
+def test_prev_targets_are_not_listed_without_a_cue_when_ai_is_called(flow, monkeypatch):  # noqa: F811
+    from app.dialogue import morph as MO  # noqa: PLC0415
+    monkeypatch.setattr(MO, "_OFF", True)  # 분석기가 없는 구성: 이 말에도 AI를 부른다
+    rd2 = reader_of([])
+    turn(flow, "base", 2, "charge", "건명은 1번이고요, 인사과에서 그렇게 하라네요", rd2)
+    assert rd2.calls and not [t for t in rd2.calls[0] if t.kind == "prev"]
 
 
 def test_parse_keeps_a_lone_unknown_mark_whose_quote_is_not_verbatim():
