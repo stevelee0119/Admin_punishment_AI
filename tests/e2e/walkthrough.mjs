@@ -77,6 +77,13 @@ try {
   await page.getByRole('button', { name: '다음: 환경 확인' }).click();
   await page.getByRole('button', { name: '다음', exact: true }).click();
   await page.getByRole('button', { name: '시작 안내로 이동' }).click();
+  // AI 사용 안내(2026-12-25, 공공 AI 서비스 UI/UX 가이드라인 UJ 1-1-a): 처음 한 번 보이고, 확인해야 시작한다
+  const aiNotice = page.getByRole('dialog', { name: '이 프로그램은 AI를 사용해요' });
+  await aiNotice.waitFor({ timeout: 15000 });
+  if (!(await aiNotice.innerText()).includes('AI는 실수할 수 있어요')) throw new Error('AI 사용 안내에 오류 가능성 문구가 없음');
+  await shot('01b-ai-notice');
+  await aiNotice.getByRole('button', { name: '확인했어요, 시작할게요' }).click();
+  await aiNotice.waitFor({ state: 'detached', timeout: 15000 });
   await page.getByRole('main').getByRole('button', { name: '새 사건 시작' }).click();
   await input().waitFor();
   await settle();

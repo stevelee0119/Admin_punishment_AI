@@ -317,7 +317,7 @@ def register(app, ctx) -> None:
                     res = await run_in_threadpool(qa.select, ctx.adapter, q_text, srcs, red, prev)
                 else:
                     res = {"state": "failed", "picks": [], "reason": "AI를 쓸 수 없음"}
-                if not res.get("reference_hidden") and await run_in_threadpool(explainer.get) is not None:  # AI 설명은 /explain에서 만든다(화면은 '설명 정리 중…')
+                if not res.get("reference_hidden") and not ctx.ai_off and await run_in_threadpool(explainer.get) is not None:  # AI 설명은 /explain에서 만든다(화면은 '설명 정리 중…')
                     res = {**res, "explanation": {"state": "pending", "notice": explainer.NOTICE}}
 
             def run():
@@ -348,7 +348,7 @@ def register(app, ctx) -> None:
             e = None
             state = (hl["payload"].get("explanation") or {}).get("state")
             if state == "pending" or (retry and state == "cancelled"):
-                ex = await run_in_threadpool(explainer.get)
+                ex = None if ctx.ai_off else await run_in_threadpool(explainer.get)  # 사용자가 AI를 껐으면 설명을 만들지 않는다
                 if ex is None:
                     e = {"state": "failed", "text": "", "outside_numbers": []}
                 else:

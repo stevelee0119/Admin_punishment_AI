@@ -24,6 +24,9 @@ try {
   const st = await page.evaluate(async () => (await (await fetch('/__bridge', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'auth.status', payload: {} }) })).json()).body.data);
   if (!st.setup_done) await page.evaluate(async (pw) => { await fetch('/__bridge', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'auth.setup', payload: { body: { password: pw } } }) }); }, PW);
   else await page.evaluate(async (pw) => { await fetch('/__bridge', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'auth.unlock', payload: { body: { password: pw } } }) }); }, PW);
+  // AI 사용 안내(처음 한 번)가 떠 있으면 확인하고 시작한다 — 이 시험만 따로 돌릴 때
+  await page.goto(BASE + '#/home'); await page.reload();
+  try { const ok = page.getByRole('button', { name: '확인했어요, 시작할게요' }); await ok.waitFor({ timeout: 4000 }); await ok.click(); await ok.waitFor({ state: 'detached', timeout: 10000 }); } catch { /* 이미 확인함 */ }
   // 그리다 오류가 나도 메뉴는 남고 안내가 보인다
   breakOp = 'cases.list';
   await page.goto(BASE + '#/cases'); await page.reload();

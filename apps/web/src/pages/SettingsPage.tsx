@@ -15,7 +15,7 @@ type SettingsDto = {
   operator?: boolean;
   auto_lock_minutes: number;
   values: Record<string, unknown>;
-  ai: { available: boolean; kind: string; build_id: string; reason: string | null };
+  ai: { available: boolean; kind: string; build_id: string; reason: string | null; user_off?: boolean; installed?: boolean };
   cipher_version: string;
   schema_version: number;
   backups: { id: string; created_at: string; kind: string; app_version: string; verified_state: string; file_name: string }[];
@@ -91,13 +91,20 @@ export function SettingsPage() {
           {sec === 'AI·PC 사양' && (
             <div className="card">
               <table className="tbl"><tbody>
+                {/* AI 사용 여부 선택(2026-12-25, 공공 AI 서비스 UI/UX 가이드라인 UJ 1-4-a): 끄면 규칙만으로 처리하고 언제든 다시 켠다 */}
+                <tr><td><label htmlFor="ai-use">AI 사용</label></td><td>
+                  <label className="ai-switch"><input id="ai-use" type="checkbox" checked={!d.ai.user_off} disabled={saveSetting.isPending}
+                    onChange={(e) => saveSetting.mutate({ 'ai.enabled': e.target.checked })} />
+                    {d.ai.user_off ? '사용 안 함 — 대화는 규칙으로만 읽고, 문장 정리·추천·AI 설명을 만들지 않아요' : '사용함'}</label>
+                </td></tr>
                 <tr><td>상태</td><td>{d.ai.available
                   ? <Chip tone={d.ai.kind === 'mock' ? 'w' : 'ok'}>{d.ai.kind === 'mock' ? '개발용 Mock (실제 AI 아님)' : '로컬 모델 사용'}</Chip>
+                  : d.ai.user_off ? <Chip tone="w">꺼 둠{d.ai.installed ? ' · 켜면 바로 사용' : ''}</Chip>
                   : <Chip tone="w">사용 불가 · 직접 입력으로 계속</Chip>}</td></tr>
                 <tr><td>모델</td><td>{d.ai.build_id}</td></tr>
                 {d.ai.reason && <tr><td>참고</td><td>{d.ai.reason}</td></tr>}
               </tbody></table>
-              <p className="nt" style={{ marginTop: 6 }}>AI는 입력한 말을 읽어 사건 정보로 정리하고, 혐의사실 문장을 다듬고, 의무 조항·징계건명을 추천합니다. AI가 정리한 값은 원문과 대조해 맞을 때만 바로 반영되고, 반영 알림의 ‘되돌리기’나 ‘취소해 주세요’로 되돌릴 수 있습니다. 단계 진행·문서 완료·법적 판단은 하지 않으며, 클라우드 AI로 자동 전환하지 않습니다.</p>
+              <p className="nt" style={{ marginTop: 6 }}>AI는 입력한 말을 읽어 사건 정보로 정리하고, 혐의사실 문장을 다듬고, 의무 조항·징계건명을 추천합니다. AI가 정리한 값은 원문과 대조해 맞을 때만 바로 반영되고, 반영 알림의 ‘되돌리기’나 ‘취소해 주세요’로 되돌릴 수 있습니다. 단계 진행·문서 완료·법적 판단은 하지 않으며, 클라우드 AI로 자동 전환하지 않습니다. AI를 꺼도 혐의사실 문장 만들기·서식 초안·근거 검색은 그대로 쓸 수 있고, 규칙이 읽지 못한 말은 다시 묻습니다. AI가 결과를 만드는 방식은 도움말의 ‘AI는 이렇게 결과를 만들어요’에서 볼 수 있습니다.</p>
             </div>
           )}
           {sec === 'AI·PC 사양' && <DiagnosticsCard />}

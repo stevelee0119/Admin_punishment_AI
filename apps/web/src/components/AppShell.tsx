@@ -10,6 +10,7 @@ import { CommandPalette } from './CommandPalette';
 import { LogoMark, OutpostScene } from './illustrations';
 import { appVersion } from '../lib/version';
 import { ErrorBoundary } from './ErrorBoundary';
+import { AiNotice } from './AiNotice';
 import { ErrorBanner } from './ui';
 
 /** 신규 사건: 서버에서 임시 사건을 즉시 만든다. 재클릭 방지 + Idempotency-Key(PRD §3.1). */
@@ -145,6 +146,7 @@ export function AppShell({ auth }: { auth: AuthStatus }) {
       {err ? <div style={{ position: 'absolute', left: 220, top: 8, zIndex: 60 }}><ErrorBanner error={err} /></div> : null}
       <div className="app-main">
         <BackupNotice />
+        <AiNotice />
         <div className="app-page"><ErrorBoundary resetKey={loc.pathname}><Outlet /></ErrorBoundary></div>
       </div>
       <CommandPalette onNewCase={newCase} onLock={lock} />

@@ -25,12 +25,14 @@ def register(app, ctx) -> None:
     async def settings_get(request: Request):
         ov = ctx.session(request)
         rows = {r["key"]: loads(r["value_json"]) for r in ov.db.q("SELECT * FROM settings")}
-        st = ctx.adapter.status()
-        backups = [{**dict(r), "file_name": backup_svc.file_name_for(r["created_at"], r["id"])}
+        st, real = ctx.adapter.status(), ctx.model.status()
+        backups =[{**dict(r), "file_name": backup_svc.file_name_for(r["created_at"], r["id"])}
                    for r in ov.db.q("SELECT id, created_at, kind, app_version, schema_version, verified_state FROM backup_history "
                                     "ORDER BY created_at DESC LIMIT 20")]
         return _ok({"profile": ctx.settings.profile, "operator": ctx.settings.is_operator, "auto_lock_minutes": ctx.settings.auto_lock_minutes, "values": rows,
-                    "ai": {"available": st.available, "kind": st.kind, "build_id": st.build_id, "reason": st.reason},
+                    # user_off: 사용자가 AI 사용을 끔 · installed: 꺼 두었어도 모델은 쓸 수 있는 상태인지(다시 켤 수 있음을 알림)
+                    "ai": {"available": st.available, "kind": st.kind, "build_id": real.build_id if ctx.ai_off else st.build_id, "reason": st.reason,
+                           "user_off": ctx.ai_off, "installed": real.available},
                     "cipher_version": ov.db.cipher_version(), "schema_version": ov.db.schema_version, "backups": backups,
                     "backup_health": backup_svc.health(ov.db)},
                    request.state.rid)
@@ -40,12 +42,18 @@ def register(app, ctx) -> None:
         ov = ctx.session(request)
         b = await ctx.body_of(request)
         schemas.check(b, schemas.SettingsPatch)  # 값 종류 검사(틀리면 400)
-        allowed = {"recipient.routes": list, **{k: str for k in doc_svc.SETTINGS_KEYS}}
+        # ai.enabled: AI 사용 여부(이 PC의 사용 설정 파일에 적음) · notice.ai_ack: 'AI 사용 안내'를 확인한 판(시작 화면이 한 번 받음)
+        allowed = {"recipient.routes": list, "ai.enabled": bool, "notice.ai_ack": str, **{k: str for k in doc_svc.SETTINGS_KEYS}}
         if ctx.settings.is_development:
             allowed["dev.demo_block_step"] = (int, type(None))
         for k, v in (b.get("values") or {}).items():
             if k not in allowed or not isinstance(v, allowed[k]):
                 raise ApiError(400, "SETTING_NOT_ALLOWED", f"변경할 수 없는 설정입니다: {k}")
+            if k == "ai.enabled":
+                from .app import save_ai_off  # noqa: PLC0415
+                save_ai_off(ctx.settings.data_dir, not v)
+                ctx.ai_off = not v
+                continue
             if k == "recipient.routes":
                 v = committee.validate_route_settings(v)
             ov.db.x("INSERT INTO settings(key, value_json) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json",

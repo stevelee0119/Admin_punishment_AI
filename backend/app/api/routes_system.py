@@ -34,8 +34,9 @@ def register(app, ctx) -> None:
         ex, sem = await run_in_threadpool(explainer.get), await run_in_threadpool(semantic.get)  # 첫 호출은 모델 파일 확인값 계산(수 초)
         rr = await run_in_threadpool(rerank.get)
         d["models"] = [
-            {"key": "explain", "label": "AI 설명(A.X 4.0 Light)", "available": ex is not None,
-             "note": None if ex is not None else "모델 묶음이 없거나 확인값이 맞지 않아요. 규정 질문에 원문과 강조만 보여요."},
+            {"key": "explain", "label": "AI 설명(A.X 4.0 Light)", "available": ex is not None and not ctx.ai_off,
+             "note": "설정에서 AI 사용을 꺼 두었어요. 규정 질문에 원문만 보여요." if ctx.ai_off
+                     else None if ex is not None else "모델 묶음이 없거나 확인값이 맞지 않아요. 규정 질문에 원문과 강조만 보여요."},
             {"key": "semantic", "label": "의미 검색(e5)", "available": sem is not None,
              "note": ("낱말 검색만 써요." if sem is None else
                       f"바뀐 자료의 검색 색인을 보충하고 있어요(남은 조각 {ctx._semantic.sync_state()['pending']}개). 끝날 때까지 새 내용은 낱말로만 찾아요."

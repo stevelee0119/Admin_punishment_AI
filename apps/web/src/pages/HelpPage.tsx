@@ -37,6 +37,14 @@ const LIMITS: { icon: ReactNode; text: string }[] = [
   { icon: <IcoDoc />, text: '만든 문서는 초안이에요. ‘작성 완료’는 필수값이 채워졌다는 뜻이지 결재·교부가 끝났다는 뜻이 아니에요.' },
 ];
 
+const HOW: { what: string; how: string }[] = [
+  { what: '말 읽기', how: '입력한 말에서 어느 칸의 내용인지를 AI가 고르고, 값은 입력한 말에 글자 그대로 있는 구절만 써요. 말에 없는 날짜·숫자·사람은 넣지 않아요.' },
+  { what: '혐의사실 문장 정리', how: '규칙이 만든 문장을 AI가 다듬어요. 날짜·숫자·인용한 말이 바뀌거나 부정이 뒤집히거나 없는 내용이 더해지면 버리고 처음 문장을 써요.' },
+  { what: '의무 조항·징계건명 추천', how: '사실 문장을 보고 군인복무기본법 조문 목록과 훈령 별표 7·8의 공식 건명 목록 안에서만 골라요. 목록 밖의 답은 버리고, 규칙이 찾은 후보와 합쳐 보여 줘요.' },
+  { what: '규정 질문의 강조와 AI 설명', how: '낱말·의미 검색으로 찾은 조문 원문에서 답이 되는 문장을 고르고, 그 원문만 근거로 설명을 써요. 원문에 없는 숫자·조문 번호·단정이 있으면 설명을 숨겨요.' },
+  { what: '달라진 점 반영(4단계)', how: '어느 구절을 무엇으로 고칠지 AI가 읽고, 옛 구절이 기록에 있고 새 구절이 입력한 말에 있을 때만 고쳐요.' },
+];
+
 export function HelpPage() {
   return (
     <main className="mn hp">
@@ -103,6 +111,16 @@ export function HelpPage() {
           </ul>
         </section>
       </div>
+
+      {/* AI가 결과를 만드는 기준과 방식(2026-12-25, 공공 AI 서비스 UI/UX 가이드라인 UJ 4-4-b) */}
+      <section className="card" aria-labelledby="hp-how">
+        <h2 id="hp-how" className="hp-h2">AI는 이렇게 결과를 만들어요</h2>
+        <p className="hp-lead">이 프로그램의 AI는 이 PC 안에서 실행되는 언어 모델이에요. 확정되거나 검증된 사실을 꺼내 오는 것이 아니라, 배운 글의 통계적 경향으로 그럴듯한 답을 추론해요. 그래서 같은 말에도 결과가 달라지거나 틀릴 수 있고, 프로그램이 결과를 아래처럼 검사한 뒤에만 써요.</p>
+        <ul className="hp-how">
+          {HOW.map((h) => <li key={h.what}><b>{h.what}</b><span>{h.how}</span></li>)}
+        </ul>
+        <p className="hp-foot">AI가 만든 것에는 ‘AI 설명’, ‘AI 추천 포함’, 초안의 ‘AI가 정리한 문장’ 표시가 붙어요. 조문 원문·사용자 확인 해석·규칙이 계산한 안내와 구분해 보세요. AI를 쓰고 싶지 않으면 ‘설정 › AI·PC 사양’에서 끌 수 있어요.</p>
+      </section>
 
       <div className="g2">
         <section className="card">

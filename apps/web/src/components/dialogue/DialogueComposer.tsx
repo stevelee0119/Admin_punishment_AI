@@ -3,6 +3,8 @@ import { ErrorBanner } from '../ui';
 import { useUi } from '../../lib/store';
 
 const MAX = 8000;
+/** 주민등록번호 꼴. 군번('06-10129')·날짜·전화번호는 걸리지 않는다. */
+export const RRN = /(?<!\d)\d{6}\s?-\s?[1-8]\d{6}(?!\d)/;
 
 /**
  * 1~4단계 대화 입력창. Enter 전송, Shift+Enter 줄바꿈, 한글 조합 중 Enter는 보내지 않는다. 8,000자 상한.
@@ -29,8 +31,13 @@ export function DialogueComposer({ disabled, placeholder, onSend, sending, error
   // 답이 와서 보내기가 끝나면(sending: true → false) 입력창에 그대로 머문다.
   useEffect(() => { if (!sending && !disabled) refocus(); }, [sending, disabled]);
   const over = text.length > MAX;
+  // 주민등록번호 꼴(여섯 자리-일곱 자리, 뒷자리 첫 숫자 1~8)이 있으면 보내기 전에 한 번 알린다
+  // (2026-12-25, 공공 AI 서비스 UI/UX 가이드라인 UJ 2-2-c: 민감정보가 입력되면 전송 전에 경고). 같은 글로 다시 보내면 보낸다.
+  const [warned, setWarned] = useState<string | null>(null);
+  const hasRrn = RRN.test(text);
   async function submit() {
     if (!text.trim() || over || sending || busy.current || disabled) return;
+    if (hasRrn && warned !== text) { setWarned(text); return; }
     busy.current = true;
     try { await onSend(text); setText(''); useUi.getState().setFillHint(null); } catch { /* 오류는 아래에 표시, 문장은 유지 */ } finally { busy.current = false; }
   }
@@ -41,6 +48,11 @@ export function DialogueComposer({ disabled, placeholder, onSend, sending, error
         <p className="nt fill-hint" role="status" style={{ margin: '0 0 6px' }}>
           보완할 항목: <b>{fillHint}</b> — 이 내용을 대화로 알려 주세요.{' '}
           <button type="button" className="btn plain sm" style={{ padding: 0, minHeight: 0 }} onClick={() => useUi.getState().setFillHint(null)}>닫기</button>
+        </p>
+      ) : null}
+      {hasRrn && warned === text && !disabled ? (
+        <p className="nt w-t pii-warn" role="alert">
+          주민등록번호로 보이는 숫자가 있어요. 이 프로그램에는 주민등록번호를 적지 않아요(문서에도 쓰이지 않아요). 지우고 보내 주세요. 주민등록번호가 아니라면 한 번 더 보내면 그대로 보내요.
         </p>
       ) : null}
       {error && text.trim() ? <div style={{ marginBottom: 6 }}><button type="button" className="btn sm" onClick={submit} disabled={sending}>다시 보내기</button></div> : null}

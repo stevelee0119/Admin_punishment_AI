@@ -105,8 +105,37 @@ def _case_of(request: Request, db, op: str, data: Any) -> str | None:
 class ApiContext:
     """create_app이 경로 모듈(routes_*)과 나누는 공용 상태. 지금 AI(adapter)는 모델을 늦게 찾으면 바뀐다."""
 
-    def __init__(self, **kw):
+    def __init__(self, *, adapter, **kw):
+        self.model = adapter  # 실제로 불러온 AI(사용자가 꺼 두어도 그대로 둔다 — 다시 켜면 바로 씀)
+        self.ai_off = False
         self.__dict__.update(kw)
+
+    @property
+    def adapter(self):
+        """대화·규정 질문이 쓰는 AI. 사용자가 설정에서 AI 사용을 껐으면 '사용 불가'로 답해 모든 경로가 규칙만으로 처리한다
+        (2026-12-25, 공공 AI 서비스 UI/UX 가이드라인 UJ 1-4-a: 이용자가 AI 이용 여부를 선택)."""
+        return _USER_OFF if self.ai_off else self.model
+
+    @adapter.setter
+    def adapter(self, value) -> None:
+        self.model = value
+
+
+USER_OFF_REASON = "설정에서 AI 사용을 꺼 두었습니다. 대화는 규칙으로만 읽고, 문장 정리·추천·AI 설명은 만들지 않습니다."
+_USER_OFF = UnavailableAdapter(USER_OFF_REASON)
+PREFS_FILE = "preferences.json"  # 사건 내용이 아닌 사용 설정(잠금 해제 전에도 읽는다)
+
+
+def load_ai_off(data_dir: Path) -> bool:
+    try:
+        return json.loads((data_dir / PREFS_FILE).read_text("utf-8")).get("ai_off") is True
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def save_ai_off(data_dir: Path, off: bool) -> None:
+    data_dir.mkdir(parents=True, exist_ok=True)
+    (data_dir / PREFS_FILE).write_text(json.dumps({"ai_off": bool(off)}), "utf-8")
 
 
 def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | None = None,
@@ -124,6 +153,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         adapter = UnavailableAdapter(LOADING_REASON)
     adapter = adapter or select_adapter(settings)
     ctx = ApiContext(adapter=adapter, app=app, settings=settings, state=state)  # 경로 모듈과 나누는 공용 상태(지금 AI는 ctx.adapter)
+    ctx.ai_off = load_ai_off(settings.data_dir)
     late = {"loading": False, "tried": None}
 
     def _stamp(manifest: Path):
@@ -136,7 +166,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
 
     def find_late_model() -> None:
         """찾을 곳에 모델이 생겼으면 한 번 불러 본다. 확인값이 맞지 않으면 파일이 바뀌기 전까지 다시 계산하지 않는다(4.4GB)."""
-        if not rediscover or late["loading"] or ctx.adapter.status().available:
+        if not rediscover or late["loading"] or ctx.model.status().available:
             return
         from ..config import find_model_manifest  # noqa: PLC0415
         found = find_model_manifest(settings.model_search)
@@ -168,7 +198,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
                 ctx.adapter = UnavailableAdapter(f"AI 모델을 불러오지 못했습니다: {type(exc).__name__}")
             finally:
                 late["loading"] = False
-                log.info("모델 불러오기 끝: %s, %.1f초", "사용 가능" if ctx.adapter.status().available else "사용 불가",
+                log.info("모델 불러오기 끝: %s, %.1f초", "사용 가능" if ctx.model.status().available else "사용 불가",
                          time.monotonic() - started)
 
         threading.Thread(target=load, name="model-late-load", daemon=True).start()
@@ -182,9 +212,9 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
     if os.environ.get("DA_RERANK_MANIFEST") and os.environ.get("DA_USE_MOCK") != "1":
         # 모델 파일 확인을 뒤에서 미리 마친다(메모리가 넉넉한 PC는 모델도 미리 올림) — 첫 규정 질문이 기다리지 않게
         threading.Thread(target=_rerank.prepare, name="rerank-prepare", daemon=True).start()
-    _explainer.share(ctx.adapter)  # 주 모델이 A.X면 AI 설명도 같은 모델로(통합 구성)
-    if isinstance(ctx.adapter, LlamaAdapter):
-        _start_warmup(ctx.adapter)
+    _explainer.share(ctx.model)  # 주 모델이 A.X면 AI 설명도 같은 모델로(통합 구성)
+    if isinstance(ctx.model, LlamaAdapter) and not ctx.ai_off:
+        _start_warmup(ctx.model)
     if background:
         load_in_background(settings.model_manifest)
     capabilities: dict[str, dict] = {}  # main이 OS 대화상자로 고른 경로에 발급한 만료형 ID

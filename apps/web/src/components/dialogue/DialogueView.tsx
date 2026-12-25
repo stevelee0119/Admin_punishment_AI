@@ -110,6 +110,10 @@ export function CitedAnswer({ c, m, messages, failed, exFailed }: { c: Case; m: 
           {sourceList}
         </details>
       ) : sourceList}
+      {/* 근거의 제공 기관·기준·공식 확인 경로(2026-12-25, 가이드라인 UJ 4-4-a). 인터넷 없이 쓰는 프로그램이라 주소는 글로 적는다. */}
+      {(p.sources ?? []).some((s: any) => !s.reference && !s.note) && (
+        <p className="src-origin">법령 원문은 국가법령정보센터(law.go.kr)에 공포된 글을 이 프로그램의 자료 패키지에 담은 것이에요. 조문을 누르면 시행일을 볼 수 있고, 자료 패키지의 기준은 ‘법령·서식’ 화면에 있어요. 그 뒤 개정되었는지는 국가법령정보센터에서 확인하세요.</p>
+      )}
     </div>
   );
 }
@@ -197,6 +201,11 @@ export function DialogueView({ c, messages, onUndo, undoError, undoing, onAdvanc
             return (
               <BotSay key={m.id} cont={cont} tone="ask" num={qn}>
                 <p style={{ margin: 0, whiteSpace: 'pre-wrap' }} data-slot={p.slot}>{questionLead(p)}</p>
+                {/* AI가 고른 후보가 들어 있으면 질문에 한 번만 밝힌다(2026-12-25, 가이드라인 UJ 4-3-a: AI 생성 결과 표시).
+                    후보마다 붙이던 표시는 12-12·12-14에 지웠고, 그 대신 목록 전체에 하나만 둔다. */}
+                {[...(p.duty_options ?? []), ...(p.recommendations ?? [])].some((r: any) => r.ai) && (
+                  <p className="nt ai-rec-note" style={{ margin: '4px 0 0' }}><Chip tone="w">AI 추천 포함</Chip> AI가 고른 후보가 들어 있어요. 맞는지 확인하고 골라 주세요.</p>
+                )}
                 {p.recommendations?.length > 0 && (
                   <ol style={{ margin: '4px 0 0', paddingLeft: 20, fontSize: 14 }}>
                     {p.recommendations.map((r: any) => <li key={r.category}><b>{r.category}</b>{!r.ai && <> — {r.reason}</>} <span className="nt">({r.basis})</span>{r.ref && <span className="nt"> {r.ref}</span>}</li>)}

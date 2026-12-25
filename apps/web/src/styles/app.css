@@ -207,6 +207,10 @@ button, input, select, textarea { font: inherit; }
 .hwpx-ai { background: #fde68a; }  /* AI가 정리한 부분(1단계 혐의사실, 2026-12-11) */
 .ai-legend { font-size: 12px; color: var(--muted, #555); margin: 4px 0; }
 .ai-legend mark { background: #fde68a; padding: 0 4px; }
+.ai-notice ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; line-height: 1.6; font-size: 14px; }
+.ai-switch { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
+.src-origin { font-size: 12px; color: var(--muted, #555); margin: 6px 0 0; }
+.pii-warn { font-size: 13px; margin: 0 0 6px; }
 .form-chips { display: flex; gap: 6px; flex-wrap: wrap; }
 
 /* 대화 화면 — 말풍선 대신 문서처럼 읽히는 대화(사용자 요청 2026-11-30, 일반 AI 채팅 화면 구성 참고).
@@ -802,6 +806,9 @@ button.src-pill.art-ref.fold-btn .nt { font-weight: 400; }
 .hp-dest li.t-file { background: var(--ok-bg); } .hp-dest li.t-file b { color: #0B4F33; }
 
 /* 한계 목록 */
+.hp-how { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; }
+.hp-how li { flex: 1 1 260px; display: flex; flex-direction: column; gap: 3px; font-size: 13.5px; line-height: 1.55; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.hp-how li b { font-size: 14px; }
 .hp-limits { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 9px; }
 .hp-limits li { display: flex; gap: 10px; align-items: flex-start; font-size: 13.5px; line-height: 1.55; }
 .hp-limits li > span { flex: none; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--warn-bg); color: var(--warn); }

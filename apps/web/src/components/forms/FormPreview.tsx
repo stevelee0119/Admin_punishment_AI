@@ -157,6 +157,13 @@ export function FormPreview({ c, docs }: { c: Case; docs: DocEntry[] }) {
             </div>
           )}
           {q.data.ai_marked && showAi && <p className="ai-legend"><mark>노란 표시</mark> AI가 문장을 정리한 부분이에요. 사실이 바뀌지 않았는지 확인해 주세요. 되돌리려면 ‘취소해 주세요’.</p>}
+          {/* 노란 표시가 사라진 뒤에도 AI가 정리한 문장이 들어 있음을 계속 알리고, 눌러서 다시 볼 수 있게 한다
+              (2026-12-25, 가이드라인 UJ 4-3-a: AI 생성 결과를 일관되게 표시; 10초 뒤 표시가 사라지는 것은 12-12 결정 그대로) */}
+          {q.data.ai_marked && !showAi && aiSig && (
+            <p className="ai-legend ai-legend-kept">AI가 정리한 문장이 들어 있는 초안이에요.{' '}
+              <button type="button" className="btn plain sm link-btn" onClick={() => { aiSeen.current.set(aiSig, Date.now()); setTick((n) => n + 1); }}>AI가 정리한 부분 다시 보기</button>
+            </p>
+          )}
           <HwpxPage layout={view ? sliceFrom({ ...q.data.layout, blocks: shown! }, view.from) : { ...q.data.layout, blocks: shown! }} width={w} mark={view?.mark ?? []} showAi={showAi} />
           {view && view.articles.length > 0 && (
             <section className="form-view-arts" aria-label={view.articles_title || '관련 조문'}>
