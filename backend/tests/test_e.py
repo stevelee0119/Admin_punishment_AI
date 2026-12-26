@@ -281,6 +281,7 @@ def test_system_minimum_and_recommended_grading(tmp_path):
     assert not d["meets_minimum"]
     d = run(False, False, 4, 16.0)  # AVX 없음
     assert not d["meets_minimum"] and "최소 사양 미달" in d["message"]
+    assert "입력 카드" not in d["message"] and "AI·PC 사양" in d["message"]  # 없어진 화면을 안내하지 않는다(2026-12-26)
     d = run(True, True, 2, 16.0)  # 2스레드
     assert not d["meets_minimum"]
     assert "AVX" in d["minimum"]["text"] and "AVX2" in d["recommended"]["text"]

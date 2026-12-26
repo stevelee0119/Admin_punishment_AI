@@ -193,7 +193,7 @@ def post_message(db: Database, case: dict, step: int, text: str, mode: str, adap
                 "basis_note": "답변은 현재 확정된 사건정보 기준입니다. 후보를 반영한 뒤 다시 질문할 수 있습니다."}, request_id))
         if not valid and not ex.clarification and not ex.question_text:
             out.append(add(db, cid, step, "assistant", "question", {
-                "text": "사건정보로 반영할 값을 찾지 못했습니다. 사건정보 입력인지 일반 질문인지 선택하거나, 입력 카드로 직접 입력해 주세요.",
+                "text": "사건정보로 반영할 값을 찾지 못했습니다. 사건정보 입력인지 일반 질문인지 선택하거나, 내용을 짧게 나눠 다시 말씀해 주세요.",
                 "choices": ["facts", "question"]}, request_id))
     return out
 
@@ -234,12 +234,12 @@ def _run_extraction(text: str, case: dict, guide_item: str | None, adapter: Infe
         # 질문 맥락이 없으면 일반 추출(기존 어댑터)로 처리한다.
         if not st.available:
             return Extraction("question" if q else "ambiguous", question_text=text if q else None), "none", "none", None, {
-                "level": "info", "code": "AI_UNAVAILABLE", "text": "AI 모델을 사용할 수 없어 자동 정리를 하지 않았습니다. 질문 아래 입력 카드로 직접 입력해 주세요."}
+                "level": "info", "code": "AI_UNAVAILABLE", "text": "AI 모델을 사용할 수 없어 자동 정리를 하지 않았습니다. 질문에 하나씩 짧게 답해 주시면 규칙으로 정리합니다."}
         try:
             return adapter.extract(text, _context(case)), st.kind, st.build_id, None, None
         except Exception:  # noqa: BLE001
             return Extraction("ambiguous"), st.kind, st.build_id, None, {
-                "level": "warning", "code": "AI_FAILED", "text": "자동 정리에 실패했습니다. 입력 카드로 직접 입력해 계속할 수 있습니다."}
+                "level": "warning", "code": "AI_FAILED", "text": "자동 정리에 실패했습니다. 내용을 짧게 나눠 다시 말씀해 주세요."}
     ctx = _context_for(case, text)
     rule = X.rule_extract(text, spec, ctx)
     llm: list = []
@@ -255,7 +255,7 @@ def _run_extraction(text: str, case: dict, guide_item: str | None, adapter: Infe
             llm = X.from_llm_items(text, spec, items, ctx)
             used_llm = True
         except Exception:  # noqa: BLE001 — 모델 실패 시 규칙 결과와 직접 입력으로 계속
-            note = {"level": "warning", "code": "AI_FAILED", "text": "AI 정리에 실패해 규칙으로 찾은 값만 보여 드립니다. 입력 카드로 직접 입력할 수도 있어요."}
+            note = {"level": "warning", "code": "AI_FAILED", "text": "AI 정리에 실패해 규칙으로 찾은 값만 보여 드립니다. 빠진 내용은 다시 말씀해 주세요."}
     cands = X.merge(rule, llm)
     # 행위 일자를 찾았으면 '단일일' 일자 모드도 같은 원문으로 후보에 넣는다.
     for c in list(cands):

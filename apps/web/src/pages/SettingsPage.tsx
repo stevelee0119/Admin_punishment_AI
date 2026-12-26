@@ -100,7 +100,7 @@ export function SettingsPage() {
                 <tr><td>상태</td><td>{d.ai.available
                   ? <Chip tone={d.ai.kind === 'mock' ? 'w' : 'ok'}>{d.ai.kind === 'mock' ? '개발용 Mock (실제 AI 아님)' : '로컬 모델 사용'}</Chip>
                   : d.ai.user_off ? <Chip tone="w">꺼 둠{d.ai.installed ? ' · 켜면 바로 사용' : ''}</Chip>
-                  : <Chip tone="w">사용 불가 · 직접 입력으로 계속</Chip>}</td></tr>
+                  : <Chip tone="w">사용 불가 · 규칙만으로 처리</Chip>}</td></tr>
                 <tr><td>모델</td><td>{d.ai.build_id}</td></tr>
                 {d.ai.reason && <tr><td>참고</td><td>{d.ai.reason}</td></tr>}
               </tbody></table>
