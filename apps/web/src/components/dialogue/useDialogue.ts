@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { invoke, newKey } from '../../lib/api';
+import { ApiError, invoke, newKey } from '../../lib/api';
 import type { Case } from '../../lib/types';
 import { useIdemMutation, useMessages, useRefreshCase } from '../case/hooks';
 import { needsHighlight } from './messages';
@@ -106,6 +106,25 @@ export function useDialogue(c: Case, step: number) {
 
   const send = useIdemMutation<string, unknown>('dialogue.message',
     (text) => ({ params: { caseId: c.id }, body: { step, text, expected_revision: c.revision } }), refresh);
+  // 멈추기(2026-12-26 사용자 요청): AI가 말을 읽는 동안만 멈춘다. 멈추면 서버가 아무것도 저장하지 않고, 쓴 글은 입력창에 남는다.
+  // 값이 이미 반영되기 시작했으면 서버가 멈추지 않고(stopping: false) 끝까지 처리한다 — 그때는 '취소해 주세요'로 되돌린다.
+  const [stopState, setStopState] = useState<'idle' | 'stopping' | 'late'>('idle');
+  const wasStopped = send.error instanceof ApiError && send.error.code === 'TURN_STOPPED';
+  async function stop() {
+    setStopState('stopping');
+    try {
+      const r = await invoke<{ stopping: boolean }>('dialogue.cancel', { params: { caseId: c.id }, body: {}, idempotencyKey: newKey() });
+      if (!r.data.stopping) setStopState('late');
+    } catch { setStopState('idle'); }
+  }
+  async function sendText(text: string) {
+    setStopState('idle');
+    try { return await send.mutateAsync(text); } catch (e) {
+      // 처리하는 동안 화면이 목록을 다시 읽었으면 지워진 말이 남아 있을 수 있다
+      if (e instanceof ApiError && e.code === 'TURN_STOPPED') await qc.invalidateQueries({ queryKey: ['messages', c.id, step] });
+      throw e;
+    }
+  }
   const [undoError, setUndoError] = useState<Record<string, unknown>>({});
   const undoM = useIdemMutation<string, unknown>('messages.undo',
     (mid) => ({ params: { caseId: c.id, messageId: mid }, body: { expected_revision: c.revision, step } }), refresh);
@@ -115,7 +134,7 @@ export function useDialogue(c: Case, step: number) {
   }
   return {
     messages: msgs.data ?? [], loading: msgs.isLoading, listError: msgs.error || startError,
-    send: (text: string) => send.mutateAsync(text), sending: send.isPending, sendError: send.error,
+    send: sendText, sending: send.isPending, sendError: wasStopped ? null : send.error, stopped: wasStopped && !send.isPending, stop, stopState,
     pendingText: send.isPending ? (send.variables as string | undefined) ?? null : null,  // 보내는 동안 내 말과 '답 정리 중'을 먼저 보여 줌
     undo, undoing: undoM.isPending, undoError, hlFailed, retryJob, polishing, polishCount, polishResult,
     grouping, groupCount, groupResult: groupResult as 'changed' | 'kept' | undefined, recommending,

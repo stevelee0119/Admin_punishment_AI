@@ -57,6 +57,7 @@ body { background: var(--bg); }
 .foot-actions .row.w-t span, .foot-actions .row.ok-t span { font-size: 12.5px !important; }
 .foot-actions .btn.pri { min-height: 40px; border-radius: 10px; background: var(--signal); box-shadow: none; }
 .send-btn { background: var(--signal); box-shadow: none; }
+.send-btn.stop { background: var(--text); } /* 멈추기(2026-12-26): 보내기와 색을 달리한다 */
 
 /* 사이드바 장면 그림: 작은 화면 높이에서는 숨김 */
 @media (max-height: 820px) { .sb-scene { display: none; } }

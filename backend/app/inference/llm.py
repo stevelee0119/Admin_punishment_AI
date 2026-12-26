@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import contextlib
+import contextvars
 import json
 import logging
 import os
@@ -216,6 +217,36 @@ class Cancelled(Exception):
     """사용자가 생성을 멈췄다(AI 설명 '멈추기', 2026-12-16)."""
 
 
+class TurnStopped(BaseException):
+    """사용자가 대화 한 턴을 멈췄다(2026-12-26). AI가 실패하면 규칙으로 계속하는 곳들(except Exception)에 잡히지 않고
+    요청 처리(api/routes_dialogue)까지 곧장 올라가야 하므로 BaseException이다. 요청 처리가 되돌리고 응답으로 바꾼다."""
+
+
+class TurnStop:
+    """대화 한 턴의 멈춤 신호. can_stop()이 거짓이면(값이 이미 반영됨) 멈추지 않고 끝까지 처리한다."""
+
+    def __init__(self, can_stop=lambda: True):
+        self.event, self.can_stop = threading.Event(), can_stop
+
+
+_TURN_STOP: contextvars.ContextVar[TurnStop | None] = contextvars.ContextVar("turn_stop", default=None)
+
+
+@contextlib.contextmanager
+def stoppable(turn: TurnStop):
+    """이 안에서 부르는 JSON 호출은 turn.event로 멈출 수 있다(같은 스레드만)."""
+    token = _TURN_STOP.set(turn)
+    try:
+        yield turn
+    finally:
+        _TURN_STOP.reset(token)
+
+
+def _turn_event():
+    t = _TURN_STOP.get()
+    return t.event if t is not None and t.can_stop() else None
+
+
 def _chat(llm, system: str, user: str, max_tokens: int, history: list[dict] | None = None, cancel=None):
     """JSON 문법 제약(response_format) 없이 생성한다(사용자 결정 2026-11-30: 지연의 주원인, 출력 문장은 같음).
     history: 재시도 때 앞 답과 고쳐 달라는 말(앞부분이 같아 이미 처리한 지시문을 다시 계산하지 않는다).
@@ -267,15 +298,36 @@ def _abort_on(llm, cancel):
         llama_cpp.llama_set_abort_callback(ctx, ctypes.cast(None, llama_cpp.ggml_abort_callback), None)
 
 
+def _acquire(lock, seconds: float, cancel=None) -> bool:
+    """모델 차례를 기다린다. cancel이 있으면 기다리는 동안에도 멈출 수 있다(뒤에서 도는 추천 미리 계산이 모델을 쓰는 중일 때)."""
+    if cancel is None:
+        return lock.acquire(timeout=seconds)
+    import time  # noqa: PLC0415
+    end = time.monotonic() + seconds
+    while True:
+        if cancel.is_set():
+            raise Cancelled
+        left = end - time.monotonic()
+        if lock.acquire(timeout=max(0.0, min(0.1, left))):
+            return True
+        if left <= 0:
+            return False
+
+
 def _retrying(adapter, system: str, user: str, max_tokens: int, parse):
     """한 번 생성하고 틀리면 1회만 재시도한다(CLAUDE.md '틀리면 1회 재시도').
     온도 0에서는 같은 입력을 다시 넣으면 같은 답이 나오므로, 재시도는 입력을 바꾼다:
     - 잘림: 출력 한도를 두 배로 늘린다.
     - 형식 오류: 앞 답 뒤에 'JSON만 다시 출력하세요'를 붙인다."""
     history, limit, last = None, max_tokens, None
+    stop = _turn_event()  # 대화 턴이면 멈출 수 있다. 아니면 None(예전과 같은 한 번에 생성)
+    more = {"cancel": stop} if stop is not None else {}
     for attempt in range(2):
-        with adapter.use(_tag(system), system):
-            ch = _chat(adapter._llm, system, user, limit, history)  # noqa: SLF001
+        try:
+            with adapter.use(_tag(system), system, **more):
+                ch = _chat(adapter._llm, system, user, limit, history, **more)  # noqa: SLF001
+        except Cancelled:
+            raise TurnStopped from None
         raw = ch["message"]["content"] or ""
         if ch.get("finish_reason") == "length":
             last = "truncated"  # 잘림은 성공으로 처리하지 않는다.
@@ -356,14 +408,14 @@ class LlamaAdapter:
             pass
 
     @contextlib.contextmanager
-    def use(self, tag: str = "-", system: str | None = None):
+    def use(self, tag: str = "-", system: str | None = None, cancel=None):
         """사용자 요청용 모델 사용 권한. 기다리는 동안 waiting을 올려 예열이 다음 단계로 넘어가지 않게 한다.
         WAIT_SECONDS 안에 차례를 얻지 못하면 ModelBusy(부른 쪽은 규칙으로 계속). 대기·사용 시간은 로그에 남긴다(사건 내용 없음)."""
         import time  # noqa: PLC0415
         asked = time.monotonic()
         self.waiting += 1
         try:
-            got = self.lock.acquire(timeout=WAIT_SECONDS)
+            got = _acquire(self.lock, WAIT_SECONDS, cancel)
         finally:
             self.waiting -= 1
         waited = time.monotonic() - asked

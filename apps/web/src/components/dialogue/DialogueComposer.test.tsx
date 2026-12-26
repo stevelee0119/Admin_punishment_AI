@@ -44,3 +44,28 @@ test('군번·날짜·전화번호는 주민등록번호로 보지 않는다', a
   expect(sent.length).toBe(4);
   expect(screen.queryByRole('alert')).toBeNull();
 });
+
+test('보내는 동안 0.6초 뒤 멈추기 단추가 나오고, 멈추면 쓴 글이 입력창에 남는다(2026-12-26)', async () => {
+  let fail: (e: Error) => void = () => undefined;
+  let stops = 0;
+  const base = { placeholder: '답변 입력', error: null, onStop: () => { stops += 1; }, onSend: () => new Promise((_ok, no) => { fail = no; }) };
+  const { rerender } = render(<DialogueComposer {...base} sending={false} />);
+  const box = screen.getByLabelText('답변 입력') as HTMLTextAreaElement;
+  fireEvent.change(box, { target: { value: '행정반에서 폰을 쓰다가 걸렸어요' } });
+  await act(async () => { fireEvent.submit(box.closest('form')!); });
+  rerender(<DialogueComposer {...base} sending />);
+  expect(screen.queryByRole('button', { name: '멈추기' })).toBeNull();
+  await act(async () => { await new Promise((r) => setTimeout(r, 700)); });
+  fireEvent.click(screen.getByRole('button', { name: '멈추기' }));
+  expect(stops).toBe(1);
+  await act(async () => { fail(new Error('stopped')); });
+  rerender(<DialogueComposer {...base} sending={false} stopped />);
+  expect(box.value).toBe('행정반에서 폰을 쓰다가 걸렸어요');
+  expect(screen.getByRole('status').textContent).toContain('저장하지 않았어요');
+  expect(screen.getByRole('button', { name: '보내기' })).toBeTruthy();
+});
+
+test('이미 반영하기 시작했으면 끝까지 처리한다고 알린다', () => {
+  render(<DialogueComposer placeholder="답변 입력" error={null} sending stopState="late" onStop={() => undefined} onSend={async () => undefined} />);
+  expect(screen.getByRole('status').textContent).toContain('취소해 주세요');
+});

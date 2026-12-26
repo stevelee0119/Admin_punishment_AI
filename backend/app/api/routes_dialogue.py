@@ -13,6 +13,7 @@ from ..domain.util import dumps
 from ..domain.util import loads
 from ..domain.util import now_utc
 from ..services import cases as case_svc
+from ..inference import llm
 from ..services import conversation as conv
 from fastapi import Request
 from starlette.concurrency import run_in_threadpool
@@ -21,6 +22,32 @@ from .app import _ok
 from . import schemas
 
 _EXPLAINING: dict[tuple[str, str], threading.Event] = {}  # 만드는 중인 AI 설명의 멈춤 신호
+_TURNS: dict[str, llm.TurnStop] = {}  # 사건별로 처리 중인 대화 한 턴의 멈춤 신호
+
+
+def _turn(db, case_id: str, rid: str, fn):
+    """대화 한 턴을 멈출 수 있게 처리한다(2026-12-26 사용자 요청). AI가 말을 읽는 동안 멈추면 이 턴이 남긴 메시지와 대화 상태를
+    보내기 전으로 되돌리고 409를 준다(저장하지 않는 응답이라 같은 말을 다시 보낼 수 있다). 값이 반영된 뒤에는 멈추지 않고 끝까지 처리한다 —
+    그때는 '취소해 주세요'로 되돌린다. DB 연결이 하나라 턴 전체를 트랜잭션으로 묶으면 다른 요청(멈추기 포함)이 막혀 이렇게 한다."""
+    rev = case_svc.get_case(db, case_id)["revision"]
+    last = db.q1("SELECT COALESCE(MAX(rowid), 0) AS n FROM chat_messages")["n"]
+    drafts = db.q("SELECT * FROM draft_inputs WHERE case_id = ?", (case_id,))
+    turn = llm.TurnStop(lambda: db.q1("SELECT revision FROM cases WHERE id = ?", (case_id,))["revision"] == rev)
+    _TURNS[case_id] = turn
+    try:
+        with llm.stoppable(turn):
+            return fn()
+    except llm.TurnStopped:
+        with db.tx():
+            db.x("DELETE FROM chat_messages WHERE case_id = ? AND request_id = ? AND rowid > ?", (case_id, rid, last))
+            db.x("DELETE FROM draft_inputs WHERE case_id = ?", (case_id,))
+            for d in drafts:
+                keys = list(d.keys())
+                db.x(f"INSERT INTO draft_inputs({', '.join(keys)}) VALUES ({', '.join('?' * len(keys))})", tuple(d))  # noqa: S608 — 열 이름은 이 표에서 읽은 것
+        raise ApiError(409, "TURN_STOPPED", "멈췄어요. 이 말은 저장하지 않았어요.", retryable=True) from None
+    finally:
+        if _TURNS.get(case_id) is turn:
+            _TURNS.pop(case_id, None)
 
 
 def register(app, ctx) -> None:
@@ -185,7 +212,18 @@ def register(app, ctx) -> None:
             _plan_ahead(ov.db, case_id, step, msgs)
             return msgs, case_svc.get_case(ov.db, case_id)["revision"]
         # 추출에 AI를 쓰면 다른 요청(문장 강조)이 모델을 쓰는 동안 기다릴 수 있다. 이벤트 루프를 막지 않게 작업 스레드에서 처리한다.
-        return await run_in_threadpool(ctx.idem, request, ov, "dialogue.message", b, run, 201)
+        return await run_in_threadpool(ctx.idem, request, ov, "dialogue.message", b,
+                                       lambda: _turn(ov.db, case_id, request.state.rid, run), 201)
+
+    @app.post("/v1/cases/{case_id}/dialogue/cancel")
+    async def dialogue_cancel(request: Request, case_id: str):
+        """처리 중인 대화 한 턴을 멈춘다(2026-12-26). 처리 중이 아니거나 이미 값이 반영됐으면 멈추지 않는다(stopping: false)."""
+        ctx.session(request)
+        turn = _TURNS.get(case_id)
+        stopping = turn is not None and turn.can_stop()
+        if stopping:
+            turn.event.set()
+        return _ok({"stopping": stopping}, request.state.rid)
 
     @app.post("/v1/cases/{case_id}/messages/{message_id}/polish")
     async def message_polish(request: Request, case_id: str, message_id: str):

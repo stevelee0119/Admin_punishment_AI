@@ -50,7 +50,7 @@ function DialogueWorkspace({ cs, viewing, info, ev, stepLoading }: { cs: Case; v
         <PolishProgress active={d.polishing} count={d.polishCount} result={d.polishResult} />
         <PolishProgress mode="group" active={d.grouping} count={d.groupCount} result={d.groupResult} />
         <DialogueComposer disabled={cs.lifecycle !== 'active' || d.polishing || d.grouping || d.recommending} placeholder={placeholderFor(q, questionsFinished(d.messages))} onSend={d.send}
-          sending={d.sending} error={d.sendError} focusKey={q?.slot} />
+          sending={d.sending} error={d.sendError} focusKey={q?.slot} onStop={d.stop} stopState={d.stopState} stopped={d.stopped} />
       </section>
       <SidePanel c={cs} briefing={info?.briefing} precedents={info?.precedents} advice={shown} docs={info?.documents} docsLoading={stepLoading} ev={ev} tab={tab} setTab={setTab}
         footer={<TransitionFooter c={cs} viewing={viewing} ev={ev} onShowChecks={() => setTab('check')} registerAdvance={registerAdvance} />} />
