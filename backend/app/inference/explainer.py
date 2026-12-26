@@ -123,13 +123,29 @@ def unsupported_claims(text: str, sources: list[dict]) -> list[str]:
     return out
 
 
+def _normalize_citations(text: str, sources: list[dict]) -> str:
+    t = re.sub(r"\[(\d+)-\d+\]", r"[\1]", text)  # 문장 번호 [1-2] → 근거 번호 [1]
+    t = re.sub(r"\[(\d+)\]", lambda m: m.group(0) if 1 <= int(m.group(1)) <= len(sources) else "", t)  # 없는 근거 번호는 지움
+    return re.sub(r"(\[\d+\])(?:\s*\1)+", r"\1", t)  # 같은 번호가 이어지면 하나만
+
+
+def _issues(text: str, sources: list[dict]) -> tuple[list[str], list[str]]:
+    """근거 밖 숫자·조문, 법적 판단·무근거 단정, 검토된 해석의 알려진 오독 표현을 검사한다."""
+    outside = outside_numbers(text, sources)
+    claims = unsupported_claims(text, sources)
+    for src in sources:  # 검토된 해석 메모에 적힌 '알려진 오독 표현'(사용자 확인, 2026-12-02)
+        for pat in src.get("misreadings") or []:
+            m = re.search(pat, text)
+            if m:
+                claims.append(f"검토된 해석과 다름({src.get('article_locator', '')}): {m.group(0)}")
+    return outside, claims
+
+
 def check(text: str, sources: list[dict]) -> dict:
     """보여 주기 전 검사. 반환 {state: ok|not_found|withheld, text, outside_numbers}."""
-    t = (text or "").strip()
-    outside = outside_numbers(t, sources)
-    t = re.sub(r"\[(\d+)-\d+\]", r"[\1]", t)  # 문장 번호 [1-2] → 근거 번호 [1]
-    t = re.sub(r"\[(\d+)\]", lambda m: m.group(0) if 1 <= int(m.group(1)) <= len(sources) else "", t)  # 없는 근거 번호는 지움
-    t = re.sub(r"(\[\d+\])(?:\s*\1)+", r"\1", t)  # 같은 번호가 이어지면 하나만
+    raw = (text or "").strip()
+    outside, claims = _issues(raw, sources)
+    t = _normalize_citations(raw, sources)
     if len(t) > MAX_CHARS:
         t = t[:MAX_CHARS].rsplit(" ", 1)[0] + "…"
     if not t:
@@ -138,12 +154,6 @@ def check(text: str, sources: list[dict]) -> dict:
     # 맞음/틀림 의견을 받는다(사용자 검증, 2026-12-02 사용자 요청).
     if outside:
         return {"state": "withheld", "text": t, "outside_numbers": outside, "unsupported": []}
-    claims = unsupported_claims(t, sources)
-    for src in sources:  # 검토된 해석 메모에 적힌 '알려진 오독 표현'(사용자 확인, 2026-12-02)
-        for pat in src.get("misreadings") or []:
-            m = re.search(pat, t)
-            if m:
-                claims.append(f"검토된 해석과 다름({src.get('article_locator', '')}): {m.group(0)}")
     if claims:
         return {"state": "withheld", "text": t, "outside_numbers": [], "unsupported": claims}
     if ABSTAIN.search(t) and not re.search(r"\[\d+\]", t):
@@ -151,14 +161,57 @@ def check(text: str, sources: list[dict]) -> dict:
     return {"state": "ok", "text": t, "outside_numbers": []}
 
 
+_SENT_END = re.compile(r"(?:다|요)?\.(?:\s*\[\d+(?:-\d+)?\])*\.?\s+|(?<=[다요])\s*(?:\[\d+(?:-\d+)?\])+\.?\s+")
+
+
+class _SentenceVerifier:
+    """토큰 스트림을 완결 문장 단위로 묶어 검증을 통과한 문장만 즉시 콜백으로 넘긴다.
+    한 문장이라도 검증에 걸리면 이후 스트리밍을 멈춘다(최종 판정은 기존 check()가 결정)."""
+
+    def __init__(self, sources: list[dict], on_sentence):
+        self.sources = sources
+        self.on_sentence = on_sentence
+        self._buf = ""
+        self._halted = False
+
+    def feed(self, piece: str) -> None:
+        if self._halted or not piece:
+            return
+        self._buf += piece
+        while True:
+            m = _SENT_END.search(self._buf)
+            if not m:
+                break
+            cand = self._buf[:m.end()].strip()
+            self._buf = self._buf[m.end():]
+            self._emit_if_safe(cand)
+            if self._halted:
+                break
+
+    def _emit_if_safe(self, cand: str) -> None:
+        if not cand:
+            return
+        outside, claims = _issues(cand, self.sources)
+        if outside or claims:
+            self._halted = True
+            return
+        norm = _normalize_citations(cand, self.sources)
+        if norm and not (ABSTAIN.search(norm) and not re.search(r"\[\d+\]", norm)):
+            self.on_sentence(norm)
+
+
 class Explainer:
-    def __init__(self, complete, cancellable: bool = False):
+    def __init__(self, complete, cancellable: bool = False, streamable: bool = False):
         """complete(system, user) → 글. 주 모델 인스턴스(share) 또는 시험·개발용 가짜 함수.
-        cancellable: complete가 세 번째 인수로 멈춤 신호(threading.Event)를 받는다."""
+        cancellable: complete가 세 번째 인수로 멈춤 신호(threading.Event)를 받는다.
+        streamable: complete가 네 번째 인수로 토큰 콜백(on_token)을 받는다."""
         self._complete = complete
         self._cancellable = cancellable
+        self._streamable = streamable
 
-    def _run(self, system: str, user: str, cancel=None) -> str:
+    def _run(self, system: str, user: str, cancel=None, on_token=None) -> str:
+        if self._streamable and on_token is not None:
+            return self._complete(system, user, cancel, on_token)
         if self._cancellable:
             return self._complete(system, user, cancel)
         if cancel is not None and cancel.is_set():
@@ -167,14 +220,17 @@ class Explainer:
         return self._complete(system, user)
 
     def explain(self, question: str, sources: list[dict], redact: list[str] | None = None, prev: str | None = None,
-                cancel=None) -> dict:
+                cancel=None, on_sentence=None) -> dict:
         """question: 사용자가 한 말 그대로. prev: 이어 묻기로 합쳐 찾았을 때만 앞 질문.
-        sources는 문장 고르기와 같은 것(qa.fit으로 자른 것). cancel: 사용자가 '멈추기'를 누르면 켜지는 신호."""
+        sources는 문장 고르기와 같은 것(qa.fit으로 자른 것). cancel: 사용자가 '멈추기'를 누르면 켜지는 신호.
+        on_sentence: 주어지면 검증을 통과한 완결 문장마다 즉시 콜백한다(최종 판정은 기존 check()와 동일)."""
         from .llm import Cancelled  # noqa: PLC0415
         if not sources:
             return {"state": "not_found", "text": "", "outside_numbers": []}
+        verifier = _SentenceVerifier(sources, on_sentence) if on_sentence is not None else None
         try:
-            raw = self._run(system_for(sources), build_user(question, sources, redact, prev), cancel)
+            raw = self._run(system_for(sources), build_user(question, sources, redact, prev), cancel,
+                            verifier.feed if verifier is not None else None)
         except Cancelled:
             return {"state": "cancelled", "text": "", "outside_numbers": []}
         except Exception:  # noqa: BLE001 — 모델 오류: 설명 없이 원문만(내용은 로그에 남기지 않음)
@@ -197,9 +253,11 @@ def share(adapter) -> None:
     global _INSTANCE, _CHECKED
     from .llm import AX4_ID  # noqa: PLC0415
     if getattr(adapter, "model_id", None) == AX4_ID and hasattr(adapter, "complete_text"):
-        _INSTANCE = Explainer(lambda s, u, c=None: adapter.complete_text(s, u, MAX_TOKENS, yield_to_waiting=True,
-                                                                         **({"cancel": c} if c is not None else {})),
-                              cancellable=True)
+        _INSTANCE = Explainer(lambda s, u, c=None, ot=None: adapter.complete_text(
+            s, u, MAX_TOKENS, yield_to_waiting=True,
+            **({"cancel": c} if c is not None else {}),
+            **({"on_token": ot} if ot is not None else {})),
+                              cancellable=True, streamable=True)
         _CHECKED = True
 
 

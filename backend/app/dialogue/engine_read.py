@@ -155,12 +155,33 @@ def _loc(text: str) -> str | None:
         # 앞 이름 바로 앞이 문장 첫머리·날짜·때 낱말·조사가 붙은 말일 때만(이름 묶음의 시작이 뚜렷할 때만) 넓힌다.
         before = text[: m.start()].split()
         edge = lambda w: bool(re.fullmatch(r"[\d.\-/:~]+", w) or _TIMEWORD.match(w) or re.search(_PLACE_STOP, w))  # noqa: E731
+        expanded = False
         for k in (1, 2):
             if len(before) >= k and all(re.fullmatch(r"[가-힣A-Za-z0-9]+", w) and not edge(w) and not re.match(r"\d+[A-Za-z%]", w) for w in before[-k:]) \
                     and (len(before) == k or edge(before[-k - 1])):
                 toks = before[-k:] + toks
+                expanded = True
                 break
+        if not expanded and before:
+            toks = _expand_loc_morph(before, toks)
     return " ".join(toks) or None
+
+
+def _expand_loc_morph(before: list[str], toks: list[str]) -> list[str]:
+    """Kiwi 품사열로 '에서' 앞의 연속된 체언·수사·외국어 명사구(3어절 이상 긴 부대/장소명)를 복원한다."""
+    from . import morph as MO  # noqa: PLC0415
+    if not MO.on("k"):
+        return toks
+    edge = lambda w: bool(re.fullmatch(r"[\d.\-/:~]+", w) or _TIMEWORD.match(w) or re.search(_PLACE_STOP, w))  # noqa: E731
+    head: list[str] = []
+    for w in reversed(before[-4:]):
+        if edge(w) or not re.fullmatch(r"[가-힣A-Za-z0-9]+", w) or re.match(r"\d+[A-Za-z%]", w):
+            break
+        tk = [t for t in MO.toks(w) if not t.tag.startswith("S") or t.tag in ("SN", "SL")]
+        if not tk or not all(t.tag.startswith(("N", "XSN", "XPN")) or t.tag in ("SN", "SL") for t in tk):
+            break
+        head.append(w)
+    return list(reversed(head)) + toks if head else toks
 
 
 def _find_value(case: dict, old: str) -> str | None:

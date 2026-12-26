@@ -216,35 +216,49 @@ class Cancelled(Exception):
     """사용자가 생성을 멈췄다(AI 설명 '멈추기', 2026-12-16)."""
 
 
-def _chat(llm, system: str, user: str, max_tokens: int, history: list[dict] | None = None, cancel=None):
+def _chat(llm, system: str, user: str, max_tokens: int, history: list[dict] | None = None, cancel=None, on_token=None):
     """JSON 문법 제약(response_format) 없이 생성한다(사용자 결정 2026-11-30: 지연의 주원인, 출력 문장은 같음).
     history: 재시도 때 앞 답과 고쳐 달라는 말(앞부분이 같아 이미 처리한 지시문을 다시 계산하지 않는다).
     cancel(threading.Event): 주면 토큰마다 확인해 멈출 수 있게 생성한다(화면에 글을 흘려 보내지는 않음 — 설명 검사 전 글을 보이지 않는다).
+    on_token(callable): stream 모드에서 새 토큰 문자열을 받을 때 호출한다(문장 단위 검증 스트리밍용).
     온도 0이라 한 번에 만든 글과 같다."""
+    import time  # noqa: PLC0415
     msgs = [{"role": "system", "content": system}, {"role": "user", "content": user}, *(history or [])]
-    if cancel is None:
+    if cancel is None and on_token is None:
         out = llm.create_chat_completion(messages=msgs, temperature=0, max_tokens=max_tokens)
         return out["choices"][0]
-    if cancel.is_set():
+    if cancel is not None and cancel.is_set():
         raise Cancelled
     parts, finish = [], None
-    with _abort_on(llm, cancel):
+    t0 = time.monotonic()
+    t_first: float | None = None
+    with _abort_on(llm, cancel) if cancel is not None else contextlib.nullcontext():
         it = llm.create_chat_completion(messages=msgs, temperature=0, max_tokens=max_tokens, stream=True)
         try:
             for chunk in it:
-                if cancel.is_set():
+                if cancel is not None and cancel.is_set():
                     raise Cancelled
                 ch = chunk["choices"][0]
-                parts.append((ch.get("delta") or {}).get("content") or "")
+                piece = (ch.get("delta") or {}).get("content") or ""
+                if piece:
+                    if t_first is None:
+                        t_first = time.monotonic()
+                    parts.append(piece)
+                    if on_token is not None:
+                        on_token(piece)
                 finish = ch.get("finish_reason") or finish
         except RuntimeError as e:
-            if cancel.is_set() and "llama_decode" in str(e):
+            if cancel is not None and cancel.is_set() and "llama_decode" in str(e):
                 raise Cancelled from None  # 지시문을 읽는 중에 멈춤(아래 중단 콜백)
             raise
         finally:
             close = getattr(it, "close", None)
             if close is not None:
                 close()  # 멈추면 생성기를 닫아 남은 계산을 하지 않는다
+    if t_first is not None:
+        total = time.monotonic() - t0
+        ttft = t_first - t0
+        log.info("AI 시간 분해 [%s] prefill≈%.2f초 decode≈%.2f초", _tag(system), ttft, max(0.0, total - ttft))
     return {"message": {"role": "assistant", "content": "".join(parts)}, "finish_reason": finish}
 
 
@@ -398,7 +412,8 @@ class LlamaAdapter:
                 return len(llm.tokenize(text.encode("utf-8"), add_bos=False))
         return _C()
 
-    def complete_text(self, system: str, user: str, max_tokens: int = 400, yield_to_waiting: bool = False, cancel=None) -> str:
+    def complete_text(self, system: str, user: str, max_tokens: int = 400, yield_to_waiting: bool = False, cancel=None,
+                      on_token=None) -> str:
         """자유 글(AI 설명). 검사는 호출한 쪽(inference/explainer.check)이 한다.
         yield_to_waiting: 다른 요청(대화 정보 추출 등)이 모델을 기다리고 있으면 먼저 쓰게 하고 시작한다(최대 YIELD_MAX번)."""
         if self._llm is None:
@@ -412,7 +427,7 @@ class LlamaAdapter:
         if cancel is not None and cancel.is_set():  # 모델 차례를 기다리는 동안 멈췄으면 시작하지 않는다
             raise Cancelled
         with self.use(_tag(system), system):
-            ch = _chat(self._llm, system, user, max_tokens, cancel=cancel)
+            ch = _chat(self._llm, system, user, max_tokens, cancel=cancel, on_token=on_token)
         return ch["message"]["content"] or ""
 
     def complete_json(self, system: str, user: str, schema: dict, max_tokens: int = 320) -> dict:

@@ -100,6 +100,6 @@ def check(data_dir: Path, ai: dict) -> dict:
         msg = "최소 사양은 충족합니다. 권장 사양보다 낮은 항목이 있어 AI 응답이 다소 느릴 수 있습니다."
     else:
         msg = ("최소 사양 미달 — AI 응답이 매우 느릴 수 있습니다(1분 이상). AI는 그대로 사용할 수 있고, "
-               "기다리기 어려우면 질문 아래 입력 카드로 직접 입력할 수 있습니다.")
+               "기다리기 어려우면 설정 › AI·PC 사양에서 ‘AI 사용’을 끄고 규칙만으로 진행할 수 있습니다.")
     return {"os": f"{platform.system()} {platform.release()}", "items": items, "meets_minimum": meets_min,
             "meets_recommended": meets_rec, "message": msg, "recommended": RECOMMENDED, "minimum": MINIMUM, "ai": ai}

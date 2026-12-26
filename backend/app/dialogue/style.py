@@ -110,6 +110,20 @@ def _reported_end(word: str) -> bool:
     return jong in (4, 8, 20) or prev in "하이되"
 
 
+_HEAD_NOUNS = {"사실", "건", "일", "행위", "부분", "내용", "점"}
+
+
+def _is_adnominal_head_noun(text: str, last: str) -> bool:
+    """관형사형 전성어미(ETM) 뒤의 추상·사건 명사로 끝난 구문(예: '동료를 부른 사실')인지 Kiwi 품사열로 판별."""
+    if last not in _HEAD_NOUNS:
+        return False
+    from . import morph as MO  # noqa: PLC0415
+    if not MO.available():
+        return False
+    tk = [t for t in MO.toks(text) if not t.tag.startswith("S") or t.tag in ("SN", "SL")]
+    return len(tk) >= 2 and tk[-1].form == last and tk[-2].tag == "ETM"
+
+
 def bare_predicate(text: str, end: str) -> str:
     """맨 명사 서술어로 끝나면 end('함'·'하였다')를 붙인다. 아니면 그대로."""
     t = (text or "").rstrip()
@@ -123,6 +137,8 @@ def bare_predicate(text: str, end: str) -> str:
         return t + ("다" if end.endswith("다") else "음")
     if not _HANGUL_WORD.fullmatch(last) or _ENDING_LIKE.search(last) or _reported_end(last) or (ord(last[-1]) - 0xAC00) % 28 == 16:
         return text
+    if _is_adnominal_head_noun(t, last):
+        return text  # '후임을 때린 사실' → '사실하였다' 방지 (관형어미 ETM + 추상/사건 명사 구문)
     # 바로 앞 낱말이 꾸미는 꼴('부적절한 부탁', '심한 욕설', '사적인 요구')이면 마지막 낱말은 명사로 남아야 하므로
     # '…을/를 하였다'로 맺는다('부적절한 부탁하였다'는 틀린 말). 꾸미는 꼴이 동사일 수도 있어('행정반에서 근무한 후임')
     # 받는 사람·전하는 말('…에게', '…라고')이 앞에 있을 때만 서술어로 본다 — 곳·때만으로는 붙이지 않는다.

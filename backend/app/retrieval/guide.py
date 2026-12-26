@@ -163,15 +163,45 @@ def rank(question: str, us: list, semantic=None, gate: float | None = None, bonu
     return out
 
 
-def find(db: Database, question: str, semantic=None, k: int = K_ALONE, alone: bool = False) -> list[dict]:
+def _rerank_candidates(question: str, items: list[dict], rerank, min_rerank: float | None = None) -> list[dict]:
+    """교재 후보를 기탑재 Cross-Encoder(rerank._precise 등)로 다시 줄 세운다.
+    실패하거나 점수가 이상하면 원래 순서 그대로 반환한다(재정렬이 없을 때보다 나빠지지 않게)."""
+    if len(items) < 2 and min_rerank is None:
+        return items
+    scorer = getattr(rerank, "_precise", None)
+    if scorer is None:
+        return items
+    from .rerank import DOC_CHARS, QUESTION_CHARS, _valid, doc_text  # noqa: PLC0415
+    q = (question or "")[:QUESTION_CHARS].replace("</s>", "")
+    docs = [doc_text({"document_name": it["document_name"], "article_locator": it["article_locator"],
+                      "title": it.get("title") or "", "text": "\n".join(it.get("quotes") or [])},
+                     int(getattr(rerank, "doc_chars", DOC_CHARS))) for it in items]
+    try:
+        scores = scorer(q, docs)
+    except Exception:  # noqa: BLE001 — 재정렬 실패는 원래 순서로 폴백
+        return items
+    if not _valid(scores, len(items)):
+        return items
+    paired = [(float(sc), it) for sc, it in zip(scores, items)]
+    if min_rerank is not None:
+        paired = [(sc, it) for sc, it in paired if sc >= min_rerank]
+    paired.sort(key=lambda x: -x[0])
+    return [{**it, "rerank_score": round(sc, 3)} for sc, it in paired]
+
+
+def find(db: Database, question: str, semantic=None, k: int = K_ALONE, alone: bool = False,
+         rerank=None, min_rerank: float | None = None) -> list[dict]:
     """질문에 맞는 참고자료 발췌 상위 k개(절 조각마다 하나). 없으면 빈 목록.
 
     alone: 법령 근거 없이 참고자료만 보일 때. 국가공무원 대상 편람은 단독으로 답하지 않는다(2026-12-02 사용자 의견) — 교재만 찾는다.
+    rerank: 선택적 Cross-Encoder 재정렬기(retrieval/rerank.Reranker). 주어지면 상위 후보(최대 rerank.top_n)를 다시 줄 세운다.
+    min_rerank: 재정렬 점수 하한(미만 후보는 제외 — 무답 질문 차단 실험용).
     """
     rs = [r for r in rows(db) if not (alone and r["doc_id"] == A.REFERENCE_DOC)]
     if not rs or k <= 0:
         return []
     us = all_units(rs)
+    limit = max(k, int(getattr(rerank, "top_n", k))) if rerank is not None else k
     out, seen = [], set()
     for score, i in rank(question, us, semantic):
         r, a, _b, _t = us[i]
@@ -184,6 +214,8 @@ def find(db: Database, question: str, semantic=None, k: int = K_ALONE, alone: bo
                     "quotes": [_excerpt(r, a)], "score": round(score, 3), "reference": True, "reference_label": label_of(r),
                     "page": page.group(1) if page else None,
                     "page_estimated": r["doc_id"].startswith(PREFIX)})  # HWPX 교재의 쪽 번호는 추정값이다(scripts/guide_hwpx.py)
-        if len(out) >= k:
+        if len(out) >= limit:
             break
-    return out
+    if rerank is not None and out:
+        out = _rerank_candidates(question, out, rerank, min_rerank=min_rerank)
+    return out[:k]

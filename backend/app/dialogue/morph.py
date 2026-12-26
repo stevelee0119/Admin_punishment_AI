@@ -40,7 +40,13 @@ def _kiwi():
             if _KIWI is None and not _FAILED:
                 try:
                     from kiwipiepy import Kiwi  # noqa: PLC0415
-                    _KIWI = Kiwi()
+                    kw: dict = {}
+                    if os.environ.get("DA_MORPH_NO_MULTI", "").strip() in ("1", "true", "yes"):
+                        kw["load_multi_dict"] = False  # 실측: max_rss 555.9→374.4MB(−181.5MB), load+first 7.08→2.81s
+                    nw = os.environ.get("DA_MORPH_WORKERS", "").strip()
+                    if nw.isdigit():
+                        kw["num_workers"] = int(nw)
+                    _KIWI = Kiwi(**kw)
                 except Exception as e:  # noqa: BLE001
                     _FAILED = True
                     _log.warning("morph analyzer unavailable: %s", type(e).__name__)
