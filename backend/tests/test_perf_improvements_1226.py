@@ -131,3 +131,30 @@ def test_loc_expands_long_unit_name_with_morph():
     assert "제1대회의실" in got
     assert "인사기획과" in got
     assert "육군본부" in got
+
+
+def test_interpret_short_label_normalizes_long_questions():
+    from app.dialogue import interpret as R
+    t_field = R.Target(no=2, kind="open", label="징계위원회는 어디에서 열리나요?", key="hearing_place")
+    assert len(R.short_label(t_field)) <= 16
+    assert "?" not in R.short_label(t_field)
+    t_plain = R.Target(no=3, kind="open", label="피해자에게 결과는 언제 알려 주세요?", key="")
+    assert "언제" not in R.short_label(t_plain)
+    assert len(R.short_label(t_plain)) <= 16
+
+
+def test_answer_references_passes_rerank_when_enabled(monkeypatch):
+    from unittest.mock import patch
+    from app.retrieval import answer as A
+    fake_rr = object()
+    monkeypatch.setenv("DA_GUIDE_RERANK", "1")
+    monkeypatch.setenv("DA_GUIDE_MIN_RERANK", "0.25")
+    with patch("app.retrieval.guide.find", return_value=[]) as mock_find:
+        A._references(None, "질문", None, alone=True, rerank=fake_rr)
+        assert mock_find.call_args.kwargs["rerank"] is fake_rr
+        assert mock_find.call_args.kwargs["min_rerank"] == 0.25
+    monkeypatch.setenv("DA_GUIDE_RERANK", "0")
+    with patch("app.retrieval.guide.find", return_value=[]) as mock_find:
+        A._references(None, "질문", None, alone=True, rerank=fake_rr)
+        assert mock_find.call_args.kwargs["rerank"] is None
+

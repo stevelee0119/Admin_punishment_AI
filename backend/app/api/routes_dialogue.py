@@ -371,6 +371,85 @@ def register(app, ctx) -> None:
                 return cur, None
             return ctx.idem(request, ov, "messages.explain", b, run)
 
+    @app.post("/v1/cases/{case_id}/messages/{message_id}/explain/stream")
+    async def message_explain_stream(request: Request, case_id: str, message_id: str):
+        """AI 설명 문장 단위 검증 스트리밍(SSE, 2026-12-26 실험): 검증 통과 완결 문장을 즉시 `sentence` 이벤트로 송출하고,
+        완료 시 기존 `/explain`과 동일한 최종 DB 저장 메시지를 `done` 이벤트로 보낸다. `/explain/cancel`과 중단 신호를 공유한다."""
+        import asyncio  # noqa: PLC0415
+        import json as _json  # noqa: PLC0415
+        from fastapi.responses import StreamingResponse  # noqa: PLC0415
+        from ..dialogue import qa  # noqa: PLC0415
+        from ..inference import explainer  # noqa: PLC0415
+
+        ov = ctx.session(request)
+        b = await ctx.body_of(request)
+        retry = isinstance(b, dict) and b.get("retry") is True
+        loop = asyncio.get_running_loop()
+        q: asyncio.Queue[tuple[str, dict] | None] = asyncio.Queue()
+
+        def emit(event: str, data: dict) -> None:
+            loop.call_soon_threadsafe(q.put_nowait, (event, data))
+
+        async def produce() -> None:
+            try:
+                async with _hl_lock("explain", case_id, message_id):
+                    r, p = _cited_target(ov, case_id, message_id)
+                    hl = _highlight_of(ov, case_id, message_id, r["step"])
+                    if hl is None:
+                        emit("error", {"code": "HIGHLIGHT_FIRST", "message": "문장 강조가 끝난 뒤 AI 설명을 만들 수 있어요."})
+                        return
+                    e = None
+                    state = (hl["payload"].get("explanation") or {}).get("state")
+                    if state == "pending" or (retry and state == "cancelled"):
+                        ex = None if ctx.ai_off else await run_in_threadpool(explainer.get)
+                        if ex is None:
+                            e = {"state": "failed", "text": "", "outside_numbers": []}
+                        else:
+                            q_text, prev, srcs, red = _qa_inputs(ov, case_id, p)
+                            srcs = qa.fit(ctx.adapter, q_text, srcs, red, prev)
+                            stop = threading.Event()
+                            _EXPLAINING[(case_id, message_id)] = stop
+                            try:
+                                e = await run_in_threadpool(
+                                    lambda: ex.explain(q_text, srcs, red, prev, stop,
+                                                       on_sentence=lambda s: emit("sentence", {"text": s})))
+                            finally:
+                                _EXPLAINING.pop((case_id, message_id), None)
+
+                    def save():
+                        r2, _p = _cited_target(ov, case_id, message_id)
+                        cur = _highlight_of(ov, case_id, message_id, r2["step"])
+                        if e is not None and (cur["payload"].get("explanation") or {}).get("state") in ("pending", "cancelled"):
+                            pl = {**cur["payload"], "explanation": {**e, "notice": explainer.NOTICE}}
+                            ov.db.x("UPDATE chat_messages SET payload_json = ? WHERE id = ?", (dumps(pl), cur["id"]))
+                            cur = {**cur, "payload": pl}
+                        return cur
+
+                    emit("done", await run_in_threadpool(save))
+            except Exception as exc:  # noqa: BLE001 — 사건 내용은 로그/이벤트에 노출하지 않음
+                emit("error", {"code": type(exc).__name__, "message": "AI 설명 스트리밍 중 오류가 발생했어요."})
+            finally:
+                loop.call_soon_threadsafe(q.put_nowait, None)
+
+        task = asyncio.create_task(produce())
+
+        async def gen():
+            try:
+                while True:
+                    item = await q.get()
+                    if item is None:
+                        break
+                    ev, payload = item
+                    yield f"event: {ev}\ndata: {_json.dumps(payload, ensure_ascii=False)}\n\n"
+            finally:
+                if not task.done():
+                    stop = _EXPLAINING.get((case_id, message_id))
+                    if stop is not None:
+                        stop.set()
+
+        return StreamingResponse(gen(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
     @app.post("/v1/cases/{case_id}/messages/{message_id}/explain/cancel")
     async def message_explain_cancel(request: Request, case_id: str, message_id: str):
         """만드는 중인 AI 설명을 멈춘다(2026-12-16). 모델은 다음 토큰에서 멈추고, 설명 요청은 '멈춤'으로 끝난다(원문·강조는 그대로).

@@ -268,14 +268,23 @@ def find_sources(db: Database, question: str, k: int = 3, on_date: str | None = 
             src["lead"] = lead
             used += len(lead)
     if reference:
-        out.extend(_references(db, question, semantic, alone=not out))
+        out.extend(_references(db, question, semantic, alone=not out, rerank=rerank))
     return out
 
 
-def _references(db: Database, question: str, semantic, alone: bool) -> list[dict]:
-    """참고자료(교재·편람) 발췌 — retrieval/guide.py. 법령 근거가 없어도 찾는다(2026-12-09). 근거 조문 뒤에 따로 붙는다."""
+def _references(db: Database, question: str, semantic, alone: bool, rerank=None) -> list[dict]:
+    """참고자료(교재·편람) 발췌 — retrieval/guide.py. 법령 근거가 없어도 찾는다(2026-12-09). 근거 조문 뒤에 따로 붙는다.
+    DA_GUIDE_RERANK=0이면 교재 재정렬을 끈다. DA_GUIDE_MIN_RERANK=<숫자>를 주면 그 점수 미만 후보를 제외한다."""
+    import os  # noqa: PLC0415
     from . import guide  # noqa: PLC0415 — guide가 이 모듈을 쓴다
-    return guide.find(db, question, semantic, k=guide.K_ALONE if alone else guide.K_WITH_LAW, alone=alone)
+    use_rr = rerank if os.environ.get("DA_GUIDE_RERANK", "1") != "0" else None
+    raw_min = os.environ.get("DA_GUIDE_MIN_RERANK", "").strip()
+    try:
+        min_rr = float(raw_min) if raw_min else None
+    except ValueError:
+        min_rr = None
+    return guide.find(db, question, semantic, k=guide.K_ALONE if alone else guide.K_WITH_LAW, alone=alone,
+                      rerank=use_rr, min_rerank=min_rr)
 
 
 def _ref_paragraphs(text: str) -> list[str]:

@@ -331,6 +331,11 @@
    "path": "/v1/cases/{caseId}/messages/{messageId}/explain",
    "idem": true
   },
+  "messages.explainStream": {
+   "method": "POST",
+   "path": "/v1/cases/{caseId}/messages/{messageId}/explain/stream",
+   "idem": true
+  },
   "messages.explainCancel": {
    "method": "POST",
    "path": "/v1/cases/{caseId}/messages/{messageId}/explain/cancel",

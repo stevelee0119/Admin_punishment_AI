@@ -150,6 +150,22 @@ SYSTEM_N = (
 _NAME_MARK = {"질문": ASK, "비응답": CHAT, "모름": UNK, "Q": ASK, "X": CHAT, "U": UNK}
 
 
+_SHORT_LABELS = os.environ.get("DA_INTERPRET_SHORT_LABELS", "0").strip().lower() in ("1", "true", "yes", "on")
+
+
+def short_label(t: Target) -> str:
+    """긴 질문 문장을 칸 이름으로 그대로 쓰면 모델 복사 오탈자가 늘 수 있어(C-3), 필드 이름표나 짧은 핵심어로 줄인다."""
+    from ..domain import fields as _F  # noqa: PLC0415
+    if t.key:
+        for cand in (t.key, f"case/{t.key}", f"act/{t.key}", f"subject/{t.key}"):
+            spec = _F.FIELDS.get(cand)
+            if spec is not None and spec.label:
+                return _SQUEEZE.sub(" ", spec.label).strip()[:16]
+    cleaned = re.sub(r"[?？].*$", "", t.label or "")
+    cleaned = re.sub(r"\s*(?:은|는|이|가|을|를)?\s*(?:언제|어디|누구|무엇|어떻게|있나요|인가요|알려\s*주세요|적어\s*주세요).*$", "", cleaned)
+    return _SQUEEZE.sub(" ", cleaned).strip()[:16] or _SQUEEZE.sub(" ", t.label).strip()[:16]
+
+
 def names_of(targets: list[Target]) -> dict[int, str]:
     """칸마다 지시문에 보일 이름(겹치지 않게). 지금 질문은 '지금 질문'."""
     out: dict[int, str] = {}
@@ -158,7 +174,8 @@ def names_of(targets: list[Target]) -> dict[int, str]:
         if t.kind == "now":
             out[t.no] = "지금 질문"
             continue
-        base = _SQUEEZE.sub(" ", t.label).strip()[:40] or f"칸 {t.no}"
+        raw = short_label(t) if _SHORT_LABELS else _SQUEEZE.sub(" ", t.label).strip()[:40]
+        base = raw or f"칸 {t.no}"
         seen[base] = seen.get(base, 0) + 1
         out[t.no] = base if seen[base] == 1 else f"{base} {seen[base]}"
     return out

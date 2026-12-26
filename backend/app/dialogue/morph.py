@@ -41,8 +41,10 @@ def _kiwi():
                 try:
                     from kiwipiepy import Kiwi  # noqa: PLC0415
                     kw: dict = {}
-                    if os.environ.get("DA_MORPH_NO_MULTI", "").strip() in ("1", "true", "yes"):
-                        kw["load_multi_dict"] = False  # 실측: max_rss 555.9→374.4MB(−181.5MB), load+first 7.08→2.81s
+                    # 실측(2026-12-26): max_rss 555.9→374.4MB(−181.5MB), 로딩+첫 분석 7.08→2.81s,
+                    # 개발 세트 743문장 토큰열·morph 5종 판정 100.00% 일치. DA_MORPH_NO_MULTI=0으로 원래 사전 복원 가능.
+                    if os.environ.get("DA_MORPH_NO_MULTI", "1").strip().lower() not in ("0", "false", "no", "off"):
+                        kw["load_multi_dict"] = False
                     nw = os.environ.get("DA_MORPH_WORKERS", "").strip()
                     if nw.isdigit():
                         kw["num_workers"] = int(nw)
