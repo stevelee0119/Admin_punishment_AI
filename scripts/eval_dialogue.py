@@ -281,6 +281,69 @@ def judge(before: dict, after: dict, expect: dict, text: str = "", slot: str = "
     return "ok", []
 
 
+# ---- 4단계 '달라진 점' 전용 세트(change*)의 채점 ----
+# 이 세트의 기대값은 작성자가 고칠 칸만 적었다. 값을 바르게 고치면 혐의사실 문장(content)과 그 사본(title·specific)도 따라 바뀌는데
+# judge는 '기대에 없는 칸이 바뀜 = 잘못 저장'으로 센다. 2026-12-13~14 측정은 따로 둔 도구(rejudge.py)로 이를 바로잡았으나 그 파일이
+# 저장소에 들어가지 않아 같은 코드의 점수가 다르게 나왔다(pilot.313 봉인 세트 5: 기록 20/5/5, 도구 12/14/4) — 2026-12-26 같은 규칙을 되살림.
+# 다른 세트의 점수는 바뀌지 않는다(모든 사례가 '달라진 점'인 파일에만 적용).
+_COPY = re.compile(r"act\d+/(?:specific|title)[=\s]")
+_CLAIM = re.compile(r"(?:혐의자|본인|당사자|대상자|그\s*친구|걔)\S*\s.*(?:주장|우기|우겨|진술하|변명|(?:라고|다고)\s*(?:하|해|했|합))"
+                    r"|(?:라고|다고)\s*(?:진술|주장|우기|우겨|변명)")
+_CUT = re.compile(r"(?:을|를|의|에게서|에게|한테|에서|으로|로|와|과|이랑|하고)$")
+
+
+def out_of_scope(c: dict) -> bool:
+    """혐의자의 주장을 전하는 말은 이 질문에 들어올 입력이 아니다(2026-12-13 사용자 결정) — 기대가 '바뀌지 않음'인 사례만 뺀다."""
+    return not c.get("expect") and bool(_CLAIM.search(c.get("text") or ""))
+
+
+def _forms(x: str) -> list[str]:
+    """기대값이 문장 안에 적히는 꼴('22:15' → '22시 15분'·'22시')."""
+    x = x.lstrip("*")
+    m = re.fullmatch(r"(\d{2}):(\d{2})", x)
+    if m:
+        h, mi = int(m.group(1)), int(m.group(2))
+        return [x, f"{h}시 {mi}분" if mi else f"{h}시", f"{h}시"]
+    return [x] if x and not x.startswith("!") else []
+
+
+def _follows(expect: dict, text: str, w: str) -> bool:
+    """기대에 없는 칸이 바뀐 까닭이 기대한 새 값인가(같은 일의 기대 새 값이 그 칸에 들어 있음)."""
+    m = re.match(r"(act\d+)/(\w+)='(.*)'$", w)
+    if not m or "(기대" in w:
+        return False
+    act, key, val = m.groups()
+    if key in ("date_exact", "date_start", "date_end", "date_text") and re.fullmatch(r"\d{4}-\d{2}-\d{2}", val) \
+            and expect.get("case/allegation_change") == "changed" and re.search(rf"(?<!\d){int(val[8:])}\s*일", text):
+        return True  # 작성자에게 날짜 칸을 알려 주지 않았다: 말한 날로 고친 것은 맞음
+    for k, e in expect.items():
+        if not k.startswith(act + "/") or k == f"{act}/{key}":
+            continue
+        for x in (e if isinstance(e, list) else [e]):
+            if not isinstance(x, str):
+                continue
+            if any(f in val for f in _forms(x)):
+                return True
+            if x.startswith("!") and x[1:] and x[1:] not in val and key in ("content", "act_sentence"):
+                return True  # 빼라는 낱말이 문장에서도 빠짐
+            if re.fullmatch(r"\d{2}:\d{2}", val) and any(f in x for f in _forms(val)[1:]):
+                return True  # 시각 칸 '22:00'이 기대한 문장 낱말 '*22시'와 같은 값
+    return False
+
+
+def judge_change(result: str, why: list[str], case: dict, diff: dict) -> tuple[str, list[str]]:
+    """judge의 결과에서 기대한 새 값을 따라 바뀐 칸을 빼고 다시 정한다. 고친 문장이 조사에서 끊겼으면 잘못 저장이다."""
+    cut = [k for k, v in diff.items() if k.endswith("/content") and isinstance(v, str) and v.strip(" .") and _CUT.search(v.strip(" ."))]
+    if cut:
+        return "wrong", [f"{k} 문장이 끊김" for k in cut] + why
+    if result == "ok":
+        return result, why
+    left = [w for w in why if not _COPY.match(w) and not _follows(case.get("expect") or {}, case.get("text") or "", w)]
+    if not left:
+        return "ok", []
+    return ("missed" if all(w.endswith("빠짐") for w in left) else result), left
+
+
 def picker(path: str, k: int):
     """말과 비슷한 보기 k건을 고르는 함수(P4 측정용). 의미 검색 모델(models/e5)로 말끼리의 유사도를 잰다.
     보기의 '말'만 비교한다(칸 목록·표시는 비교하지 않음). 프로그램에는 연결하지 않는다 — 효과를 잰 뒤 결정."""
@@ -379,8 +442,13 @@ def main() -> int:
         data = json.loads(Path(a.cases).read_text(encoding="utf-8"))
         only = set(filter(None, a.only.split(",")))
         rows = []
+        change_set = all(c.get("slot") == "change" for c in data["cases"])
+        skipped = 0
         for c in data["cases"]:
             if only and c["id"] not in only:
+                continue
+            if change_set and out_of_scope(c):
+                skipped += 1
                 continue
             sw.target = mock
             sealed[0] = c.get("split") == "holdout"
@@ -412,6 +480,8 @@ def main() -> int:
             res, why = judge(before, after, c.get("expect") or {}, c["text"], c.get("slot", ""))
             reply = next((m["payload"].get("text", "") for m in reversed(msgs) if m.get("role") == "assistant"), "")
             diff = {k: after.get(k) for k in set(before) | set(after) if before.get(k) != after.get(k)}
+            if change_set:
+                res, why = judge_change(res, why, c, diff)
             rows.append({**c, "result": res, "why": why, "secs": round(secs, 2), "reply": reply[:200], "readings": list(readings),
                          **({} if c.get("split") == "holdout" else {"diff": diff})})  # 봉인 사례는 저장 값도 남기지 않는다
             if not sealed[0] and (not a.quiet or res != "ok"):
@@ -421,6 +491,8 @@ def main() -> int:
                     print("    읽음 " + (" / ".join(f"{p['to']}({p['kind']})‘{p['quote']}’" for p in r["parts"]) or "(조각 없음)" if r["read"] else "(읽지 못함)")
                           + f" · {r['secs']}초", flush=True)
     report(rows)
+    if skipped:
+        print(f"범위 밖(혐의자 주장을 전하는 말) {skipped}건은 세지 않음")
     if a.json:
         Path(a.json).write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
     if a.save_baseline:

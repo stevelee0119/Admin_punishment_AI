@@ -225,3 +225,40 @@ def test_already_divided_detection():
     assert S.already_divided({"cases": [_case(1, split="dev"), _case(2, split="holdout")]})
     sealed = json.loads((ROOT / "tests/eval/dialogue_holdout2.json").read_text(encoding="utf-8"))
     assert S.already_divided({"cases": [{"split": c["split"]} for c in sealed["cases"]]})
+
+
+# ---- 4단계 '달라진 점' 전용 세트의 채점(2026-12-26 되살림: 예전 rejudge.py가 저장소에 없어 점수가 어긋났다) ----
+def _jc(expect, diff, text="", before=None):
+    case = {"expect": {"case/allegation_change": "changed", **expect}, "text": text}
+    diff = {"case/allegation_change": "changed", **diff}
+    res, why = E.judge(before or {}, diff, case["expect"], text, "change")
+    return E.judge_change(res, why, case, diff)[0]
+
+
+def test_change_text_that_follows_the_corrected_value_is_not_wrong():
+    new = "22시 15분경 생활관에서 때렸음"
+    assert _jc({"act1/time_text": "22:15"}, {"act1/time_text": "22:15", "act1/content": new, "act1/title": new, "act1/specific": new}) == "ok"
+
+
+def test_change_judge_still_catches_wrong_edits():
+    exp = {"act1/time_text": "22:15"}
+    # 기대한 값과 상관없이 문장이 바뀜 / 값 자체가 틀림 / 다른 일의 문장이 바뀜 / 다른 칸이 바뀜
+    assert _jc(exp, {"act1/time_text": "22:15", "act1/content": "행정반에서 욕했음"}) == "wrong"
+    assert _jc(exp, {"act1/time_text": "10:15", "act1/content": "10시 15분경 때렸음"}) == "wrong"
+    assert _jc(exp, {"act1/time_text": "22:15", "act2/content": "22시 15분경 때렸음"}) == "wrong"
+    assert _jc(exp, {"act1/time_text": "22:15", "act1/location": "행정반"}) == "wrong"
+    assert _jc(exp, {"act1/time_text": "22:15", "act1/content": "22시 15분경 피해자의 뺨을"}) == "wrong"  # 문장이 끊김
+
+
+def test_change_judge_missing_value_date_and_no_change():
+    assert _jc({"act1/time_text": "22:15"}, {}) == "missed"
+    assert _jc({}, {"act1/date_exact": "2026-11-04"}, "3일이 아니고 4일이에요") == "ok"
+    assert _jc({}, {"act1/date_exact": "2026-11-05"}, "3일이 아니고 4일이에요") == "wrong"
+    case, diff = {"expect": {}, "text": "확인 전이에요"}, {"act1/content": "바뀜"}
+    assert E.judge_change(*E.judge({}, diff, {}), case, diff)[0] == "wrong"
+
+
+def test_change_scope_excludes_only_relayed_claims_without_expectation():
+    assert E.out_of_scope({"expect": {}, "text": "본인은 안 때렸다고 주장해요"})
+    assert not E.out_of_scope({"expect": {"act1/amount": "3"}, "text": "본인은 안 때렸다고 주장해요"})
+    assert not E.out_of_scope({"expect": {}, "text": "아직 확인 중이에요"})
