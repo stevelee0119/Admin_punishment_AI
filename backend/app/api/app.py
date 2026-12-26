@@ -58,14 +58,14 @@ def _start_warmup(adapter) -> None:
     말 해석기·행위 구조 해석 지시문을 먼저 둔다(2026-12-15 외부 감사 뒤 실측, 실제 A.X·이 PC: 첫 호출 해석기 16.5초 → 5.2초,
     구조 해석 14.4초 → 3.0초; 예전에는 추출 지시문만 미리 처리해 대부분의 턴이 쓰는 해석기는 첫 호출 때 지시문을 처음 읽었다).
     맨 뒤에 비위 유형 판정·문장 정리 지시문(2026-12-21 실측: 첫 호출 6.1초 → 1.1초, 10.5초 → 1.1초, 예열 26초 → 43초,
-    보관소 101MB → 152MB로 기존 항목은 밀려나지 않음; '달라진 점' 지시문까지 넣으면 예열이 30초 넘게 늘어 넣지 않았다)."""
-    from ..dialogue import interpret as _I, kinds as _K, polish as _PO, structure as _ST  # noqa: PLC0415
+    보관소 101MB → 152MB로 기존 항목은 밀려나지 않음; '달라진 점' 지시문까지 넣으면 예열이 30초 넘게 늘어 넣지 않았다). 행위 장소 고르기(2026-12-27 실측: 첫 호출 8.7초 → 2.2초, 예열 +6.7초)."""
+    from ..dialogue import interpret as _I, kinds as _K, polish as _PO, structure as _ST, where as _W  # noqa: PLC0415
     from ..inference import extract as _X  # noqa: PLC0415
     from ..services import guide as _G  # noqa: PLC0415
     texts = {it.id: it.text for it in _G.GUIDE[1]["items"]}
     adapter.start_warmup([(_I.SYSTEM, {}), (_ST.SYSTEM, {})]
                          + [(_X.prompt_for(_X.SPECS[i], texts.get(i, i)), _X.llm_schema(_X.SPECS[i])) for i in ("s01_subject", "s01_acts")]
-                         + [(_K.SYSTEM, {}), (_PO.SYSTEM, {})])
+                         + [(_W.SYSTEM, {}), (_K.SYSTEM, {}), (_PO.SYSTEM, {})])
 
 
 def model_missing_reason(settings: Settings) -> str:
