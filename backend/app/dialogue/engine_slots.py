@@ -57,7 +57,7 @@ from .engine_read import (  # noqa: F401
     _is_unknown,
     _it,
     _keep_other_clauses,
-    _loc,
+    _act_place,
     _reason_not_person,
     _short_no,
     _victim_pref_items,
@@ -234,7 +234,7 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
                 if not w.time_text:
                     st["pending"] = {"need": "time", "act_id": aid}
                     follow = C.ASK["time"]
-                place = _loc(text)
+                place = _act_place(text)
                 if place and not plan.rec(act["fields"], "location"):
                     items.append(_it(_ap(aid, "location"), place))
     elif slot in _NOT_A_COUNT and aid and _ONLY_COUNT.fullmatch(text.strip()):

@@ -113,6 +113,15 @@ def register(app, ctx) -> None:
 
         return lambda text: kinds.ask_with(ctx.adapter.complete_json, text)
 
+    def _locator():
+        """행위 장소 고르기(dialogue/where): 실제 AI 모델이 있을 때만. 원문 구절 확인·이름의 시작은 where.choose(코드)."""
+        st = ctx.adapter.status()
+        if not ctx.settings.where or not (st.available and st.kind == "llm" and hasattr(ctx.adapter, "complete_json")):
+            return None
+        from ..dialogue import where  # noqa: PLC0415
+
+        return where.asker(ctx.adapter.complete_json)
+
     def _changer():
         """4단계 달라진 점 AI 해석(dialogue/change): 실제 AI 모델이 있을 때만. 검증은 change.check(코드)."""
         st = ctx.adapter.status()
@@ -208,7 +217,7 @@ def register(app, ctx) -> None:
                               router=_router(), placer=_placer(), reader=_reader(step),
                               read_all=ctx.settings.interpret == "always", read_wide=ctx.settings.interpret == "wide",
                               structurer=_structurer(), polisher=_polisher(), recommender=_recommender(), polish_later=True,
-                              kinder=_kinder(), changer=_changer())
+                              kinder=_kinder(), changer=_changer(), locator=_locator())
             _plan_ahead(ov.db, case_id, step, msgs)
             return msgs, case_svc.get_case(ov.db, case_id)["revision"]
         # 추출에 AI를 쓰면 다른 요청(문장 강조)이 모델을 쓰는 동안 기다릴 수 있다. 이벤트 루프를 막지 않게 작업 스레드에서 처리한다.

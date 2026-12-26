@@ -99,6 +99,7 @@ from .engine_ctx import (  # noqa: F401
     _DB,
     _DT_PHRASE,
     _KINDER,
+    _LOCATOR,
     _ORD_KO,
     _POLISHER,
     _POLISH_LATER,
@@ -205,6 +206,7 @@ from .engine_read import (  # noqa: F401
     _keep_other_clauses,
     _left_values,
     _listed_date_items,
+    _act_place,
     _loc,
     _nth,
     _partial_reply,
@@ -948,13 +950,13 @@ def _handle(db: Database, case: dict, step: int, text: str, extractor: Extractor
             router: "I.Router | None" = None, placer: "P.Placer | None" = None,
             reader: "R.Reader | None" = None, read_all: bool = False, read_wide: bool = False,
             structurer: "SU.Asker | None" = None, polisher=None, recommender=None, polish_later: bool = False,
-            kinder=None, changer=None) -> list[dict]:
+            kinder=None, changer=None, locator=None) -> list[dict]:
     """reader(말 해석기, P3)가 있으면 의도 판별(router)·자리 고르기(placer) 대신 한 번의 해석을 함께 쓴다.
     read_all: 규칙이 확신하는 말도 모두 AI에게 먼저 보인다('AI 먼저' 방식, 비교 측정용)."""
     tn = _Turn(
         db=db, case=case, step=step, text=text, extractor=extractor, rid=rid, can_summarize=can_summarize,
         router=router, placer=placer, reader=reader, read_all=read_all, read_wide=read_wide, structurer=structurer,
-        polisher=polisher, recommender=recommender, polish_later=polish_later, kinder=kinder, changer=changer)
+        polisher=polisher, recommender=recommender, polish_later=polish_later, kinder=kinder, changer=changer, locator=locator)
     for stage in _TURN_STAGES:  # 단계마다: 이 턴을 끝냈으면 보낼 메시지, 아니면 None
         sent = stage(tn)
         if sent is not None:
@@ -1047,6 +1049,7 @@ def _turn_begin(tn: _Turn):
         raise ApiError(422, "MESSAGE_TOO_LONG", f"한 번에 {MAX_TEXT:,}자까지 입력할 수 있어요. 나누어 입력해 주세요.")
     _POLISHER.set(tn.polisher)
     _KINDER.set(tn.kinder)
+    _LOCATOR.set(tn.locator)
     _CHANGER.set(tn.changer)
     _POLISH_LATER.set(tn.polish_later)
     _RECOMMENDER.set(tn.recommender)

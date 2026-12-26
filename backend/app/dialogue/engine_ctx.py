@@ -20,6 +20,7 @@ _STRUCTURER: "_cv.ContextVar[SU.Asker | None]" = _cv.ContextVar("structurer", de
 _POLISHER: "_cv.ContextVar" = _cv.ContextVar("polisher", default=None)  # 혐의사실 문장 다듬기(dialogue/polish)
 
 
+_LOCATOR: "_cv.ContextVar" = _cv.ContextVar("locator", default=None)  # 행위 장소 고르기(dialogue/where, 2026-12-27)
 _KINDER: "_cv.ContextVar" = _cv.ContextVar("kinder", default=None)  # 비위 유형 판정 보조(dialogue/kinds, 감사 6.2-2)
 
 

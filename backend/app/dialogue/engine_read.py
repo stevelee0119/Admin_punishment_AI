@@ -42,6 +42,7 @@ from .engine_ctx import (  # noqa: F401
     _CHANGER,
     _CONJ_END,
     _KINDER,
+    _LOCATOR,
     _ORD_KO,
     _QUOTED,
 )
@@ -170,6 +171,16 @@ def _loc(text: str) -> str | None:
                 toks = before[-k:] + toks
                 break
     return " ".join(toks) or None
+
+
+def _act_place(text: str) -> str | None:
+    """행위가 일어난 장소. '…에서'가 행위한 곳인지 떠난 곳·상태인지는 AI가 문맥으로 고르고(dialogue/where),
+    AI가 없거나 답이 검사에 걸리면 규칙(_loc)을 쓴다."""
+    ask = _LOCATOR.get()
+    if ask is None or "에서" not in text:
+        return _loc(text)
+    took, place = ask(text)
+    return place if took else _loc(text)
 
 
 def _find_value(case: dict, old: str) -> str | None:
@@ -944,7 +955,7 @@ def _facts_from_sentence(act_id: str, text: str, include_specific: bool) -> list
             items.append(_it(_ap(act_id, "location"), d.group(1)))
         rest = rest.replace(d.group(0), " ")
     else:
-        place = _loc(text)
+        place = _act_place(text)
         if place:
             items.append(_it(_ap(act_id, "location"), place))
             if place + "에서" in rest:  # 장소로 읽은 낱말만 뺀다('트럭을 영내에서' → '트럭을'은 남김, 2026-12-12)

@@ -360,6 +360,20 @@ def place_start(text: str, end: int, limit: int = 8) -> int | None:
     return start
 
 
+def _modifies(ms: list) -> bool:
+    """어절이 뒤의 이름을 꾸미는 말인가: 용언 + 관형형 어미('비좁은', '잠근'), 또는 홀로 선 관형사('그', '맨').
+    체언에 붙은 조사를 분석기가 관형사로 읽은 것('이가상이')은 꾸미는 말이 아니다 — 관형사는 다른 말에 붙지 않는다."""
+    if ms[-1].tag == "MM":
+        return len(ms) == 1
+    return ms[-1].tag == "ETM" and any(t.tag[0] == "V" or t.tag[:3] in ("XSV", "XSA") for t in ms[:-1])
+
+
+def modified_before(text: str, at: int) -> bool:
+    """text[at:] 바로 앞 말이 뒤의 이름을 꾸미는 꼴('비좁은 | 차량', '문을 잠근 | 창고')인가."""
+    es = [ms for a, _b, ms in _eojeols(text) if a < at and ms]
+    return bool(es) and _modifies(es[-1])
+
+
 # ---- '…한 사실'로 끝난 말(요소 c) ----
 _FACT_NOUN = {"사실", "것", "거", "건"}
 
