@@ -6,9 +6,10 @@
   q  발화 유형 판정(진술·질문·판단 유보): AI의 '질문' 표시 확인, 규칙 경로에서 의문 부호 없는 질문은 질문으로,
      보류·유보 발화('확인하고 알려 드리겠습니다')는 저장하지 않고 기다림
   g  AI 호출 전 사전 판단: 진술 종결이고 지금 질문의 규칙이 값을 읽었고 다른 칸·정정 단서가 없으면 AI를 부르지 않음
+  c  행위 문장의 장소 명사구 경계('서울 용산구 ○○ 호텔 3층 세미나실')와 '…한 사실·것·건'으로 끝난 말의 서술어 맺기(2026-12-26)
   n  말 해석기 지시문에서 칸을 번호가 아니라 이름으로 가리킴(형태소 분석기 없이도 켜짐)
 
-형태소 분석기(kiwipiepy)를 불러오지 못하면 k·q·g는 꺼지고 예전 동작 그대로다(AI가 없을 때와 같은 원칙: 없다고 나빠지지 않게).
+형태소 분석기(kiwipiepy)를 불러오지 못하면 k·q·g·c는 꺼지고 예전 동작 그대로다(AI가 없을 때와 같은 원칙: 없다고 나빠지지 않게).
 끄기: 환경 변수 DA_MORPH=0(모두), 또는 DA_MORPH=k,q처럼 켤 요소만 적는다(실측용).
 즉시 정정·일시 일부 정정·장소 값 떼기·제척 부정 답은 형태소 분석 없이 꼴로 처리한다(shape.retract, engine_interp._dt_part_fix, late).
 실측 기록: docs/eval/2026-12-25-v8-실측/
@@ -24,7 +25,10 @@ from functools import lru_cache
 _ENV = os.environ.get("DA_MORPH", "").replace(" ", "")
 _OFF = _ENV.lower() in ("0", "off", "false", "no")
 _ONLY = None if (not _ENV or _OFF or _ENV.lower() in ("1", "on", "all", "true")) else {x for x in _ENV.split(",") if x}
-_NEEDS_KIWI = {"k", "q", "g"}
+_NEEDS_KIWI = {"k", "q", "g", "c"}
+
+# 분석기 사전에 없는 군 부대·시설 이름: 등록하지 않으면 '중대'를 '중 + 대', '정비고'를 '정비 + 이고'로 쪼갠다(2026-12-26)
+_UNIT_WORDS = ("분대", "소대", "중대", "대대", "연대", "여단", "사단", "군단", "정비고", "탄약고", "무기고", "보급고")
 
 _KIWI = None
 _FAILED = False
@@ -40,7 +44,12 @@ def _kiwi():
             if _KIWI is None and not _FAILED:
                 try:
                     from kiwipiepy import Kiwi  # noqa: PLC0415
-                    _KIWI = Kiwi()
+                    # 여러 낱말 사전(지명·작품명 등)과 여분의 작업 스레드는 올리지 않는다: 메모리 약 220MB를 줄이고 분석 결과는 같다
+                    # (평가 문장 3,039건·법령과 시험 문장 18,331건에서 다름 0, 2026-12-26 실측)
+                    k = Kiwi(load_multi_dict=False, num_workers=1)
+                    for w in _UNIT_WORDS:
+                        k.add_user_word(w, "NNG")
+                    _KIWI = k
                 except Exception as e:  # noqa: BLE001
                     _FAILED = True
                     _log.warning("morph analyzer unavailable: %s", type(e).__name__)
@@ -294,3 +303,94 @@ def defers(text: str) -> bool:
                     t.tag == "VCP" or t.tag.startswith("N") or t.tag == "SN"):
                 return False
     return True
+
+
+# ---- 장소 명사구(요소 c) ----
+# 낱말 목록이 아니라 품사로 경계를 정한다: 조사·어미가 없는 체언 어절이 이어지는 데까지가 장소 이름이다.
+_QUOTE = re.compile(r"[‘'\"“][^’'\"”]*[’'\"”]")
+
+
+def quoted(text: str, at: int) -> bool:
+    """그 자리가 옮긴 말 속인가('‘숙소에서 대기하라’는 지시') — 옮긴 말 속의 곳은 이 일의 장소가 아니다."""
+    return any(m.start() < at < m.end() for m in _QUOTE.finditer(text))
+
+
+_NOMINAL = {"NNG", "NNP", "NNB", "SN", "SL", "SH", "XPN", "XSN", "NR", "SO", "SP"}
+# 때를 나타내는 의존명사·명사(장소 이름의 앞에서 끊는다). 층·호·번·동 같은 단위는 장소 이름의 일부다.
+_TIME_NOUN = {"년", "월", "일", "시", "분", "초", "주", "중", "때", "날", "후", "전", "동안", "무렵", "즈음", "사이", "때문", "채", "등", "말"}
+# 분석기가 보통명사로 보는 때 낱말(어절의 끝 = 중심어로 본다: '점심시간·토요일·초저녁·점호 직후')
+_TIME_HEAD = re.compile(r"(?:때|날|밤|밤중|낮|저녁|아침|점심|새벽|녘|자정|정오|오전|오후|야간|요일|주말|평일|연휴|명절|시간|무렵|직후|직전|이후|이전|"
+                        r"최근|초순|중순|하순|월말|월초|연말|연초|작년|올해|지난주|지난달|이번\s?주|봄|여름|가을|겨울)$")
+
+
+def _eojeols(text: str) -> list[tuple[int, int, list]]:
+    tk = list(toks(text))
+    return [(m.start(), m.end(), [t for t in tk if t.start < m.end() and t.start + t.len > m.start()]) for m in re.finditer(r"\S+", text)]
+
+
+def place_start(text: str, end: int, limit: int = 8) -> int | None:
+    """text[:end]가 '…에서'의 앞(장소 이름의 끝)일 때 장소 이름이 시작하는 위치. 경계를 확신하지 못하면 None(부르는 쪽이 예전 규칙을 쓴다).
+    꾸미는 말('근무하던 초소', '그 과정')이 앞에 붙어 있으면 장소만 떼어 낼 수 없으므로 None."""
+    es = [e for e in _eojeols(text) if e[0] < end]
+    if not es:
+        return None
+    start = None
+    for k, (a, b, ms) in enumerate(reversed(es)):
+        ms = [t for t in ms if t.start < end]
+        if not ms or k >= limit:
+            break
+        word = text[a:min(b, end)]
+        if word[-1] in ",.!?…" or any(t.tag == "W_SERIAL" for t in ms):
+            break
+        last = ms[-1]
+        if last.tag in ("ETM", "MM", "JKG"):
+            return None
+        if len(ms) > 1 and k and (last.tag == "JC" or last.form == "과" and last.tag == "JKB") and ms[-2].tag == "NNG":
+            ms, last = ms[:-1], ms[-2]  # '생활관과 PX', '인사기획과 사무실'(부서 이름 끝 '과'는 조사와 꼴이 같다)
+        if _TIME_HEAD.search(word) or (last.form == "경" and len(ms) > 1 and ms[-2].tag == "SN"):
+            break  # '점심시간 생활관', '지난 주말 복도' — 때를 말한 어절에서 끊는다
+        nominal = last.tag in _NOMINAL and not any(t.tag[0] in "JEV" or (t.tag == "NNB" and t.form in _TIME_NOUN) for t in ms)
+        if not nominal or last.form in _TIME_NOUN and last.tag in ("NNG", "NNB"):
+            break
+        if last.tag == "NNP" and last.len >= 3 and word[-1] in "과와" and last.start == a:
+            break  # '이서현과' — 모르는 이름에 조사가 붙은 채 한 낱말로 읽힌 것
+        start = a
+    if start is not None and not any(t.tag.startswith("N") and t.start >= start and t.start < end for t in toks(text)):
+        return None  # 수만 남은 말('30에서 45만 원으로')
+    return start
+
+
+# ---- '…한 사실'로 끝난 말(요소 c) ----
+_FACT_NOUN = {"사실", "것", "거", "건"}
+
+
+def fact_clause(text: str) -> str | None:
+    """'생활관에서 후임을 때린 사실(이 있음)' → '생활관에서 후임을 때렸다'. 그 꼴이 아니면 None.
+    지난 일을 꾸미는 꼴(동사 + 'ㄴ/은')일 때만 — 형용사('심한 것')·현재('하는 것')·'사실이 없음'은 바꾸지 않는다."""
+    t = (text or "").rstrip(" .!~")
+    if not t or not "가" <= t[-1] <= "힣":
+        return None  # 괄호·물음표로 끝난 말
+    tk = [x for x in toks(t) if not x.tag.startswith("S") or x.tag in ("SN", "SL")]
+    at = next((i for i in range(len(tk) - 1, 0, -1) if tk[i].form in _FACT_NOUN and tk[i].tag in ("NNG", "NNB")
+               and tk[i - 1].tag == "ETM" and tk[i - 1].form in ("ᆫ", "은")), None)
+    if at is None or at < 2:
+        return None
+    rest = [(x.form, x.tag) for x in tk[at + 1:]]
+    # 뒤에 남은 말이 없거나 '(이) 있다·이다'로 맺은 것뿐일 때만
+    if any(tag not in ("JKS", "JX", "VCP", "EF", "ETN", "EP") and not (tag.startswith("VA") and f == "있") for f, tag in rest):
+        return None
+    stem = tk[at - 2]
+    if stem.tag.split("-")[0] not in ("VV", "XSV", "VX") or stem.form in ("있", "없"):
+        return None
+    if stem.form == "하" and stem.tag != "VX":
+        done = "하였다"
+    else:
+        done = _kiwi().join([(stem.form, stem.tag), ("었", "EP"), ("다", "EF")])
+    return t[: stem.start] + done
+
+
+def modified_noun_end(text: str) -> bool:
+    """꾸밈을 받는 명사로 끝난 말인가('후임을 때린 병장'): 그 명사는 서술어가 아니다."""
+    tk = [x for x in toks((text or "").rstrip(" .!~")) if not x.tag.startswith("S")]
+    return (len(tk) >= 3 and tk[-1].tag in ("NNG", "NNB", "NNP") and tk[-2].tag == "ETM"
+            and tk[-3].tag.split("-")[0] in ("VV", "XSV", "VX"))

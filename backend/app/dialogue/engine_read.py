@@ -13,6 +13,7 @@ from . import early as EY
 from . import intent as I
 from . import revise as RV
 from . import interpret as R
+from . import morph as M
 from . import shape as SH
 from . import copy as C
 from . import style as ST
@@ -135,9 +136,17 @@ def _loc(text: str) -> str | None:
     dates = list(_LOC_DATE.finditer(text))
     if len(dates) > 1:  # 둘째 날짜 뒤 마디('… 11. 18. 부대 자체 조사에서 적발됨')는 행위 장소가 아니다(2026-12-12)
         text = text[: dates[1].start()]
-    m = re.search(r"(\S+(?:\s\S+)?)에서\s", text)
+    m = next((x for x in re.finditer(r"(\S+(?:\s\S+)?)에서\s", text) if not (M.on("c") and M.quoted(text, x.end(1)))), None)
     if not m:
         return None
+    if M.on("c"):  # 형태소 분석: 조사·어미 없이 이어진 체언까지가 장소 이름('서울 용산구 ○○ 호텔 3층 세미나실', 2026-12-26)
+        at = M.place_start(text, m.end(1))
+        if at is not None:
+            words = text[at:m.end(1)].split()
+            while len(words) > 1 and _TIMEWORD.match(words[0]):
+                words = words[1:]
+            if not _TIMEWORD.match(words[0]) and not any(re.fullmatch(_ranks.BARE, w) for w in words):
+                return " ".join(words)
     toks = [t for t in m.group(1).split() if not _TIMEWORD.match(t) and not re.fullmatch(r"[\d.\-/:~]+", t)]
     words = m.group(1).split()
     if len(words) == 2 and re.search(r"(?:은|는|던)$", words[0]):

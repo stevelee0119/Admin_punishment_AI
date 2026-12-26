@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 
+from . import morph as M
 from . import shape as SH  # 말끝 갈래(덧붙이는 말끝)는 shape 한곳에서 정의
 
 _LEAD = re.compile(r"^\s*(?:그럼에도\s*불구하고\s*)?(?:징계\s*혐의자|혐의자|가해자|대상자|본인|제가|내가|걔가|걔는|그\s*(?:병사|친구|인원)|그\s*사람)"
@@ -117,6 +118,12 @@ def bare_predicate(text: str, end: str) -> str:
     if len(words) < 2:
         return text
     last = words[-1]
+    if M.on("c"):
+        done = M.fact_clause(t)  # '…후임을 때린 사실' → '…후임을 때렸다'('사실하였다' 방지, 2026-12-26)
+        if done:
+            return done if end.endswith("다") else done[:-1] + "음"
+        if not _MODIFIER.search(words[-2]) and M.modified_noun_end(t):
+            return text  # '…후임을 때린 병장' — 꾸밈을 받는 명사는 서술어가 아니다
     if "가" <= last[-1] <= "힣" and (ord(last[-1]) - 0xAC00) % 28 == 20:
         # 받침 ㅆ으로 끝난 말('…때렸', 끝맺음이 잘리거나 빠진 과거형)은 명사가 아니라 동사다: '하였다'를 붙이지 않고 맺는다
         # ('때렸하였고' 방지, 2026-12-14). 맺는 꼴은 end를 따른다('…다' 또는 '…음').
