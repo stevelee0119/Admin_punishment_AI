@@ -10,7 +10,6 @@ import hashlib
 import hmac
 import json
 import logging
-import os
 import threading
 import time
 import weakref
@@ -21,6 +20,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
+from ..config import env_str, is_mock_mode
 from ..backup import service as backup_svc
 from ..config import Settings
 from ..documents import opencopies
@@ -209,7 +209,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
     _semantic.EXTRA_INDEX = settings.data_dir / "semantic-extra"  # 자료 업데이트 뒤 이 PC에서 보충한 색인
     from ..retrieval import rerank as _rerank  # noqa: PLC0415
     _rerank.VERIFY_CACHE = settings.data_dir / "rerank-verified"
-    if os.environ.get("DA_RERANK_MANIFEST") and os.environ.get("DA_USE_MOCK") != "1":
+    if env_str("DA_RERANK_MANIFEST") and not is_mock_mode():
         # 모델 파일 확인을 뒤에서 미리 마친다(메모리가 넉넉한 PC는 모델도 미리 올림) — 첫 규정 질문이 기다리지 않게
         threading.Thread(target=_rerank.prepare, name="rerank-prepare", daemon=True).start()
     if settings.profile == "production":
@@ -332,7 +332,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
         return {"dev_demo_block_step": loads(r["value_json"])} if r else {}
 
     def _sync_index(db) -> dict | None:
-        if not os.environ.get("DA_EMBED_MANIFEST") or os.environ.get("DA_USE_MOCK") == "1":
+        if not env_str("DA_EMBED_MANIFEST") or is_mock_mode():
             return None  # 의미 검색을 쓰지 않는 구성
         try:
             return _semantic.sync(db)

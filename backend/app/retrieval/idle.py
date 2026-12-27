@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import threading
 import time
+import logging
+from .. import logs
 
 IDLE_SECONDS = 300.0
 KEEP_LOADED_RAM_GB = 24.0
@@ -61,5 +63,5 @@ def close_model(m) -> None:
     if close:
         try:
             close()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            logs.once("검색 모델 내리기 실패", exc, logging.INFO)

@@ -23,6 +23,7 @@ from pathlib import Path
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
+from ..config import env_str
 from ..domain.errors import ApiError
 from ..repositories.db import Database
 
@@ -49,7 +50,7 @@ def trusted_keys(development: bool) -> dict[str, bytes]:
             raw = _decode_key(v)
             if raw:
                 keys[k] = raw
-    dev = os.environ.get("DA_UPDATE_DEV_PUBKEY")
+    dev = env_str("DA_UPDATE_DEV_PUBKEY")
     if development and dev and _decode_key(dev):
         keys["dev-test"] = _decode_key(dev)
     return keys

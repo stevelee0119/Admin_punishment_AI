@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import threading
 
+from .. import logs
 from ..domain.errors import ApiError
 from ..domain.errors import not_found
 from ..domain.util import dumps
@@ -50,6 +51,107 @@ def _turn(db, case_id: str, rid: str, fn):
             _TURNS.pop(case_id, None)
 
 
+class _DialogueDeps:
+    """대화 경로가 엔진에 넘기는 AI 연결 함수 묶음. 실제 AI 모델이 있을 때만(개발 Mock·AI 꺼 둠은 None) — 검증은 각 모듈의 코드가 한다."""
+
+    def __init__(self, ctx):
+        self.ctx = ctx
+        self._aheads: dict[int, Any] = {}
+
+    def _llm_ready(self, enabled: bool = True) -> bool:
+        st = self.ctx.adapter.status()
+        return bool(enabled and st.available and st.kind == "llm" and hasattr(self.ctx.adapter, "complete_json"))
+
+    def extractor(self, case: dict, text: str, slot: str | None):
+        st = self.ctx.adapter.status()
+        ex, *_ = conv._run_extraction(text, case, slot, self.ctx.adapter, st)  # noqa: SLF001 — 규칙 + AI 구절 선택
+        return ex.candidates
+
+    def router(self):
+        """말 의도 판별(dialogue/intent). 개발 Mock은 규칙 + 되묻기."""
+        if not self._llm_ready():
+            return None
+        from ..dialogue import intent  # noqa: PLC0415
+        return lambda text, question, step, fields: intent.route_with(self.ctx.adapter.complete_json, text, question, fields)
+
+    def placer(self):
+        """5~10단계 자리 고르기(dialogue/place). 검증은 place.verify(코드)."""
+        if not self._llm_ready():
+            return None
+        from ..dialogue import place  # noqa: PLC0415
+        return lambda text, question, keys: place.ask_with(self.ctx.adapter.complete_json, text, question, keys)
+
+    def structurer(self):
+        """행위 답의 구조 해석(dialogue/structure). 검사는 structure.apply(코드)."""
+        if not self._llm_ready(self.ctx.settings.structure):
+            return None
+        from ..dialogue import structure  # noqa: PLC0415
+        return lambda text, review=None: structure.ask_with(self.ctx.adapter.complete_json, text, review)
+
+    def kinder(self):
+        """비위 유형 판정 보조(dialogue/kinds). 받는 유형·근거 검사는 kinds.pick(코드)."""
+        if not self._llm_ready(self.ctx.settings.kinds):
+            return None
+        from ..dialogue import kinds  # noqa: PLC0415
+        return lambda text: kinds.ask_with(self.ctx.adapter.complete_json, text)
+
+    def locator(self):
+        """행위 장소 고르기(dialogue/where). 원문 구절 확인·이름의 시작은 where.choose(코드)."""
+        if not self._llm_ready(self.ctx.settings.where):
+            return None
+        from ..dialogue import where  # noqa: PLC0415
+        return where.asker(self.ctx.adapter.complete_json)
+
+    def changer(self):
+        """4단계 달라진 점 AI 해석(dialogue/change). 검증은 change.check(코드)."""
+        if not self._llm_ready(self.ctx.settings.change):
+            return None
+        from ..dialogue import change  # noqa: PLC0415
+        return lambda acts, said: change.ask_with(self.ctx.adapter.complete_json, acts, said)
+
+    def recommender(self):
+        """의무 조항·건명 AI 추천(dialogue/recommend). 목록 밖 답은 코드가 버린다.
+        미리 계산(dialogue/ahead, 2026-12-14)을 거쳐 부른다: 같은 입력의 추천을 뒤에서 미리 돌렸으면 그 결과를 바로 쓴다."""
+        if not self._llm_ready(self.ctx.settings.recommend):
+            return None
+        from ..dialogue import ahead  # noqa: PLC0415
+        key = id(self.ctx.adapter)
+        if key not in self._aheads:
+            self._aheads.clear()
+            self._aheads[key] = ahead.Ahead(self.ctx.adapter)
+        return self._aheads[key]
+
+    def plan_ahead(self, db, case_id: str, step: int, msgs) -> None:
+        """1단계를 마칠 때와 2단계 동안: 앞으로 물을 추천을 뒤에서 미리 돌린다(사용자가 읽고 답하는 시간을 씀)."""
+        # 1단계는 문장 정리가 끝난 뒤(단계 정리 메시지)에만: 정리 요청보다 먼저 모델을 잡지 않게
+        done1 = step == 1 and any(m.get("type") == "step_done" for m in msgs or [])
+        if step != 2 and not done1:
+            return
+        rec = self.recommender()
+        if rec is None:
+            return
+        from ..dialogue import engine as dlg  # noqa: PLC0415
+        try:
+            dlg.plan_ahead(db, case_svc.get_case(db, case_id), rec)
+        except Exception as exc:  # noqa: BLE001 — 미리 계산은 보조 기능
+            logs.once("추천 미리 계산 준비 실패", exc)
+
+    def polisher(self):
+        """혐의사실 문장 다듬기(dialogue/polish). 검사는 polish.check(코드)."""
+        if not self._llm_ready(self.ctx.settings.polish):
+            return None
+        from ..dialogue import polish  # noqa: PLC0415
+        return lambda sentence: polish.ask_with(self.ctx.adapter.complete_json, sentence)
+
+    def reader(self, step: int = 0):
+        """말 해석기(dialogue/interpret, P3): 한 번의 호출로 말을 조각으로 나눠 표시만 한다. 검증·판정은 엔진(코드).
+        설정 interpret가 'off'가 아닐 때만."""
+        if not self._llm_ready(self.ctx.settings.interpret != "off"):
+            return None
+        from ..dialogue import interpret  # noqa: PLC0415
+        return lambda text, targets, turns: interpret.read_with(self.ctx.adapter.complete_json, text, targets, turns)
+
+
 def register(app, ctx) -> None:
     # ---------- 대화·후보 ----------
     @app.get("/v1/cases/{case_id}/messages")
@@ -72,112 +174,11 @@ def register(app, ctx) -> None:
             return msgs, c["revision"]
         return ctx.idem(request, ov, "messages.post", b, run, status=201)
 
-    def _extractor(case: dict, text: str, slot: str | None):
-        st = ctx.adapter.status()
-        ex, *_ = conv._run_extraction(text, case, slot, ctx.adapter, st)  # noqa: SLF001 — 규칙 + AI 구절 선택
-        return ex.candidates
-
-    def _router():
-        """말 의도 판별(dialogue/intent). 실제 AI 모델을 쓸 수 있을 때만(개발 Mock은 규칙 + 되묻기)."""
-        st = ctx.adapter.status()
-        if not (st.available and st.kind == "llm" and hasattr(ctx.adapter, "complete_json")):
-            return None
-        from ..dialogue import intent  # noqa: PLC0415
-
-        return lambda text, question, step, fields: intent.route_with(ctx.adapter.complete_json, text, question, fields)
-
-    def _placer():
-        """5~10단계 자리 고르기(dialogue/place): 실제 AI 모델이 있을 때만. 검증은 place.verify(코드)."""
-        st = ctx.adapter.status()
-        if not (st.available and st.kind == "llm" and hasattr(ctx.adapter, "complete_json")):
-            return None
-        from ..dialogue import place  # noqa: PLC0415
-
-        return lambda text, question, keys: place.ask_with(ctx.adapter.complete_json, text, question, keys)
-
-    def _structurer():
-        """행위 답의 구조 해석(dialogue/structure): 실제 AI 모델이 있을 때만. 검사는 structure.apply(코드)."""
-        st = ctx.adapter.status()
-        if not ctx.settings.structure or not (st.available and st.kind == "llm" and hasattr(ctx.adapter, "complete_json")):
-            return None
-        from ..dialogue import structure  # noqa: PLC0415
-
-        return lambda text, review=None: structure.ask_with(ctx.adapter.complete_json, text, review)
-
-    def _kinder():
-        """비위 유형 판정 보조(dialogue/kinds): 실제 AI 모델이 있을 때만. 받는 유형·근거 검사는 kinds.pick(코드)."""
-        st = ctx.adapter.status()
-        if not ctx.settings.kinds or not (st.available and st.kind == "llm" and hasattr(ctx.adapter, "complete_json")):
-            return None
-        from ..dialogue import kinds  # noqa: PLC0415
-
-        return lambda text: kinds.ask_with(ctx.adapter.complete_json, text)
-
-    def _locator():
-        """행위 장소 고르기(dialogue/where): 실제 AI 모델이 있을 때만. 원문 구절 확인·이름의 시작은 where.choose(코드)."""
-        st = ctx.adapter.status()
-        if not ctx.settings.where or not (st.available and st.kind == "llm" and hasattr(ctx.adapter, "complete_json")):
-            return None
-        from ..dialogue import where  # noqa: PLC0415
-
-        return where.asker(ctx.adapter.complete_json)
-
-    def _changer():
-        """4단계 달라진 점 AI 해석(dialogue/change): 실제 AI 모델이 있을 때만. 검증은 change.check(코드)."""
-        st = ctx.adapter.status()
-        if not ctx.settings.change or not (st.available and st.kind == "llm" and hasattr(ctx.adapter, "complete_json")):
-            return None
-        from ..dialogue import change  # noqa: PLC0415
-
-        return lambda acts, said: change.ask_with(ctx.adapter.complete_json, acts, said)
-
-    aheads: dict[int, Any] = {}
-
-    def _recommender():
-        """의무 조항·건명 AI 추천(dialogue/recommend): 실제 AI 모델이 있을 때만. 목록 밖 답은 코드가 버린다.
-        미리 계산(dialogue/ahead, 2026-12-14)을 거쳐 부른다: 같은 입력의 추천을 뒤에서 미리 돌렸으면 그 결과를 바로 쓴다."""
-        st = ctx.adapter.status()
-        if not ctx.settings.recommend or not (st.available and st.kind == "llm" and hasattr(ctx.adapter, "complete_json")):
-            return None
-        from ..dialogue import ahead  # noqa: PLC0415
-        if id(ctx.adapter) not in aheads:
-            aheads.clear()
-            aheads[id(ctx.adapter)] = ahead.Ahead(ctx.adapter)
-        return aheads[id(ctx.adapter)]
-
-    def _plan_ahead(db, case_id: str, step: int, msgs) -> None:
-        """1단계를 마칠 때와 2단계 동안: 앞으로 물을 추천을 뒤에서 미리 돌린다(사용자가 읽고 답하는 시간을 씀)."""
-        # 1단계는 문장 정리가 끝난 뒤(단계 정리 메시지)에만: 정리 요청보다 먼저 모델을 잡지 않게
-        done1 = step == 1 and any(m.get("type") == "step_done" for m in msgs or [])
-        if step != 2 and not done1:
-            return
-        rec = _recommender()
-        if rec is None:
-            return
-        from ..dialogue import engine as dlg  # noqa: PLC0415
-        try:
-            dlg.plan_ahead(db, case_svc.get_case(db, case_id), rec)
-        except Exception:  # noqa: BLE001 — 미리 계산은 보조 기능
-            pass
-
-    def _polisher():
-        """혐의사실 문장 다듬기(dialogue/polish): 실제 AI 모델이 있을 때만. 검사는 polish.check(코드)."""
-        st = ctx.adapter.status()
-        if not ctx.settings.polish or not (st.available and st.kind == "llm" and hasattr(ctx.adapter, "complete_json")):
-            return None
-        from ..dialogue import polish  # noqa: PLC0415
-
-        return lambda sentence: polish.ask_with(ctx.adapter.complete_json, sentence)
-
-    def _reader(step: int = 0):
-        """말 해석기(dialogue/interpret, P3): 한 번의 호출로 말을 조각으로 나눠 표시만 한다. 검증·판정은 엔진(코드).
-        실제 AI 모델이 있을 때만, 설정 interpret가 'off'가 아닐 때만."""
-        st = ctx.adapter.status()
-        if ctx.settings.interpret == "off" or not (st.available and st.kind == "llm" and hasattr(ctx.adapter, "complete_json")):
-            return None
-        from ..dialogue import interpret  # noqa: PLC0415
-
-        return lambda text, targets, turns: interpret.read_with(ctx.adapter.complete_json, text, targets, turns)
+    deps = _DialogueDeps(ctx)  # AI 연결 함수(아래 경로들이 부를 때마다 지금 AI 상태를 본다)
+    _extractor, _router, _placer, _structurer, _kinder, _locator = (
+        deps.extractor, deps.router, deps.placer, deps.structurer, deps.kinder, deps.locator)
+    _changer, _recommender, _plan_ahead, _polisher, _reader = (
+        deps.changer, deps.recommender, deps.plan_ahead, deps.polisher, deps.reader)
 
     def _dialogue_step(b: dict, c: dict) -> int:
         s = b.get("step", c["current_step"])

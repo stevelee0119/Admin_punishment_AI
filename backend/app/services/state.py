@@ -4,11 +4,13 @@
 """
 from __future__ import annotations
 
+import logging
 import secrets
 import threading
 import time
 from dataclasses import dataclass, field
 
+from .. import logs
 from ..config import Settings
 from ..domain.errors import ApiError, locked
 from ..repositories.db import Database
@@ -218,13 +220,13 @@ def _prune_idempotency(db) -> None:
     cutoff = (datetime.now(timezone.utc) - timedelta(hours=IDEMPOTENCY_KEEP_HOURS)).isoformat(timespec="milliseconds")
     try:
         db.x("DELETE FROM idempotency_keys WHERE created_at < ?", (cutoff,))
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001
+        logs.once("지난 요청 기록 정리 실패", exc, logging.INFO)
     # 화면의 일반 점검('general')은 사건이 바뀔 때마다 평가 기록을 남기지만 다시 읽지 않는다. 하루 지났고 예외 진행 기록·단계 상태가
     # 가리키지 않는 것만 지운다(단계 이동 평가 'transition'은 그대로, 결과 행은 함께 지워짐).
     try:
         db.x("DELETE FROM rule_evaluations WHERE purpose = 'general' AND evaluated_at < ? "
              "AND id NOT IN (SELECT evaluation_id FROM exception_records) "
              "AND id NOT IN (SELECT last_evaluation_id FROM case_step_states WHERE last_evaluation_id IS NOT NULL)", (cutoff,))
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001
+        logs.once("지난 점검 기록 정리 실패", exc, logging.INFO)

@@ -15,10 +15,11 @@
 from __future__ import annotations
 
 import json
-import os
 import threading
 from pathlib import Path
 
+from ..config import env_str, is_mock_mode
+from .. import logs
 from . import idle as _idle
 
 TOP_N = 5          # 다시 매기는 후보 조문 수(4는 판정 세트 상위 3개 적중이 기준 미달, 6은 느리고 낫지 않음 — 실측)
@@ -148,8 +149,8 @@ def get() -> Reranker | None:
         if _CHECKED:
             return _INSTANCE
         _CHECKED = True
-        path = os.environ.get("DA_RERANK_MANIFEST")
-        if not path or os.environ.get("DA_USE_MOCK") == "1":
+        path = env_str("DA_RERANK_MANIFEST")
+        if not path or is_mock_mode():
             return None
         manifest = Path(path)
         try:
@@ -168,5 +169,5 @@ def prepare() -> None:
         rr = get()
         if rr is not None and _roomy():
             rr.open()
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001
+        logs.once("근거 재정렬 모델 준비 실패(첫 질문 때 다시 시도)", exc)

@@ -15,9 +15,9 @@
 """
 from __future__ import annotations
 
-import os
 import re
 
+from ..config import env_flag, is_mock_mode
 from ..dialogue import qa as _qa
 
 NOTICE = "AI 설명 · 원문 확인 필요"
@@ -210,7 +210,7 @@ def get() -> Explainer | None:
     if _CHECKED:
         return _INSTANCE
     _CHECKED = True
-    if os.environ.get("DA_USE_MOCK") == "1" and os.environ.get("DA_MOCK_EXPLAIN") == "1":
+    if is_mock_mode() and env_flag("DA_MOCK_EXPLAIN"):
         def mock(_s, u):  # 근거 [1]의 첫 문장을 그대로 씀
             first = next((x.split("] ", 1)[1] for x in u.split("\n") if x.startswith("[1-1] ")), "")
             return "(개발용 가짜 설명) " + re.split(r"(?<=다\.)\s", first)[0] + " [1]"

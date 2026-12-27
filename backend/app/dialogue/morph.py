@@ -17,12 +17,13 @@
 from __future__ import annotations
 
 import logging
-import os
 import re
 import threading
 from functools import lru_cache
 
-_ENV = os.environ.get("DA_MORPH", "").replace(" ", "")
+from ..config import env_str
+
+_ENV = env_str("DA_MORPH").replace(" ", "")
 _OFF = _ENV.lower() in ("0", "off", "false", "no")
 _ONLY = None if (not _ENV or _OFF or _ENV.lower() in ("1", "on", "all", "true")) else {x for x in _ENV.split(",") if x}
 _NEEDS_KIWI = {"k", "q", "g", "c"}
@@ -84,6 +85,13 @@ def toks(text: str):
     return _tok(text or "")
 
 
+def content_toks(text: str, keep_num_lat: bool = True) -> list:
+    """기호 품사(S*)를 뺀 형태소. keep_num_lat이면 숫자(SN)·로마자(SL)는 남긴다(값으로 쓰이는 글자)."""
+    if keep_num_lat:
+        return [t for t in toks(text) if not t.tag.startswith("S") or t.tag in ("SN", "SL")]
+    return [t for t in toks(text) if not t.tag.startswith("S")]
+
+
 
 _SENT = re.compile(r"(?<=[.!?…])\s+|\n+")
 
@@ -112,7 +120,7 @@ def utype(text: str) -> str:
         return "H"
     if s.rstrip().endswith("?"):
         return "Q"
-    tk = [t for t in toks(s) if not t.tag.startswith("S") or t.tag in ("SN", "SL")]
+    tk = content_toks(s)
     if len(tk) >= 2 and tk[-1].tag == "JX" and tk[-1].form == "요" and tk[-2].tag in ("EF", "EC"):
         tk = tk[:-1]  # 종결어미 뒤에 따로 나뉜 보조사 '요'('…인가 + 요'): 종결 꼴은 그 앞 어미다
     if not tk:
@@ -281,7 +289,7 @@ def defers(text: str) -> bool:
     s = last_sentence(text)
     if not s or not _TELL.search(s):
         return False
-    tk = [t for t in toks(s) if not t.tag.startswith("S")]
+    tk = content_toks(s, keep_num_lat=False)
     if not tk:
         return False
     promise = (tk[-1].tag == "EF" and tk[-1].form in _PROMISE_EF) or any(t.tag == "EP" and t.form == "겠" for t in tk[-4:])
@@ -384,7 +392,7 @@ def fact_clause(text: str) -> str | None:
     t = (text or "").rstrip(" .!~")
     if not t or not "가" <= t[-1] <= "힣":
         return None  # 괄호·물음표로 끝난 말
-    tk = [x for x in toks(t) if not x.tag.startswith("S") or x.tag in ("SN", "SL")]
+    tk = content_toks(t)
     at = next((i for i in range(len(tk) - 1, 0, -1) if tk[i].form in _FACT_NOUN and tk[i].tag in ("NNG", "NNB")
                and tk[i - 1].tag == "ETM" and tk[i - 1].form in ("ᆫ", "은")), None)
     if at is None or at < 2:
@@ -405,6 +413,6 @@ def fact_clause(text: str) -> str | None:
 
 def modified_noun_end(text: str) -> bool:
     """꾸밈을 받는 명사로 끝난 말인가('후임을 때린 병장'): 그 명사는 서술어가 아니다."""
-    tk = [x for x in toks((text or "").rstrip(" .!~")) if not x.tag.startswith("S")]
+    tk = content_toks((text or "").rstrip(" .!~"), keep_num_lat=False)
     return (len(tk) >= 3 and tk[-1].tag in ("NNG", "NNB", "NNP") and tk[-2].tag == "ETM"
             and tk[-3].tag.split("-")[0] in ("VV", "XSV", "VX"))

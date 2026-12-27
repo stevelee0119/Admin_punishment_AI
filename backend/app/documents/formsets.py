@@ -8,9 +8,9 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 from pathlib import Path
 
+from ..config import env_str
 from ..resources import content_root
 
 DEFAULT_SET = "mnd-hunryeong-3084"
@@ -26,7 +26,7 @@ def sets_dir() -> Path:
 
 
 def active_set_id() -> str:
-    return (os.environ.get("DA_FORM_SET") or DEFAULT_SET).strip()
+    return (env_str("DA_FORM_SET") or DEFAULT_SET).strip()
 
 
 def load(set_id: str | None = None, base: Path | None = None) -> dict:

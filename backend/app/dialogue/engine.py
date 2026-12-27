@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from typing import Callable
 
+from .. import logs
 from ..domain import fields as F
 from ..domain import ranks as _ranks
 from ..domain import route
@@ -514,8 +515,8 @@ def plan_ahead(db, case, recommender) -> None:
         return
     try:
         recommender.plan(recommend_jobs(db, case))
-    except Exception:  # noqa: BLE001 — 미리 계산은 보조 기능
-        pass
+    except Exception as exc:  # noqa: BLE001 — 미리 계산은 보조 기능
+        logs.once("추천 미리 계산 준비 실패", exc)
 
 
 def _rec_wait(db, case, q: plan.Question) -> float:

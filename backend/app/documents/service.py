@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import re
 from dataclasses import dataclass
@@ -15,6 +16,7 @@ from datetime import date
 from pathlib import Path
 from typing import Callable
 
+from .. import logs
 from ..domain.errors import ApiError, not_found, revision_conflict
 from ..domain.util import dumps, loads, new_id, now_utc
 from ..repositories.db import Database
@@ -545,8 +547,8 @@ def export(db: Database, blobs_dir: Path, blob_key: bytes, version_id: str, case
     except PermissionError as e:  # Windows: 같은 이름 파일이 한글에서 열려 있으면 바꿀 수 없다
         try:
             tmp.unlink(missing_ok=True)
-        except OSError:
-            pass
+        except OSError as exc:
+            logs.once("저장 임시 파일 지우기 실패", exc, logging.INFO)
         raise ApiError(409, "FILE_LOCKED", "같은 이름의 파일이 다른 프로그램(한글 등)에서 열려 있어 저장하지 못했습니다. "
                        "한글에서 그 파일을 닫거나 다른 이름으로 저장해 주세요.") from e
     eid = new_id()

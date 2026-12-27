@@ -18,14 +18,14 @@
 from __future__ import annotations
 
 import copy
-import os
 import re
 from dataclasses import dataclass, field as dc_field
 from typing import Callable
 
+from ..config import env_str
 from ..domain.util import known
 
-PREV_TARGETS = os.environ.get("DA_INTERPRET_PREV", "1") != "0"  # 평가용: 0이면 '앞서 답한 질문' 자리를 칸 목록에서 뺀다(작은 모델 비교)
+PREV_TARGETS = env_str("DA_INTERPRET_PREV", "1") != "0"  # 평가용: 0이면 '앞서 답한 질문' 자리를 칸 목록에서 뺀다(작은 모델 비교)
 from . import morph as MO  # noqa: E402
 
 ASK, CHAT, UNK = "Q", "X", "U"

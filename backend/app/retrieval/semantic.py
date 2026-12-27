@@ -17,6 +17,8 @@ import os
 import threading
 from pathlib import Path
 
+from .. import logs
+from ..config import env_str, is_mock_mode
 from . import answer as A
 from . import idle as _idle
 
@@ -291,16 +293,17 @@ def get() -> SemanticSearch | None:
     if _CHECKED:
         return _INSTANCE
     _CHECKED = True
-    path = os.environ.get("DA_EMBED_MANIFEST")
-    if not path or os.environ.get("DA_USE_MOCK") == "1":
+    path = env_str("DA_EMBED_MANIFEST")
+    if not path or is_mock_mode():
         return None
     manifest = Path(path)
     try:
         import llama_cpp  # noqa: F401, PLC0415
         if manifest.exists() and _verify(manifest):
-            idx = os.environ.get("DA_SEMANTIC_INDEX")
+            idx = env_str("DA_SEMANTIC_INDEX")
             _INSTANCE = SemanticSearch(manifest, Path(idx) if idx else None, extra_dir=EXTRA_INDEX,
                                            idle=None if _idle.roomy() else _idle.IDLE_SECONDS)
-    except Exception:  # noqa: BLE001 — 의미 검색이 없어도 낱말 검색으로 동작
+    except Exception as exc:  # noqa: BLE001 — 의미 검색이 없어도 낱말 검색으로 동작
+        logs.once("의미 검색 모델 열기 실패(낱말 검색만)", exc)
         _INSTANCE = None
     return _INSTANCE

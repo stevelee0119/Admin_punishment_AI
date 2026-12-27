@@ -85,7 +85,7 @@ def register(app, ctx) -> None:
     @app.post("/v1/cases/{case_id}/lifecycle")
     async def lifecycle(request: Request, case_id: str):
         ov = ctx.session(request)
-        b = await ctx.body_of(request)
+        b = schemas.check(await ctx.body_of(request), schemas.Lifecycle)
 
         def run():
             rev = case_svc.set_lifecycle(ov.db, case_id, b)

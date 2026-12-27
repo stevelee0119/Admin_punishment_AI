@@ -18,6 +18,7 @@ import sys
 import threading
 from pathlib import Path
 
+from .. import logs
 from ..resources import content_root
 from .base import AdapterStatus, Candidate, Extraction, INTENTS
 
@@ -121,8 +122,8 @@ def verify_file(path: Path, sha256: str, verify_cache: Path | None = None) -> bo
         try:
             verify_cache.parent.mkdir(parents=True, exist_ok=True)
             verify_cache.write_text(json.dumps(stamp, ensure_ascii=False), "utf-8")
-        except OSError:
-            pass
+        except OSError as exc:
+            logs.once("모델 확인 기록 쓰기 실패(다음에 다시 계산)", exc, logging.INFO)
     return True
 
 
@@ -154,8 +155,8 @@ def physical_cores() -> int:
                     pairs.add((phys, v.strip()))
             if pairs:
                 return min(len(pairs), os.cpu_count() or len(pairs))
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001
+        logs.once("물리 코어 수 읽기 실패(논리 코어 수로)", exc, logging.INFO)
     return max(1, os.cpu_count() or 1)
 
 
@@ -372,8 +373,8 @@ class LlamaAdapter:
                               n_threads=n_threads(m), verbose=False)
             try:  # 질문마다 다른 지시문(프롬프트 앞부분) 처리 결과를 메모리에 보관해 같은 질문의 재처리를 줄인다
                 self._llm.set_cache(prompt_cache())
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:  # noqa: BLE001
+                logs.once("지시문 처리 결과 보관소 켜기 실패(지시문을 매번 다시 읽음)", exc)
             level = cpu_level()
             note = (None if level == "AVX2" else
                     f"이 PC는 {level} 엔진으로 실행합니다. 권장 사양 PC보다 응답이 느릴 수 있습니다." if level.startswith("AVX") else
@@ -404,8 +405,8 @@ class LlamaAdapter:
                     self._llm.create_chat_completion(
                         messages=[{"role": "system", "content": system_prompt}, {"role": "user", "content": "."}],
                         temperature=0, max_tokens=1)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            logs.once("AI 예열 실패(첫 호출이 느릴 수 있음)", exc)
 
     @contextlib.contextmanager
     def use(self, tag: str = "-", system: str | None = None, cancel=None):

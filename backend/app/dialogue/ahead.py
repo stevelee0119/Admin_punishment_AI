@@ -15,6 +15,7 @@ from __future__ import annotations
 import collections
 import threading
 import time
+from .. import logs
 
 MAX_KEEP = 64               # 보관 결과 수(사건 여러 건을 오가도 넉넉하게)
 DEFAULT_SECONDS = 8.0       # 걸린 시간 기록이 없을 때의 예상(지시문을 이미 읽은 뒤 추천 한 번, Windows 실측 5~8초)
@@ -130,8 +131,8 @@ class Ahead:
                     self._busy_since = time.monotonic()
                 try:
                     self._call(key, system, user, schema, mt)
-                except Exception:  # noqa: BLE001 — 미리 계산 실패는 기능에 영향 없음(질문을 보일 때 다시 부름)
-                    pass
+                except Exception as exc:  # noqa: BLE001 — 미리 계산 실패는 기능에 영향 없음(질문을 보일 때 다시 부름)
+                    logs.once("추천 미리 계산 실패(질문을 보일 때 다시 부름)", exc)
                 finally:
                     with self._lock:
                         self._busy = None

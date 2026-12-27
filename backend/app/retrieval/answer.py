@@ -16,6 +16,7 @@ import math
 import re
 from datetime import date
 
+from .. import logs
 from ..repositories.db import Database
 from . import ranges
 from .synonyms import expand
@@ -202,13 +203,13 @@ def find_sources(db: Database, question: str, k: int = 3, on_date: str | None = 
         try:
             scored = _fuse(scored, semantic(question, rows), rows,
                            getattr(semantic, "sem_min", SEM_MIN), getattr(semantic, "sem_only_min", SEM_ONLY_MIN))
-        except Exception:  # noqa: BLE001 — 의미 검색이 실패해도 낱말 검색 결과로 답한다
-            pass
+        except Exception as exc:  # noqa: BLE001 — 의미 검색이 실패해도 낱말 검색 결과로 답한다
+            logs.once("의미 검색 실패(낱말 검색으로 답함)", exc)
     if rerank is not None and scored and kws:
         try:
             scored = rerank(question, scored)
-        except Exception:  # noqa: BLE001 — 재정렬이 실패해도 원래 순서로 답한다
-            pass
+        except Exception as exc:  # noqa: BLE001 — 재정렬이 실패해도 원래 순서로 답한다
+            logs.once("근거 재정렬 실패(원래 순서로 답함)", exc)
     if not scored:
         return _references(db, question, semantic, alone=True) if reference else []
     if not idf:

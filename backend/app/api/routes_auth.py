@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from fastapi import Request
 from .app import _ok
+from .schemas import QuestionsSet, Unlock, check
 
 
 def register(app, ctx) -> None:
@@ -34,7 +35,7 @@ def register(app, ctx) -> None:
 
     @app.post("/v1/auth/unlock")
     async def auth_unlock(request: Request):
-        b = await ctx.body_of(request)
+        b = check(await ctx.body_of(request), Unlock)
         sid = await ctx.off(lambda: opened(ctx.state.unlock(b.get("password", ""))))
         return _ok({"session": sid}, request.state.rid)
 
@@ -73,7 +74,7 @@ def register(app, ctx) -> None:
     @app.post("/v1/auth/questions")
     async def auth_questions_set(request: Request):
         ctx.session(request)
-        b = await ctx.body_of(request)
+        b = check(await ctx.body_of(request), QuestionsSet)
         await ctx.off(ctx.state.set_questions, b.get("current_password", ""), b.get("questions"))
         return _ok({"changed": True, "notice": "이전 백업은 백업 당시 비밀번호나 당시 본인 확인 답으로 복원합니다."}, request.state.rid)
 

@@ -81,31 +81,48 @@ class Settings:
 INTERPRET_MODES = ("off", "rules", "wide", "always")
 
 
+def env_str(name: str, default: str = "") -> str:
+    """환경 변수 글자 값(없으면 default). 앱이 환경 변수를 읽는 한 곳."""
+    val = os.environ.get(name)
+    return default if val is None else val
+
+
+def env_flag(name: str, default: bool = False) -> bool:
+    """켜고 끄는 환경 변수: '1'이면 켬, 다른 값이면 끔, 없으면 default."""
+    val = os.environ.get(name)
+    return default if val is None else val == "1"
+
+
+def is_mock_mode() -> bool:
+    """개발용 Mock AI(DA_USE_MOCK=1): 모델을 스스로 찾지 않고 검색 모델도 열지 않는다."""
+    return env_flag("DA_USE_MOCK")
+
+
 def _interpret_mode(v: str | None) -> str:
     return v if v in INTERPRET_MODES else Settings.interpret
 
 
 def load_settings() -> Settings:
-    profile = os.environ.get("DA_PROFILE", "production")
+    profile = env_str("DA_PROFILE", "production")
     if profile not in ("development", "production"):
         raise ValueError("DA_PROFILE must be development or production")
     default_dir = Path(os.environ.get("LOCALAPPDATA", Path.home() / ".local/share")) / "DisciplineAssistant"
-    data_dir = Path(os.environ.get("DA_DATA_DIR", default_dir))
-    manifest = os.environ.get("DA_MODEL_MANIFEST")
+    data_dir = Path(env_str("DA_DATA_DIR", str(default_dir)))
+    manifest = env_str("DA_MODEL_MANIFEST") or None
     search: tuple[Path, ...] = ()
     # 개발 Mock(DA_USE_MOCK=1)에서는 모델을 찾지 않는다(찾으면 A.X 4.4GB를 메모리에 올림, 2026-12-02 점검). 직접 지정한 경우만 연다.
-    if not manifest and os.environ.get("DA_USE_MOCK") != "1":
+    if not manifest and not is_mock_mode():
         search = model_candidates()
         found = find_model_manifest(search)
         manifest = str(found) if found else None
     return Settings(profile=profile, data_dir=data_dir, model_manifest=Path(manifest) if manifest else None, model_search=search,
-                    operator_flag=os.environ.get("DA_OPERATOR") == "1", interpret=_interpret_mode(os.environ.get("DA_INTERPRET")),
-                    structure=os.environ.get("DA_STRUCTURE", "1" if Settings.structure else "0") == "1",
-                    polish=os.environ.get("DA_POLISH", "1" if Settings.polish else "0") == "1",
-                    recommend=os.environ.get("DA_RECOMMEND", "1" if Settings.recommend else "0") == "1",
-                    kinds=os.environ.get("DA_KINDS", "1" if Settings.kinds else "0") == "1",
-                    where=os.environ.get("DA_WHERE", "1" if Settings.where else "0") == "1",
-                    change=os.environ.get("DA_CHANGE", "1" if Settings.change else "0") == "1")
+                    operator_flag=env_flag("DA_OPERATOR"), interpret=_interpret_mode(os.environ.get("DA_INTERPRET")),
+                    structure=env_flag("DA_STRUCTURE", Settings.structure),
+                    polish=env_flag("DA_POLISH", Settings.polish),
+                    recommend=env_flag("DA_RECOMMEND", Settings.recommend),
+                    kinds=env_flag("DA_KINDS", Settings.kinds),
+                    where=env_flag("DA_WHERE", Settings.where),
+                    change=env_flag("DA_CHANGE", Settings.change))
 
 
 def model_candidates() -> tuple[Path, ...]:
@@ -114,7 +131,7 @@ def model_candidates() -> tuple[Path, ...]:
     데스크톱(Electron)이 설치 폴더 기준 위치를 DA_MODEL_CANDIDATES(경로 구분자로 이음)로 넘긴다 — 백엔드 실행 파일 위치로는
     설치 폴더를 알 수 없다(resources/backend 아래에 있음)."""
     import sys  # noqa: PLC0415
-    out: list[Path] = [Path(p) for p in (os.environ.get("DA_MODEL_CANDIDATES") or "").split(os.pathsep) if p.strip()]
+    out: list[Path] = [Path(p) for p in (env_str("DA_MODEL_CANDIDATES") or "").split(os.pathsep) if p.strip()]
     roots = [Path(getattr(sys, "_MEIPASS", "")), Path(sys.executable).resolve().parent, Path(__file__).resolve().parents[2],
              Path(os.environ.get("ProgramData", "C:/ProgramData")) / "DisciplineAssistant"]
     out += [r / "models" / "ax4" / "model-manifest.json" for r in roots if str(r) not in ("", ".")]

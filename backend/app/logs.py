@@ -68,6 +68,21 @@ def setup(data_dir: Path) -> Path | None:
     return path
 
 
+_seen: set[str] = set()
+
+
+def once(where: str, exc: BaseException | None = None, level: int = logging.WARNING) -> None:
+    """예전에는 기록 없이 넘기던 실패를 남긴다(2026-12-27): '어디서: 오류 종류' 한 줄. 오류 문장은 남기지 않는다(입력·AI 출력이 섞일 수 있음).
+    같은 자리의 같은 종류는 프로그램을 켠 동안 한 번만 — 질문마다 되풀이되는 실패가 로그를 채우지 않게.
+    기능이 줄어드는 실패는 WARNING(기본), 정리·기록 실패는 INFO."""
+    kind = type(exc).__name__ if exc is not None else "-"
+    key = f"{where}|{kind}"
+    if key in _seen:
+        return
+    _seen.add(key)
+    logging.getLogger(LOGGER).log(level, "%s: %s", where, kind)
+
+
 def watch_crash(data_dir: Path) -> None:
     """AI 엔진 등 네이티브 코드가 강제로 끝나면 그때의 스레드 위치를 파일에 남긴다(값은 남지 않음)."""
     global _crash_file  # noqa: PLW0603

@@ -78,7 +78,7 @@ def register(app, ctx) -> None:
     @app.post("/v1/document-versions/{version_id}/export")
     async def doc_export(request: Request, version_id: str):
         ov = ctx.session(request)
-        b = await ctx.body_of(request)
+        b = schemas.check(await ctx.body_of(request), schemas.CapabilityExport)
 
         def run():
             v = ov.db.q1("SELECT d.case_id FROM document_versions dv JOIN documents d ON d.id = dv.document_id WHERE dv.id = ?", (version_id,))

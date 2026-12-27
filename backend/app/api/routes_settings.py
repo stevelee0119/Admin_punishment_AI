@@ -98,6 +98,7 @@ def register(app, ctx) -> None:
 
     def _import_path(b: dict, suffix: str, default_dir: Path) -> Path:
         """main이 OS 대화상자로 고른 파일(import_file capability). 개발 프로필에서는 기본 폴더의 파일 이름도 허용."""
+        schemas.check(b, schemas.CapabilityExport)  # 목록·객체가 오면 표에서 찾다가 500이었다(2026-12-27)
         if b.get("capability_id"):
             p = _cap_path(b["capability_id"], "import_file")
         else:
@@ -114,7 +115,7 @@ def register(app, ctx) -> None:
     @app.post("/v1/backups/{backup_id}/export")
     async def backup_export(request: Request, backup_id: str):
         ov = ctx.session(request)
-        b = await ctx.body_of(request)
+        b = schemas.check(await ctx.body_of(request), schemas.CapabilityExport)
 
         def run():
             if b.get("capability_id"):
