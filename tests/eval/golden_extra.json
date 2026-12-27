@@ -1,0 +1,4813 @@
+{
+ "about": "골든 보충 사례(가상 문장, 기대값 없음 — 구조를 고치기 전과 뒤가 같은지만 본다). scripts/golden_extra.py가 만든다.",
+ "cases": [
+  {
+   "id": "X-1-acts-unk",
+   "variant": "base",
+   "step": 1,
+   "slot": "acts",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-1-acts-no",
+   "variant": "base",
+   "step": 1,
+   "slot": "acts",
+   "text": "없어요."
+  },
+  {
+   "id": "X-1-acts-yes",
+   "variant": "base",
+   "step": 1,
+   "slot": "acts",
+   "text": "네."
+  },
+  {
+   "id": "X-1-acts-dt",
+   "variant": "base",
+   "step": 1,
+   "slot": "acts",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-1-acts-num",
+   "variant": "base",
+   "step": 1,
+   "slot": "acts",
+   "text": "3"
+  },
+  {
+   "id": "X-1-acts-wait",
+   "variant": "base",
+   "step": 1,
+   "slot": "acts",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-1-acts-ask",
+   "variant": "base",
+   "step": 1,
+   "slot": "acts",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-1-acts-later",
+   "variant": "base",
+   "step": 1,
+   "slot": "acts",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-1-after_text-unk",
+   "variant": "x_alter",
+   "step": 1,
+   "slot": "after_text",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-1-after_text-no",
+   "variant": "x_alter",
+   "step": 1,
+   "slot": "after_text",
+   "text": "없어요."
+  },
+  {
+   "id": "X-1-after_text-yes",
+   "variant": "x_alter",
+   "step": 1,
+   "slot": "after_text",
+   "text": "네."
+  },
+  {
+   "id": "X-1-after_text-dt",
+   "variant": "x_alter",
+   "step": 1,
+   "slot": "after_text",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-1-after_text-num",
+   "variant": "x_alter",
+   "step": 1,
+   "slot": "after_text",
+   "text": "3"
+  },
+  {
+   "id": "X-1-after_text-wait",
+   "variant": "x_alter",
+   "step": 1,
+   "slot": "after_text",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-1-after_text-ask",
+   "variant": "x_alter",
+   "step": 1,
+   "slot": "after_text",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-1-after_text-later",
+   "variant": "x_alter",
+   "step": 1,
+   "slot": "after_text",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-1-amount-unk",
+   "variant": "multi",
+   "step": 1,
+   "slot": "amount",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-1-amount-no",
+   "variant": "multi",
+   "step": 1,
+   "slot": "amount",
+   "text": "없어요."
+  },
+  {
+   "id": "X-1-amount-yes",
+   "variant": "multi",
+   "step": 1,
+   "slot": "amount",
+   "text": "네."
+  },
+  {
+   "id": "X-1-amount-dt",
+   "variant": "multi",
+   "step": 1,
+   "slot": "amount",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-1-amount-num",
+   "variant": "multi",
+   "step": 1,
+   "slot": "amount",
+   "text": "3"
+  },
+  {
+   "id": "X-1-amount-wait",
+   "variant": "multi",
+   "step": 1,
+   "slot": "amount",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-1-amount-ask",
+   "variant": "multi",
+   "step": 1,
+   "slot": "amount",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-1-amount-later",
+   "variant": "multi",
+   "step": 1,
+   "slot": "amount",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-1-at_act-unk",
+   "variant": "base",
+   "step": 1,
+   "slot": "at_act",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-1-at_act-no",
+   "variant": "base",
+   "step": 1,
+   "slot": "at_act",
+   "text": "없어요."
+  },
+  {
+   "id": "X-1-at_act-yes",
+   "variant": "base",
+   "step": 1,
+   "slot": "at_act",
+   "text": "네."
+  },
+  {
+   "id": "X-1-at_act-dt",
+   "variant": "base",
+   "step": 1,
+   "slot": "at_act",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-1-at_act-num",
+   "variant": "base",
+   "step": 1,
+   "slot": "at_act",
+   "text": "3"
+  },
+  {
+   "id": "X-1-at_act-wait",
+   "variant": "base",
+   "step": 1,
+   "slot": "at_act",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-1-at_act-ask",
+   "variant": "base",
+   "step": 1,
+   "slot": "at_act",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-1-at_act-later",
+   "variant": "base",
+   "step": 1,
+   "slot": "at_act",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-1-bac-unk",
+   "variant": "x_drunk",
+   "step": 1,
+   "slot": "bac",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-1-bac-no",
+   "variant": "x_drunk",
+   "step": 1,
+   "slot": "bac",
+   "text": "없어요."
+  },
+  {
+   "id": "X-1-bac-yes",
+   "variant": "x_drunk",
+   "step": 1,
+   "slot": "bac",
+   "text": "네."
+  },
+  {
+   "id": "X-1-bac-dt",
+   "variant": "x_drunk",
+   "step": 1,
+   "slot": "bac",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-1-bac-num",
+   "variant": "x_drunk",
+   "step": 1,
+   "slot": "bac",
+   "text": "3"
+  },
+  {
+   "id": "X-1-bac-wait",
+   "variant": "x_drunk",
+   "step": 1,
+   "slot": "bac",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-1-bac-ask",
+   "variant": "x_drunk",
+   "step": 1,
+   "slot": "bac",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-1-bac-later",
+   "variant": "x_drunk",
+   "step": 1,
+   "slot": "bac",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-1-before_text-unk",
+   "variant": "x_alter",
+   "step": 1,
+   "slot": "before_text",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-1-before_text-no",
+   "variant": "x_alter",
+   "step": 1,
+   "slot": "before_text",
+   "text": "없어요."
+  },
+  {
+   "id": "X-1-before_text-yes",
+   "variant": "x_alter",
+   "step": 1,
+   "slot": "before_text",
+   "text": "네."
+  },
+  {
+   "id": "X-1-before_text-dt",
+   "variant": "x_alter",
+   "step": 1,
+   "slot": "before_text",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-1-before_text-num",
+   "variant": "x_alter",
+   "step": 1,
+   "slot": "before_text",
+   "text": "3"
+  },
+  {
+   "id": "X-1-before_text-wait",
+   "variant": "x_alter",
+   "step": 1,
+   "slot": "before_text",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-1-before_text-ask",
+   "variant": "x_alter",
+   "step": 1,
+   "slot": "before_text",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-1-before_text-later",
+   "variant": "x_alter",
+   "step": 1,
+   "slot": "before_text",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-1-body_part-unk",
+   "variant": "x_sexual",
+   "step": 1,
+   "slot": "body_part",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-1-body_part-no",
+   "variant": "x_sexual",
+   "step": 1,
+   "slot": "body_part",
+   "text": "없어요."
+  },
+  {
+   "id": "X-1-body_part-yes",
+   "variant": "x_sexual",
+   "step": 1,
+   "slot": "body_part",
+   "text": "네."
+  },
+  {
+   "id": "X-1-body_part-dt",
+   "variant": "x_sexual",
+   "step": 1,
+   "slot": "body_part",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-1-body_part-num",
+   "variant": "x_sexual",
+   "step": 1,
+   "slot": "body_part",
+   "text": "3"
+  },
+  {
+   "id": "X-1-body_part-wait",
+   "variant": "x_sexual",
+   "step": 1,
+   "slot": "body_part",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-1-body_part-ask",
+   "variant": "x_sexual",
+   "step": 1,
+   "slot": "body_part",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-1-body_part-later",
+   "variant": "x_sexual",
+   "step": 1,
+   "slot": "body_part",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-1-circumstance-unk",
+   "variant": "base",
+   "step": 1,
+   "slot": "circumstance",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-1-circumstance-no",
+   "variant": "base",
+   "step": 1,
+   "slot": "circumstance",
+   "text": "없어요."
+  },
+  {
+   "id": "X-1-circumstance-yes",
+   "variant": "base",
+   "step": 1,
+   "slot": "circumstance",
+   "text": "네."
+  },
+  {
+   "id": "X-1-circumstance-dt",
+   "variant": "base",
+   "step": 1,
+   "slot": "circumstance",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-1-circumstance-num",
+   "variant": "base",
+   "step": 1,
+   "slot": "circumstance",
+   "text": "3"
+  },
+  {
+   "id": "X-1-circumstance-wait",
+   "variant": "base",
+   "step": 1,
+   "slot": "circumstance",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-1-circumstance-ask",
+   "variant": "base",
+   "step": 1,
+   "slot": "circumstance",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-1-circumstance-later",
+   "variant": "base",
+   "step": 1,
+   "slot": "circumstance",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-1-classified-unk",
+   "variant": "x_security",
+   "step": 1,
+   "slot": "classified",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-1-classified-no",
+   "variant": "x_security",
+   "step": 1,
+   "slot": "classified",
+   "text": "없어요."
+  },
+  {
+   "id": "X-1-classified-yes",
+   "variant": "x_security",
+   "step": 1,
+   "slot": "classified",
+   "text": "네."
+  },
+  {
+   "id": "X-1-classified-dt",
+   "variant": "x_security",
+   "step": 1,
+   "slot": "classified",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-1-classified-num",
+   "variant": "x_security",
+   "step": 1,
+   "slot": "classified",
+   "text": "3"
+  },
+  {
+   "id": "X-1-classified-wait",
+   "variant": "x_security",
+   "step": 1,
+   "slot": "classified",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-1-classified-ask",
+   "variant": "x_security",
+   "step": 1,
+   "slot": "classified",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-1-classified-later",
+   "variant": "x_security",
+   "step": 1,
+   "slot": "classified",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-1-count-unk",
+   "variant": "multi",
+   "step": 1,
+   "slot": "count",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-1-count-no",
+   "variant": "multi",
+   "step": 1,
+   "slot": "count",
+   "text": "없어요."
+  },
+  {
+   "id": "X-1-count-yes",
+   "variant": "multi",
+   "step": 1,
+   "slot": "count",
+   "text": "네."
+  },
+  {
+   "id": "X-1-count-dt",
+   "variant": "multi",
+   "step": 1,
+   "slot": "count",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-1-count-num",
+   "variant": "multi",
+   "step": 1,
+   "slot": "count",
+   "text": "3"
+  },
+  {
+   "id": "X-1-count-wait",
+   "variant": "multi",
+   "step": 1,
+   "slot": "count",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-1-count-ask",
+   "variant": "multi",
+   "step": 1,
+   "slot": "count",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-1-count-later",
+   "variant": "multi",
+   "step": 1,
+   "slot": "count",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-1-device-unk",
+   "variant": "x_security",
+   "step": 1,
+   "slot": "device",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-1-device-no",
+   "variant": "x_security",
+   "step": 1,
+   "slot": "device",
+   "text": "없어요."
+  },
+  {
+   "id": "X-1-device-yes",
+   "variant": "x_security",
+   "step": 1,
+   "slot": "device",
+   "text": "네."
+  },
+  {
+   "id": "X-1-device-dt",
+   "variant": "x_security",
+   "step": 1,
+   "slot": "device",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-1-device-num",
+   "variant": "x_security",
+   "step": 1,
+   "slot": "device",
+   "text": "3"
+  },
+  {
+   "id": "X-1-device-wait",
+   "variant": "x_security",
+   "step": 1,
+   "slot": "device",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-1-device-ask",
+   "variant": "x_security",
+   "step": 1,
+   "slot": "device",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-1-device-later",
+   "variant": "x_security",
+   "step": 1,
+   "slot": "device",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-1-distance-unk",
+   "variant": "x_drunk",
+   "step": 1,
+   "slot": "distance",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-1-distance-no",
+   "variant": "x_drunk",
+   "step": 1,
+   "slot": "distance",
+   "text": "없어요."
+  },
+  {
+   "id": "X-1-distance-yes",
+   "variant": "x_drunk",
+   "step": 1,
+   "slot": "distance",
+   "text": "네."
+  },
+  {
+   "id": "X-1-distance-dt",
+   "variant": "x_drunk",
+   "step": 1,
+   "slot": "distance",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-1-distance-num",
+   "variant": "x_drunk",
+   "step": 1,
+   "slot": "distance",
+   "text": "3"
+  },
+  {
+   "id": "X-1-distance-wait",
+   "variant": "x_drunk",
+   "step": 1,
+   "slot": "distance",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-1-distance-ask",
+   "variant": "x_drunk",
+   "step": 1,
+   "slot": "distance",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-1-distance-later",
+   "variant": "x_drunk",
+   "step": 1,
+   "slot": "distance",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-1-doc_author-unk",
+   "variant": "x_forgery",
+   "step": 1,
+   "slot": "doc_author",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-1-doc_author-no",
+   "variant": "x_forgery",
+   "step": 1,
+   "slot": "doc_author",
+   "text": "없어요."
+  },
+  {
+   "id": "X-1-doc_author-yes",
+   "variant": "x_forgery",
+   "step": 1,
+   "slot": "doc_author",
+   "text": "네."
+  },
+  {
+   "id": "X-1-doc_author-dt",
+   "variant": "x_forgery",
+   "step": 1,
+   "slot": "doc_author",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-1-doc_author-num",
+   "variant": "x_forgery",
+   "step": 1,
+   "slot": "doc_author",
+   "text": "3"
+  },
+  {
+   "id": "X-1-doc_author-wait",
+   "variant": "x_forgery",
+   "step": 1,
+   "slot": "doc_author",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-1-doc_author-ask",
+   "variant": "x_forgery",
+   "step": 1,
+   "slot": "doc_author",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-1-doc_author-later",
+   "variant": "x_forgery",
+   "step": 1,
+   "slot": "doc_author",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-1-doc_permission-unk",
+   "variant": "x_forgery",
+   "step": 1,
+   "slot": "doc_permission",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-1-doc_permission-no",
+   "variant": "x_forgery",
+   "step": 1,
+   "slot": "doc_permission",
+   "text": "없어요."
+  },
+  {
+   "id": "X-1-doc_permission-yes",
+   "variant": "x_forgery",
+   "step": 1,
+   "slot": "doc_permission",
+   "text": "네."
+  },
+  {
+   "id": "X-1-doc_permission-dt",
+   "variant": "x_forgery",
+   "step": 1,
+   "slot": "doc_permission",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-1-doc_permission-num",
+   "variant": "x_forgery",
+   "step": 1,
+   "slot": "doc_permission",
+   "text": "3"
+  },
+  {
+   "id": "X-1-doc_permission-wait",
+   "variant": "x_forgery",
+   "step": 1,
+   "slot": "doc_permission",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-1-doc_permission-ask",
+   "variant": "x_forgery",
+   "step": 1,
+   "slot": "doc_permission",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-1-doc_permission-later",
+   "variant": "x_forgery",
+   "step": 1,
+   "slot": "doc_permission",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-1-document-unk",
+   "variant": "x_forgery",
+   "step": 1,
+   "slot": "document",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-1-document-no",
+   "variant": "x_forgery",
+   "step": 1,
+   "slot": "document",
+   "text": "없어요."
+  },
+  {
+   "id": "X-1-document-yes",
+   "variant": "x_forgery",
+   "step": 1,
+   "slot": "document",
+   "text": "네."
+  },
+  {
+   "id": "X-1-document-dt",
+   "variant": "x_forgery",
+   "step": 1,
+   "slot": "document",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-1-document-num",
+   "variant": "x_forgery",
+   "step": 1,
+   "slot": "document",
+   "text": "3"
+  },
+  {
+   "id": "X-1-document-wait",
+   "variant": "x_forgery",
+   "step": 1,
+   "slot": "document",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-1-document-ask",
+   "variant": "x_forgery",
+   "step": 1,
+   "slot": "document",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-1-document-later",
+   "variant": "x_forgery",
+   "step": 1,
+   "slot": "document",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-1-force-unk",
+   "variant": "x_violence",
+   "step": 1,
+   "slot": "force",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-1-force-no",
+   "variant": "x_violence",
+   "step": 1,
+   "slot": "force",
+   "text": "없어요."
+  },
+  {
+   "id": "X-1-force-yes",
+   "variant": "x_violence",
+   "step": 1,
+   "slot": "force",
+   "text": "네."
+  },
+  {
+   "id": "X-1-force-dt",
+   "variant": "x_violence",
+   "step": 1,
+   "slot": "force",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-1-force-num",
+   "variant": "x_violence",
+   "step": 1,
+   "slot": "force",
+   "text": "3"
+  },
+  {
+   "id": "X-1-force-wait",
+   "variant": "x_violence",
+   "step": 1,
+   "slot": "force",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-1-force-ask",
+   "variant": "x_violence",
+   "step": 1,
+   "slot": "force",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-1-force-later",
+   "variant": "x_violence",
+   "step": 1,
+   "slot": "force",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-1-gamble_kind-unk",
+   "variant": "multi",
+   "step": 1,
+   "slot": "gamble_kind",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-1-gamble_kind-no",
+   "variant": "multi",
+   "step": 1,
+   "slot": "gamble_kind",
+   "text": "없어요."
+  },
+  {
+   "id": "X-1-gamble_kind-yes",
+   "variant": "multi",
+   "step": 1,
+   "slot": "gamble_kind",
+   "text": "네."
+  },
+  {
+   "id": "X-1-gamble_kind-dt",
+   "variant": "multi",
+   "step": 1,
+   "slot": "gamble_kind",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-1-gamble_kind-num",
+   "variant": "multi",
+   "step": 1,
+   "slot": "gamble_kind",
+   "text": "3"
+  },
+  {
+   "id": "X-1-gamble_kind-wait",
+   "variant": "multi",
+   "step": 1,
+   "slot": "gamble_kind",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-1-gamble_kind-ask",
+   "variant": "multi",
+   "step": 1,
+   "slot": "gamble_kind",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-1-gamble_kind-later",
+   "variant": "multi",
+   "step": 1,
+   "slot": "gamble_kind",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-1-leave_time-unk",
+   "variant": "multi",
+   "step": 1,
+   "slot": "leave_time",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-1-leave_time-no",
+   "variant": "multi",
+   "step": 1,
+   "slot": "leave_time",
+   "text": "없어요."
+  },
+  {
+   "id": "X-1-leave_time-yes",
+   "variant": "multi",
+   "step": 1,
+   "slot": "leave_time",
+   "text": "네."
+  },
+  {
+   "id": "X-1-leave_time-dt",
+   "variant": "multi",
+   "step": 1,
+   "slot": "leave_time",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-1-leave_time-num",
+   "variant": "multi",
+   "step": 1,
+   "slot": "leave_time",
+   "text": "3"
+  },
+  {
+   "id": "X-1-leave_time-wait",
+   "variant": "multi",
+   "step": 1,
+   "slot": "leave_time",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-1-leave_time-ask",
+   "variant": "multi",
+   "step": 1,
+   "slot": "leave_time",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-1-leave_time-later",
+   "variant": "multi",
+   "step": 1,
+   "slot": "leave_time",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-1-location-unk",
+   "variant": "x_abuse",
+   "step": 1,
+   "slot": "location",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-1-location-no",
+   "variant": "x_abuse",
+   "step": 1,
+   "slot": "location",
+   "text": "없어요."
+  },
+  {
+   "id": "X-1-location-yes",
+   "variant": "x_abuse",
+   "step": 1,
+   "slot": "location",
+   "text": "네."
+  },
+  {
+   "id": "X-1-location-dt",
+   "variant": "x_abuse",
+   "step": 1,
+   "slot": "location",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-1-location-num",
+   "variant": "x_abuse",
+   "step": 1,
+   "slot": "location",
+   "text": "3"
+  },
+  {
+   "id": "X-1-location-wait",
+   "variant": "x_abuse",
+   "step": 1,
+   "slot": "location",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-1-location-ask",
+   "variant": "x_abuse",
+   "step": 1,
+   "slot": "location",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-1-location-later",
+   "variant": "x_abuse",
+   "step": 1,
+   "slot": "location",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-1-more_acts-unk",
+   "variant": "base",
+   "step": 1,
+   "slot": "more_acts",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-1-more_acts-no",
+   "variant": "base",
+   "step": 1,
+   "slot": "more_acts",
+   "text": "없어요."
+  },
+  {
+   "id": "X-1-more_acts-yes",
+   "variant": "base",
+   "step": 1,
+   "slot": "more_acts",
+   "text": "네."
+  },
+  {
+   "id": "X-1-more_acts-dt",
+   "variant": "base",
+   "step": 1,
+   "slot": "more_acts",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-1-more_acts-num",
+   "variant": "base",
+   "step": 1,
+   "slot": "more_acts",
+   "text": "3"
+  },
+  {
+   "id": "X-1-more_acts-wait",
+   "variant": "base",
+   "step": 1,
+   "slot": "more_acts",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-1-more_acts-ask",
+   "variant": "base",
+   "step": 1,
+   "slot": "more_acts",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-1-more_acts-later",
+   "variant": "base",
+   "step": 1,
+   "slot": "more_acts",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-1-notice-unk",
+   "variant": "base",
+   "step": 1,
+   "slot": "notice",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-1-notice-no",
+   "variant": "base",
+   "step": 1,
+   "slot": "notice",
+   "text": "없어요."
+  },
+  {
+   "id": "X-1-notice-yes",
+   "variant": "base",
+   "step": 1,
+   "slot": "notice",
+   "text": "네."
+  },
+  {
+   "id": "X-1-notice-dt",
+   "variant": "base",
+   "step": 1,
+   "slot": "notice",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-1-notice-num",
+   "variant": "base",
+   "step": 1,
+   "slot": "notice",
+   "text": "3"
+  },
+  {
+   "id": "X-1-notice-wait",
+   "variant": "base",
+   "step": 1,
+   "slot": "notice",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-1-notice-ask",
+   "variant": "base",
+   "step": 1,
+   "slot": "notice",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-1-notice-later",
+   "variant": "base",
+   "step": 1,
+   "slot": "notice",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-1-number-unk",
+   "variant": "base",
+   "step": 1,
+   "slot": "number",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-1-number-no",
+   "variant": "base",
+   "step": 1,
+   "slot": "number",
+   "text": "없어요."
+  },
+  {
+   "id": "X-1-number-yes",
+   "variant": "base",
+   "step": 1,
+   "slot": "number",
+   "text": "네."
+  },
+  {
+   "id": "X-1-number-dt",
+   "variant": "base",
+   "step": 1,
+   "slot": "number",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-1-number-num",
+   "variant": "base",
+   "step": 1,
+   "slot": "number",
+   "text": "3"
+  },
+  {
+   "id": "X-1-number-wait",
+   "variant": "base",
+   "step": 1,
+   "slot": "number",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-1-number-ask",
+   "variant": "base",
+   "step": 1,
+   "slot": "number",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-1-number-later",
+   "variant": "base",
+   "step": 1,
+   "slot": "number",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-1-position-unk",
+   "variant": "base",
+   "step": 1,
+   "slot": "position",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-1-position-no",
+   "variant": "base",
+   "step": 1,
+   "slot": "position",
+   "text": "없어요."
+  },
+  {
+   "id": "X-1-position-yes",
+   "variant": "base",
+   "step": 1,
+   "slot": "position",
+   "text": "네."
+  },
+  {
+   "id": "X-1-position-dt",
+   "variant": "base",
+   "step": 1,
+   "slot": "position",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-1-position-num",
+   "variant": "base",
+   "step": 1,
+   "slot": "position",
+   "text": "3"
+  },
+  {
+   "id": "X-1-position-wait",
+   "variant": "base",
+   "step": 1,
+   "slot": "position",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-1-position-ask",
+   "variant": "base",
+   "step": 1,
+   "slot": "position",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-1-position-later",
+   "variant": "base",
+   "step": 1,
+   "slot": "position",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-1-proceed-unk",
+   "variant": "officer",
+   "step": 1,
+   "slot": "proceed",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-1-proceed-no",
+   "variant": "officer",
+   "step": 1,
+   "slot": "proceed",
+   "text": "없어요."
+  },
+  {
+   "id": "X-1-proceed-yes",
+   "variant": "officer",
+   "step": 1,
+   "slot": "proceed",
+   "text": "네."
+  },
+  {
+   "id": "X-1-proceed-dt",
+   "variant": "officer",
+   "step": 1,
+   "slot": "proceed",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-1-proceed-num",
+   "variant": "officer",
+   "step": 1,
+   "slot": "proceed",
+   "text": "3"
+  },
+  {
+   "id": "X-1-proceed-wait",
+   "variant": "officer",
+   "step": 1,
+   "slot": "proceed",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-1-proceed-ask",
+   "variant": "officer",
+   "step": 1,
+   "slot": "proceed",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-1-proceed-later",
+   "variant": "officer",
+   "step": 1,
+   "slot": "proceed",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-1-service_number-unk",
+   "variant": "base",
+   "step": 1,
+   "slot": "service_number",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-1-service_number-no",
+   "variant": "base",
+   "step": 1,
+   "slot": "service_number",
+   "text": "없어요."
+  },
+  {
+   "id": "X-1-service_number-yes",
+   "variant": "base",
+   "step": 1,
+   "slot": "service_number",
+   "text": "네."
+  },
+  {
+   "id": "X-1-service_number-dt",
+   "variant": "base",
+   "step": 1,
+   "slot": "service_number",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-1-service_number-num",
+   "variant": "base",
+   "step": 1,
+   "slot": "service_number",
+   "text": "3"
+  },
+  {
+   "id": "X-1-service_number-wait",
+   "variant": "base",
+   "step": 1,
+   "slot": "service_number",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-1-service_number-ask",
+   "variant": "base",
+   "step": 1,
+   "slot": "service_number",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-1-service_number-later",
+   "variant": "base",
+   "step": 1,
+   "slot": "service_number",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-1-specific-unk",
+   "variant": "x_abuse",
+   "step": 1,
+   "slot": "specific",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-1-specific-no",
+   "variant": "x_abuse",
+   "step": 1,
+   "slot": "specific",
+   "text": "없어요."
+  },
+  {
+   "id": "X-1-specific-yes",
+   "variant": "x_abuse",
+   "step": 1,
+   "slot": "specific",
+   "text": "네."
+  },
+  {
+   "id": "X-1-specific-dt",
+   "variant": "x_abuse",
+   "step": 1,
+   "slot": "specific",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-1-specific-num",
+   "variant": "x_abuse",
+   "step": 1,
+   "slot": "specific",
+   "text": "3"
+  },
+  {
+   "id": "X-1-specific-wait",
+   "variant": "x_abuse",
+   "step": 1,
+   "slot": "specific",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-1-specific-ask",
+   "variant": "x_abuse",
+   "step": 1,
+   "slot": "specific",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-1-specific-later",
+   "variant": "x_abuse",
+   "step": 1,
+   "slot": "specific",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-1-stop_reason-unk",
+   "variant": "x_agency",
+   "step": 1,
+   "slot": "stop_reason",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-1-stop_reason-no",
+   "variant": "x_agency",
+   "step": 1,
+   "slot": "stop_reason",
+   "text": "없어요."
+  },
+  {
+   "id": "X-1-stop_reason-yes",
+   "variant": "x_agency",
+   "step": 1,
+   "slot": "stop_reason",
+   "text": "네."
+  },
+  {
+   "id": "X-1-stop_reason-dt",
+   "variant": "x_agency",
+   "step": 1,
+   "slot": "stop_reason",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-1-stop_reason-num",
+   "variant": "x_agency",
+   "step": 1,
+   "slot": "stop_reason",
+   "text": "3"
+  },
+  {
+   "id": "X-1-stop_reason-wait",
+   "variant": "x_agency",
+   "step": 1,
+   "slot": "stop_reason",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-1-stop_reason-ask",
+   "variant": "x_agency",
+   "step": 1,
+   "slot": "stop_reason",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-1-stop_reason-later",
+   "variant": "x_agency",
+   "step": 1,
+   "slot": "stop_reason",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-1-subject-unk",
+   "variant": "base",
+   "step": 1,
+   "slot": "subject",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-1-subject-no",
+   "variant": "base",
+   "step": 1,
+   "slot": "subject",
+   "text": "없어요."
+  },
+  {
+   "id": "X-1-subject-yes",
+   "variant": "base",
+   "step": 1,
+   "slot": "subject",
+   "text": "네."
+  },
+  {
+   "id": "X-1-subject-dt",
+   "variant": "base",
+   "step": 1,
+   "slot": "subject",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-1-subject-num",
+   "variant": "base",
+   "step": 1,
+   "slot": "subject",
+   "text": "3"
+  },
+  {
+   "id": "X-1-subject-wait",
+   "variant": "base",
+   "step": 1,
+   "slot": "subject",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-1-subject-ask",
+   "variant": "base",
+   "step": 1,
+   "slot": "subject",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-1-subject-later",
+   "variant": "base",
+   "step": 1,
+   "slot": "subject",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-1-target-unk",
+   "variant": "x_abuse",
+   "step": 1,
+   "slot": "target",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-1-target-no",
+   "variant": "x_abuse",
+   "step": 1,
+   "slot": "target",
+   "text": "없어요."
+  },
+  {
+   "id": "X-1-target-yes",
+   "variant": "x_abuse",
+   "step": 1,
+   "slot": "target",
+   "text": "네."
+  },
+  {
+   "id": "X-1-target-dt",
+   "variant": "x_abuse",
+   "step": 1,
+   "slot": "target",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-1-target-num",
+   "variant": "x_abuse",
+   "step": 1,
+   "slot": "target",
+   "text": "3"
+  },
+  {
+   "id": "X-1-target-wait",
+   "variant": "x_abuse",
+   "step": 1,
+   "slot": "target",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-1-target-ask",
+   "variant": "x_abuse",
+   "step": 1,
+   "slot": "target",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-1-target-later",
+   "variant": "x_abuse",
+   "step": 1,
+   "slot": "target",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-1-used_for-unk",
+   "variant": "x_alter",
+   "step": 1,
+   "slot": "used_for",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-1-used_for-no",
+   "variant": "x_alter",
+   "step": 1,
+   "slot": "used_for",
+   "text": "없어요."
+  },
+  {
+   "id": "X-1-used_for-yes",
+   "variant": "x_alter",
+   "step": 1,
+   "slot": "used_for",
+   "text": "네."
+  },
+  {
+   "id": "X-1-used_for-dt",
+   "variant": "x_alter",
+   "step": 1,
+   "slot": "used_for",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-1-used_for-num",
+   "variant": "x_alter",
+   "step": 1,
+   "slot": "used_for",
+   "text": "3"
+  },
+  {
+   "id": "X-1-used_for-wait",
+   "variant": "x_alter",
+   "step": 1,
+   "slot": "used_for",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-1-used_for-ask",
+   "variant": "x_alter",
+   "step": 1,
+   "slot": "used_for",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-1-used_for-later",
+   "variant": "x_alter",
+   "step": 1,
+   "slot": "used_for",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-1-when-unk",
+   "variant": "x_absence",
+   "step": 1,
+   "slot": "when",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-1-when-no",
+   "variant": "x_absence",
+   "step": 1,
+   "slot": "when",
+   "text": "없어요."
+  },
+  {
+   "id": "X-1-when-yes",
+   "variant": "x_absence",
+   "step": 1,
+   "slot": "when",
+   "text": "네."
+  },
+  {
+   "id": "X-1-when-dt",
+   "variant": "x_absence",
+   "step": 1,
+   "slot": "when",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-1-when-num",
+   "variant": "x_absence",
+   "step": 1,
+   "slot": "when",
+   "text": "3"
+  },
+  {
+   "id": "X-1-when-wait",
+   "variant": "x_absence",
+   "step": 1,
+   "slot": "when",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-1-when-ask",
+   "variant": "x_absence",
+   "step": 1,
+   "slot": "when",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-1-when-later",
+   "variant": "x_absence",
+   "step": 1,
+   "slot": "when",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-2-charge-unk",
+   "variant": "x_sexual",
+   "step": 2,
+   "slot": "charge",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-2-charge-no",
+   "variant": "x_sexual",
+   "step": 2,
+   "slot": "charge",
+   "text": "없어요."
+  },
+  {
+   "id": "X-2-charge-yes",
+   "variant": "x_sexual",
+   "step": 2,
+   "slot": "charge",
+   "text": "네."
+  },
+  {
+   "id": "X-2-charge-dt",
+   "variant": "x_sexual",
+   "step": 2,
+   "slot": "charge",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-2-charge-num",
+   "variant": "x_sexual",
+   "step": 2,
+   "slot": "charge",
+   "text": "3"
+  },
+  {
+   "id": "X-2-charge-wait",
+   "variant": "x_sexual",
+   "step": 2,
+   "slot": "charge",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-2-charge-ask",
+   "variant": "x_sexual",
+   "step": 2,
+   "slot": "charge",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-2-charge-later",
+   "variant": "x_sexual",
+   "step": 2,
+   "slot": "charge",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-2-charge-unk-n2",
+   "variant": "x_sexual",
+   "step": 2,
+   "slot": "charge",
+   "nth": 2,
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-2-charge-no-n2",
+   "variant": "x_sexual",
+   "step": 2,
+   "slot": "charge",
+   "nth": 2,
+   "text": "없어요."
+  },
+  {
+   "id": "X-2-charge-yes-n2",
+   "variant": "x_sexual",
+   "step": 2,
+   "slot": "charge",
+   "nth": 2,
+   "text": "네."
+  },
+  {
+   "id": "X-2-duty-unk",
+   "variant": "multi",
+   "step": 2,
+   "slot": "duty",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-2-duty-no",
+   "variant": "multi",
+   "step": 2,
+   "slot": "duty",
+   "text": "없어요."
+  },
+  {
+   "id": "X-2-duty-yes",
+   "variant": "multi",
+   "step": 2,
+   "slot": "duty",
+   "text": "네."
+  },
+  {
+   "id": "X-2-duty-dt",
+   "variant": "multi",
+   "step": 2,
+   "slot": "duty",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-2-duty-num",
+   "variant": "multi",
+   "step": 2,
+   "slot": "duty",
+   "text": "3"
+  },
+  {
+   "id": "X-2-duty-wait",
+   "variant": "multi",
+   "step": 2,
+   "slot": "duty",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-2-duty-ask",
+   "variant": "multi",
+   "step": 2,
+   "slot": "duty",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-2-duty-later",
+   "variant": "multi",
+   "step": 2,
+   "slot": "duty",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-2-duty-unk-n2",
+   "variant": "multi",
+   "step": 2,
+   "slot": "duty",
+   "nth": 2,
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-2-duty-no-n2",
+   "variant": "multi",
+   "step": 2,
+   "slot": "duty",
+   "nth": 2,
+   "text": "없어요."
+  },
+  {
+   "id": "X-2-duty-yes-n2",
+   "variant": "multi",
+   "step": 2,
+   "slot": "duty",
+   "nth": 2,
+   "text": "네."
+  },
+  {
+   "id": "X-3-material_dates-unk",
+   "variant": "base",
+   "step": 3,
+   "slot": "material_dates",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-3-material_dates-no",
+   "variant": "base",
+   "step": 3,
+   "slot": "material_dates",
+   "text": "없어요."
+  },
+  {
+   "id": "X-3-material_dates-yes",
+   "variant": "base",
+   "step": 3,
+   "slot": "material_dates",
+   "text": "네."
+  },
+  {
+   "id": "X-3-material_dates-dt",
+   "variant": "base",
+   "step": 3,
+   "slot": "material_dates",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-3-material_dates-num",
+   "variant": "base",
+   "step": 3,
+   "slot": "material_dates",
+   "text": "3"
+  },
+  {
+   "id": "X-3-material_dates-wait",
+   "variant": "base",
+   "step": 3,
+   "slot": "material_dates",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-3-material_dates-ask",
+   "variant": "base",
+   "step": 3,
+   "slot": "material_dates",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-3-material_dates-later",
+   "variant": "base",
+   "step": 3,
+   "slot": "material_dates",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-3-materials-unk",
+   "variant": "base",
+   "step": 3,
+   "slot": "materials",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-3-materials-no",
+   "variant": "base",
+   "step": 3,
+   "slot": "materials",
+   "text": "없어요."
+  },
+  {
+   "id": "X-3-materials-yes",
+   "variant": "base",
+   "step": 3,
+   "slot": "materials",
+   "text": "네."
+  },
+  {
+   "id": "X-3-materials-dt",
+   "variant": "base",
+   "step": 3,
+   "slot": "materials",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-3-materials-num",
+   "variant": "base",
+   "step": 3,
+   "slot": "materials",
+   "text": "3"
+  },
+  {
+   "id": "X-3-materials-wait",
+   "variant": "base",
+   "step": 3,
+   "slot": "materials",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-3-materials-ask",
+   "variant": "base",
+   "step": 3,
+   "slot": "materials",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-3-materials-later",
+   "variant": "base",
+   "step": 3,
+   "slot": "materials",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-3-victim_prefs-unk",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_prefs",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-3-victim_prefs-no",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_prefs",
+   "text": "없어요."
+  },
+  {
+   "id": "X-3-victim_prefs-yes",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_prefs",
+   "text": "네."
+  },
+  {
+   "id": "X-3-victim_prefs-dt",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_prefs",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-3-victim_prefs-num",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_prefs",
+   "text": "3"
+  },
+  {
+   "id": "X-3-victim_prefs-wait",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_prefs",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-3-victim_prefs-ask",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_prefs",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-3-victim_prefs-later",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_prefs",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-3-victim_request-unk",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_request",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-3-victim_request-no",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_request",
+   "text": "없어요."
+  },
+  {
+   "id": "X-3-victim_request-yes",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_request",
+   "text": "네."
+  },
+  {
+   "id": "X-3-victim_request-dt",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_request",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-3-victim_request-num",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_request",
+   "text": "3"
+  },
+  {
+   "id": "X-3-victim_request-wait",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_request",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-3-victim_request-ask",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_request",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-3-victim_request-later",
+   "variant": "base",
+   "step": 3,
+   "slot": "victim_request",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-4-authority_referral-unk",
+   "variant": "x_warning",
+   "step": 4,
+   "slot": "authority_referral",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-4-authority_referral-no",
+   "variant": "x_warning",
+   "step": 4,
+   "slot": "authority_referral",
+   "text": "없어요."
+  },
+  {
+   "id": "X-4-authority_referral-yes",
+   "variant": "x_warning",
+   "step": 4,
+   "slot": "authority_referral",
+   "text": "네."
+  },
+  {
+   "id": "X-4-authority_referral-dt",
+   "variant": "x_warning",
+   "step": 4,
+   "slot": "authority_referral",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-4-authority_referral-num",
+   "variant": "x_warning",
+   "step": 4,
+   "slot": "authority_referral",
+   "text": "3"
+  },
+  {
+   "id": "X-4-authority_referral-wait",
+   "variant": "x_warning",
+   "step": 4,
+   "slot": "authority_referral",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-4-authority_referral-ask",
+   "variant": "x_warning",
+   "step": 4,
+   "slot": "authority_referral",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-4-authority_referral-later",
+   "variant": "x_warning",
+   "step": 4,
+   "slot": "authority_referral",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-4-change-unk",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-4-change-no",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "text": "없어요."
+  },
+  {
+   "id": "X-4-change-yes",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "text": "네."
+  },
+  {
+   "id": "X-4-change-dt",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-4-change-num",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "text": "3"
+  },
+  {
+   "id": "X-4-change-wait",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-4-change-ask",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-4-change-later",
+   "variant": "base",
+   "step": 4,
+   "slot": "change",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-4-decision-unk",
+   "variant": "base",
+   "step": 4,
+   "slot": "decision",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-4-decision-no",
+   "variant": "base",
+   "step": 4,
+   "slot": "decision",
+   "text": "없어요."
+  },
+  {
+   "id": "X-4-decision-yes",
+   "variant": "base",
+   "step": 4,
+   "slot": "decision",
+   "text": "네."
+  },
+  {
+   "id": "X-4-decision-dt",
+   "variant": "base",
+   "step": 4,
+   "slot": "decision",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-4-decision-num",
+   "variant": "base",
+   "step": 4,
+   "slot": "decision",
+   "text": "3"
+  },
+  {
+   "id": "X-4-decision-wait",
+   "variant": "base",
+   "step": 4,
+   "slot": "decision",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-4-decision-ask",
+   "variant": "base",
+   "step": 4,
+   "slot": "decision",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-4-decision-later",
+   "variant": "base",
+   "step": 4,
+   "slot": "decision",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-4-execution-unk",
+   "variant": "base",
+   "step": 4,
+   "slot": "execution",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-4-execution-no",
+   "variant": "base",
+   "step": 4,
+   "slot": "execution",
+   "text": "없어요."
+  },
+  {
+   "id": "X-4-execution-yes",
+   "variant": "base",
+   "step": 4,
+   "slot": "execution",
+   "text": "네."
+  },
+  {
+   "id": "X-4-execution-dt",
+   "variant": "base",
+   "step": 4,
+   "slot": "execution",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-4-execution-num",
+   "variant": "base",
+   "step": 4,
+   "slot": "execution",
+   "text": "3"
+  },
+  {
+   "id": "X-4-execution-wait",
+   "variant": "base",
+   "step": 4,
+   "slot": "execution",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-4-execution-ask",
+   "variant": "base",
+   "step": 4,
+   "slot": "execution",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-4-execution-later",
+   "variant": "base",
+   "step": 4,
+   "slot": "execution",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-4-not_required_reason-unk",
+   "variant": "x_warning",
+   "step": 4,
+   "slot": "not_required_reason",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-4-not_required_reason-no",
+   "variant": "x_warning",
+   "step": 4,
+   "slot": "not_required_reason",
+   "text": "없어요."
+  },
+  {
+   "id": "X-4-not_required_reason-yes",
+   "variant": "x_warning",
+   "step": 4,
+   "slot": "not_required_reason",
+   "text": "네."
+  },
+  {
+   "id": "X-4-not_required_reason-dt",
+   "variant": "x_warning",
+   "step": 4,
+   "slot": "not_required_reason",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-4-not_required_reason-num",
+   "variant": "x_warning",
+   "step": 4,
+   "slot": "not_required_reason",
+   "text": "3"
+  },
+  {
+   "id": "X-4-not_required_reason-wait",
+   "variant": "x_warning",
+   "step": 4,
+   "slot": "not_required_reason",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-4-not_required_reason-ask",
+   "variant": "x_warning",
+   "step": 4,
+   "slot": "not_required_reason",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-4-not_required_reason-later",
+   "variant": "x_warning",
+   "step": 4,
+   "slot": "not_required_reason",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-4-violation-unk",
+   "variant": "base",
+   "step": 4,
+   "slot": "violation",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-4-violation-no",
+   "variant": "base",
+   "step": 4,
+   "slot": "violation",
+   "text": "없어요."
+  },
+  {
+   "id": "X-4-violation-yes",
+   "variant": "base",
+   "step": 4,
+   "slot": "violation",
+   "text": "네."
+  },
+  {
+   "id": "X-4-violation-dt",
+   "variant": "base",
+   "step": 4,
+   "slot": "violation",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-4-violation-num",
+   "variant": "base",
+   "step": 4,
+   "slot": "violation",
+   "text": "3"
+  },
+  {
+   "id": "X-4-violation-wait",
+   "variant": "base",
+   "step": 4,
+   "slot": "violation",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-4-violation-ask",
+   "variant": "base",
+   "step": 4,
+   "slot": "violation",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-4-violation-later",
+   "variant": "base",
+   "step": 4,
+   "slot": "violation",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-5-attend_delivery-unk",
+   "variant": "base",
+   "step": 5,
+   "slot": "attend_delivery",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-5-attend_delivery-no",
+   "variant": "base",
+   "step": 5,
+   "slot": "attend_delivery",
+   "text": "없어요."
+  },
+  {
+   "id": "X-5-attend_delivery-yes",
+   "variant": "base",
+   "step": 5,
+   "slot": "attend_delivery",
+   "text": "네."
+  },
+  {
+   "id": "X-5-attend_delivery-dt",
+   "variant": "base",
+   "step": 5,
+   "slot": "attend_delivery",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-5-attend_delivery-num",
+   "variant": "base",
+   "step": 5,
+   "slot": "attend_delivery",
+   "text": "3"
+  },
+  {
+   "id": "X-5-attend_delivery-wait",
+   "variant": "base",
+   "step": 5,
+   "slot": "attend_delivery",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-5-attend_delivery-ask",
+   "variant": "base",
+   "step": 5,
+   "slot": "attend_delivery",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-5-attend_delivery-later",
+   "variant": "base",
+   "step": 5,
+   "slot": "attend_delivery",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-5-committee-unk",
+   "variant": "base",
+   "step": 5,
+   "slot": "committee",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-5-committee-no",
+   "variant": "base",
+   "step": 5,
+   "slot": "committee",
+   "text": "없어요."
+  },
+  {
+   "id": "X-5-committee-yes",
+   "variant": "base",
+   "step": 5,
+   "slot": "committee",
+   "text": "네."
+  },
+  {
+   "id": "X-5-committee-dt",
+   "variant": "base",
+   "step": 5,
+   "slot": "committee",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-5-committee-num",
+   "variant": "base",
+   "step": 5,
+   "slot": "committee",
+   "text": "3"
+  },
+  {
+   "id": "X-5-committee-wait",
+   "variant": "base",
+   "step": 5,
+   "slot": "committee",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-5-committee-ask",
+   "variant": "base",
+   "step": 5,
+   "slot": "committee",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-5-committee-later",
+   "variant": "base",
+   "step": 5,
+   "slot": "committee",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-5-directions-unk",
+   "variant": "base",
+   "step": 5,
+   "slot": "directions",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-5-directions-no",
+   "variant": "base",
+   "step": 5,
+   "slot": "directions",
+   "text": "없어요."
+  },
+  {
+   "id": "X-5-directions-yes",
+   "variant": "base",
+   "step": 5,
+   "slot": "directions",
+   "text": "네."
+  },
+  {
+   "id": "X-5-directions-dt",
+   "variant": "base",
+   "step": 5,
+   "slot": "directions",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-5-directions-num",
+   "variant": "base",
+   "step": 5,
+   "slot": "directions",
+   "text": "3"
+  },
+  {
+   "id": "X-5-directions-wait",
+   "variant": "base",
+   "step": 5,
+   "slot": "directions",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-5-directions-ask",
+   "variant": "base",
+   "step": 5,
+   "slot": "directions",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-5-directions-later",
+   "variant": "base",
+   "step": 5,
+   "slot": "directions",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-5-gender-unk",
+   "variant": "x_sexual",
+   "step": 5,
+   "slot": "gender",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-5-gender-no",
+   "variant": "x_sexual",
+   "step": 5,
+   "slot": "gender",
+   "text": "없어요."
+  },
+  {
+   "id": "X-5-gender-yes",
+   "variant": "x_sexual",
+   "step": 5,
+   "slot": "gender",
+   "text": "네."
+  },
+  {
+   "id": "X-5-gender-dt",
+   "variant": "x_sexual",
+   "step": 5,
+   "slot": "gender",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-5-gender-num",
+   "variant": "x_sexual",
+   "step": 5,
+   "slot": "gender",
+   "text": "3"
+  },
+  {
+   "id": "X-5-gender-wait",
+   "variant": "x_sexual",
+   "step": 5,
+   "slot": "gender",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-5-gender-ask",
+   "variant": "x_sexual",
+   "step": 5,
+   "slot": "gender",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-5-gender-later",
+   "variant": "x_sexual",
+   "step": 5,
+   "slot": "gender",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-5-hearing-unk",
+   "variant": "base",
+   "step": 5,
+   "slot": "hearing",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-5-hearing-no",
+   "variant": "base",
+   "step": 5,
+   "slot": "hearing",
+   "text": "없어요."
+  },
+  {
+   "id": "X-5-hearing-yes",
+   "variant": "base",
+   "step": 5,
+   "slot": "hearing",
+   "text": "네."
+  },
+  {
+   "id": "X-5-hearing-dt",
+   "variant": "base",
+   "step": 5,
+   "slot": "hearing",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-5-hearing-num",
+   "variant": "base",
+   "step": 5,
+   "slot": "hearing",
+   "text": "3"
+  },
+  {
+   "id": "X-5-hearing-wait",
+   "variant": "base",
+   "step": 5,
+   "slot": "hearing",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-5-hearing-ask",
+   "variant": "base",
+   "step": 5,
+   "slot": "hearing",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-5-hearing-later",
+   "variant": "base",
+   "step": 5,
+   "slot": "hearing",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-5-members-unk",
+   "variant": "base",
+   "step": 5,
+   "slot": "members",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-5-members-no",
+   "variant": "base",
+   "step": 5,
+   "slot": "members",
+   "text": "없어요."
+  },
+  {
+   "id": "X-5-members-yes",
+   "variant": "base",
+   "step": 5,
+   "slot": "members",
+   "text": "네."
+  },
+  {
+   "id": "X-5-members-dt",
+   "variant": "base",
+   "step": 5,
+   "slot": "members",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-5-members-num",
+   "variant": "base",
+   "step": 5,
+   "slot": "members",
+   "text": "3"
+  },
+  {
+   "id": "X-5-members-wait",
+   "variant": "base",
+   "step": 5,
+   "slot": "members",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-5-members-ask",
+   "variant": "base",
+   "step": 5,
+   "slot": "members",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-5-members-later",
+   "variant": "base",
+   "step": 5,
+   "slot": "members",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-5-notice_delivery-unk",
+   "variant": "base",
+   "step": 5,
+   "slot": "notice_delivery",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-5-notice_delivery-no",
+   "variant": "base",
+   "step": 5,
+   "slot": "notice_delivery",
+   "text": "없어요."
+  },
+  {
+   "id": "X-5-notice_delivery-yes",
+   "variant": "base",
+   "step": 5,
+   "slot": "notice_delivery",
+   "text": "네."
+  },
+  {
+   "id": "X-5-notice_delivery-dt",
+   "variant": "base",
+   "step": 5,
+   "slot": "notice_delivery",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-5-notice_delivery-num",
+   "variant": "base",
+   "step": 5,
+   "slot": "notice_delivery",
+   "text": "3"
+  },
+  {
+   "id": "X-5-notice_delivery-wait",
+   "variant": "base",
+   "step": 5,
+   "slot": "notice_delivery",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-5-notice_delivery-ask",
+   "variant": "base",
+   "step": 5,
+   "slot": "notice_delivery",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-5-notice_delivery-later",
+   "variant": "base",
+   "step": 5,
+   "slot": "notice_delivery",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-5-notice_special-unk",
+   "variant": "base",
+   "step": 5,
+   "slot": "notice_special",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-5-notice_special-no",
+   "variant": "base",
+   "step": 5,
+   "slot": "notice_special",
+   "text": "없어요."
+  },
+  {
+   "id": "X-5-notice_special-yes",
+   "variant": "base",
+   "step": 5,
+   "slot": "notice_special",
+   "text": "네."
+  },
+  {
+   "id": "X-5-notice_special-dt",
+   "variant": "base",
+   "step": 5,
+   "slot": "notice_special",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-5-notice_special-num",
+   "variant": "base",
+   "step": 5,
+   "slot": "notice_special",
+   "text": "3"
+  },
+  {
+   "id": "X-5-notice_special-wait",
+   "variant": "base",
+   "step": 5,
+   "slot": "notice_special",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-5-notice_special-ask",
+   "variant": "base",
+   "step": 5,
+   "slot": "notice_special",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-5-notice_special-later",
+   "variant": "base",
+   "step": 5,
+   "slot": "notice_special",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-5-opinion_deadline-unk",
+   "variant": "x_warning",
+   "step": 5,
+   "slot": "opinion_deadline",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-5-opinion_deadline-no",
+   "variant": "x_warning",
+   "step": 5,
+   "slot": "opinion_deadline",
+   "text": "없어요."
+  },
+  {
+   "id": "X-5-opinion_deadline-yes",
+   "variant": "x_warning",
+   "step": 5,
+   "slot": "opinion_deadline",
+   "text": "네."
+  },
+  {
+   "id": "X-5-opinion_deadline-dt",
+   "variant": "x_warning",
+   "step": 5,
+   "slot": "opinion_deadline",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-5-opinion_deadline-num",
+   "variant": "x_warning",
+   "step": 5,
+   "slot": "opinion_deadline",
+   "text": "3"
+  },
+  {
+   "id": "X-5-opinion_deadline-wait",
+   "variant": "x_warning",
+   "step": 5,
+   "slot": "opinion_deadline",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-5-opinion_deadline-ask",
+   "variant": "x_warning",
+   "step": 5,
+   "slot": "opinion_deadline",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-5-opinion_deadline-later",
+   "variant": "x_warning",
+   "step": 5,
+   "slot": "opinion_deadline",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-5-opinion_office-unk",
+   "variant": "x_warning",
+   "step": 5,
+   "slot": "opinion_office",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-5-opinion_office-no",
+   "variant": "x_warning",
+   "step": 5,
+   "slot": "opinion_office",
+   "text": "없어요."
+  },
+  {
+   "id": "X-5-opinion_office-yes",
+   "variant": "x_warning",
+   "step": 5,
+   "slot": "opinion_office",
+   "text": "네."
+  },
+  {
+   "id": "X-5-opinion_office-dt",
+   "variant": "x_warning",
+   "step": 5,
+   "slot": "opinion_office",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-5-opinion_office-num",
+   "variant": "x_warning",
+   "step": 5,
+   "slot": "opinion_office",
+   "text": "3"
+  },
+  {
+   "id": "X-5-opinion_office-wait",
+   "variant": "x_warning",
+   "step": 5,
+   "slot": "opinion_office",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-5-opinion_office-ask",
+   "variant": "x_warning",
+   "step": 5,
+   "slot": "opinion_office",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-5-opinion_office-later",
+   "variant": "x_warning",
+   "step": 5,
+   "slot": "opinion_office",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-5-prenotice_date-unk",
+   "variant": "x_warning",
+   "step": 5,
+   "slot": "prenotice_date",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-5-prenotice_date-no",
+   "variant": "x_warning",
+   "step": 5,
+   "slot": "prenotice_date",
+   "text": "없어요."
+  },
+  {
+   "id": "X-5-prenotice_date-yes",
+   "variant": "x_warning",
+   "step": 5,
+   "slot": "prenotice_date",
+   "text": "네."
+  },
+  {
+   "id": "X-5-prenotice_date-dt",
+   "variant": "x_warning",
+   "step": 5,
+   "slot": "prenotice_date",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-5-prenotice_date-num",
+   "variant": "x_warning",
+   "step": 5,
+   "slot": "prenotice_date",
+   "text": "3"
+  },
+  {
+   "id": "X-5-prenotice_date-wait",
+   "variant": "x_warning",
+   "step": 5,
+   "slot": "prenotice_date",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-5-prenotice_date-ask",
+   "variant": "x_warning",
+   "step": 5,
+   "slot": "prenotice_date",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-5-prenotice_date-later",
+   "variant": "x_warning",
+   "step": 5,
+   "slot": "prenotice_date",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-5-recusal-unk",
+   "variant": "base",
+   "step": 5,
+   "slot": "recusal",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-5-recusal-no",
+   "variant": "base",
+   "step": 5,
+   "slot": "recusal",
+   "text": "없어요."
+  },
+  {
+   "id": "X-5-recusal-yes",
+   "variant": "base",
+   "step": 5,
+   "slot": "recusal",
+   "text": "네."
+  },
+  {
+   "id": "X-5-recusal-dt",
+   "variant": "base",
+   "step": 5,
+   "slot": "recusal",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-5-recusal-num",
+   "variant": "base",
+   "step": 5,
+   "slot": "recusal",
+   "text": "3"
+  },
+  {
+   "id": "X-5-recusal-wait",
+   "variant": "base",
+   "step": 5,
+   "slot": "recusal",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-5-recusal-ask",
+   "variant": "base",
+   "step": 5,
+   "slot": "recusal",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-5-recusal-later",
+   "variant": "base",
+   "step": 5,
+   "slot": "recusal",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-5-referral_date-unk",
+   "variant": "base",
+   "step": 5,
+   "slot": "referral_date",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-5-referral_date-no",
+   "variant": "base",
+   "step": 5,
+   "slot": "referral_date",
+   "text": "없어요."
+  },
+  {
+   "id": "X-5-referral_date-yes",
+   "variant": "base",
+   "step": 5,
+   "slot": "referral_date",
+   "text": "네."
+  },
+  {
+   "id": "X-5-referral_date-dt",
+   "variant": "base",
+   "step": 5,
+   "slot": "referral_date",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-5-referral_date-num",
+   "variant": "base",
+   "step": 5,
+   "slot": "referral_date",
+   "text": "3"
+  },
+  {
+   "id": "X-5-referral_date-wait",
+   "variant": "base",
+   "step": 5,
+   "slot": "referral_date",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-5-referral_date-ask",
+   "variant": "base",
+   "step": 5,
+   "slot": "referral_date",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-5-referral_date-later",
+   "variant": "base",
+   "step": 5,
+   "slot": "referral_date",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-5-victim_notice-unk",
+   "variant": "base",
+   "step": 5,
+   "slot": "victim_notice",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-5-victim_notice-no",
+   "variant": "base",
+   "step": 5,
+   "slot": "victim_notice",
+   "text": "없어요."
+  },
+  {
+   "id": "X-5-victim_notice-yes",
+   "variant": "base",
+   "step": 5,
+   "slot": "victim_notice",
+   "text": "네."
+  },
+  {
+   "id": "X-5-victim_notice-dt",
+   "variant": "base",
+   "step": 5,
+   "slot": "victim_notice",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-5-victim_notice-num",
+   "variant": "base",
+   "step": 5,
+   "slot": "victim_notice",
+   "text": "3"
+  },
+  {
+   "id": "X-5-victim_notice-wait",
+   "variant": "base",
+   "step": 5,
+   "slot": "victim_notice",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-5-victim_notice-ask",
+   "variant": "base",
+   "step": 5,
+   "slot": "victim_notice",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-5-victim_notice-later",
+   "variant": "base",
+   "step": 5,
+   "slot": "victim_notice",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-6-admission-unk",
+   "variant": "base",
+   "step": 6,
+   "slot": "admission",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-6-admission-no",
+   "variant": "base",
+   "step": 6,
+   "slot": "admission",
+   "text": "없어요."
+  },
+  {
+   "id": "X-6-admission-yes",
+   "variant": "base",
+   "step": 6,
+   "slot": "admission",
+   "text": "네."
+  },
+  {
+   "id": "X-6-admission-dt",
+   "variant": "base",
+   "step": 6,
+   "slot": "admission",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-6-admission-num",
+   "variant": "base",
+   "step": 6,
+   "slot": "admission",
+   "text": "3"
+  },
+  {
+   "id": "X-6-admission-wait",
+   "variant": "base",
+   "step": 6,
+   "slot": "admission",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-6-admission-ask",
+   "variant": "base",
+   "step": 6,
+   "slot": "admission",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-6-admission-later",
+   "variant": "base",
+   "step": 6,
+   "slot": "admission",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-6-decision_result-unk",
+   "variant": "base",
+   "step": 6,
+   "slot": "decision_result",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-6-decision_result-no",
+   "variant": "base",
+   "step": 6,
+   "slot": "decision_result",
+   "text": "없어요."
+  },
+  {
+   "id": "X-6-decision_result-yes",
+   "variant": "base",
+   "step": 6,
+   "slot": "decision_result",
+   "text": "네."
+  },
+  {
+   "id": "X-6-decision_result-dt",
+   "variant": "base",
+   "step": 6,
+   "slot": "decision_result",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-6-decision_result-num",
+   "variant": "base",
+   "step": 6,
+   "slot": "decision_result",
+   "text": "3"
+  },
+  {
+   "id": "X-6-decision_result-wait",
+   "variant": "base",
+   "step": 6,
+   "slot": "decision_result",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-6-decision_result-ask",
+   "variant": "base",
+   "step": 6,
+   "slot": "decision_result",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-6-decision_result-later",
+   "variant": "base",
+   "step": 6,
+   "slot": "decision_result",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-6-held_at-unk",
+   "variant": "base",
+   "step": 6,
+   "slot": "held_at",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-6-held_at-no",
+   "variant": "base",
+   "step": 6,
+   "slot": "held_at",
+   "text": "없어요."
+  },
+  {
+   "id": "X-6-held_at-yes",
+   "variant": "base",
+   "step": 6,
+   "slot": "held_at",
+   "text": "네."
+  },
+  {
+   "id": "X-6-held_at-dt",
+   "variant": "base",
+   "step": 6,
+   "slot": "held_at",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-6-held_at-num",
+   "variant": "base",
+   "step": 6,
+   "slot": "held_at",
+   "text": "3"
+  },
+  {
+   "id": "X-6-held_at-wait",
+   "variant": "base",
+   "step": 6,
+   "slot": "held_at",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-6-held_at-ask",
+   "variant": "base",
+   "step": 6,
+   "slot": "held_at",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-6-held_at-later",
+   "variant": "base",
+   "step": 6,
+   "slot": "held_at",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-6-participation-unk",
+   "variant": "base",
+   "step": 6,
+   "slot": "participation",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-6-participation-no",
+   "variant": "base",
+   "step": 6,
+   "slot": "participation",
+   "text": "없어요."
+  },
+  {
+   "id": "X-6-participation-yes",
+   "variant": "base",
+   "step": 6,
+   "slot": "participation",
+   "text": "네."
+  },
+  {
+   "id": "X-6-participation-dt",
+   "variant": "base",
+   "step": 6,
+   "slot": "participation",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-6-participation-num",
+   "variant": "base",
+   "step": 6,
+   "slot": "participation",
+   "text": "3"
+  },
+  {
+   "id": "X-6-participation-wait",
+   "variant": "base",
+   "step": 6,
+   "slot": "participation",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-6-participation-ask",
+   "variant": "base",
+   "step": 6,
+   "slot": "participation",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-6-participation-later",
+   "variant": "base",
+   "step": 6,
+   "slot": "participation",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-6-record-unk",
+   "variant": "base",
+   "step": 6,
+   "slot": "record",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-6-record-no",
+   "variant": "base",
+   "step": 6,
+   "slot": "record",
+   "text": "없어요."
+  },
+  {
+   "id": "X-6-record-yes",
+   "variant": "base",
+   "step": 6,
+   "slot": "record",
+   "text": "네."
+  },
+  {
+   "id": "X-6-record-dt",
+   "variant": "base",
+   "step": 6,
+   "slot": "record",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-6-record-num",
+   "variant": "base",
+   "step": 6,
+   "slot": "record",
+   "text": "3"
+  },
+  {
+   "id": "X-6-record-wait",
+   "variant": "base",
+   "step": 6,
+   "slot": "record",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-6-record-ask",
+   "variant": "base",
+   "step": 6,
+   "slot": "record",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-6-record-later",
+   "variant": "base",
+   "step": 6,
+   "slot": "record",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-6-vote-unk",
+   "variant": "base",
+   "step": 6,
+   "slot": "vote",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-6-vote-no",
+   "variant": "base",
+   "step": 6,
+   "slot": "vote",
+   "text": "없어요."
+  },
+  {
+   "id": "X-6-vote-yes",
+   "variant": "base",
+   "step": 6,
+   "slot": "vote",
+   "text": "네."
+  },
+  {
+   "id": "X-6-vote-dt",
+   "variant": "base",
+   "step": 6,
+   "slot": "vote",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-6-vote-num",
+   "variant": "base",
+   "step": 6,
+   "slot": "vote",
+   "text": "3"
+  },
+  {
+   "id": "X-6-vote-wait",
+   "variant": "base",
+   "step": 6,
+   "slot": "vote",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-6-vote-ask",
+   "variant": "base",
+   "step": 6,
+   "slot": "vote",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-6-vote-later",
+   "variant": "base",
+   "step": 6,
+   "slot": "vote",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-7-approval-unk",
+   "variant": "x_demote",
+   "step": 7,
+   "slot": "approval",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-7-approval-no",
+   "variant": "x_demote",
+   "step": 7,
+   "slot": "approval",
+   "text": "없어요."
+  },
+  {
+   "id": "X-7-approval-yes",
+   "variant": "x_demote",
+   "step": 7,
+   "slot": "approval",
+   "text": "네."
+  },
+  {
+   "id": "X-7-approval-dt",
+   "variant": "x_demote",
+   "step": 7,
+   "slot": "approval",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-7-approval-num",
+   "variant": "x_demote",
+   "step": 7,
+   "slot": "approval",
+   "text": "3"
+  },
+  {
+   "id": "X-7-approval-wait",
+   "variant": "x_demote",
+   "step": 7,
+   "slot": "approval",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-7-approval-ask",
+   "variant": "x_demote",
+   "step": 7,
+   "slot": "approval",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-7-approval-later",
+   "variant": "x_demote",
+   "step": 7,
+   "slot": "approval",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-7-approval_reply-unk",
+   "variant": "x_demote",
+   "step": 7,
+   "slot": "approval_reply",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-7-approval_reply-no",
+   "variant": "x_demote",
+   "step": 7,
+   "slot": "approval_reply",
+   "text": "없어요."
+  },
+  {
+   "id": "X-7-approval_reply-yes",
+   "variant": "x_demote",
+   "step": 7,
+   "slot": "approval_reply",
+   "text": "네."
+  },
+  {
+   "id": "X-7-approval_reply-dt",
+   "variant": "x_demote",
+   "step": 7,
+   "slot": "approval_reply",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-7-approval_reply-num",
+   "variant": "x_demote",
+   "step": 7,
+   "slot": "approval_reply",
+   "text": "3"
+  },
+  {
+   "id": "X-7-approval_reply-wait",
+   "variant": "x_demote",
+   "step": 7,
+   "slot": "approval_reply",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-7-approval_reply-ask",
+   "variant": "x_demote",
+   "step": 7,
+   "slot": "approval_reply",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-7-approval_reply-later",
+   "variant": "x_demote",
+   "step": 7,
+   "slot": "approval_reply",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-7-deferral_reason-unk",
+   "variant": "defer",
+   "step": 7,
+   "slot": "deferral_reason",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-7-deferral_reason-no",
+   "variant": "defer",
+   "step": 7,
+   "slot": "deferral_reason",
+   "text": "없어요."
+  },
+  {
+   "id": "X-7-deferral_reason-yes",
+   "variant": "defer",
+   "step": 7,
+   "slot": "deferral_reason",
+   "text": "네."
+  },
+  {
+   "id": "X-7-deferral_reason-dt",
+   "variant": "defer",
+   "step": 7,
+   "slot": "deferral_reason",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-7-deferral_reason-num",
+   "variant": "defer",
+   "step": 7,
+   "slot": "deferral_reason",
+   "text": "3"
+  },
+  {
+   "id": "X-7-deferral_reason-wait",
+   "variant": "defer",
+   "step": 7,
+   "slot": "deferral_reason",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-7-deferral_reason-ask",
+   "variant": "defer",
+   "step": 7,
+   "slot": "deferral_reason",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-7-deferral_reason-later",
+   "variant": "defer",
+   "step": 7,
+   "slot": "deferral_reason",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-7-final-unk",
+   "variant": "base",
+   "step": 7,
+   "slot": "final",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-7-final-no",
+   "variant": "base",
+   "step": 7,
+   "slot": "final",
+   "text": "없어요."
+  },
+  {
+   "id": "X-7-final-yes",
+   "variant": "base",
+   "step": 7,
+   "slot": "final",
+   "text": "네."
+  },
+  {
+   "id": "X-7-final-dt",
+   "variant": "base",
+   "step": 7,
+   "slot": "final",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-7-final-num",
+   "variant": "base",
+   "step": 7,
+   "slot": "final",
+   "text": "3"
+  },
+  {
+   "id": "X-7-final-wait",
+   "variant": "base",
+   "step": 7,
+   "slot": "final",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-7-final-ask",
+   "variant": "base",
+   "step": 7,
+   "slot": "final",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-7-final-later",
+   "variant": "base",
+   "step": 7,
+   "slot": "final",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-7-legality-unk",
+   "variant": "base",
+   "step": 7,
+   "slot": "legality",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-7-legality-no",
+   "variant": "base",
+   "step": 7,
+   "slot": "legality",
+   "text": "없어요."
+  },
+  {
+   "id": "X-7-legality-yes",
+   "variant": "base",
+   "step": 7,
+   "slot": "legality",
+   "text": "네."
+  },
+  {
+   "id": "X-7-legality-dt",
+   "variant": "base",
+   "step": 7,
+   "slot": "legality",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-7-legality-num",
+   "variant": "base",
+   "step": 7,
+   "slot": "legality",
+   "text": "3"
+  },
+  {
+   "id": "X-7-legality-wait",
+   "variant": "base",
+   "step": 7,
+   "slot": "legality",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-7-legality-ask",
+   "variant": "base",
+   "step": 7,
+   "slot": "legality",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-7-legality-later",
+   "variant": "base",
+   "step": 7,
+   "slot": "legality",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-7-legality_reply-unk",
+   "variant": "base",
+   "step": 7,
+   "slot": "legality_reply",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-7-legality_reply-no",
+   "variant": "base",
+   "step": 7,
+   "slot": "legality_reply",
+   "text": "없어요."
+  },
+  {
+   "id": "X-7-legality_reply-yes",
+   "variant": "base",
+   "step": 7,
+   "slot": "legality_reply",
+   "text": "네."
+  },
+  {
+   "id": "X-7-legality_reply-dt",
+   "variant": "base",
+   "step": 7,
+   "slot": "legality_reply",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-7-legality_reply-num",
+   "variant": "base",
+   "step": 7,
+   "slot": "legality_reply",
+   "text": "3"
+  },
+  {
+   "id": "X-7-legality_reply-wait",
+   "variant": "base",
+   "step": 7,
+   "slot": "legality_reply",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-7-legality_reply-ask",
+   "variant": "base",
+   "step": 7,
+   "slot": "legality_reply",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-7-legality_reply-later",
+   "variant": "base",
+   "step": 7,
+   "slot": "legality_reply",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-7-opinion-unk",
+   "variant": "x_warning",
+   "step": 7,
+   "slot": "opinion",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-7-opinion-no",
+   "variant": "x_warning",
+   "step": 7,
+   "slot": "opinion",
+   "text": "없어요."
+  },
+  {
+   "id": "X-7-opinion-yes",
+   "variant": "x_warning",
+   "step": 7,
+   "slot": "opinion",
+   "text": "네."
+  },
+  {
+   "id": "X-7-opinion-dt",
+   "variant": "x_warning",
+   "step": 7,
+   "slot": "opinion",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-7-opinion-num",
+   "variant": "x_warning",
+   "step": 7,
+   "slot": "opinion",
+   "text": "3"
+  },
+  {
+   "id": "X-7-opinion-wait",
+   "variant": "x_warning",
+   "step": 7,
+   "slot": "opinion",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-7-opinion-ask",
+   "variant": "x_warning",
+   "step": 7,
+   "slot": "opinion",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-7-opinion-later",
+   "variant": "x_warning",
+   "step": 7,
+   "slot": "opinion",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-7-warning_decision-unk",
+   "variant": "x_warning",
+   "step": 7,
+   "slot": "warning_decision",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-7-warning_decision-no",
+   "variant": "x_warning",
+   "step": 7,
+   "slot": "warning_decision",
+   "text": "없어요."
+  },
+  {
+   "id": "X-7-warning_decision-yes",
+   "variant": "x_warning",
+   "step": 7,
+   "slot": "warning_decision",
+   "text": "네."
+  },
+  {
+   "id": "X-7-warning_decision-dt",
+   "variant": "x_warning",
+   "step": 7,
+   "slot": "warning_decision",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-7-warning_decision-num",
+   "variant": "x_warning",
+   "step": 7,
+   "slot": "warning_decision",
+   "text": "3"
+  },
+  {
+   "id": "X-7-warning_decision-wait",
+   "variant": "x_warning",
+   "step": 7,
+   "slot": "warning_decision",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-7-warning_decision-ask",
+   "variant": "x_warning",
+   "step": 7,
+   "slot": "warning_decision",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-7-warning_decision-later",
+   "variant": "x_warning",
+   "step": 7,
+   "slot": "warning_decision",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-8-delivery-unk",
+   "variant": "base",
+   "step": 8,
+   "slot": "delivery",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-8-delivery-no",
+   "variant": "base",
+   "step": 8,
+   "slot": "delivery",
+   "text": "없어요."
+  },
+  {
+   "id": "X-8-delivery-yes",
+   "variant": "base",
+   "step": 8,
+   "slot": "delivery",
+   "text": "네."
+  },
+  {
+   "id": "X-8-delivery-dt",
+   "variant": "base",
+   "step": 8,
+   "slot": "delivery",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-8-delivery-num",
+   "variant": "base",
+   "step": 8,
+   "slot": "delivery",
+   "text": "3"
+  },
+  {
+   "id": "X-8-delivery-wait",
+   "variant": "base",
+   "step": 8,
+   "slot": "delivery",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-8-delivery-ask",
+   "variant": "base",
+   "step": 8,
+   "slot": "delivery",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-8-delivery-later",
+   "variant": "base",
+   "step": 8,
+   "slot": "delivery",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-8-disposition_date-unk",
+   "variant": "base",
+   "step": 8,
+   "slot": "disposition_date",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-8-disposition_date-no",
+   "variant": "base",
+   "step": 8,
+   "slot": "disposition_date",
+   "text": "없어요."
+  },
+  {
+   "id": "X-8-disposition_date-yes",
+   "variant": "base",
+   "step": 8,
+   "slot": "disposition_date",
+   "text": "네."
+  },
+  {
+   "id": "X-8-disposition_date-dt",
+   "variant": "base",
+   "step": 8,
+   "slot": "disposition_date",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-8-disposition_date-num",
+   "variant": "base",
+   "step": 8,
+   "slot": "disposition_date",
+   "text": "3"
+  },
+  {
+   "id": "X-8-disposition_date-wait",
+   "variant": "base",
+   "step": 8,
+   "slot": "disposition_date",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-8-disposition_date-ask",
+   "variant": "base",
+   "step": 8,
+   "slot": "disposition_date",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-8-disposition_date-later",
+   "variant": "base",
+   "step": 8,
+   "slot": "disposition_date",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-8-future_attitude-unk",
+   "variant": "x_warning",
+   "step": 8,
+   "slot": "future_attitude",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-8-future_attitude-no",
+   "variant": "x_warning",
+   "step": 8,
+   "slot": "future_attitude",
+   "text": "없어요."
+  },
+  {
+   "id": "X-8-future_attitude-yes",
+   "variant": "x_warning",
+   "step": 8,
+   "slot": "future_attitude",
+   "text": "네."
+  },
+  {
+   "id": "X-8-future_attitude-dt",
+   "variant": "x_warning",
+   "step": 8,
+   "slot": "future_attitude",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-8-future_attitude-num",
+   "variant": "x_warning",
+   "step": 8,
+   "slot": "future_attitude",
+   "text": "3"
+  },
+  {
+   "id": "X-8-future_attitude-wait",
+   "variant": "x_warning",
+   "step": 8,
+   "slot": "future_attitude",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-8-future_attitude-ask",
+   "variant": "x_warning",
+   "step": 8,
+   "slot": "future_attitude",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-8-future_attitude-later",
+   "variant": "x_warning",
+   "step": 8,
+   "slot": "future_attitude",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-8-subject_duty-unk",
+   "variant": "x_warning",
+   "step": 8,
+   "slot": "subject_duty",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-8-subject_duty-no",
+   "variant": "x_warning",
+   "step": 8,
+   "slot": "subject_duty",
+   "text": "없어요."
+  },
+  {
+   "id": "X-8-subject_duty-yes",
+   "variant": "x_warning",
+   "step": 8,
+   "slot": "subject_duty",
+   "text": "네."
+  },
+  {
+   "id": "X-8-subject_duty-dt",
+   "variant": "x_warning",
+   "step": 8,
+   "slot": "subject_duty",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-8-subject_duty-num",
+   "variant": "x_warning",
+   "step": 8,
+   "slot": "subject_duty",
+   "text": "3"
+  },
+  {
+   "id": "X-8-subject_duty-wait",
+   "variant": "x_warning",
+   "step": 8,
+   "slot": "subject_duty",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-8-subject_duty-ask",
+   "variant": "x_warning",
+   "step": 8,
+   "slot": "subject_duty",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-8-subject_duty-later",
+   "variant": "x_warning",
+   "step": 8,
+   "slot": "subject_duty",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-8-victim_result-unk",
+   "variant": "base",
+   "step": 8,
+   "slot": "victim_result",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-8-victim_result-no",
+   "variant": "base",
+   "step": 8,
+   "slot": "victim_result",
+   "text": "없어요."
+  },
+  {
+   "id": "X-8-victim_result-yes",
+   "variant": "base",
+   "step": 8,
+   "slot": "victim_result",
+   "text": "네."
+  },
+  {
+   "id": "X-8-victim_result-dt",
+   "variant": "base",
+   "step": 8,
+   "slot": "victim_result",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-8-victim_result-num",
+   "variant": "base",
+   "step": 8,
+   "slot": "victim_result",
+   "text": "3"
+  },
+  {
+   "id": "X-8-victim_result-wait",
+   "variant": "base",
+   "step": 8,
+   "slot": "victim_result",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-8-victim_result-ask",
+   "variant": "base",
+   "step": 8,
+   "slot": "victim_result",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-8-victim_result-later",
+   "variant": "base",
+   "step": 8,
+   "slot": "victim_result",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-8-warning_date-unk",
+   "variant": "x_warning",
+   "step": 8,
+   "slot": "warning_date",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-8-warning_date-no",
+   "variant": "x_warning",
+   "step": 8,
+   "slot": "warning_date",
+   "text": "없어요."
+  },
+  {
+   "id": "X-8-warning_date-yes",
+   "variant": "x_warning",
+   "step": 8,
+   "slot": "warning_date",
+   "text": "네."
+  },
+  {
+   "id": "X-8-warning_date-dt",
+   "variant": "x_warning",
+   "step": 8,
+   "slot": "warning_date",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-8-warning_date-num",
+   "variant": "x_warning",
+   "step": 8,
+   "slot": "warning_date",
+   "text": "3"
+  },
+  {
+   "id": "X-8-warning_date-wait",
+   "variant": "x_warning",
+   "step": 8,
+   "slot": "warning_date",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-8-warning_date-ask",
+   "variant": "x_warning",
+   "step": 8,
+   "slot": "warning_date",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-8-warning_date-later",
+   "variant": "x_warning",
+   "step": 8,
+   "slot": "warning_date",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-9-edu-unk",
+   "variant": "base",
+   "step": 9,
+   "slot": "edu",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-9-edu-no",
+   "variant": "base",
+   "step": 9,
+   "slot": "edu",
+   "text": "없어요."
+  },
+  {
+   "id": "X-9-edu-yes",
+   "variant": "base",
+   "step": 9,
+   "slot": "edu",
+   "text": "네."
+  },
+  {
+   "id": "X-9-edu-dt",
+   "variant": "base",
+   "step": 9,
+   "slot": "edu",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-9-edu-num",
+   "variant": "base",
+   "step": 9,
+   "slot": "edu",
+   "text": "3"
+  },
+  {
+   "id": "X-9-edu-wait",
+   "variant": "base",
+   "step": 9,
+   "slot": "edu",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-9-edu-ask",
+   "variant": "base",
+   "step": 9,
+   "slot": "edu",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-9-edu-later",
+   "variant": "base",
+   "step": 9,
+   "slot": "edu",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-9-edu_recipient-unk",
+   "variant": "base",
+   "step": 9,
+   "slot": "edu_recipient",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-9-edu_recipient-no",
+   "variant": "base",
+   "step": 9,
+   "slot": "edu_recipient",
+   "text": "없어요."
+  },
+  {
+   "id": "X-9-edu_recipient-yes",
+   "variant": "base",
+   "step": 9,
+   "slot": "edu_recipient",
+   "text": "네."
+  },
+  {
+   "id": "X-9-edu_recipient-dt",
+   "variant": "base",
+   "step": 9,
+   "slot": "edu_recipient",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-9-edu_recipient-num",
+   "variant": "base",
+   "step": 9,
+   "slot": "edu_recipient",
+   "text": "3"
+  },
+  {
+   "id": "X-9-edu_recipient-wait",
+   "variant": "base",
+   "step": 9,
+   "slot": "edu_recipient",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-9-edu_recipient-ask",
+   "variant": "base",
+   "step": 9,
+   "slot": "edu_recipient",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-9-edu_recipient-later",
+   "variant": "base",
+   "step": 9,
+   "slot": "edu_recipient",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-9-order-unk",
+   "variant": "base",
+   "step": 9,
+   "slot": "order",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-9-order-no",
+   "variant": "base",
+   "step": 9,
+   "slot": "order",
+   "text": "없어요."
+  },
+  {
+   "id": "X-9-order-yes",
+   "variant": "base",
+   "step": 9,
+   "slot": "order",
+   "text": "네."
+  },
+  {
+   "id": "X-9-order-dt",
+   "variant": "base",
+   "step": 9,
+   "slot": "order",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-9-order-num",
+   "variant": "base",
+   "step": 9,
+   "slot": "order",
+   "text": "3"
+  },
+  {
+   "id": "X-9-order-wait",
+   "variant": "base",
+   "step": 9,
+   "slot": "order",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-9-order-ask",
+   "variant": "base",
+   "step": 9,
+   "slot": "order",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-9-order-later",
+   "variant": "base",
+   "step": 9,
+   "slot": "order",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-9-order_date-unk",
+   "variant": "base",
+   "step": 9,
+   "slot": "order_date",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-9-order_date-no",
+   "variant": "base",
+   "step": 9,
+   "slot": "order_date",
+   "text": "없어요."
+  },
+  {
+   "id": "X-9-order_date-yes",
+   "variant": "base",
+   "step": 9,
+   "slot": "order_date",
+   "text": "네."
+  },
+  {
+   "id": "X-9-order_date-dt",
+   "variant": "base",
+   "step": 9,
+   "slot": "order_date",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-9-order_date-num",
+   "variant": "base",
+   "step": 9,
+   "slot": "order_date",
+   "text": "3"
+  },
+  {
+   "id": "X-9-order_date-wait",
+   "variant": "base",
+   "step": 9,
+   "slot": "order_date",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-9-order_date-ask",
+   "variant": "base",
+   "step": 9,
+   "slot": "order_date",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-9-order_date-later",
+   "variant": "base",
+   "step": 9,
+   "slot": "order_date",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-10-recipient_report-unk",
+   "variant": "base",
+   "step": 10,
+   "slot": "recipient_report",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-10-recipient_report-no",
+   "variant": "base",
+   "step": 10,
+   "slot": "recipient_report",
+   "text": "없어요."
+  },
+  {
+   "id": "X-10-recipient_report-yes",
+   "variant": "base",
+   "step": 10,
+   "slot": "recipient_report",
+   "text": "네."
+  },
+  {
+   "id": "X-10-recipient_report-dt",
+   "variant": "base",
+   "step": 10,
+   "slot": "recipient_report",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-10-recipient_report-num",
+   "variant": "base",
+   "step": 10,
+   "slot": "recipient_report",
+   "text": "3"
+  },
+  {
+   "id": "X-10-recipient_report-wait",
+   "variant": "base",
+   "step": 10,
+   "slot": "recipient_report",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-10-recipient_report-ask",
+   "variant": "base",
+   "step": 10,
+   "slot": "recipient_report",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-10-recipient_report-later",
+   "variant": "base",
+   "step": 10,
+   "slot": "recipient_report",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-10-remaining-unk",
+   "variant": "base",
+   "step": 10,
+   "slot": "remaining",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-10-remaining-no",
+   "variant": "base",
+   "step": 10,
+   "slot": "remaining",
+   "text": "없어요."
+  },
+  {
+   "id": "X-10-remaining-yes",
+   "variant": "base",
+   "step": 10,
+   "slot": "remaining",
+   "text": "네."
+  },
+  {
+   "id": "X-10-remaining-dt",
+   "variant": "base",
+   "step": 10,
+   "slot": "remaining",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-10-remaining-num",
+   "variant": "base",
+   "step": 10,
+   "slot": "remaining",
+   "text": "3"
+  },
+  {
+   "id": "X-10-remaining-wait",
+   "variant": "base",
+   "step": 10,
+   "slot": "remaining",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-10-remaining-ask",
+   "variant": "base",
+   "step": 10,
+   "slot": "remaining",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-10-remaining-later",
+   "variant": "base",
+   "step": 10,
+   "slot": "remaining",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-10-report_date-unk",
+   "variant": "base",
+   "step": 10,
+   "slot": "report_date",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-10-report_date-no",
+   "variant": "base",
+   "step": 10,
+   "slot": "report_date",
+   "text": "없어요."
+  },
+  {
+   "id": "X-10-report_date-yes",
+   "variant": "base",
+   "step": 10,
+   "slot": "report_date",
+   "text": "네."
+  },
+  {
+   "id": "X-10-report_date-dt",
+   "variant": "base",
+   "step": 10,
+   "slot": "report_date",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-10-report_date-num",
+   "variant": "base",
+   "step": 10,
+   "slot": "report_date",
+   "text": "3"
+  },
+  {
+   "id": "X-10-report_date-wait",
+   "variant": "base",
+   "step": 10,
+   "slot": "report_date",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-10-report_date-ask",
+   "variant": "base",
+   "step": 10,
+   "slot": "report_date",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-10-report_date-later",
+   "variant": "base",
+   "step": 10,
+   "slot": "report_date",
+   "text": "나중에 알려 드릴게요."
+  },
+  {
+   "id": "X-10-result_summary-unk",
+   "variant": "base",
+   "step": 10,
+   "slot": "result_summary",
+   "text": "모르겠어요."
+  },
+  {
+   "id": "X-10-result_summary-no",
+   "variant": "base",
+   "step": 10,
+   "slot": "result_summary",
+   "text": "없어요."
+  },
+  {
+   "id": "X-10-result_summary-yes",
+   "variant": "base",
+   "step": 10,
+   "slot": "result_summary",
+   "text": "네."
+  },
+  {
+   "id": "X-10-result_summary-dt",
+   "variant": "base",
+   "step": 10,
+   "slot": "result_summary",
+   "text": "2026년 12월 20일 15시요."
+  },
+  {
+   "id": "X-10-result_summary-num",
+   "variant": "base",
+   "step": 10,
+   "slot": "result_summary",
+   "text": "3"
+  },
+  {
+   "id": "X-10-result_summary-wait",
+   "variant": "base",
+   "step": 10,
+   "slot": "result_summary",
+   "text": "잠깐만요, 확인해 보고 말씀드릴게요."
+  },
+  {
+   "id": "X-10-result_summary-ask",
+   "variant": "base",
+   "step": 10,
+   "slot": "result_summary",
+   "text": "이건 꼭 적어야 하나요?"
+  },
+  {
+   "id": "X-10-result_summary-later",
+   "variant": "base",
+   "step": 10,
+   "slot": "result_summary",
+   "text": "나중에 알려 드릴게요."
+  }
+ ]
+}

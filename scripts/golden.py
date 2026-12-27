@@ -41,6 +41,7 @@ import eval_dialogue as EV  # noqa: E402
 from app.inference.mock import MockInferenceAdapter  # noqa: E402
 
 EVAL = ROOT / "tests/eval"
+CANON_EXTRA = EVAL / "golden_canon_extra.json"  # 평가 세트의 정상 경로가 묻지 않는 질문을 지나가는 경로(골든 전용, scripts/golden_extra.py)
 DOC_IDS = sorted(set(re.findall(r'"(D\d{2}[A-Z]?)"', (ROOT / "packages/content/form-sets/mnd-hunryeong-3084/formset.json").read_text("utf-8"))))
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 _STAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[+-]\d{2}:\d{2}|Z)?")
@@ -89,27 +90,54 @@ class Tape:
     def __init__(self, path: Path | None, real=None):
         self.path, self.real = path, real
         self.data = json.loads(path.read_text("utf-8")) if path and path.exists() and real is None else {"chat": {}, "tok": {}}
-        self.miss = 0
+        self.miss = 0  # 테이프에 없는 입력(지시문이나 AI에 보내는 말이 바뀌었다는 뜻)
+        self.hits = 0  # 되돌린 호출 수(0이면 AI 경로가 돌지 않은 실행)
         self.lock = threading.Lock()
 
     @staticmethod
     def key(messages, max_tokens) -> str:
         return digest([messages, max_tokens])
 
-    def create_chat_completion(self, messages, temperature=0, max_tokens=None, **kw):
+    def _keep(self, k: str, content: str, finish) -> None:
+        with self.lock:
+            self.data["chat"][k] = {"choices": [{"message": {"content": content}, "finish_reason": finish}]}
+
+    def create_chat_completion(self, messages, temperature=0, max_tokens=None, stream=False, **kw):
+        """한 덩어리 응답과 토막 단위 전송(stream=True — 멈출 수 있는 턴 안의 호출, 2026-12-26) 둘 다 기록·되돌린다.
+        온도 0이라 전송 방식이 달라도 같은 답이므로 테이프 열쇠에는 전송 방식을 넣지 않는다."""
         k = self.key(messages, max_tokens)
         if self.real is not None:
-            out = self.real.create_chat_completion(messages=messages, temperature=temperature, max_tokens=max_tokens, **kw)
-            with self.lock:
-                self.data["chat"][k] = {"choices": [{"message": {"content": out["choices"][0]["message"]["content"]},
-                                                     "finish_reason": out["choices"][0].get("finish_reason")}]}
-            return out
+            if not stream:
+                out = self.real.create_chat_completion(messages=messages, temperature=temperature, max_tokens=max_tokens, **kw)
+                self._keep(k, out["choices"][0]["message"]["content"], out["choices"][0].get("finish_reason"))
+                return out
+            return self._record_stream(k, self.real.create_chat_completion(
+                messages=messages, temperature=temperature, max_tokens=max_tokens, stream=True, **kw))
         got = self.data["chat"].get(k)
         if got is None:
             with self.lock:
                 self.miss += 1
             raise RuntimeError("golden tape miss")
-        return got
+        with self.lock:
+            self.hits += 1
+        if not stream:
+            return got
+        ch = got["choices"][0]
+        return iter([{"choices": [{"delta": {"content": ch["message"]["content"]}, "finish_reason": ch.get("finish_reason")}]}])
+
+    def _record_stream(self, k: str, it):
+        parts, finish = [], None
+        try:
+            for chunk in it:
+                ch = chunk["choices"][0]
+                parts.append((ch.get("delta") or {}).get("content") or "")
+                finish = ch.get("finish_reason") or finish
+                yield chunk
+        finally:
+            close = getattr(it, "close", None)
+            if close is not None:
+                close()
+        self._keep(k, "".join(parts), finish)  # 끝까지 받은 응답만 남긴다(중간에 끊긴 것은 기록하지 않음)
 
     def tokenize(self, b: bytes, add_bos=False, **kw):
         k = digest([b.decode("utf-8", "replace"), add_bos])
@@ -150,6 +178,60 @@ def ai_adapter(mode: str, tape_path: Path | None, manifest: Path):
     a._llm = tape  # noqa: SLF001
     a._status = AdapterStatus(True, "golden-replay", "llm", None)  # noqa: SLF001
     return a, tape
+
+
+def load_canon() -> dict:
+    """정상 답 경로: 평가 세트의 것(dialogue_canon.json)에 골든 전용 경로(이름이 x_로 시작)를 더한다."""
+    out = dict(json.loads((EVAL / "dialogue_canon.json").read_text("utf-8"))["variants"])
+    if CANON_EXTRA.exists():
+        extra = json.loads(CANON_EXTRA.read_text("utf-8"))["variants"]
+        assert all(k.startswith("x_") and k not in out for k in extra), "골든 전용 경로 이름은 x_로 시작해야 한다"
+        out.update(extra)
+    return out
+
+
+def tape_verdict(mode: str, tape) -> int:
+    """되돌리기의 판정: 테이프에 없는 입력이 있거나 되돌린 AI 호출이 하나도 없으면 실패(1).
+    AI 호출이 실패하면 엔진은 규칙으로 계속하므로, 이 검사가 없으면 AI 경로가 돌지 않아도 '다름 0'이 나온다."""
+    if mode != "replay" or tape is None:
+        return 0
+    return 1 if tape.miss or not tape.hits else 0
+
+
+def sealed_view(row: dict) -> dict:
+    """봉인 사례에서 남기는 것: 칸 경로별 값 해시와 메시지 종류별 개수. 값·문장은 남기지 않는다(달라졌을 때 어느 칸인지만 알 수 있게)."""
+    def hashes(d):
+        return {k: digest(v)[:12] for k, v in sorted((d or {}).items())} if isinstance(d, dict) else {}
+    kinds: dict[str, int] = {}
+    for m in row.get("msgs") or []:
+        kinds[m.get("type") or "?"] = kinds.get(m.get("type") or "?", 0) + 1
+    return {"asked": row.get("asked"), "before": hashes(row.get("before")), "case": hashes(row.get("case")), "msgs": dict(sorted(kinds.items())),
+            **({"error": True} if row.get("error") or row.get("setup_error") else {})}
+
+
+def sealed_changes(a: dict, b: dict) -> list[str]:
+    out = []
+    for part in ("before", "case"):
+        x, y = a.get(part) or {}, b.get(part) or {}
+        out += [f"{part}:{k}" for k in sorted(set(x) | set(y)) if x.get(k) != y.get(k)]
+    if a.get("msgs") != b.get("msgs"):
+        out.append(f"msgs:{a.get('msgs')}→{b.get('msgs')}")
+    if a.get("asked") != b.get("asked"):
+        out.append("asked")
+    return out
+
+
+def pin_now(iso: str):
+    """오늘 날짜에 따라 달라지는 안내(위원회 개최 3일 전 경고 등)를 고정한다: 기준 기록과 비교 기록을 다른 날 만들어도 같게.
+    제품 코드는 그대로 두고 이 도구에서만 시계를 바꿔 끼운다. 돌려주는 함수를 부르면 원래대로."""
+    from datetime import datetime  # noqa: PLC0415
+    from app.dialogue import late  # noqa: PLC0415
+    at, old = datetime.fromisoformat(iso), late._now  # noqa: SLF001
+    late._now = lambda: at  # noqa: SLF001
+
+    def undo():
+        late._now = old  # noqa: SLF001
+    return undo
 
 
 # ---- 실행 ----
@@ -200,6 +282,11 @@ def run_case(api, sw, test, canon_all: dict, c: dict) -> dict:
     except (LookupError, RuntimeError) as exc:
         return {"setup_error": str(exc)}
     ids: dict = {}
+    try:  # 'pre': 평가 문장 앞에 같은 자리에서 먼저 하는 말(되묻기 대기 상태를 만든다 — 골든 전용 사례)
+        for t0 in c.get("pre") or []:
+            EV._say(api, cid, c["step"], t0)  # noqa: SLF001
+    except RuntimeError as exc:
+        return {"setup_error": str(exc)[:200]}
     before = norm(EV.flatten(api.get(f"/v1/cases/{cid}")), ids)
     sw.target = test
     try:
@@ -212,7 +299,9 @@ def run_case(api, sw, test, canon_all: dict, c: dict) -> dict:
 
 
 def record(mode: str, out: Path, tape_path: Path | None, manifest: Path, only: set[str], canon_only: bool, pick: str = "",
-           want_trace: bool = False) -> int:
+           want_trace: bool = False, now: str = "") -> int:
+    if now:
+        pin_now(now)
     mock = MockInferenceAdapter()
     sink: list = []
     if want_trace:  # 결정 기록(갈림길·AI 호출, 사건 내용 없음): 비교 대상(digest)에는 넣지 않는다
@@ -227,12 +316,14 @@ def record(mode: str, out: Path, tape_path: Path | None, manifest: Path, only: s
         return {"trace": got}
     test, tape = (mock, None) if mode == "rules" else ai_adapter(mode, tape_path, manifest)
     sw = EV.Switch(mock, test)
-    canon_all = json.loads((EVAL / "dialogue_canon.json").read_text("utf-8"))["variants"]
+    canon_all = load_canon()
     n = 0
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, out.open("w", encoding="utf-8") as f:
         api = EV.make(sw, Path(tmp))
         for name, canon in canon_all.items():
             if only and f"canon:{name}" not in only:
+                continue
+            if pick and not re.search(pick, "canon"):
                 continue
             sink.clear()
             row = run_canon(api, sw, test, name, canon)
@@ -251,16 +342,20 @@ def record(mode: str, out: Path, tape_path: Path | None, manifest: Path, only: s
                         continue
                     sink.clear()
                     row = run_case(api, sw, test, canon_all, c)
-                    f.write(json.dumps({"id": rid, "set": p.stem, "digest": digest(row), **({} if sealed else {"row": row}), **traced()},
+                    f.write(json.dumps({"id": rid, "set": p.stem, "digest": digest(row),
+                                        **({"sealed": sealed_view(row)} if sealed else {"row": row}), **traced()},
                                        ensure_ascii=False) + "\n")
                     n += 1
                 print(f"{p.stem} 완료", flush=True)
     if tape is not None:
         if mode == "record":
             tape.save()
-        print(f"테이프: 기록 {len(tape.data['chat'])}건, 없는 입력 {tape.miss}건", flush=True)
+        print(f"테이프: 기록 {len(tape.data['chat'])}건, 되돌린 호출 {tape.hits}건, 없는 입력 {tape.miss}건", flush=True)
     print(f"GOLDEN {mode} {n}건 → {out}", flush=True)
-    return 0
+    bad = tape_verdict(mode, tape)
+    if bad:
+        print("실패: 테이프에 없는 입력이 있거나 AI 호출이 하나도 되돌려지지 않았습니다(AI 경로를 확인하지 못함)", flush=True)
+    return bad
 
 
 def diff(a: Path, b: Path, show: int) -> int:
@@ -273,7 +368,9 @@ def diff(a: Path, b: Path, show: int) -> int:
     for k in changed[:show]:
         ra, rb = A[k].get("row"), B[k].get("row")
         if ra is None or rb is None:
-            print(f"- {k} (봉인: 내용 비교 안 함)")
+            sa, sb = A[k].get("sealed"), B[k].get("sealed")
+            where = ", ".join(sealed_changes(sa, sb)) if sa and sb else "칸 정보 없음"
+            print(f"- {k} (봉인: 달라진 칸만) {where}")
             continue
         print(f"- {k}")
         _show_diff(ra, rb)
@@ -306,11 +403,12 @@ def main() -> int:
     ap.add_argument("--canon-only", action="store_true")
     ap.add_argument("--show", type=int, default=20)
     ap.add_argument("--trace", action="store_true", help="사례마다 결정 기록(갈림길·AI 호출)도 남긴다(비교 대상 아님)")
-    ap.add_argument("--sets", default="", help="평가 세트 파일 이름(정규식)만, 예: 'holdout$'")
+    ap.add_argument("--sets", default="", help="평가 세트 파일 이름(정규식)만, 예: 'holdout$'. 정상 경로는 'canon'")
+    ap.add_argument("--now", default="", help="현재 시각 고정(ISO, 예: 2026-12-27T10:00): 날짜에 따라 달라지는 안내를 같게")
     a = ap.parse_args()
     if a.mode == "diff":
         return diff(a.out, a.other, a.show)
-    return record(a.mode, a.out, a.tape, a.manifest, set(filter(None, a.only.split(","))), a.canon_only, a.sets, a.trace)
+    return record(a.mode, a.out, a.tape, a.manifest, set(filter(None, a.only.split(","))), a.canon_only, a.sets, a.trace, a.now)
 
 
 if __name__ == "__main__":
