@@ -8,7 +8,7 @@ from ..repositories.db import Database
 from ..retrieval import knowledge
 from . import intent as I, interpret as R, place as P, structure as SU
 from .engine_base import Extractor
-from .turn_send import _current, _msg, _question_msg
+from .turn_send import _answer_msg, _current, _msg, _question_msg
 
 
 def _later():
@@ -101,3 +101,14 @@ def _ask_current(tn: "_Turn") -> None:
     nq = _current(tn.case, tn.step, tn.st)
     if nq:
         tn.out.append(_question_msg(tn.db, tn.case, tn.step, nq, tn.rid))
+
+
+def _to_question(tn: "_Turn") -> None:
+    """답으로 읽을 부분을 프로그램에 묻는 말로 돌린다."""
+    tn.qtext, tn.ftext = " ".join(x for x in (tn.qtext, tn.ftext) if x), ""
+
+
+def _answer_question(tn: "_Turn") -> None:
+    """함께 물은 말이 있으면 그 답(규정 원문·단계 안내)을 보낼 메시지에 더한다."""
+    if tn.qtext:
+        tn.out.append(_answer_msg(tn.db, tn.case, tn.step, tn.qtext, tn.rid, tn.can_summarize))

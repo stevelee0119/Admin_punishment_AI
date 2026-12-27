@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 
+from ...domain.casefields import act_day
 from ...domain import ranks as _ranks
 from ...inference.base import Candidate
 from ...inference.extract import ALIAS as _ALIAS
@@ -191,7 +192,7 @@ def read_when(c: AnswerCtx) -> Answer:
             items.append(c.put("time_text", w.time_text))
             st.pop("pending", None)
     else:
-        prev = CL.val(act["fields"], "date_exact") or CL.val(act["fields"], "date_start") if act else None
+        prev = act_day(act)
         w = when.parse(text, prev_year=int(prev[:4]) if prev else None)
         if "year" in w.missing:
             st["pending"] = {"need": "year", "act_id": aid, "text": text}

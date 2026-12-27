@@ -17,6 +17,7 @@ import os
 import threading
 from pathlib import Path
 
+from .passages import article_head
 from .. import logs
 from ..config import env_str, is_mock_mode
 from . import answer as A
@@ -40,7 +41,7 @@ def chunks(rows) -> list[tuple[str, str]]:
     for r in rows:
         text = r["text"] or ""
         paras = [x for x in text.split("\n") if x.strip()] if r["chapter"] == "별표" else _paragraphs(text)
-        head = f'{r["document_name"]} {r["article_locator"]} {r["title"] or ""}'.strip()
+        head = article_head(r)
         # 별표(양정기준 표)는 행이 많아도 모두 넣는다(2026-12-02: 앞 40행만 넣어 뒤쪽 비위 유형을 의미 검색이 못 찾았음).
         for p in (paras or [""]) if r["chapter"] == "별표" else (paras or [""])[:40]:
             out.append((r["id"], f"{head}: {p[:CHUNK_MAX]}"))
@@ -183,20 +184,22 @@ class SemanticSearch:
         return self._llm is not None
 
     def _release(self) -> None:
-        m, self._llm = self._llm, None
-        if m is not None:
-            _idle.close_model(m)
+        _idle.unload(self)
+
+    def _question(self, question: str, texts):
+        """질문의 벡터. 색인에 없는 글((열쇠, 글) 묶음)은 MISSING_MAX개까지 그 자리에서 계산해 둔다."""
+        missing = [(k, t) for k, t in texts if k not in self.vectors][:MISSING_MAX]
+        if missing:
+            for (k, _t), v in zip(missing, self._vecs([self.pp + t for _k, t in missing])):
+                self.vectors[k] = v
+        return self._vecs([self.qp + (question or "")[:300]])[0]
 
     def score_texts(self, question: str, texts: list[str]) -> list[float]:
         """질문과 글들의 유사도(글 순서대로). 색인에 없는 글은 MISSING_MAX개까지만 새로 계산하고 나머지는 -1.
         참고자료(교재) 검색용 — 조각이 수천 개여도 한 번의 행렬 곱으로 계산한다(2026-12-09)."""
         import numpy as np  # noqa: PLC0415 — 무거운 모듈·OS별 모듈은 쓸 때 부른다
         keys = [text_key(t) for t in texts]
-        missing = [(k, t) for k, t in dict(zip(keys, texts)).items() if k not in self.vectors][:MISSING_MAX]
-        if missing:
-            for (k, _t), v in zip(missing, self._vecs([self.pp + t for _k, t in missing])):
-                self.vectors[k] = v
-        q = self._vecs([self.qp + (question or "")[:300]])[0]
+        q = self._question(question, dict(zip(keys, texts)).items())
         have = [i for i, k in enumerate(keys) if k in self.vectors]
         out = [-1.0] * len(texts)
         if have:
@@ -210,11 +213,7 @@ class SemanticSearch:
         import numpy as np  # noqa: PLC0415 — 무거운 모듈·OS별 모듈은 쓸 때 부른다
         cs = chunks(rows)
         keys = [text_key(t) for _i, t in cs]
-        missing = [(k, t) for k, (_i, t) in zip(keys, cs) if k not in self.vectors][:MISSING_MAX]
-        if missing:
-            for (k, _t), v in zip(missing, self._vecs([self.pp + t for _k, t in missing])):
-                self.vectors[k] = v
-        q = self._vecs([self.qp + (question or "")[:300]])[0]
+        q = self._question(question, zip(keys, (t for _i, t in cs)))
         out: dict[str, float] = {}
         for (aid, _t), k in zip(cs, keys):
             v = self.vectors.get(k)

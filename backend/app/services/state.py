@@ -37,6 +37,9 @@ class AppState:
         # 비밀번호 확인은 작업 스레드에서 돈다(2026-12-12 감사 T1). 시도를 하나씩만 받아 실패 지연이 겹치지 않게 한다.
         self._attempt = threading.Lock()
         self._failed_attempts = 0
+        self._forget_answers()
+
+    def _forget_answers(self) -> None:
         # 본인 확인 답 실패 횟수 제한(메모리, 2026-12-05): 5번 틀리면 5분 기다린다.
         self._qa_fails = 0
         self._qa_blocked_until = 0.0
@@ -88,10 +91,7 @@ class AppState:
             time.sleep(min(0.25 * self._failed_attempts, 3.0))
             raise ApiError(401, e.code, e.message) from e
         self._failed_attempts = 0
-        # 본인 확인 답 실패 횟수 제한(메모리, 2026-12-05): 5번 틀리면 5분 기다린다.
-        self._qa_fails = 0
-        self._qa_blocked_until = 0.0
-        self._reset_tokens: dict[str, tuple[bytes, float]] = {}
+        self._forget_answers()
         return self._open_vault(dek)
 
     def recover(self, recovery_key: str, new_password: str) -> str:

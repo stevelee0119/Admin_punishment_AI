@@ -4,9 +4,9 @@
 """
 from __future__ import annotations
 
-import copy as _copy
 import re
 
+from ..domain.casefields import act_day
 from ..domain.hangul import jong
 from ..domain import fields as F
 from ..domain.fields import FIELDS as SPEC
@@ -23,7 +23,7 @@ from .read_act import _AGREE_MAX
 from .read_base import _CORRECTS, _WORD2, _is_unknown
 from .read_change import _NOT_BUT
 from .engine_text import _AGREE, _bare, _short_no
-from .read_common import _cued, _verbatim_items
+from .read_common import _cued, _verbatim_items, rule_items
 from . import cells
 from . import late_members
 from . import targets as targets_mod
@@ -164,17 +164,10 @@ def _decided_rest(text: str) -> str:
 
 def _rule_settles(case: dict, st: dict, cur: cells.Question, text: str) -> bool:
     """v8 사전 판단용: 지금 질문의 규칙(AI 없이)이 그 말에서 값을 읽고 되물을 것이 없는가(5~10단계 값은 모양 검사도 통과)."""
-    try:
-        its, _c, fol, _fl = QS.answer(cur.slot, cur, case, text, _copy.deepcopy(st), lambda *_a, **_k: [])
-    except Exception:  # noqa: BLE001
-        return False
-    if QS.of(cur.slot).late:
-        its, bad = P.drop_misfits(its, False, text)
-        if bad:
-            return False
+    its = rule_items(case, st, cur, text)
     if _verbatim_items(its, text):
         return False  # 말을 그대로 값으로 받는 것은 '읽어 낸' 것이 아니다: AI가 답인지 보고, 아니라고 하면 넣기 전에 되묻는다(2026-12-09)
-    return bool(its) and not fol
+    return bool(its)
 
 
 def _plain_answer(text: str) -> bool:
@@ -262,7 +255,7 @@ def _act_date(case) -> str | None:
     """규정 질문 근거 조문을 고를 기준일: 사건의 행위일(여러 건이면 가장 이른 날, dialogue/duty와 같음). 없으면 None(오늘)."""
     days = []
     for a in case.get("acts") or []:
-        v = cells.val(a["fields"], "date_exact") or cells.val(a["fields"], "date_start")
+        v = act_day(a)
         if isinstance(v, str) and re.match(r"^\d{4}-\d{2}-\d{2}", v):
             days.append(v[:10])
     return min(days) if days else None

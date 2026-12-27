@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 
+from ..domain.casefields import victims
 from ..domain import fields as F
 from ..domain.errors import ApiError
 from ..domain.util import dumps, loads, new_id, now_utc
@@ -178,9 +179,9 @@ def _context_for(case: dict, text: str) -> dict:
         ctx["target_act"] = hit["id"] if hit else None
     elif len(acts) == 1:
         ctx["target_act"] = acts[0]["id"]
-    victims = [p for p in case["parties"] if ((p["fields"].get("relation") or {}).get("value")) == "피해자"]
-    named = [p for p in victims if ((p["fields"].get("alias") or {}).get("value") or "\0") in text]
-    ctx["target_victim"] = (named or victims)[0]["id"] if (len(named) == 1 or len(victims) == 1) else None
+    hurt = victims(case)
+    named = [p for p in hurt if ((p["fields"].get("alias") or {}).get("value") or "\0") in text]
+    ctx["target_victim"] = (named or hurt)[0]["id"] if (len(named) == 1 or len(hurt) == 1) else None
     return ctx
 
 

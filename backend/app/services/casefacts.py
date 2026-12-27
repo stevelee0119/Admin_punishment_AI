@@ -3,23 +3,14 @@ from __future__ import annotations
 
 import re
 
-from ..domain.util import known
-
-
-def _cf(c, k):
-    return known(c["case_fields"].get(k))
-
-
-def _final_kind(c) -> str | None:
-    """7단계 조건의 기준 처분: 최종 조치(감경 뒤)가 있으면 그것, 없으면 의결 결과."""
-    return _cf(c, "final_disposition") or _cf(c, "decision_disposition")
+from ..domain.casefields import case_value
 
 
 _SEXUAL = ("성희롱", "성폭력", "성추행", "성폭행", "강제추행", "성범죄", "불법촬영")
 
 
 def _sexual_case(c) -> bool:
-    if "sexual_violence" in (_cf(c, "violation_types") or []):  # 'harassment' 칸은 성매매도 포함해 쓰지 않는다
+    if "sexual_violence" in (case_value(c, "violation_types") or []):  # 'harassment' 칸은 성매매도 포함해 쓰지 않는다
         return True
     for a in c.get("acts", []):
         f = a["fields"]
@@ -47,5 +38,5 @@ def _act_words(c) -> str:
 def victim_rights(c) -> dict:
     """{'result': 결과 통보 요청권 안내 대상, 'schedule': 개최일시 안내·진술권 대상}."""
     words = _act_words(c)
-    sexual = bool(_RESULT_WORDS.search(words)) or "sexual_violence" in (_cf(c, "violation_types") or [])
+    sexual = bool(_RESULT_WORDS.search(words)) or "sexual_violence" in (case_value(c, "violation_types") or [])
     return {"result": sexual, "schedule": sexual or bool(_SCHEDULE_WORDS.search(words))}

@@ -3,8 +3,9 @@ from __future__ import annotations
 
 import re
 
+from ...domain.casefields import case_value, victims
 from ..engine_text import _it, _short_no, clean, formal
-from ..late_when import _cf, _resolve_dt
+from ..late_when import _resolve_dt
 from ..late import _clauses
 from ...domain import route
 from .. import copy as C
@@ -20,7 +21,7 @@ def read_warning_date(c: AnswerCtx) -> Answer:
     follow = None
     # 경고장 날짜와 ①란 일련번호(훈령 제21조③: 수여일 순서). 번호('제3호')는 날짜로 읽지 않게 떼고 읽는다
     num = re.search(r"(?:제\s*)?(\d{1,4})\s*호", text)
-    if num and not _cf(case, "warning_serial"):
+    if num and not case_value(case, "warning_serial"):
         items.append(_it("/case/warning_serial", num.group(1)))
     rest = text[:num.start()] + " " + text[num.end():] if num else text
     v, follow, _src = _resolve_dt(slot, rest, st, need_time=False)
@@ -60,18 +61,18 @@ def read_victim_result(c: AnswerCtx) -> Answer:
     items: list[dict] = []
     flags: list[str] = []
     flags.append("victim_result")
-    victims = [p_ for p_ in case["parties"] if (p_["fields"].get("relation") or {}).get("value") == "피해자"]
+    hurt = victims(case)
     cls = _clauses(text)
 
     def wants(t_: str) -> str:
         return "no" if re.search(r"원하지\s*않|안\s*원|싫|거부|필요\s*없", t_) or (_short_no(t_) and not re.search(r"원했|원한|요청", t_)) else "yes"
-    for p_ in victims:
+    for p_ in hurt:
         al = (p_["fields"].get("alias") or {}).get("value") or ""
         mine = [c_ for c_ in cls if al and al in c_]
         v = wants(mine[0] if mine else text)
         if (p_["fields"].get("result_notice") or {}).get("value") != v:  # 3단계 값과 같으면 다시 적지 않는다
             items.append(_it(f"/parties/{p_['id']}/result_notice", v))
-    if victims and not items:
+    if hurt and not items:
         st["after"] = "victim_kept"
     return ans(items, flags=flags)
 
@@ -117,10 +118,10 @@ def order(case: dict, state: dict) -> Question | None:
         return _q("disposition_date")
     if not rec(cf, "delivery_status"):
         return _q("delivery")
-    victims = [p for p in case["parties"] if val(p["fields"], "relation") == "피해자"]
-    if victims and "victim_result" not in flags:
-        if all(val(p["fields"], "result_notice") == "yes" for p in victims):  # 3단계에서 원했으면 확인만(대본 §5)
-            who = "·".join(val(p["fields"], "alias") or "피해자" for p in victims)
+    hurt = victims(case)
+    if hurt and "victim_result" not in flags:
+        if all(val(p["fields"], "result_notice") == "yes" for p in hurt):  # 3단계에서 원했으면 확인만(대본 §5)
+            who = "·".join(val(p["fields"], "alias") or "피해자" for p in hurt)
             return _q("victim_result", C.ASK["victim_result_confirm"].format(who=who, ga=_ga(who)))
         return _q("victim_result")  # 원하지 않았거나 모르면 다시 묻고 기록
     return None

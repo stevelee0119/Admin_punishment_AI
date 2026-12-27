@@ -1,7 +1,6 @@
 """말 읽기 공통: 문장 첫머리 주제어 꼴, 낱말이 글에 있는지, 칸 이름 단서, 지금 질문의 규칙이 읽는 말인지."""
 from __future__ import annotations
 
-import copy as _copy
 import re
 
 from ..domain import fields as F
@@ -42,6 +41,15 @@ def _verbatim_items(items: list[dict], text: str) -> bool:
     return False
 
 
+def rule_items(case: dict, st: dict, cur: cells.Question, text: str) -> list[dict]:
+    """지금 질문의 규칙(AI 없이)이 그 말에서 읽는 값. 되물을 것이 있거나 5~10단계 칸의 모양에 맞지 않으면 빈 목록."""
+    a = QS.try_answer(cur.slot, cur, case, text, st)
+    if a is None or a.follow:
+        return []
+    its, bad = P.drop_misfits(a.items, False, text) if QS.of(cur.slot).late else (a.items, None)
+    return [] if bad else its
+
+
 def _rule_reads(case: dict, st: dict, cur: cells.Question, text: str) -> bool:
     """해석기(AI)가 딴말로 표시한 말을 지금 질문의 규칙이 답으로 읽는가(2026-12-06, 'AI 표시보다 규칙이 읽은 답이 먼저').
     '요구로 갈게요'처럼 스스로 할 일을 말하는 끝맺음은 딴말일 수도, 결정을 말한 답일 수도 있다. 규칙이 그 말에서 값을 읽고
@@ -50,16 +58,8 @@ def _rule_reads(case: dict, st: dict, cur: cells.Question, text: str) -> bool:
     b = _bare(text)
     if cur.slot == "done" or QS.of(cur.slot).free or P.asks_wait(b) or P.is_chatter(b):
         return False
-    try:
-        its, _c, fol, _fl = QS.answer(cur.slot, cur, case, text, _copy.deepcopy(st), lambda *_a, **_k: [])
-    except Exception:  # noqa: BLE001 — 미리 읽기는 실패해도 대화를 막지 않는다
-        return False
-    if QS.of(cur.slot).late:
-        its, bad = P.drop_misfits(its, False, text)
-        if bad:
-            return False
-    its = [i for i in its if i.get("knowledge_state", "known") == "known" and i.get("value") not in (None, "")]
-    if fol or not its:
+    its = [i for i in rule_items(case, st, cur, text) if i.get("knowledge_state", "known") == "known" and i.get("value") not in (None, "")]
+    if not its:
         return False
     m = _LAST_WORD.search(b.strip())
     tail = m.group(1) if m else ""
@@ -104,8 +104,5 @@ def _place_label(paths: list[str]) -> str:
 
 def _reads_nothing(case: dict, st: dict, cur: cells.Question, text: str) -> bool:
     """지금 질문의 규칙(AI 없이)이 그 말에서 아무 항목도 읽지 못하는가. 미리 읽기는 실패해도 대화를 막지 않는다(그때는 '읽는다'로 본다)."""
-    try:
-        its, cands, _fol, _fl = QS.answer(cur.slot, cur, case, text, _copy.deepcopy(st), lambda *_a, **_k: [])
-    except Exception:  # noqa: BLE001
-        return False
-    return not its and not cands
+    a = QS.try_answer(cur.slot, cur, case, text, st)
+    return a is not None and not a.items and not a.cands

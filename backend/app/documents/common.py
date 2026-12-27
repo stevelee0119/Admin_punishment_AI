@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 
+from ..domain.casefields import case_value
 from ..domain.util import known as v
 
 
@@ -29,10 +30,6 @@ def _join(*parts) -> str:
     return " ".join(p for p in parts if p)
 
 
-def _cf(case, k):
-    return v(case["case_fields"].get(k))
-
-
 def _set(case, k):
     return case.get("settings", {}).get(k)
 
@@ -53,7 +50,7 @@ _STAFF = re.compile(r"(?:차장|(?<!본)부장|과장|실장|처장|국장|참�
 def unit_of(case) -> str | None:
     """문서 하단·위원회 이름에 쓸 부대 이름(2026-12-06 사용자 결정): 설정 › 부대 정보의 부대명이 기준.
     부대명이 없을 때만 징계권자 직위에서 만든다(command_unit, 지휘관 직위만)."""
-    return _set(case, "unit.name") or command_unit(_cf(case, "authority_title") or authority(case)["title"])
+    return _set(case, "unit.name") or command_unit(case_value(case, "authority_title") or authority(case)["title"])
 
 
 def command_unit(title: str | None) -> str | None:

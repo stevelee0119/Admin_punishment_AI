@@ -12,12 +12,12 @@ from dataclasses import dataclass, field
 from typing import Callable
 import re
 
+from ..domain.casefields import case_value, final_kind, victims
 from ..domain import route
 from ..domain.util import known as _known
 from ..retrieval import answer
 from ..rules.engine import _p07_final
 from ..retrieval.passages import keywords
-from .casefacts import _cf, _final_kind
 
 from ..documents.templates import CATALOG  # 공식 서식 목록에 있는 문서만 안내한다(임의 양식 금지)
 from ..retrieval import passages
@@ -73,9 +73,8 @@ PROCEDURE: dict[int, dict] = {
             Task("t03_statement", "관련자에게 진술서를 받습니다(진술서 공식 양식은 원본을 받으면 추가합니다)."),
             Task("t03_award", "대상자의 상벌 유무를 확인합니다(확인서에 적습니다)."),
             Task("t03_victim", "피해자가 있으면 진술 의사·위원회 일정 안내·결과 통보 희망 여부를 확인합니다.", (), (),
-                 lambda c: all(_known(p["fields"].get("result_notice")) for p in c["parties"]
-                               if _known(p["fields"].get("relation")) == "피해자"),
-                 when=lambda c: any(_known(p["fields"].get("relation")) == "피해자" for p in c["parties"])),
+                 lambda c: all(_known(p["fields"].get("result_notice")) for p in victims(c)),
+                 when=lambda c: bool(victims(c))),
             Task("t03_materials", "확보한 자료가 있으면 명칭만 목록으로 남깁니다(파일은 넣지 않습니다).", ()),
         ]},
     4: {"purpose": "조사 결과를 보고하고, 징계의결요구 여부를 결정합니다(담당자는 건의, 결정은 징계권자).",
@@ -83,23 +82,23 @@ PROCEDURE: dict[int, dict] = {
             Task("t04_facts", "조사 후 바뀐 혐의사실이 있으면 고치고, 혐의사실 문안을 정리합니다.", (), (),
                  lambda c: _rec(c, "allegation_change")),
             Task("t04_report", "징계혐의 사실조사결과 보고서를 작성해 징계권자에게 보고합니다.", ("D09",), ("ADM_3084:제20조",),
-                 lambda c: bool(_cf(c, "referral_decision"))),
+                 lambda c: bool(case_value(c, "referral_decision"))),
             Task("t04_decide", "보고서 ‘건의’란에 담당자 의견(징계의결요구·징계의결불요구·징계의결불요구(서면경고))을 적습니다. 징계권자는 출력한 보고서를 보고 ‘징계권자의 조치’란에 직접 결정을 적습니다. 다음 단계로 이동하면 그때까지의 혐의사실로 확정합니다.",
                  (), ("ADM_3084:제21조",),
-                 lambda c: (_cf(c, "referral_decision") == "request")
-                 or (_cf(c, "referral_decision") == "not_required" and bool(_cf(c, "not_required_reason")))),
+                 lambda c: (case_value(c, "referral_decision") == "request")
+                 or (case_value(c, "referral_decision") == "not_required" and bool(case_value(c, "not_required_reason")))),
             # 불요구를 건의했을 때만: 단계는 징계권자의 최종 결정이 있을 때만 바뀐다(2026-12-13 사용자 결정)
             Task("t04_nonref", "징계의결불요구를 건의했으면 불요구 사유서를 작성하고, 징계권자의 최종 결정(징계의결요구·징계의결불요구·징계의결불요구(서면경고))을 기록합니다. 불요구면 10단계 결과 정리로, 서면경고면 위원회 없이 처분사전통지·경고장 순서로 진행한 뒤 10단계 결과 정리를 합니다.",
-                 ("D32",), ("ADM_3084:제21조",), lambda c: bool(_cf(c, "authority_referral")),
-                 when=lambda c: _cf(c, "referral_decision") == "not_required"),
+                 ("D32",), ("ADM_3084:제21조",), lambda c: bool(case_value(c, "authority_referral")),
+                 when=lambda c: case_value(c, "referral_decision") == "not_required"),
         ]},
     5: {"purpose": "징계위원회에 의결을 요구하고, 대상자에게 고지서·출석통지서를 교부합니다.",
         "tasks": [
             Task("t05_request", "징계의결요구서를 작성해 관할 징계위원회에 의결을 요구합니다.", (), (),
-                 lambda c: bool(_cf(c, "referral_date") and _cf(c, "hearing_datetime"))),
+                 lambda c: bool(case_value(c, "referral_date") and case_value(c, "hearing_datetime"))),
             Task("t05_notice", "대상자에게 징계의결등 요구 고지서(별지 ‘징계사유’ 포함)와 출석통지서를 교부하고, 실제로 받은 일시를 기록합니다.",
                  ("D12", "D12S", "D13"), ("DEC_MDD:제9조",),
-                 lambda c: _cf(c, "notice_doc_status") == "delivered" and _cf(c, "attend_doc_status") == "delivered"),
+                 lambda c: case_value(c, "notice_doc_status") == "delivered" and case_value(c, "attend_doc_status") == "delivered"),
             Task("t05_victim", "피해자가 일정 안내를 원했다면 개최 안내문을 보냅니다.", (), ("ADM_3084:제27조",),
                  when=lambda c: any(_known(p["fields"].get("schedule_notice")) == "yes" for p in c["parties"])),
             Task("t05_ballot", "위원회에서 쓸 무기명 투표용지를 준비합니다.", (), ()),  # 묻는 질문이 없어 완료 조건 대신 안내로(2026-12-06 감사)
@@ -112,25 +111,25 @@ PROCEDURE: dict[int, dict] = {
             Task("t06_record", "심의 기록(당사자 참여, 심의대상사실 인정 여부, 주요 문답)을 남깁니다.", ("D17",), (),
                  lambda c: _rec(c, "hearing_held_at") and _rec(c, "participation") and _rec(c, "fact_admission")),
             Task("t06_vote", "표결 결과를 입력하고 집계 결과를 확인해 의결서에 반영합니다.", ("D17",), ("DEC_MDD:제14조",),
-                 lambda c: bool(_cf(c, "decision_disposition"))),
+                 lambda c: bool(case_value(c, "decision_disposition"))),
             Task("t06_send", "의결서를 징계권자에게 송부합니다.", (), ("DEC_MDD:제17조",)),
         ]},
     7: {"purpose": "징계권자가 의결 결과에 따라 최종 조치를 정합니다(적법성심사·감경·승인 확인).",
         "tasks": [
             Task("t07_legality", "군기교육으로 의결했으면 조치 전에 국방부 군인권지키미 사이트에서 인권담당 군법무관에게 적법성심사를 요청하고, 의견을 회신받은 뒤 그 의견에 따라 확인·감경·유예 등 조치를 합니다.", (), ("DEC_MDD:제18조", "LAW_MPA:제59조의2", "ADM_3084:제42조"),
-                 lambda c: _rec(c, "legality_review"), when=lambda c: _final_kind(c) == "군기교육"),
+                 lambda c: _rec(c, "legality_review"), when=lambda c: final_kind(c) == "군기교육"),
             Task("t07_final", "징계권자가 조치(확인·감경·유예·심사청구)와 조치 일자를 정합니다. 의결기록 ‘(1) 조치’란은 징계권자가 직접 적습니다.", (), ("DEC_MDD:제19조", "DEC_MDD:제20조", "DEC_MDD:제21조"),
                  lambda c: _s07_final_done(c)),
             Task("t07_deferral", "유예했으면 징계유예 통지서(별지 제14호)를 교부합니다. 유예기간(6개월) 중 다시 징계사유에 해당하는 행위를 하면 유예를 취소하고 징계유예 취소 결정서(별지 제15호)를 통보합니다.",
                  ("D19Y", "D19C"), ("DEC_MDD:제21조",),
-                 lambda c: _rec(c, "deferral_reason"), when=lambda c: _cf(c, "authority_action") == "유예"),
+                 lambda c: _rec(c, "deferral_reason"), when=lambda c: case_value(c, "authority_action") == "유예"),
             Task("t07_approval", "강등이면 승인을 건의합니다(병: 연대장, 함정장 및 전대장 — 대령급 지휘관). 건의 공문은 프로그램이 만들지 않으며, 건의일·수신처·회신만 기록합니다.", (), ("LAW_MPA:제58조",),
-                 lambda c: _rec(c, "approval_needed") and (_cf(c, "approval_needed") != "yes" or _rec(c, "approval_reply")), when=lambda c: _final_kind(c) == "강등"),
+                 lambda c: _rec(c, "approval_needed") and (case_value(c, "approval_needed") != "yes" or _rec(c, "approval_reply")), when=lambda c: final_kind(c) == "강등"),
         ]},
     8: {"purpose": "처분서를 대상자에게 교부하고, 요청한 피해자에게 결과를 통보합니다.",
         "tasks": [
             Task("t08_deliver", "징계처분서(별지 포함)를 교부하고 수령증을 받습니다. 교부 일시를 기록합니다.", ("D21", "D21S", "D22"),
-                 ("DEC_MDD:제22조",), lambda c: _cf(c, "delivery_status") == "delivered"),
+                 ("DEC_MDD:제22조",), lambda c: case_value(c, "delivery_status") == "delivered"),
             Task("t08_appeal", "처분서에 적힌 항고 안내를 대상자에게 설명합니다.", (), ("LAW_MPA:제60조",)),
             Task("t08_victim", "피해자가 결과 통보를 요청했다면 결과 통보서를 보냅니다.", ("D23",), ("DEC_MDD:제22조의3",),
                  when=lambda c: any(_known(p["fields"].get("result_notice")) == "yes" for p in c["parties"])),
@@ -162,17 +161,17 @@ WARNING_PROCEDURE: dict[int, dict] = {
             Task("w05_reason", "징계의결불요구 사유서를 작성합니다(육군규정 서식을 받으면 반영, 지금은 자리만).", ("D32",), ("ADM_3084:제21조",)),
             Task("w05_prenotice", "처분사전통지서(행정절차법 시행규칙 별지 제8호서식)를 징계혐의자에게 보내고, 보낸 날짜·의견제출기한·제출처를 기록합니다.",
                  ("D32P",), ("ADM_3084:제21조", "LAW_APA:제21조", "LAW_APA:제27조"),
-                 lambda c: bool(_cf(c, "prenotice_date") and _cf(c, "opinion_deadline"))),
+                 lambda c: bool(case_value(c, "prenotice_date") and case_value(c, "opinion_deadline"))),
         ]},
     7: {"purpose": "징계권자가 제출 의견을 고려해 서면경고를 유지할지 철회할지 정합니다.",
         "tasks": [
             Task("w07_opinion", "징계혐의자가 낸 의견(또는 기한까지 의견 없음)을 기록합니다.", (), ("LAW_APA:제27조",), lambda c: _rec(c, "opinion_summary")),
             Task("w07_decision", "의견에 상당한 이유가 있으면 반영해 서면경고를 철회할 수 있습니다. 유지·철회와 결정일을 기록하고, 철회하면 경고장 없이 10단계 결과 정리로 갑니다.",
-                 (), ("LAW_APA:제27조의2", "ADM_3084:제21조"), lambda c: bool(_cf(c, "warning_decision"))),
+                 (), ("LAW_APA:제27조의2", "ADM_3084:제21조"), lambda c: bool(case_value(c, "warning_decision"))),
         ]},
     8: {"purpose": "징계권자가 경고장(훈령 별지 제4호서식)을 수여합니다. 다음은 10단계 결과 정리입니다.",
         "tasks": [
-            Task("w08_warning", "경고장을 작성해 수여하고 수여일과 일련번호를 기록합니다.", ("D33",), ("ADM_3084:제21조",), lambda c: bool(_cf(c, "warning_date"))),
+            Task("w08_warning", "경고장을 작성해 수여하고 수여일과 일련번호를 기록합니다.", ("D33",), ("ADM_3084:제21조",), lambda c: bool(case_value(c, "warning_date"))),
             Task("w08_close", "경고장 수여 뒤 10단계에서 징계사건기록·결과보고를 정리합니다(9단계 없음)."),
         ]},
 }
@@ -200,14 +199,14 @@ _WARNING_DECIDED_REFS = {"withdraw": ("LAW_APA:제27조의2", "ADM_3084:제21조
 
 def _decided_purpose(case: dict, step: int) -> str | None:
     if step == 7 and route.warning_path(case):
-        return _WARNING_DECIDED.get(_cf(case, "warning_decision") or "")
+        return _WARNING_DECIDED.get(case_value(case, "warning_decision") or "")
     return None
 
 
 def done_refs(case: dict, step: int) -> tuple[str, ...]:
     """단계 정리 메시지에 붙일 근거 조문(누르면 원문). 정한 결과가 있는 단계만."""
     if step == 7 and route.warning_path(case):
-        return _WARNING_DECIDED_REFS.get(_cf(case, "warning_decision") or "", ())
+        return _WARNING_DECIDED_REFS.get(case_value(case, "warning_decision") or "", ())
     return ()
 
 
@@ -239,7 +238,6 @@ def is_overview_question(db, text: str) -> bool:
     for kw in passages.keywords(text):
         if kw in cue or re.fullmatch(r"\d+단계", kw):
             continue
-        df = sum(1 for r in rows if kw in r["title"] or kw in r["text"])
-        if 0 < df <= len(rows) * 0.5:
+        if 0 < passages.doc_frequency(kw, rows) <= len(rows) * 0.5:
             return False
     return True

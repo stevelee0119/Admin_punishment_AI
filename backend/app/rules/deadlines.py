@@ -7,15 +7,11 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from ..domain.util import known
+from ..domain.casefields import case_value
 
 DAYS = 3
 # 받은 일시를 비교하는 문서: (사건 칸, 이름). 3일 기준 조문은 출석통지서에만 있다.
 DOCS = (("attend_received_at", "출석통지서"), ("notice_received_at", "요구 고지서"))
-
-
-def _known(case: dict, key: str):
-    return known((case.get("case_fields") or {}).get(key))
 
 
 def parse(v) -> datetime | None:
@@ -27,7 +23,7 @@ def parse(v) -> datetime | None:
 
 
 def hearing_at(case: dict) -> datetime | None:
-    return parse(_known(case, "hearing_held_at")) or parse(_known(case, "hearing_datetime"))
+    return parse(case_value(case, "hearing_held_at")) or parse(case_value(case, "hearing_datetime"))
 
 
 def due(case: dict) -> datetime | None:
@@ -42,7 +38,7 @@ def late_docs(case: dict) -> list[tuple[str, str, datetime]]:
         return []
     out = []
     for key, label in DOCS:
-        got = parse(_known(case, key))
+        got = parse(case_value(case, key))
         if got and got > d:
             out.append((key, label, got))
     return out

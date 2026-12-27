@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 
+from ...domain.casefields import act_day
 from .. import cells as CL
 from .. import copy as C
 from .. import shape as SH
@@ -90,15 +91,11 @@ def _cite_duty_items(db, case, items: list[dict]) -> list[dict]:
 
 
 def _duty_cited(db, case, act_id, text: str) -> str | None:
-    a = _act(case, act_id)
-    day = (val(a["fields"], "date_exact") or val(a["fields"], "date_start")) if a else None
-    return DU.from_citation(db, text, day)
+    return DU.from_citation(db, text, act_day(_act(case, act_id)))
 
 
 def _duty_choices(db, case, act_id, text: str) -> list[dict] | None:
-    a = _act(case, act_id)
-    day = (val(a["fields"], "date_exact") or val(a["fields"], "date_start")) if a else None
-    return DU.citation_choices(db, text, day)
+    return DU.citation_choices(db, text, act_day(_act(case, act_id)))
 
 
 def _picks(text: str) -> set[int]:

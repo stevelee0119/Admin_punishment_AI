@@ -58,7 +58,9 @@ class IdleRelease:
             self.release()
 
 
-def close_model(m) -> None:
+def unload(owner) -> None:
+    """owner가 든 모델(owner._llm)을 내린다."""
+    m, owner._llm = owner._llm, None
     close = getattr(m, "close", None)
     if close:
         try:

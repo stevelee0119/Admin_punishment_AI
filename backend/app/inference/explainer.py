@@ -55,17 +55,12 @@ NATIVE = re.compile(r"(?<![가-힣])(한|두|세|네|다섯|여섯|일곱|여덟
 def build_user(question: str, sources: list[dict], redact: list[str] | None = None, prev: str | None = None) -> str:
     """(2026-12-02 재검토) 평가(docs/eval/2026-12-01-답변생성비교)에 쓴 형식 그대로: 조문별 발췌 묶음 + 질문.
     문장마다 번호를 붙인 공용 형식으로 바꾸자 직접 검토에서 뜻 오류가 4건 → 7~8건으로 늘어 되돌렸다. 이어 묻기면 앞 질문만 덧붙인다."""
-    def mask(t: str) -> str:
-        for w in redact or []:
-            if w and len(w) >= 2:
-                t = t.replace(w, "○○")
-        return t.strip()[:300]
     def head(s: dict) -> str:
         if s.get("reference"):  # 교재: 법령과 섞이지 않게 표시한다(목차 경로가 곧 자리, 제목 괄호 없음)
             return f"{REF_HEAD} {s['document_name']} {s['article_locator']}"
         return f"{s['document_name']} {s['article_locator']}({s.get('title') or ''})"
     parts = [f"[{i}] {head(s)}\n" + "\n".join(s.get("quotes") or []) for i, s in enumerate(sources, 1)]
-    tail = (f"\n\n[앞 질문]\n{mask(prev)}" if prev else "") + f"\n\n[질문]\n{mask(question or '')}"
+    tail = (f"\n\n[앞 질문]\n{_qa.mask(prev, redact)}" if prev else "") + f"\n\n[질문]\n{_qa.mask(question, redact)}"
     return "[근거]\n" + "\n\n".join(parts) + tail
 
 

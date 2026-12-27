@@ -9,15 +9,16 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable
 
+from ..domain.casefields import case_value, final_kind, victims, schedule_victims
 from ..documents.common import _fmt_date
 from ..domain import route
-from .casefacts import _cf, _final_kind, _sexual_case, victim_rights
+from .casefacts import _sexual_case, victim_rights
 from ..documents.facts import hearing_place_text
 
 
 def _refused(c) -> bool:
     """5단계 답에서 수령 거부를 말했을 때(교부 상태 답이나 '특별한 사정' 답)."""
-    return "거부" in (_cf(c, "notice_special") or "")
+    return "거부" in (case_value(c, "notice_special") or "")
 
 
 def _victim_rights_text(c) -> str:
@@ -65,10 +66,10 @@ ADVICE: list[Advice] = [
            (), "s01_privacy"),
     Advice("a01_audit", 1, "감사원 조사 중인 사건",
            "감사원에서 조사 중인 사건은 조사 개시 통보를 받은 날부터 징계의결등의 요구나 그 밖의 징계 절차를 진행하지 못합니다.",
-           ("LAW_MPA:제59조의3", "ADM_3084:제23조"), "s01_notice", "caution", lambda c: _cf(c, "notice_kind") == "감사원"),
+           ("LAW_MPA:제59조의3", "ADM_3084:제23조"), "s01_notice", "caution", lambda c: case_value(c, "notice_kind") == "감사원"),
     Advice("a01_investigation", 1, "수사 개시 통보를 받은 경우",
            "수사 개시 통보를 받은 징계권자는 징계 절차를 진행할지 지체 없이 결정해야 합니다. 진행하지 않기로 결정하면 징계등 혐의자에게 별지 제5호의2서식으로 서면 통보해야 하고, 절차를 중지한 경우 별지 제5호서식 징계절차 중지결정서를 기록에 첨부합니다.",
-           ("DEC_MDD:제8조", "ADM_3084:제23조"), "s01_notice", "caution", lambda c: _cf(c, "notice_kind") == "수사기관"),
+           ("DEC_MDD:제8조", "ADM_3084:제23조"), "s01_notice", "caution", lambda c: case_value(c, "notice_kind") == "수사기관"),
     # S02
     Advice("a02_victim_rights", 2, "피해자 권리 안내 대상 사건", _victim_rights_text,
            ("DEC_MDD:제22조의3", "ADM_3084:제27조", "ADM_3084:제9조", "ADM_3084:제10조"), "*", "caution",
@@ -88,14 +89,14 @@ ADVICE: list[Advice] = [
            ("ADM_3084:제20조의2",), "s03_materials", "caution"),
     Advice("a03_victim", 3, "피해자 진술권",
            "주요사건에서 피해자가 신청하면 징계위원회는 개최일 3일 전에 피해자에게 개최일시를 안내해야 합니다(부득이한 경우 단축 가능). 피해자 의사를 미리 확인해 두면 5단계에서 다시 묻지 않습니다.",
-           ("ADM_3084:제27조",), "s03_prefs", "info", lambda c: any((p["fields"].get("relation") or {}).get("value") == "피해자" for p in c["parties"])),
+           ("ADM_3084:제27조",), "s03_prefs", "info", lambda c: bool(victims(c))),
     # S04
     Advice("a04_report", 4, "징계혐의 사실조사결과 보고",
            "조사가 끝나면 징계업무담당자는 별지 제1호서식 ‘징계혐의 사실조사결과 보고’를 작성해 징계권자에게 징계위원회 의결 요구 여부를 건의합니다. 의결 불요구를 건의할 때에는 그 보고에 이유를 적어야 합니다.",
            ("ADM_3084:제20조",), "s04_decision", "caution"),  # 조사 의견 질문 삭제(2026-12-05) 뒤 건의 질문과 함께
     Advice("a04_not_required", 4, "의결 불요구와 경고",
            "징계권자는 건의를 받고 징계 필요성이 없다고 인정하면 의결을 요구하지 않을 수 있습니다. 이 경우 별지 제4호서식 경고장을 수여할 수 있으며, 수여하려면 행정절차법에 따라 사전 통지와 의견제출 기회를 주어야 합니다.",
-           ("ADM_3084:제21조",), "s04_decision", "caution", lambda c: _cf(c, "referral_decision") == "not_required"),
+           ("ADM_3084:제21조",), "s04_decision", "caution", lambda c: case_value(c, "referral_decision") == "not_required"),
     Advice("a04_request", 4, "의결 요구 시 준비 서류",
            "징계위원회에 징계의결등을 요구할 때에는 별지 제2호서식 확인서를 관할 징계위원회에 내고, 별지 제6호서식 징계의결등 요구 고지서 사본을 심의대상자에게 보냅니다(5단계에서 준비).",
            ("ADM_3084:제20조",), "s04_decision", "info", lambda c: _requested(c)),
@@ -161,10 +162,10 @@ ADVICE: list[Advice] = [
            "확인·감경·유예 등 조치를 합니다. 징계사유에 해당하지 않는다는 의견이면 군기교육처분을 할 수 없고, 절차에 중대한 흠이 있다는 의견이면 "
            "다시 징계위원회에 회부할 수 있습니다. 의견과 달리 처분하려면 의결서에 그 사유를 밝혀 사본을 군법무관에게 송부해야 합니다. "
            "이 프로그램은 요청일과 회신 내용만 기록합니다.",
-           ("DEC_MDD:제18조", "LAW_MPA:제59조의2", "ADM_3084:제42조"), "s07_legality", "info", lambda c: _final_kind(c) == "군기교육"),
+           ("DEC_MDD:제18조", "LAW_MPA:제59조의2", "ADM_3084:제42조"), "s07_legality", "info", lambda c: final_kind(c) == "군기교육"),
     Advice("a07_approval", 7, "강등 승인",
            "징계권자가 강등처분을 하려면 승인을 받아야 합니다. 병의 강등은 연대장, 함정장 및 전대장의 승인을 받습니다. 다만, 징계권자가 임용권자보다 상급자인 경우에는 그러하지 아니합니다.",
-           ("LAW_MPA:제58조",), "s07_approval", "caution", lambda c: _final_kind(c) == "강등"),
+           ("LAW_MPA:제58조",), "s07_approval", "caution", lambda c: final_kind(c) == "강등"),
     Advice("a07_reduce", 7, "징계 감경 및 유예",
            "징계권자는 공적 등 정해진 사유가 있으면 의결된 징계의 종류에서 한 단계 감경할 수 있고, 장교·준사관·부사관의 근신·견책 의결은 "
            "같은 사유가 있고 뉘우치는 등의 사정이 현저하면 집행을 6개월 유예할 수 있습니다. 이미 감경했거나 감경할 수 없는 징계사유이면 유예할 수 없습니다. "
@@ -179,14 +180,14 @@ ADVICE: list[Advice] = [
            ("LAW_MPA:제60조",), "s08_delivery"),
     Advice("a08_victim", 8, "피해자 결과 통보",
            "징계처분 사유가 정해진 사유에 해당하면 피해자에게 결과 통보를 요청할 수 있다는 사실을 안내해야 하며, 요청이 있으면 결과 통보서로 알립니다. 통보받은 내용을 공개하면 처벌받을 수 있다는 유의사항이 서식에 있습니다.",
-           ("DEC_MDD:제22조의3",), "s08_victim", "info", lambda c: any((p["fields"].get("relation") or {}).get("value") == "피해자" for p in c["parties"])),
+           ("DEC_MDD:제22조의3",), "s08_victim", "info", lambda c: bool(victims(c))),
     # S09
     Advice("a09_postpone", 9, "집행 연기·중지",
            "징계처분을 받은 사람의 질병, 구속 등으로 집행할 수 없으면 징계권자가 집행을 연기하거나 중지할 수 있습니다. 앱은 실제 입소·종료 등 집행 결과를 추적하지 않습니다.",
            ("DEC_MDD:제23조",), "s09_order"),
     Advice("a09_edu", 9, "군기교육",
            "군기교육은 국방부령으로 정하는 기관에서 교육·훈련하는 것이며 기간은 15일 이내입니다. 여기에 적는 입소 일정은 의뢰할 때 쓰는 ‘예정’ 값입니다(의뢰 공문은 프로그램이 만들지 않습니다).",
-           ("LAW_MPA:제57조",), "s09_edu", "info", lambda c: _cf(c, "final_disposition") == "군기교육"),
+           ("LAW_MPA:제57조",), "s09_edu", "info", lambda c: case_value(c, "final_disposition") == "군기교육"),
     # S10
     Advice("a10_scope", 10, "결과보고 범위",
            "결과보고에는 필요한 항목만 넣고 피해자 연락처·위원별 표결은 넣지 않습니다. 앱은 실제 집행·불복 절차가 끝났다고 보증하지 않으며, 종결은 자료를 보관하는 것이고 삭제는 별도 기능입니다.",
@@ -197,10 +198,8 @@ ADVICE: list[Advice] = [
 def _victim_request_text(c: dict) -> str:
     """5단계 개최일시 안내 때 3단계에서 기록한 피해자의 신청(언제·어떻게)을 보여 준다(2026-12-05 사용자 요청)."""
     rows = []
-    for p in c["parties"]:
+    for p in schedule_victims(c):
         f = p["fields"]
-        if (f.get("relation") or {}).get("value") != "피해자" or (f.get("schedule_notice") or {}).get("value") != "yes":
-            continue
         alias = (f.get("alias") or {}).get("value") or "피해자"
         d = _fmt_date((f.get("schedule_request_date") or {}).get("value")) or "신청일 미기록"
         m = (f.get("schedule_request_method") or {}).get("value") or "신청 방법 미기록"

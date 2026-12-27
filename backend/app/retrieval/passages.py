@@ -79,3 +79,23 @@ def _ref_paragraphs(text: str) -> list[str]:
         if len(p) >= 15 and not p.startswith("판례"):
             out.append(p)
     return out
+
+
+def in_force(r, day: str) -> bool:
+    """그날 시행 중인 조문인가(시행일이 적히지 않은 쪽은 제한이 없는 것으로 본다)."""
+    return (not r["effective_from"] or r["effective_from"] <= day) and (not r["effective_to"] or r["effective_to"] >= day)
+
+
+def locator(number, sub=None) -> str:
+    """조 번호 → '제9조의2'."""
+    return f"제{number}조" + (f"의{sub}" if sub else "")
+
+
+def doc_frequency(word: str, rows: list) -> int:
+    """그 낱말이 제목이나 글에 나오는 조문 수."""
+    return sum(1 for r in rows if word in r["title"] or word in r["text"])
+
+
+def article_head(r) -> str:
+    """검색 모델에 보이는 글의 머리: 문서 이름 · 조 · 제목."""
+    return f'{r["document_name"]} {r["article_locator"]} {r["title"] or ""}'.strip()

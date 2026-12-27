@@ -54,7 +54,7 @@ def sentences(sources: list[dict]) -> list[dict]:
     return out
 
 
-def _mask(text: str, redact: list[str] | None) -> str:
+def mask(text: str, redact: list[str] | None) -> str:
     t = text or ""
     for w in redact or []:
         if w and len(w) >= 2:
@@ -76,8 +76,8 @@ def shared_user(question: str, sources: list[dict], redact: list[str] | None = N
             lines.append(f"[{cur}] {s['document_name']} {s['article_locator']}({s.get('title') or ''})")
         lines.append(f"[{st['label']}] {st['text']}")
     if prev:
-        lines += ["", "[앞 질문]", _mask(prev, redact)]
-    lines += ["", "[질문]", _mask(question, redact)]
+        lines += ["", "[앞 질문]", mask(prev, redact)]
+    lines += ["", "[질문]", mask(question, redact)]
     return "\n".join(lines)
 
 
@@ -85,8 +85,8 @@ def build_prompt(question: str, sources: list[dict], redact: list[str] | None = 
     """문장 고르기 입력(원래 형식, 15/15 검증): [질문] → [근거 문장]. 이어 묻기면 앞 질문을 함께 적는다."""
     lines = []
     if prev:
-        lines.append(f"[앞 질문]\n{_mask(prev, redact)}")
-    lines += [f"[질문]\n{_mask(question, redact)}", "[근거 문장]"]
+        lines.append(f"[앞 질문]\n{mask(prev, redact)}")
+    lines += [f"[질문]\n{mask(question, redact)}", "[근거 문장]"]
     cur = 0
     for st in sentences(sources):
         if st["source"] != cur:

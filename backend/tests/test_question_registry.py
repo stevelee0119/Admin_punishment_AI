@@ -35,12 +35,28 @@ def _results(node) -> list[str]:
     return []
 
 
+def _left_names(n) -> list[str]:
+    """빈 칸 차례대로 묻기의 질문 이름: _first_left(cf, (칸, 질문), …)·_pair_left(cf, 질문, (칸, 글), …)."""
+    f = getattr(n.func, "id", "")
+    if f == "_first_left":
+        return [t.elts[1].value for t in n.args[1:]]
+    return [n.args[1].value] if f == "_pair_left" else []
+
+
+def _part_names() -> set[str]:
+    """비위 유형별 요소 질문(step1._KIND_PARTS의 둘째 칸)."""
+    from app.dialogue.questions import step1  # noqa: PLC0415
+    return {part[1] for parts in step1._KIND_PARTS.values() for part in parts}  # noqa: SLF001
+
+
 def made_names() -> dict[str, set[str]]:
     """코드가 만드는 질문 이름: Question(…)·_q(…)의 첫 인수(조건식 속 상수 포함)와 slot에 넣는 글자 값."""
-    out: dict[str, set[str]] = {}
+    out: dict[str, set[str]] = {s: {"step1.py"} for s in _part_names()}
     for p in sorted(DIALOGUE.rglob("*.py")):
         for n in ast.walk(ast.parse(p.read_text("utf-8"))):
             if isinstance(n, ast.Call) and n.args:
+                for c in _left_names(n):
+                    out.setdefault(c, set()).add(p.name)
                 f = n.func
                 name = f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else ""
                 if name in ("Question", "_q"):
@@ -160,7 +176,7 @@ def test_lazy_imports_inside_the_cycle_do_not_grow():
 
 # 질문 정의가 가져다 쓰는 아래 층(읽기 도우미). 이 모듈들은 맨 위 import로 위 층(질문·순서·턴 흐름)에 닿지 않아야 한다 —
 # 닿으면 questions/가 이 모듈을 불러오는 순간 서로를 기다리다 실패한다.
-_LOWER = ("read_base", "read_place", "read_act", "read_change", "cells", "frames", "engine_text", "engine_base", "engine_ctx", "engine_read", "engine_slots", "late", "place", "early", "revise", "change",
+_LOWER = ("read_base", "read_place", "read_act", "read_change", "change_reply", "cells", "frames", "engine_text", "engine_base", "engine_ctx", "engine_read", "engine_slots", "late", "place", "early", "revise", "change",
           "polarity", "early_material", "early_victim", "late_when", "late_members", "late_recusal", "late_attend", "revise_values", "revise_words",
           "revise_acts", "revise_text", "change_words", "change_check")
 _UPPER = {"questions", "plan", "interpret", "engine_msgs", "engine_public", "engine_interp", "engine",
@@ -243,11 +259,13 @@ _ORDER_FUNCS = ("_act_question", "_frame_question", "_kind_question", "_forgery_
 
 def ordered_names() -> set[str]:
     """순서 함수(단계 모듈의 order…와 일 단위 질문 고르기)가 돌려줄 수 있는 질문 이름."""
-    out: set[str] = set()
+    out = _part_names()
     for p, tree in _trees(DIALOGUE / "questions"):
         for fn in ast.walk(tree):
             if isinstance(fn, ast.FunctionDef) and (fn.name.startswith("order") or fn.name in _ORDER_FUNCS):
                 for n in ast.walk(fn):
+                    if isinstance(n, ast.Call):
+                        out.update(_left_names(n))
                     if isinstance(n, ast.Call) and n.args and getattr(n.func, "id", "") in ("Question", "_q"):
                         out.update(c for c in _results(n.args[0]) if _NAME.fullmatch(c))
     return out
@@ -277,8 +295,8 @@ _FLOW_NAMES = {"done", "which_act", "confirm_answer", "confirm_place", "confirm_
 _COMPARES_ALLOWED = {
     # '달라진 점': 턴의 여러 지점(읽기 전 거르기·AI 읽기·'변경 있음' 표시)에 걸친 그 질문만의 처리. 한 자리에서 부를 수 없고,
     # 쓰는 곳이 하나뿐인 훅을 만들지 않기로 해 엔진에 남긴다
-    ("turn_edit._edit", "change"): 3, ("turn_edit._swap_phrase", "change"): 1, ("turn_interpret._take_corrections", "change"): 1,
-    ("turn_interpret._judge_intent", "change"): 2, ("turn_answer._turn_slot", "change"): 1, ("turn_answer._take_fix", "change"): 1,
+    ("turn_edit._asking_change", "change"): 1, ("turn_interpret._take_corrections", "change"): 1,
+    ("turn_interpret._judge_intent", "change"): 1, ("turn_answer._turn_slot", "change"): 1, ("turn_answer._take_fix", "change"): 1,
     ("turn_answer._heard_unknown", "change"): 1,
     # 추천 질문 꾸미기(후보 목록·기다림 예상): 질문 메시지를 만드는 곳(turn_send)의 일
     ("turn_send._question_msg", "duty"): 1, ("turn_send._question_msg", "charge"): 1, ("turn_send._rec_wait", "duty"): 1,
@@ -339,7 +357,7 @@ def test_engine_compares_question_names_only_where_allowed():
 
 def test_per_act_marks_match_the_order_functions():
     """일마다 묻는 질문 표시(per_act)는 순서 함수가 일을 붙여 만드는 질문과 같다(1단계 행위 요소, 2단계 의무 조항·건명)."""
-    made: set[str] = set()
+    made = _part_names()
     for p, tree in _trees(DIALOGUE / "questions"):
         for fn in ast.walk(tree):
             if isinstance(fn, ast.FunctionDef) and (fn.name in _ORDER_FUNCS[:4] or (p.stem == "step2" and fn.name == "order")):

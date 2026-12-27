@@ -9,13 +9,14 @@ from __future__ import annotations
 
 import re
 
+from ..domain.casefields import case_value
 from ..documents.common import command_unit
 from ..domain import ranks as _ranks
 from . import copy as C, shape as SH
 from .engine_text import clean, close_connective, formal, record_sentence
 from .late_attend import admission_object, participation_other, participation_parts, participation_text
 from .late_members import _ABSENT_WORD, _BARE_COUNT, _COUNT, _KNUM, _PART_LABEL, _WHOLE_BEFORE
-from .late_when import _cf, _subject_names
+from .late_when import _subject_names
 
 
 _DISP = re.compile(r"(파면|해임|강등|정직|군기교육|감봉|휴가단축|근신|견책|불문|징계하지\s*않(?:음|기로|는))\s*(\d+\s*(?:일|개월|월|계급))?")
@@ -78,7 +79,7 @@ def deferral_limit_note(case: dict) -> str | None:
     """징계유예는 장교·준사관·부사관에 대한 근신·견책 의결에만 할 수 있다(군인 징계령 제21조①, 훈령 제46조①).
     병이거나 의결이 근신·견책이 아니면 안내 문장(사용자가 말한 조치는 그대로 두고 확인을 권함)."""
     rank = ((case.get("subject") or {}).get("rank") or {}).get("value")
-    dec = _cf(case, "decision_disposition")
+    dec = case_value(case, "decision_disposition")
     why = []
     if rank and _ranks.is_enlisted(rank):
         why.append(f"징계심의대상자 계급이 {rank}(병)입니다")

@@ -17,6 +17,16 @@ from . import cells
 from .questions import step2
 
 
+def _waiting(db, case, step: int, notice_id: str, key: str, code: str, wrong: str) -> dict | None:
+    """'…하고 있어요' 알림(notice_id)의 내용. 그 일을 기다리는 알림이 아니면 오류, 이미 마쳤으면 None(같은 알림에 두 번 불러도 한 번만 한다)."""
+    rows = [(r["id"], loads(r["payload_json"]) or {}) for r in
+            db.q("SELECT id, payload_json FROM chat_messages WHERE case_id = ? AND step = ? ORDER BY rowid", (case["id"], step))]
+    note = dict(rows).get(notice_id) or {}
+    if note.get(key) != "pending":
+        raise ApiError(422, code, wrong)
+    return None if any(p.get(f"{key}_for") == notice_id for _id, p in rows) else note
+
+
 def _step_done(db, case, step, rid) -> dict:
     b = procedure.briefing(case, step)
     todo = [t["text"] for t in b["tasks"] if t["status"] in ("info", "todo")]
@@ -58,12 +68,9 @@ def _group_acts(db, case, step, rid, group_for: str | None = None) -> tuple[list
 def group_now(db, case, step: int, notice_id: str, rid) -> list[dict]:
     """'정리하고 있어요' 알림(notice_id) 뒤의 별도 요청: 같은 징계건명의 사실을 묶고 단계 정리 메시지를 붙인다.
     같은 알림에 두 번 부르면 앞 결과를 그대로 쓴다."""
-    rows = db.q("SELECT * FROM chat_messages WHERE case_id = ? AND step = ? ORDER BY rowid", (case["id"], step))
-    note = next((r for r in rows if r["id"] == notice_id), None)
-    if note is None or (loads(note["payload_json"]) or {}).get("group") != "pending":
-        raise ApiError(422, "NOT_GROUP_NOTICE", "정리를 기다리는 알림이 아니에요.")
-    if any((loads(r["payload_json"]) or {}).get("group_for") == notice_id for r in rows):
-        return []
+    p = _waiting(db, case, step, notice_id, "group", "NOT_GROUP_NOTICE", "정리를 기다리는 알림이 아니에요.")
+    if p is None:
+        return []  # 이미 마침(화면은 메시지 목록을 다시 읽는다)
     more, case = _group_acts(db, case, step, rid, group_for=notice_id)
     if not more:  # 그사이 건명이 바뀌어 묶을 것이 없어졌으면 그 사실만 알린다
         more = [_msg(db, case, step, "assistant", "notice", {"text": C.GROUP_NONE, "group_for": notice_id, "group_result": "none"}, rid)]
@@ -73,13 +80,9 @@ def group_now(db, case, step: int, notice_id: str, rid) -> list[dict]:
 def recommend_now(db, case, step: int, notice_id: str, rid, recommender) -> list[dict]:
     """'추천하고 있어요' 알림(notice_id) 뒤의 별도 요청: 추천 후보를 만들어 질문 메시지를 보낸다(2026-12-14).
     같은 알림에 두 번 부르면 앞 결과를 그대로 쓴다. AI가 없거나 실패하면 규칙 후보로 질문한다."""
-    rows = db.q("SELECT * FROM chat_messages WHERE case_id = ? AND step = ? ORDER BY rowid", (case["id"], step))
-    note = next((r for r in rows if r["id"] == notice_id), None)
-    p = (loads(note["payload_json"]) or {}) if note else {}
-    if p.get("recommend") != "pending":
-        raise ApiError(422, "NOT_RECOMMEND_NOTICE", "추천을 기다리는 알림이 아니에요.")
-    if any((loads(r["payload_json"]) or {}).get("recommend_for") == notice_id for r in rows):
-        return []
+    p = _waiting(db, case, step, notice_id, "recommend", "NOT_RECOMMEND_NOTICE", "추천을 기다리는 알림이 아니에요.")
+    if p is None:
+        return []  # 이미 마침(화면은 메시지 목록을 다시 읽는다)
     tok, tok2 = _RECOMMENDER.set(recommender), _RECOMMEND_LATER.set(False)  # 여기서는 기다리지 않고 바로 추천한다
     try:
         q = cells.Question(p["slot"], p.get("q_text") or "", p.get("q_why"), p.get("act_id"))
@@ -94,12 +97,9 @@ def recommend_now(db, case, step: int, notice_id: str, rid, recommender) -> list
 def polish_now(db, case, step: int, notice_id: str, rid, polisher) -> list[dict]:
     """'정리하고 있어요' 알림(notice_id) 뒤의 별도 요청: AI가 문장을 정리하고(검사 통과한 글만) 단계 정리 메시지를 붙인다.
     같은 알림에 두 번 부르면 앞의 결과를 그대로 돌려준다. AI가 없거나 고칠 곳이 없어도 단계 정리는 마친다."""
-    rows = db.q("SELECT * FROM chat_messages WHERE case_id = ? AND step = ? ORDER BY rowid", (case["id"], step))
-    note = next((r for r in rows if r["id"] == notice_id), None)
-    if note is None or (loads(note["payload_json"]) or {}).get("polish") != "pending":
-        raise ApiError(422, "NOT_POLISH_NOTICE", "문장 정리를 기다리는 알림이 아니에요.")
-    if any((loads(r["payload_json"]) or {}).get("polish_for") == notice_id for r in rows):
-        return []  # 이미 정리함(화면은 메시지 목록을 다시 읽는다)
+    p = _waiting(db, case, step, notice_id, "polish", "NOT_POLISH_NOTICE", "문장 정리를 기다리는 알림이 아니에요.")
+    if p is None:
+        return []  # 이미 마침(화면은 메시지 목록을 다시 읽는다)
     tok = _POLISHER.set(polisher)
     reasons: list[str] = []
     try:

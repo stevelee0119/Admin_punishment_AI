@@ -18,6 +18,7 @@ import json
 import threading
 from pathlib import Path
 
+from .passages import article_head
 from ..config import env_str, is_mock_mode
 from .. import logs
 from . import idle as _idle
@@ -34,8 +35,7 @@ _roomy = _idle.roomy
 
 
 def doc_text(r, chars: int) -> str:
-    head = f'{r["document_name"]} {r["article_locator"]} {r["title"] or ""}'.strip()
-    return (head + "\n" + (r["text"] or ""))[:chars].replace("</s>", "")
+    return (article_head(r) + "\n" + (r["text"] or ""))[:chars].replace("</s>", "")
 
 
 class _Scorer:
@@ -77,9 +77,7 @@ class _Scorer:
                 self._idle.touch()
 
     def _release(self) -> None:
-        m, self._llm = self._llm, None
-        if m is not None:
-            _idle.close_model(m)
+        _idle.unload(self)
 
 
 def _valid(sc, n: int) -> bool:

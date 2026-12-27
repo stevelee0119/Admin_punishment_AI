@@ -1,6 +1,7 @@
 """화면으로 보내는 메시지 만들기: 저장·조문 연결·질문(추천·예시)·유의사항·규정 질문 답변·반영 알림."""
 from __future__ import annotations
 
+from ..domain.casefields import act_day
 from .. import logs
 from ..domain.util import loads
 from ..repositories.db import Database
@@ -100,7 +101,7 @@ def _offer_duties(db, case, q: cells.Question, payload: dict, lead: str) -> None
         payload["duty_options"] = recs
         payload["sources"] = knowledge.get_articles(db, list(dict.fromkeys(i for r in recs for i in r["articles"])))
     a = _act(case, q.act_id)
-    day = (cells.val(a["fields"], "date_exact") or cells.val(a["fields"], "date_start")) if a else None
+    day = act_day(a)
     shown = {s["id"] for s in payload.get("sources") or []}
     arts = [x for x in DU.reference_articles(db, day) if x["id"] not in shown]  # 추천 밖의 의무 규정도 눌러 볼 수 있게(2026-12-06)
     if not arts:

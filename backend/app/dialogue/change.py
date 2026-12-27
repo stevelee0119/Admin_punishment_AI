@@ -74,7 +74,6 @@ def _changed_span(old: str, new: str) -> tuple[str, str]:
     return " ".join(a[i:len(a) - j]), " ".join(b[i:len(b) - j])
 
 
-_SHORT_KEYS = ("location", "target", "means", "amount")
 _SENTENCE_KEYS = ("content", "specific", "act_sentence", "title")
 
 
@@ -105,7 +104,7 @@ def items(r: Reading, path_of: Callable[[str, str], str]) -> list[dict]:
                 out[path] = got
         removed, added = _changed_span(e["old"], e["new"])
         core = _squash(_JOSA.sub("", removed))
-        for k in _SHORT_KEYS:  # 바뀐 부분이 짧은 칸 값 그대로이면 그 칸도 맞춘다
+        for k in ("location", "target", "means", "amount"):  # 바뀐 부분이 짧은 칸 값 그대로이면 그 칸도 맞춘다
             path, cur = now(e["act"], k)
             if core and path not in out and _squash(cur or "") == core:
                 out[path] = _JOSA.sub("", added).strip() or None

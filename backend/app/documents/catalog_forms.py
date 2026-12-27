@@ -8,18 +8,19 @@ from __future__ import annotations
 
 import re as _re
 
+from ..domain.casefields import case_value
 from ..domain import route
 from ..domain.fields import VIOLATION_TYPES
 from ..services import allegation
 from .attach import attachment_lines
-from .common import Missing, _cf, _fmt_date, _set, authority, unit_of
+from .common import Missing, _fmt_date, _set, authority, unit_of
 from ..domain.util import known as v
 from .facts import _snapshot_rows
 from .devtemplate import BOLD_MARK
 
 
 def writer(case) -> dict:
-    ov = _cf(case, "writer_override")
+    ov = case_value(case, "writer_override")
     if ov and ov.count("|") == 3:
         u, p, r, n = (x.strip() for x in ov.split("|"))
         return {"unit": u, "position": p, "rank": r, "name": n}
@@ -43,13 +44,13 @@ def confirmation(case):
             fields[f"vt_{i + 1}"] = 0 if code in chosen else 1
     else:
         m.items.append({"path": "/case/violation_types", "label": "비위유형 해당 여부"})
-    sur = _cf(case, "surcharge_applicable")
+    sur = case_value(case, "surcharge_applicable")
     fields["surcharge"] = {"yes": 0, "no": 1}.get(sur or "")
-    fields["criminal"] = _cf(case, "criminal_status")
+    fields["criminal"] = case_value(case, "criminal_status")
     # 2026-12-05 사용자 요청: 공적·징계 표는 한 칸으로 합쳐 '붙임 「상벌발췌확인서」 참조'만 쓰고, 상벌은 상벌발췌확인서에 적는다
     fields["awards_ref"] = AWARDS_REF
-    fields["conduct"] = _cf(case, "conduct")  # 대화에서 묻지 않는다(2026-12-05): 확인서에서 직접 적는다(빈칸이면 화면에서만 알림)
-    fields["mitigation"] = _cf(case, "mitigation")
+    fields["conduct"] = case_value(case, "conduct")  # 대화에서 묻지 않는다(2026-12-05): 확인서에서 직접 적는다(빈칸이면 화면에서만 알림)
+    fields["mitigation"] = case_value(case, "mitigation")
     w = writer(case)
     if not all(w.values()):
         m.items.append({"path": "settings.writer", "label": "작성자(소속·직책·계급·성명)"})
@@ -69,22 +70,22 @@ def warning(case):
     unit_txt = unit + (f"({unit_at})" if unit and unit_at and unit_at != unit else "")  # ② 전 소속은 괄호
     charges = [v(a["fields"].get("charge_category")) or v(a["fields"].get("charge_name")) for a in case["acts"]]  # 행위 내용은 건명이 아님
     charge = ", ".join(dict.fromkeys(c for c in charges if c))
-    duty = m.need("/case/subject_duty", "징계혐의자의 임무", _cf(case, "subject_duty"))
+    duty = m.need("/case/subject_duty", "징계혐의자의 임무", case_value(case, "subject_duty"))
     facts = _snapshot_rows(case, m) if case.get("allegation_snapshot") else [
         v(a["fields"].get("allegation_text")) or v(a["fields"].get("content")) or "" for a in case["acts"]]
     fact_txt = " ".join(f.replace("\n", " ") for f in facts if f).rstrip(". ")
-    reason = m.need("/case/not_required_reason", "경고에 그치는 참작사항", _cf(case, "not_required_reason"))
+    reason = m.need("/case/not_required_reason", "경고에 그치는 참작사항", case_value(case, "not_required_reason"))
     a = authority(case)
     if not any(a.values()):
         m.items.append({"path": "settings.authority", "label": "징계권자 직위·계급·성명"})
     fields = {"unit": unit_txt, "rank": rank, "name": name, "service_number": v(s.get("service_number")),
               "position": v(s.get("position")), "charge": charge, "duty": duty,
               "facts": f"{fact_txt} 엄중 문책하여야 할 것이나" if fact_txt else None,  # ④ 말미 문구(작성요령)
-              "reason": reason, "future": _cf(case, "future_attitude"),
+              "reason": reason, "future": case_value(case, "future_attitude"),
               "authority_title": a["title"], "authority_rank": a["rank"], "authority_name": a["name"],
               # 8단계 수여일·일련번호(2026-12-13: 처분사전통지와 의견 확인 뒤 8단계에서 작성, 훈령 제21조③ 수여일 순서)
-              "serial": f"제 {_cf(case, 'warning_serial')} 호" if _cf(case, "warning_serial") else None, "date": _fmt_date(_cf(case, "warning_date"))}
-    if not _cf(case, "warning_date"):
+              "serial": f"제 {case_value(case, 'warning_serial')} 호" if case_value(case, "warning_serial") else None, "date": _fmt_date(case_value(case, "warning_date"))}
+    if not case_value(case, "warning_date"):
         m.items.append({"path": "/case/warning_date", "label": "경고장 수여일"})
     return {"subject": " ".join(x for x in (unit, rank, name) if x), "charge": charge}, fields, m.items
 
@@ -109,7 +110,7 @@ def nonreferral_reason(case):
     m = Missing()
     s = case["subject"]
     who = " ".join(x for x in (v(s.get("unit")), v(s.get("rank")), v(s.get("name"))) if x)
-    reason = m.need("/case/not_required_reason", "의결불요구 사유", _cf(case, "not_required_reason"))
+    reason = m.need("/case/not_required_reason", "의결불요구 사유", case_value(case, "not_required_reason"))
     lines = ["", "※ 육군규정 서식 확인 시 반영 예정입니다. 지금은 문서 자리와 참고 내용만 보여 줍니다.", "",
              BOLD_MARK + "징계혐의자", "  " + who, "",
              BOLD_MARK + "징계혐의사실", "  " + _fact_text(case, m), "",
@@ -139,10 +140,10 @@ def prenotice(case):
     a = authority(case)
     w = writer(case)
     unit = unit_of(case)
-    deadline = _cf(case, "opinion_deadline")
+    deadline = case_value(case, "opinion_deadline")
     m.need("/case/opinion_deadline", "의견제출기한", deadline)
-    m.need("/case/opinion_office", "의견제출처(부서·연락처)", _cf(case, "opinion_office"))
-    office = _cf(case, "opinion_office") or ""
+    m.need("/case/opinion_office", "의견제출처(부서·연락처)", case_value(case, "opinion_office"))
+    office = case_value(case, "opinion_office") or ""
     phone = _re.search(r"\d{2,4}\)?[-\s.]?\d{3,4}[-\s.]\d{4}", office)
     dept = _re.sub(r"[,，]?\s*(?:전화(?:번호)?|연락처|tel)?\s*[:：]?\s*$", "", office[:phone.start()] if phone else office).strip(" ,") or None
     fields = {"agency": unit, "recipient": f"수신자  {who}" if who else None,
@@ -167,9 +168,9 @@ def stop_decision(case):
     name = m.need("/subject/name", "성명", v(s.get("name")))
     charges = [v(a["fields"].get("charge_category")) or v(a["fields"].get("charge_name")) for a in case["acts"]]  # 건명 칸은 고른 건명만(행위 내용 아님)
     facts = [v(a["fields"].get("allegation_text")) or v(a["fields"].get("content")) or "" for a in case["acts"]]
-    reason = m.need("/case/stop_reason", "중지사유", _cf(case, "stop_reason"))
+    reason = m.need("/case/stop_reason", "중지사유", case_value(case, "stop_reason"))
     a = authority(case)
-    fields = {"official_number": _cf(case, "official_number"), "authority": " ".join(x for x in a.values() if x) or None,
+    fields = {"official_number": case_value(case, "official_number"), "authority": " ".join(x for x in a.values() if x) or None,
               "unit": unit, "rank": rank, "service_number": v(s.get("service_number")), "name": name,
               "charge": ", ".join(c for c in charges if c), "facts": "\n".join(f"{i + 1}. {f}" for i, f in enumerate(facts) if f),
               "reason": reason, "unit_name": _set(case, "unit.name")}
@@ -185,7 +186,7 @@ def fact_attachment(case):
 
 def _draft_rows(case) -> list[str]:
     """혐의사실 확정 전: 저장한 문안이 있으면 그것을, 없으면 대화로 모인 사실 요소로 엮은 기재례 문장을 보여 준다(1단계부터)."""
-    rows = [_cf(case, "allegation_position") or allegation.position_text(case)[0]]
+    rows = [case_value(case, "allegation_position") or allegation.position_text(case)[0]]
     # 같은 징계건명의 사실은 2단계 마지막 정리 뒤에 한 항으로 묶는다(2026-12-14 사용자 요청, allegation.group_rows)
     rows += allegation.group_rows([(v(a["fields"].get("charge_category")), v(a["fields"].get("allegation_text")) or allegation.compose_act(case, a),
                                     a["fields"]) for a in case["acts"]], merge=allegation.grouped(case))
@@ -240,7 +241,7 @@ def nonref_proposed(case):
 def warning_given(case):
     """경고장(8단계): 서면경고 경로이고 7단계에서 철회하지 않았을 때(2026-12-13 사용자 결정 '철회하면 경고 없이 종결')."""
     ok, why = only_warning(case)
-    if ok and _cf(case, "warning_decision") == "withdraw":
+    if ok and case_value(case, "warning_decision") == "withdraw":
         return False, "7단계에서 서면경고를 철회해 경고장을 만들지 않습니다(행정절차법 제27조의2, 훈령 제21조③)."
     return ok, why
 

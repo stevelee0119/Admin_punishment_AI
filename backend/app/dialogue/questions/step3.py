@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 
+from ...domain.casefields import victims
 from .. import cells as CL
 from .. import shape as SH
 from .. import when
@@ -24,7 +25,7 @@ from ...inference import extract_dates
 def read_victim_prefs(c: AnswerCtx) -> Answer:
     items: list[dict] = []
     flags: list[str] = []
-    v = next(p for p in c.case["parties"] if CL.val(p["fields"], "relation") == "피해자")
+    v = victims(c.case)[0]
     got = _victim_pref_items(v, c.text)
     if got:
         flags.append("victim_prefs")
@@ -36,7 +37,7 @@ def read_victim_request(c: AnswerCtx) -> Answer:
     text = c.text
     items: list[dict] = []
     flags: list[str] = []
-    v = next(p for p in c.case["parties"] if CL.val(p["fields"], "relation") == "피해자")
+    v = victims(c.case)[0]
     got = _victim_request_items(v, text, whole=True)
     if got:
         flags.append("victim_request")
@@ -98,7 +99,7 @@ def read_material_dates(c: AnswerCtx) -> Answer:
 
 def unknown_victim_request(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:
     # 신청은 했는데 언제·어떻게인지 모름(2026-12-06)
-    v = next((p for p in case["parties"] if CL.val(p["fields"], "relation") == "피해자"), None)
+    v = next(iter(victims(case)), None)
     if v:
         return [_it(f"/parties/{v['id']}/{k}", None, "unknown") for k in ("schedule_request_date", "schedule_request_method")
                 if not CL.val(v["fields"], k)], ["victim_request"]
@@ -107,7 +108,7 @@ def unknown_victim_request(q, case: dict, st: dict) -> tuple[list[dict], list[st
 
 def unknown_victim_prefs(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:
     # 사용자 결정(2026-12-06): 피해자의 의사를 모르면 빈칸이 아니라 '모름'으로 남긴다
-    v = next((p for p in case["parties"] if CL.val(p["fields"], "relation") == "피해자"), None)
+    v = next(iter(victims(case)), None)
     if v:
         return [_it(f"/parties/{v['id']}/{k}", None, "unknown") for k in _V_KEYS.values() if not CL.rec(v["fields"], k)], ["victim_prefs"]
     return [], ["victim_prefs"]
@@ -144,11 +145,11 @@ def material_dates_text(undated: list[dict], need_year: bool) -> str:
 def order(case: dict, state: dict) -> Question | None:
     """3단계: 피해자 의사 → 개최일시 안내 신청 → 핵심 자료 → 진술서 작성일. 빈 칸만, 한 번에 하나."""
     flags = set(state.get("flags", []))
-    victims = [p for p in case["parties"] if val(p["fields"], "relation") == "피해자"]
-    if victims and not rec(victims[0]["fields"], "result_notice") and "victim_prefs" not in flags:
+    hurt = victims(case)
+    if hurt and not rec(hurt[0]["fields"], "result_notice") and "victim_prefs" not in flags:
         return _q("victim_prefs")
-    vf = victims[0]["fields"] if victims else {}
-    if victims and val(vf, "schedule_notice") == "yes" and not (rec(vf, "schedule_request_date") and rec(vf, "schedule_request_method")) \
+    vf = hurt[0]["fields"] if hurt else {}
+    if hurt and val(vf, "schedule_notice") == "yes" and not (rec(vf, "schedule_request_date") and rec(vf, "schedule_request_method")) \
             and "victim_request" not in flags:
         return _q("victim_request")
     # 포상·처벌 내역과 평소 근무 태도는 묻지 않는다(2026-12-05 사용자 결정: 의결요구 때 함께 작성하는 확인서와 중복).

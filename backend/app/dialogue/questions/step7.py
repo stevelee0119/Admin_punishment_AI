@@ -3,15 +3,15 @@ from __future__ import annotations
 
 import re
 
+from ...domain.casefields import case_value, final_kind
 from .. import copy as C
 from ..engine_text import _SHORT_YES, _bare, _is_no, _it, formal
 from ..late import _DISP, _DISP_NAMED, _REQUESTED, _SAYS_DATE, _disp, deferral_limit_note
-from ..late_when import _cf, _resolve_dt, _without_dt
+from ..late_when import _resolve_dt, _without_dt
 from .common_late import read_tracked_date
 from ...domain import route
 from ..cells import Question, rec, val
 from .ask import _q
-from .common_late import final_kind
 from .spec import Answer, AnswerCtx, QuestionSpec as Q, ans
 
 
@@ -60,7 +60,7 @@ def _legality_said(case: dict, text: str, st: dict) -> Answer | None:
         return ans([_it("/case/legality_review", "applicable")] + ([_it("/case/legality_requested_date", v)] if v else []), follow)
     if re.search(r"적법성\s*심사\S*\s*(?:회신|의견|결과)", text) and not has_action:
         # 적법성심사 회신은 회신으로 적는다(날짜를 조치 일자로 읽지 않음, 2026-12-13 실측)
-        more = [] if _cf(case, "legality_review") == "applicable" else [_it("/case/legality_review", "applicable")]
+        more = [] if case_value(case, "legality_review") == "applicable" else [_it("/case/legality_review", "applicable")]
         return ans([_it("/case/legality_reply", formal(text))] + more)
     return None
 
@@ -84,16 +84,16 @@ def _action_date_items(slot: str, case: dict, text: str, st: dict) -> tuple[list
     v, follow, _src = _resolve_dt(slot, _DISP.sub(" ", text), st, need_time=False)
     if v:
         return [_it("/case/action_date", v)], None
-    if not follow and re.search(r"아직|미정|안\s*했", text) and not _cf(case, "action_date"):
+    if not follow and re.search(r"아직|미정|안\s*했", text) and not case_value(case, "action_date"):
         return [_it("/case/action_date", None, "unknown")], None
     return [], follow or None
 
 
 def _confirmed_items(case: dict, text: str) -> list[dict]:
     """확인: 의결 결과가 그대로 최종 처분이다."""
-    dec, per = _cf(case, "decision_disposition"), _cf(case, "decision_period")
+    dec, per = case_value(case, "decision_disposition"), case_value(case, "decision_period")
     items: list[dict] = []
-    if _cf(case, "final_disposition"):
+    if case_value(case, "final_disposition"):
         return items
     if not dec and _DISP.search(text):
         # 6단계 의결 결과가 비어 있으면(예외 진행 등) '확인' = 의결대로이므로 말한 의결 처분을 의결 결과·최종 조치로 함께 적는다(2026-12-06 사용자 점검)
@@ -122,13 +122,13 @@ def _reduced_items(case: dict, text: str) -> list[dict]:
     if disp and disp.startswith("징계하지"):
         disp = "징계하지 않음"
     period = re.sub(r"\s+", "", period) if period else None
-    items = [] if _cf(case, "reduction") else [_it("/case/reduction", "reduced")]
+    items = [] if case_value(case, "reduction") else [_it("/case/reduction", "reduced")]
     if disp:
         items.append(_it("/case/final_disposition", disp))
         if period:
             items.append(_it("/case/final_period", period))
         rest = _DISP.sub(" ", _without_dt(text))
-        if len(re.sub(r"[\s.,요이에로으]+|감경\S*", "", rest)) > 3 and not _cf(case, "reduction_reason"):
+        if len(re.sub(r"[\s.,요이에로으]+|감경\S*", "", rest)) > 3 and not case_value(case, "reduction_reason"):
             items.append(_it("/case/reduction_reason", formal(text)))  # '표창 공적이 있어 근신 10일로 감경했어요'
     return items
 
@@ -140,14 +140,14 @@ def read_final(c: AnswerCtx) -> Answer:
     legality = _legality_said(case, text, st)
     if legality:
         return legality
-    act, was = _action_said(text), _cf(case, "authority_action")
+    act, was = _action_said(text), case_value(case, "authority_action")
     items = [_it("/case/authority_action", act)] if act and act != was else []
     dated, follow = _action_date_items(c.slot, case, text, st)
     items += dated
     cur_act = act or was
     if cur_act == "확인":
         items += _confirmed_items(case, text)
-    elif cur_act in ("심사청구", "유예") and not _cf(case, "final_disposition"):
+    elif cur_act in ("심사청구", "유예") and not case_value(case, "final_disposition"):
         items.append(_it("/case/final_disposition", None, "unknown"))
     elif cur_act == "감경":
         items += _reduced_items(case, text)
@@ -198,14 +198,14 @@ def read_warning_decision(c: AnswerCtx) -> Answer:
         dec = "withdraw"
     elif re.search(r"유지|그대로|하기로|주기로|수여|진행|경고(?:장)?\s*(?:한|할|해)", text):
         dec = "keep"
-    if dec and dec != _cf(case, "warning_decision"):
+    if dec and dec != case_value(case, "warning_decision"):
         items.append(_it("/case/warning_decision", dec))
     v, f_dt, _src = _resolve_dt(slot, text, st, need_time=False)
     if v:
         items.append(_it("/case/warning_decision_date", v))
-    elif f_dt and (dec or _cf(case, "warning_decision")):
+    elif f_dt and (dec or case_value(case, "warning_decision")):
         follow = f_dt
-    elif re.search(r"아직|미정", text) and not _cf(case, "warning_decision_date"):
+    elif re.search(r"아직|미정", text) and not case_value(case, "warning_decision_date"):
         items.append(_it("/case/warning_decision_date", None, "unknown"))
     if dec == "withdraw":
         st["after"] = "warning_withdrawn"

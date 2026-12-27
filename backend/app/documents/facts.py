@@ -1,9 +1,10 @@
 """여러 서식이 함께 쓰는 사건 사실: 확정한 혐의사실 문장, 징계건명, 출석장소."""
 from __future__ import annotations
 
+from ..domain.casefields import case_value
 from ..dialogue.charges import said_category
 from ..services import allegation
-from .common import Missing, _cf, _join
+from .common import Missing, _join
 from ..domain.util import known as v
 
 
@@ -72,10 +73,10 @@ def _charge_names(case) -> list[str]:
 def hearing_place_text(case) -> str | None:
     """출석장소에 찾아오는 방법을 괄호로 덧붙인다(2026-12-05 사용자 요청: '대대 본부 회의실(내비게이션 목적지 : 남성대 교회)').
     출석통지서와 피해자 개최일시 안내에 같이 쓴다. 장소를 모르면 None(방법만으로 장소를 채우지 않음)."""
-    place = _cf(case, "hearing_place")
+    place = case_value(case, "hearing_place")
     if not place:
         return None
-    how = (_cf(case, "hearing_directions") or "").strip()
+    how = (case_value(case, "hearing_directions") or "").strip()
     if not how or how in place:
         return place
     return f"{place}({how})"

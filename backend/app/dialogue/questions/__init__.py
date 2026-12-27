@@ -5,8 +5,10 @@
 """
 from __future__ import annotations
 
+import copy
 from dataclasses import replace
 
+from ...domain.casefields import case_value
 from ...domain import fields as F
 from .. import copy as C
 from .. import shape as SH
@@ -15,12 +17,11 @@ from ..cells import Question
 from ..read_base import _ap
 from ..engine_slots import _FILLER, strip_filler
 from ..engine_text import _bare, _it
-from ..late_when import _cf
 from ..late import spoken_period
 from . import act_details, ask, flow, step1, step2, step3, step4, step5, step6, step7, step8, step9_10  # noqa: F401
 from .common_late import recount_members
 from .registry import QUESTIONS, of, spec  # noqa: F401
-from .spec import Answer, AnswerCtx, Claim, QuestionSpec  # noqa: F401, ans
+from .spec import Answer, AnswerCtx, Claim, QuestionSpec, ans  # noqa: F401
 from .step1 import only_count
 
 _MODULES = (step1, step2, step3, step4, step5, step6, step7, step8, step9_10, flow)
@@ -96,6 +97,14 @@ def answer(slot: str, q, case: dict, text: str, st: dict, extractor=None, db=Non
     return read_answer(AnswerCtx(slot, q, case, text, st, extractor, db))
 
 
+def try_answer(slot: str, q, case: dict, text: str, st: dict) -> Answer | None:
+    """규칙만으로 미리 읽어 본다(AI 추출 없음, 대화 상태는 사본). 읽다가 실패하면 None — 미리 읽기는 대화를 막지 않는다."""
+    try:
+        return answer(slot, q, case, text, copy.deepcopy(st), lambda *_a, **_k: [])
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def claim(q, case: dict, text: str, st: dict, db=None) -> Claim | None:
     """그 질문이 일반 읽기보다 먼저 직접 받는 답(정의의 claim). 그런 질문이 아니거나 해당 없으면 None."""
     sp = of(q.slot)
@@ -111,7 +120,7 @@ def unknown_items(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:
     if sp.unknown:
         def path(k: str) -> str:
             return k if k.startswith("/") else f"/case/{k}"
-        return [_it(path(k), None, "unknown") for k in sp.unknown if k.startswith("/") or not _cf(case, k)] or [_it(path(sp.unknown[0]), None, "unknown")], []
+        return [_it(path(k), None, "unknown") for k in sp.unknown if k.startswith("/") or not case_value(case, k)] or [_it(path(sp.unknown[0]), None, "unknown")], []
     if sp.unknown_act and q.act_id:
         return [_it(_ap(q.act_id, sp.unknown_act), None, "unknown")], []
     return [], list(sp.unknown_flags)

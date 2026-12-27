@@ -15,6 +15,7 @@ import json
 import re
 from pathlib import Path
 
+from .passages import in_force, locator
 from ..domain.errors import ApiError, not_found
 from ..domain.util import dumps, loads, now_utc
 from ..repositories.db import Database
@@ -145,7 +146,7 @@ def _by_number(db: Database, q: str, hits: _Hits) -> str:
     rest = q
     m = _LOCATOR.search(q)
     if m:
-        loc = f"제{m.group(1)}조" + (f"의{m.group(2)}" if m.group(2) else "")
+        loc = locator(m.group(1), m.group(2))
         for r in db.q("SELECT * FROM source_articles WHERE article_locator = ? ORDER BY doc_id", (loc,)):
             hits.keep(r, 0, 0, "")
         rest = _LOCATOR.sub(" ", rest)
@@ -219,8 +220,7 @@ def _search_core(db: Database, q: str, doc_id: str | None, on_date: str | None, 
     if expand:
         results += _by_old_terms(db, q, doc_id, hits.seen)
     if on_date:
-        results = [r for r in results if (not r["effective_from"] or r["effective_from"] <= on_date)
-                   and (not r["effective_to"] or r["effective_to"] >= on_date)]
+        results = [r for r in results if in_force(r, on_date)]
     return results[:limit]
 
 

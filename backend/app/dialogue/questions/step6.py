@@ -3,13 +3,14 @@ from __future__ import annotations
 
 import re
 
+from ...domain.casefields import case_value
 from ...domain.hangul import jong
 from .. import copy as C
 from .. import place as P
 from ..engine_text import _AGREE, _bare, _is_no, _it, _short_no, formal, record_sentence
 from ..late_members import MEMBER_MAX, _ABSTAIN, _COUNT, _KNUM, _abstain_n
 from ..late import _DISP, _DISP_NAMED, _KOR_COUNT, _VOTE, _VOTE_REV, _disp, shape
-from ..late_when import _cf, _resolve_dt
+from ..late_when import _resolve_dt
 from ..late_attend import counsel_name, participation_other, participation_parts, participation_text
 from ...domain import route
 from ..cells import Question, rec
@@ -201,7 +202,7 @@ def read_decision_result(c: AnswerCtx) -> Answer:
             items.append(_it("/case/decision_disposition", prop["disposition"]))
             if prop.get("period"):
                 items.append(_it("/case/decision_period", prop["period"]))
-            elif _cf(case, "decision_period"):
+            elif case_value(case, "decision_period"):
                 items.append(_it("/case/decision_period", None, "not_applicable"))
             st.pop("proposal", None)
         else:
@@ -212,7 +213,7 @@ def read_decision_result(c: AnswerCtx) -> Answer:
         items.append(_it("/case/decision_disposition", _disp(m)))
         if m.group(2):
             items.append(_it("/case/decision_period", re.sub(r"\s+", "", m.group(2))))
-        elif _cf(case, "decision_period"):  # 기간 없는 처분으로 고쳐 말하면 이전 기간을 지운다
+        elif case_value(case, "decision_period"):  # 기간 없는 처분으로 고쳐 말하면 이전 기간을 지운다
             items.append(_it("/case/decision_period", None, "not_applicable"))
         if case.get("votes"):
             st["after"] = "tally_cmp"  # 반영 뒤 참고 집계와 다르면 알려 준다(값은 바꾸지 않음, engine)

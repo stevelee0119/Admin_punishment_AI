@@ -1,7 +1,6 @@
 """고쳐 말한 한 마디가 어느 칸의 어떤 새 값인지 정하기."""
 from __future__ import annotations
 
-import copy as _copy
 import re
 
 from ..domain import fields as F, ranks as _ranks
@@ -65,6 +64,11 @@ def _new_text(text: str) -> str:
     return " ".join(seg.split()[-4:]).strip()
 
 
+def _all_fit(its: list[dict]) -> bool:
+    """읽은 값이 있고, 모두 제 칸의 꼴인가."""
+    return bool(its) and all(_route_fits(_SHAPE_OF.get(i["path"].rsplit("/", 1)[-1], ""), str(i["value"])) for i in its)
+
+
 def _prev_items(db, case: dict, st: dict, t: "R.Target", quote: str) -> list[dict]:
     """앞에서 답한 질문(prev)을 고쳐 말한 조각 → 그 질문의 규칙이 읽은 항목(읽지 못하면 넣지 않는다)."""
     q = cells.Question(t.key, t.text, None, t.act_id)
@@ -74,13 +78,13 @@ def _prev_items(db, case: dict, st: dict, t: "R.Target", quote: str) -> list[dic
         return [_it(_ap(t.act_id, "duty_basis"), v)] if v else []
     try:
         fields = _slot_paths(q, case)
-        its, _c, fol, _fl = QS.answer(t.key, q, case, quote, _copy.deepcopy(st), lambda *_a, **_k: [])
     except Exception:  # noqa: BLE001
         return []
-    its = [i for i in its if i["path"] in fields or i["path"].startswith(("/case/", "/subject/"))]
-    if fol or not its or not all(_route_fits(_SHAPE_OF.get(i["path"].rsplit("/", 1)[-1], ""), str(i["value"])) for i in its):
+    a = QS.try_answer(t.key, q, case, quote, st)
+    if a is None or a.follow:
         return []
-    return its
+    its = [i for i in a.items if i["path"] in fields or i["path"].startswith(("/case/", "/subject/"))]
+    return its if _all_fit(its) else []
 
 
 def _fix_fields(case: dict) -> list[tuple[str, str, int | None]]:
@@ -292,16 +296,14 @@ def _reread_as(db, case: dict, st: dict, q: cells.Question, fields: list[str], t
     if q.slot == "duty":  # 의무 조항은 추천 번호·조문 번호로 고른다(문장을 그대로 적지 않음)
         v = _duty_read(db, case, q.act_id, tail)
         return [_it(_ap(q.act_id, "duty_basis"), v)] if v else []
-    try:
-        its, _cands, fol, _fl = QS.answer(q.slot, q, case, tail, _copy.deepcopy(st), lambda *_a, **_k: [])
-    except Exception:  # noqa: BLE001
+    a = QS.try_answer(q.slot, q, case, tail, st)
+    if a is None:
         return []
     # 그 질문의 규칙이 함께 정하는 사건 칸(건의 → 서면경고 여부)도 받는다. 행위 칸은 그 질문의 칸만
-    its = [i for i in its if i["path"] in fields or i["path"].startswith(("/case/", "/subject/")) or any(
+    its = [i for i in a.items if i["path"] in fields or i["path"].startswith(("/case/", "/subject/")) or any(
         i["path"].startswith(f.rsplit("/", 1)[0] + "/") and i["path"].endswith(f.rsplit("/", 1)[1]) for f in fields)]
     # 항목 꼴이 아닌 값(소속에 '갑질로 넣어 주세')은 그 칸을 고친 말이 아니다
-    fits = all(_route_fits(_SHAPE_OF.get(i["path"].rsplit("/", 1)[-1], ""), str(i["value"])) for i in its)
-    return its if its and not fol and fits else []
+    return its if not a.follow and _all_fit(its) else []
 
 
 def _fix_reread(case: dict, step: int, st: dict, cur: cells.Question, unit: str, db=None) -> list[dict] | None:

@@ -10,8 +10,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Callable
 
+from ..domain.casefields import case_value
 from ..domain import route
-from ..domain.util import dumps, fingerprint, known, new_id, now_utc
+from ..domain.util import dumps, fingerprint, new_id, now_utc
 from ..repositories.db import Database
 from ..domain import fields as F
 from . import deadlines as DL
@@ -118,10 +119,6 @@ def _p04_snapshot(case: dict, ctx: dict) -> Outcome:
 
 
 # ---- S05~S10 ----
-def _known(case: dict, key: str):
-    return known(case["case_fields"].get(key))
-
-
 def _focus(path: str) -> list[dict]:
     """보완할 칸(화면 '보완하기'가 대화 입력창에 이 칸 이름을 보인다, 2026-12-15 외부 감사: 예전 입력 칸 id를 찾아 아무 일도 하지 않았음)."""
     parts = path.strip("/").split("/")
@@ -131,7 +128,7 @@ def _focus(path: str) -> list[dict]:
 
 
 def _r05_notice_period(case: dict, ctx: dict) -> Outcome:
-    if not _known(case, "hearing_datetime"):
+    if not case_value(case, "hearing_datetime"):
         return Outcome("needs_confirmation", "위원회 개최 예정 일시를 입력하면 통지 시점 확인 항목을 만듭니다.", _focus("/case/hearing_datetime"))
     # 사용자 결정 2026-12-05: '개최 일시 − 3일'을 도달 기한으로 안내한다. 충족 여부는 자동 판정하지 않는다(단서: 부득이한 경우 단축).
     # 계산은 rules/deadlines 하나(대화 안내·기한 표와 같은 기준).
@@ -148,8 +145,8 @@ def _r05_notice_period(case: dict, ctx: dict) -> Outcome:
 def _p05_delivery(case: dict, ctx: dict) -> Outcome:
     miss = []
     for st, at, label in (("notice_doc_status", "notice_received_at", "징계의결등 요구 고지서"), ("attend_doc_status", "attend_received_at", "출석통지서")):
-        s = _known(case, st)
-        if s == "delivered" and not _known(case, at):
+        s = case_value(case, st)
+        if s == "delivered" and not case_value(case, at):
             miss.append(f"{label}의 실제 받은 일시")
         elif s != "delivered":
             miss.append(f"{label} 교부" + (" (교부불능 기록됨 — 도달로 보지 않음)" if s == "undeliverable" else ""))
@@ -159,7 +156,7 @@ def _p05_delivery(case: dict, ctx: dict) -> Outcome:
 
 
 def _p05_hearing(case: dict, ctx: dict) -> Outcome:
-    need = [k for k, lb in (("referral_date", "의결요구일"), ("hearing_datetime", "개최 예정 일시"), ("hearing_place", "개최 장소")) if not _known(case, k)]
+    need = [k for k, lb in (("referral_date", "의결요구일"), ("hearing_datetime", "개최 예정 일시"), ("hearing_place", "개최 장소")) if not case_value(case, k)]
     if not need:
         return Outcome("pass", "의결요구일·개최 일시·장소를 입력했습니다.")
     labels = {"referral_date": "의결요구일", "hearing_datetime": "개최 예정 일시", "hearing_place": "개최 장소"}
@@ -185,8 +182,8 @@ def _r06_quorum(case: dict, ctx: dict) -> Outcome:
 
 
 def _p06_decision(case: dict, ctx: dict) -> Outcome:
-    if _known(case, "decision_disposition"):
-        return Outcome("pass", f"의결 결과를 입력했습니다: {_known(case, 'decision_disposition')} {_known(case, 'decision_period') or ''}".strip())
+    if case_value(case, "decision_disposition"):
+        return Outcome("pass", f"의결 결과를 입력했습니다: {case_value(case, 'decision_disposition')} {case_value(case, 'decision_period') or ''}".strip())
     return Outcome("fail", "위원회 의결 결과를 입력하거나 표결 계산 결과를 의결서 초안에 반영해 주세요.", _focus("/case/decision_disposition"))
 
 
@@ -201,14 +198,14 @@ def _p06_record(case: dict, ctx: dict) -> Outcome:
 def _p07_final(case: dict, ctx: dict) -> Outcome:
     # 7단계 질문은 조치 내용(확인·감경·유예·심사청구)과 일자(2026-12-05 사용자 지정). 최종 처분은 확인이면 의결 결과,
     # 감경이면 감경한 처분이고, 유예·심사청구는 이 단계에서 정할 처분이 없다(2026-12-06 사용자 점검: '확인' 답 뒤 막힘).
-    act = _known(case, "authority_action")
-    fin = _known(case, "final_disposition")
+    act = case_value(case, "authority_action")
+    fin = case_value(case, "final_disposition")
     if fin:
-        return Outcome("pass", f"징계권자 최종 조치: {fin} {_known(case, 'final_period') or ''}".strip())
+        return Outcome("pass", f"징계권자 최종 조치: {fin} {case_value(case, 'final_period') or ''}".strip())
     if act in ("유예", "심사청구"):
         return Outcome("pass", f"징계권자 조치: {act}")
-    if act == "확인" and _known(case, "decision_disposition"):
-        return Outcome("pass", f"징계권자 조치: 확인({_known(case, 'decision_disposition')} {_known(case, 'decision_period') or ''})".strip())
+    if act == "확인" and case_value(case, "decision_disposition"):
+        return Outcome("pass", f"징계권자 조치: 확인({case_value(case, 'decision_disposition')} {case_value(case, 'decision_period') or ''})".strip())
     if act == "확인":
         return Outcome("fail", "6단계 의결 결과가 없어 '확인'한 처분을 알 수 없어요. 의결한 처분과 기간을 알려 주세요.", _focus("/case/final_disposition"))
     if act == "감경":
@@ -217,17 +214,17 @@ def _p07_final(case: dict, ctx: dict) -> Outcome:
 
 
 def _p07_approval(case: dict, ctx: dict) -> Outcome:
-    need = _known(case, "approval_needed")
+    need = case_value(case, "approval_needed")
     if need != "yes":
         return Outcome("not_applicable" if need == "no" else "needs_confirmation",
                        "승인 필요 여부: 해당 없음" if need == "no" else "강등 등 승인이 필요한 처분인지 확인해 주세요(검토된 기준 없음).")
-    if _known(case, "approval_reply"):
+    if case_value(case, "approval_reply"):
         return Outcome("pass", "승인권자 회신 내용을 입력했습니다(사용자 입력).")
     return Outcome("fail", "승인 회신 내용을 입력하지 않았습니다. 앱은 승인을 받았다는 상태를 만들지 않습니다.", _focus("/case/approval_reply"))
 
 
 def _r07_legality(case: dict, ctx: dict) -> Outcome:
-    st = _known(case, "legality_review")
+    st = case_value(case, "legality_review")
     if st == "applicable":
         return Outcome("needs_confirmation", "적법성심사는 군인권지키미 사이트에서 요청합니다. 이 프로그램은 요청일과 회신 내용만 기록합니다.",
                        [{"action": "open_sources", "target": "R07_LEGALITY"}])
@@ -236,10 +233,10 @@ def _r07_legality(case: dict, ctx: dict) -> Outcome:
 
 
 def _p08_delivery(case: dict, ctx: dict) -> Outcome:
-    st = _known(case, "delivery_status")
-    if st == "delivered" and _known(case, "delivered_at"):
+    st = case_value(case, "delivery_status")
+    if st == "delivered" and case_value(case, "delivered_at"):
         return Outcome("pass", "처분서 교부 일시를 입력했습니다(사용자 입력).")
-    if st == "undeliverable" and _known(case, "undeliverable_reason"):
+    if st == "undeliverable" and case_value(case, "undeliverable_reason"):
         return Outcome("fail", "교부불능 사유를 기록했습니다. 사유 기록만으로 도달이 확인된 것으로 보지 않습니다.", _focus("/case/delivery_status"))
     return Outcome("fail", "처분서 교부 여부와 실제 교부 일시(또는 교부불능 사유)를 입력해 주세요.", _focus("/case/delivery_status"))
 
@@ -268,7 +265,7 @@ def _hearing_only(fn: Callable) -> Callable:
 def _w05_prenotice(case: dict, ctx: dict) -> Outcome:
     if not route.warning_path(case):
         return Outcome("not_applicable", "서면경고 사건에서만 확인합니다.")
-    need = [lb for k, lb in (("prenotice_date", "처분사전통지일"), ("opinion_deadline", "의견제출기한")) if not _known(case, k)]
+    need = [lb for k, lb in (("prenotice_date", "처분사전통지일"), ("opinion_deadline", "의견제출기한")) if not case_value(case, k)]
     if not need:
         return Outcome("pass", "처분사전통지일과 의견제출기한을 입력했습니다(훈령 제21조제4항, 행정절차법 제21조).")
     return Outcome("fail", "입력이 필요합니다: " + ", ".join(need), _focus("/case/prenotice_date" if "처분사전통지일" in need else "/case/opinion_deadline"))
@@ -277,7 +274,7 @@ def _w05_prenotice(case: dict, ctx: dict) -> Outcome:
 def _r05w_period(case: dict, ctx: dict) -> Outcome:
     if not route.warning_path(case):
         return Outcome("not_applicable", "서면경고 사건에서만 확인합니다.")
-    a, b = _known(case, "prenotice_date"), _known(case, "opinion_deadline")
+    a, b = case_value(case, "prenotice_date"), case_value(case, "opinion_deadline")
     if not (a and b):
         return Outcome("needs_confirmation", "처분사전통지일과 의견제출기한을 입력하면 기간을 보여 드립니다.")
     try:
@@ -291,7 +288,7 @@ def _r05w_period(case: dict, ctx: dict) -> Outcome:
 def _w07_decision(case: dict, ctx: dict) -> Outcome:
     if not route.warning_path(case):
         return Outcome("not_applicable", "서면경고 사건에서만 확인합니다.")
-    d = _known(case, "warning_decision")
+    d = case_value(case, "warning_decision")
     if d == "keep":
         return Outcome("pass", "징계권자가 서면경고를 유지했습니다. 다음 단계에서 경고장을 작성합니다.")
     if d == "withdraw":
@@ -302,7 +299,7 @@ def _w07_decision(case: dict, ctx: dict) -> Outcome:
 def _w08_warning(case: dict, ctx: dict) -> Outcome:
     if not route.warning_path(case):
         return Outcome("not_applicable", "서면경고 사건에서만 확인합니다.")
-    if _known(case, "warning_date"):
+    if case_value(case, "warning_date"):
         return Outcome("pass", "경고장 수여일을 입력했습니다. 다음은 10단계 결과 정리입니다.")
     return Outcome("fail", "경고장 수여일을 입력해 주세요.", _focus("/case/warning_date"))
 

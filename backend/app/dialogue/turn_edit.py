@@ -20,6 +20,15 @@ from . import late_when
 from . import revise_words
 
 
+def _back_to_question(db, case, step, st, rid, out: list[dict]) -> list[dict]:
+    """고친 뒤: 하던 질문을 다시 보이고 대화 상태를 저장한다."""
+    nq = _current(case, step, st)
+    if nq:
+        out.append(_question_msg(db, case, step, nq, rid, lead=C.BACK_TO))
+    _save(db, case["id"], step, st)
+    return out
+
+
 def _edit_target_act(case: dict, step: int, st: dict, cmd) -> dict | None:
     acts = case["acts"]
     if cmd.nth:
@@ -28,6 +37,13 @@ def _edit_target_act(case: dict, step: int, st: dict, cmd) -> dict | None:
         return acts[0]
     cur = _current(case, step, st)
     return _act(case, cur.act_id) if cur and cur.act_id else None
+
+
+def _apply(db, case, step, items, u, rid, say) -> tuple[dict, dict]:
+    """값을 반영하고 (새 사건 정보, 알림)을 돌려준다. say(반영 결과) → 알림 글."""
+    res = A.apply_values(db, case, items, u["id"])
+    case = _fresh(db, case["id"])
+    return case, _applied_msg(db, case, step, say(res), res.changes, u, rid)
 
 
 def _swap_phrase(db, case, step, st, cmd, u, rid) -> list[dict] | None:
@@ -43,18 +59,12 @@ def _swap_phrase(db, case, step, st, cmd, u, rid) -> list[dict] | None:
             items.append(_it(_ap(a["id"], k), revise_words.swap(v, cmd.label, cmd.value)))
     if not items:
         return None
-    cq = _current(case, step, st) if step == 4 else None
-    if cq is not None and cq.slot == "change":
+    if step == 4 and _asking_change(case, step, st):
         items.append(_it("/case/allegation_change", "changed"))  # 달라진 점 질문에서 행위 내용을 고쳤다
-    res = A.apply_values(db, case, items, u["id"])
-    case = _fresh(db, case["id"])
     text = C.SWAPPED.format(old=cmd.label, new=cmd.value, ro=A_.josa(cmd.value, "으로/로")[len(cmd.value):])
-    out = [_applied_msg(db, case, step, text, res.changes, u, rid)]
-    nq = _current(case, step, st)
-    if nq:
-        out.append(_question_msg(db, case, step, nq, rid, lead=C.BACK_TO))
-    _save(db, case["id"], step, st)
-    return out
+    case, msg = _apply(db, case, step, items, u, rid, lambda _res: text)
+    out = [msg]
+    return _back_to_question(db, case, step, st, rid, out)
 
 
 def _values_to_set(db, case, step, st, act, cmd, extractor, rid) -> tuple[list[dict], list[dict] | None]:
@@ -129,16 +139,11 @@ def _edit(db, case, step, st, cmd, text, extractor, u, rid) -> list[dict] | None
         if step == 4 and act is not None and _asking_change(case, step, st):
             items = items + [_it("/case/allegation_change", "changed")]  # 달라진 점 질문에서 행위 내용을 고쳤다
         items = _cite_duty_items(db, case, items)
-        res = A.apply_values(db, case, items, u["id"])
-        case = _fresh(db, case["id"])
-        fixed = [c for c in res.changes if c["old"] not in (None, "") and c["old"] != c["new"]]
-        out.append(_applied_msg(db, case, step, _ack(res.changes, fixed, st), res.changes, u, rid))
+        case, msg = _apply(db, case, step, items, u, rid, lambda res: _ack(
+            res.changes, [c for c in res.changes if c["old"] not in (None, "") and c["old"] != c["new"]], st))
+        out.append(msg)
     case = _fresh(db, case["id"])
-    nq = _current(case, step, st)
-    if nq:
-        out.append(_question_msg(db, case, step, nq, rid, lead=C.BACK_TO))
-    _save(db, case["id"], step, st)
-    return out
+    return _back_to_question(db, case, step, st, rid, out)
 
 
 def _cancel(db: Database, case: dict, step: int, rid) -> list[dict]:

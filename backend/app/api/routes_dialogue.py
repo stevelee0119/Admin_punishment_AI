@@ -245,56 +245,40 @@ def _register_turns(app, ctx, _hl_lock) -> None:
             turn.event.set()
         return _ok({"stopping": stopping}, request.state.rid)
 
-    @app.post("/v1/cases/{case_id}/messages/{message_id}/polish")
-    async def message_polish(request: Request, case_id: str, message_id: str):
-        """1단계 마무리의 혐의사실 문장 정리(2026-12-11 사용자 요청): 화면이 '정리하고 있어요' 알림을 보인 뒤 이 요청을 보낸다.
-        AI가 정리한 글(검사 통과분)을 반영하고 단계 정리 메시지를 붙인다. 같은 알림에 겹친 요청은 앞 요청 결과를 쓴다."""
+    async def after_notice(request: Request, case_id: str, message_id: str, name: str, finish):
+        """'…하고 있어요' 알림(message_id) 뒤의 요청: finish(열린 저장소, 사건, 단계)가 만든 메시지를 돌려준다. 같은 알림에 겹친 요청은 차례로."""
         ov = ctx.session(request)
         b = await ctx.body_of(request)
 
         def run():
-            r = ov.db.q1("SELECT * FROM chat_messages WHERE id = ? AND case_id = ?", (message_id, case_id))
+            r = ov.db.q1("SELECT step FROM chat_messages WHERE id = ? AND case_id = ?", (message_id, case_id))
             if not r:
                 raise not_found("메시지")
-            c = case_svc.get_case(ov.db, case_id)
-            msgs = turn_finish.polish_now(ov.db, c, r["step"], message_id, request.state.rid, _polisher())
-            _plan_ahead(ov.db, case_id, r["step"], msgs)
+            msgs = finish(ov, case_svc.get_case(ov.db, case_id), r["step"])
             return msgs, case_svc.get_case(ov.db, case_id)["revision"]
-        async with _hl_lock("polish", case_id, message_id):
-            return await run_in_threadpool(ctx.idem, request, ov, "messages.polish", b, run, 201)
+        async with _hl_lock(name, case_id, message_id):
+            return await run_in_threadpool(ctx.idem, request, ov, f"messages.{name}", b, run, 201)
+
+    @app.post("/v1/cases/{case_id}/messages/{message_id}/polish")
+    async def message_polish(request: Request, case_id: str, message_id: str):
+        """1단계 마무리의 혐의사실 문장 정리(2026-12-11 사용자 요청): 화면이 '정리하고 있어요' 알림을 보인 뒤 이 요청을 보낸다.
+        AI가 정리한 글(검사 통과분)을 반영하고 단계 정리 메시지를 붙인다. 같은 알림에 겹친 요청은 앞 요청 결과를 쓴다."""
+        def finish(ov, c, step):
+            msgs = turn_finish.polish_now(ov.db, c, step, message_id, request.state.rid, _polisher())
+            _plan_ahead(ov.db, case_id, step, msgs)
+            return msgs
+        return await after_notice(request, case_id, message_id, "polish", finish)
 
     @app.post("/v1/cases/{case_id}/messages/{message_id}/recommend")
     async def message_recommend(request: Request, case_id: str, message_id: str):
         """2단계 추천 질문(2026-12-14 사용자 요청): 추천에 3초 이상 걸릴 것 같으면 엔진이 '추천하고 있어요' 알림을 먼저 보내고,
         화면이 기다림 화면을 보이며 이 요청으로 추천 질문을 받는다. 같은 알림에 겹친 요청은 앞 결과를 쓴다."""
-        ov = ctx.session(request)
-        b = await ctx.body_of(request)
-
-        def run():
-            r = ov.db.q1("SELECT * FROM chat_messages WHERE id = ? AND case_id = ?", (message_id, case_id))
-            if not r:
-                raise not_found("메시지")
-            c = case_svc.get_case(ov.db, case_id)
-            msgs = turn_finish.recommend_now(ov.db, c, r["step"], message_id, request.state.rid, _recommender())
-            return msgs, case_svc.get_case(ov.db, case_id)["revision"]
-        async with _hl_lock("recommend", case_id, message_id):
-            return await run_in_threadpool(ctx.idem, request, ov, "messages.recommend", b, run, 201)
+        return await after_notice(request, case_id, message_id, "recommend", lambda ov, c, step: turn_finish.recommend_now(ov.db, c, step, message_id, request.state.rid, _recommender()))
 
     @app.post("/v1/cases/{case_id}/messages/{message_id}/group")
     async def message_group(request: Request, case_id: str, message_id: str):
         """2단계 마지막 정리(2026-12-14 사용자 요청): 같은 징계건명의 사실을 한 항으로 묶고 단계 정리 메시지를 붙인다."""
-        ov = ctx.session(request)
-        b = await ctx.body_of(request)
-
-        def run():
-            r = ov.db.q1("SELECT * FROM chat_messages WHERE id = ? AND case_id = ?", (message_id, case_id))
-            if not r:
-                raise not_found("메시지")
-            c = case_svc.get_case(ov.db, case_id)
-            msgs = turn_finish.group_now(ov.db, c, r["step"], message_id, request.state.rid)
-            return msgs, case_svc.get_case(ov.db, case_id)["revision"]
-        async with _hl_lock("group", case_id, message_id):
-            return await run_in_threadpool(ctx.idem, request, ov, "messages.group", b, run, 201)
+        return await after_notice(request, case_id, message_id, "group", lambda ov, c, step: turn_finish.group_now(ov.db, c, step, message_id, request.state.rid))
 
     @app.post("/v1/cases/{case_id}/messages/{message_id}/undo")
     async def message_undo(request: Request, case_id: str, message_id: str):

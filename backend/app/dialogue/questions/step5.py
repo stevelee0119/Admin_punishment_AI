@@ -3,16 +3,17 @@ from __future__ import annotations
 
 import re
 
+from ...domain.casefields import case_value, schedule_victims
 from .. import copy as C
 from .. import when
 from ..engine_text import _is_no, _it, _short_no, clean, formal
 from ..late_members import MEMBER_MAX, MEMBER_MIN, _genders, _members
 from ..late_recusal import RECUSAL_GROUNDS, _member_spans, label_unnamed, recusal_note, recusal_reasons
-from ..late_when import _HHMM, _SAME, _YEAR, _after_dt, _cf, _place, _resolve_dt, dt_parts
+from ..late_when import _HHMM, _SAME, _YEAR, _after_dt, _place, _resolve_dt, dt_parts
 from ..late import auto_committee, committee_of, committee_parts, member_count, shape
 from .common_late import read_tracked_date
 from ...domain import route
-from ..cells import Question, rec, val
+from ..cells import Question, rec
 from .ask import _q
 from .common_late import sexual_charge
 from .spec import Answer, AnswerCtx, QuestionSpec as Q, ans
@@ -28,20 +29,20 @@ def read_committee(c: AnswerCtx) -> Answer:
     # 원인(사용자 의견 2026-12-02): '본부근무대장이 징계권자입니다'처럼 직위를 앞에 말하면 징계권자를 못 읽어,
     # 두 칸이 다 차야 넘어가는 질문이 그대로 다시 나왔다. 앞뒤 어순을 모두 읽고, 징계권자에서 위원회 이름을 만든다.
     com, auth = committee_parts(text)
-    if not com and not auth and not _cf(case, "committee_name") and not re.search(r"징계권자", text) and "위원회" in text:
+    if not com and not auth and not case_value(case, "committee_name") and not re.search(r"징계권자", text) and "위원회" in text:
         # 읽지 못한 말은 위원회 이름이라는 표시('위원회')가 있을 때만 그대로 받는다. 없으면 AI가 자리를 고르고 코드가 검증한다
         # (2026-12-14 감사: '5대대장님이세요'가 위원회 이름 '5대대장님이세'로 저장됨)
         com = clean(text) or None
-    if not auth and not _cf(case, "authority_title") and _cf(case, "committee_name") and not com:
+    if not auth and not case_value(case, "authority_title") and case_value(case, "committee_name") and not com:
         auth = clean(text) or None  # 위원회만 들은 뒤 '징계권자 직위도…'에 대한 짧은 답('3대대장이요')
-    if com and com != _cf(case, "committee_name"):
+    if com and com != case_value(case, "committee_name"):
         items.append(_it("/case/committee_name", com))
     if auth:
         items.append(_it("/case/authority_title", auth))
         unit = (case.get("settings") or {}).get("unit.name")
         derived = committee_of(auth, unit)
-        cur = _cf(case, "committee_name")
-        if not com and derived and (not cur or (cur != derived and auto_committee(cur, _cf(case, "authority_title") or auth, unit))):
+        cur = case_value(case, "committee_name")
+        if not com and derived and (not cur or (cur != derived and auto_committee(cur, case_value(case, "authority_title") or auth, unit))):
             items.append(_it("/case/committee_name", derived))
     return ans(items)
 
@@ -70,7 +71,7 @@ def read_hearing(c: AnswerCtx) -> Answer:
         v, follow, src = _resolve_dt(slot, text, st, need_time=True)
         if v:
             items.append(_it("/case/hearing_datetime", v))
-        if not continuing and not _cf(case, "hearing_place"):
+        if not continuing and not case_value(case, "hearing_place"):
             place = _place(_after_dt(text))
             if place:
                 items.append(_it("/case/hearing_place", place))
@@ -95,10 +96,10 @@ def _status_items(targets: list[str], status: str, at: str | None = None) -> lis
 def _same_as_notice(case: dict, text: str) -> list[dict]:
     """'같이 전달했어요'·'같은 날 줬어요'·'위와 같음': 앞의 고지서 전달을 이어 받는다(사용자 의견 2026-12-02).
     '같은 날 14시에'처럼 시각만 새로 말하면 날짜만 이어 받는다."""
-    prev_at = _cf(case, "notice_received_at")
+    prev_at = case_value(case, "notice_received_at")
     hm = _HHMM.search(when.parse("2000년 1월 1일 " + text).time_text or "")
     at = f"{prev_at[:10]} {hm.group(1)}:{hm.group(2)}" if prev_at and hm else prev_at
-    return _status_items(["attend"], _cf(case, "notice_doc_status"), at)
+    return _status_items(["attend"], case_value(case, "notice_doc_status"), at)
 
 
 def _each_document(text: str) -> Answer:
@@ -132,7 +133,7 @@ def read_doc_delivery(c: AnswerCtx) -> Answer:
     slot, case, text, st = c.slot, c.case, c.text, c.st
     pend = st.get("pending") or {}
     if slot == "attend_delivery" and not pend.get("slot") and _SAME.search(text) and not when.parse(text).dates \
-            and _cf(case, "notice_doc_status"):
+            and case_value(case, "notice_doc_status"):
         return ans(_same_as_notice(case, text))
     extra = pend.get("extra") if pend.get("slot") == slot else None
     if not extra and "고지서" in text and re.search(r"출석\s*통지", text) and not re.search(r"둘\s*다|모두|같이|함께", text):
@@ -141,7 +142,7 @@ def read_doc_delivery(c: AnswerCtx) -> Answer:
     if not extra and re.search(r"아직|예정", text):
         return ans(_status_items(targets, "not_yet"))
     if not extra and UNDELIVERED.search(text):
-        prev = _cf(case, "notice_special")
+        prev = case_value(case, "notice_special")
         return ans(_status_items(targets, "undeliverable")
                       + [_it("/case/notice_special", ((prev + " / ") if prev else "") + formal(text))])
     st["_extra"] = {"targets": targets}
@@ -268,7 +269,7 @@ def read_opinion_office(c: AnswerCtx) -> Answer:
 def unknown_hearing(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:
     it = _it
     out = [it("/case/hearing_datetime", None, "unknown")]
-    if not _cf(case, "hearing_place"):
+    if not case_value(case, "hearing_place"):
         out.append(it("/case/hearing_place", None, "unknown"))
     return out, []
 
@@ -322,8 +323,7 @@ def order(case: dict, state: dict) -> Question | None:
          or _first_left(cf, ("hearing_directions", "directions"), ("notice_doc_status", "notice_delivery"), ("attend_doc_status", "attend_delivery")))
     if q:
         return q
-    if not rec(cf, "victim_notice_at") and any(val(p["fields"], "relation") == "피해자" and val(p["fields"], "schedule_notice") == "yes"
-                                               for p in case["parties"]):
+    if not rec(cf, "victim_notice_at") and schedule_victims(case):
         return _q("victim_notice")  # 개최일시 안내를 신청한 피해자가 있을 때만(훈령 제27조제1항, 기한·확인사항 표)
     # 위원 수·성별·제척은 5단계 '징계등 의결기록'(별지 제9호 뒤쪽) 작성에 쓴다(2026-12-06 사용자 요청: 의결기록은 의결서보다 먼저 작성).
     # 불참은 위원회 때 확정되므로 여기서는 처음 정한 위원 수대로 위원 표 칸을 만들고, 불참 칸은 위원장이 직접 적는다.

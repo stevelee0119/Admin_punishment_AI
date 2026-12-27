@@ -16,6 +16,7 @@ from datetime import date
 import math
 import re
 
+from .passages import doc_frequency, in_force
 from .. import logs
 from ..repositories.db import Database
 from . import ranges
@@ -97,13 +98,13 @@ def legal_rows(db: Database, on_date: str | None = None) -> list:
     day = on_date or date.today().isoformat()
     return [r for r in db.q(f"SELECT * FROM source_articles WHERE doc_id IN ({','.join('?' * len(LEGAL_DOCS))})", LEGAL_DOCS)
             if (r["chapter"] or "") not in EXCLUDED_CHAPTERS
-            and (not r["effective_from"] or r["effective_from"] <= day) and (not r["effective_to"] or r["effective_to"] >= day)]
+            and in_force(r, day)]
 
 
 def _idf(kws: list[str], rows: list) -> dict[str, float]:
     """낱말이 드물게 나올수록 큰 무게."""
     n = len(rows)
-    return {kw: math.log((n + 1) / (sum(1 for r in rows if kw in r["title"] or kw in r["text"]) + 1)) + 0.1 for kw in kws}
+    return {kw: math.log((n + 1) / (doc_frequency(kw, rows) + 1)) + 0.1 for kw in kws}
 
 
 def _doc_weight(r, sizing: bool) -> float:

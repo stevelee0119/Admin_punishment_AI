@@ -6,8 +6,9 @@
 """
 from __future__ import annotations
 
+from ..domain.casefields import case_value
 from ..domain.util import known as v
-from .common import Missing, _cf, _fmt_date, _join, _set, approval_line, duty_word, unit_of
+from .common import Missing, _fmt_date, _join, _set, approval_line, duty_word, unit_of
 
 from .facts import _charge_names, _charges, _snapshot_rows
 
@@ -30,13 +31,13 @@ def fact_report(case):
         m.items.append({"path": "acts#duty", "label": "위반한 의무(개요)"})  # 건명(acts)과 다른 열쇠(화면 목록 key)
     # 건의(사용자 결정 2026-12-02): 담당자가 고른 '징계의결요구'·'징계의결불요구'·'징계의결불요구(서면경고)'.
     # '징계권자의 조치'란은 건의와 관계없이 비운다(2026-12-03 사용자 결정: 서식의 '요구' 문구도 지움, 징계권자가 출력본에 직접 적음).
-    decision = _cf(case, "referral_decision")
+    decision = case_value(case, "referral_decision")
     if decision == "request":
         suggestion = "징계의결요구"
     elif decision == "not_required":
         # 불요구 이유는 징계의결불요구 사유서(D32)에만 적는다(2026-12-14 사용자 결정 — 건의란에 '(이유: …)'를 붙이지 않음).
         # 참고: 훈령 제20조④ 후단은 조사결과 보고에 불요구 이유를 명시하라고 정한다 — 사유서 서식이 오면 붙임으로 둘지 함께 정한다.
-        suggestion = "징계의결불요구(서면경고)" if _cf(case, "warning_planned") == "yes" else "징계의결불요구"
+        suggestion = "징계의결불요구(서면경고)" if case_value(case, "warning_planned") == "yes" else "징계의결불요구"
     else:
         m.items.append({"path": "/case/referral_decision", "label": "건의(징계의결요구·불요구)"})
         suggestion = None
@@ -50,7 +51,7 @@ def fact_report(case):
         m.items.append({"path": "materials", "label": "증거요지"})
     # 정상자료는 '상벌발췌확인서'로 고정(사용자 결정 2026-12-02). 상벌 내역은 상벌발췌확인서에 있다.
     mitigation = ["상벌발췌확인서"]
-    fields = {"official_number": _cf(case, "official_number"), "unit": unit, "position": position,
+    fields = {"official_number": case_value(case, "official_number"), "unit": unit, "position": position,
               "rank_sn": f"{rank}({sn})" if rank and sn else rank, "name": name, "charge": table_charge(_charge_names(case)) if charge else None,
               "duty": duty, "subject_ref": f" {rank} {name}" if rank and name else None,
               "evidence": materials, "mitigation": mitigation, "suggestion": suggestion,
@@ -71,9 +72,9 @@ def stop_notice(case):
     unit = m.need("/subject/unit", "소속", v(s.get("unit")))
     rank = m.need("/subject/rank", "계급", v(s.get("rank")))
     name = m.need("/subject/name", "성명", v(s.get("name")))
-    agency = m.need("/case/notice_agency", "통보기관", _cf(case, "notice_agency"))
-    day = m.need("/case/notice_date", "통보일자", _fmt_date(_cf(case, "notice_date")))
-    case_no = m.need("/case/notice_case_no", "사건번호", _cf(case, "notice_case_no"))
+    agency = m.need("/case/notice_agency", "통보기관", case_value(case, "notice_agency"))
+    day = m.need("/case/notice_date", "통보일자", _fmt_date(case_value(case, "notice_date")))
+    case_no = m.need("/case/notice_case_no", "사건번호", case_value(case, "notice_case_no"))
     fields = {"unit_name": _set(case, "unit.name"), "unit": unit, "rank": rank, "name": name,
               "agency": agency, "notice_date": day, "case_no": case_no}
     return {"subject": _join(unit, rank, name), "notice": " · ".join(x for x in (agency, day, case_no) if x)}, fields, m.items
@@ -85,7 +86,7 @@ def always(case):
 
 
 def only_not_proceed(case):
-    ok = _cf(case, "notice_kind") == "수사기관" and _cf(case, "proceed_decision") == "not_proceed"
+    ok = case_value(case, "notice_kind") == "수사기관" and case_value(case, "proceed_decision") == "not_proceed"
     return ok, None if ok else "수사 개시 통보를 받고 ‘진행하지 않기로 결정’한 경우에 만듭니다(훈령 제23조④)."
 
 

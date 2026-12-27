@@ -111,10 +111,14 @@ def _named_by_topic(case: dict, st: dict, cur: cells.Question, x: str, ahead: li
     return named
 
 
+def _part_for(quote: str, nq: cells.Question, paths: list, labs: list) -> R.Part:
+    """말 조각 → 그 질문으로 보낼 조각."""
+    return R.Part("0", quote, targets.Target(0, "next", _place_label(paths) or (labs[0] if labs else ""), nq.slot, "", nq.act_id, nq.text))
+
+
 def _next_part(x: str, quote: str, named: tuple) -> tuple:
     """(문장, 곧 물을 질문으로 보낼 조각)."""
-    nq, paths, labs = named
-    return x.strip(), R.Part("0", quote, targets.Target(0, "next", _place_label(paths) or (labs[0] if labs else ""), nq.slot, "", nq.act_id, nq.text))
+    return x.strip(), _part_for(quote, *named)
 
 
 def _narrow(named: list, cur: cells.Question) -> list:
@@ -333,8 +337,7 @@ def _act_parts(case: dict, step: int, st: dict, cur: cells.Question, ftext: str)
                 paths = [i["path"] for i in targets.slot_items(nq, case, st)[0]]
             except Exception:  # noqa: BLE001
                 paths = []
-            labs = QS.labels(nq, case, st)
-            part = R.Part("0", seg, targets.Target(0, "next", _place_label(paths) or (labs[0] if labs else ""), nq.slot, "", nq.act_id, nq.text))
+            part = _part_for(seg, nq, paths, QS.labels(nq, case, st))
         out.append((seg, part, True))
     return out
 
@@ -354,10 +357,8 @@ def _cond_holds(case: dict, st: dict, cur: cells.Question, text: str, cond: tupl
                 return False
             continue
         if its is None:
-            try:
-                its = QS.answer(cur.slot, cur, case, text, _copy.deepcopy(st), lambda *_a, **_k: [])[0] if text.strip() else []
-            except Exception:  # noqa: BLE001
-                its = []
+            a = QS.try_answer(cur.slot, cur, case, text, st) if text.strip() else None
+            its = a.items if a else []
         said = [i.get("value") for i in its if i["path"] == path and i.get("value") not in (None, "")]
         if said:
             if not all(v in values for v in said):

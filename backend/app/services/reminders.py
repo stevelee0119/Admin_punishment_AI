@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+from ..domain.casefields import schedule_victims
 from ..domain.util import known as _val
 from ..repositories.db import Database
 from . import cases as case_svc
@@ -26,11 +27,6 @@ COLUMNS = [
     ("report", "report_date", 10),
 ]
 DONE = ("closed", "archived")
-
-
-def _victim_requested(case: dict) -> bool:
-    return any(_val(p["fields"].get("relation")) == "피해자" and _val(p["fields"].get("schedule_notice")) == "yes"
-               for p in case["parties"])
 
 
 def _attend_late(case: dict) -> bool:
@@ -84,7 +80,7 @@ def _row(case: dict) -> dict:
             planned = _val(cf.get("hearing_datetime"))
             cells.append({"key": key, "step": step, "value": planned, "state": "planned" if planned else "empty"})
             continue
-        if key == "victim" and not value and not _victim_requested(case):
+        if key == "victim" and not value and not schedule_victims(case):
             cells.append({"key": key, "step": step, "value": None, "state": "na"})
             continue
         state = "done" if value else "empty"

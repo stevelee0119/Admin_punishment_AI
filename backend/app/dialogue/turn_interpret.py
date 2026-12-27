@@ -18,8 +18,8 @@ from .engine_public import ROUTE_FIELDS, _FREE_MAX, _SUSPECT, _label, _route_fit
 from .read_base import _is_unknown, _nth
 from .read_change import _NOT_BUT
 from .engine_text import _bare, _it
-from .turn_send import _answer_msg, _msg
-from .turn_state import _Turn
+from .turn_send import _msg
+from .turn_state import _Turn, _answer_question, _to_question
 from . import cells
 from . import targets
 
@@ -183,7 +183,7 @@ def _wait_or_ask_by_morph(tn: _Turn):
             # 묻는 마디 하나뿐인 말만 규칙이 바로 질문으로 답한다. 앞에 다른 마디가 있으면('피해자가 일병인데 진술권이 있는지 궁금해요')
             # 그 마디의 새 사실을 넣을지 AI 판정·코드 검사가 본다(2026-12-03 '질문 속 입력되지 않은 정보는 그 항목에')
             tn.settled, tn.structural = True, True
-            tn.qtext, tn.ftext = " ".join(x for x in (tn.qtext, tn.ftext) if x), ""
+            _to_question(tn)
 
 
 def _unknown_by_shape(tn: _Turn) -> bool:
@@ -247,7 +247,7 @@ def _sort_parts(tn: _Turn, rd, blank):
         tn.settled, tn.hold, tn.ftext = True, True, ""
     elif R.only_asks(rd):
         tn.settled, tn.search_q = True, ("" if tn.qtext else " ".join(rd.keywords))
-        tn.qtext, tn.ftext = " ".join(x for x in (tn.qtext, tn.ftext) if x), ""
+        _to_question(tn)
     elif QS.of(tn.cur.slot).free and rd.answers and not asks:
         pass  # 행위 서술은 날짜·장소·상대방을 함께 말하는 답이다: 나누지 않고 그 질문의 규칙이 통째로 읽는다
     elif mine := _answer_only(tn, rd):
@@ -263,13 +263,12 @@ def _follow_intent(tn: _Turn, r, uncertain):
     if d.kind == "question":
         if not tn.qtext:
             tn.search_q = d.query
-        tn.qtext, tn.ftext = " ".join(x for x in (tn.qtext, tn.ftext) if x), ""
+        _to_question(tn)
     elif d.kind == "edit":
         tn.routed = (d.field, d.quote)
     elif uncertain and d.kind == "ask":
         tn.st["pending"] = {"need": "q_or_a", "text": tn.ftext}
-        if tn.qtext:
-            tn.out.append(_answer_msg(tn.db, tn.case, tn.step, tn.qtext, tn.rid, tn.can_summarize))
+        _answer_question(tn)
         tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "question", {"slot": "q_or_a", "text": C.Q_OR_A.format(text=tn.ftext)}, tn.rid))
         _save(tn.db, tn.case["id"], tn.step, tn.st)
         return tn.out

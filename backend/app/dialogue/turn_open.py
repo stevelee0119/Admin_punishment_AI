@@ -18,8 +18,8 @@ from .engine_text import _AGREE, _bare, _it, _short_no
 from .engine_slots import authority_choice
 from .turn_edit import _cancel, _edit
 from .turn_finish import _finish
-from .turn_send import _answer_msg, _current, _msg, _question_msg
-from .turn_state import _Turn, _ask_current, _notice
+from .turn_send import _current, _msg, _question_msg
+from .turn_state import _Turn, _ask_current, _notice, _answer_question
 from . import cells
 from . import frames
 
@@ -120,8 +120,7 @@ def _wait_for_user(tn: _Turn):
                                                or (2 <= tn.step <= 4 and _defers_current(tn.case, tn.st, tn.cur, tn.ftext))
                                                or (2 <= tn.step <= 4 and (SH.trails_off(_bare(tn.ftext)) or SH.muses(_bare(tn.ftext))))))):
         # 기다려 달라는 말('잠깐만요', '자료 찾아보고 올게요')은 어느 질문에서도 저장하지 않는다(AI가 없어도, 2026-12-06)
-        if tn.qtext:
-            tn.out.append(_answer_msg(tn.db, tn.case, tn.step, tn.qtext, tn.rid, tn.can_summarize))
+        _answer_question(tn)
         if tn.cur.slot == "done":
             _notice(tn, C.HOLD)
         else:

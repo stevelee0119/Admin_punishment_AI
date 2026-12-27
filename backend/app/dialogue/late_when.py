@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from datetime import datetime
 
-from ..domain.util import known
+from ..domain.casefields import case_value
 from ..rules import deadlines as DL
 from . import copy as C, when
 from .engine_text import _DT_PHRASE, clean
@@ -13,10 +13,6 @@ from .engine_text import _DT_PHRASE, clean
 _YEAR = re.compile(r"(?<!\d)(\d{4})(?!\d)|(?<!\d)(\d{2})\s*년")
 _HHMM = re.compile(r"(\d{2}):(\d{2})")
 _SAME = re.compile(r"같이|함께|동시에|한꺼번에|같은\s*(?:날|때|시간|시각)|위와\s*같|앞과\s*같|똑같|마찬가지|그때")
-
-
-def _cf(case: dict, k: str):
-    return known(case["case_fields"].get(k))
 
 
 _YEAR_ONLY = re.compile(r"(?<!\d)(20\d{2})(?!\d)(?!\s*(?:호|층|번|동|명|원|차|회|기|대|중|연))|(?<!\d)(\d{2})\s*년")
@@ -169,7 +165,7 @@ def notice_period_note(case: dict, changed_paths: set[str]) -> dict | None:
         return {"level": "warning", "procedural": True, "highlight": [law] if att else [],
                 "text": f"{labels}를 받은 일시{when_txt}가 개최 일시 {_show(hearing)} 기준 도달 기한({_show(due)})보다 늦어요. {law}{tail}"}
     now = _now()
-    if "/case/hearing_datetime" in changed_paths and now > due and not any(_cf(case, k) for k in ("attend_received_at",)):
+    if "/case/hearing_datetime" in changed_paths and now > due and not any(case_value(case, k) for k in ("attend_received_at",)):
         return {"level": "warning", "procedural": True, "highlight": ["군인 징계령 제9조제1항 위반 소지가 있어요."],
                 "text": f"지금({_show(now)}) 기준으로 개최 일시 {_show(hearing)}까지 3일이 남지 않았어요. 출석통지서를 {_show(due)} 이전까지 "
                         f"도달시킬 수 없어 군인 징계령 제9조제1항 위반 소지가 있어요. 개최 일시를 늦추는 것을 검토해 주세요." + tail}

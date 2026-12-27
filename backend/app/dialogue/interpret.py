@@ -293,10 +293,7 @@ def route_of(rd: Reading | None, fields: list[str]):
     """intent.Route 꼴. 조각이 하나도 없으면(분명하지 않음) None — 판정(intent.decide)이 되묻는다."""
     if rd is None or not rd.parts or only_chat(rd):
         return None
-    values = [(p.target.label, p.quote) for p in rd.others + rd.fixes]
-    intent = "answer" if rd.answers else ("edit" if values else "question")
-    f, q = next(((f, q) for f, q in values if f in fields), ("", ""))
-    return Route(intent, f, q, values, list(rd.keywords))
+    return Route.of(bool(rd.answers), [(p.target.label, p.quote) for p in rd.others + rd.fixes], list(rd.keywords), fields)
 
 
 def raw_placement(rd: Reading | None, kinds: tuple[str, ...] = ("asked", "open")) -> dict | None:

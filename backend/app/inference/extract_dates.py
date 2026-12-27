@@ -52,10 +52,14 @@ def find_dates(text: str, *, known_only: bool = True, default_year: int | None =
     (known_only=False일 때만 value=None으로 돌려준다 — 대화에서 연도를 묻기 위함).
     default_year: 사용자가 따로 말한 연도(대화에서 되물어 들은 값). 추정한 연도가 아니다."""
     hits: list[DateHit] = []
-    for m in _DATE_FULL.finditer(text):
-        y, mo, d = _year(m.group(1)), int(m.group(2)), int(m.group(3))
+
+    def known(y: int, mo: int, d: int, start: int, end: int) -> None:
+        """연도까지 아는 날짜(달력에 있는 날만)."""
         if _valid_ymd(y, mo, d):
-            hits.append(DateHit(m.start(), m.end(), m.group(0), f"{y:04d}-{mo:02d}-{d:02d}", False))
+            hits.append(DateHit(start, end, text[start:end], f"{y:04d}-{mo:02d}-{d:02d}", False))
+
+    for m in _DATE_FULL.finditer(text):
+        known(_year(m.group(1)), int(m.group(2)), int(m.group(3)), m.start(), m.end())
     md = sorted([*_DATE_MD.finditer(text), *_DATE_MD_DOT.finditer(text)], key=lambda m: m.start())
     for m in md:
         if any(h.start <= m.start() < h.end for h in hits):
@@ -67,16 +71,11 @@ def find_dates(text: str, *, known_only: bool = True, default_year: int | None =
         ya = _YEAR_AFTER.match(text, m.end())
         if ya and not any(h.start < ya.end() and ya.start(1) < h.end for h in hits):
             # 연도를 월·일 바로 뒤에 말한 꼴('11월 25일 2026년에'): 짐작이 아니라 적힌 연도를 읽는다(다음 날짜의 연도면 쓰지 않는다)
-            y = int(ya.group(1))
-            if _valid_ymd(y, mo, d):
-                hits.append(DateHit(m.start(), ya.end(), text[m.start():ya.end()], f"{y:04d}-{mo:02d}-{d:02d}", False))
+            known(int(ya.group(1)), mo, d, m.start(), ya.end())
         elif prev:  # 같은 답 안 앞 날짜의 연도를 이어 쓴다
-            y = int(max(prev, key=lambda h: h.end).value[:4])
-            if _valid_ymd(y, mo, d):
-                hits.append(DateHit(m.start(), m.end(), m.group(0), f"{y:04d}-{mo:02d}-{d:02d}", False))
+            known(int(max(prev, key=lambda h: h.end).value[:4]), mo, d, m.start(), m.end())
         elif default_year:  # 대화에서 연도를 따로 들은 경우(예: '몇 년도였나요?' → '2026년')
-            if _valid_ymd(default_year, mo, d):
-                hits.append(DateHit(m.start(), m.end(), m.group(0), f"{default_year:04d}-{mo:02d}-{d:02d}", False))
+            known(default_year, mo, d, m.start(), m.end())
         else:  # 연도를 추정하지 않는다(사용자 결정 2026-11-30). 값 없이 표시만 하고 대화에서 연도를 묻는다.
             hits.append(DateHit(m.start(), m.end(), m.group(0), None, True))
     if known_only:

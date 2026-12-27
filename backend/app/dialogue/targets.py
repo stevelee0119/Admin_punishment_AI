@@ -5,6 +5,7 @@ import copy
 import re
 from dataclasses import dataclass
 
+from ..domain.casefields import victims
 from ..config import env_str
 from ..domain.fields import FIELDS as SPEC
 from ..domain.util import known
@@ -181,7 +182,7 @@ PREV_MAX = 8  # 지시문에 보일 '앞에서 답한 질문' 수(가까운 것�
 def _slot_paths(q: cells.Question, case: dict) -> list[str]:
     """그 질문이 채우는 칸 경로(이미 답한 칸 포함). 피해자 질문은 _unknown_items가 빈 칸만 돌려주므로 칸 전체를 적는다."""
     if q.slot in ("victim_prefs", "victim_request"):
-        v = next((p for p in case["parties"] if cells.val(p["fields"], "relation") == "피해자"), None)
+        v = next(iter(victims(case)), None)
         keys = list(_V_KEYS.values()) if q.slot == "victim_prefs" else ["schedule_request_date", "schedule_request_method"]
         return [f"/parties/{v['id']}/{k}" for k in keys] if v else []
     return [i["path"] for i in QS.unknown_early(q, case)[0]]

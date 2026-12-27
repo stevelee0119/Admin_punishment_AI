@@ -68,27 +68,26 @@ class _Adds:
 _ADDS = _Adds()
 
 
-def _split_contrast(sent: str) -> tuple[str, str, int] | None:
-    """'A가 아니라 B' / 'A라고 했는데 B' / 'A에서 B로 바뀌었다' → (A쪽, B쪽, B가 시작하는 위치)."""
-    for rx in (_NB, _WAS_BUT, _FROM_TO):
+def _contrast(sent: str) -> tuple | None:
+    """견주어 말한 꼴의 (종류, 맞은 자리). 앞뒤에 모두 말이 있어야 하고, 'A 말고 B도'처럼 더하는 말은 아니다."""
+    for name, rx in (("nb", _NB), ("was", _WAS_BUT), ("moved", _FROM_TO)):
         m = rx.search(sent)
         if m and sent[: m.start()].strip() and sent[m.end():].strip():
-            if rx is _NB and _ADDS.search(sent[m.end():]):
-                return None
-            return sent[: m.start()], sent[m.end():], m.end()
+            return None if rx is _NB and _ADDS.search(sent[m.end():]) else (name, m)
     return None
+
+
+def _split_contrast(sent: str) -> tuple[str, str, int] | None:
+    """'A가 아니라 B' / 'A라고 했는데 B' / 'A에서 B로 바뀌었다' → (A쪽, B쪽, B가 시작하는 위치)."""
+    got = _contrast(sent)
+    return (sent[: got[1].start()], sent[got[1].end():], got[1].end()) if got else None
 
 
 def contrast_kind(sent: str) -> str | None:
     """견주어 말한 꼴의 종류: 'nb'('A가 아니라 B' — 지금 답 안의 설명일 수도 있다), 'was'('A라고 했는데 B' — 앞서 한 말을 가리킨다),
     'moved'('A에서 B로 바뀌었다')."""
-    for name, rx in (("nb", _NB), ("was", _WAS_BUT), ("moved", _FROM_TO)):
-        m = rx.search(sent or "")
-        if m and sent[: m.start()].strip() and sent[m.end():].strip():
-            if rx is _NB and _ADDS.search(sent[m.end():]):
-                return None
-            return name
-    return None
+    got = _contrast(sent or "")
+    return got[0] if got else None
 
 
 def _whole_word(cand: str, texts: list[str]) -> str:

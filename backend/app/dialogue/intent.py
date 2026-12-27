@@ -255,6 +255,12 @@ class Route:
     values: list[tuple[str, str]] = dc_field(default_factory=list)  # (항목, 원문 구절)
     keywords: list[str] = dc_field(default_factory=list)
 
+    @classmethod
+    def of(cls, answered: bool, values: list[tuple[str, str]], keywords: list[str], fields: list[str]) -> "Route":
+        """지금 질문의 답이면 answer, 아니면 사건 정보가 있으면 edit, 그 밖은 question. 고를 수 있는 항목의 첫 값을 앞세운다."""
+        f, q = next(((f, q) for f, q in values if f in fields), ("", ""))
+        return cls("answer" if answered else "edit" if values else "question", f, q, values, keywords)
+
 
 @dataclass
 class Decision:
@@ -307,9 +313,7 @@ def parse(raw: dict, text: str, fields: list[str]) -> Route | None:
     values = _case_values(raw, text)
     keywords = [k for k in (_clean_quote(x) for x in (raw.get("keywords") or []) if isinstance(x, str)) if k and k in text][:3]
     if "reply" in raw or "case_values" in raw or "keywords" in raw:  # reply가 빠지면 답으로 보지 않는다(저장하지 않는 쪽)
-        intent = "answer" if raw.get("reply") is True else ("edit" if values else "question")
-        f, q = next(((f, q) for f, q in values if f in fields), ("", ""))
-        return Route(intent, f, q, values, keywords)
+        return Route.of(raw.get("reply") is True, values, keywords, fields)
     it = str(raw.get("intent", "")).strip().lower()  # 옛 형식
     if it not in INTENTS:
         return None

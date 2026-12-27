@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable
 
+from ..domain.casefields import victims
 from ..domain.steps import STEPS
 
 
@@ -109,7 +110,7 @@ def _related(c):
 
 
 def _victims(c):
-    return [p for p in c["parties"] if _known(p["fields"], "relation") == "피해자"]
+    return victims(c)
 
 
 def _questions_done(c):

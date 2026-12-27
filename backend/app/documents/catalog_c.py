@@ -8,11 +8,12 @@ from __future__ import annotations
 
 import re
 
+from ..domain.casefields import case_value, victims, schedule_victims
 from ..domain import ranks as _ranks, route
 from ..services.casefacts import victim_rights
 from ..services.allegation import josa
 from ..services.committee import ordered_votes
-from .common import Missing, _cf, _fmt_date, _join, _set, authority
+from .common import Missing, _fmt_date, _join, _set, authority
 from ..domain.util import known as v
 from .devtemplate import BOLD_MARK
 from .facts import TERM_DISPOSITION, TERM_HEARING, _charges, _snapshot_rows, hearing_place_text
@@ -40,8 +41,8 @@ def _subj(case, m: Missing, sn_required: bool = True) -> dict:
 
 
 def _disp(case, key_d="final_disposition", key_p="final_period") -> str | None:
-    d = _cf(case, key_d)
-    return f"{d} {_cf(case, key_p) or ''}".strip() if d else None
+    d = case_value(case, key_d)
+    return f"{d} {case_value(case, key_p) or ''}".strip() if d else None
 
 
 def _committee_unit(name: str | None) -> str | None:
@@ -53,7 +54,7 @@ def _committee_unit(name: str | None) -> str | None:
 
 def _record_unit(case) -> str | None:
     """의결서 '(부대/기관명)' 자리: 설정 › 부대 정보의 부대명, 없으면 말한 위원회 이름에서 '징계위원회'를 뺀 것."""
-    return (case.get("settings", {}).get("unit.name") or "").strip() or _committee_unit(_cf(case, "committee_name"))
+    return (case.get("settings", {}).get("unit.name") or "").strip() or _committee_unit(case_value(case, "committee_name"))
 
 
 # ================= 5단계 =================
@@ -62,11 +63,11 @@ def request_notice(case):
     m = Missing()
     s = _subj(case, m)
     facts = _snapshot_rows(case, m, TERM_HEARING)
-    when = m.need("/case/hearing_datetime", "위원회 개최 예정 일시", _dt(_cf(case, "hearing_datetime")))
-    sur = _cf(case, "surcharge_applicable")
+    when = m.need("/case/hearing_datetime", "위원회 개최 예정 일시", _dt(case_value(case, "hearing_datetime")))
+    sur = case_value(case, "surcharge_applicable")
     if sur not in ("yes", "no"):
         m.items.append({"path": "/case/surcharge_applicable", "label": "징계부가금 부과 대상 여부"})
-    auth = _cf(case, "authority_title")
+    auth = case_value(case, "authority_title")
     # 징계사유가 길면 고지서가 한 장을 넘으므로 '별지 참조'로 적고 사유는 붙임(고지서 별지)으로 보낸다(2026-12-04 사용자 요청).
     ref = "별지 참조" if facts else None
     fields = {"unit": s["unit"], "rank": s["rank"], "service_number": s["sn"], "name": s["name"], "facts": ref,
@@ -87,11 +88,11 @@ def attendance_notice(case):
     m = Missing()
     s = _subj(case, m)
     charge = m.need("acts", "징계 건명", _charges(case))
-    when = m.need("/case/hearing_datetime", "출석 일시", _dt(_cf(case, "hearing_datetime")))
+    when = m.need("/case/hearing_datetime", "출석 일시", _dt(case_value(case, "hearing_datetime")))
     place = m.need("/case/hearing_place", "출석 장소", hearing_place_text(case))
     reason = f"{charge} 관련 징계등 심의" if charge else None
     fields = {"unit": s["unit"], "rank": s["rank"], "service_number": s["sn"], "name": s["name"], "reason": reason,
-              "when": when, "place": place, "committee_unit": _committee_unit(_cf(case, "committee_name"))}
+              "when": when, "place": place, "committee_unit": _committee_unit(case_value(case, "committee_name"))}
     return {"subject": _join(s["unit"], s["rank"], s["name"]), "reason": reason or "", "when": when, "place": place}, fields, m.items
 
 
@@ -99,7 +100,7 @@ def attendance_notice(case):
 def order_text(case) -> str | None:
     """의결주문(훈령 별표 9 주문란 기재방법): 징계처분은 '근신 10일 처분으로 의결한다.', 불문은 '불문으로 의결한다.'
     별표 9에 기재례가 없는 값('징계하지 않음')은 고치지 않고 그대로 둔다. 징계부가금 금액은 의결 기록에 없어 붙이지 않는다."""
-    d = _cf(case, "decision_disposition")
+    d = case_value(case, "decision_disposition")
     if not d:
         return None
     if d == "불문":
@@ -134,14 +135,14 @@ def resolution(case):
     charge = m.need("acts", "비행건명", _charges(case))
     facts = _snapshot_rows(case, m, TERM_HEARING)
     dec = m.need("/case/decision_disposition", "의결 결과", _disp(case, "decision_disposition", "decision_period"))
-    part = m.need("/case/participation", "당사자 및 본인 참여여부", _cf(case, "participation"))
-    admit = m.need("/case/fact_admission", "심의대상사실 인정여부", _cf(case, "fact_admission"))
+    part = m.need("/case/participation", "당사자 및 본인 참여여부", case_value(case, "participation"))
+    admit = m.need("/case/fact_admission", "심의대상사실 인정여부", case_value(case, "fact_admission"))
     # 진술란: 인정 여부(주어 '징계심의대상자는 …함.') → 주요 문답 → 최후 진술 순, 줄마다 기록 문체로(2026-12-05 사용자 점검)
     names = tuple(x for x in (v(case["subject"].get("rank")), v(case["subject"].get("name"))) if x)
     statement = [x for x in (record_sentence(admit, TERM_HEARING, names) if admit else None,
-                             record_sentence(_cf(case, "main_qa") or ""), record_sentence(_cf(case, "final_statement") or "")) if x]
+                             record_sentence(case_value(case, "main_qa") or ""), record_sentence(case_value(case, "final_statement") or "")) if x]
     evidence = [v(x["fields"].get("name")) for x in case["materials"] if v(x["fields"].get("name"))]
-    mitig = _cf(case, "mitigation")
+    mitig = case_value(case, "mitigation")
     fields = {"unit": s["unit"], "rank": s["rank"], "service_number": s["sn"], "name": s["name"], "decision": order_text(case),
               "charge": [charge] if charge else [], "facts": facts, "participation": [part] if part else [],
               "statement": statement, "evidence": [evidence_summary(evidence)] if evidence else [], "mitigation": [mitig] if mitig else [],
@@ -186,7 +187,7 @@ def disposition(case):
     a = authority(case)
     fields = {"unit_name": _set(case, "unit.name"), "unit": s["unit"], "rank": s["rank"], "service_number": s["sn"], "name": s["name"],
               "disposition": disp, "charge": charge, "facts_ref": "별지 ‘징계대상사실’과 같음", "reason": reason, "end_mark": "",
-              "disposition_date": _fmt_date(_cf(case, "disposition_date")),  # 우측 상단 날짜란 = 8단계 처분일(2026-12-06 사용자 요청)
+              "disposition_date": _fmt_date(case_value(case, "disposition_date")),  # 우측 상단 날짜란 = 8단계 처분일(2026-12-06 사용자 요청)
               "authority_title": a["title"], "authority_rank": a["rank"], "authority_name": a["name"]}
     return {"subject": _join(s["unit"], s["rank"], s["name"]), "disposition": disp, "charge": charge, "reason": reason,
             "attachment": "비행사실은 별지 ‘징계대상사실’(붙임 문서)로 붙입니다."}, fields, m.items
@@ -202,12 +203,12 @@ def disposition_attachment(case):
 # 훈령 제46조① 유예하면 별지 제14호 징계유예통지서를 교부하고, ② 유예기간 중 다시 징계사유에 해당하는 행위를 하면
 # 유예를 취소하고 별지 제15호 징계유예취소결정서를 통보한다. 징계의 종류는 징계위원회가 의결한 처분(유예한 처분)이다.
 def deferred(case):
-    ok = _cf(case, "authority_action") == "유예"
+    ok = case_value(case, "authority_action") == "유예"
     return ok, None if ok else "징계권자가 ‘유예’를 조치한 경우에 만듭니다(훈령 제46조, 군인 징계령 제21조)."
 
 
 def _number_token(case) -> str | None:
-    no = _cf(case, "official_number")
+    no = case_value(case, "official_number")
     return f"제 {no} 호" if no else None
 
 
@@ -227,7 +228,7 @@ def deferral_notice(case):
     m = Missing()
     s, fields = _deferral_common(case, m)
     _snapshot_rows(case, m)  # 확정 여부만 점검(사실은 별지로)
-    reason = m.need("/case/deferral_reason", "유예사유", _cf(case, "deferral_reason"))
+    reason = m.need("/case/deferral_reason", "유예사유", case_value(case, "deferral_reason"))
     fields.update({"facts_ref": "별지 ‘징계대상사실’과 같음", "reason": reason})
     return {"subject": _join(s["unit"], s["rank"], s["name"]), "kind": fields["kind"], "charge": fields["charge"], "reason": reason,
             "attachment": "비행사실은 별지 ‘징계대상사실’(붙임 문서)로 붙입니다."}, fields, m.items
@@ -237,7 +238,7 @@ def deferral_cancel(case):
     """별지 제15호 징계유예 취소 결정서. 취소 사유는 유예기간 중 다시 징계사유에 해당하는 행위를 했을 때 적는다."""
     m = Missing()
     s, fields = _deferral_common(case, m)
-    reason = m.need("/case/deferral_cancel_reason", "징계유예취소 사유", _cf(case, "deferral_cancel_reason"))
+    reason = m.need("/case/deferral_cancel_reason", "징계유예취소 사유", case_value(case, "deferral_cancel_reason"))
     fields["reason"] = reason
     return {"subject": _join(s["unit"], s["rank"], s["name"]), "kind": fields["kind"], "charge": fields["charge"], "reason": reason,
             "notice": "유예기간(6개월) 중 다시 징계사유에 해당하는 행위를 한 경우에 작성합니다(훈령 제46조제2항)."}, fields, m.items
@@ -248,14 +249,14 @@ def receipt(case):
     m = Missing()
     s = _subj(case, m)
     charge = m.need("acts", "비행건명", _charges(case))
-    no = _cf(case, "official_number")
-    got = _dt(_cf(case, "delivered_at"))
+    no = case_value(case, "official_number")
+    got = _dt(case_value(case, "delivered_at"))
     # 본문은 한 문장으로(2026-12-04 사용자 요청): 보내는 서류는 징계처분서뿐이라 번호 목록을 두지 않고,
     # 수령 일시는 수령인이 직접 쓰도록 빈칸으로 둔다('20  . 00. 00. 00:00'처럼 숫자를 넣지 않음).
     body = (f"     {s['unit'] or '○○부대'}   징제 {no or '  '} 호(징계번호) 징계심의대상자(항고인) {s['name'] or '○ ○ ○'}에 대한 "
             f"{(charge + ' ') if charge else ''}사건의 징계처분서 1부를  20  .   .   .      :   에 정히 수령하였음.")
     fields = {"unit": s["unit"], "rank": s["rank"], "service_number": s["sn"], "name": s["name"], "body": body,
-              "authority": _cf(case, "authority_title")}
+              "authority": case_value(case, "authority_title")}
     return {"receiver": _join(s["unit"], s["rank"], s["name"]), "documents": ["징계처분서 1부"],
             "received_at": "(수령인이 직접 기재)", "recorded_delivery": got or ""}, fields, m.items
 
@@ -266,11 +267,11 @@ def result_notice(case):
     s = _subj(case, m)
     disp = m.need("/case/final_disposition", "징계처분 결과", _disp(case))
     dec = m.need("/case/decision_disposition", "의결 결과", _disp(case, "decision_disposition", "decision_period"))
-    when = m.need("/case/disposition_date", "처분일", _fmt_date(_cf(case, "disposition_date")))
+    when = m.need("/case/disposition_date", "처분일", _fmt_date(case_value(case, "disposition_date")))
     fields = {"name": s["name"], "unit": s["unit"], "service_number": s["sn"], "rank": s["rank"],
-              "committee": m.need("/case/committee_name", "관할 징계위원회", _cf(case, "committee_name")),
-              "held_at": m.need("/case/hearing_held_at", "위원회 개최 일시", _dt(_cf(case, "hearing_held_at"))),
-              "decision": dec, "authority": m.need("/case/authority_title", "징계권자", _cf(case, "authority_title")),
+              "committee": m.need("/case/committee_name", "관할 징계위원회", case_value(case, "committee_name")),
+              "held_at": m.need("/case/hearing_held_at", "위원회 개최 일시", _dt(case_value(case, "hearing_held_at"))),
+              "decision": dec, "authority": m.need("/case/authority_title", "징계권자", case_value(case, "authority_title")),
               "disposition_date": when, "disposition": disp}
     return {"subject": _join(s["unit"], s["rank"], s["name"]), "decision": dec, "disposition": disp, "date": when,
             "notice": "피해자 이름·연락처는 앱에 저장하지 않습니다. 서식의 공개 금지 유의사항을 그대로 둡니다."}, fields, m.items
@@ -282,27 +283,27 @@ def case_record(case):
     m = Missing()
     s = _subj(case, m)
     charge = m.need("acts", "징계건명", _charges(case))
-    held = _cf(case, "hearing_held_at")
-    got = _cf(case, "delivered_at")
-    fields = {"official_number": _cf(case, "official_number"), "unit": s["unit"], "rank": s["rank"], "service_number": s["sn"],
-              "name": s["name"], "charge": charge, "referral_date": _fmt_date(_cf(case, "referral_date")),
+    held = case_value(case, "hearing_held_at")
+    got = case_value(case, "delivered_at")
+    fields = {"official_number": case_value(case, "official_number"), "unit": s["unit"], "rank": s["rank"], "service_number": s["sn"],
+              "name": s["name"], "charge": charge, "referral_date": _fmt_date(case_value(case, "referral_date")),
               "decision_date": _fmt_date(held.split(" ")[0]) if held else None,
               "decision": _disp(case, "decision_disposition", "decision_period"),
               # '조치 결과'에는 처분이 아니라 징계권자 조치 '확인·감경·심사청구' 중 하나를 적는다(2026-12-02 사용자 확인)
               # 조치 일자는 7단계에서 조치 내용과 함께 받은 일자(2026-12-05 사용자 지정)
-              "action_date": _fmt_date(_cf(case, "action_date")), "action": _cf(case, "authority_action"),
+              "action_date": _fmt_date(case_value(case, "action_date")), "action": case_value(case, "authority_action"),
               "received_date": _fmt_date(got.split(" ")[0]) if got else None,
               # '간사' 칸: 징계간사는 보통 징계업무담당자가 맡으므로 설정의 징계업무담당자 계급·성명(2026-12-05 사용자 결정). 없으면 빈칸.
               "secretary": " ".join(x for x in (_set(case, "writer.rank"), _set(case, "writer.name")) if x) or None,
               # 원심 쪽 '비고': 10단계에서 받은 결과 요약(2026-12-05 사용자 요청). 없으면 빈칸(빠진 값으로 알리지 않음).
-              "note": _cf(case, "result_summary")}
+              "note": case_value(case, "result_summary")}
     if not route.requested(case) and route.final(case):
         # 불요구·서면경고 사건(2026-12-14 사용자 결정: 10단계 결과 정리를 거침): 의결요구·의결이 없으므로 그 칸은 비워 두고(빠진 값 아님),
         # 징계권자 결정은 '비고' 앞에, 서면경고 유지·철회는 '조치 일자·결과' 칸에 적는다.
-        dec = _cf(case, "warning_decision")
+        dec = case_value(case, "warning_decision")
         if route.warning_path(case) and dec:
             fields["action"] = {"withdraw": "서면경고 철회", "keep": "서면경고"}.get(dec)
-            fields["action_date"] = _fmt_date(_cf(case, "warning_decision_date"))
+            fields["action_date"] = _fmt_date(case_value(case, "warning_decision_date"))
         fields["note"] = " ".join(x for x in (route.label(case), fields["note"]) if x)
         return {"subject": _join(s["unit"], s["rank"], s["name"]), "charge": charge, "original": route.label(case)}, fields, m.items
     # '조치 결과'(확인·감경·심사청구)는 의결기록에 자필로 적은 것을 옮겨 적으므로 빈 내용으로 알리지 않는다(2026-12-05)
@@ -315,16 +316,8 @@ def case_record(case):
 
 
 # ---- 사용 가능 조건 ----
-def _victims(case):
-    return [p for p in case["parties"] if v(p["fields"].get("relation")) == "피해자"]
-
-
-def _schedule_victims(case):
-    return [p for p in _victims(case) if v(p["fields"].get("schedule_notice")) == "yes"]
-
-
 def victim_schedule(case):
-    ok = bool(_schedule_victims(case))
+    ok = bool(schedule_victims(case))
     return ok, None if ok else "피해자가 개최일시 안내를 신청한 경우에 만듭니다(훈령 제27조제1항, 3단계에서 기록)."
 
 
@@ -333,13 +326,13 @@ def victim_schedule_notice(case):
     대화에서 들은 개최 일시·장소(찾아오는 방법 포함)와 안내 기한(개최일 3일 전, 훈령 제27조①)만 참고로 적는다.
     피해자는 별칭으로만 적고 이름·연락처는 넣지 않는다."""
     lines = ["", "※ 육군규정 서식 확인 시 반영 예정입니다. 지금은 문서 자리만 만들어 두었습니다.", ""]
-    when = _dt(_cf(case, "hearing_datetime"))
+    when = _dt(case_value(case, "hearing_datetime"))
     place = hearing_place_text(case)
     lines += [BOLD_MARK + "안내할 내용(대화에서 확인한 값)",
               f"  개최 일시: {when or ''}", f"  개최 장소: {place or ''}",
               "  안내 기한: 개최일 3일 전까지(부득이한 경우 단축 가능, 훈령 제27조제1항)", ""]
     rows = []
-    for p in _schedule_victims(case):
+    for p in schedule_victims(case):
         f = p["fields"]
         alias = v(f.get("alias")) or "피해자"
         d = _fmt_date(v(f.get("schedule_request_date"))) or ""
@@ -396,7 +389,7 @@ def ballot(case):
 
 def victim_result(case):
     """별지 제17호 결과 통보서: 성폭력·성희롱 사건(징계령 제22조의3, 2026-12-06 사용자 요청)이거나 피해자가 결과 통보를 요청한 경우."""
-    ok = victim_rights(case)["result"] or any(v(p["fields"].get("result_notice")) == "yes" for p in _victims(case))
+    ok = victim_rights(case)["result"] or any(v(p["fields"].get("result_notice")) == "yes" for p in victims(case))
     return ok, None if ok else "성폭력·성희롱 사건이거나 피해자가 결과 통보를 요청한 경우에 만듭니다(군인 징계령 제22조의3)."
 
 
@@ -420,6 +413,6 @@ def victim_rights_notice(case):
         lines += ["  ○ 징계처분등 결과 통보 요청(군인 징계령 제22조의3제1항, 군인사법 제59조제8항)",
                   "    징계처분등의 결과를 통보해 달라고 요청할 수 있음(징계권자가 이 사실을 안내해야 함)",
                   "    대상: 성폭력범죄·성희롱(징계령 제20조제2항제6호·제8호)"]
-    names = [v(p["fields"].get("alias")) or "피해자" for p in _victims(case)]
+    names = [v(p["fields"].get("alias")) or "피해자" for p in victims(case)]
     lines += ["", BOLD_MARK + "안내 대상 피해자", "  " + (", ".join(names) if names else "")]
     return {"body": lines}, {}, []

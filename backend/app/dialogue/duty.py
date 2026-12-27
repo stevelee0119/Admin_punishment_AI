@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 import datetime as _dt
+from ..retrieval.passages import in_force, locator
 from ..domain.hangul import particle
 
 
@@ -119,7 +120,7 @@ def _article(db, locator: str, on: str | None) -> dict | None:
     for r in db.q("SELECT * FROM source_articles WHERE doc_id = ? AND article_locator = ?", (LAW, locator)):
         if title and title not in r["title"]:
             continue
-        if (r["effective_from"] and day < r["effective_from"]) or (r["effective_to"] and day > r["effective_to"]):
+        if not in_force(r, day):
             continue
         return r
     return None
@@ -276,7 +277,7 @@ def _cited_refs(db, t: str, act_date: str | None) -> list | None:
     그 항이 '다음 각 호'로 끝나 호를 골라야 하면 {'choices': [...]}를 넣는다. 의무 규정(제20조~제34조의2) 밖이면 None."""
     refs: list = []
     for m in _CITE.finditer(t):
-        loc = f"제{m.group(1)}조" + (f"의{m.group(2)}" if m.group(2) else "")
+        loc = locator(m.group(1), m.group(2))
         if not (20 <= int(m.group(1)) <= 34):
             return None  # 의무 규정(제20조~제34조의2) 밖이면 짐작하지 않는다
         para, item = (int(m.group(3)) if m.group(3) else None), (int(m.group(4)) if m.group(4) else None)
@@ -321,7 +322,7 @@ def reference_articles(db, act_date: str | None) -> list[dict]:
         m = re.fullmatch(r"제(\d+)조(?:의(\d+))?", r["article_locator"] or "")
         if not m or not (20 <= int(m.group(1)) <= 34):
             continue
-        if (r["effective_from"] and day < r["effective_from"]) or (r["effective_to"] and day > r["effective_to"]):
+        if not in_force(r, day):
             continue
         out.append({"id": r["id"], "document_name": r["document_name"], "article_locator": r["article_locator"], "title": r["title"],
                     "_k": (int(m.group(1)), int(m.group(2) or 0))})
