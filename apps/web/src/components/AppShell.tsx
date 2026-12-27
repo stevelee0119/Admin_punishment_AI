@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useMatch, useNavigate } from 'react
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { invoke, newKey } from '../lib/api';
 import { useUi } from '../lib/store';
-import type { AuthStatus } from '../App';
+import type { AuthStatus } from '../lib/auth';
 import type { Case } from '../lib/types';
 import { BookIcon, CaseIcon, ClockIcon, GearIcon, HelpIcon, ListIcon, LockIcon, PanelIcon, Plus, SearchIcon } from './icons';
 import { CommandPalette } from './CommandPalette';

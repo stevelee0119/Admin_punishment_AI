@@ -7,7 +7,7 @@ import { stepRoute } from '../../lib/route';
 import { Check, Warn } from '../icons';
 import { ErrorBanner } from '../ui';
 import { useRefreshCase } from './hooks';
-import { focusPath } from './SidePanel';
+import { focusPath } from './focusPath';
 
 // 화면과 업무흐름 요약 '단계별로 사용자가 얻는 것'
 const NEXT_HINT: Record<number, string> = {
