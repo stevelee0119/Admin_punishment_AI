@@ -19,6 +19,7 @@ import hashlib
 import sys
 import threading
 from dataclasses import dataclass, field
+import importlib
 
 # 갈림길을 기록할 함수(대화 엔진의 턴 처리 함수들). 이름으로 찾는다.
 WATCH = {"handle", "_handle", "_edit", "_place_step", "_change_ai_first", "_change_by_ai", "_value_fixes", "_split_question",
@@ -84,7 +85,6 @@ def prompt_name(system: str) -> str:
 
 
 def _known() -> dict[str, str]:
-    import importlib  # noqa: PLC0415
     out = {}
     for mod in ("interpret", "structure", "recommend", "polish", "change", "kinds", "choose", "intent", "place"):
         try:

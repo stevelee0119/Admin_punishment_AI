@@ -19,7 +19,15 @@ import re
 from dataclasses import dataclass, field as dc_field
 from typing import Callable
 
+from . import late as L
 from . import when
+from .engine_slots import strip_filler
+from .engine_text import record_sentence
+from .intent import likely_question
+from . import shape as SH
+from ..domain.fields import FIELDS as SPEC
+from . import copy as C
+from ..services.allegation import josa
 
 # key: (칸 이름, 종류, 단계). 종류: committee·authority·place·short(통보처)·text·date·datetime·delivery(전달 일시)
 FIELDS: dict[str, tuple[str, str, int]] = {
@@ -103,7 +111,6 @@ def strip_reported(v: str) -> str:
 
 
 def _question(v: str) -> bool:
-    from .intent import likely_question  # noqa: PLC0415
     v = strip_reported(v).strip()
     if not v:
         return False
@@ -120,7 +127,7 @@ def why_not(key: str, value) -> str | None:
     v = value.strip()
     if kind in ("date", "datetime", "delivery"):
         return None
-    from .engine import strip_filler  # noqa: PLC0415 — 말머리 군말 뒤에 내용이 있으면 딴말로 보지 않는다(2026-12-14)
+    # 말머리 군말 뒤에 내용이 있으면 딴말로 보지 않는다(2026-12-14)
     if _CHATTER.search(strip_filler(v)):
         return "chatter"
     if _question(v):
@@ -164,7 +171,6 @@ _SOFT = {"other", "long"}
 def hard_why_not(key: str, value) -> str | None:
     """AI가 고른 원문 구절에도 남기는 검사. 낱말·길이 짐작(_SOFT)은 풀되, 미루거나 기다려 달라는 꼴('…물어보고 알려 드릴게요')은
     값이 아니므로 그대로 막는다(2026-12-14 세트 8 개발)."""
-    from . import shape as SH  # noqa: PLC0415
     r = why_not(key, value)
     if r in _SOFT and isinstance(value, str) and (SH.defers(value) or SH.waits(value) or asks_wait(value) or SH.muses(value)):
         return "wait"
@@ -227,8 +233,6 @@ def looks_like_question(text: str) -> bool:
 
 def is_chatter(text: str) -> bool:
     """딴말: 기다려 달라·확인해 보겠다는 말, 또는 혼잣말('…어디에 뒀더라'). 말머리 군말('음 …') 뒤에 내용이 있으면 딴말이 아니다."""
-    from . import shape as SH  # noqa: PLC0415
-    from .engine import strip_filler  # noqa: PLC0415
     t = (text or "").strip()
     return bool(_CHATTER.search(strip_filler(t)) or SH._MUSING.search(SH.norm(t)))  # noqa: SLF001
 
@@ -357,16 +361,14 @@ def verify(raw, text: str, keys: list[str]) -> Placement:
             if k in _STATUS:
                 out.items.append((_STATUS[k], "delivered"))
         else:
-            from .late import shape, sent_to  # noqa: PLC0415 — 규칙 경로와 같은 값 모양(받는 곳만·기록 끝맺음·정해진 문장, 2026-12-15 감사)
-            if not sent_to(k, q, text):  # 받는 곳 칸: 원문에서 그 구절이 받는 곳으로 쓰였는가('…입교시키는 거랑 상급부대 보고만' → 받는 곳 아님)
+            # 규칙 경로와 같은 값 모양(받는 곳만·기록 끝맺음·정해진 문장, 2026-12-15 감사)
+            if not L.sent_to(k, q, text):  # 받는 곳 칸: 원문에서 그 구절이 받는 곳으로 쓰였는가('…입교시키는 거랑 상급부대 보고만' → 받는 곳 아님)
                 continue
-            val = shape(k, q)
+            val = L.shape(k, q)
             if k in RECORD_KEYS:
-                from .engine import record_sentence  # noqa: PLC0415 — 진술란은 규칙 경로와 같은 기록체로
-                val = record_sentence(q)
+                val = record_sentence(q)  # 진술란은 규칙 경로와 같은 기록체로
             if kind == "place":
-                from .late import _place  # noqa: PLC0415 — '…에서 열려요'의 끝맺음을 뗀다
-                val = _place(val) or ""
+                val = L._place(val) or ""  # noqa: SLF001 — '…에서 열려요'의 끝맺음을 뗀다
             if kind == "authority":
                 val = re.sub(r"\s*님$", "", val)  # 높임 '님'은 직위에 넣지 않는다('5대대장님' → '5대대장')
             if len(val) < 2 or hard_why_not(k, val) or has_dt(val):
@@ -408,7 +410,6 @@ def asked(slot: str) -> set[str]:
 
 
 def _spec(k: str):
-    from ..domain.fields import FIELDS as SPEC  # noqa: PLC0415
     return SPEC.get(f"case/{k}")
 
 
@@ -433,7 +434,6 @@ def _vtype(k: str) -> str:
 
 def rivals(k: str, step: int) -> list[str]:
     """그 단계에서 같은 종류 값(날짜·일시·글)을 받는 다른 칸. 자리 고르기 대상이 아닌 칸(입소 예정일 등)도 센다."""
-    from ..domain.fields import FIELDS as SPEC  # noqa: PLC0415
     t = _vtype(k)
     return [sp.key for sp in SPEC.values()
             if sp.scope == "case" and sp.step == step and sp.key != k and (sp.type if sp.type in ("date", "datetime") else "text") == t
@@ -531,7 +531,6 @@ def other_cue(text: str, question: str, case: dict, step: int, mine: set[str]) -
 
 def confirm_text(placed: list) -> str:
     """근거 없이 고른 칸을 되묻는 말."""
-    from . import copy as C  # noqa: PLC0415
     body = ", ".join(f"‘{q}’{_eun(q)} {lab}" for lab, q in placed)
     return C.PLACE_CONFIRM.format(body=body)
 
@@ -541,16 +540,13 @@ def _eun(word: str) -> str:
 
 
 def note(p: Placement) -> str:
-    from ..services.allegation import josa  # noqa: PLC0415
     body = ", ".join(f"‘{q}’{_eun(q)} {josa(lab, '으로/로')}" for lab, q in p.placed)
     return f"말씀하신 {body} 넣었어요. 잘못 넣었으면 ‘취소해 주세요’라고 말씀해 주세요."
 
 
 def need_year_note(p: Placement) -> str:
-    from . import copy as C  # noqa: PLC0415
-    from .late import dt_parts  # noqa: PLC0415
     lab, q = p.need_year[0]
-    d = dt_parts(q)
+    d = L.dt_parts(q)
     kind = next((f[1] for f in FIELDS.values() if f[0] == lab), "datetime")
     miss = "year" if not d["y"] else "date" if not d["md"] else "time" if kind != "date" and not d["hm"] else "year"
     return f"‘{q}’{_eun(q)} {lab}인 것 같아요. 빠진 부분만 알려 주시면 이어서 넣을게요. {C.ASK[miss]}"
@@ -562,12 +558,10 @@ def unread_note(said: str, keys: set[str]) -> str:
     s = re.sub(r"\s+", " ", said or "").strip()
     s = s if len(s) <= 30 else s[:29] + "…"
     what = "·".join(labs) or "답"
-    from ..services.allegation import josa  # noqa: PLC0415
     return f"말씀하신 ‘{s}’에서 {josa(what, '을/를')} 찾지 못해 넣지 않았어요."
 
 
 def misfit_note(bad: list[tuple[str, str, str]]) -> str:
-    from ..services.allegation import josa  # noqa: PLC0415
     k, v, _r = bad[0]
     return f"‘{v}’{_eun(v)} {josa(FIELDS[k][0], '으로/로')} 보기 어려워 넣지 않았어요."
 

@@ -21,6 +21,7 @@ from pathlib import Path
 from ..config import env_str, is_mock_mode
 from .. import logs
 from . import idle as _idle
+from ..inference import llm as _engine
 
 TOP_N = 5          # 다시 매기는 후보 조문 수(4는 판정 세트 상위 3개 적중이 기준 미달, 6은 느리고 낫지 않음 — 실측)
 SURE = 3.0         # 원래 1위의 점수가 이 값 이상이면 나머지를 매기지 않는다(개발 세트: 결과 같음·시간 약 10% 단축, 2 이하는 정확도가 깎임)
@@ -48,9 +49,8 @@ class _Scorer:
 
     def _open(self) -> None:
         if self._llm is None:
-            import llama_cpp  # noqa: PLC0415
+            import llama_cpp  # noqa: PLC0415 — 무거운 모듈·OS별 모듈은 쓸 때 부른다
 
-            from ..inference import llm as _engine  # noqa: PLC0415
             _engine._load_cpu_backends()  # 설치본 엔진은 CPU 변형을 먼저 불러와야 한다(의미 검색과 같은 이유)
             m = llama_cpp.Llama(model_path=str(self.path), embedding=True, pooling_type=llama_cpp.LLAMA_POOLING_TYPE_RANK,
                                 n_ctx=self.n_ctx, n_batch=self.n_ctx, n_ubatch=self.n_ctx, n_gpu_layers=0, verbose=False)
@@ -133,12 +133,11 @@ VERIFY_CACHE: Path | None = None  # 모델 확인값 기록 파일 이름 앞부
 
 
 def _verify(manifest: Path) -> bool:
-    from ..inference.llm import pinned, verify_file  # noqa: PLC0415
     m = json.loads(manifest.read_text("utf-8"))
     p = manifest.parent / m.get("file", "-")
-    if not pinned(m, "rerank") or not p.exists():
+    if not _engine.pinned(m, "rerank") or not p.exists():
         return False
-    return verify_file(p, m["sha256"], VERIFY_CACHE.with_name(VERIFY_CACHE.name + ".json") if VERIFY_CACHE else None)
+    return _engine.verify_file(p, m["sha256"], VERIFY_CACHE.with_name(VERIFY_CACHE.name + ".json") if VERIFY_CACHE else None)
 
 
 def get() -> Reranker | None:
@@ -154,7 +153,7 @@ def get() -> Reranker | None:
             return None
         manifest = Path(path)
         try:
-            import llama_cpp  # noqa: F401, PLC0415
+            import llama_cpp  # noqa: F401, PLC0415 — 무거운 모듈·OS별 모듈은 쓸 때 부른다
             if manifest.exists() and _verify(manifest):
                 _INSTANCE = Reranker(manifest, idle=None if _roomy() else IDLE_SECONDS)
         except Exception:  # noqa: BLE001 — 재정렬이 없어도 검색은 동작한다

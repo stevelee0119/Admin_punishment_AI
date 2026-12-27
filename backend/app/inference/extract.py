@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 
 from ..domain import ranks as _ranks
 from .base import Candidate
+import datetime as _d
 
 RANKS = _ranks.ALL  # 병·부사관·준사관·장교 모두(2026-12-05 점검: 병만 받아 간부 사건의 계급·성명을 놓침)
 # 날짜 표기: '2026년 11월 3일', '2026. 11. 3.', '2026.11.3', '2026-11-03', '2026/11/3', '26. 11. 3.', '26년 11월 3일'
@@ -174,7 +175,6 @@ class DateHit:
 
 
 def _valid_ymd(y: int, mo: int, d: int) -> bool:
-    import datetime as _d  # noqa: PLC0415
     try:
         _d.date(y, mo, d)
         return True

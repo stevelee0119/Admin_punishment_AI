@@ -10,7 +10,7 @@ from .registry import of
 
 def _why(slot: str) -> str | None:
     """질문 이유: 이 질문에만 쓰는 문장(copy.WHY)이 먼저, 없으면 안내 항목의 이유(정의의 why_from, 없으면 guide)."""
-    from ...services.procedure import WHY  # noqa: PLC0415
+    from ...services.procedure import WHY  # noqa: PLC0415 — 맨 위에서 부르면 서로를 기다린다(순환)
     sp = of(slot)
     return C.WHY.get(slot) or WHY.get(sp.why_from or sp.guide or "")
 

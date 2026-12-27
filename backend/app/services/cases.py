@@ -11,6 +11,11 @@ from ..domain import fields as F
 from ..domain.errors import ApiError, not_found, revision_conflict
 from ..domain.util import dumps, loads, new_id, now_utc
 from ..repositories.db import Database
+from ..rules import engine as rules
+from ..domain.util import fingerprint
+from ..domain.ranks import is_enlisted
+from ..domain import ranks as _ranks
+from ..domain import route
 
 SEOUL = ZoneInfo("Asia/Seoul")
 
@@ -139,19 +144,16 @@ def allegation_content(acts: list[dict]) -> list[dict]:
 def get_case(db: Database, case_id: str) -> dict:
     """사건 정보. 지난 단계마다 남은 '확인할 항목'(open_items)을 붙인다 — 확인할 항목이 남아도 다음 단계로 갈 수 있으므로
     상단 단계 번호에 표시해 알린다(2026-12-03 사용자 요청). 저장하지 않는 계산이다."""
-    from ..rules import engine as rules  # noqa: PLC0415
     c = _get_case_base(db, case_id)
     c["steps"] = [{**s, "open_items": rules.open_items(c, s["step"]) if s["step"] < c["current_step"] else []} for s in c["steps"]]
     return c
 
 def acts_fingerprint(acts: list[dict]) -> str:
-    from ..domain.util import fingerprint  # noqa: PLC0415
     return fingerprint(allegation_content(acts))
 
 
 def _short_rank(rank: str | None) -> str:
     # 병 계급은 사건명에 '병'으로 표기한다(시안: '홍길동 병 징계사건'). 간부는 계급을 그대로('홍길동 소령 징계사건', 2026-12-05 점검).
-    from ..domain.ranks import is_enlisted  # noqa: PLC0415
     r = (rank or "").strip()
     return "병" if r and is_enlisted(r) else r
 
@@ -265,7 +267,6 @@ def apply_changes(db: Database, case_id: str, changes: list[dict], source_messag
         ks = ch.get("knowledge_state", "known")
         value = F.validate_value(ref, ch.get("value"), ks)
         if ref.spec.key in ("rank", "rank_at_act") and isinstance(value, str):
-            from ..domain import ranks as _ranks  # noqa: PLC0415
             if _ranks.is_rank(value):  # 병 줄임말은 정식 명칭으로('상병' → '상등병', 군인사법 제3조제4항)
                 value = _ranks.canonical(value)
         if ref.entity_id:
@@ -399,7 +400,6 @@ def set_lifecycle(db: Database, case_id: str, body: dict) -> int:
             detail["destination"] = dest.strip()
         if action == "close":
             case = get_case(db, case_id)
-            from ..domain import route  # noqa: PLC0415
             # 서면경고(2026-12-13 사용자 요청): 철회했으면 7단계에서, 아니면 경고장을 수여하는 8단계에서 종결(보관)
             warn_end = route.warning_path(case) and (row["current_step"] == route.WARNING_LAST_STEP
                                                       or (row["current_step"] == 7 and route.withdrawn(case)))

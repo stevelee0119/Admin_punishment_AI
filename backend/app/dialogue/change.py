@@ -15,7 +15,9 @@ import re
 from dataclasses import dataclass, field
 from typing import Callable
 
+from . import revise as RV
 from . import shape as SH
+from .revise import _SINO, _sino  # noqa: F401 — 한자어 수 읽기는 revise에 있다(서로 부르지 않게)
 
 # 고칠 수 있는 행위 칸(사실 서술 칸). 날짜·시각·건명·의무 근거·AI 표시 칸은 건드리지 않는다.
 TEXT_KEYS = ("content", "specific", "act_sentence", "location", "target", "count_text", "means", "amount",
@@ -123,25 +125,7 @@ def record_lines(acts: list[dict]) -> str:
     return "\n".join(out)
 
 
-_SINO = {"일": 1, "이": 2, "삼": 3, "사": 4, "오": 5, "육": 6, "칠": 7, "팔": 8, "구": 9}
 _SINO_RX = re.compile(r"(?<![가-힣])([일이삼사오육칠팔구]?(?:백|십)(?:[일이삼사오육칠팔구]?십)?[일이삼사오육칠팔구]?)(?=만|천|원|이|은|는|을|가|에|으로|로|[^가-힣]|$)")
-
-
-def _sino(word: str) -> int | None:
-    """한자어 수('오십'·'칠십'·'백이십')."""
-    total, cur = 0, 1
-    seen = False
-    for ch in word:
-        if ch in _SINO:
-            cur = _SINO[ch]
-        elif ch in ("백", "십"):
-            total += cur * (100 if ch == "백" else 10)
-            cur, seen = 0, True
-            cur = 0
-            continue
-        else:
-            return None
-    return total + cur if seen else None
 
 
 def _numbers(text: str) -> set[str]:
@@ -315,7 +299,6 @@ def _adds_act(old: str, new: str) -> bool:
 
 def _retime_text(text: str, a_t: str, b_t: str) -> str:
     """글 속의 시각 a_t(어떤 꼴이든: '14시경'·'14:00')를 같은 꼴의 b_t로."""
-    from . import revise as RV  # noqa: PLC0415
 
     def sub(m: re.Match) -> str:
         if RV.time_of(m.group(0)) != a_t:
@@ -329,7 +312,6 @@ def _retime_text(text: str, a_t: str, b_t: str) -> str:
 
 def _record_times(text: str, canons: list[str]) -> str:
     """글 속 시각 가운데 검증된 새 시각(canons, 24시간 'HH:MM')을 기록 꼴 'H시 M분경'으로 쓴다."""
-    from . import revise as RV  # noqa: PLC0415
 
     def sub(m: re.Match) -> str:
         c = RV.time_of(m.group(0))
@@ -347,7 +329,6 @@ _SINO_MIN = re.compile(r"(?<=시)(\s*)((?:[이삼사오]?십)?[일이삼사오�
 
 def _sino_said(text: str) -> str:
     """담당자 말의 한자어 수를 숫자로: 금액('칠십만 원')과 시각의 분('세시 십분' → '세시 10분')."""
-    from . import revise as RV  # noqa: PLC0415
     def mins(m: re.Match) -> str:
         v = _sino(m.group(2)) if m.group(2) else None
         return f"{m.group(1)}{v}분" if v is not None and 0 < v < 60 else m.group(0)
@@ -355,19 +336,16 @@ def _sino_said(text: str) -> str:
 
 
 def _canon_times(text: str) -> list[str]:
-    from . import revise as RV  # noqa: PLC0415
     return [c for c in (RV.time_of(m.group(0)) for m in RV.TIME.finditer(text or "")) if c]
 
 
 def _no_time(text: str) -> str:
-    from . import revise as RV  # noqa: PLC0415
     return RV.TIME.sub(" ", text or "")
 
 
 def _time_edit(old: str, new: str, said: str) -> list[tuple[str, str]] | None:
     """시각을 고친 구절의 검증: 옛·새 구절의 시각 수가 같고, 새 시각마다 담당자 말에 그 시각이 있다
     (말한 12시간 꼴 '1시 반'을 '13시 30분'으로 읽은 것도 인정). 통과하면 (옛 시각, 새 시각) 짝들."""
-    from . import revise as RV  # noqa: PLC0415
     o, n = _canon_times(old), _canon_times(new)
     heard = set(_canon_times(said)) | set(_canon_times(_sino_said(said)))  # 한글 수로 말한 시각('일곱시 반'·'세시 십분')도
     heard |= {RV._pm(c) for c in heard}  # noqa: SLF001
@@ -466,7 +444,6 @@ def check(acts: list[dict], raw: dict | None, said: str) -> Reading:
         if _DATETIME.search(old) or _DATETIME.search(new):
             times = _time_edit(old, new, said)  # 시각: 새 시각이 담당자 말에서 왔는지 코드가 확인(12시간 꼴은 오후로 읽은 것까지)
             if times is None:
-                from . import revise as RV  # noqa: PLC0415
                 heard = [c if RV._pm(c) == c else f"{c} 또는 {RV._pm(c)}" for c in dict.fromkeys(_canon_times(_sino_said(said)))]  # noqa: SLF001
                 if heard:
                     rec = ", ".join(f"{k} {_val(act['fields'], k)}" for k in TIME_KEYS if _val(act["fields"], k))
@@ -673,7 +650,6 @@ def unsure_said(said: str) -> bool:
 
 def unused_values(acts: list[dict], r: Reading, said: str) -> list[str]:
     """말 속 시각·금액·횟수 가운데 고침에도 지금 기록에도 없는 것(오후로 읽은 시각은 같은 값)."""
-    from . import revise as RV  # noqa: PLC0415
     blob = record_lines(acts) + " " + " ".join(f"{e.get('new', '')} {' '.join(b for _, b in e.get('times') or [])}" for e in r.edits)
     out = []
     for kind in ("time", "amount", "count"):

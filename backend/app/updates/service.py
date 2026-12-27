@@ -26,6 +26,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from ..config import env_str
 from ..domain.errors import ApiError
 from ..repositories.db import Database
+from ..retrieval import knowledge
 
 APP_VERSION = "0.1.0"
 ALLOWED_FILES = {"package.json", "articles.json", "attachments.json"}
@@ -145,7 +146,6 @@ def commit(db: Database, token: str, before_install) -> dict:
     if not t or t["expires"] < time.time():
         raise ApiError(409, "UPDATE_TOKEN_EXPIRED", "업데이트 검사를 다시 해 주세요.")
     safety = before_install()  # 안전 백업
-    from ..retrieval import knowledge  # noqa: PLC0415
     with tempfile.TemporaryDirectory() as td:
         zf = zipfile.ZipFile(io.BytesIO(t["raw"]))
         for f in t["manifest"]["files"]:

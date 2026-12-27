@@ -17,6 +17,7 @@ import xml.etree.ElementTree as ET
 from defusedxml import ElementTree as DET
 
 from . import hwpx
+from .devtemplate import bold_char_id
 
 HP = "{http://www.hancom.co.kr/hwpml/2011/paragraph}"
 _SECTION = hwpx._SECTION  # 본문 구역 파일 이름(한 곳 정의: documents/hwpx)
@@ -61,7 +62,6 @@ def _blank(p) -> bool:
 
 
 def _all_bold(p) -> bool:
-    from .devtemplate import bold_char_id  # noqa: PLC0415
     rs = [r for r in _runs(p) if r.find(HP + "t") is not None]
     return bool(rs) and all(r.get("charPrIDRef") == str(bold_char_id()) for r in rs)
 

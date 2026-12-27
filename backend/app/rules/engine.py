@@ -13,6 +13,9 @@ from typing import Callable
 from ..domain import route
 from ..domain.util import dumps, fingerprint, known, new_id, now_utc
 from ..repositories.db import Database
+from ..domain import fields as F
+from . import deadlines as DL
+from datetime import date
 
 RULESET_VERSION = "dev-0.1.0"
 
@@ -121,7 +124,6 @@ def _known(case: dict, key: str):
 
 def _focus(path: str) -> list[dict]:
     """보완할 칸(화면 '보완하기'가 대화 입력창에 이 칸 이름을 보인다, 2026-12-15 외부 감사: 예전 입력 칸 id를 찾아 아무 일도 하지 않았음)."""
-    from ..domain import fields as F  # noqa: PLC0415
     parts = path.strip("/").split("/")
     key = ("act/" + parts[-1]) if parts[0] == "acts" else "/".join(parts[:2])
     spec = F.FIELDS.get(key)
@@ -133,7 +135,6 @@ def _r05_notice_period(case: dict, ctx: dict) -> Outcome:
         return Outcome("needs_confirmation", "위원회 개최 예정 일시를 입력하면 통지 시점 확인 항목을 만듭니다.", _focus("/case/hearing_datetime"))
     # 사용자 결정 2026-12-05: '개최 일시 − 3일'을 도달 기한으로 안내한다. 충족 여부는 자동 판정하지 않는다(단서: 부득이한 경우 단축).
     # 계산은 rules/deadlines 하나(대화 안내·기한 표와 같은 기준).
-    from . import deadlines as DL  # noqa: PLC0415
     due = DL.due(case)
     due_txt = f"{due.year}. {due.month}. {due.day}. {due:%H:%M}" if due else ""
     msg = (f"출석통지서는 {due_txt} 이전까지 도달되어야 합니다(개최 일시 기준 3일 전). 실제 받은 일시를 근거 조문과 대조해 확인해 주세요."
@@ -279,7 +280,6 @@ def _r05w_period(case: dict, ctx: dict) -> Outcome:
     a, b = _known(case, "prenotice_date"), _known(case, "opinion_deadline")
     if not (a and b):
         return Outcome("needs_confirmation", "처분사전통지일과 의견제출기한을 입력하면 기간을 보여 드립니다.")
-    from datetime import date  # noqa: PLC0415
     try:
         days = (date.fromisoformat(b[:10]) - date.fromisoformat(a[:10])).days
     except ValueError:

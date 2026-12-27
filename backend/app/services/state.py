@@ -15,6 +15,7 @@ from ..config import Settings
 from ..domain.errors import ApiError, locked
 from ..repositories.db import Database
 from ..security.vault import VaultError, VaultHeader, derive_subkeys
+from datetime import datetime, timedelta, timezone
 
 
 @dataclass
@@ -216,7 +217,6 @@ IDEMPOTENCY_KEEP_HOURS = 24
 def _prune_idempotency(db) -> None:
     """같은 요청을 다시 보낼 때 앞 응답을 돌려주는 기록(idempotency_keys)은 재시도 동안만 쓴다. 하루 지난 것은 잠금 해제 때 지운다
     (지우지 않아 백업과 DB가 계속 커지던 것, 2026-12-15 외부 감사). 실패해도 잠금 해제는 계속한다."""
-    from datetime import datetime, timedelta, timezone  # noqa: PLC0415
     cutoff = (datetime.now(timezone.utc) - timedelta(hours=IDEMPOTENCY_KEEP_HOURS)).isoformat(timespec="milliseconds")
     try:
         db.x("DELETE FROM idempotency_keys WHERE created_at < ?", (cutoff,))

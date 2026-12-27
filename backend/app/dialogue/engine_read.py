@@ -13,6 +13,7 @@ from . import frames as FR
 from . import early as EY
 from . import intent as I
 from . import revise as RV
+from . import change as CG
 from . import morph as M
 from . import shape as SH
 from . import copy as C
@@ -54,6 +55,8 @@ from .engine_ctx import (  # noqa: F401
     _ORD_KO,
     _QUOTED,
 )
+from . import early as EA
+import unicodedata
 
 
 def _is_unknown(text: str) -> bool:
@@ -289,7 +292,6 @@ def _change_items(case: dict, text: str, st: dict, flags: list[str]) -> tuple[li
       두 번째에도 읽지 못하면 '변경 있음'만 적고 문장은 그대로 둔다고 알린다(같은 질문을 되풀이하지 않음).
     - 말한 새 값이 이미 혐의사실에 적힌 값이면 고치지 않고 알린다."""
     n = _nth(text)
-    from . import change as CG  # noqa: PLC0415
     text = RV.sino_digits(text)  # '칠십만 원' → '70만 원'(규칙이 금액으로 읽게)
     ai_on = _CHANGER.get() is not None
     if not ai_on:  # AI가 없을 때의 대체 경로: 보류·미확인을 꼴로 가른다(AI가 있으면 AI 판단 종류 '보류'·'확인중'으로)
@@ -391,7 +393,6 @@ def _ai_disagrees(case: dict, text: str, n: int | None, st: dict, cand: list[dic
     """AI가 '고침'으로 읽고 가리킨 구절(검증에 걸려도)이 든 칸과 규칙이 바꾼 칸이 하나도 겹치지 않는다
     ('동기한테 보고하지 마라고 시켰답니다': 규칙은 칸 이름 '동기'로 읽어 동기 칸을, AI는 행위 내용을 가리킴).
     AI가 읽은 결과는 그 말의 처리에 다시 쓴다(같은 말을 두 번 묻지 않음)."""
-    from . import change as CG  # noqa: PLC0415
     ask = _CHANGER.get()
     acts = [a for a in case["acts"] if n is None or a["position"] == n] or case["acts"]
     if not ask or not acts:
@@ -413,7 +414,6 @@ def _ai_disagrees(case: dict, text: str, n: int | None, st: dict, cand: list[dic
 def _change_ai_first(case: dict, text: str, n: int | None, st: dict, covered: bool, partial: bool) -> tuple[list[dict], str | None] | None:
     """AI가 먼저 읽은 '달라진 점'의 처리. None이면 규칙 경로로(규칙 결과가 말 속 값을 모두 쓴 경우 포함).
     AI 판단 종류: 고침(검증 통과분 반영) · 없음 · 확인중(고치지 않음) · 보류(기다림) · 모름 · 새행위·불명(그 말에 맞는 물음)."""
-    from . import change as CG  # noqa: PLC0415
 
     ask = _CHANGER.get()
     acts = [a for a in case["acts"] if n is None or a["position"] == n] or case["acts"]
@@ -601,7 +601,6 @@ def _iga(word: str) -> str:
 def _change_by_ai(case: dict, text: str, n: int | None, st: dict) -> tuple[list[dict], str | None] | None:
     """AI가 읽은 '달라진 점'(dialogue/change). AI가 없거나 호출이 실패하거나 질문이면 None(예전 규칙 응답).
     검증한 구절만 고치고, 고치지 못하면 그 말에 맞게 응답한다(같은 문구로 되묻지 않음)."""
-    from . import change as CG  # noqa: PLC0415
 
     ask = _CHANGER.get()
     acts = [a for a in case["acts"] if n is None or a["position"] == n] or case["acts"]
@@ -659,7 +658,6 @@ _UNCHANGED_SAID = re.compile(r"그대로|똑같|같(?:아|습|다|네|고|음)|�
 
 def _says_unchanged(text: str) -> bool:
     """담당자 말이 달라진 것이 없다는 꼴이다: 서술어가 부정(없다·아니다·않다)이거나 '그대로·같다·맞다·동일'."""
-    from . import early as EA  # noqa: PLC0415
     return EA.neg(text) or bool(_UNCHANGED_SAID.search(text or ""))
 
 
@@ -812,7 +810,6 @@ def normalize_input(text: str) -> str:
     """해석 전 입력 정규화(참고: ACASia_LAW adversarial_engine/normalize, 2026-12-05 도입).
     복사·붙여넣기로 섞인 폭 0 문자·서식 문자(Unicode Cf)를 지우고 전각 문자를 NFKC로 바꾼다('２０２６' → '2026').
     한글 호환 자모(ㅋ 등)는 NFKC에서 빼서 그대로 둔다."""
-    import unicodedata  # noqa: PLC0415
     t = "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
     return "".join(ch if "ㄱ" <= ch <= "ㆎ" else unicodedata.normalize("NFKC", ch) for ch in t)
 

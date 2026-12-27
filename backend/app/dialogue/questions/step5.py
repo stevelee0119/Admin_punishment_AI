@@ -36,12 +36,12 @@ from ..cells import Question, rec, val
 from .ask import _q
 from .common_late import sexual_charge
 from .spec import Answer, AnswerCtx, QuestionSpec as Q
+from ...documents.service import settings_values, with_settings
 
 
 def read_committee(c: AnswerCtx) -> Answer:
     case, text = c.case, c.text
     if c.db is not None:  # 위원회 이름은 설정 › 부대 정보의 부대명 기준(2026-12-06): 지금 질문의 답을 읽을 때 설정 값을 함께 본다
-        from ...documents.service import settings_values, with_settings  # noqa: PLC0415
         case = with_settings(case, settings_values(c.db))
     it = _it
     items: list[dict] = []

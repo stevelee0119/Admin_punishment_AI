@@ -21,6 +21,22 @@ from starlette.concurrency import run_in_threadpool
 from typing import Any
 from .app import _ok
 from . import schemas
+from ..dialogue import intent
+from ..dialogue import place
+from ..dialogue import structure
+from ..dialogue import kinds
+from ..dialogue import where
+from ..dialogue import change
+from ..dialogue import ahead
+from ..dialogue import polish
+from ..dialogue import interpret
+from ..dialogue import apply as dlg_apply
+import asyncio
+from ..dialogue import plan as dplan
+from ..dialogue import engine as dlg
+from ..dialogue import qa
+from ..inference import explainer
+from ..retrieval import notes
 
 _EXPLAINING: dict[tuple[str, str], threading.Event] = {}  # 만드는 중인 AI 설명의 멈춤 신호
 _TURNS: dict[str, llm.TurnStop] = {}  # 사건별로 처리 중인 대화 한 턴의 멈춤 신호
@@ -71,42 +87,36 @@ class _DialogueDeps:
         """말 의도 판별(dialogue/intent). 개발 Mock은 규칙 + 되묻기."""
         if not self._llm_ready():
             return None
-        from ..dialogue import intent  # noqa: PLC0415
         return lambda text, question, step, fields: intent.route_with(self.ctx.adapter.complete_json, text, question, fields)
 
     def placer(self):
         """5~10단계 자리 고르기(dialogue/place). 검증은 place.verify(코드)."""
         if not self._llm_ready():
             return None
-        from ..dialogue import place  # noqa: PLC0415
         return lambda text, question, keys: place.ask_with(self.ctx.adapter.complete_json, text, question, keys)
 
     def structurer(self):
         """행위 답의 구조 해석(dialogue/structure). 검사는 structure.apply(코드)."""
         if not self._llm_ready(self.ctx.settings.structure):
             return None
-        from ..dialogue import structure  # noqa: PLC0415
         return lambda text, review=None: structure.ask_with(self.ctx.adapter.complete_json, text, review)
 
     def kinder(self):
         """비위 유형 판정 보조(dialogue/kinds). 받는 유형·근거 검사는 kinds.pick(코드)."""
         if not self._llm_ready(self.ctx.settings.kinds):
             return None
-        from ..dialogue import kinds  # noqa: PLC0415
         return lambda text: kinds.ask_with(self.ctx.adapter.complete_json, text)
 
     def locator(self):
         """행위 장소 고르기(dialogue/where). 원문 구절 확인·이름의 시작은 where.choose(코드)."""
         if not self._llm_ready(self.ctx.settings.where):
             return None
-        from ..dialogue import where  # noqa: PLC0415
         return where.asker(self.ctx.adapter.complete_json)
 
     def changer(self):
         """4단계 달라진 점 AI 해석(dialogue/change). 검증은 change.check(코드)."""
         if not self._llm_ready(self.ctx.settings.change):
             return None
-        from ..dialogue import change  # noqa: PLC0415
         return lambda acts, said: change.ask_with(self.ctx.adapter.complete_json, acts, said)
 
     def recommender(self):
@@ -114,7 +124,6 @@ class _DialogueDeps:
         미리 계산(dialogue/ahead, 2026-12-14)을 거쳐 부른다: 같은 입력의 추천을 뒤에서 미리 돌렸으면 그 결과를 바로 쓴다."""
         if not self._llm_ready(self.ctx.settings.recommend):
             return None
-        from ..dialogue import ahead  # noqa: PLC0415
         key = id(self.ctx.adapter)
         if key not in self._aheads:
             self._aheads.clear()
@@ -130,7 +139,6 @@ class _DialogueDeps:
         rec = self.recommender()
         if rec is None:
             return
-        from ..dialogue import engine as dlg  # noqa: PLC0415
         try:
             dlg.plan_ahead(db, case_svc.get_case(db, case_id), rec)
         except Exception as exc:  # noqa: BLE001 — 미리 계산은 보조 기능
@@ -140,7 +148,6 @@ class _DialogueDeps:
         """혐의사실 문장 다듬기(dialogue/polish). 검사는 polish.check(코드)."""
         if not self._llm_ready(self.ctx.settings.polish):
             return None
-        from ..dialogue import polish  # noqa: PLC0415
         return lambda sentence: polish.ask_with(self.ctx.adapter.complete_json, sentence)
 
     def reader(self, step: int = 0):
@@ -148,12 +155,11 @@ class _DialogueDeps:
         설정 interpret가 'off'가 아닐 때만."""
         if not self._llm_ready(self.ctx.settings.interpret != "off"):
             return None
-        from ..dialogue import interpret  # noqa: PLC0415
         return lambda text, targets, turns: interpret.read_with(self.ctx.adapter.complete_json, text, targets, turns)
 
 
-def register(app, ctx) -> None:
-    # ---------- 대화·후보 ----------
+def _register_messages(app, ctx) -> None:
+    # ---------- 예전 대화(설치본 점검이 씀) ----------
     @app.get("/v1/cases/{case_id}/messages")
     async def messages_get(request: Request, case_id: str):
         ov = ctx.session(request)
@@ -174,6 +180,9 @@ def register(app, ctx) -> None:
             return msgs, c["revision"]
         return ctx.idem(request, ov, "messages.post", b, run, status=201)
 
+
+def _register_turns(app, ctx, _hl_lock) -> None:
+    # ---------- 대화 턴·1단계 문장 정리·2단계 추천·사실 묶기·되돌리기 ----------
     deps = _DialogueDeps(ctx)  # AI 연결 함수(아래 경로들이 부를 때마다 지금 AI 상태를 본다)
     _extractor, _router, _placer, _structurer, _kinder, _locator = (
         deps.extractor, deps.router, deps.placer, deps.structurer, deps.kinder, deps.locator)
@@ -193,7 +202,6 @@ def register(app, ctx) -> None:
         b = await ctx.body_of(request)
 
         def run():
-            from ..dialogue import engine as dlg  # noqa: PLC0415
             c = case_svc.get_case(ov.db, case_id)
             step = _dialogue_step(b, c)
             msgs = dlg.start_step(ov.db, c, step, request.state.rid, recommender=_recommender(), recommend_later=True)
@@ -208,7 +216,6 @@ def register(app, ctx) -> None:
         b = await ctx.body_of(request)
 
         def run():
-            from ..dialogue import engine as dlg  # noqa: PLC0415
             c = case_svc.get_case(ov.db, case_id)
             step = _dialogue_step(b, c)
             case_svc.assert_revision(ov.db, case_id, b.get("expected_revision"))  # 바로 반영하므로 낡은 화면에서 보낸 답은 거절
@@ -243,7 +250,6 @@ def register(app, ctx) -> None:
         b = await ctx.body_of(request)
 
         def run():
-            from ..dialogue import engine as dlg  # noqa: PLC0415
             r = ov.db.q1("SELECT * FROM chat_messages WHERE id = ? AND case_id = ?", (message_id, case_id))
             if not r:
                 raise not_found("메시지")
@@ -262,7 +268,6 @@ def register(app, ctx) -> None:
         b = await ctx.body_of(request)
 
         def run():
-            from ..dialogue import engine as dlg  # noqa: PLC0415
             r = ov.db.q1("SELECT * FROM chat_messages WHERE id = ? AND case_id = ?", (message_id, case_id))
             if not r:
                 raise not_found("메시지")
@@ -279,7 +284,6 @@ def register(app, ctx) -> None:
         b = await ctx.body_of(request)
 
         def run():
-            from ..dialogue import engine as dlg  # noqa: PLC0415
             r = ov.db.q1("SELECT * FROM chat_messages WHERE id = ? AND case_id = ?", (message_id, case_id))
             if not r:
                 raise not_found("메시지")
@@ -295,23 +299,29 @@ def register(app, ctx) -> None:
         b = await ctx.body_of(request)
 
         def run():
-            from ..dialogue import apply as dlg_apply  # noqa: PLC0415
             rev = dlg_apply.undo(ov.db, case_id, message_id, b.get("expected_revision"))
             c = case_svc.get_case(ov.db, case_id)
             if b.get("step") is not None:  # 대화 화면에서 되돌리면 비게 된 칸을 다시 묻는다
-                from ..dialogue import engine as dlg  # noqa: PLC0415
                 dlg.reask(ov.db, c, _dialogue_step(b, c), request.state.rid, recommender=_recommender())
             return c, rev
         return await ctx.idem_off(request, ov, "messages.undo", b, run)
 
+
+def _locks():
+    """(작업, 사건, 메시지)마다 잠금 하나를 내주는 함수. 표는 등록할 때 한 번 만들어 턴 경로와 답변 경로가 함께 쓴다."""
     hl_locks: dict[tuple[str, str, str], Any] = {}  # (작업, 사건, 메시지) → asyncio.Lock: 같은 답변에 모델을 두 번 돌리지 않는다
 
     def _hl_lock(kind: str, case_id: str, message_id: str):
-        import asyncio  # noqa: PLC0415
         if len(hl_locks) > 256:  # 쓰지 않는 잠금은 정리
             for k in [k for k, v in hl_locks.items() if not v.locked()]:
                 hl_locks.pop(k, None)
         return hl_locks.setdefault((kind, case_id, message_id), asyncio.Lock())
+
+    return _hl_lock
+
+
+def _register_answers(app, ctx, _hl_lock) -> None:
+    # ---------- 규정 질문 답변: 강조·AI 설명·평가 ----------
 
     def _cited_target(ov, case_id: str, message_id: str):
         r = ov.db.q1("SELECT * FROM chat_messages WHERE id = ? AND case_id = ?", (message_id, case_id))
@@ -332,7 +342,6 @@ def register(app, ctx) -> None:
 
     def _qa_inputs(ov, case_id: str, p: dict):
         """모델에 넘길 질문: 사용자가 한 말 그대로. 이어 묻기로 합쳐 찾았으면 앞 질문을 따로 넘긴다(합친 검색어는 넘기지 않음)."""
-        from ..dialogue import plan as dplan  # noqa: PLC0415
         c = case_svc.get_case(ov.db, case_id)
         redact = [dplan.val(c["subject"], "name"), *[dplan.val(x["fields"], "alias") for x in c["parties"]]]
         prev = p.get("follow_up_of") if p.get("search_question") else None
@@ -343,9 +352,6 @@ def register(app, ctx) -> None:
         """근거 인용 답변에서 질문에 답하는 원문 문장 고르기(계획 5, RAG 생성 단계 — 원문 강조형). 같은 답변에는 하나만 만든다.
         모델 호출은 오래 걸리므로 별도 스레드에서 하고, DB 기록은 여기서 한다. 같은 답변에 대한 요청이 겹치면 앞 요청이 끝나길 기다려
         그 결과를 돌려준다(모델을 두 번 돌리지 않음). AI 설명은 강조를 먼저 보이도록 별도 요청(/explain)으로 만든다(2026-12-02)."""
-        from ..dialogue import engine as dlg  # noqa: PLC0415
-        from ..dialogue import qa  # noqa: PLC0415
-        from ..inference import explainer  # noqa: PLC0415
         ov = ctx.session(request)
         b = await ctx.body_of(request)
         async with _hl_lock("highlight", case_id, message_id):
@@ -383,8 +389,6 @@ def register(app, ctx) -> None:
         """AI 설명(A.X 4.0 Light, 사용자 결정 2026-12-01): 문장 강조가 나온 뒤 따로 만든다(2026-12-02, 강조를 먼저 보이게).
         문장 고르기와 같은 근거 목록을 쓴다(지시문은 다름, 2026-12-02 재평가). 결과는 강조 메시지에 덧붙인다.
         화면은 '원문 확인 필요' 표시와 함께 원문·강조 위에 보인다. 같은 답변에는 한 번만 만든다."""
-        from ..dialogue import qa  # noqa: PLC0415
-        from ..inference import explainer  # noqa: PLC0415
         ov = ctx.session(request)
         b = await ctx.body_of(request)
         retry = isinstance(b, dict) and b.get("retry") is True  # 멈춘 설명을 '다시 만들기'(2026-12-16)
@@ -433,7 +437,6 @@ def register(app, ctx) -> None:
     async def message_feedback(request: Request, case_id: str, message_id: str):
         """AI 설명 사용자 검증(2026-12-02 사용자 요청): 맞음/틀림과 바른 해석을 기록한다.
         save_note이면 바른 해석을 '검토된 해석' 메모로 저장해, 같은 조문이 찾아질 때 근거로 함께 보이고 AI 설명에도 쓰인다."""
-        from ..retrieval import notes  # noqa: PLC0415
         ov = ctx.session(request)
         b = await ctx.body_of(request)
         verdict = b.get("verdict")
@@ -459,6 +462,9 @@ def register(app, ctx) -> None:
             return {"feedback": fb, "note": saved}, None
         return ctx.idem(request, ov, "messages.feedback", b, run)
 
+
+def _register_review(app, ctx) -> None:
+    # ---------- AI 설명 검토(운영자) ----------
     def _require_operator() -> None:
         if not ctx.settings.is_operator:
             raise ApiError(403, "OPERATOR_ONLY", "개발자·운영자만 쓸 수 있는 기능입니다.")
@@ -466,14 +472,12 @@ def register(app, ctx) -> None:
     @app.get("/v1/ai-review")
     async def ai_review(request: Request):
         """AI 설명 검증 기록과 해석 메모(설정 화면). 평가 세트·학습 자료로 쓸 수 있게 모은다."""
-        from ..retrieval import notes  # noqa: PLC0415
         ov = ctx.session(request)
         _require_operator()
         return _ok({"feedback": notes.list_feedback(ov.db), "notes": notes.all_notes(ov.db, include_inactive=True)}, request.state.rid)
 
     @app.post("/v1/ai-review/notes/{note_id}/active")
     async def ai_note_active(request: Request, note_id: str):
-        from ..retrieval import notes  # noqa: PLC0415
         ov = ctx.session(request)
         _require_operator()
         b = await ctx.body_of(request)
@@ -484,3 +488,11 @@ def register(app, ctx) -> None:
             notes.set_active(ov.db, note_id, bool(b.get("active")))
             return {"id": note_id, "active": bool(b.get("active"))}, None
         return ctx.idem(request, ov, "aiReview.noteActive", b, run)
+
+
+def register(app, ctx) -> None:
+    _hl_lock = _locks()
+    _register_messages(app, ctx)
+    _register_turns(app, ctx, _hl_lock)
+    _register_answers(app, ctx, _hl_lock)
+    _register_review(app, ctx)

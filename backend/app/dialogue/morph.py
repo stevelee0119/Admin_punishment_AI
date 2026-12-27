@@ -44,7 +44,7 @@ def _kiwi():
         with _LOCK:
             if _KIWI is None and not _FAILED:
                 try:
-                    from kiwipiepy import Kiwi  # noqa: PLC0415
+                    from kiwipiepy import Kiwi  # noqa: PLC0415 — 무거운 모듈·OS별 모듈은 쓸 때 부른다
                     # 여러 낱말 사전(지명·작품명 등)과 여분의 작업 스레드는 올리지 않는다: 메모리 약 220MB를 줄이고 분석 결과는 같다
                     # (평가 문장 3,039건·법령과 시험 문장 18,331건에서 다름 0, 2026-12-26 실측)
                     k = Kiwi(load_multi_dict=False, num_workers=1)

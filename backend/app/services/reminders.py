@@ -9,6 +9,9 @@ from __future__ import annotations
 from ..domain.util import known as _val
 from ..repositories.db import Database
 from . import cases as case_svc
+from ..rules import deadlines as DL
+from ..domain import route
+from ..documents import catalog_c as _CC
 
 # (열 이름, 사건 칸, 단계). 업무 처리 순서. 묶음 이름·머리글은 화면이 정한다.
 COLUMNS = [
@@ -32,7 +35,6 @@ def _victim_requested(case: dict) -> bool:
 
 def _attend_late(case: dict) -> bool:
     """출석통지서가 개최 일시 3일 전보다 늦게 도달했는지(징계령 제9조제1항). 계산은 rules/deadlines 하나."""
-    from ..rules import deadlines as DL  # noqa: PLC0415
     return DL.attend_late(case)
 
 
@@ -44,7 +46,6 @@ _WARNING_NA = {"attend", "notice", "victim", "hearing", "order"}
 
 def _route_cell(case: dict, key: str, step: int) -> dict | None:
     """불요구·서면경고 사건의 칸. 표준 경로(또는 결정 전)면 None."""
-    from ..domain import route  # noqa: PLC0415
     final = route.final(case)
     if final not in ("not_required", "warning"):
         return None
@@ -70,7 +71,6 @@ def _route_cell(case: dict, key: str, step: int) -> dict | None:
 
 
 def _row(case: dict) -> dict:
-    from ..documents.catalog_c import _charge_names  # noqa: PLC0415
     cf = case["case_fields"]
     s = case["subject"]
     cells = []
@@ -99,7 +99,7 @@ def _row(case: dict) -> dict:
         nxt = next((c for c in cells if c["state"] in ("empty", "planned")), None)
         if nxt:
             nxt["next"] = True
-    names = _charge_names(case)
+    names = _CC._charge_names(case)  # noqa: SLF001
     return {"id": case["id"], "official_number": case.get("official_number") or None,
             "rank": _val(s.get("rank")), "name": _val(s.get("name")), "charge": names[0] if names else None,
             "more_charges": max(0, len(names) - 1), "current_step": case["current_step"], "done": done,

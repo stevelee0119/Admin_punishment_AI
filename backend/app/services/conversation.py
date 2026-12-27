@@ -15,6 +15,13 @@ from ..inference import extract as X
 from ..inference.base import Candidate, InferenceAdapter
 from ..repositories.db import Database
 from . import cases as case_svc
+from ..domain import ranks as _ranks
+from . import procedure
+from .procedure import is_overview_question
+from ..inference.base import Extraction
+from ..inference import llm as _llm
+from . import guide as G
+from ..retrieval import knowledge
 
 MAX_TEXT = 8000
 _DUMMY = "00000000-0000-4000-8000-000000000000"
@@ -100,14 +107,12 @@ def _valid_candidate(text: str, c: Candidate) -> bool:
         n = len([d for d in _dates_in(quote, text, c.source_start) if not d.startswith("--")])
         return (c.value == "exact" and n >= 1) or (c.value == "range" and n >= 2) or c.value in ("free_text", "unknown")
     if ref.spec.type == "datetime":
-        from ..inference import extract as X  # noqa: PLC0415
         return any(X.iso_dt(m) == c.value for m in X._DT.finditer(quote))  # noqa: SLF001
     if ref.spec.type == "int":
         return re.search(r"(?<!\d)" + re.escape(c.value) + r"(?!\d)", quote) is not None
     if ref.spec.type == "enum":
         return True  # 선택지는 서버가 원문 구절의 키워드로 정한 값이다(extract.normalize)
     if key in ("rank", "rank_at_act"):
-        from ..domain import ranks as _ranks  # noqa: PLC0415
         # 계급은 원문 구절의 계급을 저장 형태로 바꾼 값('상병' → '상등병', '(임) 중령' → '(임)중령')이면 근거가 있다
         if _ranks.find(quote) == c.value:
             return True
@@ -174,7 +179,6 @@ def post_message(db: Database, case: dict, step: int, text: str, mode: str, adap
             out.append(add(db, cid, step, "assistant", "question", {"text": ex.clarification}, request_id))
         if wants_question and ex.question_text and _procedure_q(db, ex.question_text):
             # 절차 질문(무엇을 해야 하나요·어떤 서류가 필요한가요)은 단계 절차 안내로 답한다. 법적 판단을 하지 않는다.
-            from . import procedure  # noqa: PLC0415
             b = procedure.briefing(case, step)
             out.append(add(db, cid, step, "assistant", "answer", {
                 "status": "guided", "question": ex.question_text,
@@ -200,7 +204,6 @@ def post_message(db: Database, case: dict, step: int, text: str, mode: str, adap
 
 def _procedure_q(db, text: str) -> bool:
     """지금 단계에서 할 일만 묻는 말(단계 할 일 목록으로 답함). 주제가 있는 질문은 근거 검색으로 보낸다(procedure.is_overview_question)."""
-    from .procedure import is_overview_question  # noqa: PLC0415
     legal = re.search(r"시효|기한|며칠|적법|위법|양정|처분 수위|몇 일", text)
     return is_overview_question(db, text) and not legal
 
@@ -225,8 +228,6 @@ def _context_for(case: dict, text: str) -> dict:
 
 def _run_extraction(text: str, case: dict, guide_item: str | None, adapter: InferenceAdapter, st):
     """질문별 추출: 1차 규칙 + 2차 AI. (Extraction, 표시용 종류, build_id, 후속 질문, 알림)"""
-    from ..inference import extract as X  # noqa: PLC0415
-    from ..inference.base import Extraction  # noqa: PLC0415
 
     spec = X.SPECS.get(guide_item or "")
     q = _QUESTION.search(text)
@@ -248,10 +249,9 @@ def _run_extraction(text: str, case: dict, guide_item: str | None, adapter: Infe
     # 규칙이 말의 모든 낱말을 읽었으면 AI가 더 고를 구절이 없다(같은 칸은 규칙 값이 우선) — 부르지 않는다(2026-12-09)
     if (spec.id not in X.WHOLE_TEXT and st.kind == "llm" and st.available and hasattr(adapter, "_llm")
             and not X.covered(text, spec, rule)):
-        from ..inference.llm import extract_items  # noqa: PLC0415
         guide_text = next((it["text"] for it in _guide_texts(case, spec.id)), spec.id)
         try:
-            items = extract_items(adapter, X.prompt_for(spec, guide_text), X.llm_schema(spec), text)
+            items = _llm.extract_items(adapter, X.prompt_for(spec, guide_text), X.llm_schema(spec), text)
             llm = X.from_llm_items(text, spec, items, ctx)
             used_llm = True
         except Exception:  # noqa: BLE001 — 모델 실패 시 규칙 결과와 직접 입력으로 계속
@@ -276,7 +276,6 @@ def _run_extraction(text: str, case: dict, guide_item: str | None, adapter: Infe
 
 
 def _guide_texts(case: dict, item_id: str):
-    from . import guide as G  # noqa: PLC0415
     for st_items in G.GUIDE.values():
         for it in st_items["items"]:
             if it.id == item_id:
@@ -299,7 +298,6 @@ _VOCAB = ("시효", "출석통지", "고지", "징계위원회", "의결", "관�
 
 
 def _related_articles(db: Database, question: str, limit: int = 3) -> list[dict]:
-    from ..retrieval import knowledge  # noqa: PLC0415
 
     terms = [v for v in _VOCAB if v in question]
     locator = knowledge._LOCATOR.search(question)  # noqa: SLF001

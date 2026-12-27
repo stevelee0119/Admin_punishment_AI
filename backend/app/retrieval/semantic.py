@@ -21,14 +21,16 @@ from .. import logs
 from ..config import env_str, is_mock_mode
 from . import answer as A
 from . import idle as _idle
+from .. import resources as _res
+from . import guide as G
+from ..inference import llm as _engine
 
 QUERY_PREFIX = "query: "
 PASSAGE_PREFIX = "passage: "
 CHUNK_MAX = 400
 MISSING_MAX = 40
 def _default_index() -> Path:
-    from ..resources import content_root  # noqa: PLC0415
-    return content_root() / "semantic-index"
+    return _res.content_root() / "semantic-index"
 
 
 def chunks(rows) -> list[tuple[str, str]]:
@@ -45,8 +47,7 @@ def chunks(rows) -> list[tuple[str, str]]:
 
 
 def _cores() -> int:
-    from ..inference.llm import physical_cores  # noqa: PLC0415
-    return physical_cores()
+    return _engine.physical_cores()
 
 
 def index_texts(db) -> dict[str, str]:
@@ -56,7 +57,6 @@ def index_texts(db) -> dict[str, str]:
     out: dict[str, str] = {}
     for _aid, t in chunks(rows):
         out.setdefault(text_key(t), t)
-    from . import guide as G  # noqa: PLC0415
     for r, _a, _b, t in G.all_units(G.rows(db)):
         ct = G.chunk_text(r, t)
         out.setdefault(text_key(ct), ct)
@@ -91,7 +91,7 @@ class SemanticSearch:
             m = json.loads(meta.read_text("utf-8"))
             same = all(m.get(k) == self.manifest.get(k) for k in ("model_id", "source_revision", "quantization"))
             if embed is not None or same:  # 같은 원본 리비전·양자화로 만든 색인만 쓴다(재변환해 파일 해시가 달라도 벡터는 같은 모델)
-                import numpy as np  # noqa: PLC0415
+                import numpy as np  # noqa: PLC0415 — 무거운 모듈·OS별 모듈은 쓸 때 부른다
                 arr = np.load(index_dir / "vectors.npy").astype("float32")
                 self.vectors = {k: arr[i] for i, k in enumerate(m["keys"])}
         self.base_keys = set(self.vectors)  # 설치본에 든 색인
@@ -107,7 +107,7 @@ class SemanticSearch:
         if not d or not (d / "index.json").exists():
             return
         try:
-            import numpy as np  # noqa: PLC0415
+            import numpy as np  # noqa: PLC0415 — 무거운 모듈·OS별 모듈은 쓸 때 부른다
             m = json.loads((d / "index.json").read_text("utf-8"))
             arr = np.load(d / "vectors.npy").astype("float32")
             if m.get("model") == self._ident() and len(m["keys"]) == len(arr):
@@ -117,7 +117,7 @@ class SemanticSearch:
             return
 
     def _save_extra(self, keep: set[str]) -> None:
-        import numpy as np  # noqa: PLC0415
+        import numpy as np  # noqa: PLC0415 — 무거운 모듈·OS별 모듈은 쓸 때 부른다
         d = self.extra_dir
         if not d:
             return
@@ -157,15 +157,14 @@ class SemanticSearch:
         return done
 
     def _vecs(self, texts: list[str]):
-        import numpy as np  # noqa: PLC0415
+        import numpy as np  # noqa: PLC0415 — 무거운 모듈·OS별 모듈은 쓸 때 부른다
         if self._embed is not None:
             v = np.array(self._embed(texts), dtype="float32")
         else:
             with self._lock:
                 if self._llm is None:
-                    import llama_cpp  # noqa: PLC0415
+                    import llama_cpp  # noqa: PLC0415 — 무거운 모듈·OS별 모듈은 쓸 때 부른다
 
-                    from ..inference import llm as _engine  # noqa: PLC0415
                     # 설치본 엔진은 CPU 변형을 동적으로 불러온다(GGML_BACKEND_DL). A.X보다 먼저 열면 엔진이 없어 실패하므로
                     # A.X와 같은 불러오기를 먼저 한다(정적 빌드에서는 아무것도 하지 않음, 2026-12-13 Windows 실측).
                     _engine._load_cpu_backends()
@@ -190,7 +189,7 @@ class SemanticSearch:
     def score_texts(self, question: str, texts: list[str]) -> list[float]:
         """질문과 글들의 유사도(글 순서대로). 색인에 없는 글은 MISSING_MAX개까지만 새로 계산하고 나머지는 -1.
         참고자료(교재) 검색용 — 조각이 수천 개여도 한 번의 행렬 곱으로 계산한다(2026-12-09)."""
-        import numpy as np  # noqa: PLC0415
+        import numpy as np  # noqa: PLC0415 — 무거운 모듈·OS별 모듈은 쓸 때 부른다
         keys = [text_key(t) for t in texts]
         missing = [(k, t) for k, t in dict(zip(keys, texts)).items() if k not in self.vectors][:MISSING_MAX]
         if missing:
@@ -207,7 +206,7 @@ class SemanticSearch:
         return out
 
     def __call__(self, question: str, rows) -> dict[str, float]:
-        import numpy as np  # noqa: PLC0415
+        import numpy as np  # noqa: PLC0415 — 무거운 모듈·OS별 모듈은 쓸 때 부른다
         cs = chunks(rows)
         keys = [text_key(t) for _i, t in cs]
         missing = [(k, t) for k, (_i, t) in zip(keys, cs) if k not in self.vectors][:MISSING_MAX]
@@ -278,12 +277,11 @@ VERIFY_CACHE: Path | None = None  # 모델 확인값 기록 파일(create_app이
 
 def _verify(manifest: Path) -> bool:
     """확인값(sha256)은 한 번 맞은 뒤 파일 크기·수정 시각과 함께 적어 두고 다시 계산하지 않는다(A.X와 같은 방식, 시작마다 303MB를 읽지 않음)."""
-    from ..inference.llm import pinned, verify_file  # noqa: PLC0415
     m = json.loads(manifest.read_text("utf-8"))
     p = manifest.parent / m["file"]
-    if not pinned(m, "embed") or not p.exists():
+    if not _engine.pinned(m, "embed") or not p.exists():
         return False
-    return verify_file(p, m["sha256"], VERIFY_CACHE)
+    return _engine.verify_file(p, m["sha256"], VERIFY_CACHE)
 
 
 def get() -> SemanticSearch | None:
@@ -298,7 +296,7 @@ def get() -> SemanticSearch | None:
         return None
     manifest = Path(path)
     try:
-        import llama_cpp  # noqa: F401, PLC0415
+        import llama_cpp  # noqa: F401, PLC0415 — 무거운 모듈·OS별 모듈은 쓸 때 부른다
         if manifest.exists() and _verify(manifest):
             idx = env_str("DA_SEMANTIC_INDEX")
             _INSTANCE = SemanticSearch(manifest, Path(idx) if idx else None, extra_dir=EXTRA_INDEX,

@@ -19,7 +19,9 @@ from ..domain.errors import ApiError, not_found
 from ..domain.util import dumps, loads, now_utc
 from ..repositories.db import Database
 
-from ..resources import content_root  # noqa: E402
+from ..resources import content_root
+from ..documents import hwpx, layout
+import base64
 
 _CONTENT = content_root()
 # development 프로필에서 설치하는 패키지: 공개 법령 원문, 인사혁신처 편람(참고), 사용자 제공 통계(참고)
@@ -177,7 +179,7 @@ def _search_core(db: Database, q: str, doc_id: str | None, on_date: str | None, 
                 keep(r, 2, score(r)[0] * 1e6 + score(r)[1], terms[0])
     results = [d for _k, d in sorted(ranked, key=lambda x: x[0])]
     # 4) 검토를 마친 구법 용어 대응만 현행 용어 결과를 덧붙인다(검토 전에는 안내만, retrieval/terms.py)
-    from . import terms  # noqa: PLC0415
+    from . import terms  # noqa: PLC0415 — 이 함수의 지역 변수 terms와 이름이 같아 여기서 묶는다
     for old, cur in (terms.reviewed_expansions(q) if expand else []):
         q2 = re.sub(r"\s*".join(map(re.escape, old)), cur, q)  # 띄어 쓴 구법 용어('영 창')도 바꾼다
         if q2 == q:
@@ -230,7 +232,6 @@ def _original_bytes(info: dict) -> bytes:
 def form_layout(form_id: str) -> dict:
     """공개 원본 서식(빈 양식)을 화면에 그대로 그리기 위한 배치. HWPX 원본이 있을 때만 그린다.
     HWPX가 없으면 layout 없이 돌려주고, PDF 원본이 있으면(has_pdf) 화면은 PDF 쪽을 그대로 그린다(form_pdf)."""
-    from ..documents import hwpx, layout  # noqa: PLC0415
     f = _form_entry(form_id)
     files = f.get("files") or {}
     has_pdf = bool((files.get("pdf") or {}).get("path"))
@@ -250,7 +251,6 @@ PDF_MAX = 8 * 1024 * 1024
 def form_pdf(form_id: str) -> dict:
     """서식·별표의 PDF 원본(국가법령정보센터 공개 파일, 자료 패키지에 동봉). 중계가 JSON만 다루므로 base64로 담아 보낸다.
     확인값(sha256)이 자료 목록과 다르거나 PDF가 아니면 오류."""
-    import base64  # noqa: PLC0415
     info = (_form_entry(form_id).get("files") or {}).get("pdf")
     if not info:
         raise ApiError(404, "FORM_PDF_MISSING", "이 서식은 PDF 원본이 없습니다.")

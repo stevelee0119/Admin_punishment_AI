@@ -11,6 +11,10 @@ import re
 from ..domain.fields import VIOLATION_TYPES
 from .catalog_b2 import Missing, _cf, _fmt_date, _set, authority, unit_of, v
 from .catalog_c import _snapshot_rows
+import re as _re
+from ..services import allegation
+from ..domain import route
+from .devtemplate import BOLD_MARK
 
 
 def writer(case) -> dict:
@@ -101,8 +105,6 @@ def nonreferral_reason(case):
     설계(2026-12-14 사용자 결정): 4단계 질문 '징계의결불요구를 건의하는 이유'의 답(/case/not_required_reason)은 이 사유서에만
     쓴다(조사결과 보고 건의란에는 넣지 않음). 서식 파일을 받으면 formset의 D32에 file·anchors를 넣고 사유 칸 앵커에 이 값을,
     징계혐의자·혐의사실 칸에 아래 값을 연결한다(그때 구현)."""
-    from .devtemplate import BOLD_MARK  # noqa: PLC0415
-    from ..domain import route  # noqa: PLC0415
     m = Missing()
     s = case["subject"]
     who = " ".join(x for x in (v(s.get("unit")), v(s.get("rank")), v(s.get("name"))) if x)
@@ -140,7 +142,6 @@ def prenotice(case):
     m.need("/case/opinion_deadline", "의견제출기한", deadline)
     m.need("/case/opinion_office", "의견제출처(부서·연락처)", _cf(case, "opinion_office"))
     office = _cf(case, "opinion_office") or ""
-    import re as _re  # noqa: PLC0415
     phone = _re.search(r"\d{2,4}\)?[-\s.]?\d{3,4}[-\s.]\d{4}", office)
     dept = _re.sub(r"[,，]?\s*(?:전화(?:번호)?|연락처|tel)?\s*[:：]?\s*$", "", office[:phone.start()] if phone else office).strip(" ,") or None
     fields = {"agency": unit, "recipient": f"수신자  {who}" if who else None,
@@ -184,7 +185,6 @@ def fact_attachment(case):
 def attachment_lines(rows: list[str], lead: int = 2) -> list[str]:
     """붙임 「징계혐의사실」 줄 배치(2026-12-03 사용자 요청): 제목 아래 두 줄, 직책 설명과 사실 사이 한 줄,
     '1. 품위유지의무위반(기타)' 같은 건명 줄은 굵게, 항목마다 끝에 두 줄을 띄운다."""
-    from .devtemplate import BOLD_MARK  # noqa: PLC0415
     out = [""] * lead  # 처분서 별지 ‘징계대상사실’은 제목 아래 세 줄(2026-12-04 사용자 요청)
     for i, row in enumerate(r for r in rows if r):
         lines = str(row).split("\n")
@@ -199,7 +199,6 @@ def attachment_lines(rows: list[str], lead: int = 2) -> list[str]:
 
 def _draft_rows(case) -> list[str]:
     """혐의사실 확정 전: 저장한 문안이 있으면 그것을, 없으면 대화로 모인 사실 요소로 엮은 기재례 문장을 보여 준다(1단계부터)."""
-    from ..services import allegation  # noqa: PLC0415
     rows = [_cf(case, "allegation_position") or allegation.position_text(case)[0]]
     # 같은 징계건명의 사실은 2단계 마지막 정리 뒤에 한 항으로 묶는다(2026-12-14 사용자 요청, allegation.group_rows)
     rows += allegation.group_rows([(v(a["fields"].get("charge_category")), v(a["fields"].get("allegation_text")) or allegation.compose_act(case, a),
@@ -228,7 +227,6 @@ def award_extract(case):
     who = " ".join(x for x in (v(s.get("unit")), v(s.get("rank")), v(s.get("name"))) if x)
     awards, puns = _awards(case)
     lines = ["", "", f"징계혐의자: {who}" if who else "징계혐의자:", ""]
-    from .devtemplate import BOLD_MARK  # noqa: PLC0415
     for head, rows in (("1. 공적 사항", awards), ("2. 징계 사항[경고 포함]", puns)):
         lines.append(BOLD_MARK + head)
         if rows:
@@ -240,20 +238,17 @@ def award_extract(case):
 
 
 def only_request(case):
-    from ..domain import route  # noqa: PLC0415
     ok = route.requested(case)  # 건의가 의결요구이거나 징계권자가 의결요구로 결정(2026-12-13)
     return ok, None if ok else "‘의결요구 절차로 진행’을 정한 경우에 만듭니다(징계위원회 제출용)."
 
 
 def only_warning(case):
-    from ..domain import route  # noqa: PLC0415
     ok = route.warning_path(case)  # 징계권자의 최종 결정이 징계의결불요구(서면경고)일 때만(건의만으로는 아님, 2026-12-13)
     return ok, None if ok else "징계권자가 징계의결불요구(서면경고)로 결정한 경우에 만듭니다(훈령 제21조)."
 
 
 def nonref_proposed(case):
     """불요구 사유서 양식: 징계간사가 불요구를 건의했고 징계권자가 의결요구로 결정하지 않았을 때(2026-12-13 사용자 결정 '양식만 추가')."""
-    from ..domain import route  # noqa: PLC0415
     ok = route.proposed_nonref(case) and not route.requested(case)
     return ok, None if ok else "징계의결불요구를 건의한 경우에 만듭니다(훈령 제21조)."
 
@@ -278,7 +273,6 @@ def _article_text(case: dict, article_id: str) -> tuple[str, str]:
 def statement_form(case):
     """진술서·진술조서(2026-12-05 사용자 요청). 육군규정 서식이라 서식 파일을 받기 전까지는 배치만 보여 주고,
     징계조사 때 지킬 사항(징계업무처리 훈령 제20조의2) 원문을 참고로 함께 둔다(공식 서식 아님)."""
-    from .devtemplate import BOLD_MARK  # noqa: PLC0415
     title, text = _article_text(case, STATEMENT_RULE)
     lines = ["", "※ 육군규정 서식 확인 시 반영 예정입니다. 지금은 문서 자리만 만들어 두었습니다.", ""]
     if text:

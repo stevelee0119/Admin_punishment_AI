@@ -16,6 +16,8 @@ from .engine_text import (  # noqa: F401
     _DT_PHRASE,
     _QUOTED,
 )
+import hashlib
+from ..services import allegation as AL_
 
 
 # 이번 턴에 쓸 구조 해석기(실제 AI 모델이 있을 때만 handle이 넣는다)
@@ -47,7 +49,6 @@ _REC_WIDGET = "recommend"
 
 
 def _rec_sig(*parts) -> str:
-    import hashlib  # noqa: PLC0415
     return hashlib.sha1("\x1f".join(str(p or "") for p in parts).encode()).hexdigest()
 
 
@@ -75,7 +76,6 @@ def _act_label(case, act_id: str) -> str:
     if not a:
         return "이 일"
     f = a["fields"]
-    from ..services import allegation as AL_  # noqa: PLC0415
     when, _end = AL_._when_phrase(f)  # noqa: SLF001
     bits = " ".join(x for x in ("" if when.startswith("일시불상") else when, CL.val(f, "location") or "") if x)
     if len(acts) == 1:

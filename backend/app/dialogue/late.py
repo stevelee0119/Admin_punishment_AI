@@ -38,6 +38,11 @@ _VOTE = re.compile(_DISP_NAMED + r"\s*(?:에|은|는|이|가|로)?\s*(?P<n>\d+)\
 _VOTE_REV = re.compile(r"(?P<n>\d+)\s*표\s*(?:는|은|가|이|로)?\s*" + _DISP_NAMED)
 from ..domain.util import known  # noqa: E402
 from ..domain import ranks as _ranks  # noqa: E402  계급 목록 하나(domain/ranks, 진·임 표기 포함)
+from . import early  # noqa: E402
+from ..services.allegation import josa  # noqa: E402
+from app.documents.catalog_b2 import command_unit  # noqa: E402
+from . import shape as SH  # noqa: E402
+from datetime import datetime  # noqa: E402
 _RANKS = _ranks.ALL
 _RANK_ALT = _ranks.BARE
 # 계급 바로 뒤를 가리키는 앞보기 묶음('중령과'·'중령(진)과')
@@ -225,7 +230,6 @@ def admission_object(sentence: str) -> str:
 
 
 def _ey():
-    from . import early  # noqa: PLC0415
     return early
 
 
@@ -266,7 +270,6 @@ def participation_text(attended: bool, name: str | None) -> str:
     if not attended:
         return "징계심의대상자는 출석하지 않았음."
     if name:
-        from ..services.allegation import josa  # noqa: PLC0415
         return f"징계심의대상자 및 변호인 {josa(name, '이/가')} 출석함."
     return "징계심의대상자 본인이 출석하였음."
 
@@ -458,7 +461,7 @@ def victim_gender(case: dict) -> str | None:
 def gender_composition_note(case: dict) -> tuple[str, bool] | None:
     """성폭력범죄·성희롱 사건: 피해자와 같은 성별의 위원이 3분의 1 이상인지(군인 징계령 제5조제3항, 2026-12-06 사용자 요청).
     반환 (안내 문장, 위법 소지 여부). 위원 성별을 다 알지 못하거나 피해자 성별을 모르면 확인을 부탁한다(계산하지 않음)."""
-    from app.services.advice import _sexual_case  # noqa: PLC0415
+    from app.services.advice import _sexual_case  # noqa: PLC0415 — 맨 위에서 부르면 서로를 기다린다(순환)
     if not _sexual_case(case) or not case.get("members"):
         return None
     vg = victim_gender(case)
@@ -535,7 +538,6 @@ def committee_of(authority: str | None, unit: str | None = None) -> str | None:
     # 2026-12-06 사용자 결정: 설정 › 부대 정보의 부대명이 기준('참모차장' → '참모차 징계위원회'가 되던 오류). 없을 때만 직위에서.
     if (unit or "").strip():
         return f"{unit.strip()} 징계위원회"
-    from app.documents.catalog_b2 import command_unit
     t = (authority or "").strip()
     if len(t) < 3:
         return None
@@ -589,7 +591,6 @@ def shape(key: str, text: str, case: dict | None = None) -> str:
     """칸 값의 모양을 한곳에서 정한다: AI 자리 고르기(place.verify)가 고른 원문 구절도 규칙 경로와 같은 값이 되게 한다
     (2026-12-15 외부 감사: AI가 고른 '인사계로 통보해요'·'…소명했어요'가 끝맺음·받는 곳 떼기 없이 그대로 저장됨).
     받는 곳 칸은 받는 곳만, 출석·진술 상황은 정해진 문장, 인정 여부는 '징계심의대상자는 …', 기록 칸은 기록 끝맺음."""
-    from . import shape as SH  # noqa: PLC0415
     t = (text or "").strip()
     if key in _TO:
         r = re.search(_TO[key], t)
@@ -749,7 +750,6 @@ _WATCH = ("/case/hearing_datetime", "/case/attend_received_at", "/case/notice_re
 
 
 def _now():
-    from datetime import datetime  # noqa: PLC0415
     return datetime.now()
 
 

@@ -16,6 +16,10 @@ from .. import charges as CH
 from ..cells import Question, rec, val
 from .ask import _act_prefix, _q
 from .spec import Answer, AnswerCtx, Claim, QuestionSpec as Q
+from .. import recommend as RC
+from .. import choose
+from .. import duty as DU
+from ...retrieval import knowledge
 
 
 def read_charge(c: AnswerCtx) -> Answer:
@@ -59,7 +63,6 @@ def read_duty(c: AnswerCtx) -> Answer:
 def _duty_options(db, case, act_id, ask: bool = False) -> list[dict]:
     """의무 조항 후보(번호 순): 규칙 추천 + AI 추천 + 마지막 후보 제27조 제1항 제4호(dialogue/recommend, 2026-12-11).
     ask: 질문을 보일 때만 AI를 부르고 그 목록을 저장한다. 답을 읽을 때는 보인 목록을 그대로 쓴다(번호가 화면과 같게)."""
-    from .. import recommend as RC  # noqa: PLC0415
     a = _act(case, act_id)
     if not a:
         return []
@@ -94,14 +97,12 @@ def _cite_duty_items(db, case, items: list[dict]) -> list[dict]:
 
 
 def _duty_cited(db, case, act_id, text: str) -> str | None:
-    from .. import duty as DU  # noqa: PLC0415
     a = _act(case, act_id)
     day = (val(a["fields"], "date_exact") or val(a["fields"], "date_start")) if a else None
     return DU.from_citation(db, text, day)
 
 
 def _duty_choices(db, case, act_id, text: str) -> list[dict] | None:
-    from .. import duty as DU  # noqa: PLC0415
     a = _act(case, act_id)
     day = (val(a["fields"], "date_exact") or val(a["fields"], "date_start")) if a else None
     return DU.citation_choices(db, text, day)
@@ -130,7 +131,6 @@ def _duty_pick_any(db, case, act_id, text: str) -> str | None:
 
 def _ai_option_pick(db, case, cur, text: str) -> str | None:
     """보인 의무 조항 목록에서 고른 번호를 AI가 읽는다(dialogue/choose). 코드가 번호 범위·원문 구절·빼는 말을 검증한다."""
-    from .. import choose  # noqa: PLC0415
     adapter = _RECOMMENDER.get()
     recs = _duty_options(db, case, cur.act_id) if cur.act_id else []
     if adapter is None or not hasattr(adapter, "complete_json") or not recs:
@@ -142,7 +142,6 @@ def _ai_option_pick(db, case, cur, text: str) -> str | None:
 
 def _cites(text: str) -> list[str]:
     """말 속의 조문 번호들('26조', '제27조 제1항 제4호'). 'A 말고 B'의 A, 건명 괄호 속 조문은 뺀다."""
-    from .. import duty as DU  # noqa: PLC0415
     t = re.sub(r"\([^()]*\)", " ", text)  # 건명의 괄호('청렴의무위반(법 제56조의2…)')는 의무 조문이 아니다
     out = []
     for m in DU._CITE.finditer(t):  # noqa: SLF001
@@ -224,13 +223,11 @@ def claim_duty(c: AnswerCtx) -> Claim | None:
     if aid and (chs := _duty_choices(db, case, aid, text)):
         # '제27조'처럼 호를 골라야 문장이 되는 조문은 짐작하지 않고 항·호를 번호로 묻는다(2026-12-05 사용자 요청)
         st["duty_item"] = {"act_id": aid, "choices": [{"cite": x["cite"]} for x in chs]}
-        from .. import duty as DU  # noqa: PLC0415
         a0 = DU._article(db, chs[0]["loc"], val(_act(case, aid)["fields"], "date_exact") or val(_act(case, aid)["fields"], "date_start"))  # noqa: SLF001
         listing = " / ".join(f"{i}. {x['cite']}({x['label']})" for i, x in enumerate(chs, start=1))
         payload = {"slot": "duty", "act_id": aid,
                    "text": C.DUTY_ITEM.format(loc=chs[0]["loc"].split(":")[0], title=f"({a0['title']})" if a0 else "", options=listing)}
         if a0:
-            from ...retrieval import knowledge  # noqa: PLC0415
             payload["sources"] = knowledge.get_articles(db, [a0["id"]])
         return Claim([], ("question", payload))
     if (sent := _duty_pick(db, case, aid, text)):

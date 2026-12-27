@@ -65,6 +65,7 @@ from .engine_read import (  # noqa: F401
     _victim_request_items,
     _when_items,
 )
+from . import recommend as RC
 
 
 # ---------- 1~4단계 답 읽기의 도우미(질문마다의 읽기는 questions/step1…4의 정의에 있다) ----------
@@ -495,7 +496,6 @@ _CHANGE_REQ = re.compile(r"(?:으로|로)\s*(?:바꿔|바꾸어|변경|수정|�
 
 def _charge_options(db, case, a: dict | None, ask: bool = False) -> list[dict]:
     """징계건명 후보(최대 3개): 규칙 추천 + AI 추천(dialogue/recommend, 2026-12-11). 저장·재사용은 _duty_options와 같다."""
-    from . import recommend as RC  # noqa: PLC0415
     if not a:
         return []
     f, cls = a["fields"], CH.subject_class(case)

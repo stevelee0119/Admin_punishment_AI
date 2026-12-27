@@ -11,6 +11,8 @@ import re
 from typing import Callable
 
 from ..domain.util import known
+from ..documents.catalog_b2 import _fmt_date
+from ..domain import route
 
 
 def _cf(c, k):
@@ -239,7 +241,6 @@ ADVICE: list[Advice] = [
 
 def _victim_request_text(c: dict) -> str:
     """5단계 개최일시 안내 때 3단계에서 기록한 피해자의 신청(언제·어떻게)을 보여 준다(2026-12-05 사용자 요청)."""
-    from ..documents.catalog_b2 import _fmt_date  # noqa: PLC0415
     rows = []
     for p in c["parties"]:
         f = p["fields"]
@@ -250,7 +251,7 @@ def _victim_request_text(c: dict) -> str:
         m = (f.get("schedule_request_method") or {}).get("value") or "신청 방법 미기록"
         told = {"yes": "권리 고지함", "no": "권리 고지 안 함"}.get((f.get("rights_notified") or {}).get("value"), "권리 고지 여부 미기록")
         rows.append(f"{alias}: {d} {m}으로 신청({told})")
-    from ..documents.catalog_c import hearing_place_text  # noqa: PLC0415
+    from ..documents.catalog_c import hearing_place_text  # noqa: PLC0415 — 맨 위에서 부르면 서로를 기다린다(순환)
     place = hearing_place_text(c)
     where = f" 안내할 장소: {place}(출석통지서 출석장소와 같음)." if place else ""
     return ("훈령 제27조제1항에 따라 신청한 피해자에게 개최일 3일 전까지 개최일시를 안내해야 합니다(부득이하면 단축 가능). 3단계 기록: "
@@ -258,12 +259,10 @@ def _victim_request_text(c: dict) -> str:
 
 
 def _requested(c) -> bool:
-    from ..domain import route  # noqa: PLC0415
     return route.requested(c)
 
 
 def _warn(c) -> bool:
-    from ..domain import route  # noqa: PLC0415
     return route.warning_path(c)
 
 

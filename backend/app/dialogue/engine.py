@@ -21,7 +21,7 @@ from ..inference.base import Candidate
 from ..repositories.db import Database
 from ..services import cases as case_svc
 from . import apply as A
-from . import morph as MO  # noqa: E402
+from . import morph as MO
 from . import charges as CH
 from . import concrete, late, plan, when
 from . import questions as QS
@@ -453,10 +453,8 @@ from .engine_interp import (  # noqa: F401
 
 
 def _msg(db: Database, case: dict, step: int, role: str, mtype: str, payload: dict, rid) -> dict:
-    from ..services.conversation import _add_message  # noqa: PLC0415
     if role == "assistant" and mtype in _CITE_TYPES and "refs" not in payload:
         # 문장 속 조문 표기를 눌러 볼 수 있게 조문 ID를 붙인다(이미 sources로 보여 주는 조문은 빼고, 2026-12-05 사용자 요청)
-        from ..retrieval import cite  # noqa: PLC0415
         shown = {s.get("id") for s in payload.get("sources") or [] if isinstance(s, dict)}
         found = [r for r in cite.refs(db, str(payload.get("text") or ""), str(payload.get("why") or "")) if r["id"] not in shown]
         if found:
@@ -470,9 +468,29 @@ def _msg(db: Database, case: dict, step: int, role: str, mtype: str, payload: di
 import contextvars as _cv  # noqa: E402
 
 
+from ..services.conversation import _add_message  # noqa: E402
+from ..retrieval import cite  # noqa: E402
+from . import recommend as RC  # noqa: E402
+from . import duty as DU  # noqa: E402
+from ..services import advice  # noqa: E402
+from ..services import allegation as AL_  # noqa: E402
+from ..services import allegation as AL  # noqa: E402
+from . import polish as PL  # noqa: E402
+from ..services import committee  # noqa: E402
+from ..documents.service import settings_values  # noqa: E402
+from ..services.conversation import list_messages  # noqa: E402
+import copy as _copy  # noqa: E402
+from ..services.conversation import _valid_candidate  # noqa: E402
+from ..rules import deadlines as DL  # noqa: E402
+from ..retrieval import knowledge  # noqa: E402
+from ..domain.util import loads  # noqa: E402
+from ..services import procedure  # noqa: E402
+from ..services.conversation import _procedure_q, _related_articles  # noqa: E402
+from ..retrieval import answer, rerank, semantic, terms  # noqa: E402
+from ..retrieval import notes  # noqa: E402
+from ..retrieval import precedents  # noqa: E402
 def _rec_prompt(db, case, a: dict, kind: str):
     """이 일의 추천 AI 호출 입력(지시문·입력 글·형식·출력 한도). 입력 글이 없으면 None(AI를 부르지 않는 경우)."""
-    from . import recommend as RC  # noqa: PLC0415
     f = a["fields"]
     if kind == "duty":
         hint = plan.val(f, "specific") or plan.val(f, "content")
@@ -545,9 +563,7 @@ def _question_msg(db, case, step, q: plan.Question, rid, lead: str = "", extra: 
                                       else C.DUTY_RECOMMEND.format(options=listing))
             payload["suggestion"] = recs[0]["text"]
             payload["duty_options"] = recs
-            from ..retrieval import knowledge  # noqa: PLC0415
             payload["sources"] = knowledge.get_articles(db, list(dict.fromkeys(i for r in recs for i in r["articles"])))
-            from . import duty as DU  # noqa: PLC0415
             a = _act(case, q.act_id)
             day = (plan.val(a["fields"], "date_exact") or plan.val(a["fields"], "date_start")) if a else None
             shown = {s_["id"] for s_ in payload["sources"]}
@@ -557,7 +573,6 @@ def _question_msg(db, case, step, q: plan.Question, rid, lead: str = "", extra: 
                 locs = [x["article_locator"] for x in arts]
                 payload["text"] += "\n" + C.DUTY_MORE.format(example="제22조" if "제22조" in locs else locs[0])
         else:  # 맞는 조문을 찾지 못하면 의무 규정 전체(제20조~전쟁법 준수의 의무)를 눌러 볼 수 있게 붙인다(2026-12-05 사용자 요청)
-            from . import duty as DU  # noqa: PLC0415
             a = _act(case, q.act_id)
             day = (plan.val(a["fields"], "date_exact") or plan.val(a["fields"], "date_start")) if a else None
             arts = DU.reference_articles(db, day)
@@ -579,8 +594,6 @@ def _question_msg(db, case, step, q: plan.Question, rid, lead: str = "", extra: 
 
 
 def _advice_msgs(db, case, step, slot, st, rid, only_any: bool = False) -> list[dict]:
-    from ..retrieval import knowledge  # noqa: PLC0415
-    from ..services import advice  # noqa: PLC0415
     gi = QS.of(slot).guide or QS.of(slot).advice
     shown = set(st.get("shown", []))
     out = []
@@ -599,7 +612,6 @@ def _advice_msgs(db, case, step, slot, st, rid, only_any: bool = False) -> list[
 
 
 def _step_done(db, case, step, rid) -> dict:
-    from ..services import procedure  # noqa: PLC0415
     b = procedure.briefing(case, step)
     todo = [t["text"] for t in b["tasks"] if t["status"] in ("info", "todo")]
     missing = []
@@ -619,7 +631,6 @@ def _step_done(db, case, step, rid) -> dict:
     payload = {"text": text, "summary": b["purpose"], "todo": todo, "missing": missing}
     refs = procedure.done_refs(case, step)
     if refs:  # 정한 결과에 따른 조치의 근거 조문(누르면 원문, 2026-12-14 사용자 요청)
-        from ..retrieval import knowledge  # noqa: PLC0415
         payload["sources"] = knowledge.get_articles(db, list(refs))
     return _msg(db, case, step, "assistant", "step_done", payload, rid)
 
@@ -627,7 +638,6 @@ def _step_done(db, case, step, rid) -> dict:
 def _group_acts(db, case, step, rid, group_for: str | None = None) -> tuple[list[dict], dict]:
     """같은 징계건명의 사실을 한 항으로 묶는다(사건 정보 allegation_grouped = yes, '취소해 주세요'로 되돌림).
     사실 문장은 바꾸지 않고 문서의 항 배치만 바꾼다(services/allegation.group_rows)."""
-    from ..services import allegation as AL_  # noqa: PLC0415
     sh = AL_.shared_charges(case)
     if not sh:
         return [], case
@@ -642,7 +652,6 @@ def _group_acts(db, case, step, rid, group_for: str | None = None) -> tuple[list
 def group_now(db, case, step: int, notice_id: str, rid) -> list[dict]:
     """'정리하고 있어요' 알림(notice_id) 뒤의 별도 요청: 같은 징계건명의 사실을 묶고 단계 정리 메시지를 붙인다.
     같은 알림에 두 번 부르면 앞 결과를 그대로 쓴다."""
-    from ..domain.util import loads  # noqa: PLC0415
     rows = db.q("SELECT * FROM chat_messages WHERE case_id = ? AND step = ? ORDER BY rowid", (case["id"], step))
     note = next((r for r in rows if r["id"] == notice_id), None)
     if note is None or (loads(note["payload_json"]) or {}).get("group") != "pending":
@@ -658,7 +667,6 @@ def group_now(db, case, step: int, notice_id: str, rid) -> list[dict]:
 def recommend_now(db, case, step: int, notice_id: str, rid, recommender) -> list[dict]:
     """'추천하고 있어요' 알림(notice_id) 뒤의 별도 요청: 추천 후보를 만들어 질문 메시지를 보낸다(2026-12-14).
     같은 알림에 두 번 부르면 앞 결과를 그대로 쓴다. AI가 없거나 실패하면 규칙 후보로 질문한다."""
-    from ..domain.util import loads  # noqa: PLC0415
     rows = db.q("SELECT * FROM chat_messages WHERE case_id = ? AND step = ? ORDER BY rowid", (case["id"], step))
     note = next((r for r in rows if r["id"] == notice_id), None)
     p = (loads(note["payload_json"]) or {}) if note else {}
@@ -680,7 +688,6 @@ def recommend_now(db, case, step: int, notice_id: str, rid, recommender) -> list
 def polish_now(db, case, step: int, notice_id: str, rid, polisher) -> list[dict]:
     """'정리하고 있어요' 알림(notice_id) 뒤의 별도 요청: AI가 문장을 정리하고(검사 통과한 글만) 단계 정리 메시지를 붙인다.
     같은 알림에 두 번 부르면 앞의 결과를 그대로 돌려준다. AI가 없거나 고칠 곳이 없어도 단계 정리는 마친다."""
-    from ..domain.util import loads  # noqa: PLC0415
     rows = db.q("SELECT * FROM chat_messages WHERE case_id = ? AND step = ? ORDER BY rowid", (case["id"], step))
     note = next((r for r in rows if r["id"] == notice_id), None)
     if note is None or (loads(note["payload_json"]) or {}).get("polish") != "pending":
@@ -709,8 +716,6 @@ def _polish_acts(db, case, step, rid, polish_for: str | None = None, reasons: li
     ask = _POLISHER.get()
     if ask is None:
         return [], case
-    from ..services import allegation as AL  # noqa: PLC0415
-    from . import polish as PL  # noqa: PLC0415
     items, lines = [], []
     for n, a in enumerate(case["acts"], 1):
         rule = AL.rule_sentence(case, a)
@@ -776,8 +781,6 @@ def _tally_proposal(db, case, step, st, rid) -> list[dict]:
     """표결(의견별 표 수)에서 제14조제3항 방식으로 합의된 의견을 계산해 제안한다(사용자 결정 2026-12-02).
     법무 검토 전 규칙이므로 값을 쓰지 않고 '맞나요?'로 확인받는다(확인하거나 사용자가 말한 값만 의결 결과에 들어감).
     계산할 수 없으면(표 수 빠짐·과반수에 이르지 못함) 제안 없이 의결 결과를 묻는다."""
-    from ..retrieval import knowledge  # noqa: PLC0415
-    from ..services import committee  # noqa: PLC0415
     st.pop("proposal", None)
     try:
         calc = committee.calculate(db, case["id"])
@@ -802,7 +805,6 @@ def _tally_proposal(db, case, step, st, rid) -> list[dict]:
 
 
 def _tally_diff(db, case, step, rid) -> list[dict]:
-    from ..services import committee  # noqa: PLC0415
     dec, per = plan.val(case["case_fields"], "decision_disposition"), plan.val(case["case_fields"], "decision_period")
     if not dec:
         return []
@@ -822,7 +824,6 @@ def start_step(db: Database, case: dict, step: int, rid, recommender=None, recom
     _RECOMMENDER.set(recommender)
     _RECOMMEND_LATER.set(recommend_later)
     _DB.set(db)
-    from ..services import procedure  # noqa: PLC0415
     st = _state(db, case["id"], step)
     if st.get("started"):
         # 이미 시작한 5단계라도 예전 규칙으로 자동으로 만든 위원회 이름('참모차 징계위원회')은 부대 정보 기준으로 고친다(2026-12-06)
@@ -876,7 +877,6 @@ def _prefill_from_settings(db, case: dict, step: int, mid: str, rid) -> dict | N
     cf = case["case_fields"]
     if plan.rec(cf, "committee_name") and plan.rec(cf, "authority_title"):
         cur, auth = plan.val(cf, "committee_name"), plan.val(cf, "authority_title")
-        from ..documents.service import settings_values  # noqa: PLC0415
         unit = (settings_values(db).get("unit.name") or "").strip() or None
         com = late.committee_of(auth, unit)
         # 예전 규칙으로 자동으로 만든 이름('참모총 징계위원회'·'참모차 징계위원회')은 부대 정보 기준 이름으로 바꾼다(2026-12-06 사용자 요청)
@@ -886,7 +886,6 @@ def _prefill_from_settings(db, case: dict, step: int, mid: str, rid) -> dict | N
                 return _msg(db, _fresh(db, case["id"]), step, "assistant", "applied",
                             {"text": f"징계위원회 이름을 부대 정보에 맞춰 '{com}'(으)로 고쳤어요.", "changes": res.changes}, rid)
         return None
-    from ..documents.service import settings_values  # noqa: PLC0415
     sv = settings_values(db)
     title = (sv.get("authority.title") or "").strip()
     if not title:
@@ -1030,7 +1029,6 @@ class _Turn:
 def _turn_read(tn, _t: str = ""):
     if "rd" not in tn.read:
         ts = R.targets_for(tn.case, tn.step, tn.st, tn.cur, tn.said)
-        from ..services.conversation import list_messages  # noqa: PLC0415
         turns = R.turns_of([m for m in list_messages(tn.db, tn.case["id"], tn.step, 6) if m["id"] != tn.u["id"]])
         tn.read["raw"] = tn.reader(tn.said, ts, turns)
         tn.read["rd"] = _vet(tn.read["raw"], ts)
@@ -1041,7 +1039,6 @@ def _turn_by_topic(tn) -> bool:
     """주제어로 다른 질문을 가리킨 문장을 그 질문의 규칙으로 읽는다. 남김없이 읽힌 문장만 옮기고 나머지는 지금 질문의 답으로 둔다."""
     if tn.structural or tn.fix_extra or _label(tn.ftext) or _FIX.match(_bare(tn.ftext)):
         return False
-    import copy as _copy  # noqa: PLC0415
     got: list[dict] = []
     placed0: list[tuple[str, str]] = []
     keep: list[str] = []
@@ -1639,7 +1636,6 @@ def _turn_apply(tn: _Turn):
     """반영과 반영 뒤 안내. 끝까지 처리했으면 보낼 메시지 목록을 돌려주고, 아니면 None(다음 단계로)."""
     # 반영
     if tn.cands:
-        from ..services.conversation import _valid_candidate  # noqa: PLC0415
         have = {i["path"] for i in tn.items}
         tn.items += [_it(c.path, c.value) for c in tn.cands if c.path not in have and _valid_candidate(tn.ftext, c)]
     was_current = bool(tn.case.get("allegation_snapshot") and tn.case["allegation_snapshot"]["is_current"])
@@ -1664,10 +1660,8 @@ def _turn_apply(tn: _Turn):
             tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "notice", {"text": tn.place_note}, tn.rid))
         npn = late.notice_period_note(tn.case, {c["path"] for c in res.changes}) if tn.step >= 5 else None
         if npn:  # 출석통지서 도달 기한 안내·경고(군인 징계령 제9조①, 사용자 결정 2026-12-05)
-            from ..retrieval import knowledge  # noqa: PLC0415
             tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "notice", {**npn, "sources": knowledge.get_articles(tn.db, late.NOTICE_SOURCES)}, tn.rid))
         if tn.step >= 5 and any(c["path"] == "/case/notice_special" for c in res.changes) and plan.val(tn.case["case_fields"], "notice_special"):
-            from ..rules import deadlines as DL  # noqa: PLC0415
             if DL.attend_late(tn.case):  # 늦은 도달 + 특별한 사정 기록 → 경고 단계를 낮춘다(2026-12-13 사용자 요청)
                 tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "notice", {"text": C.NOTICE_EXCUSED}, tn.rid))
         if was_current and tn.case.get("allegation_snapshot") and not tn.case["allegation_snapshot"]["is_current"]:
@@ -1675,24 +1669,20 @@ def _turn_apply(tn: _Turn):
         if after == "tally":  # 6단계 표결 반영 뒤: 군인 징계령 제14조제3항 방식으로 계산해 의결 결과를 '제안'하고 확인받는다
             tn.out += _tally_proposal(tn.db, tn.case, tn.step, tn.st, tn.rid)
         if after == "review_guide":  # 7단계 심사청구: 근거 조문 원문과 할 일 안내(청구서는 앱이 만들지 않음)
-            from ..retrieval import knowledge  # noqa: PLC0415
             tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "notice", {"text": C.REVIEW_GUIDE,
                                                                      "sources": knowledge.get_articles(tn.db, ["LAW_MPA:제59조", "ADM_3084:제53조"])}, tn.rid))
         if "authority_pending" in tn.st.get("flags", []):  # 징계권자 결정 '아직': 단계를 바꾸지 않는다고 알린다(2026-12-13)
             tn.st["flags"] = [f for f in tn.st["flags"] if f != "authority_pending"]
             tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "notice", {"text": C.AUTHORITY_PENDING}, tn.rid))
         if after == "warning_withdrawn":  # 7단계 서면경고 철회(2026-12-13 사용자 요청): 경고장 없이 종결(보관)
-            from ..retrieval import knowledge  # noqa: PLC0415
             tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "notice", {"text": C.WARNING_WITHDRAWN,
                                                                      "sources": knowledge.get_articles(tn.db, ["LAW_APA:제27조의2", "ADM_3084:제21조"])}, tn.rid))
         if after == "deferral_limit":  # 7단계 유예: 대상(장교·준사관·부사관의 근신·견책)이 아니면 조문과 함께 안내(2026-12-06)
-            from ..retrieval import knowledge  # noqa: PLC0415
             note = late.deferral_limit_note(tn.case)
             if note:
                 tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "notice", {"level": "warning", "procedural": True, "text": note,
                                                                          "sources": knowledge.get_articles(tn.db, ["DEC_MDD:제21조"])}, tn.rid))
         if after == "gender_check":  # 성범죄·성희롱 사건: 피해자와 같은 성별 위원 3분의 1 이상(징계령 제5조③, 2026-12-06)
-            from ..retrieval import knowledge  # noqa: PLC0415
             gnote = late.gender_composition_note(tn.case)
             if gnote:
                 note, bad = gnote
@@ -1701,19 +1691,16 @@ def _turn_apply(tn: _Turn):
                     payload.update({"procedural": True, "highlight": ["위원회 구성에 위법 소지"]})
                 tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "notice", payload, tn.rid))
         if after == "recusal_advice":  # 6단계 제척 사유(훈령 제30조①)에 해당하는 위원 → 조문 원문과 함께 제외 안내(2026-12-05)
-            from ..retrieval import knowledge  # noqa: PLC0415
             note = tn.st.pop("recusal_note", "")
             tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "notice", {"level": "warning", "procedural": True, "text": note,
                                                                      "highlight": late.recusal_highlights(note),
                                                                      "sources": knowledge.get_articles(tn.db, ["ADM_3084:제30조", "LAW_MPA:제58조의3"])}, tn.rid))
         if after == "recusal_check":  # 제척 사유를 정하지 못한 답 → 조문 원문(훈령 제30조·군인사법 제58조의3)을 보여 주고 되묻는다
-            from ..retrieval import knowledge  # noqa: PLC0415
             tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "notice", {"text": C.RECUSAL_CHECK_NOTE,
                                                                      "sources": knowledge.get_articles(tn.db, ["ADM_3084:제30조", "LAW_MPA:제58조의3"])}, tn.rid))
         if tn.step in (5, 6) and any(c["path"].endswith("/recusal") for c in res.changes):
             short = late.recusal_shortfall(tn.case)  # 제척 등을 빼면 제5조 구성 인원에 못 미치는지(2026-12-05 사용자 요청)
             if short:
-                from ..retrieval import knowledge  # noqa: PLC0415
                 tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "notice", {"level": "warning", "procedural": True, "text": short,
                                                                          "highlight": [short.split(". ")[0]] if "못 미쳐요" in short else [],
                                                                          "sources": knowledge.get_articles(tn.db, late.MEMBER_SOURCES)}, tn.rid))
@@ -1960,7 +1947,6 @@ def reask(db: Database, case: dict, step: int, rid, recommender=None) -> list[di
 
 def _prev_question(db, case_id: str) -> str | None:
     """바로 앞의 규정 질문(최근 메시지 8개 안). 그사이 다른 답(사실 입력)이 끼어 있어도 질문만 본다."""
-    from ..domain.util import loads  # noqa: PLC0415
     for r in db.q("SELECT payload_json FROM chat_messages WHERE case_id = ? ORDER BY rowid DESC LIMIT 8", (case_id,)):
         p = loads(r["payload_json"]) or {}
         if p.get("status") in ("cited", "withheld") and p.get("question"):
@@ -1971,15 +1957,12 @@ def _prev_question(db, case_id: str) -> str | None:
 
 
 def _answer_msg(db, case, step, qtext, rid, can_summarize: bool = False, search_query: str = "") -> dict:
-    from ..services import procedure  # noqa: PLC0415
-    from ..services.conversation import _procedure_q, _related_articles  # noqa: PLC0415
     def guided():
         b = procedure.briefing(case, step)
         return _msg(db, case, step, "assistant", "answer", {"status": "guided", "question": qtext, "text": b["purpose"] + " " + C.GUIDED,
                                                             "tasks": b["tasks"]}, rid)
     if _procedure_q(db, qtext):  # 지금 단계에서 할 일만 묻는 말. 주제가 있는 질문은 아래 근거 검색으로 간다(2026-12-06)
         return guided()
-    from ..retrieval import answer, rerank, semantic, terms  # noqa: PLC0415
     prev = _prev_question(db, case["id"])
     joined = answer.follow_up(prev, qtext)  # 이어 묻기: 짧은 후속 질문은 앞 질문과 합쳐 찾는다
     on_date = _act_date(case)  # 행위일에 시행 중인 조문(없으면 오늘). 화면에 기준일을 함께 보인다.
@@ -1990,13 +1973,11 @@ def _answer_msg(db, case, step, qtext, rid, can_summarize: bool = False, search_
     if search_query and not joined:
         joined = search_query
     if sources:  # 사용자가 확인한 해석 메모(조문 원문 아님)를 근거 끝에 붙인다(2026-12-02 사용자 요청)
-        from ..retrieval import notes  # noqa: PLC0415
         sources = sources + notes.for_sources(db, sources)
     extra = ({"search_question": joined, "follow_up_of": prev} if joined != search_query else {"search_question": joined, "search_keywords": True}) if joined else {}
     if on_date:
         extra["on_date"] = {"date": on_date, "basis": "행위일"}
     if sources:  # 근거 인용 답변(RAG 검색 단계). 답하는 문장 강조는 별도 요청(/messages/{id}/highlight)으로 만든다.
-        from ..retrieval import precedents  # noqa: PLC0415
         # 참고 판례(사용자 제공 정리): 근거(sources)와 따로 두어 AI 강조·설명이 판례 요지를 원문처럼 쓰지 않게 한다.
         precs = precedents.for_question(f"{query} {qtext}", sources)
         if precs:

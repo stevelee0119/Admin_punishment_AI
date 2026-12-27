@@ -9,6 +9,14 @@ from __future__ import annotations
 import re
 
 from .catalog_b2 import Missing, _cf, _fmt_date, _join, _set, authority, v
+from ..services import allegation
+from ..dialogue.charges import said_category
+from ..services.committee import ordered_votes
+from ..services.allegation import josa
+from ..domain import route
+from ..domain import ranks as _ranks
+from .devtemplate import BOLD_MARK
+from ..services.advice import victim_rights
 
 
 def _dt(s: str | None) -> str | None:
@@ -55,9 +63,7 @@ def _snapshot_rows_raw(case, m: Missing) -> list[str]:
     pos = (case["case_fields"].get("allegation_position") or {})
     content = snap.get("content", [])
     if any(a.get("allegation_text") or a.get("specific") for a in content):  # 기재례 ① 직책 문장(저장한 것, 없으면 사건 정보로)
-        from ..services import allegation  # noqa: PLC0415
         rows.append(pos["value"] if pos.get("knowledge_state") == "known" and pos.get("value") else allegation.position_text(case)[0])
-    from ..services import allegation  # noqa: PLC0415
     written = [a for a in content if a.get("allegation_text") or a.get("specific")]
     if written and len(written) == len(content) and allegation.grouped(case):
         # 같은 징계건명의 사실은 2단계 마지막 정리 뒤에 한 항으로 묶는다(2026-12-14 사용자 요청, allegation.group_rows)
@@ -89,7 +95,6 @@ def _charge_names(case) -> list[str]:
     if not names:
         names = [n for n in (v(a["fields"].get("charge_category")) or v(a["fields"].get("charge_name")) for a in case["acts"]) if n]
     # 예전 판에서 말 전체('…으로 해줘')가 건명으로 저장된 값도 건명만 쓴다(2026-12-04 사용자 점검).
-    from ..dialogue.charges import said_category  # noqa: PLC0415
     names = [said_category(n) or n for n in names]
     return list(dict.fromkeys(names))
 
@@ -133,7 +138,7 @@ def request_notice(case):
 
 def request_notice_attachment(case):
     """고지서 별지 ‘징계사유’: 확정한 징계심의대상사실 그대로(처분서 별지와 같은 방식)."""
-    from .catalog_forms import attachment_lines  # noqa: PLC0415
+    from .catalog_forms import attachment_lines  # noqa: PLC0415 — 맨 위에서 부르면 서로를 기다린다(순환)
     m = Missing()
     return {"facts_block": attachment_lines(_snapshot_rows(case, m, TERM_HEARING))}, {}, m.items
 
@@ -189,8 +194,6 @@ def conclusion_text(case) -> str | None:
     dec = _disp(case, "decision_disposition", "decision_period")
     if not dec:
         return None
-    from ..services.committee import ordered_votes  # noqa: PLC0415
-    from ..services.allegation import josa  # noqa: PLC0415
     votes = [f"{' '.join(x for x in (r['disposition'], r['period']) if x)} {r['count']}표" for r in ordered_votes(case)]
     if not votes:
         return dec
@@ -207,7 +210,7 @@ def resolution(case):
     part = m.need("/case/participation", "당사자 및 본인 참여여부", _cf(case, "participation"))
     admit = m.need("/case/fact_admission", "심의대상사실 인정여부", _cf(case, "fact_admission"))
     # 진술란: 인정 여부(주어 '징계심의대상자는 …함.') → 주요 문답 → 최후 진술 순, 줄마다 기록 문체로(2026-12-05 사용자 점검)
-    from ..dialogue.engine import record_sentence  # noqa: PLC0415
+    from ..dialogue.engine import record_sentence  # noqa: PLC0415 — 맨 위에서 부르면 서로를 기다린다(순환)
     names = tuple(x for x in (v(case["subject"].get("rank")), v(case["subject"].get("name"))) if x)
     statement = [x for x in (record_sentence(admit, TERM_HEARING, names) if admit else None,
                              record_sentence(_cf(case, "main_qa") or ""), record_sentence(_cf(case, "final_statement") or "")) if x]
@@ -265,7 +268,7 @@ def disposition(case):
 
 def disposition_attachment(case):
     """처분서 별지 ‘징계대상사실’: 제목 아래 세 줄, 직책 문장 뒤 한 줄(2026-12-04 사용자 요청), 건명 굵게(붙임 징계혐의사실과 같은 방식)."""
-    from .catalog_forms import attachment_lines  # noqa: PLC0415
+    from .catalog_forms import attachment_lines  # noqa: PLC0415 — 맨 위에서 부르면 서로를 기다린다(순환)
     m = Missing()
     return {"facts_block": attachment_lines(_snapshot_rows(case, m, TERM_DISPOSITION), lead=3)}, {}, m.items
 
@@ -368,7 +371,6 @@ def case_record(case):
               "secretary": " ".join(x for x in (_set(case, "writer.rank"), _set(case, "writer.name")) if x) or None,
               # 원심 쪽 '비고': 10단계에서 받은 결과 요약(2026-12-05 사용자 요청). 없으면 빈칸(빠진 값으로 알리지 않음).
               "note": _cf(case, "result_summary")}
-    from ..domain import route  # noqa: PLC0415
     if not route.requested(case) and route.final(case):
         # 불요구·서면경고 사건(2026-12-14 사용자 결정: 10단계 결과 정리를 거침): 의결요구·의결이 없으므로 그 칸은 비워 두고(빠진 값 아님),
         # 징계권자 결정은 '비고' 앞에, 서면경고 유지·철회는 '조치 일자·결과' 칸에 적는다.
@@ -405,8 +407,6 @@ def victim_schedule_notice(case):
     """피해자 징계 일정 안내서(2026-12-05 사용자 확인: 육군규정 서식). 서식 파일을 받기 전까지는 배치만 보여 주고(공식 서식 아님),
     대화에서 들은 개최 일시·장소(찾아오는 방법 포함)와 안내 기한(개최일 3일 전, 훈령 제27조①)만 참고로 적는다.
     피해자는 별칭으로만 적고 이름·연락처는 넣지 않는다."""
-    from .devtemplate import BOLD_MARK  # noqa: PLC0415
-    from .catalog_b2 import _fmt_date  # noqa: PLC0415
     lines = ["", "※ 육군규정 서식 확인 시 반영 예정입니다. 지금은 문서 자리만 만들어 두었습니다.", ""]
     when = _dt(_cf(case, "hearing_datetime"))
     place = hearing_place_text(case)
@@ -437,7 +437,6 @@ def evidence_summary(names: list[str]) -> str:
 def subject_class(rank: str | None) -> str | None:
     """투표용지 견본을 고르는 대상 구분: 'enlisted'(병) · 'officer'(장교·준사관·부사관) · 'civilian'(군무원) · None(모름).
     징계의 종류가 대상마다 다르다(군인사법 제57조제1항·제2항, 군무원은 군무원인사법). 계급을 짐작하지 않는다."""
-    from ..domain import ranks as _ranks  # noqa: PLC0415
     r = (rank or "").strip()
     if not r:
         return None
@@ -459,7 +458,6 @@ BALLOT = {
 def ballot(case):
     """투표용지(육군규정 서식, 2026-12-11 사용자 요청: 5단계 '징계등 의결기록' 옆). 견본은 대상(병/장교·준사관·부사관/군무원)마다
     징계의 종류가 달라 따로 있고, 징계심의대상자 계급으로 고른다. 서식 파일을 받기 전까지는 배치와 고른 견본 이름만 보여 준다(공식 서식 아님)."""
-    from .devtemplate import BOLD_MARK  # noqa: PLC0415
     lines = ["", "※ 육군규정 서식 확인 시 반영 예정입니다. 지금은 문서 자리만 만들어 두었습니다.", ""]
     cls = subject_class(v(case["subject"].get("rank")))
     if cls:
@@ -473,14 +471,12 @@ def ballot(case):
 
 def victim_result(case):
     """별지 제17호 결과 통보서: 성폭력·성희롱 사건(징계령 제22조의3, 2026-12-06 사용자 요청)이거나 피해자가 결과 통보를 요청한 경우."""
-    from ..services.advice import victim_rights  # noqa: PLC0415
     ok = victim_rights(case)["result"] or any(v(p["fields"].get("result_notice")) == "yes" for p in _victims(case))
     return ok, None if ok else "성폭력·성희롱 사건이거나 피해자가 결과 통보를 요청한 경우에 만듭니다(군인 징계령 제22조의3)."
 
 
 def victim_rights_case(case):
     """피해자 권리 안내 대상 사건(성폭력·성희롱·영내 폭행·가혹행위, 2026-12-06 사용자 요청)."""
-    from ..services.advice import victim_rights  # noqa: PLC0415
     ok = victim_rights(case)["schedule"]
     return ok, None if ok else "성폭력·성희롱·영내 폭행·가혹행위 사건에서 만듭니다(징계령 제22조의3, 훈령 제27조)."
 
@@ -488,8 +484,6 @@ def victim_rights_case(case):
 def victim_rights_notice(case):
     """피해자 권리 안내서(육군규정 서식, 2026-12-06 사용자 요청). 서식 파일을 받기 전까지는 자리와 안내할 권리·근거만 보여 준다
     (공식 서식 아님). 피해자는 별칭으로만 적는다."""
-    from .devtemplate import BOLD_MARK  # noqa: PLC0415
-    from ..services.advice import victim_rights  # noqa: PLC0415
     r = victim_rights(case)
     lines = ["", "※ 육군규정 서식 확인 시 반영 예정입니다. 지금은 문서 자리만 만들어 두었습니다.", ""]
     lines.append(BOLD_MARK + "안내할 권리(이 사건의 징계건명·행위 기준)")

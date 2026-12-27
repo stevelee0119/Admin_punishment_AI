@@ -17,10 +17,12 @@ from pathlib import Path
 import time
 from .app import _ok
 from . import schemas
+from .app import save_ai_off
+from ..repositories import db as _db
 
 
-def register(app, ctx) -> None:
-    # ---------- 설정·백업 ----------
+def _register_settings(app, ctx) -> None:
+    # ---------- 설정 ----------
     @app.get("/v1/settings")
     async def settings_get(request: Request):
         ov = ctx.session(request)
@@ -50,7 +52,6 @@ def register(app, ctx) -> None:
             if k not in allowed or not isinstance(v, allowed[k]):
                 raise ApiError(400, "SETTING_NOT_ALLOWED", f"변경할 수 없는 설정입니다: {k}")
             if k == "ai.enabled":
-                from .app import save_ai_off  # noqa: PLC0415
                 save_ai_off(ctx.settings.data_dir, not v)
                 ctx.ai_off = not v
                 continue
@@ -60,6 +61,9 @@ def register(app, ctx) -> None:
                     (k, dumps(v)))
         return _ok({"updated": list((b.get("values") or {}).keys())}, request.state.rid)
 
+
+def _register_backups(app, ctx) -> None:
+    # ---------- 백업 ----------
     @app.post("/v1/backups")
     async def backup_create(request: Request):
         ov = ctx.session(request)
@@ -127,6 +131,11 @@ def register(app, ctx) -> None:
             return backup_svc.export_backup(ov.db, ctx.settings.backups_dir, backup_id, dest), None
         return await ctx.idem_off(request, ov, "backups.export", b, run)
 
+    ctx._import_path = _import_path  # 자료 업데이트(routes_updates)·복원이 함께 쓴다
+
+
+def _register_restores(app, ctx) -> None:
+    # ---------- 복원 ----------
     @app.post("/v1/restores/inspect")
     async def restore_inspect(request: Request):
         ov_ = ctx.session(request)
@@ -139,7 +148,7 @@ def register(app, ctx) -> None:
             if not p.exists():
                 raise ApiError(404, "BACKUP_FILE_MISSING", "백업 파일이 없습니다.")
         else:  # 내보낸 백업 등 다른 곳의 .dabk 파일(데스크톱: 파일 선택 창)
-            p = _import_path(b, ".dabk", ctx.settings.backups_dir)
+            p = ctx._import_path(b, ".dabk", ctx.settings.backups_dir)
         staging = ctx.settings.data_dir / backup_svc.STAGING
         for t in [t for t, v in ctx.restore_tokens.items() if v["expires"] < time.time()]:
             ctx.restore_tokens.pop(t, None)
@@ -156,8 +165,7 @@ def register(app, ctx) -> None:
                                 "백업 이후 삭제한 사건이 다시 나타날 수 있습니다."]}, request.state.rid)
 
     def state_schema() -> int:
-        from ..repositories.db import MIGRATIONS_DIR  # noqa: PLC0415
-        return len(list(MIGRATIONS_DIR.glob("*.sql")))
+        return len(list(_db.MIGRATIONS_DIR.glob("*.sql")))
 
     @app.post("/v1/restores/commit")
     async def restore_commit(request: Request):
@@ -175,4 +183,8 @@ def register(app, ctx) -> None:
         safety, res = await ctx.off(work)
         return _ok({**res, "safety_backup": safety["file_name"], "locked": True}, request.state.rid)
 
-    ctx._import_path = _import_path
+
+def register(app, ctx) -> None:
+    _register_settings(app, ctx)
+    _register_backups(app, ctx)
+    _register_restores(app, ctx)

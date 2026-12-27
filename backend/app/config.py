@@ -7,6 +7,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from pathlib import Path
+import sys
 
 
 OPEN_COPIES = "hangul-open"
@@ -130,7 +131,6 @@ def model_candidates() -> tuple[Path, ...]:
     설치 폴더의 models/ax4 또는 C:/ProgramData/DisciplineAssistant/models/ax4에서 찾는다.
     데스크톱(Electron)이 설치 폴더 기준 위치를 DA_MODEL_CANDIDATES(경로 구분자로 이음)로 넘긴다 — 백엔드 실행 파일 위치로는
     설치 폴더를 알 수 없다(resources/backend 아래에 있음)."""
-    import sys  # noqa: PLC0415
     out: list[Path] = [Path(p) for p in (env_str("DA_MODEL_CANDIDATES") or "").split(os.pathsep) if p.strip()]
     roots = [Path(getattr(sys, "_MEIPASS", "")), Path(sys.executable).resolve().parent, Path(__file__).resolve().parents[2],
              Path(os.environ.get("ProgramData", "C:/ProgramData")) / "DisciplineAssistant"]

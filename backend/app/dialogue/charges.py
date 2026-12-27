@@ -8,6 +8,10 @@ from __future__ import annotations
 import re
 
 from ..domain.util import known as _v
+from . import duty as DU
+from .duty import MONEY_RECEIPT  # noqa: F401 — 돈·물건을 받은 일의 꼴은 duty에 있다(서로 부르지 않게)
+from ..domain.ranks import is_enlisted
+from . import early as EY
 
 # ── 공식 징계건명(2026-12-04 사용자 결정: 법령·훈령에 명시된 건명만 쓴다) ──────────────────────
 # 원문: 국방부 군인·군무원 징계업무처리 훈령 별표 7(장교·준사관·부사관), 별표 8(병)의 '비행의 유형'.
@@ -97,7 +101,6 @@ def rank_class(rank: str | None) -> str | None:
     r = (rank or "").strip()
     if not r:
         return None
-    from ..domain.ranks import is_enlisted  # noqa: PLC0415
     return "enlisted" if is_enlisted(r) else "officer"
 
 
@@ -182,7 +185,6 @@ def _hit_len(word: str, hay: str) -> int:
 
 def search(text: str, cls: str | None = None, n: int = SEARCH_MAX) -> list[str]:
     """말 속 낱말에 가장 맞는 공식 건명(최대 n개). 맞는 것이 없으면 빈 목록."""
-    from . import early as EY  # noqa: PLC0415
     if EY.neg_end(text or ""):  # '해당하는 게 없어요'처럼 없다고 맺은 말은 찾는 낱말이 아니다
         return []
     words = [w for w in (_COMMON.sub("", _key(x)) for x in re.findall(r"[가-힣A-Za-z0-9·ㆍ]+", text or "")) if len(w) >= 2]
@@ -213,11 +215,6 @@ def search(text: str, cls: str | None = None, n: int = SEARCH_MAX) -> list[str]:
 
 # ── 추천 규칙: 단서가 맞으면 표(병/간부)에 따른 공식 건명을 후보로 ──────────────────────────
 # (단서 정규식, 간부(별표 7) 건명, 병(별표 8) 건명, 이유 문구, 기재례 번호)
-# 돈·물건을 받은 일(빌린 돈을 갚지 않은 일은 제외): '정민영으로부터 현금 30만원을 받은 다음'(2026-12-05 사용자 점검).
-# 직무와 관련된 대가인지는 사용자가 판단하므로 추천일 뿐이다(제23조·청렴의무위반 후보로만 쓴다).
-MONEY_RECEIPT = (r"^(?!.*(?:빌려|빌린|빌리|갚))(?=.*(?:현금|돈|금전|상품권|선물|\d+\s*만\s*원|\d[\d,]*\s*원)\S{0,3}\s*"
-                 r"(?:을|를)?\s*(?:받|건네받|건너받|수수|챙겼|챙기))")
-
 RULES: list[tuple[str, str, str, str, str]] = [
     (r"상관.*(?:때렸|때려|폭행|상해|협박)", "복종의무위반(상관상해·폭행·협박)", "복종의무위반(그 밖의 비행사실)", "상관에게 폭행·협박한 일이에요.", "case07"),
     (r"상관.*(?:욕|모욕|명예)", "복종의무위반(상관 모욕·명예훼손)", "복종의무위반(그 밖의 비행사실)", "상관을 모욕한 일이에요.", "case07"),
@@ -326,7 +323,6 @@ def recommend(act: dict, cls: str | None = None, duty_text: str | None = None) -
     """사실에 맞는 공식 건명 후보를 최대 3개(2026-12-04). cls는 징계혐의자 계급에 따른 표('officer'·'enlisted'·None).
     duty_text(먼저 고른 의무 조항 문장)가 있으면 그 조항과 같은 비위 유형의 건명을 앞에 둔다(2026-12-05 사용자 요청)."""
     out = _recommend(act, cls)
-    from . import duty as DU  # noqa: PLC0415
     pats = DU.topics_of(duty_text)
     if not pats:
         return out

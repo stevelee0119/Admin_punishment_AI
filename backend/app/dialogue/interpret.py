@@ -28,7 +28,18 @@ from ..domain.util import known
 PREV_TARGETS = env_str("DA_INTERPRET_PREV", "1") != "0"  # 평가용: 0이면 '앞서 답한 질문' 자리를 칸 목록에서 뺀다(작은 모델 비교)
 from . import morph as MO  # noqa: E402
 from . import questions as QS  # noqa: E402
+from . import copy as C  # noqa: E402
+from . import place as P  # noqa: E402
+from . import plan  # noqa: E402
+from .engine_base import _LABEL_PATH  # noqa: E402
+from .engine_ctx import _act  # noqa: E402
+from .engine_public import ROUTE_FIELDS  # noqa: E402
+from .engine_read import _V_KEYS  # noqa: E402
+from .engine_slots import _CHANGE_REQ  # noqa: E402
+from .engine_text import _bare  # noqa: E402
 from ..domain.fields import field_labels  # noqa: E402, F401
+from ..domain.fields import FIELDS as SPEC  # noqa: E402
+from .intent import Route  # noqa: E402
 
 ASK, CHAT, UNK = "Q", "X", "U"
 QUOTE_MIN = 2
@@ -314,7 +325,6 @@ _BRANCH_EXTRA = 6  # 갈래마다 더 따라가 볼 수(갈래 앞쪽 질문이 
 
 def _choices(items: list[dict]) -> tuple[str, tuple[str, ...]] | None:
     """미리 보기에서 '답했음'으로 표시한 칸 가운데 선택지가 정해진 사건·인적사항 칸 하나(경로, 선택지)."""
-    from ..domain.fields import FIELDS as SPEC  # noqa: PLC0415
     for it in items:
         parts = it["path"].strip("/").split("/")
         if len(parts) == 2 and parts[0] in ("case", "subject"):
@@ -328,7 +338,6 @@ def _branches(before: tuple, items: list[dict], flags: list, ch: tuple, step: in
               depth: int) -> None:
     """선택지마다 다음 질문들을 모은다. 모든 선택지에서 (더 깊은 조건 없이) 묻는 질문은 조건 없음(cond=None),
     그 밖의 질문은 cond=((칸 경로, 닿은 선택지들),) + 더 깊은 갈림길의 조건."""
-    from . import plan  # noqa: PLC0415
     path, opts = ch
     reach: dict = {}
     order: list = []
@@ -369,7 +378,6 @@ def _branches(before: tuple, items: list[dict], flags: list, ch: tuple, step: in
 
 
 def _walk(c: dict, s: dict, q, step: int, seen: set, out: list, limit: int, depth: int) -> None:
-    from . import plan  # noqa: PLC0415
     for _ in range(limit + 4):
         try:
             items, flags = slot_items(q, c, s)
@@ -415,17 +423,94 @@ def _show(v) -> str:
     return s if len(s) <= 30 else s[:30] + "…"
 
 
+# ---- 앞에서 이미 답한 질문(고쳐 말할 때만 보인다): 엔진 조각(engine_interp)이 여기서 가져다 쓴다 ----
+_FIX_CUE = re.compile(r"아니라|아니고|말고|잘못|정정|수정|고쳐|고치|고칠|고친|고쳤|바꿔|바꾸|바꿀|바꾼|바꿨|오타|틀렸|틀린|착오|"
+                      r"(?:[다라]고|으로|로)\s*(?:했|말씀드렸|말했|답했|적었|썼|불렀|넣었|알려\s*드렸)\S*?(?:는데|지만)|"
+                      # 앞서 모른다고·비워 둔 칸을 채우는 말('아까 모른다고 한 사건번호는 …', '비워 둔 공문 번호가 나왔는데 …')
+                      r"모른다고|모르겠다고|비워\s*(?:둔|뒀|놓은|놨)|미정이라고")
+
+
+PREV_MAX = 8  # 지시문에 보일 '앞에서 답한 질문' 수(가까운 것부터)
+
+
+def _slot_paths(q: plan.Question, case: dict) -> list[str]:
+    """그 질문이 채우는 칸 경로(이미 답한 칸 포함). 피해자 질문은 _unknown_items가 빈 칸만 돌려주므로 칸 전체를 적는다."""
+    if q.slot in ("victim_prefs", "victim_request"):
+        v = next((p for p in case["parties"] if plan.val(p["fields"], "relation") == "피해자"), None)
+        keys = list(_V_KEYS.values()) if q.slot == "victim_prefs" else ["schedule_request_date", "schedule_request_method"]
+        return [f"/parties/{v['id']}/{k}" for k in keys] if v else []
+    return [i["path"] for i in QS.unknown_early(q, case)[0]]
+
+
+def _prev_targets(case: dict, step: int, st: dict, cur: plan.Question) -> list[tuple]:
+    """말 해석기(AI)에 보일 '앞에서 이미 답한 질문'(이름표, 질문 칸, 현재 값, 일, 질문 글). 고쳐 말한 조각을 그 질문의 규칙으로 다시 읽는다."""
+    acts = case.get("acts") or []
+    out: list[tuple] = []
+    for slot in reversed(QS.ordered("reread")):
+        for act in (acts if QS.of(slot).per_act else [None]):
+            if slot == cur.slot and (act["id"] if act else None) == cur.act_id:
+                continue
+            q = plan.Question(slot, C.ASK.get(slot, ""), None, act["id"] if act else None)
+            try:
+                fields = _slot_paths(q, case)
+            except Exception:  # noqa: BLE001
+                continue
+            if not fields or not all(_known_path(case, pth) for pth in fields if not pth.endswith("criminal_status")):
+                continue
+            labs = QS.labels(q, case, st)
+            if not labs:
+                continue
+            lab = "·".join(labs[:2]) + (f"({C.NTH[act['position']]} 일)" if act and len(acts) > 1 and act["position"] in C.NTH else "")
+            v = _path_value(case, fields[0])
+            now_v = f"현재 값: {_show(v)}" if v not in (None, "") else "이미 답함"
+            out.append((lab, slot, now_v, q.act_id, q.text))
+            if len(out) >= PREV_MAX:
+                return out
+    return out
+
+
+def _path_value(case: dict, path: str):
+    parts = path.strip("/").split("/")
+    try:
+        if parts[0] == "subject":
+            return plan.val(case["subject"], parts[1])
+        if parts[0] == "case":
+            return plan.val(case["case_fields"], parts[1])
+        if parts[0] == "acts":
+            return plan.val(_act(case, parts[1])["fields"], parts[2])
+    except Exception:  # noqa: BLE001
+        return None
+    return None
+
+
+def _known_path(case: dict, path: str) -> bool:
+    """그 칸에 이미 값이 있는가(앞서 답한 칸만 고친다)."""
+    try:
+        parts = path.strip("/").split("/")
+        if parts[0] == "subject":
+            return plan.rec(case["subject"], parts[1])
+        if parts[0] == "case":
+            return plan.rec(case["case_fields"], parts[1])
+        if parts[0] == "acts":
+            a = _act(case, parts[1])
+            return bool(a) and plan.rec(a["fields"], parts[2])
+        if parts[0] in ("parties", "materials") and len(parts) == 3:  # 피해자 의사·자료(칸 계약 모드의 앞 질문)
+            e = next((x for x in case.get(parts[0]) or [] if x["id"] == parts[1]), None)
+            return bool(e) and plan.rec(e["fields"], parts[2])
+    except Exception:  # noqa: BLE001
+        return False
+    return False
+
+
 def targets_for(case: dict, step: int, st: dict, cur, said: str | None = None) -> list[Target]:
     """이 턴에 조각을 보낼 수 있는 자리. 칸 이름·종류·질문 글은 모두 이미 있는 자료(place.FIELDS·plan·domain.fields)에서 읽는다."""
-    from . import engine as E, place as P, plan  # noqa: PLC0415
-    from .copy import EXAMPLE  # noqa: PLC0415
     out: list[Target] = []
 
     def add(kind, label, key="", hint="", act_id=None, text=""):
         out.append(Target(len(out) + 1, kind, label, key, hint, act_id, text))
 
     if cur.slot != "done":
-        ex = EXAMPLE.get(cur.slot) or ""
+        ex = C.EXAMPLE.get(cur.slot) or ""
         hint = f"답 보기: {ex}" if 0 < len(ex) <= EXAMPLE_MAX else ""
         add("now", first_sentence(cur.text), cur.slot, hint, cur.act_id, cur.text)
     mine = P.asked(cur.slot) if step >= 5 else set()
@@ -438,10 +523,10 @@ def targets_for(case: dict, step: int, st: dict, cur, said: str | None = None) -
             covered.add(k)
     elif step <= LABEL_STEP_MAX:
         acts = case.get("acts") or []
-        act = E._act(case, cur.act_id) if cur.act_id else (acts[0] if len(acts) == 1 else None)  # noqa: SLF001
+        act = _act(case, cur.act_id) if cur.act_id else (acts[0] if len(acts) == 1 else None)  # noqa: SLF001
         now_paths = {i["path"] for i in slot_items(cur, case, st)[0]} if cur.slot != "done" else set()
-        for lab in E.ROUTE_FIELDS:
-            path = E._LABEL_PATH[lab]  # noqa: SLF001
+        for lab in ROUTE_FIELDS:
+            path = _LABEL_PATH[lab]
             if path.startswith("/"):
                 cell = (case["subject"] if path.startswith("/subject/") else case["case_fields"]).get(path.rsplit("/", 1)[1]) or {}
                 full = path
@@ -471,10 +556,10 @@ def targets_for(case: dict, step: int, st: dict, cur, said: str | None = None) -
             break
     # 이미 답한 자리는 고쳐 말하는 표지가 말에 있을 때만 보인다: 표지가 없으면 코드가 그 조각을 어차피 받지 않으므로
     # 목록만 길어져 작은 모델이 칸 이름을 베끼게 한다(2026-12-08 외부 검토·실측). said를 주지 않으면 예전처럼 모두 보인다.
-    b = E._bare(said) if said is not None else None  # noqa: SLF001
-    fixing = b is None or bool(E._FIX_CUE.search(b) or E._CHANGE_REQ.search(b))  # noqa: SLF001
+    b = _bare(said) if said is not None else None  # noqa: SLF001
+    fixing = b is None or bool(_FIX_CUE.search(b) or _CHANGE_REQ.search(b))  # noqa: SLF001
     if PREV_TARGETS and fixing and 2 <= step <= 4:  # 앞에서 이미 답한 질문(고쳐 말할 때만): 그 질문의 규칙으로 다시 읽는다
-        for lab, slot, hint, act_id, text in E._prev_targets(case, step, st, cur):  # noqa: SLF001
+        for lab, slot, hint, act_id, text in _prev_targets(case, step, st, cur):  # noqa: SLF001
             add("prev", lab, slot, hint, act_id, text)
     if step >= 5:  # 이 단계에서 이미 입력된 값(고쳐 말할 때만)
         filled = [k for k, (_lab, _kind, s) in P.FIELDS.items() if s == step and plan.val(case["case_fields"], k) not in (None, "")]
@@ -501,7 +586,6 @@ def only_asks(rd: Reading) -> bool:
 
 def route_of(rd: Reading | None, fields: list[str]):
     """intent.Route 꼴. 조각이 하나도 없으면(분명하지 않음) None — 판정(intent.decide)이 되묻는다."""
-    from .intent import Route  # noqa: PLC0415
     if rd is None or not rd.parts or only_chat(rd):
         return None
     values = [(p.target.label, p.quote) for p in rd.others + rd.fixes]

@@ -84,7 +84,6 @@ def authority(case) -> dict:
 
 def duty_word(case) -> str | None:
     """개요 '000의무 등을 위반한'의 000 자리(예: 품위유지의무위반(기타) → 품위유지). '의무 등'은 서식 고정 문구다."""
-    import re  # noqa: PLC0415
     for a in case["acts"]:
         cat = v(a["fields"].get("charge_category")) or ""
         m = re.match(r"^(.+?)의무", cat)
@@ -96,7 +95,7 @@ def duty_word(case) -> str | None:
 # ---- 별지: 징계혐의 사실조사결과 보고 ----
 def fact_report(case):
     """사실조사결과 보고(훈령 제20조④). 사실은 본문 '※ 붙임 : 「징계혐의사실」 참조'(서식 고정 문구)대로 붙임에만 둔다(사용자 결정 2026-12-02)."""
-    from .catalog_c import _charge_names, _charges, _snapshot_rows  # noqa: PLC0415
+    from .catalog_c import _charge_names, _charges, _snapshot_rows  # noqa: PLC0415 — 맨 위에서 부르면 서로를 기다린다(순환)
 
     m = Missing()
     s = case["subject"]

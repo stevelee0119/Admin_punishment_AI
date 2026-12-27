@@ -8,8 +8,13 @@
 from __future__ import annotations
 
 import re
+import datetime as _dt
 
-from .charges import MONEY_RECEIPT
+
+# 돈·물건을 받은 일(빌린 돈을 갚지 않은 일은 제외): '정민영으로부터 현금 30만원을 받은 다음'(2026-12-05 사용자 점검).
+# 직무와 관련된 대가인지는 사용자가 판단하므로 추천일 뿐이다(제23조·청렴의무위반 후보로만 쓴다).
+MONEY_RECEIPT = (r"^(?!.*(?:빌려|빌린|빌리|갚))(?=.*(?:현금|돈|금전|상품권|선물|\d+\s*만\s*원|\d[\d,]*\s*원)\S{0,3}\s*"
+                 r"(?:을|를)?\s*(?:받|건네받|건너받|수수|챙겼|챙기))")
 
 LAW = "LAW_MSB"
 LAW_NAME = "군인의 지위 및 복무에 관한 기본법"
@@ -108,7 +113,6 @@ _CIRCLED = "①②③④⑤⑥⑦⑧⑨"
 
 def _article(db, locator: str, on: str | None) -> dict | None:
     """행위일(없으면 오늘)에 시행 중인 조문."""
-    import datetime as _dt  # noqa: PLC0415
     day = on or _dt.date.today().isoformat()
     locator, _, title = locator.partition(":")  # '제34조:헌법' — 같은 번호의 다른 조문(시행일 전후)을 제목으로 구분
     for r in db.q("SELECT * FROM source_articles WHERE doc_id = ? AND article_locator = ?", (LAW, locator)):
@@ -315,7 +319,6 @@ def _bare_refs(loc: str, text: str) -> list:
 def reference_articles(db, act_date: str | None) -> list[dict]:
     """추천할 조문을 찾지 못했을 때 참고로 보일 의무 규정(제20조 충성의 의무 ~ 전쟁법 준수의 의무). 행위일에 시행 중인 조문만.
     2026-12-05 사용자 요청: 추천이 없으면 제20조부터 제34조의2까지를 참조할 수 있게."""
-    import datetime as _dt  # noqa: PLC0415
     day = act_date or _dt.date.today().isoformat()
     out = []
     for r in db.q("SELECT id, document_name, article_locator, title, effective_from, effective_to FROM source_articles WHERE doc_id = ?", (LAW,)):

@@ -19,6 +19,7 @@ import re
 from collections import Counter
 from typing import Callable
 from . import shape as SH
+import difflib
 
 Polisher = Callable[[str], "str | None"]
 
@@ -279,7 +280,6 @@ def polish(sentence: str, asker: Polisher | None, style: str = "") -> tuple[str,
 def changed_spans(before: str, after: str) -> list[tuple[int, int]]:
     """다듬은 글(after)에서 규칙 문장(before)과 달라진 곳의 글자 범위(우측 초안 노란 표시, 2026-12-11 사용자 요청).
     낱말(띄어쓰기 단위)로 견준다: 바뀌거나 더해진 낱말을 표시하고, 지운 것만 있는 자리는 바로 앞 낱말을 표시한다."""
-    import difflib  # noqa: PLC0415
     tok = lambda s: [(m.start(), m.end()) for m in re.finditer(r"\S+", s)]  # noqa: E731
     ta, tb = tok(before), tok(after)
     wa, wb = [before[s:e] for s, e in ta], [after[s:e] for s, e in tb]

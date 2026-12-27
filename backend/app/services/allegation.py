@@ -15,6 +15,8 @@ from ..dialogue import style as ST
 from ..domain.util import known as _v
 from ..dialogue import when as _when
 from ..dialogue.concrete import kind as ST_kind
+from ..dialogue import charges as CH
+from ..domain import ranks as _ranks
 
 _LEAD = re.compile(r"^(?:징계\s*혐의자는|혐의자는|대상자는|본인은)\s*")
 _HAS_DATE = re.compile(r"\d{4}\s*[.\-년]|\d{1,2}\s*월|\d{1,2}\.\s*\d{1,2}\.")
@@ -89,7 +91,6 @@ def conclusion_text(cat: str | None) -> tuple[str, list[str]]:
     main, sub = re.sub(r"\s+", "", m.group(1)), m.group(2)
     if main.endswith("겸직금지의무"):  # '영리업무 및 겸직금지의무위반'은 별표 원문대로 띄어 쓴다
         main = "영리업무 및 겸직금지의무"
-    from ..dialogue import charges as CH  # noqa: PLC0415
     said = f"{main}위반" + (f"({sub})" if sub else "")
     notes = [] if CH.match_official(said) else [f"‘{said}’은(는) 훈령 별표 7·8에 없는 건명이에요. 1단계에서 공식 건명으로 고쳐 주세요."]
     return f"이로써 징계혐의자는 {josa(main, '을/를')} 위반{f'({sub})' if sub else ''}하였다.", notes
@@ -245,7 +246,6 @@ _NOT_NAME = {"후임", "선임", "동기", "상관", "부하", "간부", "피해
 def _same_person_in(target: str, sentence: str) -> bool:
     """상대방 값의 이름(계급·관계 낱말·'…인/…이던' 꾸밈말을 뺀 2~4자 낱말)이 행위 문장에 이미 있는지.
     비식별 표기('피해자 A')는 이름이 아니므로 보지 않는다."""
-    from ..domain import ranks as _ranks  # noqa: PLC0415
     for w in re.findall(r"[가-힣]+", target or ""):
         if not 2 <= len(w) <= 4 or w in _NOT_NAME or _ranks.is_rank(w) or re.search(r"(?:인|이던|였던|던)$", w):
             continue

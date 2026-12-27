@@ -133,7 +133,8 @@ def test_questions_do_not_call_the_engine():
 # 함수 안 import로 서로를 부르는 대화 모듈 묶음(설계서 §2). 묶음 안에서 '누가 누구를 함수 안에서 부르는가'의 짝 수가 늘지 않아야 한다.
 _CYCLE = {"change", "engine", "engine_base", "engine_text", "engine_ctx", "engine_read", "engine_slots", "engine_msgs", "engine_public",
           "engine_interp", "interpret", "late", "place", "plan", "revise", "questions"}
-_LAZY_PAIRS_MAX = 8  # 시작할 때 12(late→engine·late→place·interpret→late를 과제 3에서, plan→engine을 과제 5에서 없앰). 과제 8에서 0 또는 허용 목록으로
+_LAZY_PAIRS_MAX = 0  # 시작할 때 12 → 과제 3·5에서 8 → 과제 8에서 0(change↔revise는 한자어 수 읽기를 revise로, interpret↔engine_interp는
+# 앞 질문 도우미를 interpret로, place·engine_read·interpret는 도우미가 정의된 아래 모듈을 맨 위에서 바로 부름). 허용 목록 없음
 
 
 def test_lazy_imports_inside_the_cycle_do_not_grow():
@@ -274,7 +275,7 @@ _COMPARES_ALLOWED = {
     ("engine._turn_interpret", "acts"): 1,       # 행위 구조 해석(AI)은 행위 질문 전용 경로
     ("engine._turn_slot", "subject"): 1,         # 대상자를 하나도 듣지 못했으면 '모름'으로 넘기지 않는다
     ("engine_interp._fully_read", "subject"): 1, ("engine_interp._fully_read", "position"): 1,  # 규칙이 남김없이 읽은 대상자·직책 답(AI 미호출, 12-09)
-    ("engine_interp._slot_paths", "victim_prefs"): 2, ("engine_interp._slot_paths", "victim_request"): 1,  # 피해자 질문의 칸 전체(이미 답한 칸 포함)
+    ("interpret._slot_paths", "victim_prefs"): 2, ("interpret._slot_paths", "victim_request"): 1,  # 피해자 질문의 칸 전체(이미 답한 칸 포함)
     ("engine_interp._takes_date", "when"): 1,    # 일시 질문은 칸 이름에 날짜 낱말이 없어도 날짜를 받는다
     ("engine_public._place_step", "record"): 1,  # 의결서 진술란 AI 나누기
 }
@@ -351,3 +352,21 @@ def test_turn_state_is_a_fixed_set_of_named_fields():
         tn.anything_else = 1
     with pytest.raises(AttributeError):
         tn.items  # 단계가 넣기 전에는 읽을 수 없다
+
+
+# ---- 함수 안 import(설계서 §6 8단계)
+APP = Path(__file__).resolve().parents[1] / "app"
+
+
+def test_imports_inside_functions_each_have_a_reason():
+    """함수 안에서 부르는 import는 까닭(무거운 모듈·순환·선택 기능 등)을 그 줄에 적은 것만 둔다. 까닭이 없으면 맨 위로 올린다."""
+    bare = []
+    for p, tree in _trees(APP):
+        lines = p.read_text("utf-8").split("\n")
+        for fn in ast.walk(tree):
+            if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                for n in ast.walk(fn):
+                    if isinstance(n, (ast.Import, ast.ImportFrom)):
+                        if not re.search(r"PLC0415\s*\S", " ".join(lines[n.lineno - 1:n.end_lineno])):
+                            bare.append(f"{p.relative_to(APP)}:{n.lineno}")
+    assert not bare, bare

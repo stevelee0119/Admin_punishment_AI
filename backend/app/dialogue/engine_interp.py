@@ -10,13 +10,14 @@ from ..domain import ranks as _ranks
 from ..inference import extract as X
 from . import concrete, late, plan, when  # noqa: F401
 from . import questions as QS
-from . import morph as MO  # noqa: E402
+from . import morph as MO
 from . import early as EY
 from . import intent as I
 from . import place as P
 from . import revise as RV
 from .revise import _sq
 from . import interpret as R
+from .interpret import PREV_MAX, _FIX_CUE, _known_path, _path_value, _prev_targets, _slot_paths  # noqa: F401
 from . import shape as SH
 from . import copy as C
 from .engine_base import (  # noqa: F401
@@ -71,6 +72,12 @@ from .engine_public import (  # noqa: F401
     _label_items,
     _route_fits,
 )
+from ..services import allegation as AL
+import copy as _copy
+from ..services.conversation import _valid_candidate
+from ..domain.fields import FIELDS as SPEC
+import dataclasses
+from ..domain.util import loads
 
 
 # ---------- 말 해석기(P3, 2026-12-06) 연결 ----------
@@ -95,7 +102,6 @@ def _intends(text: str) -> bool:
 
 def _unread_ask(cur: plan.Question, case: dict, st: dict, said: str) -> str:
     """읽은 것이 없는 말에 같은 문구로 되묻지 않고, 그 말과 찾지 못한 칸을 짚어 묻는다(2026-12-14 감사)."""
-    from ..services import allegation as AL  # noqa: PLC0415
     labs = list(dict.fromkeys(QS.labels(cur, case, st)))[:3]
     s = re.sub(r"\s+", " ", said or "").strip()
     if not s or not labs:
@@ -144,7 +150,6 @@ def _read_wanted(case: dict, step: int, st: dict, cur: plan.Question, ftext: str
 
 def _fix_items(case: dict, step: int, st: dict, t: "R.Target", quote: str, extractor: Extractor) -> list[dict]:
     """이미 입력된 값을 고쳐 말한 조각 → 반영할 항목. 말로 고치기(edit)와 같은 길로 읽는다. 일시는 말한 부분만 바꾼다."""
-    import copy as _copy  # noqa: PLC0415
     if t.key in P.FIELDS:  # 5~10단계 값 칸
         kind = P.FIELDS[t.key][1]
         if kind in ("date", "datetime", "delivery"):
@@ -246,7 +251,6 @@ def _rule_reads(case: dict, st: dict, cur: plan.Question, text: str) -> bool:
     '요구로 갈게요'처럼 스스로 할 일을 말하는 끝맺음은 딴말일 수도, 결정을 말한 답일 수도 있다. 규칙이 그 말에서 값을 읽고
     그 값에 말의 끝맺음(마지막 어절)이 들어 있지 않을 때만 답으로 본다 — 말을 그대로 받는 칸은 무엇이든 '읽어' 값에 끝맺음이 남는다.
     미리 읽기에는 AI 추출을 쓰지 않는다(규칙만). 기다려 달라는 꼴·딴말 꼴이 뚜렷한 말은 답으로 보지 않는다."""
-    import copy as _copy  # noqa: PLC0415
     b = _bare(text)
     if cur.slot == "done" or QS.of(cur.slot).free or P.asks_wait(b) or P.is_chatter(b):
         return False
@@ -316,7 +320,6 @@ def _dt_merge(value: str, post: str, with_time: bool) -> str | None:
 
 def _inline_fixes(case: dict, step: int, st: dict, cur: plan.Question, ftext: str) -> tuple[str, list[dict]]:
     """답에 섞인 고쳐 말하기 문장을 떼어 반영할 항목으로 만든다. 반환: (남은 말, 항목)."""
-    import copy as _copy  # noqa: PLC0415
     sents = [x for x in re.split(r"(?<=[.!?])\s+|\n", ftext.strip()) if x.strip()]
     acts = case.get("acts") or []
     keep: list[str] = []
@@ -397,10 +400,6 @@ def _inline_fixes(case: dict, step: int, st: dict, cur: plan.Question, ftext: st
 #  ② 혐의사실: 행위 칸의 값을 고친 말(혐의사실 해석기 revise.read). 그 값의 종류를 가리키는 낱말('시각·금액·횟수')이 있을 때만.
 #  ③ 칸 이름: 고쳤다고 밝힌 마디('…없다고 했는데', '…정정할게요') 뒤의 말을, 그 칸 이름이 든 앞 질문의 규칙으로 다시 읽는다.
 # 가릴 수 없으면 떼지 않는다(예전처럼 '어떤 내용을 어떻게 고칠까요?').
-_FIX_CUE = re.compile(r"아니라|아니고|말고|잘못|정정|수정|고쳐|고치|고칠|고친|고쳤|바꿔|바꾸|바꿀|바꾼|바꿨|오타|틀렸|틀린|착오|"
-                      r"(?:[다라]고|으로|로)\s*(?:했|말씀드렸|말했|답했|적었|썼|불렀|넣었|알려\s*드렸)\S*?(?:는데|지만)|"
-                      # 앞서 모른다고·비워 둔 칸을 채우는 말('아까 모른다고 한 사건번호는 …', '비워 둔 공문 번호가 나왔는데 …')
-                      r"모른다고|모르겠다고|비워\s*(?:둔|뒀|놓은|놨)|미정이라고")
 
 
 _FILL_CUE = re.compile(r"모른다고|모르겠다고|없다고|비워\s*(?:둔|뒀|놓은|놨)|미정이라고")
@@ -434,62 +433,8 @@ def _new_text(text: str) -> str:
     return " ".join(seg.split()[-4:]).strip()
 
 
-PREV_MAX = 8  # 지시문에 보일 '앞에서 답한 질문' 수(가까운 것부터)
-
-
-def _slot_paths(q: plan.Question, case: dict) -> list[str]:
-    """그 질문이 채우는 칸 경로(이미 답한 칸 포함). 피해자 질문은 _unknown_items가 빈 칸만 돌려주므로 칸 전체를 적는다."""
-    if q.slot in ("victim_prefs", "victim_request"):
-        v = next((p for p in case["parties"] if plan.val(p["fields"], "relation") == "피해자"), None)
-        keys = list(_V_KEYS.values()) if q.slot == "victim_prefs" else ["schedule_request_date", "schedule_request_method"]
-        return [f"/parties/{v['id']}/{k}" for k in keys] if v else []
-    return [i["path"] for i in QS.unknown_early(q, case)[0]]
-
-
-def _prev_targets(case: dict, step: int, st: dict, cur: plan.Question) -> list[tuple]:
-    """말 해석기(AI)에 보일 '앞에서 이미 답한 질문'(이름표, 질문 칸, 현재 값, 일, 질문 글). 고쳐 말한 조각을 그 질문의 규칙으로 다시 읽는다."""
-    acts = case.get("acts") or []
-    out: list[tuple] = []
-    for slot in reversed(QS.ordered("reread")):
-        for act in (acts if QS.of(slot).per_act else [None]):
-            if slot == cur.slot and (act["id"] if act else None) == cur.act_id:
-                continue
-            q = plan.Question(slot, C.ASK.get(slot, ""), None, act["id"] if act else None)
-            try:
-                fields = _slot_paths(q, case)
-            except Exception:  # noqa: BLE001
-                continue
-            if not fields or not all(_known_path(case, pth) for pth in fields if not pth.endswith("criminal_status")):
-                continue
-            labs = QS.labels(q, case, st)
-            if not labs:
-                continue
-            lab = "·".join(labs[:2]) + (f"({C.NTH[act['position']]} 일)" if act and len(acts) > 1 and act["position"] in C.NTH else "")
-            v = _path_value(case, fields[0])
-            now_v = f"현재 값: {R._show(v)}" if v not in (None, "") else "이미 답함"  # noqa: SLF001
-            out.append((lab, slot, now_v, q.act_id, q.text))
-            if len(out) >= PREV_MAX:
-                return out
-    return out
-
-
-def _path_value(case: dict, path: str):
-    parts = path.strip("/").split("/")
-    try:
-        if parts[0] == "subject":
-            return plan.val(case["subject"], parts[1])
-        if parts[0] == "case":
-            return plan.val(case["case_fields"], parts[1])
-        if parts[0] == "acts":
-            return plan.val(_act(case, parts[1])["fields"], parts[2])
-    except Exception:  # noqa: BLE001
-        return None
-    return None
-
-
 def _prev_items(db, case: dict, st: dict, t: "R.Target", quote: str) -> list[dict]:
     """앞에서 답한 질문(prev)을 고쳐 말한 조각 → 그 질문의 규칙이 읽은 항목(읽지 못하면 넣지 않는다)."""
-    import copy as _copy  # noqa: PLC0415
     q = plan.Question(t.key, t.text, None, t.act_id)
     if t.key == "duty":
         tm = _TOPIC.match(quote)
@@ -687,7 +632,6 @@ def _fix_by_old_value(case: dict, unit: str) -> list[dict] | None:
 
 def _fix_reread(case: dict, step: int, st: dict, cur: plan.Question, unit: str, db=None) -> list[dict] | None:
     """③ 고쳤다고 밝힌 뒤의 말을, 그 칸 이름이 든 앞 질문 하나의 규칙으로 다시 읽는다."""
-    import copy as _copy  # noqa: PLC0415
     parts = _ADMIT.split(unit)
     if len(parts) >= 2 and parts[-1].strip():
         tail, head = parts[-1].strip(), " ".join(parts[:-1])
@@ -755,25 +699,6 @@ def _compound_head(w: str, text: str) -> bool:
         t = _HEAD_JOSA.sub("", _STEM_JOSA.sub("", t))
         if t.startswith(w) and len(t) - len(w) >= 2:
             return True
-    return False
-
-
-def _known_path(case: dict, path: str) -> bool:
-    """그 칸에 이미 값이 있는가(앞서 답한 칸만 고친다)."""
-    try:
-        parts = path.strip("/").split("/")
-        if parts[0] == "subject":
-            return plan.rec(case["subject"], parts[1])
-        if parts[0] == "case":
-            return plan.rec(case["case_fields"], parts[1])
-        if parts[0] == "acts":
-            a = _act(case, parts[1])
-            return bool(a) and plan.rec(a["fields"], parts[2])
-        if parts[0] in ("parties", "materials") and len(parts) == 3:  # 피해자 의사·자료(칸 계약 모드의 앞 질문)
-            e = next((x for x in case.get(parts[0]) or [] if x["id"] == parts[1]), None)
-            return bool(e) and plan.rec(e["fields"], parts[2])
-    except Exception:  # noqa: BLE001
-        return False
     return False
 
 
@@ -1274,7 +1199,6 @@ def _cond_holds(case: dict, st: dict, cur: plan.Question, text: str, cond: tuple
     그 칸이 이미 정해졌으면 그 값일 때만 / 이 말에서 지금 질문의 규칙이 그 칸을 읽으면 그 값일 때만 /
     정해지지 않았으면 그 칸이 지금 질문의 칸일 때만(지금 갈림길 질문을 미루고 뒤 질문에 먼저 답한 말: '건의는 잠시만요. 확인서 쪽은 …').
     갈림길이 아직 묻지 않은 앞 질문에 있으면 받지 않는다('달라진 점' 질문에서 '이유는 …'을 불요구 사유로 넣지 않음)."""
-    import copy as _copy  # noqa: PLC0415
     its = None
     own = None
     for path, values in cond:
@@ -1306,7 +1230,6 @@ def _cond_holds(case: dict, st: dict, cur: plan.Question, text: str, cond: tuple
 
 def _rule_settles(case: dict, st: dict, cur: plan.Question, text: str) -> bool:
     """v8 사전 판단용: 지금 질문의 규칙(AI 없이)이 그 말에서 값을 읽고 되물을 것이 없는가(5~10단계 값은 모양 검사도 통과)."""
-    import copy as _copy  # noqa: PLC0415
     try:
         its, _c, fol, _fl = QS.answer(cur.slot, cur, case, text, _copy.deepcopy(st), lambda *_a, **_k: [])
     except Exception:  # noqa: BLE001
@@ -1322,7 +1245,6 @@ def _rule_settles(case: dict, st: dict, cur: plan.Question, text: str) -> bool:
 
 def _reads_nothing(case: dict, st: dict, cur: plan.Question, text: str) -> bool:
     """지금 질문의 규칙(AI 없이)이 그 말에서 아무 항목도 읽지 못하는가. 미리 읽기는 실패해도 대화를 막지 않는다(그때는 '읽는다'로 본다)."""
-    import copy as _copy  # noqa: PLC0415
     try:
         its, cands, _fol, _fl = QS.answer(cur.slot, cur, case, text, _copy.deepcopy(st), lambda *_a, **_k: [])
     except Exception:  # noqa: BLE001
@@ -1347,7 +1269,6 @@ def _extra_items(db, case: dict, step: int, st: dict, cur: plan.Question, parts:
     - 항목 이름으로 받는 칸(label)·이미 입력된 값(filled): 말에 그 이름표 낱말이 있어야 하고, 고칠 때는 고쳐 말하는 표지도 있어야 한다
     cued: 주제어 규칙이 가리킨 조각 — 주제어가 곧 그 질문을 가리킨 단서라 이름표 낱말 검사(_cued)를 다시 하지 않는다.
     반환: (항목, 알림에 쓸 (자리 이름, 구절), 근거가 없어 되물을 배정 | None, 근거가 없어 버린 조각 수)"""
-    import copy as _copy  # noqa: PLC0415
     items: list[dict] = []
     placed: list[tuple[str, str]] = []
     held = None
@@ -1389,7 +1310,6 @@ def _extra_items(db, case: dict, step: int, st: dict, cur: plan.Question, parts:
                 loose += 1
                 continue
             if _c:  # 그 질문이 추출 후보로 읽는 칸(통보 등): 원문 근거가 확인된 후보만
-                from ..services.conversation import _valid_candidate  # noqa: PLC0415
                 have0 = {i["path"] for i in its}
                 its = its + [_it(c.path, c.value) for c in _c if c.path not in have0 and _valid_candidate(p.quote, c)]
             if QS.of(t.key).late:
@@ -1458,7 +1378,6 @@ def _member_resize(case: dict, step: int, text: str) -> bool:
 
 
 def _slot_label(slot: str, items: list[dict]) -> str:
-    from ..domain.fields import FIELDS as SPEC  # noqa: PLC0415
     parts = items[0]["path"].strip("/").split("/") if items else []
     key = f"{parts[0]}/{parts[-1]}" if len(parts) >= 2 else ""
     if parts and parts[0] == "acts":
@@ -1483,7 +1402,6 @@ def _without_old_side(case: dict, act: dict | None, cmd):
     a = m.group("a").strip()
     same_rank = _ranks.is_rank(cur) and _ranks.canonical(a) == _ranks.canonical(cur)   # '상병' = '상등병'
     if same_rank or _sq(a) == _sq(cur) or _old_part(a, cur):
-        import dataclasses  # noqa: PLC0415
         return dataclasses.replace(cmd, value=m.group("b"))
     return cmd
 
@@ -1521,7 +1439,6 @@ def facts_sections(case: dict) -> list[dict]:
 
 def _shown_question(db, case_id: str, cur: plan.Question) -> str:
     """지금 질문으로 화면에 보낸 글(질문 글 + 붙인 보기·추천 목록). 보기는 질문 글(cur.text)에 없고 메시지에만 붙는다."""
-    from ..domain.util import loads  # noqa: PLC0415
     try:
         rows = db.q("SELECT payload_json FROM chat_messages WHERE case_id = ? ORDER BY rowid DESC LIMIT 12", (case_id,))
     except Exception:  # noqa: BLE001 — 미리 보기 실패는 대화를 막지 않는다
@@ -1535,7 +1452,6 @@ def _shown_question(db, case_id: str, cur: plan.Question) -> str:
 
 def _last_question(db, case_id: str, step: int) -> str | None:
     """이 단계에서 프로그램이 마지막으로 물은 질문 문장(숫자만 한 답의 뜻을 정할 때 씀)."""
-    from ..domain.util import loads  # noqa: PLC0415
     r = db.q1("SELECT payload_json FROM chat_messages WHERE case_id = ? AND step = ? AND role = 'assistant' AND type = 'question' "
               "ORDER BY rowid DESC LIMIT 1", (case_id, step))
     return str((loads(r["payload_json"]) or {}).get("text") or "") if r else None

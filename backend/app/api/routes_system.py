@@ -18,6 +18,9 @@ from fastapi import Request
 from starlette.concurrency import run_in_threadpool
 from .app import _ok
 from . import schemas
+from ..inference import explainer
+from ..retrieval import rerank, semantic
+from ..dialogue import morph
 
 log = logging.getLogger("da")
 MAX_CLIENT_ERRORS = 100  # 한 번 켠 동안 적는 화면 오류 수
@@ -29,11 +32,8 @@ def register(app, ctx) -> None:
     async def system_check(request: Request):
         st = ctx.adapter.status()
         d = system.check(ctx.settings.data_dir, {"available": st.available, "kind": st.kind, "build_id": st.build_id, "reason": st.reason})
-        from ..inference import explainer  # noqa: PLC0415
-        from ..retrieval import rerank, semantic  # noqa: PLC0415
         ex, sem = await run_in_threadpool(explainer.get), await run_in_threadpool(semantic.get)  # 첫 호출은 모델 파일 확인값 계산(수 초)
         rr = await run_in_threadpool(rerank.get)
-        from ..dialogue import morph  # noqa: PLC0415
         mo = await run_in_threadpool(morph.available)  # 처음이면 분석기를 올린다(약 1.6초)
         d["models"] = [
             {"key": "explain", "label": "AI 설명(A.X 4.0 Light)", "available": ex is not None and not ctx.ai_off,

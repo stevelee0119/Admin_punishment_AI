@@ -15,12 +15,16 @@ import logging
 import time
 from .app import _ok
 from . import schemas
+from ..dialogue import apply as A, engine as dlg
+from ..domain import route
+from starlette.concurrency import run_in_threadpool
+from ..documents import hwpx as _H
 
 
 log = logging.getLogger("da")
 
 
-def register(app, ctx) -> None:
+def _register_versions(app, ctx) -> None:
     open_copies = ctx.open_copies  # 한글로 연 사본(api/app.py, 정리는 documents/opencopies.py)
 
     # ---------- 문서 ----------
@@ -63,7 +67,6 @@ def register(app, ctx) -> None:
             # 2026-12-03 사용자 점검: 4단계 조사결과보고(별지 제1호)·붙임 「징계혐의사실」을 작성 완료하면 그 내용으로 혐의사실을 확정한다
             # (대화에서 확정하지 않았어도 '의결요구 절차로' 다음 단계로 진행할 수 있게). 의결요구를 고른 경우에만.
             snap = c.get("allegation_snapshot")
-            from ..domain import route  # noqa: PLC0415
             confirm = bool(v["type_id"] in ("D09", "D09A") and route.requested(c)
                            and not (snap and snap["is_current"]) and c["acts"])
             out = doc_svc.complete(ov.db, version_id, c, b, confirms_allegation=confirm)
@@ -121,12 +124,15 @@ def register(app, ctx) -> None:
                                    "이 사본은 이 PC의 프로그램 데이터 폴더에 암호화 없이 저장됩니다."}, None
         return ctx.idem(request, ov, "documents.openCopy", b, run)
 
+
+def _register_hangul(app, ctx) -> None:
+    # ---------- 한글에서 고쳐 저장한 파일 되가져오기 ----------
+    open_copies = ctx.open_copies
     SYNC_TRIES = 5  # 같은 저장을 이만큼 반영하지 못하면 되풀이하지 않고 한 번 알린다(화면이 3초마다 물으므로 약 15초)
 
     def _apply_copy(ov, case_id: str, rec: dict, step: int | None, data: bytes, rid) -> dict | None:
         """한글에서 저장한 파일 하나를 반영한다. 알림·사건 정보·새 판은 한 트랜잭션이라 중간에 실패하면 아무것도 남지 않는다
         (예전에는 '반영했어요'를 먼저 쓰고 실패하면 다시 시도하지도 않았다, 2026-12-17 점검). 바뀐 것이 없으면 None."""
-        from ..dialogue import apply as A, engine as dlg  # noqa: PLC0415
         c = case_svc.get_case(ov.db, case_id)
         got = doc_svc.import_hangul(ov.db, ctx.settings.blobs_dir, ov.keys["blob"], c, rec["version_id"], data)
         if not got["changed"]:
@@ -155,7 +161,6 @@ def register(app, ctx) -> None:
 
     def _sync_failed(ov, case_id: str, rec: dict, step: int | None, reason: str | None, rid) -> dict:
         """반영하지 못한 저장을 대화에 한 번 알린다(다시 저장하면 다시 시도한다)."""
-        from ..dialogue import engine as dlg  # noqa: PLC0415
         title = doc_svc.title_of_version(ov.db, rec["version_id"])
         text = (f"한글에서 저장한 「{title}」의 고친 내용을 반영하지 못했어요{'(' + reason.rstrip('.') + ')' if reason else ''}. "
                 "사건 정보와 초안은 바뀌지 않았고, 저장한 한글 파일은 그대로 있어요. 한글에서 다시 저장하면 다시 반영해 볼게요.")
@@ -170,14 +175,12 @@ def register(app, ctx) -> None:
     async def hangul_sync(request: Request, case_id: str):
         """한글로 연 사본이 저장되었으면 읽어 반영한다(화면이 몇 초마다 부름). 바뀐 칸은 사건 정보·혐의사실·이 문서 칸에 넣고
         (반영 알림·'취소해 주세요'로 되돌림), 저장한 파일은 이 문서의 새 판으로 둔다. 바뀐 것이 없으면 아무것도 하지 않는다."""
-        from starlette.concurrency import run_in_threadpool  # noqa: PLC0415
         ov = ctx.session(request)
         b = await ctx.body_of(request)
         schemas.check(b, schemas.StepBody)  # 값 종류 검사(틀리면 400)
         step = int(b["step"]) if b.get("step") else None
 
         def run():
-            from ..documents import hwpx as _H  # noqa: PLC0415
             case_svc.get_case(ov.db, case_id)  # 없는 사건이면 404
             done, failed, watching = [], [], 0
             for path, rec in list(open_copies.items()):
@@ -230,6 +233,9 @@ def register(app, ctx) -> None:
             return doc_svc.adopt_hangul(ov.db, ctx.settings.blobs_dir, ov.keys["blob"], c, version_id), c["revision"]
         return ctx.idem(request, ov, "documents.hangulAdopt", b, run)
 
+
+def _register_exports(app, ctx) -> None:
+    # ---------- 문서 전체 내려받기·저장 이름 ----------
     @app.post("/v1/cases/{case_id}/documents/export-all")
     async def doc_export_all(request: Request, case_id: str):
         """사건 문서 전체를 zip 하나로(2026-12-12 사용자 요청: 종결 = 삭제 전에 내려받기)."""
@@ -275,3 +281,9 @@ def register(app, ctx) -> None:
         # case_folder: 기본 저장 폴더 C:\ProgramData\DisciplineAssistant\[사건명]의 사건명(2026-12-03 사용자 요청, 파일 이름에 못 쓰는 글자 제외)
         return _ok({"file_name": doc_svc.export_base_name(c, v["type_id"]) + ".hwpx",
                     "case_folder": doc_svc.case_folder_name(c)}, request.state.rid)
+
+
+def register(app, ctx) -> None:
+    _register_versions(app, ctx)
+    _register_hangul(app, ctx)
+    _register_exports(app, ctx)

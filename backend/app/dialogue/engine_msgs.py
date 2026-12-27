@@ -50,6 +50,9 @@ from .engine_slots import (  # noqa: F401
     _first_pick,
     _rejected_at,
 )
+from . import style as _st
+from ..services import allegation as AL
+from ..services import allegation as AL_
 
 
 def _spoken(value: str) -> str:
@@ -179,7 +182,6 @@ def _preview(case: dict, changes: list[dict]) -> str | None:
 def _ack_value(c: dict):
     """반영 알림에 보일 값. 경위·이유는 혐의사실에 쓰는 기재례 문체로 보인다(2026-12-06: '…하려고 했어로' 대신 '…위해서로')."""
     if c["path"].endswith("/circumstance") and isinstance(c["new"], str):
-        from . import style as _st  # noqa: PLC0415
         return _st.motive(c["new"]) or c["new"]
     return c["new"]
 
@@ -243,7 +245,6 @@ def sort_acts_by_date(db, case: dict) -> list[dict] | None:
 
 def _polish_targets(case) -> list[tuple[int, dict, str]]:
     """다듬을 행위: 규칙 문장이 있고(사용자가 직접 고친 문장 제외) 아직 그 문장으로 다듬지 않은 것."""
-    from ..services import allegation as AL  # noqa: PLC0415
     out = []
     for n, a in enumerate(case["acts"], 1):
         rule = AL.rule_sentence(case, a)
@@ -253,7 +254,6 @@ def _polish_targets(case) -> list[tuple[int, dict, str]]:
 
 
 def _group_needed(case) -> bool:
-    from ..services import allegation as AL_  # noqa: PLC0415
     return bool(AL_.shared_charges(case)) and not AL_.grouped(case)
 
 

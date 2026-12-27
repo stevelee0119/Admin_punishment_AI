@@ -26,6 +26,18 @@ from . import catalog_b2 as B2
 from . import catalog_c as C
 from . import catalog_forms as F
 from . import devtemplate, formsets, hwpx
+from ..domain import route
+from . import official
+from . import textsize
+from . import part
+from .catalog_forms import REF_ARTICLES
+from . import layout
+from ..dialogue import polish as PL
+from . import aimark
+from ..retrieval import knowledge
+from . import hwpimport
+from ..services import allegation as AL
+import zipfile
 
 BLOB_FORMAT = b"da-blob-v1"
 
@@ -137,7 +149,6 @@ def _builder(fill: Callable, anchors: dict | None, official_form: bool, type_id:
                 paths = set().union(*(KEY_MISSING_PATHS.get(k, set()) for k in fixed)) if fixed else set()
                 missing = [m for m in missing if m.get("label") not in labels and m.get("path") not in paths]
         if official_form:
-            from . import official  # noqa: PLC0415
             preview = {**preview, "__ops__": official.ops_from(anchors or {}, fields)}
         return preview, missing
     return build
@@ -145,7 +156,6 @@ def _builder(fill: Callable, anchors: dict | None, official_form: bool, type_id:
 
 def _hearing_doc(cond: Callable) -> Callable:
     def check(case: dict) -> tuple[bool, str | None]:
-        from ..domain import route  # noqa: PLC0415
         if route.warning_path(case):
             return False, "징계의결불요구(서면경고) 사건이라 징계위원회 절차 문서는 만들지 않습니다."
         return cond(case)
@@ -206,12 +216,9 @@ def _template_bytes(t: TemplateDef) -> bytes:
 def _render(t: TemplateDef, values: dict) -> bytes:
     from . import numbering, tablebreak  # noqa: PLC0415 — 항 간격·들여쓰기 통일, 표 쪽 나눔(모든 문서 공통, 2026-12-05)
     if t.origin == "official_public":
-        from . import official  # noqa: PLC0415
-        from . import textsize  # noqa: PLC0415
         tpl = textsize.bold_paras(_template_bytes(t), [a.get("para") or a.get("token") for a in t.anchors.values() if a.get("bold")])
         out = textsize.apply(official.render(tpl, values["__ops__"]), t.text_size)
         out = textsize.committee_lines(textsize.page_breaks(out, (t.text_size or {}).get("page_break_before", [])))
-        from . import part  # noqa: PLC0415
         out = part.apply(out, t.part)
         return tablebreak.paginate(numbering.apply(out, tpl))
     tpl = _template_bytes(t)
@@ -261,7 +268,6 @@ def with_settings(case: dict, values: dict) -> dict:
 
 def _with_context(db: Database, case: dict) -> dict:
     """서식 값을 만들 때 쓰는 설정값과 참고 조문 원문(DB에 설치된 자료 패키지 기준, 자료 업데이트를 따름; 2026-12-05 점검)."""
-    from .catalog_forms import REF_ARTICLES  # noqa: PLC0415
     case = with_settings(case, settings_values(db))
     arts = {}
     for aid in REF_ARTICLES:
@@ -285,7 +291,6 @@ def layout_for(db: Database, case: dict, type_id: str, development: bool,
                blobs_dir: Path | None = None, blob_key: bytes | None = None) -> dict:
     """우측 '문서 초안': 현재 사건 정보로 서식을 채운 HWPX의 배치(저장하지 않음).
     한글에서 저장한 파일로 만든 판이 지금 사건 정보와 같은 때의 것이면 그 파일을 보인다(2026-12-12 사용자 요청)."""
-    from . import layout  # noqa: PLC0415
     t = CATALOG.get(type_id)
     if t is None or t not in templates_for_step(t.step, development):
         raise ApiError(404, "TEMPLATE_UNAVAILABLE", "사용할 수 있는 서식이 없습니다.")
@@ -321,9 +326,6 @@ def layout_for(db: Database, case: dict, type_id: str, development: bool,
 
 def _mark_polished(lay: dict, case: dict) -> bool:
     """지금 쓰이는 AI 다듬은 문장(규칙 문장이 다듬을 때와 같은 행위)만 표시한다(2026-12-11 사용자 요청)."""
-    from ..dialogue import polish as PL  # noqa: PLC0415
-    from ..services import allegation as AL  # noqa: PLC0415
-    from . import aimark  # noqa: PLC0415
     pairs = []
     for a in case.get("acts", []):
         f = a["fields"]
@@ -354,7 +356,6 @@ def _view(db: Database, t: TemplateDef, step: int) -> dict | None:
     v = (t.views or {}).get(str(step))
     if not v:
         return None
-    from ..retrieval import knowledge  # noqa: PLC0415
     arts = []
     for i in v.get("articles", []):  # 조문 전문(원문 그대로, 줄이지 않음)
         r = db.q1("SELECT * FROM source_articles WHERE id = ?", (i,))
@@ -612,7 +613,6 @@ def _fields_of(t: TemplateDef, case: dict) -> dict:
 
 def _marked(t: TemplateDef, fields: dict) -> bytes | None:
     """고칠 수 있는 칸마다 표지 글자를 넣어 한 번 더 만든 파일(칸 자리 찾기용, 저장하지 않음)."""
-    from . import hwpimport, official  # noqa: PLC0415
     if t.origin != "official_public":
         return None
     f = dict(fields)
@@ -627,7 +627,6 @@ def _marked(t: TemplateDef, fields: dict) -> bytes | None:
 
 def _act_lines(case: dict) -> list[tuple[str, str, str, str]]:
     """문서에 보일 수 있는 혐의사실 줄: (행위 id, 'sentence'|'duty', 줄, 문서 용어). 지금 행위와 확정한 스냅샷 모두."""
-    from ..services import allegation as AL  # noqa: PLC0415
     acts = list(case.get("acts", []))
     snap = case.get("allegation_snapshot") or {}
     acts += [AL.act_from_snapshot(r) for r in snap.get("content", []) if r.get("act_id")]
@@ -649,7 +648,6 @@ def import_hangul(db: Database, blobs_dir: Path, blob_key: bytes, case: dict, ve
     """한글에서 저장한 파일을 읽어 바뀐 내용을 사건 정보·혐의사실·이 문서의 칸에 넣을 항목과 새 판(저장한 파일)으로 돌려준다.
     사건 정보에 넣는 일(반영 알림·되돌리기)은 부르는 쪽(dialogue 반영)이 한다. 돌려주는 값:
     {"items": [...], "labels": [...], "free": [...], "changed": bool}"""
-    from . import hwpimport  # noqa: PLC0415
     v = _version_row(db, version_id)
     if case["id"] != v["case_id"]:
         raise not_found("문서 버전")
@@ -737,7 +735,6 @@ def export_all(db: Database, blobs_dir: Path, blob_key: bytes, case: dict, dest:
 
     지금 사건 정보와 같은 판(작성 완료본·한글 수정본 포함)이 있으면 그 파일을, 없으면 지금 사건 정보로 채운 초안을 넣는다
     (판을 새로 저장하지 않는다). 육군규정 서식을 받기 전의 빈 문서(pending_form)는 넣지 않는다."""
-    import zipfile  # noqa: PLC0415
     ctx = _with_context(db, case)
     seen: set[str] = set()
     entries: list[tuple[str, bytes]] = []

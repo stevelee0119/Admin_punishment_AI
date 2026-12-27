@@ -10,6 +10,7 @@ from ..services import cases as case_svc
 from fastapi import Request
 from .app import _ok
 from . import schemas
+from ..services import reminders
 
 
 def register(app, ctx) -> None:
@@ -25,7 +26,6 @@ def register(app, ctx) -> None:
     @app.get("/v1/reminders")
     async def reminders_overview(request: Request):
         """기한·확인사항 표: 사건별 업무 일자를 처리 순서대로(기록한 값만, 2026-12-05)."""
-        from ..services import reminders  # noqa: PLC0415
         ov = ctx.session(request)
         return _ok(reminders.overview(ov.db), request.state.rid)
 

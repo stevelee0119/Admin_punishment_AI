@@ -239,6 +239,8 @@ GUIDE: dict[int, dict] = {
 
 # ---- S05~S10: 일반 필드 질문 ----
 from ..domain import fields as F  # noqa: E402
+from .procedure import WHY  # noqa: E402
+from app.rules.engine import _p07_final  # noqa: E402
 
 DELIV = {"delivered": "교부함", "not_yet": "아직", "undeliverable": "교부불능"}
 ENUM_LABELS = {
@@ -259,7 +261,6 @@ def _show(c, key):
 
 
 def _why(item_id: str) -> str | None:
-    from .procedure import WHY  # noqa: PLC0415
     return WHY.get(item_id)
 
 
@@ -326,7 +327,6 @@ def _vote_summary(c):
 
 def _s07_final_done(c):
     """조치 내용·일자(2026-12-05 사용자 지정)와 최종 처분 규칙(P07_FINAL)이 모두 채워지면 끝(2026-12-06: '확인' 뒤 막힘 수정)."""
-    from app.rules.engine import _p07_final
     return _recorded(c["case_fields"], "action_date") and _p07_final(c, {}).status == "pass"
 
 

@@ -10,6 +10,7 @@ from fastapi import Request
 from starlette.concurrency import run_in_threadpool
 import json
 from .app import _ok
+from ..retrieval import terms
 
 
 def register(app, ctx) -> None:
@@ -31,7 +32,6 @@ def register(app, ctx) -> None:
     @app.get("/v1/knowledge/terms")
     async def kn_terms(request: Request):
         ctx.session(request)
-        from ..retrieval import terms  # noqa: PLC0415
         return _ok(terms.hints(request.query_params.get("q", "")[:100]), request.state.rid)
 
     @app.get("/v1/knowledge/documents/{doc_id}/articles")

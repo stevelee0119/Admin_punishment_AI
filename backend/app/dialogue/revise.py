@@ -75,9 +75,28 @@ _SAME_WORD = re.compile(r"^(?:그대로|같|동일|똑같|맞|변동|변함|원�
 _SINO_NUM = re.compile(r"(?<![가-힣])([일이삼사오육칠팔구]?(?:백|십)(?:[일이삼사오육칠팔구]?십)?[일이삼사오육칠팔구]?)(?=\s*만\s*원|\s*만원|\s*천\s*원|\s*원)")
 
 
+_SINO = {"일": 1, "이": 2, "삼": 3, "사": 4, "오": 5, "육": 6, "칠": 7, "팔": 8, "구": 9}
+
+
+def _sino(word: str) -> int | None:
+    """한자어 수('오십'·'칠십'·'백이십')."""
+    total, cur = 0, 1
+    seen = False
+    for ch in word:
+        if ch in _SINO:
+            cur = _SINO[ch]
+        elif ch in ("백", "십"):
+            total += cur * (100 if ch == "백" else 10)
+            cur, seen = 0, True
+            cur = 0
+            continue
+        else:
+            return None
+    return total + cur if seen else None
+
+
 def sino_digits(text: str) -> str:
     """한자어 수로 말한 금액을 숫자로('칠십만 원' → '70만 원'). 금액 단위가 바로 뒤에 올 때만."""
-    from .change import _sino  # noqa: PLC0415
     return _SINO_NUM.sub(lambda m: str(_sino(m.group(1)) or m.group(1)), text or "")
 
 

@@ -19,6 +19,8 @@ import re
 
 from ..config import env_flag, is_mock_mode
 from ..dialogue import qa as _qa
+from .llm import Cancelled
+from .llm import AX4_ID
 
 NOTICE = "AI 설명 · 원문 확인 필요"
 MAX_TOKENS = _qa.EXPLAIN_TOKENS
@@ -162,7 +164,6 @@ class Explainer:
         if self._cancellable:
             return self._complete(system, user, cancel)
         if cancel is not None and cancel.is_set():
-            from .llm import Cancelled  # noqa: PLC0415
             raise Cancelled
         return self._complete(system, user)
 
@@ -170,7 +171,6 @@ class Explainer:
                 cancel=None) -> dict:
         """question: 사용자가 한 말 그대로. prev: 이어 묻기로 합쳐 찾았을 때만 앞 질문.
         sources는 문장 고르기와 같은 것(qa.fit으로 자른 것). cancel: 사용자가 '멈추기'를 누르면 켜지는 신호."""
-        from .llm import Cancelled  # noqa: PLC0415
         if not sources:
             return {"state": "not_found", "text": "", "outside_numbers": []}
         try:
@@ -195,7 +195,6 @@ def share(adapter) -> None:
     """(2026-12-01 사용자 결정: A.X 하나로 통합) 주 AI 모델이 A.X 4.0 Light면 그 인스턴스로 설명을 쓴다(모델을 두 번 올리지 않음).
     설명은 기다리는 다른 요청(대화 정보 추출 등)이 있으면 먼저 쓰게 하고 시작한다."""
     global _INSTANCE, _CHECKED
-    from .llm import AX4_ID  # noqa: PLC0415
     if getattr(adapter, "model_id", None) == AX4_ID and hasattr(adapter, "complete_text"):
         _INSTANCE = Explainer(lambda s, u, c=None: adapter.complete_text(s, u, MAX_TOKENS, yield_to_waiting=True,
                                                                          **({"cancel": c} if c is not None else {})),

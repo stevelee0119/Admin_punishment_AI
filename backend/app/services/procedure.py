@@ -15,6 +15,9 @@ from typing import Callable
 
 from ..domain.util import known as _known
 from .advice import _cf, _final_kind
+from ..domain import route
+from ..retrieval.answer import keywords
+from ..retrieval import answer
 
 
 def _rec(c, k) -> bool:
@@ -211,7 +214,6 @@ WARNING_PROCEDURE: dict[int, dict] = {
 
 
 def briefing(case: dict, step: int) -> dict:
-    from ..domain import route  # noqa: PLC0415
     p = WARNING_PROCEDURE[step] if step in WARNING_PROCEDURE and route.warning_path(case) else PROCEDURE[step]
     tasks = []
     from ..documents.service import CATALOG  # noqa: PLC0415 — 공식 서식 목록에 있는 문서만 안내한다(임의 양식 금지)
@@ -233,7 +235,6 @@ _WARNING_DECIDED_REFS = {"withdraw": ("LAW_APA:제27조의2", "ADM_3084:제21조
 
 
 def _decided_purpose(case: dict, step: int) -> str | None:
-    from ..domain import route  # noqa: PLC0415
     if step == 7 and route.warning_path(case):
         return _WARNING_DECIDED.get(_cf(case, "warning_decision") or "")
     return None
@@ -241,7 +242,6 @@ def _decided_purpose(case: dict, step: int) -> str | None:
 
 def done_refs(case: dict, step: int) -> tuple[str, ...]:
     """단계 정리 메시지에 붙일 근거 조문(누르면 원문). 정한 결과가 있는 단계만."""
-    from ..domain import route  # noqa: PLC0415
     if step == 7 and route.warning_path(case):
         return _WARNING_DECIDED_REFS.get(_cf(case, "warning_decision") or "", ())
     return ()
@@ -258,7 +258,6 @@ def is_procedure_question(text: str) -> bool:
 
 def _cue_words() -> set[str]:
     """절차를 묻는 말 자체에 든 낱말('단계'·'서류'·'절차' 등, _PROC_Q에서 뽑는다). 이 낱말들은 질문의 주제가 아니다."""
-    from ..retrieval.answer import keywords  # noqa: PLC0415
     return {k for phrase in _PROC_Q for k in keywords(phrase)}
 
 
@@ -271,7 +270,6 @@ def is_overview_question(db, text: str) -> bool:
     """
     if not is_procedure_question(text):
         return False
-    from ..retrieval import answer  # noqa: PLC0415
     rows = answer.legal_rows(db)
     cue = _cue_words()
     for kw in answer.keywords(text):
