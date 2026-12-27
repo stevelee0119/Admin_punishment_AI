@@ -14,7 +14,6 @@ import json
 import re
 import sys
 from pathlib import Path
-from app.dialogue import read_place
 
 HERE = Path(__file__).resolve().parents[1]
 
@@ -32,7 +31,7 @@ def main() -> int:
     ap.add_argument("--save", default="")
     a = ap.parse_args()
     sys.path.insert(0, str(Path(a.root) / "backend"))
-    from app.dialogue import style as ST  # noqa: PLC0415
+    from app.dialogue import read_place, style as ST  # noqa: PLC0415
     data = json.loads(Path(a.cases).read_text(encoding="utf-8"))
     show = a.show and data.get("split") != "holdout"
     tally: dict = collections.defaultdict(collections.Counter)

@@ -162,3 +162,24 @@ def test_question_name_compares_are_caught_whatever_the_variable_is(tmp_path, mo
     (tmp_path / "injected.py").write_text(src, "utf-8")
     monkeypatch.setattr(T, "DIALOGUE", tmp_path)
     assert T.name_compares() == {("injected.f", slot): 1}
+
+
+def test_scripts_reach_the_app_and_its_names():
+    """평가·빌드 도구(scripts/)는 경로를 잡은 뒤에 app을 부르고, 부르는 이름이 app에 있다(이름을 옮길 때 도구만 깨지는 것을 막는다)."""
+    import importlib  # noqa: PLC0415
+    bad = []
+    for p in sorted((APP.parents[1] / "scripts").glob("*.py")):
+        t = ast.parse(p.read_text("utf-8"))
+        path_line = min((n.lineno for n in t.body if "sys.path" in ast.unparse(n)), default=10 ** 6)
+        bad += [f"{p.name}:{n.lineno} 경로를 잡기 전에 app을 부름" for n in t.body
+                if isinstance(n, ast.ImportFrom) and (n.module or "").startswith("app") and n.lineno < path_line]
+        for n in ast.walk(t):
+            if isinstance(n, ast.ImportFrom) and (n.module or "").split(".")[0] == "app":
+                m = importlib.import_module(n.module)
+                for a in n.names:
+                    if not hasattr(m, a.name):
+                        try:
+                            importlib.import_module(f"{n.module}.{a.name}")
+                        except ImportError:
+                            bad.append(f"{p.name}:{n.lineno} {n.module}.{a.name} 없음")
+    assert not bad, bad

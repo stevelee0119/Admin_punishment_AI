@@ -14,7 +14,6 @@ import statistics
 import sys
 import time
 from pathlib import Path
-from app.dialogue import read_place
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
@@ -29,7 +28,7 @@ def main() -> int:
     ap.add_argument("--raw", default="")
     ap.add_argument("--save", default="")
     a = ap.parse_args()
-    from app.dialogue import where as W  # noqa: PLC0415
+    from app.dialogue import read_place, where as W  # noqa: PLC0415
     data = json.loads(Path(a.cases).read_text(encoding="utf-8"))
     sealed = data.get("split") == "holdout"
     cases = data.get("cases") or data["place"]
