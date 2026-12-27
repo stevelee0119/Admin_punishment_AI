@@ -3,14 +3,14 @@ from __future__ import annotations
 
 import re
 
-from app.documents import hwpx
 from app.documents import service as S
+from app.documents import package
 from tests.conftest import new_case
 from tests.test_dialogue_engine import _case, _db
 
 
 def _sizes(data: bytes) -> list[tuple[int, str]]:
-    e = hwpx.read_package(data)
+    e = package.read_package(data)
     hd = e["Contents/header.xml"].decode()
     h = {m.group(1): int(m.group(2)) for m in re.finditer(r'<hh:charPr id="(\d+)" height="(\d+)"', hd)}
     sec = e["Contents/section0.xml"].decode()
@@ -45,7 +45,7 @@ def test_case_record_secretary_from_settings(api):
     case["settings"] = {**(case.get("settings") or {}), "writer.rank": "중사", "writer.name": "가상간사"}
     t = S.CATALOG["D38"]
     vals, _missing = t.build_values(case)
-    e = hwpx.read_package(S._render(t, vals))
+    e = package.read_package(S._render(t, vals))
     sec = e["Contents/section0.xml"].decode()
     i = sec.index("간  사")
     assert "중사 가상간사" in sec[i: i + 4000]

@@ -13,7 +13,10 @@ import pytest
 
 from app.dialogue import engine as E
 from app.dialogue import interpret as R
-from app.dialogue import plan
+from app.dialogue import cells
+from app.dialogue import engine_base
+from app.dialogue import engine_interp
+from app.dialogue import turn_send
 from tests.test_dialogue_engine import _case, _db, fake_extractor
 from tests.test_dialogue_review import _new
 from tests.test_dialogue_s5_10 import cf, q, start
@@ -75,7 +78,7 @@ def test_a_not_b_inside_the_answer_itself_is_left_alone(api):
 # ---- 인적사항·행위 ----
 def _cur(api, c):
     case = _case(api, c)
-    return E._current(case, 1, E._state(_db(api), c["id"], 1))  # noqa: SLF001
+    return turn_send._current(case, 1, engine_base._state(_db(api), c["id"], 1))  # noqa: SLF001
 
 
 def test_rank_fixed_by_old_value_and_label(api):
@@ -101,11 +104,11 @@ def _act_case(api):
 def test_act_place_fixed_everywhere_in_that_act(api):
     c, db = _act_case(api)
     a0 = _case(api, c)["acts"][0]["fields"]
-    assert plan.val(a0, "location") == "2생활관"
+    assert cells.val(a0, "location") == "2생활관"
     slot = _cur(api, c).slot
     E.handle(db, _case(api, c), 1, "모릅니다. 근데 장소가 2생활관이 아니라 3생활관이에요.", fake_extractor, None)
     a = _case(api, c)["acts"][0]["fields"]
-    assert plan.val(a, "location") == "3생활관" and "3생활관" in plan.val(a, "content") and "2생활관" not in plan.val(a, "content")
+    assert cells.val(a, "location") == "3생활관" and "3생활관" in cells.val(a, "content") and "2생활관" not in cells.val(a, "content")
     assert _cur(api, c).slot != slot  # 나머지 말('모릅니다')은 지금 질문의 답으로 받았다
 
 
@@ -113,14 +116,14 @@ def test_act_date_fixed_keeps_the_year(api):
     c, db = _act_case(api)
     E.handle(db, _case(api, c), 1, "모릅니다. 아 날짜를 잘못 말했네요, 11월 3일이 아니라 11월 4일이에요", fake_extractor, None)
     a = _case(api, c)["acts"][0]["fields"]
-    assert plan.val(a, "date_exact") == "2026-11-04" and plan.val(a, "time_text") == "21:30"
+    assert cells.val(a, "date_exact") == "2026-11-04" and cells.val(a, "time_text") == "21:30"
 
 
 def test_fix_only_turn_keeps_the_question(api):
     c, db = _act_case(api)
     slot = _cur(api, c).slot
     m = E.handle(db, _case(api, c), 1, "근데 장소가 2생활관이 아니라 3생활관이에요.", fake_extractor, None)
-    assert plan.val(_case(api, c)["acts"][0]["fields"], "location") == "3생활관"
+    assert cells.val(_case(api, c)["acts"][0]["fields"], "location") == "3생활관"
     assert q(m)["slot"] == slot and not any("못 알아들" in (x["payload"].get("text") or "") for x in m)
 
 
@@ -128,7 +131,7 @@ def test_fix_only_turn_keeps_the_question(api):
 @pytest.mark.parametrize("text", ["진행한대요", "문자로 신청했대요", "작성일은 모름", "기본법 25조", "결과 통보는 받고 싶대요"])
 def test_statement_marked_as_question_is_not_a_question(text):
     ts = [R.Target(1, "now", "지금 질문", "x")]
-    rd = E._vet(R.Reading(parts=[R.Part("Q", text)]), ts)  # noqa: SLF001
+    rd = engine_interp._vet(R.Reading(parts=[R.Part("Q", text)]), ts)  # noqa: SLF001
     assert [(p.to, p.quote) for p in rd.parts] == [("1", text)]
 
 
@@ -136,17 +139,17 @@ def test_statement_marked_as_question_is_not_a_question(text):
                                   "이름은 꼭 적어야 하는 건지 모르겠네", "대리인이 받아도 되는지"])
 def test_question_form_marked_as_question_stays(text):
     ts = [R.Target(1, "now", "지금 질문", "x")]
-    rd = E._vet(R.Reading(parts=[R.Part("Q", text)]), ts)  # noqa: SLF001
+    rd = engine_interp._vet(R.Reading(parts=[R.Part("Q", text)]), ts)  # noqa: SLF001
     assert [p.to for p in rd.parts] == ["Q"]
 
 
 def test_chat_mark_needs_a_waiting_form():
     ts = [R.Target(1, "now", "지금 질문", "x")]
-    keep = E._vet(R.Reading(parts=[R.Part("X", "잠깐만요, 메모 좀 보고 올게요")]), ts)  # noqa: SLF001
+    keep = engine_interp._vet(R.Reading(parts=[R.Part("X", "잠깐만요, 메모 좀 보고 올게요")]), ts)  # noqa: SLF001
     assert [p.to for p in keep.parts] == ["X"]
-    back = E._vet(R.Reading(parts=[R.Part("X", "제5공병대대 2중대 일병 박가상 건이에요"), R.Part("1", "제5공병대대 2중대 일병 박가상 건이에요", ts[0])]), ts)  # noqa: SLF001
+    back = engine_interp._vet(R.Reading(parts=[R.Part("X", "제5공병대대 2중대 일병 박가상 건이에요"), R.Part("1", "제5공병대대 2중대 일병 박가상 건이에요", ts[0])]), ts)  # noqa: SLF001
     assert [(p.to, p.quote) for p in back.parts] == [("1", "제5공병대대 2중대 일병 박가상 건이에요")]  # 같은 조각은 한 번만
-    assert E._vet(None, ts) is None  # noqa: SLF001
+    assert engine_interp._vet(None, ts) is None  # noqa: SLF001
 
 
 def test_statement_marked_question_is_stored_as_answer(api):

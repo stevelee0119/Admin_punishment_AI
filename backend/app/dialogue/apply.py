@@ -15,9 +15,8 @@ from ..domain.util import dumps, loads, new_id, now_utc
 from ..inference.base import Candidate
 from ..repositories.db import Database
 from ..services import cases as case_svc
-from ..services.evidence import _valid_candidate  # 원문 근거 검증은 우회하지 않는다
+from ..services.evidence import NEW_OBJECT, _valid_candidate  # 원문 근거 검증은 우회하지 않는다
 
-_NEW = re.compile(r"^/(acts|parties|materials|awards|members|votes)/\+(\d*)/")
 _KIND = {"acts": "act", "parties": "related_party", "materials": "material", "awards": "award", "members": "member", "votes": "vote"}
 _CORRECTION = re.compile(r"고칠게|고치고\s*싶|고쳐\s*주|수정할게|수정하고\s*싶|수정해\s*주|틀렸|잘못\s*(?:말|적|들어|입력)|바꿀게|바꾸고\s*싶|정정")
 
@@ -77,7 +76,7 @@ def apply_values(db: Database, case: dict, items: list[dict], message_id: str) -
                 _history(db, case_id, path, None, "active", None, "archived", message_id)
                 report.append({"path": path, "label": "위원", "old": None, "new": None, "archived": True, "total": it.get("total")})
                 continue
-            m = _NEW.match(path)
+            m = NEW_OBJECT.match(path)
             old = None
             if m:
                 key = m.group(0)
@@ -92,7 +91,7 @@ def apply_values(db: Database, case: dict, items: list[dict], message_id: str) -
             ks = it.get("knowledge_state", "known")
             val = it.get("value")
             if isinstance(val, list):  # 같은 답에서 새로 만든 항목을 가리키는 값('/acts/+1/' → 그 행위 id, 관련자 linked_act_ids)
-                val = [created.get(v, v) if isinstance(v, str) and _NEW.match(v) else v for v in val]
+                val = [created.get(v, v) if isinstance(v, str) and NEW_OBJECT.match(v) else v for v in val]
                 it = {**it, "value": val}
             changes.append({"path": path, "value": it.get("value") if ks == "known" else None, "knowledge_state": ks})
             report.append({"path": path, "label": _label(path), "old": old,

@@ -8,6 +8,9 @@ import re
 import zipfile
 
 from app.documents import service as S
+from app.dialogue import read_base
+from app.dialogue import read_change
+from app.documents import common
 from tests.test_b2 import _add, _case_with_act, _patch
 from tests.test_dialogue_engine import _case, _db
 
@@ -50,16 +53,15 @@ def _act(pos, specific, loc):
 
 def test_place_change_sentence_reads_location():
     """4단계 '달라진 점': '…한 장소가 인사기획과 앞 복도였대' → 그 일의 장소를 바꾼다(사용자 점검 문장)."""
-    from app.dialogue import engine as E
     case = {"acts": [_act(1, "피해자 A에게 합의를 해달라고 요구했어", "인사참모부 회의실")]}
-    got = E._place_change(case, "피해자에게 합의서를 사용해달라고 한 장소가 인사기획과 앞 복도였대.", None)
+    got = read_change._place_change(case, "피해자에게 합의서를 사용해달라고 한 장소가 인사기획과 앞 복도였대.", None)
     assert [(i["path"], i["value"]) for i in got] == [("/acts/a1/location", "인사기획과 앞 복도")]
     # 일이 여럿이면 말 속 낱말이 든 일 하나만
     case["acts"].append(_act(2, "부소대장에게 돈을 빌려 도박을 했어", "생활관"))
-    got = E._place_change(case, "도박을 한 장소가 사실은 행정반이었어.", None)
+    got = read_change._place_change(case, "도박을 한 장소가 사실은 행정반이었어.", None)
     assert [(i["path"], i["value"]) for i in got] == [("/acts/a2/location", "행정반")]
-    assert E._place_change(case, "장소가 화장실이었어.", None) == []  # 어느 일인지 모르면 짐작하지 않음
-    assert E._place_change(case, "두 번째 일 장소가 화장실이었어.", 2)[0]["value"] == "화장실"
+    assert read_change._place_change(case, "장소가 화장실이었어.", None) == []  # 어느 일인지 모르면 짐작하지 않음
+    assert read_change._place_change(case, "두 번째 일 장소가 화장실이었어.", 2)[0]["value"] == "화장실"
 
 
 def test_place_change_in_step4_dialogue(api):
@@ -84,8 +86,7 @@ def test_place_change_in_step4_dialogue(api):
 def test_committee_from_unit_settings_not_staff_title(api):
     """2026-12-06 사용자 결정: 위원회 이름·문서 하단 부대 이름은 설정 › 부대 정보의 부대명 기준('참모차장' → '참모차 징계위원회' 오류)."""
     from app.dialogue import late
-    from app.documents import catalog_b2 as B
-    assert B.command_unit("참모차장") is None and B.command_unit("인사처장") is None and B.command_unit("정보본부장") == "정보본부"
+    assert common.command_unit("참모차장") is None and common.command_unit("인사처장") is None and common.command_unit("정보본부장") == "정보본부"
     assert late.committee_of("참모차장") is None
     assert late.committee_of("참모차장", "육군본부") == "육군본부 징계위원회"
     assert late.committee_of("3대대장") == "3대대 징계위원회"  # 부대명이 없으면 지휘관 직위에서(예전 그대로)
@@ -167,9 +168,8 @@ STATEMENT = ("친하다고 생각해서 어깨동무를 했을 뿐 성적 의도
 def test_statement_with_conditional_clause_is_record_not_question(api):
     """의결서 진술란 답 속 '괴로웠다면'(가정 끝맺음)을 가정 질문으로 보던 오류(2026-12-06 사용자 점검 문장)."""
     from tests.test_dialogue_s5_10 import MEMBERS, cf, q, say, start
-    from app.dialogue import engine as E
-    assert E._split_question(STATEMENT)[0] is None
-    assert E._split_question("통지서를 늦게 받았다면 위원회를 연기해야 하나")[0]  # 가정 질문은 그대로 질문
+    assert read_base._split_question(STATEMENT)[0] is None
+    assert read_base._split_question("통지서를 늦게 받았다면 위원회를 연기해야 하나")[0]  # 가정 질문은 그대로 질문
     c = start(api, 6)
     for t in (MEMBERS, "해당 없어요", "2026년 12월 10일 14시에 열렸어요", "본인이 출석했고 변호인은 없었어요", "모두 인정했어."):
         m = say(api, c, t, 6)

@@ -82,7 +82,7 @@ def test_llm_quote_shape_guards():
 def test_clause_split_rules_do_not_split_nouns():
     """'~고/~며' 연결 어미로만 절을 나눈다. 명사 '항고·보고'에서는 나누지 않는다."""
     from app.inference import extract as X
-    from app.services.conversation import _valid_candidate
+    from app.services.evidence import _valid_candidate
     t = "군기교육 10일 처분을 마쳤고 항고 기간이 남아 있습니다."
     got = {c.path: c.value for c in X.rule_extract(t, X.SPECS["s10_result"], {}) if _valid_candidate(t, c)}
     assert got == {"/case/remaining_procedures": "항고 기간이 남아 있습니다", "/case/result_summary": "군기교육 10일 처분을 마쳤고"}

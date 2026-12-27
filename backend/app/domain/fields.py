@@ -15,6 +15,7 @@ from typing import Any
 
 from .errors import ApiError
 from .util import is_uuid
+from .util import ISO_DAY_TIME
 
 KNOWLEDGE_STATES = ("known", "explicitly_none", "not_applicable", "unknown")
 DATE_MODES = ("exact", "range", "free_text", "unknown")
@@ -322,7 +323,7 @@ def _text_shape(ref: FieldRef, value: str) -> None:
     if spec.type == "date" and not _is_date(value):
         raise _err("INVALID_DATE", f"{spec.label}은(는) YYYY-MM-DD 형식이어야 합니다.", ref.path)
     if spec.type == "datetime":
-        if not re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", value):
+        if not ISO_DAY_TIME.fullmatch(value):
             raise _err("INVALID_DATETIME", f"{spec.label}은(는) YYYY-MM-DD HH:MM 형식이어야 합니다.", ref.path)
         if not _is_date(value[:10]) or int(value[11:13]) > 23 or int(value[14:16]) > 59:
             raise _err("INVALID_DATETIME", f"{spec.label}의 날짜·시각이 올바르지 않습니다.", ref.path)

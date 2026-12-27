@@ -21,30 +21,7 @@ from .turn_open import _turn_begin, _turn_commands, _turn_pending
 from .turn_send import _advice_msgs, _msg, _question_msg
 from .turn_state import _Turn
 
-# 다른 모듈·시험이 이 모듈 이름으로 부르는 것(정의는 각 조각에 있다)
-from . import apply as A  # noqa: F401
-from .engine_base import _CANCEL, _FIX, _LABEL, _SURCHARGE_SAY  # noqa: F401
-from .engine_ctx import _STRUCTURER, _act_clauses, _comma_conj, _split_acts  # noqa: F401
-from .engine_interp import _act_date, _decides_later, _plain_answer, _read_wanted, _vet  # noqa: F401
-from .read_common import _TOPIC, _rule_reads, _word_occurs  # noqa: F401
-from .read_fix import _compound_head, _inline_fixes  # noqa: F401
-from .read_topic import _REASON_SENT, _act_mentions, _np_mods, _topic_clauses, _topic_reading  # noqa: F401
-from .engine_msgs import _WORD, _ack, _example, _show, _spoken, sort_acts_by_date  # noqa: F401
-from .questions.step2 import _cites, _duty_statement, _picks  # noqa: F401
-from .engine_public import _left_out  # noqa: F401
-from .engine_read import _question_words, _victim_request_items  # noqa: F401
-from .read_act import _act_items, _at_act_items, _reason_clause, _strip_when  # noqa: F401
-from .read_base import _is_unknown, _split_question, normalize_input  # noqa: F401
-from .read_change import _amount_change, _place_change  # noqa: F401
-from .read_place import _loc  # noqa: F401
-from .engine_text import _bare, _it  # noqa: F401
-from .engine_slots import (  # noqa: F401
-    _first_pick, _not_material_sentence, _tells_act, _violation_types, authority_choice, material_entries, strip_filler,
-)
-from .engine_text import _close_verb_go, _content_of, clean, close_connective, formal, record_sentence  # noqa: F401
-from .turn_edit import reask  # noqa: F401
-from .turn_finish import group_now, polish_now, recommend_now  # noqa: F401
-from .turn_send import _answer_msg, _current, _prev_question, _rec_prompt, plan_ahead, recommend_jobs  # noqa: F401
+from . import cells
 
 
 # ---------- 공개 함수 ----------
@@ -56,7 +33,7 @@ def start_step(db: Database, case: dict, step: int, rid, recommender=None, recom
     if st.get("started"):
         # 이미 시작한 5단계라도 예전 규칙으로 자동으로 만든 위원회 이름('참모차 징계위원회')은 부대 정보 기준으로 고친다(2026-12-06)
         cf0 = case["case_fields"]
-        fixable = step == 5 and plan.rec(cf0, "committee_name") and plan.rec(cf0, "authority_title")
+        fixable = step == 5 and cells.rec(cf0, "committee_name") and cells.rec(cf0, "authority_title")
         last = db.q1("SELECT id FROM chat_messages WHERE case_id = ? AND step = ? ORDER BY rowid DESC LIMIT 1", (case["id"], step)) if fixable else None
         fix = _prefill_from_settings(db, case, step, last["id"], rid) if last else None
         return [fix] if fix else []

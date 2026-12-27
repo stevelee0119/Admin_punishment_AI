@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from app.dialogue import copy as C
-from app.dialogue import engine as E
 from app.services import allegation as AL
+from app.dialogue import engine_msgs
 from tests.conftest import new_case
 from tests.test_dialogue_engine import _case, _db
 from tests.test_feedback_1205 import _last_q, _talk
@@ -76,7 +76,7 @@ def test_unknown_date_keeps_spoken_order(api):
     """일자를 모르는 일이 하나라도 있으면 짐작하지 않고 말한 순서를 둔다."""
     c = new_case(api)
     case = dict(_case(api, c), acts=[_act("a", 1, "2026-11-01"), _act("b", 2, None, mode="unknown")])
-    assert E.sort_acts_by_date(_db(api), case) is None
+    assert engine_msgs.sort_acts_by_date(_db(api), case) is None
 
 
 def test_same_day_by_time_only_when_all_timed(api):
@@ -90,9 +90,9 @@ def test_same_day_by_time_only_when_all_timed(api):
     pos = {a["id"]: a["position"] for a in _case(api, c)["acts"]}
     acts = [_act(ids[0], pos[ids[0]], "2026-11-01", "21:30경"), _act(ids[1], pos[ids[1]], "2026-11-01", "09:00경"),
             _act(ids[2], pos[ids[2]], "2026-10-02", "기간 범위", mode="range")]
-    moved = E.sort_acts_by_date(_db(api), dict(_case(api, c), acts=acts))
+    moved = engine_msgs.sort_acts_by_date(_db(api), dict(_case(api, c), acts=acts))
     assert [a["id"] for a in moved] == [ids[2], ids[1], ids[0]]  # 기간은 시작일, 같은 날은 시각 순
     assert [a["id"] for a in _case(api, c)["acts"]] == [ids[2], ids[1], ids[0]]
     # 같은 날 한쪽만 시각이 있으면 말한 순서 유지
     acts2 = [_act("x", 1, "2026-11-01", "21:30경"), _act("y", 2, "2026-11-01")]
-    assert E.sort_acts_by_date(_db(api), dict(base, acts=acts2)) is None
+    assert engine_msgs.sort_acts_by_date(_db(api), dict(base, acts=acts2)) is None

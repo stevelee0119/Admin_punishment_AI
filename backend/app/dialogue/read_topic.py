@@ -6,7 +6,7 @@ import re
 
 from ..domain import ranks as _ranks
 from ..services.evidence import _valid_candidate
-from . import intent as I, interpret as R, late, morph as MO, place as P, plan, questions as QS
+from . import intent as I, interpret as R, late, morph as MO, place as P, questions as QS
 from .engine_base import Extractor
 from .questions.step2 import _duty_statement
 from .engine_public import _label_items
@@ -18,6 +18,9 @@ from .interpret import _FIX_CUE
 from .questions.step2 import _duty_read
 from .read_common import _TOPIC, _cued, _place_label, _reads_nothing, _word_occurs
 from .read_fix import _fix_items, _prev_items
+from . import cells
+
+_ACT_WORD_KEYS = ("title", "content", "specific", "location")  # 그 일을 가리킬 때 쓰는 낱말이 적힌 칸
 
 
 _TOPIC_AHEAD = 8  # 이 단계에서 곧 물을 질문 가운데 살펴볼 수
@@ -31,8 +34,8 @@ def _fact_words(case: dict) -> set[str]:
     """이 사건 행위 기록에 나온 낱말(조사 뗌, 두 글자 이상) — '이 위병소 건 …'의 '위병소'처럼 사건을 가리키는 꾸밈말."""
     out: set[str] = set()
     for a in case.get("acts") or []:
-        for k in ("title", "content", "specific", "location"):
-            v = plan.val(a["fields"], k)
+        for k in _ACT_WORD_KEYS:
+            v = cells.val(a["fields"], k)
             if isinstance(v, str):
                 out |= {_HEAD_JOSA.sub("", _STEM_JOSA.sub("", w)) for w in _WORD2.findall(v)}
     return out
@@ -58,7 +61,7 @@ def _same_head(a: str, b: str) -> bool:
     return a == b or a.endswith(b) or b.endswith(a)
 
 
-def _ahead_questions(case: dict, step: int, st: dict, cur: plan.Question) -> list:
+def _ahead_questions(case: dict, step: int, st: dict, cur: cells.Question) -> list:
     """곧 물을 질문: (질문, 칸 경로, 칸 이름, 이름 낱말, 질문 글 낱말)."""
     ahead = []
     for nq in R.upcoming(case, step, st, cur, _TOPIC_AHEAD):
@@ -75,7 +78,7 @@ def _ahead_questions(case: dict, step: int, st: dict, cur: plan.Question) -> lis
     return ahead
 
 
-def _named_by_topic(case: dict, st: dict, cur: plan.Question, x: str, ahead: list, by_text: bool) -> list:
+def _named_by_topic(case: dict, st: dict, cur: cells.Question, x: str, ahead: list, by_text: bool) -> list:
     """문장 첫머리 주제어가 가리킨 곧 물을 질문. by_text: 칸 이름표에 없으면 질문 글의 낱말로도 찾는다."""
     m = _TOPIC.match(x)
     mine = QS.labels(cur, case, st)
@@ -110,7 +113,7 @@ def _next_part(x: str, quote: str, named: tuple) -> tuple:
     return x.strip(), R.Part("0", quote, R.Target(0, "next", _place_label(paths) or (labs[0] if labs else ""), nq.slot, "", nq.act_id, nq.text))
 
 
-def _narrow(named: list, cur: plan.Question) -> list:
+def _narrow(named: list, cur: cells.Question) -> list:
     """가리킨 질문이 여럿이면 앞 질문·지금 묻는 일의 질문으로 좁힌다."""
     if len(named) > 1:  # 갈림길 너머 질문('서면경고(경고장) 건의')과 그 앞 질문('건의')을 함께 가리키면 앞 질문 — 너머 질문은 앞 질문을 답해야 묻는다
         named = [n for n in named if getattr(n[0], "cond", None) is None] or named
@@ -120,7 +123,7 @@ def _narrow(named: list, cur: plan.Question) -> list:
     return named
 
 
-def _topic_parts(case: dict, step: int, st: dict, cur: plan.Question, ftext: str, _allow_ec: bool = True) -> "list[tuple[str, R.Part | None]]":
+def _topic_parts(case: dict, step: int, st: dict, cur: cells.Question, ftext: str, _allow_ec: bool = True) -> "list[tuple[str, R.Part | None]]":
     """문장마다 (문장, 주제어가 가리킨 곧 물을 질문의 조각 | None). 가리킨 문장이 하나도 없으면 빈 목록."""
     if QS.of(cur.slot).free or cur.slot == "done" or not ftext:
         return []
@@ -163,7 +166,7 @@ def _topic_parts(case: dict, step: int, st: dict, cur: plan.Question, ftext: str
     return out if any(p for _x, p in out) else []
 
 
-def _shape_named(case: dict, step: int, cur: plan.Question, clause: str, ahead: list) -> list:
+def _shape_named(case: dict, step: int, cur: cells.Question, clause: str, ahead: list) -> list:
     """v8 4.1 나: 주제어 없는 절을 값의 형태(일시 / 그 칸다운 모양)와 이 단계의 미입력 항목으로 견줘 곧 물을 질문 하나를 고른다.
     지금 질문도 같은 형태를 받으면 고르지 않는다(지금 답의 일부). 여럿이면 그 칸 이름표에만 있는 낱말이 절에 있는 것, 그래도 여럿이면 고르지 않는다."""
     c = _bare(clause)
@@ -237,8 +240,8 @@ def _act_words(case: dict) -> dict[int, set[str]]:
     per: dict[int, set[str]] = {}
     for a in case.get("acts") or []:
         ws: set[str] = set()
-        for k in ("title", "content", "specific", "location"):
-            v = plan.val(a["fields"], k)
+        for k in _ACT_WORD_KEYS:
+            v = cells.val(a["fields"], k)
             if isinstance(v, str):
                 ws |= {_HEAD_JOSA.sub("", _STEM_JOSA.sub("", w)) for w in _WORD2.findall(v)}
         per[a["position"]] = ws
@@ -281,7 +284,7 @@ def _act_mentions(case: dict, text: str) -> list[tuple[int, int]]:
     return merged
 
 
-def _act_parts(case: dict, step: int, st: dict, cur: plan.Question, ftext: str) -> "list[tuple[str, R.Part | None, bool]] | None":
+def _act_parts(case: dict, step: int, st: dict, cur: cells.Question, ftext: str) -> "list[tuple[str, R.Part | None, bool]] | None":
     """일이 둘 이상인 사건에서 지금 질문(어느 한 일에 대한 질문)의 답에 다른 일을 가리킨 마디가 있으면
     (마디, 그 일의 같은 질문 조각 | None, 다른 일인가). 다른 일을 가리킨 마디가 없으면 None.
     다른 일의 같은 질문이 곧 물을 질문에 없으면 조각은 None이고 그 마디는 넣지 않는다(지금 일에 넣지 않는다)."""
@@ -322,7 +325,7 @@ def _act_parts(case: dict, step: int, st: dict, cur: plan.Question, ftext: str) 
     return out
 
 
-def _cond_holds(case: dict, st: dict, cur: plan.Question, text: str, cond: tuple) -> bool:
+def _cond_holds(case: dict, st: dict, cur: cells.Question, text: str, cond: tuple) -> bool:
     """갈림길 너머 질문(어떤 칸이 어떤 값일 때만 묻는 질문)을 받아도 되는가. 조건마다:
     그 칸이 이미 정해졌으면 그 값일 때만 / 이 말에서 지금 질문의 규칙이 그 칸을 읽으면 그 값일 때만 /
     정해지지 않았으면 그 칸이 지금 질문의 칸일 때만(지금 갈림길 질문을 미루고 뒤 질문에 먼저 답한 말: '건의는 잠시만요. 확인서 쪽은 …').
@@ -331,7 +334,7 @@ def _cond_holds(case: dict, st: dict, cur: plan.Question, text: str, cond: tuple
     own = None
     for path, values in cond:
         parts = path.strip("/").split("/")
-        now = plan.val(case["subject" if parts[0] == "subject" else "case_fields"], parts[1]) if len(parts) == 2 else None
+        now = cells.val(case["subject" if parts[0] == "subject" else "case_fields"], parts[1]) if len(parts) == 2 else None
         if now is not None:
             if now not in values:
                 return False
@@ -356,7 +359,7 @@ def _cond_holds(case: dict, st: dict, cur: plan.Question, text: str, cond: tuple
     return True
 
 
-def _topic_reading(case: dict, step: int, st: dict, cur: plan.Question, ftext: str) -> "R.Reading | None":
+def _topic_reading(case: dict, step: int, st: dict, cur: cells.Question, ftext: str) -> "R.Reading | None":
     """주제어 규칙의 표시를 말 해석기의 읽기(Reading)와 같은 모양으로: 가리킨 문장은 '곧 물을 질문', 나머지는 '지금 질문'."""
     pairs = _topic_parts(case, step, st, cur, ftext)
     if not pairs:
@@ -372,7 +375,7 @@ class _Loose(Exception):
 def _next_items(db, case: dict, st: dict, t: "R.Target", quote: str, own: str, said: str, extractor: Extractor, cued: bool) -> tuple[list[dict], str]:
     """곧 물을 질문으로 간 조각을 그 질문의 읽기로 읽는다. 돌려줌: (항목, 알림에 쓸 칸 이름)."""
     st2 = _copy.deepcopy(st)
-    q2 = plan.Question(t.key, t.text, None, t.act_id)
+    q2 = cells.Question(t.key, t.text, None, t.act_id)
     part = quote
     try:
         v = None
@@ -401,7 +404,7 @@ def _next_items(db, case: dict, st: dict, t: "R.Target", quote: str, own: str, s
     return its, _place_label([i["path"] for i in its]) or t.label  # 알림에는 질문 글이 아니라 넣은 칸의 이름을 쓴다
 
 
-def _label_part(case: dict, st: dict, cur: plan.Question, t: "R.Target", quote: str, own: str, said: str) -> list[dict]:
+def _label_part(case: dict, st: dict, cur: cells.Question, t: "R.Target", quote: str, own: str, said: str) -> list[dict]:
     """항목 이름으로 받는 칸(소속·계급·군번 등)으로 간 조각."""
     if not (_cued([t.label], said, own) or (t.label == "군번" and _SERVICE_NO.search(quote))
             or (t.label == "계급" and _ranks.canonical(quote.strip()) in _ranks.ALL)):
@@ -420,7 +423,7 @@ def _prev_part(db, case: dict, st: dict, p, parts: list, said: str) -> list[dict
     return its
 
 
-def _part_items(db, case: dict, step: int, st: dict, cur: plan.Question, p, parts: list, own: str, said: str, extractor: Extractor, cued: bool) -> tuple[list[dict], str]:
+def _part_items(db, case: dict, step: int, st: dict, cur: cells.Question, p, parts: list, own: str, said: str, extractor: Extractor, cued: bool) -> tuple[list[dict], str]:
     """조각 하나를 그 자리의 갈래(곧 물을 질문·항목 이름·앞 답·이미 입력된 값)에 맞게 읽는다. 근거가 없으면 _Loose."""
     t = p.target
     if t.kind == "next":
@@ -436,7 +439,7 @@ def _part_items(db, case: dict, step: int, st: dict, cur: plan.Question, p, part
     return [], t.label
 
 
-def _extra_items(db, case: dict, step: int, st: dict, cur: plan.Question, parts: list, said: str, extractor: Extractor,
+def _extra_items(db, case: dict, step: int, st: dict, cur: cells.Question, parts: list, said: str, extractor: Extractor,
                  cued: bool = False):
     """말 해석기가 지금 질문 밖의 자리로 고른 조각을 반영할 항목으로 만든다. 판정·검증은 코드가 한다.
     - 이 단계의 다른 빈 칸(open): 원문·날짜 재해석·모양 검사(place.verify) + 근거 검사(place.sift)

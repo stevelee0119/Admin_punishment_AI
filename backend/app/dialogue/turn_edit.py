@@ -4,7 +4,7 @@ from __future__ import annotations
 from ..domain.errors import ApiError
 from ..repositories.db import Database
 from ..services import allegation as A_
-from . import apply as A, copy as C, edit as ED, late, plan, questions as QS, revise as RV
+from . import apply as A, copy as C, edit as ED, late, questions as QS, revise as RV
 from .engine_base import _fresh, _save, _state
 from .engine_ctx import _CHANGER, _DB, _RECOMMENDER, _act
 from .engine_interp import _SWAP_SKIP
@@ -15,6 +15,7 @@ from .read_base import _ap
 from .engine_text import _it
 from .engine_text import clean
 from .turn_send import _applied_msg, _current, _msg, _question_msg
+from . import cells
 
 
 def _edit_target_act(case: dict, step: int, st: dict, cmd) -> dict | None:
@@ -60,7 +61,7 @@ def _values_to_set(db, case, step, st, act, cmd, extractor, rid) -> tuple[list[d
         slot = ED._ACT_SLOT[cmd.key]
         if cmd.key == "when":  # 일시는 통째로 다시 받는다
             st.pop("pending", None)
-        items, _c, follow, _f = QS.answer(slot, plan.Question(slot, "", None, act["id"]), case, cmd.value, st, extractor)
+        items, _c, follow, _f = QS.answer(slot, cells.Question(slot, "", None, act["id"]), case, cmd.value, st, extractor)
         if follow and not items:
             _save(db, case["id"], step, st)
             return [], [_msg(db, case, step, "assistant", "question", {"slot": slot, "text": follow, "act_id": act["id"]}, rid)]

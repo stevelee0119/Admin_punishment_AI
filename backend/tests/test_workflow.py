@@ -6,6 +6,7 @@ import zipfile
 import io
 
 from app.documents import devtemplate, hwpx
+from app.documents import package
 from tests.conftest import PASSWORD, make_api, new_case
 
 
@@ -179,17 +180,17 @@ def test_hwpx_rejects_unsafe_zip():
         z.writestr("mimetype", "application/hwp+zip")
         z.writestr("../evil.xml", "x")
     try:
-        hwpx.read_package(buf.getvalue())
-    except hwpx.HwpxError:
+        package.read_package(buf.getvalue())
+    except package.HwpxError:
         return
     raise AssertionError("unsafe entry accepted")
 
 
 def test_hwpx_rejects_xml_entities():
     tpl = devtemplate.build_template("시험", [("값", "v")])
-    entries = hwpx.read_package(tpl)
+    entries = package.read_package(tpl)
     entries["Contents/section0.xml"] = b'<?xml version="1.0"?><!DOCTYPE x [<!ENTITY e SYSTEM "file:///etc/passwd">]><x>&e;</x>'
-    bad = hwpx.write_package(entries)
+    bad = package.write_package(entries)
     try:
         hwpx.render(bad, {})
     except Exception as exc:  # defusedxml 예외

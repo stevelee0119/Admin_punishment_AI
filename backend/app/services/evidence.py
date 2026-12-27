@@ -24,12 +24,12 @@ def _dates_in(quote: str, text: str | None = None, start: int = 0) -> list[str]:
     return out
 
 
-_NEW = re.compile(r"^/(acts|parties|materials|awards|members|votes)/\+(\d*)/")
+NEW_OBJECT = re.compile(r"^/(acts|parties|materials|awards|members|votes)/\+(\d*)/")
 
 
 def _concrete(path: str) -> str:
     """'/parties/+2/alias' 같은 새 객체 경로를 검증용 임시 UUID 경로로 바꾼다."""
-    return _NEW.sub(lambda m: f"/{m.group(1)}/{_DUMMY}/", path)
+    return NEW_OBJECT.sub(lambda m: f"/{m.group(1)}/{_DUMMY}/", path)
 
 
 def _valid_candidate(text: str, c: Candidate) -> bool:

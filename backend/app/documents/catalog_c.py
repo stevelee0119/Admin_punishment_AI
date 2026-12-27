@@ -17,8 +17,6 @@ from ..domain.util import known as v
 from .devtemplate import BOLD_MARK
 from .facts import TERM_DISPOSITION, TERM_HEARING, _charges, _snapshot_rows, hearing_place_text
 
-# 다른 모듈·시험이 이 모듈 이름으로 부르는 것(정의는 각 조각에 있다)
-from .facts import TERM_FACT, _charge_names  # noqa: F401
 from .attach import attachment_lines
 from ..dialogue.engine_text import record_sentence
 

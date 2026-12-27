@@ -15,8 +15,6 @@ import re
 
 from .package import HP, HwpxError, _SECTION, _register_namespaces, read_package, to_xml, write_package
 
-# 다른 모듈·시험이 이 모듈 이름으로 부르는 것(정의는 각 조각에 있다)
-from .package import check_xml  # noqa: F401
 from .devtemplate import BOLD_MARK, bold_char_id
 
 

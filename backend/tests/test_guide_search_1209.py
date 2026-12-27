@@ -9,6 +9,8 @@ import pytest
 
 from app.dialogue import copy as C
 from app.retrieval import answer as A, guide as G, knowledge
+from app.dialogue import turn_send as turn_send_mod
+from app.retrieval import passages
 from tests.guide_fixture import sample
 from tests.test_dialogue_engine import _db
 
@@ -67,7 +69,7 @@ def test_guide_answers_alone_with_heading_and_label(db):
 
 def test_handbook_never_answers_alone_but_guide_does(db):
     # 편람(국가공무원 대상)은 단독으로 답하지 않는다는 결정(2026-12-02)은 그대로다
-    assert all(x["doc_id"] != A.REFERENCE_DOC for x in G.find(db, "직위해제는 무엇인가요?", alone=True))
+    assert all(x["doc_id"] != passages.REFERENCE_DOC for x in G.find(db, "직위해제는 무엇인가요?", alone=True))
     assert A.find_sources(db, "직위해제는 무엇인가요?") == []
 
 
@@ -105,7 +107,7 @@ def test_find_sources_appends_one_reference_after_law(db):
 
 
 def test_engine_says_reference_only(api, db, monkeypatch):
-    from app.dialogue import engine, turn_send  # noqa: PLC0415
+    from app.dialogue import turn_send  # noqa: PLC0415
 
     ref = G.find(db, "위원이 피해자와 친족이면 제척되나요?", alone=True)
     monkeypatch.setattr(A, "find_sources", lambda *a, **k: ref)
@@ -113,7 +115,7 @@ def test_engine_says_reference_only(api, db, monkeypatch):
     sent = {}
     monkeypatch.setattr(turn_send, "_msg", lambda _db, _c, _s, role, kind, payload, rid: sent.update(payload) or payload)
     monkeypatch.setattr(turn_send, "_prev_question", lambda *_a: None)
-    engine._answer_msg(db, case, 5, "위원 친족 제척?", "r1", can_summarize=True)  # noqa: SLF001
+    turn_send_mod._answer_msg(db, case, 5, "위원 친족 제척?", "r1", can_summarize=True)  # noqa: SLF001
     assert sent["status"] == "cited" and sent["text"] == C.REFERENCE_ONLY and sent["reference_only"] is True
     assert sent["highlight"] == "pending"  # 교재 글로도 AI 설명을 만든다(2026-12-09 사용자 결정, test_guide_explain_1209)
 
@@ -122,6 +124,6 @@ def test_handbook_is_dropped_once_a_guide_is_installed(api, db):
     """교재를 넣으면 편람은 검색 대상에서 빠진다(2026-12-09 사용자 결정). 교재가 없는 저장소는 예전처럼 편람을 쓴다."""
     assert {r["doc_id"] for r in G.rows(db)} == {"REF_GUIDE"}
     src = A.find_sources(db, "징계위원회는 몇 명으로 구성되나요?")
-    assert all(x["doc_id"] != A.REFERENCE_DOC for x in src)
+    assert all(x["doc_id"] != passages.REFERENCE_DOC for x in src)
     db.x("DELETE FROM source_articles WHERE doc_id = 'REF_GUIDE'")
-    assert {r["doc_id"] for r in G.rows(db)} == {A.REFERENCE_DOC}
+    assert {r["doc_id"] for r in G.rows(db)} == {passages.REFERENCE_DOC}

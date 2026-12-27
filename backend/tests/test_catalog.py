@@ -1,8 +1,9 @@
 """문서 목록 정리(임의 양식 제거)와 1~4단계 공식 서식(별지 제1·2·4·5·5의2호, 붙임 징계혐의사실) 시험. 가상 사건만 쓴다."""
 from __future__ import annotations
 
-from app.documents import hwpx, official
+from app.documents import official
 from app.documents.service import CATALOG, _template_bytes
+from app.documents import package
 from tests.conftest import new_case
 from tests.test_b2 import _case_with_act, _patch
 
@@ -15,7 +16,7 @@ def _xml(api, c, tid):
     from app.documents import service as S
     values = api.get("/v1/settings").json()["data"]["values"]
     vals, _ = CATALOG[tid].build_values(S.with_settings(full, values))
-    return hwpx.read_package(official.render(_template_bytes(CATALOG[tid]), vals["__ops__"]))["Contents/section0.xml"].decode("utf-8")
+    return package.read_package(official.render(_template_bytes(CATALOG[tid]), vals["__ops__"]))["Contents/section0.xml"].decode("utf-8")
 
 
 def _settings(api):

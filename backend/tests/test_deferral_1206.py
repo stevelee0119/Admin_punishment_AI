@@ -8,8 +8,9 @@ import re
 import zipfile
 
 from app.dialogue import copy as C
-from app.documents import hwpx, service as S, catalog_c as CC
+from app.documents import service as S, catalog_c as CC
 from app.documents import formsets
+from app.documents import package
 from tests.conftest import new_case
 from tests.test_b2 import _patch
 from tests.test_dialogue_s5_10 import cf, q, say, start
@@ -64,7 +65,7 @@ def test_notice_fills_form(api):
     T = S.CATALOG["D19Y"]
     vals, _ = T.build_values(ctx)
     data = S._render(T, vals)
-    hwpx.read_package(data)
+    package.read_package(data)
     t = _text(data)
     assert "징 계 유 예 통 지 서" in t and "근신 10일" in t and "표창 공적이 있고 깊이 뉘우치고 있음" in t and "가상인" in t
     # 서식의 효력 상실 안내 문구는 그대로
@@ -73,7 +74,7 @@ def test_notice_fills_form(api):
     T = S.CATALOG["D19C"]
     vals, missing = T.build_values(ctx)
     data = S._render(T, vals)
-    hwpx.read_package(data)
+    package.read_package(data)
     t = _text(data)
     assert "징 계 유 예 취 소 결 정 서" in t and "근신 10일" in t and "가상인" in t
     assert any(m.get("path") == "/case/deferral_cancel_reason" for m in missing)

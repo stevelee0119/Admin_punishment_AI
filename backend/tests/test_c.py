@@ -4,7 +4,7 @@ from __future__ import annotations
 import zipfile
 import io
 
-from app.documents import hwpx
+from app.documents import package
 from tests.conftest import new_case
 from tests.test_b2 import _add, _case_with_act, _patch
 
@@ -234,11 +234,11 @@ def test_official_forms_render_valid_hwpx_with_values(api):
                       ("D21", "군기교육 10일에 처함"), ("D22", "징계처분서 1부를  20  .   .   .      :   에 정히 수령하였음."), ("D23", "2026. 12. 20.")):
         vals, _ = CATALOG[tid].build_values(full)
         out = official.render(_template_bytes(CATALOG[tid]), vals["__ops__"])
-        xml = hwpx.read_package(out)["Contents/section0.xml"].decode("utf-8")
+        xml = package.read_package(out)["Contents/section0.xml"].decode("utf-8")
         assert must in xml, tid
         assert "가상대상자" in xml, tid
     vals, _ = CATALOG["D21"].build_values(full)
-    xml = hwpx.read_package(official.render(_template_bytes(CATALOG["D21"]), vals["__ops__"]))["Contents/section0.xml"].decode()
+    xml = package.read_package(official.render(_template_bytes(CATALOG["D21"]), vals["__ops__"]))["Contents/section0.xml"].decode()
     assert "항고할 수 있습니다" in xml  # 고정 안내 문구 보존
 
 
@@ -275,7 +275,7 @@ def test_suspend_waiting_transfer_resume_and_events(api):
 
 def test_extraction_specs_for_later_steps():
     from app.inference import extract as X
-    from app.services.conversation import _valid_candidate
+    from app.services.evidence import _valid_candidate
     t = "2026년 12월 1일에 요구했고 2026년 12월 10일 오후 2시에 대대 본부 회의실에서 열립니다."
     cands = X.rule_extract(t, X.SPECS["s05_hearing"], {})
     got = {c.path: c.value for c in cands if _valid_candidate(t, c)}

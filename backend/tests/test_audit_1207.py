@@ -11,6 +11,7 @@ import re
 import pytest
 
 from tests.flow24 import EV, flow  # noqa: F401
+from app.dialogue import engine_read
 
 NO_ACT = "__no_act__"  # 행위 칸이 하나도 바뀌지 않아야 한다
 
@@ -325,8 +326,7 @@ def test_change(flow, variant, text, expect):  # noqa: F811
     ("징계번호가 있나요? (예: 제2026-12호) 아직 없으면 “아직 없음”이라고 해 주세요.", {"징계번호"}, {"이라고", "아직", "없음", "주세요"}),
 ])
 def test_question_words_are_nouns(text, has, lacks):
-    from app.dialogue import engine as E
-    got = E._question_words(text)
+    got = engine_read._question_words(text)
     assert has <= got, (has - got, got)
     assert not (lacks & got), (lacks & got, got)
 

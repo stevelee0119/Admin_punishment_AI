@@ -6,7 +6,7 @@ import re
 from ..domain import route
 from ..domain.errors import ApiError
 from ..services import allegation as A_
-from . import apply as A, copy as C, edit as ED, intent as I, place as P, plan, questions as QS, shape as SH, when
+from . import apply as A, copy as C, edit as ED, intent as I, place as P, questions as QS, shape as SH, when
 from .engine_base import MAX_TEXT, _CANCEL, _CLOSE_ASK, _CLOSE_REQ, _FACTS_MAX, _FACTS_REQ, _fresh, _save, _state
 from .engine_ctx import _CHANGER, _DB, _KINDER, _LOCATOR, _POLISHER, _POLISH_LATER, _RECOMMENDER, _RECOMMEND_LATER, _STRUCTURER, _act
 from .engine_text import _QUOTED
@@ -20,6 +20,8 @@ from .turn_edit import _cancel, _edit
 from .turn_finish import _finish
 from .turn_send import _answer_msg, _current, _msg, _question_msg
 from .turn_state import _Turn, _ask_current, _notice
+from . import cells
+from . import frames
 
 
 def _turn_begin(tn: _Turn):
@@ -95,7 +97,7 @@ def _drop_ai_kind(tn: _Turn):
             _short_no(tn.ftext) or _AI_KIND_NO.match(_bare(tn.ftext).strip())):
         # AI가 고른 유형으로 물은 질문에 '해당 없음'·'아니요': 그 유형을 물리고 그 유형의 빈칸은 묻지 않는다(감사 6.2-2)
         a0 = _act(tn.case, tn.cur.act_id)
-        label = "·".join(C.AI_KIND_LABEL[k] for k in plan.ai_kinds(a0)) if a0 else ""
+        label = "·".join(C.AI_KIND_LABEL[k] for k in frames.ai_kinds(a0)) if a0 else ""
         note = _msg(tn.db, tn.case, tn.step, "assistant", "applied", {"text": C.AI_KIND_DROPPED.format(label=label), "changes": []}, tn.rid)
         A.apply_values(tn.db, tn.case, [_it(_ap(tn.cur.act_id, "kind_ai"), "-")], note["id"])
         tn.case = _fresh(tn.db, tn.case["id"])
@@ -171,18 +173,18 @@ def _widen_number(tn: _Turn) -> None:
     tn.text = wide
 
 
-def _question_now(tn: _Turn) -> plan.Question:
+def _question_now(tn: _Turn) -> cells.Question:
     """지금 질문. 단계가 끝난 뒤에도 고쳐 말하기·나중에 알려 준 결정·확정 요청은 받는다."""
-    cur = _current(tn.case, tn.step, tn.st) or plan.Question("done", C.AFTER_DONE)
+    cur = _current(tn.case, tn.step, tn.st) or cells.Question("done", C.AFTER_DONE)
     text = tn.text or ""
     if cur.slot != "done" or tn.step != 4:
         return cur
-    if route.proposed_nonref(tn.case) and not plan.val(tn.case["case_fields"], "authority_referral") \
+    if route.proposed_nonref(tn.case) and not cells.val(tn.case["case_fields"], "authority_referral") \
             and re.search(r"징계권자|지휘관|대대장|연대장|사단장|결정", text) and authority_choice(tn.text) not in (None, "unknown"):
-        return plan.Question("authority_referral", C.ASK["authority_referral"])  # '아직' 뒤에 나중에 알려 준 징계권자 결정(2026-12-13)
+        return cells.Question("authority_referral", C.ASK["authority_referral"])  # '아직' 뒤에 나중에 알려 준 징계권자 결정(2026-12-13)
     if tn.case["acts"] and re.search(r"확정", text) and not re.search(r"확정\S*\s*(?:하지|말|않|안|전에|보류)|아직|나중", text):
         # '혐의사실을 확정할까요?'는 묻지 않지만(2026-12-13), 말로 '확정해 주세요'라고 하면 예전처럼 바로 확정한다
-        return plan.Question("confirm_snapshot", "")
+        return cells.Question("confirm_snapshot", "")
     return cur
 
 

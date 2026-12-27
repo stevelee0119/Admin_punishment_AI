@@ -12,7 +12,8 @@ from pathlib import Path
 import defusedxml.ElementTree as DET
 import pytest
 
-from app.documents import hwpx, layout, official
+from app.documents import layout, official
+from app.documents import package
 
 ROOT = Path(__file__).resolve().parents[2] / "packages/content"
 FORMSET = json.loads((ROOT / "form-sets/mnd-hunryeong-3084/formset.json").read_text(encoding="utf-8"))
@@ -56,7 +57,7 @@ def _filled(f):
 
 
 def _root(data: bytes):
-    return DET.fromstring(hwpx.read_package(data)["Contents/section0.xml"])
+    return DET.fromstring(package.read_package(data)["Contents/section0.xml"])
 
 
 def _tables(root):

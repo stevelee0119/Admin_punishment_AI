@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from app.services import advice as AD
 from app.services import procedure as P
+from app.services import why
 from tests.conftest import new_case
 from tests.test_b2 import _patch
 from tests.test_dialogue_engine import _case, _db
@@ -181,8 +182,8 @@ def test_step10_closing_points_to_button(api):
 # ---- 절차 안내: 만들지 않는 문서를 만든다고 하지 않는다 ----
 def test_why_texts_do_not_promise_unmade_documents():
     for k in ("s07_approval", "s09_order", "s09_edu", "s10_result"):
-        assert "만들지 않아요" in P.WHY[k], k
-        assert "공문을 만들어요" not in P.WHY[k] and "자료의 수신처" not in P.WHY[k]
+        assert "만들지 않아요" in why.WHY[k], k
+        assert "공문을 만들어요" not in why.WHY[k] and "자료의 수신처" not in why.WHY[k]
     for step in (7, 9, 10):
         for t in P.PROCEDURE[step]["tasks"]:
             assert "공문을 보냅니다" not in t.text and "결과보고서를 작성" not in t.text, t.id

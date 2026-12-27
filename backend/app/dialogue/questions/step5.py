@@ -37,6 +37,7 @@ from .ask import _q
 from .common_late import sexual_charge
 from .spec import Answer, AnswerCtx, QuestionSpec as Q
 from ...documents.service import settings_values, with_settings
+from ..late import UNDELIVERED
 
 
 def read_committee(c: AnswerCtx) -> Answer:
@@ -176,7 +177,7 @@ def read_doc_delivery(c: AnswerCtx) -> Answer:
     targets = extra["targets"] if extra else _documents_said(slot, text)
     if not extra and re.search(r"아직|예정", text):
         return Answer(_status_items(targets, "not_yet"), [], None, [])
-    if not extra and re.search(r"거부|주소\s*불명|전하지\s*못|전달\s*(?:불가|못)|연락\s*(?:두절|안\s*돼)", text):
+    if not extra and UNDELIVERED.search(text):
         prev = _cf(case, "notice_special")
         return Answer(_status_items(targets, "undeliverable")
                       + [_it("/case/notice_special", ((prev + " / ") if prev else "") + formal(text))], [], None, [])

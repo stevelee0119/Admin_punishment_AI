@@ -138,7 +138,7 @@ def _step4(api, answer):
     from app.dialogue import engine as E
     from tests.test_dialogue_engine import _db, fake_extractor
     c = new_case(api)
-    E._save(_db(api), c["id"], 4, {"flags": []})
+    engine_base._save(_db(api), c["id"], 4, {"flags": []})
     for t in ("변경 없어요", "가상 의견입니다"):
         E.handle(_db(api), _case(api, c), 4, t, fake_extractor, None)
     m = E.handle(_db(api), _case(api, c), 4, answer, fake_extractor, None)
@@ -446,6 +446,7 @@ import json as _json  # noqa: E402
 from pathlib import Path as _Path  # noqa: E402
 
 import pytest  # noqa: E402
+from app.dialogue import engine_base  # noqa: E402
 
 _FS = _json.loads((_Path(__file__).resolve().parents[2] / "packages/content/form-sets/mnd-hunryeong-3084/formset.json").read_text(encoding="utf-8"))
 _CHARGE_KEYS = ("charge", "record_charge")

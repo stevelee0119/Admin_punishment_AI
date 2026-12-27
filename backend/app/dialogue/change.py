@@ -18,6 +18,7 @@ from typing import Callable
 from . import revise as RV
 from . import shape as SH
 from .revise import _sino
+from ..domain.util import squash as _squash
 
 # 고칠 수 있는 행위 칸(사실 서술 칸). 날짜·시각·건명·의무 근거·AI 표시 칸은 건드리지 않는다.
 TEXT_KEYS = ("content", "specific", "act_sentence", "location", "target", "count_text", "means", "amount",
@@ -98,10 +99,6 @@ class Reading:
 
 
 Asker = Callable[[str], "dict | None"]
-
-
-def _squash(s: str) -> str:
-    return re.sub(r"\s+", "", s or "")
 
 
 def _val(fields: dict, key: str) -> str:

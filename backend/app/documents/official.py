@@ -19,6 +19,7 @@ from xml.etree import ElementTree as ET
 import defusedxml.ElementTree as DET
 
 from . import hwpx
+from . import package
 
 HP = "{http://www.hancom.co.kr/hwpml/2011/paragraph}"
 _WS = re.compile(r"[\s\ue000-\uf8ff]+")  # 공백과 기호 글꼴 글자(사용자 정의 영역: 서식의 글머리 기호)
@@ -707,7 +708,7 @@ def fill_section(xml: bytes, ops: Ops) -> bytes:
 
 
 def _fill_section(xml: bytes, ops: Ops) -> bytes:
-    hwpx._register_namespaces(xml)  # noqa: SLF001
+    package._register_namespaces(xml)  # noqa: SLF001
     root = DET.fromstring(xml)
     _parents.clear()
     _parents.update({c: p for p in root.iter() for c in p})
@@ -728,7 +729,7 @@ def _fill_section(xml: bytes, ops: Ops) -> bytes:
         _parents.clear()  # 앞 단계가 만든 글자 노드까지 부모를 다시 잡는다
         _parents.update({c: p for p in root.iter() for c in p})
         step(root, ops)
-    return hwpx.to_xml(root)
+    return package.to_xml(root)
 
 
 _BREAK = {"글자": "BREAK_WORD", "어절": "KEEP_WORD"}
@@ -771,13 +772,13 @@ def _apply_realign(header: bytes, section: bytes, realign: dict) -> tuple[bytes,
 
 
 def render(template: bytes, ops: Ops) -> bytes:
-    entries = hwpx.read_package(template)
+    entries = package.read_package(template)
     entries["Contents/section0.xml"] = fill_section(entries["Contents/section0.xml"], ops)
     if ops.realign:
         entries["Contents/header.xml"], entries["Contents/section0.xml"] = _apply_realign(
             entries["Contents/header.xml"], entries["Contents/section0.xml"], ops.realign)
-    out = hwpx.write_package(entries)
-    hwpx.read_package(out)
+    out = package.write_package(entries)
+    package.read_package(out)
     return out
 
 
@@ -846,6 +847,6 @@ def check_anchors(template: bytes, anchors: dict) -> list[str]:
                 vals[n] = probe
         try:
             render(template, ops_from(anchors, vals))
-        except (FormMappingError, hwpx.HwpxError) as e:
+        except (FormMappingError, package.HwpxError) as e:
             problems.append(str(e))
     return sorted(set(problems))

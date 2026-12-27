@@ -2,6 +2,10 @@
 from __future__ import annotations
 
 from app.dialogue import duty as D
+from app.dialogue import apply
+from app.dialogue import cells
+from app.dialogue import engine_base
+from app.dialogue import turn_send
 from tests.test_dialogue_engine import _db
 
 
@@ -45,17 +49,16 @@ def test_step4_duty_question_offers_and_accepts(api):
     say(api, c, "허가 없이 근무지를 이탈했어요")
     a = _case(api, c)["acts"][0]
     db = _db(api)
-    E.A.apply_values(db, _case(api, c), [{"path": f"/acts/{a['id']}/charge_category", "value": "복종의무위반(근무지이탈금지의무 위반)"},
+    apply.apply_values(db, _case(api, c), [{"path": f"/acts/{a['id']}/charge_category", "value": "복종의무위반(근무지이탈금지의무 위반)"},
                                          {"path": f"/acts/{a['id']}/date_mode", "value": "exact"},
                                          {"path": f"/acts/{a['id']}/date_exact", "value": "2026-11-03"}], "t")
-    from app.dialogue import plan
-    q = plan.Question("duty", "x", None, a["id"])
-    m = E._question_msg(db, _case(api, c), 4, q, None)
+    q = cells.Question("duty", "x", None, a["id"])
+    m = turn_send._question_msg(db, _case(api, c), 4, q, None)
     # 2026-12-12 사용자 요청: 의무 조항 질문은 조문 이름만 한 줄에 하나씩(이유·문장은 뺌)
     assert "1. 제25조(명령 복종의 의무)·제29조(직무이탈 금지)" in m["payload"]["text"] and m["payload"]["sources"]
-    st = E._state(db, c["id"], 2)  # 의무 조항은 2단계에서 징계건명보다 먼저 묻는다(2026-12-05)
+    st = engine_base._state(db, c["id"], 2)  # 의무 조항은 2단계에서 징계건명보다 먼저 묻는다(2026-12-05)
     st["started"] = True
     st["flags"] = []
-    E._save(db, c["id"], 2, st)
+    engine_base._save(db, c["id"], 2, st)
     E.handle(db, _case(api, c), 2, "네, 그대로 해 주세요", lambda *a: [], None)
     assert _case(api, c)["acts"][0]["fields"]["duty_basis"]["value"].startswith("군인의 지위 및 복무에 관한 기본법 제25조, 제29조")

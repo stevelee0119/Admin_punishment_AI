@@ -12,7 +12,7 @@ from ..domain.fields import FIELDS as SPEC
 from ..domain.util import loads
 from ..inference import extract as X
 from ..services import allegation as AL
-from . import copy as C, intent as I, interpret as R, late, morph as MO, place as P, plan, questions as QS, shape as SH
+from . import copy as C, intent as I, interpret as R, late, morph as MO, place as P, questions as QS, shape as SH
 from .engine_base import _FIX, _QUESTION, _REQUEST
 from .engine_msgs import _show
 from .questions.step2 import _ITEM_PICK
@@ -23,6 +23,7 @@ from .read_base import _CORRECTS, _WORD2, _is_unknown
 from .read_change import _NOT_BUT
 from .engine_text import _AGREE, _bare, _short_no
 from .read_common import _cued, _verbatim_items
+from . import cells
 
 # 다른 모듈·시험이 이 모듈 이름으로 부르는 것(정의는 각 조각에 있다)
 
@@ -43,7 +44,7 @@ def _intends(text: str) -> bool:
     return ch is None or (ord(ch) - 0xAC00) % 28 == 8  # 'ㄹ게요': 앞 음절 받침이 ㄹ
 
 
-def _unread_ask(cur: plan.Question, case: dict, st: dict, said: str) -> str:
+def _unread_ask(cur: cells.Question, case: dict, st: dict, said: str) -> str:
     """읽은 것이 없는 말에 같은 문구로 되묻지 않고, 그 말과 찾지 못한 칸을 짚어 묻는다(2026-12-14 감사)."""
     labs = list(dict.fromkeys(QS.labels(cur, case, st)))[:3]
     s = re.sub(r"\s+", " ", said or "").strip()
@@ -53,7 +54,7 @@ def _unread_ask(cur: plan.Question, case: dict, st: dict, said: str) -> str:
     return f"말씀하신 ‘{s}’에서 {AL.josa('·'.join(labs), '을/를')} 찾지 못해 넣지 않았어요. " + cur.text
 
 
-def _takes_date(q: plan.Question, case: dict, st: dict) -> bool:
+def _takes_date(q: cells.Question, case: dict, st: dict) -> bool:
     try:
         paths = [i["path"] for i in R.slot_items(q, case, st)[0]]
     except Exception:  # noqa: BLE001
@@ -61,7 +62,7 @@ def _takes_date(q: plan.Question, case: dict, st: dict) -> bool:
     return q.slot == "when" or any(_DATE_KEY.search(p.rsplit("/", 1)[-1]) for p in paths)
 
 
-def _read_wanted(case: dict, step: int, st: dict, cur: plan.Question, ftext: str) -> bool:
+def _read_wanted(case: dict, step: int, st: dict, cur: cells.Question, ftext: str) -> bool:
     """'규칙 먼저' 방식에서 말 해석기(AI)에게 보일 말인가. 문장 목록이 아니라 꼴로 본다:
     딴말·스스로 할 일을 말하는 끝맺음 / 답 속의 고쳐 말하기 / 다른 자리 이름표 낱말 / 날짜를 받지 않는 질문에 날짜.
     (끝맺음이 모호한 말·행위 질문의 짧은 답·단계가 끝난 뒤의 말은 예전 조건 그대로 아래에서 부른다.)"""
@@ -159,7 +160,7 @@ def _decided_rest(text: str) -> str:
     return " ".join(keep)
 
 
-def _rule_settles(case: dict, st: dict, cur: plan.Question, text: str) -> bool:
+def _rule_settles(case: dict, st: dict, cur: cells.Question, text: str) -> bool:
     """v8 사전 판단용: 지금 질문의 규칙(AI 없이)이 그 말에서 값을 읽고 되물을 것이 없는가(5~10단계 값은 모양 검사도 통과)."""
     try:
         its, _c, fol, _fl = QS.answer(cur.slot, cur, case, text, _copy.deepcopy(st), lambda *_a, **_k: [])
@@ -182,7 +183,7 @@ def _plain_answer(text: str) -> bool:
     return len(b.split()) <= 1 and len(b) <= _AGREE_MAX
 
 
-def _fully_read(cur: plan.Question, text: str) -> bool:
+def _fully_read(cur: cells.Question, text: str) -> bool:
     """대상자·직책 질문의 답을 규칙이 남김없이 읽었는가(X.covered): 계급·성명·소속·직책 구절과 맺음뿐인 말.
     이런 말은 해석기(AI)도 추출 AI도 더 읽을 것이 없어 부르지 않는다(2026-12-09 사용자 요청: 1단계 AI 이중 호출 줄이기).
     남는 낱말이 하나라도 있으면(읽지 못한 이름·딴말·묻는 말·행위) 예전처럼 AI가 본다."""
@@ -230,12 +231,12 @@ def facts_sections(case: dict) -> list[dict]:
     for a in case["acts"]:
         out.append({"title": f"{a['position']}번째 일", "items": cell("act", a["fields"])})
     for p in case["parties"]:
-        out.append({"title": f"관련자 {plan.val(p['fields'], 'alias') or ''}".strip(), "items": cell("related_party", p["fields"])})
+        out.append({"title": f"관련자 {cells.val(p['fields'], 'alias') or ''}".strip(), "items": cell("related_party", p["fields"])})
     out.append({"title": "사건 정보", "items": cell("case", case["case_fields"])})
     return [s for s in out if s["items"]]
 
 
-def _shown_question(db, case_id: str, cur: plan.Question) -> str:
+def _shown_question(db, case_id: str, cur: cells.Question) -> str:
     """지금 질문으로 화면에 보낸 글(질문 글 + 붙인 보기·추천 목록). 보기는 질문 글(cur.text)에 없고 메시지에만 붙는다."""
     try:
         rows = db.q("SELECT payload_json FROM chat_messages WHERE case_id = ? ORDER BY rowid DESC LIMIT 12", (case_id,))
@@ -259,13 +260,13 @@ def _act_date(case) -> str | None:
     """규정 질문 근거 조문을 고를 기준일: 사건의 행위일(여러 건이면 가장 이른 날, dialogue/duty와 같음). 없으면 None(오늘)."""
     days = []
     for a in case.get("acts") or []:
-        v = plan.val(a["fields"], "date_exact") or plan.val(a["fields"], "date_start")
+        v = cells.val(a["fields"], "date_exact") or cells.val(a["fields"], "date_start")
         if isinstance(v, str) and re.match(r"^\d{4}-\d{2}-\d{2}", v):
             days.append(v[:10])
     return min(days) if days else None
 
 
-def _defers_current(case: dict, st: dict, cur: plan.Question, text: str) -> bool:
+def _defers_current(case: dict, st: dict, cur: cells.Question, text: str) -> bool:
     """주제어로 지금 질문을 미루는 마디가 있는가('사유는 좀 이따 쓰고 집행 여건 먼저요'): 미룬 주제어의 중심어가 지금 질문의
     칸 이름·질문 글의 낱말이면 지금 칸에 아무것도 넣지 않는다(뒤 말을 지금 칸의 값으로 받지 않음, 2026-12-07)."""
     if cur.slot == "done":

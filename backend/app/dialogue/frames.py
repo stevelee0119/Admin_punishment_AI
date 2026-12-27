@@ -50,10 +50,10 @@ def ai_kinds(act: dict) -> list[str]:
     v = val(f, "kind_ai")
     if not v or v == "-" or val(f, "kind_ai_from") != val(f, "content"):
         return []
-    return [k for k in str(v).split(",") if k in _AI_FRAMED]
+    return [k for k in str(v).split(",") if k in AI_FRAMED]
 
 
-_AI_FRAMED = ("violence", "absence", "drunk_driving", "security", "contact", "gambling", "forgery")
+AI_FRAMED = ("violence", "absence", "drunk_driving", "security", "contact", "gambling", "forgery")
 _RULE_FRAMED = ("violence", "absence", "drunk_driving", "security", "gambling", "forgery")  # 신체 접촉은 _CONTACT 꼴로 본다
 
 

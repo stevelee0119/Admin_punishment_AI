@@ -28,8 +28,11 @@ import eval_dialogue as ED  # noqa: E402
 from app.dialogue import copy as C  # noqa: E402
 from app.dialogue import engine as E  # noqa: E402
 from app.dialogue import interpret as R  # noqa: E402
-from app.dialogue import plan  # noqa: E402
 from app.inference.mock import MockInferenceAdapter  # noqa: E402
+from app.dialogue import cells  # noqa: E402
+from app.dialogue import engine_base  # noqa: E402
+from app.dialogue import read_base  # noqa: E402
+from app.dialogue import turn_send  # noqa: E402
 
 PROBE: dict = {"on": False, "out": None}
 
@@ -57,11 +60,11 @@ def main() -> int:
 
     def spy(db, case, step, text, extractor, rid, **kw):
         if PROBE["on"]:
-            st = E._state(db, case["id"], step)  # noqa: SLF001
-            cur = E._current(case, step, st) or plan.Question("done", C.AFTER_DONE)  # noqa: SLF001
+            st = engine_base._state(db, case["id"], step)  # noqa: SLF001
+            cur = turn_send._current(case, step, st) or cells.Question("done", C.AFTER_DONE)  # noqa: SLF001
             ts = R.targets_for(case, step, st, cur)
             t0 = time.perf_counter()
-            rd = R.read_with(llm.complete_json, E.normalize_input(text), ts) if llm else None
+            rd = R.read_with(llm.complete_json, read_base.normalize_input(text), ts) if llm else None
             PROBE["out"] = (ts, rd, time.perf_counter() - t0)
         return orig(db, case, step, text, extractor, rid, **kw)
 

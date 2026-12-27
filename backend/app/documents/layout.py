@@ -10,7 +10,7 @@ from typing import Iterator
 
 import defusedxml.ElementTree as DET
 
-from . import hwpx
+from . import package
 
 
 def _ln(el) -> str:
@@ -213,7 +213,7 @@ def _table(tbl, st: _Styles, fonts: set) -> dict:
 
 
 def extract(hwpx_bytes: bytes) -> dict:
-    pkg = hwpx.read_package(hwpx_bytes)
+    pkg = package.read_package(hwpx_bytes)
     st = _Styles(pkg["Contents/header.xml"])
     sections = sorted(k for k in pkg if k.startswith("Contents/section") and k.endswith(".xml"))
     fonts: set = set()

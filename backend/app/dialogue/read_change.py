@@ -8,6 +8,7 @@ from .engine_ctx import _CHANGER, _ORD_KO
 from .engine_text import _it, _stem_past
 from .read_act import _count, _when_items
 from .read_base import _CORRECTS, _ap, _eul, _eun, _iga, _nth, _short
+from .read_act import _TIMES
 
 
 def _find_value(case: dict, old: str) -> str | None:
@@ -123,7 +124,7 @@ def _listed_date_items(case: dict, own: str, text: str, n: int | None, st: dict,
     if len(w.dates) < 2:
         return []
     out = [i for i in _when_items(target["id"], w) if not i["path"].endswith("time_text")]
-    cnts = list(re.finditer(r"(한|두|세|네|다섯|\d+)\s*(?:번|회)", text))  # '한 번이 아니라 세 번' → 마지막 것
+    cnts = list(_TIMES.finditer(text))  # '한 번이 아니라 세 번' → 마지막 것
     out.append(_it(_ap(target["id"], "count_text"), _count(cnts[-1].group(0)) if cnts else f"총 {len(w.dates)}회"))
     if CL.val(target["fields"], "time_text"):
         flags.append("more_times")

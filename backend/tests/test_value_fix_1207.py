@@ -11,7 +11,8 @@ from __future__ import annotations
 import pytest
 
 from app.dialogue import edit as ED
-from app.dialogue import engine as E
+from app.dialogue import engine_slots
+from app.dialogue import read_fix
 from tests.flow24 import EV, flow  # noqa: F401
 
 _CASES = [
@@ -79,7 +80,7 @@ def test_charge_pick_skips_rejected_number(flow, text, want):  # noqa: F811
 @pytest.mark.parametrize("text,n", [("2번 말고 1번이요", 1), ("1번이 아니라 2번", 2), ("1번이요", 1), ("일번으로 할게요", 1),
                                     ("두 번째 일은 1번", 1), ("번호 없어요", None)])
 def test_first_pick(text, n):
-    assert E._first_pick(text) == n  # noqa: SLF001
+    assert engine_slots._first_pick(text) == n  # noqa: SLF001
 
 
 # ---- 말로 고치기는 한 마디일 때만: 새 값이 문장을 넘으면 고치기 명령이 아니다 ----
@@ -92,7 +93,7 @@ def test_edit_value_does_not_cross_sentences():
 @pytest.mark.parametrize("w,text,ok", [("의무", "의무조항은", True), ("의무", "의무대 진료기록", False), ("의무", "청렴의무위반", False),
                                        ("건명", "건명은", False)])
 def test_compound_head(w, text, ok):
-    assert E._compound_head(w, text) is ok  # noqa: SLF001
+    assert read_fix._compound_head(w, text) is ok  # noqa: SLF001
 
 
 # ---- 자료 목록: 진술서 밖의 서류·증거 이름 뒤 이음말도 자료를 나눈다(받침에 맞는 이음말만) ----
@@ -108,4 +109,4 @@ def test_compound_head(w, text, ok):
     ("진술서, 진료기록, 근무일지 세 가지예요", ["진술서", "진료기록", "근무일지"]),
 ])
 def test_material_entries_doc_joiner(text, names):
-    assert [n for n, _d in E.material_entries(text)] == names
+    assert [n for n, _d in engine_slots.material_entries(text)] == names

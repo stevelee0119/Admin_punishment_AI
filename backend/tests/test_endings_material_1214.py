@@ -13,8 +13,8 @@ def test_every_remark_ending_is_treated_alike(tail):
     """같은 갈래의 말끝은 어느 모듈에서든 똑같이 다룬다(예전에는 '-거든요·-더라고요'만 처리하던 곳이 있었음)."""
     assert re.fullmatch(SH.REMARK_YO, tail)
     assert ST.past("후임의 어깨를 때렸" + tail) == "후임의 어깨를 때렸다"
-    assert E.formal("소속 중대장 입회하에 전달했" + tail) == "소속 중대장 입회하에 전달했음"
-    assert E.record_sentence("선처해 달라고 했" + tail, "징계심의대상자") == "징계심의대상자는 선처해 달라고 함."
+    assert engine_text.formal("소속 중대장 입회하에 전달했" + tail) == "소속 중대장 입회하에 전달했음"
+    assert engine_text.record_sentence("선처해 달라고 했" + tail, "징계심의대상자") == "징계심의대상자는 선처해 달라고 함."
     assert CG._SPEECH.search("그건 제가 확인했" + tail)
 
 
@@ -40,7 +40,7 @@ def test_endings_are_defined_once():
     ("2026. 12. 1. 이서현 진술서", "이서현의 진술서"),
 ])
 def test_word_modifying_the_document_after_a_date_is_not_its_name(said, name):
-    got = E.material_entries(said)
+    got = engine_slots.material_entries(said)
     assert got and got[0][0] == name, got
 
 
@@ -61,6 +61,8 @@ def test_bare_predicate_never_glues_to_a_past_verb():
 
 # ---- 진술란 AI 나누기는 규칙이 답으로 받은 말에만(봉인 세트 H027 회귀, 2026-12-14 릴리스 비교) ----
 from app.dialogue import place as P  # noqa: E402
+from app.dialogue import engine_slots  # noqa: E402
+from app.dialogue import engine_text  # noqa: E402
 from tests.flow24 import EV, flow  # noqa: E402,F401
 from tests.test_dialogue_engine import fake_extractor  # noqa: E402
 

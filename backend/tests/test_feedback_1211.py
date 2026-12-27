@@ -112,7 +112,7 @@ def test_held_at_example_uses_step5_hearing_time(flow):  # noqa: F811
 
 
 def test_spoken_form_of_stored_datetime():
-    from app.dialogue.engine import _spoken
+    from app.dialogue.engine_msgs import _spoken
     assert _spoken("2026-12-10 14:00") == "2026년 12월 10일 14시"
     assert _spoken("2026-12-10 14:30") == "2026년 12월 10일 14시 30분"
     assert _spoken("2026-12-10") == "2026년 12월 10일"
@@ -120,7 +120,7 @@ def test_spoken_form_of_stored_datetime():
 
 
 def test_prior_examples_for_other_slots():
-    from app.dialogue.engine import _example
+    from app.dialogue.engine_msgs import _example
     kn = lambda x: {"value": x, "knowledge_state": "known"}  # noqa: E731
     case = {"case_fields": {"decision_disposition": kn("근신"), "decision_period": kn("10일"),
                             "notice_received_at": kn("2026-12-03 10:00")}}

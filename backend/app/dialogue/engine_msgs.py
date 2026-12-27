@@ -6,13 +6,16 @@ from __future__ import annotations
 
 import re
 from ..services import cases as case_svc
-from . import plan
 from . import questions as QS
 from . import copy as C
 from ..services import allegation as A_
 from . import style as _st
 from ..services import allegation as AL
 from ..services import allegation as AL_
+from ..domain.util import ISO_DAY, ISO_DAY_TIME
+from . import cells
+
+_ACT_PATH = re.compile(r"/acts/([^/]+)/")
 
 
 def _spoken(value: str) -> str:
@@ -31,10 +34,10 @@ def _example(case: dict, slot: str) -> str:
     # 예시는 5단계 출석통지서의 개최 일시). 정의의 prior_example = (앞서 들은 칸, 예시 꼴). 값이 없으면 고정 예시(C.EXAMPLE).
     prior = QS.of(slot).prior_example
     if prior:
-        val = plan.val(case.get("case_fields", {}), prior[0])
+        val = cells.val(case.get("case_fields", {}), prior[0])
         if val:
             if prior[0] == "decision_disposition":
-                per = plan.val(case.get("case_fields", {}), "decision_period")
+                per = cells.val(case.get("case_fields", {}), "decision_period")
                 val = f"{val} {per}" if per else val
                 return f"{val}{A_.josa(val, '이에요/예요')[len(val):]}"
             return prior[1].format(_spoken(str(val)))
@@ -71,9 +74,9 @@ def _ack(changes: list[dict], fixed: list[dict], st: dict) -> str:
     parts = []
     if known:
         # 여러 일을 한 번에 말했으면 어느 일의 값인지 붙인다('첫 번째 일 날짜 원문은 12. 1., 두 번째 일 날짜 원문은 12. 3.', 2026-12-05)
-        keys = list(dict.fromkeys(m.group(1) for c in known for m in [re.match(r"/acts/([^/]+)/", c["path"])] if m))
+        keys = list(dict.fromkeys(m.group(1) for c in known for m in [_ACT_PATH.match(c["path"])] if m))
         nth = {k: f"{_ORD_WORD[i]} 일 " for i, k in enumerate(keys)} if len(keys) > 1 else {}
-        bits = [f"{nth.get((re.match(r'/acts/([^/]+)/', c['path']) or [None, None])[1], '')}{A_.josa(c['label'], '은/는')} {_show(_ack_value(c))}"
+        bits = [f"{nth.get((_ACT_PATH.match(c['path']) or [None, None])[1], '')}{A_.josa(c['label'], '은/는')} {_show(_ack_value(c))}"
                 for c in known]
         bits[-1] = _with_ro(bits[-1])
         n = st.get("ack_n", 0)
@@ -147,16 +150,13 @@ def _ack_value(c: dict):
 
 
 def _show(v) -> str:
-    if isinstance(v, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
+    if isinstance(v, str) and ISO_DAY.fullmatch(v):
         return A_.fmt_date(v)  # 반영 확인에는 '2026. 11. 3.'처럼
-    if isinstance(v, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", v):
+    if isinstance(v, str) and ISO_DAY_TIME.fullmatch(v):
         return f"{A_.fmt_date(v[:10])} {v[11:]}"
     if isinstance(v, list):
         return ", ".join(map(str, v)) or "해당 없음"
     return _WORD.get(str(v), str(v))
-
-
-_ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
 _CLOCK = re.compile(r"(\d{1,2}):(\d{2})")
@@ -170,13 +170,13 @@ def _dot_date(d: str) -> str:
 def _act_day(a: dict) -> str | None:
     """행위의 확인된 일자(YYYY-MM-DD). 기간은 시작일. 일자 모드가 정확한 날·기간이 아니거나 값이 확인되지 않았으면 None."""
     f = a["fields"]
-    mode = plan.val(f, "date_mode")
-    d = plan.val(f, "date_exact") if mode == "exact" else plan.val(f, "date_start") if mode == "range" else None
-    return d[:10] if isinstance(d, str) and _ISO_DAY.match(d) else None
+    mode = cells.val(f, "date_mode")
+    d = cells.val(f, "date_exact") if mode == "exact" else cells.val(f, "date_start") if mode == "range" else None
+    return d[:10] if isinstance(d, str) and ISO_DAY.match(d) else None
 
 
 def _act_hm(a: dict) -> str | None:
-    m = _CLOCK.search(plan.val(a["fields"], "time_text") or "")
+    m = _CLOCK.search(cells.val(a["fields"], "time_text") or "")
     return f"{int(m.group(1)):02d}:{m.group(2)}" if m else None
 
 
@@ -208,7 +208,7 @@ def _polish_targets(case) -> list[tuple[int, dict, str]]:
     out = []
     for n, a in enumerate(case["acts"], 1):
         rule = AL.rule_sentence(case, a)
-        if rule and plan.val(a["fields"], "polished_from") != rule:
+        if rule and cells.val(a["fields"], "polished_from") != rule:
             out.append((n, a, rule))
     return out
 

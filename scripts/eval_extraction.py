@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
 from app.inference import extract as X  # noqa: E402
-from app.services.conversation import _valid_candidate  # noqa: E402
+from app.services.evidence import _valid_candidate  # noqa: E402
 
 
 def norm(v: str) -> str:

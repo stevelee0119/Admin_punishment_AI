@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from app.retrieval import answer as A
+from app.dialogue import engine_interp
 from tests.test_dialogue_review import _new, say
 
 
@@ -56,9 +57,8 @@ def test_short_new_topic_not_joined_in_dialogue(api):
 
 def test_act_date_is_basis_for_regulation_questions():
     """(2026-12-02) 사건 안 규정 질문은 행위일(가장 이른 날)에 시행 중인 조문으로 찾는다(dialogue/duty와 같음). 없으면 오늘."""
-    from app.dialogue import engine as E
     def act(d):
         return {"fields": {"date_exact": {"value": d, "knowledge_state": "known"}}}
     case = {"acts": [act("2026-03-05 21:00"), act("2025-11-02")]}
-    assert E._act_date(case) == "2025-11-02"
-    assert E._act_date({"acts": []}) is None
+    assert engine_interp._act_date(case) == "2025-11-02"
+    assert engine_interp._act_date({"acts": []}) is None

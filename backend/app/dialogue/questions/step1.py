@@ -13,7 +13,8 @@ from .. import frames as FR
 from .. import intent as I
 from .. import shape as SH
 from .. import when
-from ..engine_base import _ALIAS, _NUMBER_FREE_MAX, _OFFICIAL_NO, _RANK
+from ...inference.extract import ALIAS as _ALIAS
+from ..engine_base import _NUMBER_FREE_MAX, _OFFICIAL_NO, _RANK
 from ..engine_ctx import _act, _act_clauses
 from ..read_act import (
     _act_items, _act_part, _ai_kind_items, _at_act_items, _count, _facts_from_sentence, _keep_other_clauses, _reason_not_person, _when_items,
@@ -43,6 +44,9 @@ from ..frames import (
 )
 from .ask import _act_prefix, _q, _ra
 from .spec import Answer, AnswerCtx, QuestionSpec as Q
+from ..late import _YEAR
+from ..read_act import _TIMES
+from ..read_change import _MONEY
 
 
 def read_person(c: AnswerCtx) -> Answer:
@@ -196,7 +200,7 @@ def read_when(c: AnswerCtx) -> Answer:
     elif not pend.get("need") and act and FR.needs_time(act["fields"]):  # 날짜는 있고 시각만 묻는 중
         pend = st["pending"] = {"need": "time", "act_id": aid}
     if pend.get("need") == "year":
-        y = re.search(r"(?<!\d)(\d{4})(?!\d)|(?<!\d)(\d{2})\s*년", text)  # '10월 아니고 11월, 2025년' → 2025
+        y = _YEAR.search(text)  # '10월 아니고 11월, 2025년' → 2025
         year = (int(y.group(1)) if y.group(1) else 2000 + int(y.group(2))) if y else when.bare_year(text)  # '26' → 2026
         if year:
             said = when.parse(text, prev_year=year)  # 답에 날짜·시간까지 다시 말했으면 그 값을 쓴다('2026. 12. 1. 13:00경')
@@ -261,7 +265,7 @@ def read_circumstance(c: AnswerCtx) -> Answer:
     follow = None
     flags: list[str] = []
     items.append(_it(_ap(aid, "circumstance"), clean(text)))
-    cnt = re.search(r"(한|두|세|네|다섯|\d+)\s*(?:번|회)", text)
+    cnt = _TIMES.search(text)
     if cnt:
         items.append(_it(_ap(aid, "count_text"), _count(cnt.group(0))))
         if items[0]["value"]:
@@ -388,7 +392,7 @@ def read_amount(c: AnswerCtx) -> Answer:
     cands: list[Candidate] = []
     follow = None
     flags: list[str] = []
-    m = re.search(r"\d[\d,]*\s*(?:만|천|백)?\s*원", text)
+    m = _MONEY.search(text)
     items.append(_it(_ap(aid, "amount"), re.sub(r"(\d)\s*(만|천|백)?\s*원", lambda x: x.group(1) + (x.group(2) or "") + " 원", m.group(0)) if m else clean(text)))
     return Answer(items, cands, follow, flags)
 

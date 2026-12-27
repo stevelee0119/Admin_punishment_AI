@@ -19,9 +19,8 @@ from ..rules.engine import _p07_final
 from ..retrieval.passages import keywords
 from .casefacts import _cf, _final_kind
 
-# 다른 모듈·시험이 이 모듈 이름으로 부르는 것(정의는 각 조각에 있다)
-from .why import WHY  # noqa: F401
 from ..documents.service import CATALOG  # 공식 서식 목록에 있는 문서만 안내한다(임의 양식 금지)
+from ..retrieval import passages
 
 
 def _rec(c, k) -> bool:
@@ -237,7 +236,7 @@ def is_overview_question(db, text: str) -> bool:
         return False
     rows = answer.legal_rows(db)
     cue = _cue_words()
-    for kw in answer.keywords(text):
+    for kw in passages.keywords(text):
         if kw in cue or re.fullmatch(r"\d+단계", kw):
             continue
         df = sum(1 for r in rows if kw in r["title"] or kw in r["text"])

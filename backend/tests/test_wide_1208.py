@@ -13,6 +13,7 @@ import pytest
 
 from app.dialogue import engine as E
 from app.dialogue import interpret as R
+from app.dialogue import engine_interp
 from tests.flow24 import EV, flow  # noqa: F401
 from tests.test_dialogue_engine import fake_extractor
 from tests.test_interpret_1206 import mode, ref_of  # noqa: F401
@@ -50,9 +51,9 @@ def turn(flow, variant, step, slot, text, reader, wide=True):  # noqa: F811
 
 
 def test_plain_answers_skip_the_reader():
-    assert E._plain_answer("네") and E._plain_answer("아니요") and E._plain_answer("1번이요") and E._plain_answer("징계의결요구")
-    assert not E._plain_answer("1번이요. 그런데 건명은 아직 못 정했습니다")
-    assert not E._plain_answer("과장님 보고 드린 뒤에 정하겠습니다")
+    assert engine_interp._plain_answer("네") and engine_interp._plain_answer("아니요") and engine_interp._plain_answer("1번이요") and engine_interp._plain_answer("징계의결요구")
+    assert not engine_interp._plain_answer("1번이요. 그런데 건명은 아직 못 정했습니다")
+    assert not engine_interp._plain_answer("과장님 보고 드린 뒤에 정하겠습니다")
 
 
 def test_parse_accepts_unknown_mark():
@@ -180,7 +181,7 @@ def test_unknown_mark_holds_a_decide_later_answer_even_if_the_rule_reads_a_value
     text2 = "어떤 자료를 넣을지 아직 못 정했습니다. 조사 끝나고 정할게요."
     diff2, _m = turn(flow, "base", 3, "materials", text2, reader_of([("U", text2)]))
     assert not any(k.endswith("/name") for k in diff2)
-    assert E._decides_later(text) and not E._decides_later("징계의결요구로 건의하겠습니다")
+    assert engine_interp._decides_later(text) and not engine_interp._decides_later("징계의결요구로 건의하겠습니다")
 
 
 def test_without_reader_wide_changes_nothing(flow):  # noqa: F811

@@ -412,7 +412,7 @@ def excepts(text: str) -> bool:
     """제외하는 말 앞에 제외한 것을 말했는가('휴가 가는 거 말고는' — 예; '그 외에는 없어요'처럼 가리키는 말뿐이면 아니오)."""
     for c in (c for s in SH.sentences(SH.norm(text or "")) for c in SH.clauses(s)):
         m = _EXCEPT.search(c)
-        if m and re.sub(r"(?:^|\s)(?:그|이|저|그거|이거|저거|그것|이것|그런\s*거|그\s*밖|그밖)(?=\s|$)", " ", c[: m.start() + 1]).strip():
+        if m and _DEICTIC.sub(" ", c[: m.start() + 1]).strip():
             return True
     return False
 

@@ -37,9 +37,9 @@ from .engine_public import ROUTE_FIELDS  # noqa: E402
 from .engine_read import _V_KEYS  # noqa: E402
 from .engine_slots import _CHANGE_REQ  # noqa: E402
 from .engine_text import _bare  # noqa: E402
-from ..domain.fields import field_labels  # noqa: E402, F401
 from ..domain.fields import FIELDS as SPEC  # noqa: E402
 from .intent import Route  # noqa: E402
+from . import cells  # noqa: E402
 
 ASK, CHAT, UNK = "Q", "X", "U"
 QUOTE_MIN = 2
@@ -433,16 +433,16 @@ _FIX_CUE = re.compile(r"아니라|아니고|말고|잘못|정정|수정|고쳐|�
 PREV_MAX = 8  # 지시문에 보일 '앞에서 답한 질문' 수(가까운 것부터)
 
 
-def _slot_paths(q: plan.Question, case: dict) -> list[str]:
+def _slot_paths(q: cells.Question, case: dict) -> list[str]:
     """그 질문이 채우는 칸 경로(이미 답한 칸 포함). 피해자 질문은 _unknown_items가 빈 칸만 돌려주므로 칸 전체를 적는다."""
     if q.slot in ("victim_prefs", "victim_request"):
-        v = next((p for p in case["parties"] if plan.val(p["fields"], "relation") == "피해자"), None)
+        v = next((p for p in case["parties"] if cells.val(p["fields"], "relation") == "피해자"), None)
         keys = list(_V_KEYS.values()) if q.slot == "victim_prefs" else ["schedule_request_date", "schedule_request_method"]
         return [f"/parties/{v['id']}/{k}" for k in keys] if v else []
     return [i["path"] for i in QS.unknown_early(q, case)[0]]
 
 
-def _prev_targets(case: dict, step: int, st: dict, cur: plan.Question) -> list[tuple]:
+def _prev_targets(case: dict, step: int, st: dict, cur: cells.Question) -> list[tuple]:
     """말 해석기(AI)에 보일 '앞에서 이미 답한 질문'(이름표, 질문 칸, 현재 값, 일, 질문 글). 고쳐 말한 조각을 그 질문의 규칙으로 다시 읽는다."""
     acts = case.get("acts") or []
     out: list[tuple] = []
@@ -450,7 +450,7 @@ def _prev_targets(case: dict, step: int, st: dict, cur: plan.Question) -> list[t
         for act in (acts if QS.of(slot).per_act else [None]):
             if slot == cur.slot and (act["id"] if act else None) == cur.act_id:
                 continue
-            q = plan.Question(slot, C.ASK.get(slot, ""), None, act["id"] if act else None)
+            q = cells.Question(slot, C.ASK.get(slot, ""), None, act["id"] if act else None)
             try:
                 fields = _slot_paths(q, case)
             except Exception:  # noqa: BLE001
@@ -473,11 +473,11 @@ def _path_value(case: dict, path: str):
     parts = path.strip("/").split("/")
     try:
         if parts[0] == "subject":
-            return plan.val(case["subject"], parts[1])
+            return cells.val(case["subject"], parts[1])
         if parts[0] == "case":
-            return plan.val(case["case_fields"], parts[1])
+            return cells.val(case["case_fields"], parts[1])
         if parts[0] == "acts":
-            return plan.val(_act(case, parts[1])["fields"], parts[2])
+            return cells.val(_act(case, parts[1])["fields"], parts[2])
     except Exception:  # noqa: BLE001
         return None
     return None
@@ -488,15 +488,15 @@ def _known_path(case: dict, path: str) -> bool:
     try:
         parts = path.strip("/").split("/")
         if parts[0] == "subject":
-            return plan.rec(case["subject"], parts[1])
+            return cells.rec(case["subject"], parts[1])
         if parts[0] == "case":
-            return plan.rec(case["case_fields"], parts[1])
+            return cells.rec(case["case_fields"], parts[1])
         if parts[0] == "acts":
             a = _act(case, parts[1])
-            return bool(a) and plan.rec(a["fields"], parts[2])
+            return bool(a) and cells.rec(a["fields"], parts[2])
         if parts[0] in ("parties", "materials") and len(parts) == 3:  # 피해자 의사·자료(칸 계약 모드의 앞 질문)
             e = next((x for x in case.get(parts[0]) or [] if x["id"] == parts[1]), None)
-            return bool(e) and plan.rec(e["fields"], parts[2])
+            return bool(e) and cells.rec(e["fields"], parts[2])
     except Exception:  # noqa: BLE001
         return False
     return False
@@ -569,9 +569,9 @@ def targets_for(case: dict, step: int, st: dict, cur, said: str | None = None) -
         for lab, slot, hint, act_id, text in _prev_targets(case, step, st, cur):  # noqa: SLF001
             add("prev", lab, slot, hint, act_id, text)
     if step >= 5:  # 이 단계에서 이미 입력된 값(고쳐 말할 때만)
-        filled = [k for k, (_lab, _kind, s) in P.FIELDS.items() if s == step and plan.val(case["case_fields"], k) not in (None, "")]
+        filled = [k for k, (_lab, _kind, s) in P.FIELDS.items() if s == step and cells.val(case["case_fields"], k) not in (None, "")]
         for k in filled[-FILLED_MAX:]:
-            add("filled", P.FIELDS[k][0], k, f"현재 값: {_show(plan.val(case['case_fields'], k))}")
+            add("filled", P.FIELDS[k][0], k, f"현재 값: {_show(cells.val(case['case_fields'], k))}")
     return out
 
 

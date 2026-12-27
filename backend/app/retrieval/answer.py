@@ -22,8 +22,6 @@ from . import ranges
 from .passages import QUOTE_MAX, _AMEND, _HANG, _HO, _MOK, _paragraphs, keywords
 from .synonyms import expand
 
-# 다른 모듈·시험이 이 모듈 이름으로 부르는 것(정의는 각 조각에 있다)
-from .passages import REFERENCE_DOC, REFERENCE_LABEL, _ref_paragraphs  # noqa: F401
 from . import guide
 
 

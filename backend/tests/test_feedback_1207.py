@@ -11,7 +11,7 @@ import pytest
 from app.dialogue import style as ST
 from app.dialogue import when
 from app.services import allegation as A_
-from app.dialogue.engine import close_connective
+from app.dialogue.engine_text import close_connective
 from tests.flow24 import flow  # noqa: F401
 
 SAID = ("12. 1. 오후에 후임자인 중령 김덕기에게 앞으로 한달간 밤 12시까지 근무해야 한다고 부적절한 발언을 하고, "

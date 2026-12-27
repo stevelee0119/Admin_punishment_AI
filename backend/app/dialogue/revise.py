@@ -135,7 +135,7 @@ def _time_tokens(text: str) -> list[Tok]:
     out.sort(key=lambda t: t.start)
     # 견주어 말한 두 시각('저녁 7시가 아니고 6시 반쯤'): 앞 시각의 때 낱말(오후·저녁·밤)이 뒤 시각에도 걸린다
     for a, b in zip(out, out[1:]):
-        if (re.match(r"(?:오후|저녁|밤)", a.raw) and not re.match(r"(?:오전|오후|새벽|아침|낮|저녁|밤)", b.raw)
+        if (re.match(r"(?:오후|저녁|밤)", a.raw) and not _PERIOD.match(b.raw)
                 and _CONTRAST_MID.search(text[a.end:b.start]) and isinstance(b.canon, str) and int(b.canon[:2]) < 12
                 and int(str(a.canon)[:2]) >= 12):
             b.canon = f"{int(b.canon[:2]) + 12:02d}{b.canon[2:]}"
@@ -197,7 +197,7 @@ def _cues() -> dict[str, str]:
     for spec in F.FIELDS.values():
         if spec.scope != "act" or spec.step != 1 or spec.type != "text" or spec.key in _NO_SWAP - {"time_text", "count_text"}:
             continue
-        if spec.key in ("title", "content", "act_sentence", "specific"):
+        if spec.key in SENT_KEYS:
             continue
         for part in re.split(r"[·/]", spec.label):
             part = part.strip()

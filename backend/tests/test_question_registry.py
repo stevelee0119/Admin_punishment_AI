@@ -13,6 +13,7 @@ import pytest
 
 from app.dialogue import copy as C
 from app.dialogue import questions as QS
+from app.dialogue import turn_state
 
 DIALOGUE = Path(__file__).resolve().parents[1] / "app" / "dialogue"
 _NAME = re.compile(r"[a-z_0-9]+")
@@ -357,14 +358,13 @@ _TURN_FIELDS_MAX = 52  # 입력 19 + 단계가 넣는 값 33. 한 단계 안에�
 def test_turn_state_is_a_fixed_set_of_named_fields():
     """턴 객체는 이름·형이 적힌 칸만 담는다(아무 이름이나 붙일 수 없다). 단계 함수가 쓰는 이름은 모두 정의에 있고, 안 쓰는 칸은 없다."""
     import dataclasses  # noqa: PLC0415
-    from app.dialogue import engine  # noqa: PLC0415
-    names = [f.name for f in dataclasses.fields(engine._Turn)]  # noqa: SLF001
-    assert hasattr(engine._Turn, "__slots__") and len(names) <= _TURN_FIELDS_MAX  # noqa: SLF001
+    names = [f.name for f in dataclasses.fields(turn_state._Turn)]  # noqa: SLF001
+    assert hasattr(turn_state._Turn, "__slots__") and len(names) <= _TURN_FIELDS_MAX  # noqa: SLF001
     turn = [n for p in sorted(DIALOGUE.glob("turn_*.py")) for n in ast.parse(p.read_text("utf-8")).body]
     used = {n.attr for fn in turn if isinstance(fn, ast.FunctionDef) for n in ast.walk(fn)
             if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == "tn"}
     assert used == set(names), (sorted(used - set(names)), sorted(set(names) - used))
-    tn = engine._Turn(db=None, case={}, step=1, text="", extractor=None, rid=None)  # noqa: SLF001
+    tn = turn_state._Turn(db=None, case={}, step=1, text="", extractor=None, rid=None)  # noqa: SLF001
     with pytest.raises(AttributeError):
         tn.anything_else = 1
     with pytest.raises(AttributeError):

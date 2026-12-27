@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from app.dialogue import engine as E
+from app.dialogue import engine_base
 from tests.conftest import new_case
 from tests.test_dialogue_engine import _case, _db, fake_extractor
 
@@ -56,11 +57,11 @@ def test_quoted_moreu_is_not_unknown(api):
 def test_dont_confirm_does_not_confirm(api):
     from tests.test_dialogue_script import test_script_steps_1_to_4  # noqa: F401 — 같은 흐름 재사용 대신 최소 준비
     c = _one_act(api)
-    st = E._state(_db(api), c["id"], 4)
+    st = engine_base._state(_db(api), c["id"], 4)
     st["flags"] = []
-    E._save(_db(api), c["id"], 4, st)
+    engine_base._save(_db(api), c["id"], 4, st)
     # 4단계 확정 질문을 직접 만들어 답한다
-    E._save(_db(api), c["id"], 4, {"flags": []})
+    engine_base._save(_db(api), c["id"], 4, {"flags": []})
     msgs = E.handle(_db(api), _case(api, c), 4, "확정하지 말아 주세요", fake_extractor, None)
     assert not _case(api, c)["allegation_snapshot"]
     assert msgs  # 응답은 있다
@@ -106,7 +107,7 @@ def test_negative_answers(api):
 
 def test_decision_negative_and_change_same(api):
     c = new_case(api)
-    E._save(_db(api), c["id"], 4, {"flags": []})
+    engine_base._save(_db(api), c["id"], 4, {"flags": []})
     E.handle(_db(api), _case(api, c), 4, "아니요, 같아요", fake_extractor, None)
     assert _case(api, c)["case_fields"]["allegation_change"]["value"] == "none"
     E.handle(_db(api), _case(api, c), 4, "가상 의견입니다", fake_extractor, None)
@@ -116,7 +117,7 @@ def test_decision_negative_and_change_same(api):
 
 def test_warning_no(api):
     c = new_case(api)
-    E._save(_db(api), c["id"], 4, {"flags": []})
+    engine_base._save(_db(api), c["id"], 4, {"flags": []})
     for t in ("변경 없어요", "가상 의견입니다", "의결을 요구하지 않기로 했어요", "가상 사유입니다"):
         E.handle(_db(api), _case(api, c), 4, t, fake_extractor, None)
     E.handle(_db(api), _case(api, c), 4, "아닙니다", fake_extractor, None)
@@ -126,7 +127,7 @@ def test_warning_no(api):
 # ---- 중요 ----
 def test_suggested_answers_are_understood(api):
     c = new_case(api)
-    E._save(_db(api), c["id"], 4, {"flags": []})
+    engine_base._save(_db(api), c["id"], 4, {"flags": []})
     for t in ("변경 없어요", "가상 의견입니다"):
         E.handle(_db(api), _case(api, c), 4, t, fake_extractor, None)
     m = E.handle(_db(api), _case(api, c), 4, "보고 후 정할게요", fake_extractor, None)
@@ -217,7 +218,7 @@ def test_dialogue_api_requires_revision_and_valid_step(api):
 
 def _step3(api):
     c = new_case(api)
-    E._save(_db(api), c["id"], 3, {"flags": ["victim_prefs"]})
+    engine_base._save(_db(api), c["id"], 3, {"flags": ["victim_prefs"]})
     return c
 
 
@@ -225,7 +226,7 @@ def test_victim_prefs_per_clause(api):
     c = _one_act(api, "후임에게 폭언을 했어요")
     say(api, c, "“바보야”라고 했어요")
     say(api, c, "후임 일병이요. 피해자 A로 할게요.")
-    E._save(_db(api), c["id"], 3, {"flags": []})
+    engine_base._save(_db(api), c["id"], 3, {"flags": []})
     E.handle(_db(api), _case(api, c), 3, "진술은 하겠대요. 일정 안내는 원하지 않고 결과 통보는 원한대요.", fake_extractor, None)
     v = next(p for p in _case(api, c)["parties"] if p["fields"]["relation"]["value"] == "피해자")["fields"]
     assert v["schedule_notice"]["value"] == "no" and v["result_notice"]["value"] == "yes"
@@ -239,14 +240,14 @@ def test_step3_does_not_ask_awards_or_conduct(api):
 
 def test_short_no_only_is_none(api):
     c = _step3(api)
-    E._save(_db(api), c["id"], 3, {"flags": ["victim_prefs"]})
+    engine_base._save(_db(api), c["id"], 3, {"flags": ["victim_prefs"]})
     for t in ("상벌 없어요", "성실한 편이에요"):
         E.handle(_db(api), _case(api, c), 3, t, fake_extractor, None)
     E.handle(_db(api), _case(api, c), 3, "없어요", fake_extractor, None)
     # 정상 참작 사유는 묻지 않는다(2026-12-02) — '없어요'는 확보 자료 질문의 답
     assert "mitigation" not in _case(api, c)["case_fields"]
     c4 = new_case(api)
-    E._save(_db(api), c4["id"], 4, {"flags": []})
+    engine_base._save(_db(api), c4["id"], 4, {"flags": []})
     for t in ("변경 없어요", "가상 의견입니다", "징계의결불요구(서면경고)로 건의할게요", "가상 사유입니다"):
         E.handle(_db(api), _case(api, c4), 4, t, fake_extractor, None)
     # 경고장 칸(임무·근무자세)은 4단계에서 묻지 않는다 — 사전통지·의견 확인 뒤 8단계(2026-12-13 사용자 지적, test_warning_path_1213)

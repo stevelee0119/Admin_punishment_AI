@@ -11,8 +11,6 @@ from .engine_text import _SHORT_YES, _bare, _it, _short_no
 from .read_base import _WORD2
 
 # 다른 모듈·시험이 이 모듈 이름으로 부르는 것(정의는 각 조각에 있다)
-from .read_act import _act_items
-from .read_place import _loc
 
 
 def _victim_request_items(v: dict, text: str, whole: bool = False) -> list[dict]:

@@ -9,11 +9,11 @@ from __future__ import annotations
 
 import re
 
-from . import hwpx
+from . import package
 
 _INNER_P = re.compile(r"<hp:p\b[^>]*>(?:(?!<hp:p\b).)*?</hp:p>", re.S)
 _TC = re.compile(r"<hp:tc\b|</hp:tc>")
-_SECTION = hwpx._SECTION  # 본문 구역 파일 이름(한 곳 정의: documents/hwpx)
+_SECTION = package._SECTION  # 본문 구역 파일 이름(한 곳 정의: documents/hwpx)
 
 
 def _clone_char(header: str, cid: str, height: int, cache: dict[str, str]) -> tuple[str, str]:
@@ -76,7 +76,7 @@ def apply_section(section: str, header: str, spec: dict) -> tuple[str, str]:
 def apply(data: bytes, spec: dict | None) -> bytes:
     if not spec:
         return data
-    entries = hwpx.read_package(data)
+    entries = package.read_package(data)
     header = entries["Contents/header.xml"].decode("utf-8")
     changed = False
     for name in sorted(n for n in entries if _SECTION.match(n)):
@@ -88,8 +88,8 @@ def apply(data: bytes, spec: dict | None) -> bytes:
     if not changed:
         return data
     entries["Contents/header.xml"] = header.encode("utf-8")
-    out = hwpx.write_package(entries)
-    hwpx.read_package(out)
+    out = package.write_package(entries)
+    package.read_package(out)
     return out
 
 
@@ -119,7 +119,7 @@ def bold_paras(data: bytes, markers: list[str]) -> bytes:
     keys = [re.sub(r"\s+", "", x) for x in markers if x and x.strip()]
     if not keys:
         return data
-    entries = hwpx.read_package(data)
+    entries = package.read_package(data)
     header = entries["Contents/header.xml"].decode("utf-8")
     cache: dict[str, str] = {}
     changed = False
@@ -146,8 +146,8 @@ def bold_paras(data: bytes, markers: list[str]) -> bytes:
     if not changed:
         return data
     entries["Contents/header.xml"] = header.encode("utf-8")
-    res = hwpx.write_package(entries)
-    hwpx.read_package(res)
+    res = package.write_package(entries)
+    package.read_package(res)
     return res
 
 
@@ -157,7 +157,7 @@ def page_breaks(data: bytes, markers: list[str]) -> bytes:
     keys = [re.sub(r"\s+", "", x) for x in markers if x and x.strip()]
     if not keys:
         return data
-    entries = hwpx.read_package(data)
+    entries = package.read_package(data)
     changed = False
     for name in sorted(n for n in entries if _SECTION.match(n)):
         sec = entries[name].decode("utf-8")
@@ -175,8 +175,8 @@ def page_breaks(data: bytes, markers: list[str]) -> bytes:
             changed = True
     if not changed:
         return data
-    out = hwpx.write_package(entries)
-    hwpx.read_package(out)
+    out = package.write_package(entries)
+    package.read_package(out)
     return out
 
 
@@ -206,7 +206,7 @@ _COMMITTEE = re.compile(r"징\s*계\s*위\s*원\s*회$")
 
 def committee_lines(data: bytes) -> bytes:
     """'(부대명) 징계위원회'처럼 위원회 이름으로 끝나는 짧은 줄은 앞의 부대명도 '징계위원회' 글자와 같은 크기로, 줄 전체를 굵게."""
-    entries = hwpx.read_package(data)
+    entries = package.read_package(data)
     header = entries["Contents/header.xml"].decode("utf-8")
     cache: dict[str, str] = {}
     changed = False
@@ -235,6 +235,6 @@ def committee_lines(data: bytes) -> bytes:
     if not changed:
         return data
     entries["Contents/header.xml"] = header.encode("utf-8")
-    res = hwpx.write_package(entries)
-    hwpx.read_package(res)
+    res = package.write_package(entries)
+    package.read_package(res)
     return res

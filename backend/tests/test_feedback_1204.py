@@ -11,6 +11,9 @@ from app.dialogue import charges as CH
 from app.dialogue import questions as QS
 from app.dialogue import style as ST
 from app.services import allegation as AL
+from app.dialogue import cells as cells_mod
+from app.documents import facts
+from app.documents import package
 
 
 def test_motive_drops_reported_speech_tail():
@@ -123,13 +126,13 @@ def test_notice_reason_cell_left_aligned():
     import json
     import re
     from pathlib import Path
-    from app.documents import hwpx, official
+    from app.documents import official
     root = Path(__file__).resolve().parents[2] / "packages/content"
     fs = json.loads((root / "form-sets/mnd-hunryeong-3084/formset.json").read_text(encoding="utf-8"))
     form = next(f for f in fs["forms"] if f["doc"] == "D12")
     anchors = {"facts": form["anchors"]["facts"]}
     out = official.render((root / form["file"]).read_bytes(), official.ops_from(anchors, {"facts": "징계혐의자는 가상 사실을 하였다."}))
-    e = hwpx.read_package(out)
+    e = package.read_package(out)
     sec, head = e["Contents/section0.xml"].decode(), e["Contents/header.xml"].decode()
     i = sec.index("징계혐의자는 가상 사실을 하였다.")
     pid = re.findall(r'paraPrIDRef="([^"]+)"', sec[:i])[-1]
@@ -181,14 +184,14 @@ def test_receipt_single_sentence_blank_datetime():
     import json
     import re
     from pathlib import Path
-    from app.documents import hwpx, official
+    from app.documents import official
     root = Path(__file__).resolve().parents[2] / "packages/content"
     fs = json.loads((root / "form-sets/mnd-hunryeong-3084/formset.json").read_text(encoding="utf-8"))
     form = next(f for f in fs["forms"] if f["doc"] == "D22")
     body = ("     본부근무대   징제    호(징계번호) 징계심의대상자(항고인) 이상준에 대한 품위유지의무위반(영내 폭행·가혹행위) 사건의 "
             "징계처분서 1부를  20  .   .   .      :   에 정히 수령하였음.")
     out = official.render((root / form["file"]).read_bytes(), official.ops_from(form["anchors"], {"body": body}))
-    e = hwpx.read_package(out)
+    e = package.read_package(out)
     sec, head = e["Contents/section0.xml"].decode(), e["Contents/header.xml"].decode()
     text = "".join(re.findall(r"<hp:t>([^<]*)</hp:t>", sec))
     assert "이상준에 대한 품위유지의무위반(영내 폭행·가혹행위) 사건의 징계처분서 1부를" in text
@@ -198,22 +201,19 @@ def test_receipt_single_sentence_blank_datetime():
 
 
 def test_charges_reads_title_from_old_sentence_value():
-    from app.documents import catalog_c as CC
     case = {"allegation_snapshot": {"content": [{"charge_category": "품위유지의무위반(영내 폭행·가혹행위)으로 해줘"}]}, "acts": []}
-    assert CC._charges(case) == "품위유지의무위반(영내 폭행·가혹행위)"
+    assert facts._charges(case) == "품위유지의무위반(영내 폭행·가혹행위)"
 
 
 def test_unofficial_title_is_refused_with_official_candidates(api):
     """'복종의무위반(영내폭행)으로 해줘' → 넣지 않고 별표의 가까운 건명을 번호로 묻는다. 번호로 고르면 그 공식 건명."""
-    from app.dialogue import engine as E
-    from app.dialogue import plan
     from tests.test_dialogue_engine import _case
     from tests.test_dialogue_review import _one_act
     c = _one_act(api, "2026년 12월 4일 17시경 영내에서 후임병 이서현을 한대 때렸어")
     case = _case(api, c)
     case["subject"]["rank"] = {"value": "병장", "knowledge_state": "known"}
     act = case["acts"][0]
-    qq = plan.Question("charge", "징계건명?", "", act["id"])
+    qq = cells_mod.Question("charge", "징계건명?", "", act["id"])
     st: dict = {}
     items, _, follow, _ = QS.answer("charge", qq, case, "복종의무위반(영내폭행)으로 해줘", st, lambda *a: [])
     assert items == []

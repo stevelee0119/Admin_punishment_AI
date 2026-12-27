@@ -9,6 +9,8 @@ import re
 
 from . import charges as CH, duty as DU
 
+_ART_NO = re.compile(r"제\d+조(?:의\d+)?")
+
 RTA = "도로교통법 제44조"
 MAX_DUTY = 2
 MAX_CHARGES = 3
@@ -78,7 +80,7 @@ def _merge(ai_list: list[str], rule_list: list[str], limit: int) -> list[str]:
 def rule_duty(db, act_text: str, act_date: str | None) -> list[str]:
     recs = DU.recommend(db, None, act_date, act_text)
     return list(dict.fromkeys(RTA if "도로교통법" in r["label"] else m for r in recs
-                              for m in (re.findall(r"제\d+조(?:의\d+)?", r["label"]) or [r["label"]])))
+                              for m in (_ART_NO.findall(r["label"]) or [r["label"]])))
 
 
 def duty_prompt(db, act_text: str, act_date: str | None) -> tuple[str, str, dict, int]:
@@ -164,7 +166,7 @@ FALLBACK_REASON = "특정한 의무 유형에 해당하지 않는 부적절한 �
 def _arts_of(o: dict) -> set[str]:
     if "도로교통법" in o.get("label", ""):
         return {RTA}
-    return set(re.findall(r"제\d+조(?:의\d+)?", o.get("label", "")))
+    return set(_ART_NO.findall(o.get("label", "")))
 
 
 def _ai_duty_option(db, art: str, act_date: str | None) -> dict | None:

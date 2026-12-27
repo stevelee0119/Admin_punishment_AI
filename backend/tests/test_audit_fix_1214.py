@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from app.dialogue import choose as CH
 from app.dialogue import place as P
-from app.dialogue.engine import formal, record_sentence, strip_filler
+from app.dialogue.engine_text import formal, record_sentence
+from app.dialogue.engine_slots import strip_filler
 
 from .flow24 import EV, flow  # noqa: F401
 
@@ -183,7 +184,7 @@ def test_musing_is_held_at_later_steps(flow):  # noqa: F811
 
 
 def test_numbered_material_list_is_split():
-    from app.dialogue.engine import material_entries
+    from app.dialogue.engine_slots import material_entries
     assert material_entries("1. 피해자 A 진술서 2. 목격자 진술서(일병 이가상)") == [
         ("피해자 A 진술서", None), ("목격자 진술서(일병 이가상)", None)]
     assert material_entries("진술서(2026. 12. 1.) 1부") == [("진술서 1부", "2026-12-01")]  # 날짜의 점은 번호 목록이 아니다

@@ -5,6 +5,7 @@ from __future__ import annotations
 from app.dialogue import copy as C
 from app.dialogue import engine as E
 from app.dialogue import late as L
+from app.documents import package
 from tests.conftest import new_case
 from tests.test_dialogue_review import _case, _db
 from tests.test_dialogue_s5_10 import mem, q, say
@@ -71,7 +72,6 @@ def test_add_rows_keeps_last_row_border_and_hwpx_valid(api):
     import re
     import zipfile
     from io import BytesIO
-    from app.documents import hwpx
     from app.documents import service as S
     c = new_case(api)
     E.start_step(_db(api), _case(api, c), 6, None)
@@ -79,7 +79,7 @@ def test_add_rows_keeps_last_row_border_and_hwpx_valid(api):
     t = S.CATALOG["D17R"]
     values, _missing = t.build_values(S._with_context(_db(api), _case(api, c)))
     data = S._render(t, values)
-    hwpx.read_package(data)
+    package.read_package(data)
     x = zipfile.ZipFile(BytesIO(data)).read("Contents/section0.xml").decode()
     j = x.find("징계 등 심의대상자 성명")
     tbl = x[x.find("<hp:tbl", j): x.find("</hp:tbl>", j)]

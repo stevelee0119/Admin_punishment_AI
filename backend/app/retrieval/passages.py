@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 
 
+ARTICLE_NO = re.compile(r"제\s*(\d+)\s*조(?:\s*의\s*(\d+))?")  # 조문 번호
 REFERENCE_DOC = "REF_MPM2022"  # 징계업무편람(참고자료)
 REFERENCE_LABEL = "참고자료 · 징계업무편람(국가공무원 대상, 근거 법령 아님)"
 QUOTE_MAX = 600  # 항 하나(각 호 목록 포함)까지. 목록을 자르면 '10년만 있는 것처럼' 읽힌다(계획 5 실측)

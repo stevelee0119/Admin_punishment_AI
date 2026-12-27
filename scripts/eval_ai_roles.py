@@ -20,7 +20,8 @@ import os
 ROOT = Path(os.environ.get("DA_ROOT") or Path(__file__).resolve().parents[1])
 sys.path.insert(0, str(ROOT / "backend"))
 
-from app.dialogue import concrete, plan  # noqa: E402
+from app.dialogue import concrete  # noqa: E402
+from app.dialogue import frames as frames_mod  # noqa: E402
 
 FRAMED = ("violence", "absence", "drunk_driving", "security", "contact", "gambling", "forgery")
 NAMES = {  # 지시문에 보이는 이름 → 코드
@@ -68,7 +69,7 @@ def is_holdout(item_id: str) -> bool:
 def rule(text: str) -> dict:
     k = concrete.kind(text)
     frames = {k} if k in FRAMED else set()
-    if plan._CONTACT.search(text):  # noqa: SLF001 — 신체 접촉 요소 질문은 kind와 따로 정규식으로 정한다
+    if frames_mod._CONTACT.search(text):  # noqa: SLF001 — 신체 접촉 요소 질문은 kind와 따로 정규식으로 정한다
         frames.add("contact")
     return {"frames": frames, "clarify": concrete.category(text) is not None, "other": []}
 

@@ -15,6 +15,8 @@ from .engine_msgs import _example, _preview
 from .questions.step2 import _duty_options
 from .engine_public import _shown_changes
 from .engine_slots import _charge_options
+from .engine_slots import charge_sig
+from . import cells
 
 
 def _msg(db: Database, case: dict, step: int, role: str, mtype: str, payload: dict, rid) -> dict:
@@ -34,8 +36,8 @@ def _rec_prompt(db, case, a: dict, kind: str):
     """이 일의 추천 AI 호출 입력(지시문·입력 글·형식·출력 한도). 입력 글이 없으면 None(AI를 부르지 않는 경우)."""
     f = a["fields"]
     if kind == "duty":
-        hint = plan.val(f, "specific") or plan.val(f, "content")
-        return RC.duty_prompt(db, hint, plan.val(f, "date_exact") or plan.val(f, "date_start")) if hint else None
+        hint = cells.val(f, "specific") or cells.val(f, "content")
+        return RC.duty_prompt(db, hint, cells.val(f, "date_exact") or cells.val(f, "date_start")) if hint else None
     text = RC.charge_text(a)
     return RC.charge_prompt(text, CH.subject_class(case)) if text else None
 
@@ -46,7 +48,7 @@ def recommend_jobs(db, case) -> list[tuple]:
     for a in sorted(case.get("acts", []), key=lambda x: x.get("position") or 0):
         f = a["fields"]
         for kind, field in (("duty", "duty_basis"), ("charge", "charge_category")):
-            if plan.val(f, field):
+            if cells.val(f, field):
                 continue
             pr = _rec_prompt(db, case, a, kind)
             if pr:
@@ -64,7 +66,7 @@ def plan_ahead(db, case, recommender) -> None:
         logs.once("추천 미리 계산 준비 실패", exc)
 
 
-def _rec_wait(db, case, q: plan.Question) -> float:
+def _rec_wait(db, case, q: cells.Question) -> float:
     """이 추천 질문을 보이기까지 걸릴 예상 시간(초). 보인 목록이 있거나 AI를 부르지 않으면 0."""
     ai = _RECOMMENDER.get()
     if ai is None or not hasattr(ai, "estimate") or not q.act_id or q.slot not in C.RECOMMENDING:
@@ -74,18 +76,17 @@ def _rec_wait(db, case, q: plan.Question) -> float:
         return 0.0
     f = a["fields"]
     if q.slot == "duty":
-        sig = _rec_sig(plan.val(f, "charge_category"), plan.val(f, "date_exact") or plan.val(f, "date_start"),
-                       plan.val(f, "specific") or plan.val(f, "content"))
+        sig = _rec_sig(cells.val(f, "charge_category"), cells.val(f, "date_exact") or cells.val(f, "date_start"),
+                       cells.val(f, "specific") or cells.val(f, "content"))
     else:
-        sig = _rec_sig(*(plan.val(f, k) for k in ("content", "specific", "title", "on_duty", "location")),
-                       CH.subject_class(case), plan.val(f, "duty_basis"))
+        sig = charge_sig(case, f)
     if _rec_shown(db, case["id"], q.act_id, q.slot, sig) is not None:
         return 0.0
     pr = _rec_prompt(db, case, a, q.slot)
     return ai.estimate(pr[0], pr[1], pr[3]) if pr else 0.0
 
 
-def _question_msg(db, case, step, q: plan.Question, rid, lead: str = "", extra: dict | None = None) -> dict:
+def _question_msg(db, case, step, q: cells.Question, rid, lead: str = "", extra: dict | None = None) -> dict:
     if (_RECOMMEND_LATER.get() and q.slot in C.RECOMMENDING and q.act_id
             and _rec_wait(db, case, q) >= AH.SHOW_WAIT_AT):
         # 추천에 3초 이상 걸릴 것 같으면 질문 대신 알림을 먼저 보내고, 화면이 기다림 화면을 보이며 /recommend 요청으로 질문을 받는다
@@ -106,7 +107,7 @@ def _question_msg(db, case, step, q: plan.Question, rid, lead: str = "", extra: 
             payload["duty_options"] = recs
             payload["sources"] = knowledge.get_articles(db, list(dict.fromkeys(i for r in recs for i in r["articles"])))
             a = _act(case, q.act_id)
-            day = (plan.val(a["fields"], "date_exact") or plan.val(a["fields"], "date_start")) if a else None
+            day = (cells.val(a["fields"], "date_exact") or cells.val(a["fields"], "date_start")) if a else None
             shown = {s_["id"] for s_ in payload["sources"]}
             arts = [x for x in DU.reference_articles(db, day) if x["id"] not in shown]  # 추천 밖의 의무 규정도 눌러 볼 수 있게(2026-12-06)
             if arts:
@@ -115,7 +116,7 @@ def _question_msg(db, case, step, q: plan.Question, rid, lead: str = "", extra: 
                 payload["text"] += "\n" + C.DUTY_MORE.format(example="제22조" if "제22조" in locs else locs[0])
         else:  # 맞는 조문을 찾지 못하면 의무 규정 전체(제20조~전쟁법 준수의 의무)를 눌러 볼 수 있게 붙인다(2026-12-05 사용자 요청)
             a = _act(case, q.act_id)
-            day = (plan.val(a["fields"], "date_exact") or plan.val(a["fields"], "date_start")) if a else None
+            day = (cells.val(a["fields"], "date_exact") or cells.val(a["fields"], "date_start")) if a else None
             arts = DU.reference_articles(db, day)
             if arts:
                 payload["refs"] = arts
@@ -152,20 +153,20 @@ def _advice_msgs(db, case, step, slot, st, rid, only_any: bool = False) -> list[
     return out
 
 
-def _current(case: dict, step: int, st: dict) -> plan.Question | None:
+def _current(case: dict, step: int, st: dict) -> cells.Question | None:
     pend = st.get("pending") or {}
     if pend.get("need") in ("year", "time"):
-        return plan.Question("when", C.ASK[pend["need"]], None, pend.get("act_id"))
+        return cells.Question("when", C.ASK[pend["need"]], None, pend.get("act_id"))
     if pend.get("need") in ("dt_year", "dt_time"):  # 5~10단계 날짜·시간 되묻기
-        return plan.Question(pend["slot"], C.ASK["time" if pend["need"] == "dt_time" else pend.get("ask") or "year"])
+        return cells.Question(pend["slot"], C.ASK["time" if pend["need"] == "dt_time" else pend.get("ask") or "year"])
     if pend.get("need") == "recusal_check":  # 6단계: 훈령 제30조 원문을 보여 주고 해당 호를 되묻는 중
-        return plan.Question("recusal", C.ASK["recusal_check"])
+        return cells.Question("recusal", C.ASK["recusal_check"])
     if pend.get("need") == "which_act":
-        return plan.Question("which_act", C.ASK["which_act"])
+        return cells.Question("which_act", C.ASK["which_act"])
     if pend.get("need") == "confirm_place":  # 근거 없이 고른 다른 칸을 넣기 전에 되묻는 중(2026-12-06 P2)
-        return plan.Question("confirm_place", P.confirm_text(pend.get("placed") or []))
+        return cells.Question("confirm_place", P.confirm_text(pend.get("placed") or []))
     if st.get("correcting"):
-        return plan.Question("correction", C.ASK["correction"])
+        return cells.Question("correction", C.ASK["correction"])
     return plan.next_question(case, step, st)
 
 

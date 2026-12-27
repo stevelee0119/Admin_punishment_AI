@@ -11,6 +11,7 @@ from .. import copy as C
 from ..cells import Question, rec, val
 from .ask import _ga, _q
 from .spec import Answer, AnswerCtx, QuestionSpec as Q
+from ..late import UNDELIVERED
 
 
 def read_warning_date(c: AnswerCtx) -> Answer:
@@ -51,7 +52,7 @@ def read_delivery(c: AnswerCtx) -> Answer:
     pend = st.get("pending") or {}
     if pend.get("slot") != slot and re.search(r"아직|예정", text):
         items.append(it("/case/delivery_status", "not_yet"))
-    elif pend.get("slot") != slot and re.search(r"거부|주소\s*불명|전하지\s*못|전달\s*(?:불가|못)|연락\s*(?:두절|안\s*돼)", text):
+    elif pend.get("slot") != slot and UNDELIVERED.search(text):
         items += [it("/case/delivery_status", "undeliverable"), it("/case/undeliverable_reason", formal(text))]
     else:
         v, follow, _src = _resolve_dt(slot, text, st, need_time=True)

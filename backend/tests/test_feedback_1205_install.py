@@ -5,7 +5,8 @@ from __future__ import annotations
 from tests.conftest import new_case
 from tests.test_feedback_1205 import _talk, _case, _last_q
 from app.dialogue import style as ST
-from app.dialogue.engine import close_connective, _strip_when
+from app.dialogue.engine_text import close_connective
+from app.dialogue.read_act import _strip_when
 from app.services import allegation as AL
 
 SAID = ("2026. 12. 1. 오후 세시쯤 행정반에서 후임병 정민영이 휴가가 없는데도 있는 것처럼 휴가증을 발급해주고, "
@@ -126,7 +127,7 @@ def test_changed_amount_without_old_value(api):
 
 
 def test_amount_inserted_when_sentence_has_none():
-    from app.dialogue.engine import _amount_change
+    from app.dialogue.read_change import _amount_change
     case = {"acts": [
         {"id": "a1", "position": 1, "fields": {"specific": {"knowledge_state": "known", "value": "휴가증을 발급해주고, 현금 30만원을 받았음"}}},
         {"id": "a2", "position": 2, "fields": {"specific": {"knowledge_state": "known", "value": "점호가 끝난 후 사이버도박을 했음"}}}]}
@@ -190,7 +191,7 @@ def test_one_date_keeps_linked_actions_as_one_fact(api):
 
 
 def test_comma_conj_skips_speech_with_action():
-    from app.dialogue.engine import _comma_conj, _split_acts
+    from app.dialogue.engine_ctx import _comma_conj, _split_acts
     assert _comma_conj("욕을 하고 때렸다") == "욕을 하고, 때렸다"
     assert _comma_conj("'꺼져'라고 말하고 밀쳤다") == "'꺼져'라고 말하고 밀쳤다"
     # 날짜가 하나뿐이면 예전처럼 이음말로 나눈다
@@ -403,7 +404,6 @@ def test_d17_back2_new_page_and_committee_line_bold_same_size(api):
     """별지 제9호: '(이면2)'는 새 쪽, '○○부대 징계위원회' 줄은 부대명도 '징계위원회'와 같은 크기·굵게(2026-12-05 사용자 점검)."""
     import re as _re
     from app.documents import service as S
-    from app.documents import hwpx as H
     from app.documents.layout import walk
     from tests.test_dialogue_review import _case, _db
     api.patch("/v1/settings", {"values": {"unit.name": "가상 제1대대"}})

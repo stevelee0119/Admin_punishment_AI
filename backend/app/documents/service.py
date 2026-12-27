@@ -39,6 +39,8 @@ from . import hwpimport
 from ..services import allegation as AL
 import zipfile
 from . import numbering, tablebreak
+from . import facts
+from . import package
 
 BLOB_FORMAT = b"da-blob-v1"
 
@@ -406,7 +408,7 @@ def generate(db: Database, blobs_dir: Path, blob_key: bytes, case: dict, type_id
         raise ApiError(422, "TEMPLATE_NOT_AVAILABLE", why or "지금은 만들 수 없는 문서입니다.")
     values, missing = t.build_values(case)
     data = _render(t, values)
-    hwpx.check_xml(data)
+    package.check_xml(data)
     values = {k: val for k, val in values.items() if k != "__ops__"}
     with db.tx():
         cur = db.q1("SELECT revision FROM cases WHERE id = ?", (case["id"],))["revision"]
@@ -578,7 +580,7 @@ def export_public_form(db: Database, form_id: str, dest_dir: Path, internal_numb
         raise ApiError(404, "FORM_FILE_MISSING", "원본 서식 파일이 자료 패키지에 없습니다.")
     data = src.read_bytes()
     if src.suffix == ".hwpx":
-        hwpx.read_package(data)  # 안전 검사
+        package.read_package(data)  # 안전 검사
     return _write_blank(dest_dir, f"{internal_number}_{kind}_{t.label.replace(' ', '')}", src.suffix, data, notice)
 
 
@@ -638,9 +640,9 @@ def _act_lines(case: dict) -> list[tuple[str, str, str, str]]:
             if kind:
                 # 같은 건명으로 묶인 항(allegation.group_rows)은 사실 문장 앞의 '그럼에도 불구하고'를 묶음 머리로 올리므로 그 꼴도 둔다
                 forms = [line] + ([line.removeprefix(AL.SOFT_LEAD)] if kind == "sentence" and line.startswith(AL.SOFT_LEAD) else [])
-                for term in (C.TERM_FACT, C.TERM_HEARING, C.TERM_DISPOSITION):
+                for term in (facts.TERM_FACT, facts.TERM_HEARING, facts.TERM_DISPOSITION):
                     for form in forms:
-                        out.append((a["id"], kind, form.replace(C.TERM_FACT, term), term))
+                        out.append((a["id"], kind, form.replace(facts.TERM_FACT, term), term))
     return out
 
 

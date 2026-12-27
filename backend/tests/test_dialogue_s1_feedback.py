@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from unittest import mock
 
-from app.dialogue import engine as E
 from tests.test_dialogue_engine import _case
 from tests.test_dialogue_review import _new, f, q, say
 
@@ -38,6 +37,7 @@ def test_limitation_advice_comes_with_time_question(api):
 # ⑥ 구어 답을 기재례 문체로: 주어 정리, 끝맺음, 행위 성격
 from app.dialogue import style as S  # noqa: E402
 from app.services import allegation as AL  # noqa: E402
+from app.dialogue import engine_msgs  # noqa: E402
 
 
 def _act(**kw):
@@ -182,9 +182,9 @@ def test_written_colloquial_particle():
 
 
 def test_ack_shows_readable_values():
-    assert E._show("2026-12-15 09:00") == "2026. 12. 15. 09:00"
-    assert E._show("2026-11-03") == "2026. 11. 3."
-    assert E._show("delivered") == "교부함"
+    assert engine_msgs._show("2026-12-15 09:00") == "2026. 12. 15. 09:00"
+    assert engine_msgs._show("2026-11-03") == "2026. 11. 3."
+    assert engine_msgs._show("delivered") == "교부함"
 
 
 # 6단계 표결·위원 반영 문장: 칸 이름을 나열하지 않고 자연스럽게(사용자 요청 2026-12-01)
@@ -194,7 +194,7 @@ def test_vote_ack_natural():
           {"path": "/votes/v1/period", "label": "기간", "old": None, "new": "10일"},
           {"path": "/votes/v2/disposition", "label": "의견(처분 종류)", "old": None, "new": "견책"},
           {"path": "/votes/v2/count", "label": "표 수", "old": None, "new": "1"}]
-    t = E._ack(ch, [], {})
+    t = engine_msgs._ack(ch, [], {})
     assert "근신 10일 3표, 견책 1표" in t and "의견(처분 종류)" not in t and "표 수" not in t
 
 
@@ -207,5 +207,5 @@ def test_member_ack_natural():
           {"path": "/members/m2/position", "label": "직위", "old": None, "new": "군수과장"},
           {"path": "/members/m2/rank", "label": "계급(직급)", "old": None, "new": "대위"},
           {"path": "/members/m2/attendance", "label": "출석", "old": None, "new": "불참"}]
-    t = E._ack(ch, [], {})
+    t = engine_msgs._ack(ch, [], {})
     assert "위원장 부대대장 중령" in t and "군수과장 대위(불참)" in t and "역할" not in t and "직위" not in t

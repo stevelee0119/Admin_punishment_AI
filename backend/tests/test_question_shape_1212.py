@@ -2,10 +2,10 @@
 
 문장은 평가 세트에 없는 새 문장으로 쓴다(꼴로 고쳤는지 보기 위함 — 평가 세트 문장을 시험에 넣지 않는다).
 """
-from app.dialogue import engine as E
 from app.dialogue import intent as I
 from app.dialogue import structure as SU
 from app.dialogue import when as W
+from app.dialogue import read_base
 
 
 # ── 물음꼴: 물음표·'요' 없이 묻는 말 ──────────────────────────────
@@ -55,10 +55,10 @@ def test_wh_word_with_present_verb_ji_is_question():
 
 
 def test_date_dot_does_not_end_the_sentence():
-    q, f = E._split_question("통지 날짜를 2026. 12. 4. 이렇게 적는 게 맞나 모르겠네")
+    q, f = read_base._split_question("통지 날짜를 2026. 12. 4. 이렇게 적는 게 맞나 모르겠네")
     assert q is not None and f == ""
     # 날짜가 아닌 문장 끝 마침표는 예전처럼 나눈다
-    q, f = E._split_question("11. 30. 훈련장에서 욕설을 했어요. 근데 이건 어디에 적어야 하나요?")
+    q, f = read_base._split_question("11. 30. 훈련장에서 욕설을 했어요. 근데 이건 어디에 적어야 하나요?")
     assert q.startswith("근데") and f.endswith("했어요.")
 
 

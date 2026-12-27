@@ -20,7 +20,8 @@ from pathlib import Path
 ROOT = Path(os.environ.get("DA_ROOT") or Path(__file__).resolve().parents[1])
 sys.path.insert(0, str(ROOT / "backend"))
 
-from app.dialogue import concrete, kinds, plan  # noqa: E402
+from app.dialogue import concrete, kinds  # noqa: E402
+from app.dialogue import frames  # noqa: E402
 
 FRAMED = set(kinds.FRAMED)
 
@@ -32,7 +33,7 @@ def is_holdout(item_id: str) -> bool:
 def rule_frames(text: str) -> set[str]:
     k = concrete.kind(text)
     out = {k} if k in FRAMED else set()
-    if plan._CONTACT.search(text):  # noqa: SLF001
+    if frames._CONTACT.search(text):  # noqa: SLF001
         out.add("contact")
     return out
 
@@ -64,7 +65,7 @@ def main() -> int:
         text, gold = it["text"], set(it["frames"]) & FRAMED
         r = rule_frames(text)
         p = r
-        if ai is not None and plan.needs_ai_kind(text):
+        if ai is not None and frames.needs_ai_kind(text):
             t0 = time.monotonic()
             got = kinds.ask_with(ai.complete_json, text)
             times.append(time.monotonic() - t0)

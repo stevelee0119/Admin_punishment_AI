@@ -40,6 +40,15 @@ def clean_text(v: Any) -> Any:
     return v
 
 
+ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")              # 저장된 날짜 꼴
+ISO_DAY_TIME = re.compile(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}")  # 저장된 일시 꼴
+
+
+def squash(s: str | None) -> str:
+    """띄어쓰기를 모두 뺀 글(견줄 때만 쓴다)."""
+    return re.sub(r"\s+", "", s or "")
+
+
 def known(cell: dict | None) -> Any:
     """칸의 확인된 값. 비었거나 '모름'이면 None(여러 곳에 따로 적혀 있던 같은 식을 모음, 2026-12-18)."""
     return cell.get("value") if cell and cell.get("knowledge_state") == "known" else None

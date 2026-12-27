@@ -7,6 +7,7 @@ from .. import copy as C
 from ..cells import Question, val
 from .registry import of
 from ...services.why import WHY
+from ...domain.util import ISO_DAY
 
 
 def _why(slot: str) -> str | None:
@@ -60,7 +61,7 @@ def when_where(f: dict) -> str | None:
     날짜·시각·장소 중 아는 것만 쓰고, 날짜도 장소도 모르면 None(행위 내용 앞부분으로 대신)."""
     d = val(f, "date_exact") or val(f, "date_start")
     md = None
-    if d and re.fullmatch(r"\d{4}-\d{2}-\d{2}", d):
+    if d and ISO_DAY.fullmatch(d):
         md = f"{int(d[5:7])}. {int(d[8:10])}."
     elif val(f, "date_text"):
         md = re.sub(r"\s+", " ", val(f, "date_text")).strip()

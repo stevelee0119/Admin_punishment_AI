@@ -10,7 +10,8 @@ from pathlib import Path
 
 import defusedxml.ElementTree as DET
 
-from app.documents import catalog_forms, hwpx, official
+from app.documents import catalog_forms, official
+from app.documents import package
 
 ROOT = Path(__file__).resolve().parents[2] / "packages/content"
 FORM = next(f for f in json.loads((ROOT / "form-sets/mnd-hunryeong-3084/formset.json").read_text(encoding="utf-8"))["forms"]
@@ -32,7 +33,7 @@ def test_unit_and_rank_cells_hold_current_value_only():
     anchors = {n: a for n, a in FORM["anchors"].items() if "cell_block" not in a}
     vals = {"unit": "정보작전참모부 부대계획과", "rank": "중령(03-12345)", "name": "홍길동"}
     out = official.render((ROOT / FORM["file"]).read_bytes(), official.ops_from(anchors, vals))
-    root = DET.fromstring(hwpx.read_package(out)["Contents/section0.xml"])
+    root = DET.fromstring(package.read_package(out)["Contents/section0.xml"])
     assert _paras(_cell_with(root, "부대계획과")) == ["정보작전참모부 부대계획과"]
     assert _paras(_cell_with(root, "03-12345")) == ["중령(03-12345)"]
     text = official._text(root)

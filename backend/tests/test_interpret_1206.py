@@ -14,7 +14,10 @@ from app.dialogue import copy as C
 from app.dialogue import engine as E
 from app.dialogue import interpret as R
 from app.dialogue import morph as MO
-from app.dialogue import plan
+from app.dialogue import cells
+from app.dialogue import engine_base
+from app.dialogue import engine_interp
+from app.dialogue import turn_send
 from tests.test_dialogue_engine import _case, _db, fake_extractor
 from tests.test_dialogue_review import _new
 from tests.test_dialogue_s5_10 import cf, q, start
@@ -111,8 +114,8 @@ def test_route_and_placement_shapes(numbered):
 def test_targets_come_from_existing_tables(api, numbered):
     c = start(api, 5)
     case = _case(api, c)
-    st = E._state(_db(api), c["id"], 5)  # noqa: SLF001
-    cur = E._current(case, 5, st)  # noqa: SLF001
+    st = engine_base._state(_db(api), c["id"], 5)  # noqa: SLF001
+    cur = turn_send._current(case, 5, st)  # noqa: SLF001
     ts = R.targets_for(case, 5, st, cur)
     assert ts[0].kind == "now" and ts[0].key == cur.slot == "committee"
     asked = {t.key for t in ts if t.kind == "asked"}
@@ -126,12 +129,12 @@ def test_targets_come_from_existing_tables(api, numbered):
 def test_upcoming_does_not_touch_case(api):
     c = _new(api, subject=False)
     case = _case(api, c)
-    st = E._state(_db(api), c["id"], 1)  # noqa: SLF001
-    cur = E._current(case, 1, st)  # noqa: SLF001
+    st = engine_base._state(_db(api), c["id"], 1)  # noqa: SLF001
+    cur = turn_send._current(case, 1, st)  # noqa: SLF001
     before = _case(api, c)["revision"]
     nxt = R.upcoming(case, 1, st, cur)
-    assert nxt and all(isinstance(x, plan.Question) for x in nxt) and nxt[0].slot != cur.slot
-    assert _case(api, c)["revision"] == before and E._state(_db(api), c["id"], 1) == st  # noqa: SLF001
+    assert nxt and all(isinstance(x, cells.Question) for x in nxt) and nxt[0].slot != cur.slot
+    assert _case(api, c)["revision"] == before and engine_base._state(_db(api), c["id"], 1) == st  # noqa: SLF001
 
 
 # ---- 엔진 연결 ----
@@ -243,7 +246,7 @@ def test_label_piece_in_early_step(api):
     c = _new(api)  # 인적사항까지 답한 1단계
     case = _case(api, c)
     rank0 = case["subject"]["rank"]["value"]
-    cur = E._current(case, 1, E._state(_db(api), c["id"], 1))  # noqa: SLF001
+    cur = turn_send._current(case, 1, engine_base._state(_db(api), c["id"], 1))  # noqa: SLF001
     rd = fake_reader([("계급", "병장")])
     m = say(api, c, "아 그리고 계급은 상등병이 아니라 병장이었네요", 1, rd)
     assert _case(api, c)["subject"]["rank"]["value"] == "병장" != rank0
@@ -282,9 +285,9 @@ def test_without_reader_nothing_changes(api):
 def test_read_wanted_by_form_not_by_sentence(api):
     c = start(api, 5)
     case = _case(api, c)
-    st = E._state(_db(api), c["id"], 5)  # noqa: SLF001
-    cur = E._current(case, 5, st)  # noqa: SLF001
-    want = lambda t: E._read_wanted(case, 5, st, cur, t)  # noqa: E731, SLF001
+    st = engine_base._state(_db(api), c["id"], 5)  # noqa: SLF001
+    cur = turn_send._current(case, 5, st)  # noqa: SLF001
+    want = lambda t: engine_interp._read_wanted(case, 5, st, cur, t)  # noqa: E731, SLF001
     assert want("서류 좀 찾아보고 올게요") and want("잠깐만요")                    # 딴말·스스로 할 일을 말하는 끝맺음
     assert want("대대 징계위원회요. 아 요구일은 3일이 아니라 4일이에요")            # 답 속의 고쳐 말하기
     assert want("대대 징계위원회고 의결요구일은 2026년 12월 1일이에요")             # 다른 빈 칸의 이름표 낱말
@@ -297,15 +300,15 @@ def test_read_wanted_by_form_not_by_sentence(api):
 def _to_decision(api):
     from tests.test_dialogue_s5_10 import new_case
     c = new_case(api)
-    E._save(_db(api), c["id"], 4, {"flags": []})  # noqa: SLF001
+    engine_base._save(_db(api), c["id"], 4, {"flags": []})  # noqa: SLF001
     m = []
     for _ in range(4):
-        st = E._state(_db(api), c["id"], 4)  # noqa: SLF001
-        cur = E._current(_case(api, c), 4, st)  # noqa: SLF001
+        st = engine_base._state(_db(api), c["id"], 4)  # noqa: SLF001
+        cur = turn_send._current(_case(api, c), 4, st)  # noqa: SLF001
         if cur is None or cur.slot == "decision":
             break
         m = E.handle(_db(api), _case(api, c), 4, "변경 없어요", fake_extractor, None)
-    assert E._current(_case(api, c), 4, E._state(_db(api), c["id"], 4)).slot == "decision"  # noqa: SLF001
+    assert turn_send._current(_case(api, c), 4, engine_base._state(_db(api), c["id"], 4)).slot == "decision"  # noqa: SLF001
     return c
 
 

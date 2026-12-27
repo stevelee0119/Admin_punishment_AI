@@ -40,7 +40,7 @@ from ..domain.util import known  # noqa: E402
 from ..domain import ranks as _ranks  # noqa: E402  계급 목록 하나(domain/ranks, 진·임 표기 포함)
 from . import early  # noqa: E402
 from ..services.allegation import josa  # noqa: E402
-from app.documents.catalog_b2 import command_unit  # noqa: E402
+from ..documents.common import command_unit  # noqa: E402
 from . import shape as SH  # noqa: E402
 from datetime import datetime  # noqa: E402
 from ..services.casefacts import _sexual_case  # noqa: E402
@@ -54,6 +54,10 @@ _SURNAMES = set("김이박최정강조윤장임한오서신권황안송전홍유
 _ABSENT = re.compile(r"([가-힣]+(?:\s+(?:" + _RANK_ALT + r"))?)\s*(?:은|는|이|가)?\s*(?:불참|결석|참석\s*못|참석하지\s*않|안\s*왔|오지\s*않)\S*")
 _VERBISH = re.compile(r"(?:했|어요|습니다|있|없|이고$|에요$|셋|넷|둘|다섯|\d+\s*명)")
 _YEAR = re.compile(r"(?<!\d)(\d{4})(?!\d)|(?<!\d)(\d{2})\s*년")
+_LIST_SPLIT = re.compile(r"[,.;]|그리고|이고(?=\s)|이며")                # 나열한 말(위원마다의 제척 사유 등)
+_JOIN_SPLIT = re.compile(r"(?<=[고며서])\s+|[,.]\s*|그리고\s*")  # 이어진 말(출석·변호인)
+# 전하지 못한 사정(출석통지서·처분서 공통)
+UNDELIVERED = re.compile(r"거부|주소\s*불명|전하지\s*못|전달\s*(?:불가|못)|연락\s*(?:두절|안\s*돼)")
 _HHMM = re.compile(r"(\d{2}):(\d{2})")
 _SAME = re.compile(r"같이|함께|동시에|한꺼번에|같은\s*(?:날|때|시간|시각)|위와\s*같|앞과\s*같|똑같|마찬가지|그때")
 
@@ -231,10 +235,6 @@ def admission_object(sentence: str) -> str:
     return f"{head}징계심의대상사실을 {first}{dot}{rest}"
 
 
-def _ey():
-    return early
-
-
 def counsel_name(text: str) -> str | None:
     """'변호인 김철수', '변호인은 김철수였어요', '김철수 변호사' → '김철수'. 서술어('없었어요')는 이름이 아니다."""
     for m in _COUNSEL_NAME.finditer(text or ""):
@@ -246,16 +246,16 @@ def counsel_name(text: str) -> str | None:
 
 def participation_parts(text: str) -> tuple[bool | None, bool, str | None]:
     """(대상자 출석 여부 또는 None, 변호인이 있었나, 변호인 성명). 마디마다 본다('본인이 출석했고 변호인은 없었어요')."""
-    clauses = [c for c in re.split(r"(?<=[고며서])\s+|[,.]\s*|그리고\s*", text or "") if c.strip()]
+    clauses = [c for c in _JOIN_SPLIT.split(text or "") if c.strip()]
     attended, counsel = None, False
     for c in clauses:
         if _COUNSEL.search(c):
-            counsel = counsel or not _ey().neg(c)
+            counsel = counsel or not early.neg(c)
             if _SELF.search(c) and _ATTEND.search(c):  # '대상자와 변호인 홍길동이 출석했어요' — 한 마디에 둘 다
                 attended = not _NOT_ATTEND.search(c)
         elif _NOT_ATTEND.search(c):
             attended = False
-        elif _ATTEND.search(c) and not _ey().neg(c):
+        elif _ATTEND.search(c) and not early.neg(c):
             attended = True
     return attended, counsel, (counsel_name(text) if counsel else None)
 
@@ -263,7 +263,7 @@ def participation_parts(text: str) -> tuple[bool | None, bool, str | None]:
 def participation_other(text: str) -> bool:
     """출석·변호인 말고 다른 내용을 말한 마디가 있나('중대장이 도움을 줬습니다', '소대장이 같이 왔어요').
     있으면 정해진 문장으로 바꾸지 않고 말한 내용을 기록체로 남긴다(2026-12-12: 12-11 출석란 문장에서 도움 준 사람이 빠지던 퇴보)."""
-    clauses = [c for c in re.split(r"(?<=[고며서])\s+|[,.]\s*|그리고\s*", text or "") if c.strip()]
+    clauses = [c for c in _JOIN_SPLIT.split(text or "") if c.strip()]
     return any(re.search(r"[가-힣]{2}", c) and not re.search(r"\d", c) and not (_COUNSEL.search(c) or _ATTEND.search(c) or _NOT_ATTEND.search(c) or _SELF.search(c))
                for c in clauses)
 
@@ -642,7 +642,7 @@ def label_unnamed(case, text: str) -> tuple[dict, list[tuple[str, str]]]:
     free = [m for m in ms if ((m["fields"].get("role") or {}).get("value")) == "위원"]
     chair = next((m for m in ms if ((m["fields"].get("role") or {}).get("value")) == "위원장"), None)
     got: list[tuple[str, str]] = []
-    for clause in re.split(r"[,.;]|그리고|이고(?=\s)|이며", text):
+    for clause in _LIST_SPLIT.split(text):
         if not any(pat.search(clause) for pat, _h, _d in RECUSAL_GROUNDS):
             continue
         for sm in _SUBJECT.finditer(clause):
@@ -676,7 +676,7 @@ def _member_spans(case, clause: str) -> list[tuple[int, int, str]]:
 def recusal_reasons(case, text: str) -> dict[str, list[tuple[str, str, str]]]:
     """위원별로 말에서 찾은 제척 사유: {member_id: [(낱말, 호, 호 내용)]}. 위원을 특정하지 못하면 비운다(짐작하지 않음)."""
     out: dict[str, list[tuple[str, str, str]]] = {}
-    for clause in re.split(r"[,.;]|그리고|이고(?=\s)|이며", text):
+    for clause in _LIST_SPLIT.split(text):
         spans = _member_spans(case, clause)
         if not spans:
             continue

@@ -15,7 +15,6 @@ from . import copy as C
 from .engine_base import _ORD
 from .engine_text import _PAST_SYL, clean
 from .engine_ctx import _DB, _RECOMMENDER, _rec_keep, _rec_shown, _rec_sig
-from .read_act import _count
 from .read_base import _ap
 from .engine_text import _it
 from . import recommend as RC
@@ -462,13 +461,18 @@ _SERVICE_NO = re.compile(r"\d{2,4}-\d{4,9}")
 _CHANGE_REQ = re.compile(r"(?:으로|로)\s*(?:바꿔|바꾸어|변경|수정|고쳐|정정)")
 
 
+def charge_sig(case: dict, f: dict) -> str:
+    """건명 추천의 재료(행위 글·근무 여부·장소·신분·의무 조항) 표시. 이것이 바뀌면 추천을 다시 만든다."""
+    return _rec_sig(*(CL.val(f, k) for k in ("content", "specific", "title", "on_duty", "location")), CH.subject_class(case), CL.val(f, "duty_basis"))
+
+
 def _charge_options(db, case, a: dict | None, ask: bool = False) -> list[dict]:
     """징계건명 후보(최대 3개): 규칙 추천 + AI 추천(dialogue/recommend, 2026-12-11). 저장·재사용은 _duty_options와 같다."""
     if not a:
         return []
     f, cls = a["fields"], CH.subject_class(case)
     duty = CL.val(f, "duty_basis")
-    sig = _rec_sig(*(CL.val(f, k) for k in ("content", "specific", "title", "on_duty", "location")), cls, duty)
+    sig = charge_sig(case, f)
     if db is not None:
         shown = _rec_shown(db, case["id"], a["id"], "charge", sig)
         if shown is not None:

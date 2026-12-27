@@ -22,6 +22,7 @@ import threading
 from functools import lru_cache
 
 from ..config import env_str
+from . import shape as SH
 
 _ENV = env_str("DA_MORPH").replace(" ", "")
 _OFF = _ENV.lower() in ("0", "off", "false", "no")
@@ -93,11 +94,10 @@ def content_toks(text: str, keep_num_lat: bool = True) -> list:
 
 
 
-_SENT = re.compile(r"(?<=[.!?…])\s+|\n+")
 
 
 def last_sentence(text: str) -> str:
-    parts = [p for p in _SENT.split((text or "").strip()) if p.strip()]
+    parts = [p for p in SH.SENT_END.split((text or "").strip()) if p.strip()]
     return parts[-1].strip() if parts else ""
 
 
@@ -133,7 +133,7 @@ def _by_ending(tk: list) -> str:
     """종결어미로 끝난 말의 유형."""
     f = tk[-1].form
     forms = [t.form for t in tk]
-    past = any(t.tag == "EP" and t.form in ("었", "았", "였", "엇", "앗") for t in tk[-4:])
+    past = any(t.tag == "EP" and t.form in _PAST_EP for t in tk[-4:])
     cop = any(t.tag in ("VCP", "VCN") for t in tk[-3:])
     seem = "같" in forms[-3:] and "것" in forms[-4:] or "거" in forms[-4:] and "같" in forms[-3:]
     if f in _Q_EF:
@@ -191,7 +191,7 @@ def clause_cuts(sent: str) -> list[int]:
     out: list[int] = []
     if PROHIBIT.search(sent):
         return out
-    spans = [(m.start(), m.end()) for m in re.finditer(r"[‘'\"“][^’'\"”]*[’'\"”]", sent)]
+    spans = [(m.start(), m.end()) for m in _QUOTE.finditer(sent)]
     tk = list(toks(sent))
     body = sent.rstrip()
     for i, t in enumerate(tk):

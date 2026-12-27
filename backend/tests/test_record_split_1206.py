@@ -5,7 +5,8 @@ import io
 import re
 import zipfile
 
-from app.documents import hwpx, part, service as S
+from app.documents import part, service as S
+from app.documents import package
 from tests.conftest import new_case
 from tests.test_dialogue_review import _case, _db
 
@@ -29,7 +30,7 @@ def test_rendered_parts_keep_page_setup_and_valid_hwpx(api):
         T = S.CATALOG[t]
         vals, _ = T.build_values(ctx)
         data = S._render(T, vals)
-        hwpx.read_package(data)
+        package.read_package(data)
         out[t] = _sec_text(data)
     x17, t17 = out["D17"]
     xr, tr = out["D17R"]

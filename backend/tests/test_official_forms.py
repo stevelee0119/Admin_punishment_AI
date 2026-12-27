@@ -7,6 +7,7 @@ import zipfile
 import defusedxml.ElementTree as DET
 
 from app.documents import service as doc_svc
+from app.documents import package
 from tests.test_b2 import _add, _advance, _case_with_act, _patch
 
 HP = "{http://www.hancom.co.kr/hwpml/2011/paragraph}"
@@ -76,7 +77,6 @@ def test_all_official_mappings_resolve():
 
 
 def _d34_bytes(api):
-    from app.documents import catalog_b2 as B2  # noqa: F401
     from app.documents import official
     from app.documents.service import CATALOG, _template_bytes
     _, c = _case_with_act(api)
@@ -100,12 +100,12 @@ def test_written_paragraph_drops_saved_line_breaks(api):
 
 def test_written_paragraph_keeps_linebreak():
     from pathlib import Path
-    from app.documents import hwpx, layout, official
+    from app.documents import layout, official
     src = (Path(__file__).resolve().parents[2] / "packages/content/raw/forms/ADM_3084/별지5의2.hwpx").read_bytes()
     out = official.render(src, official.Ops(cells=[("통보기관", "right", "가\n나")]))
     d = layout.extract(out)
     assert any(r["text"] == "가\n나" for b in layout.walk(d) if b["type"] == "p" for r in b["runs"])
-    assert b"lineBreak" in hwpx.read_package(out)["Contents/section0.xml"]
+    assert b"lineBreak" in package.read_package(out)["Contents/section0.xml"]
 
 
 def test_missing_values_leave_blank_not_marker(api, tmp_path):
@@ -129,13 +129,13 @@ def test_missing_values_leave_blank_not_marker(api, tmp_path):
 
 def test_d09_overview_keeps_form_text(api):
     """별지 제1호 개요: 자리 표시(000·00 000)만 바꾸고 사실은 넣지 않는다. 같은 문단의 글자 모양(run)은 그대로다."""
-    from app.documents import hwpx, official
+    from app.documents import official
     from app.documents.service import CATALOG, _template_bytes
     act, c = _case_with_act(api)
     c = _patch(api, c, [{"path": f"/acts/{act}/charge_category", "value": "품위유지의무위반(기타)"}])
     full = api.get(f"/v1/cases/{c['id']}").json()["data"]
     vals, _ = CATALOG["D09"].build_values(full)
-    xml = hwpx.read_package(official.render(_template_bytes(CATALOG["D09"]), vals["__ops__"]))["Contents/section0.xml"]
+    xml = package.read_package(official.render(_template_bytes(CATALOG["D09"]), vals["__ops__"]))["Contents/section0.xml"]
     root = DET.fromstring(xml)
     para = next(p for p in root.iter(HP + "p") if p.find(".//" + HP + "tbl") is None
                 and "결과보고임" in "".join("".join(t.itertext()) for t in p.iter(HP + "t")))
@@ -165,8 +165,7 @@ def test_strict_cell_refuses_non_blank_target():
 
 
 def hwpx_section(data: bytes) -> bytes:
-    from app.documents import hwpx
-    return hwpx.read_package(data)["Contents/section0.xml"]
+    return package.read_package(data)["Contents/section0.xml"]
 
 
 def test_switch_form_set_shows_only_declared_roles(tmp_path, monkeypatch):

@@ -21,6 +21,7 @@ from ..config import env_flag, is_mock_mode
 from ..dialogue import qa as _qa
 from .llm import Cancelled
 from .llm import AX4_ID
+from ..retrieval.passages import ARTICLE_NO as ART
 
 NOTICE = "AI 설명 · 원문 확인 필요"
 MAX_TOKENS = _qa.EXPLAIN_TOKENS
@@ -49,7 +50,6 @@ ABSTAIN = re.compile(r"찾지 못|찾을 수 없|근거에(?:는)? (?:없|나와
 NUM = re.compile(r"(?<![\d.])(\d+(?:\.\d+)?)\s*(퍼센트|%|개월|년|일|명|시간|분|배|회|계급|단계|주)(?:\s*(이상|이하|이내|미만|초과))?")
 _NATIVE = {"한": 1, "두": 2, "세": 3, "네": 4, "다섯": 5, "여섯": 6, "일곱": 7, "여덟": 8, "아홉": 9, "열": 10}
 NATIVE = re.compile(r"(?<![가-힣])(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(명|달|번|차례)(?!째)(?:\s*(이상|이하|이내|미만|초과))?")
-ART = re.compile(r"제\s*(\d+)\s*조(?:\s*의\s*(\d+))?")
 
 
 def build_user(question: str, sources: list[dict], redact: list[str] | None = None, prev: str | None = None) -> str:

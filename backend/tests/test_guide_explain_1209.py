@@ -12,6 +12,7 @@ from app.dialogue import qa
 from app.inference import explainer as X
 from app.retrieval import answer as A
 from app.retrieval import guide as G
+from app.dialogue import turn_send as turn_send_mod
 from tests.test_dialogue_review import _new
 from tests.test_guide_search_1209 import db  # noqa: F401 — 교재 견본을 넣은 DB
 from tests.test_qa_highlight import SRC
@@ -97,13 +98,13 @@ def test_reference_only_without_explainer_stays_plain(api, db, monkeypatch):
 
 
 def test_reference_only_without_ai_is_unavailable(api, db, monkeypatch):
-    from app.dialogue import engine, turn_send  # noqa: PLC0415
+    from app.dialogue import turn_send  # noqa: PLC0415
     ref = G.find(db, "위원이 피해자와 친족이면 제척되나요?", alone=True)
     monkeypatch.setattr(A, "find_sources", lambda *a, **k: ref)
     sent = {}
     monkeypatch.setattr(turn_send, "_msg", lambda _db, _c, _s, role, kind, payload, rid: sent.update(payload) or payload)
     monkeypatch.setattr(turn_send, "_prev_question", lambda *_a: None)
-    engine._answer_msg(db, {"id": "c1", "acts": []}, 5, "위원 친족 제척?", "r1", can_summarize=False)  # noqa: SLF001
+    turn_send_mod._answer_msg(db, {"id": "c1", "acts": []}, 5, "위원 친족 제척?", "r1", can_summarize=False)  # noqa: SLF001
     assert sent["highlight"] == "unavailable" and sent["reference_only"] is True
 
 

@@ -17,6 +17,7 @@ from .engine_text import clean
 from .turn_interpret import _turn_read
 from .turn_send import _msg
 from .turn_state import _Turn, _notice
+from . import cells
 
 
 def _split_surcharge(tn: _Turn, sm, bare, sur_aside):
@@ -131,7 +132,7 @@ def _heard_unknown(tn: _Turn) -> bool:
         return False
     if tn.cur.slot == "change" and (_unconfirmed_change(tn.ftext) or _CHANGER.get() is not None):
         return False
-    return tn.cur.slot != "subject" or any(plan.rec(tn.case["subject"], k) for k in ("unit", "rank", "name"))
+    return tn.cur.slot != "subject" or any(cells.rec(tn.case["subject"], k) for k in ("unit", "rank", "name"))
 
 
 def _take_unknown(tn: _Turn, pend: dict) -> None:

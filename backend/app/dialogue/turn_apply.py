@@ -5,7 +5,7 @@ from ..retrieval import knowledge
 from ..rules import deadlines as DL
 from ..services import allegation as A_, cases as case_svc
 from ..services.evidence import _valid_candidate
-from . import apply as A, copy as C, late, plan, questions as QS
+from . import apply as A, copy as C, late, questions as QS
 from .engine_base import _fresh, _save
 from .engine_interp import _slot_label, _unread_ask
 from .engine_msgs import _HIDE, _ack, _example
@@ -14,6 +14,7 @@ from .engine_text import _it
 from .turn_finish import _auto_surcharge, _finish, _tally_diff, _tally_proposal
 from .turn_send import _advice_msgs, _answer_msg, _applied_msg, _current, _msg, _question_msg
 from .turn_state import _Turn, _law, _notice
+from . import cells
 
 
 def _after_tally(tn: _Turn) -> None:
@@ -83,7 +84,7 @@ def _after_values(tn: _Turn, after: "str | None", changes: list[dict], was_curre
     npn = late.notice_period_note(tn.case, paths) if tn.step >= 5 else None
     if npn:  # 출석통지서 도달 기한 안내·경고(군인 징계령 제9조①, 사용자 결정 2026-12-05)
         tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "notice", {**npn, "sources": knowledge.get_articles(tn.db, late.NOTICE_SOURCES)}, tn.rid))
-    if tn.step >= 5 and "/case/notice_special" in paths and plan.val(tn.case["case_fields"], "notice_special"):
+    if tn.step >= 5 and "/case/notice_special" in paths and cells.val(tn.case["case_fields"], "notice_special"):
         if DL.attend_late(tn.case):  # 늦은 도달 + 특별한 사정 기록 → 경고 단계를 낮춘다(2026-12-13 사용자 요청)
             _notice(tn, C.NOTICE_EXCUSED)
     if was_current and tn.case.get("allegation_snapshot") and not tn.case["allegation_snapshot"]["is_current"]:
@@ -153,7 +154,7 @@ def _turn_next(tn: _Turn):
     # 규정 질문을 하거나 무언가 반영됐으면 못 알아들은 것이 아니다
     changed = bool(tn.qtext) or _fresh(tn.db, tn.case["id"])["revision"] != tn.rev0
     if tn.follow:
-        guard = _reask(tn.db, tn.case, tn.step, tn.st, plan.Question(tn.slot or tn.cur.slot, tn.follow, act_id=tn.cur.act_id), changed, tn.rid, tn.u["id"])
+        guard = _reask(tn.db, tn.case, tn.step, tn.st, cells.Question(tn.slot or tn.cur.slot, tn.follow, act_id=tn.cur.act_id), changed, tn.rid, tn.u["id"])
         tn.out += guard[0]
         if guard[0] and tn.follow.startswith(C.NOTHING):  # 안내에서 이미 못 알아들었다고 말했으니 질문 앞의 같은 말은 뺀다
             tn.follow = tn.follow[len(C.NOTHING):].strip()

@@ -10,8 +10,10 @@ import io
 import re
 import zipfile
 
-from app.documents import hwpx, service as S
+from app.documents import service as S
 from app.services import advice
+from app.dialogue import engine_slots
+from app.documents import package
 from tests.test_b2 import _case_with_act, _patch
 from tests.test_c import _advance
 from tests.test_dialogue_engine import _case, _db
@@ -109,7 +111,7 @@ def test_flow_skips_committee_and_ends_at_step8(api):
     T = S.CATALOG["D33"]
     vals, _missing = T.build_values(ctx)
     data = S._render(T, vals)
-    hwpx.read_package(data)
+    package.read_package(data)
     t = _text(data)
     assert "제 3 호" in t or "제3호" in t.replace(" ", "")
     assert "2026. 12. 23." in t
@@ -161,7 +163,7 @@ def test_prenotice_form_fills(api):
     assert T.label == "행정절차법 시행규칙 별지 제8호서식" and T.origin == "official_public"
     vals, missing = T.build_values(ctx)
     data = S._render(T, vals)
-    hwpx.read_package(data)
+    package.read_package(data)
     t = _text(data)
     assert "서면경고(경고장 수여)" in t and "가상대상자" in t and "2026. 12. 21.까지" in t
     assert "제21조" in t and "대대 인사과" in t and "02-000-0000" in t
@@ -220,7 +222,6 @@ def test_proposal_only_keeps_standard_path_and_adds_reason_form(api):
 
 
 def test_authority_question_and_answers(api):
-    from app.dialogue import engine as E
     from app.dialogue import plan
     _act, c = _to_step4(api, decide=False)
     c = _patch(api, c, [{"path": "/case/allegation_change", "value": "none"}])
@@ -232,10 +233,10 @@ def test_authority_question_and_answers(api):
     # 나중에 알려 준 결정도 받는다
     say(api, c, "징계권자가 징계의결불요구(서면경고)로 결정했어요", 4)
     assert cf(api, c, "authority_referral")["value"] == "warning"
-    assert E.authority_choice("대대장님이 불요구로 결정하셨어요") == "not_required"
-    assert E.authority_choice("경고 없이 불요구로 하신대요") == "not_required"
-    assert E.authority_choice("위원회에 넘기기로 했어요") == "request"
-    assert E.authority_choice("서면경고로 하기로 했어요") == "warning"
+    assert engine_slots.authority_choice("대대장님이 불요구로 결정하셨어요") == "not_required"
+    assert engine_slots.authority_choice("경고 없이 불요구로 하신대요") == "not_required"
+    assert engine_slots.authority_choice("위원회에 넘기기로 했어요") == "request"
+    assert engine_slots.authority_choice("서면경고로 하기로 했어요") == "warning"
 
 
 def test_authority_request_overrides_proposal(api):

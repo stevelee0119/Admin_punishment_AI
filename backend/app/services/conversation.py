@@ -16,7 +16,7 @@ from ..inference.base import Candidate, Extraction, InferenceAdapter
 from ..repositories.db import Database
 from ..retrieval import knowledge
 from . import cases as case_svc, guide as G, procedure
-from .evidence import _NEW, _concrete, _valid_candidate
+from .evidence import NEW_OBJECT, _concrete, _valid_candidate
 from .procedure import is_overview_question
 
 
@@ -102,7 +102,7 @@ def post_message(db: Database, case: dict, step: int, text: str, mode: str, adap
                  "VALUES (?, ?, ?, ?, 'pending', ?, ?)", (cs_id, cid, user_msg["id"], case["revision"], build_id, now_utc()))
             fields = []
             for c in valid:
-                old = case_svc.get_value(case, c.path) if not _NEW.match(c.path) else None
+                old = case_svc.get_value(case, c.path) if not NEW_OBJECT.match(c.path) else None
                 fid = new_id()
                 db.x("INSERT INTO candidate_fields(id, candidate_set_id, field_path, old_value_json, proposed_value_json, source_span_json) "
                      "VALUES (?, ?, ?, ?, ?, ?)",
@@ -260,7 +260,7 @@ def _related_articles(db: Database, question: str, limit: int = 3) -> list[dict]
 def _label(path: str) -> str:
     try:
         ref = F.parse_path(_concrete(path))
-        m = _NEW.match(path)
+        m = NEW_OBJECT.match(path)
         prefix = {"acts": "새 행위", "parties": "새 관련자", "materials": "새 자료", "awards": "새 상벌"}[m.group(1)] + (f" {m.group(2)}" if m and m.group(2) else "") + " · " if m else ""
         return prefix + ref.spec.label
     except ApiError:

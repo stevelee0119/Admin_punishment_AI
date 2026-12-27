@@ -32,11 +32,14 @@ from ..dialogue import polish
 from ..dialogue import interpret
 from ..dialogue import apply as dlg_apply
 import asyncio
-from ..dialogue import plan as dplan
 from ..dialogue import engine as dlg
 from ..dialogue import qa
 from ..inference import explainer
 from ..retrieval import notes
+from ..dialogue import cells
+from ..dialogue import turn_edit
+from ..dialogue import turn_finish
+from ..dialogue import turn_send
 
 _EXPLAINING: dict[tuple[str, str], threading.Event] = {}  # 만드는 중인 AI 설명의 멈춤 신호
 _TURNS: dict[str, llm.TurnStop] = {}  # 사건별로 처리 중인 대화 한 턴의 멈춤 신호
@@ -140,7 +143,7 @@ class _DialogueDeps:
         if rec is None:
             return
         try:
-            dlg.plan_ahead(db, case_svc.get_case(db, case_id), rec)
+            turn_send.plan_ahead(db, case_svc.get_case(db, case_id), rec)
         except Exception as exc:  # noqa: BLE001 — 미리 계산은 보조 기능
             logs.once("추천 미리 계산 준비 실패", exc)
 
@@ -254,7 +257,7 @@ def _register_turns(app, ctx, _hl_lock) -> None:
             if not r:
                 raise not_found("메시지")
             c = case_svc.get_case(ov.db, case_id)
-            msgs = dlg.polish_now(ov.db, c, r["step"], message_id, request.state.rid, _polisher())
+            msgs = turn_finish.polish_now(ov.db, c, r["step"], message_id, request.state.rid, _polisher())
             _plan_ahead(ov.db, case_id, r["step"], msgs)
             return msgs, case_svc.get_case(ov.db, case_id)["revision"]
         async with _hl_lock("polish", case_id, message_id):
@@ -272,7 +275,7 @@ def _register_turns(app, ctx, _hl_lock) -> None:
             if not r:
                 raise not_found("메시지")
             c = case_svc.get_case(ov.db, case_id)
-            msgs = dlg.recommend_now(ov.db, c, r["step"], message_id, request.state.rid, _recommender())
+            msgs = turn_finish.recommend_now(ov.db, c, r["step"], message_id, request.state.rid, _recommender())
             return msgs, case_svc.get_case(ov.db, case_id)["revision"]
         async with _hl_lock("recommend", case_id, message_id):
             return await run_in_threadpool(ctx.idem, request, ov, "messages.recommend", b, run, 201)
@@ -288,7 +291,7 @@ def _register_turns(app, ctx, _hl_lock) -> None:
             if not r:
                 raise not_found("메시지")
             c = case_svc.get_case(ov.db, case_id)
-            msgs = dlg.group_now(ov.db, c, r["step"], message_id, request.state.rid)
+            msgs = turn_finish.group_now(ov.db, c, r["step"], message_id, request.state.rid)
             return msgs, case_svc.get_case(ov.db, case_id)["revision"]
         async with _hl_lock("group", case_id, message_id):
             return await run_in_threadpool(ctx.idem, request, ov, "messages.group", b, run, 201)
@@ -302,7 +305,7 @@ def _register_turns(app, ctx, _hl_lock) -> None:
             rev = dlg_apply.undo(ov.db, case_id, message_id, b.get("expected_revision"))
             c = case_svc.get_case(ov.db, case_id)
             if b.get("step") is not None:  # 대화 화면에서 되돌리면 비게 된 칸을 다시 묻는다
-                dlg.reask(ov.db, c, _dialogue_step(b, c), request.state.rid, recommender=_recommender())
+                turn_edit.reask(ov.db, c, _dialogue_step(b, c), request.state.rid, recommender=_recommender())
             return c, rev
         return await ctx.idem_off(request, ov, "messages.undo", b, run)
 
@@ -343,7 +346,7 @@ def _register_answers(app, ctx, _hl_lock) -> None:
     def _qa_inputs(ov, case_id: str, p: dict):
         """모델에 넘길 질문: 사용자가 한 말 그대로. 이어 묻기로 합쳐 찾았으면 앞 질문을 따로 넘긴다(합친 검색어는 넘기지 않음)."""
         c = case_svc.get_case(ov.db, case_id)
-        redact = [dplan.val(c["subject"], "name"), *[dplan.val(x["fields"], "alias") for x in c["parties"]]]
+        redact = [cells.val(c["subject"], "name"), *[cells.val(x["fields"], "alias") for x in c["parties"]]]
         prev = p.get("follow_up_of") if p.get("search_question") else None
         return p.get("question", ""), prev, p.get("sources") or [], [x for x in redact if x]
 
@@ -380,7 +383,7 @@ def _register_answers(app, ctx, _hl_lock) -> None:
                 if ex:
                     return ex, None
                 c = case_svc.get_case(ov.db, case_id)
-                return dlg._msg(ov.db, c, r2["step"], "assistant", "answer_highlight", {"for": message_id, **(res or {"state": "failed", "picks": []}), "notice": qa.NOTICE},
+                return turn_send._msg(ov.db, c, r2["step"], "assistant", "answer_highlight", {"for": message_id, **(res or {"state": "failed", "picks": []}), "notice": qa.NOTICE},
                                 request.state.rid), None  # noqa: SLF001
             return ctx.idem(request, ov, "messages.highlight", b, run)
 

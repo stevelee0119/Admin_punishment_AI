@@ -4,7 +4,7 @@ from __future__ import annotations
 import copy as _copy
 
 from ..services.conversation import list_messages
-from . import copy as C, intent as I, interpret as R, morph as MO, place as P, plan, questions as QS, revise as RV, shape as SH
+from . import copy as C, intent as I, interpret as R, morph as MO, place as P, questions as QS, revise as RV, shape as SH
 from .engine_base import _FIX, _save
 from .engine_ctx import _CHANGER, _says_act
 from .engine_interp import (
@@ -20,6 +20,7 @@ from .read_change import _NOT_BUT
 from .engine_text import _bare, _it
 from .turn_send import _answer_msg, _msg
 from .turn_state import _Turn
+from . import cells
 
 
 def _turn_read(tn, _t: str = ""):
@@ -139,7 +140,7 @@ def _mark_changed(tn: _Turn) -> None:
     """4단계에서 혐의사실(행위 칸)을 고쳐 말했다: 조사 뒤 달라진 점이 있는 것이다(혐의사실 해석기 경로와 같은 규칙)."""
     paths = {x["path"] for x in tn.fix_extra}
     if (tn.step == 4 and any(p.startswith("/acts/") for p in paths) and "/case/allegation_change" not in paths
-            and plan.rec(tn.case["case_fields"], "allegation_change")):
+            and cells.rec(tn.case["case_fields"], "allegation_change")):
         tn.fix_extra.append(_it("/case/allegation_change", "changed"))
 
 

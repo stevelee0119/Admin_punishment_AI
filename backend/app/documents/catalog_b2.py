@@ -9,8 +9,6 @@ from __future__ import annotations
 from ..domain.util import known as v
 from .common import Missing, _cf, _fmt_date, _join, _set, approval_line, duty_word, unit_of
 
-# 다른 모듈·시험이 이 모듈 이름으로 부르는 것(정의는 각 조각에 있다)
-from .common import authority, command_unit  # noqa: F401
 from .facts import _charge_names, _charges, _snapshot_rows
 
 

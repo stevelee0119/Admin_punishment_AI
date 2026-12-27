@@ -21,8 +21,10 @@ from ..repositories.db import Database
 
 from ..resources import content_root
 from . import terms as old_terms
-from ..documents import hwpx, layout
+from ..documents import layout
 import base64
+from .passages import ARTICLE_NO as _LOCATOR
+from ..documents import package
 
 _CONTENT = content_root()
 # development 프로필에서 설치하는 패키지: 공개 법령 원문, 인사혁신처 편람(참고), 사용자 제공 통계(참고)
@@ -30,7 +32,6 @@ DEV_PACKAGE_DIRS = [_CONTENT / "dev-package", _CONTENT / "dev-package-forms", _C
                     _CONTENT / "dev-package-manual", _CONTENT / "dev-package-stats",
                     _CONTENT / "dev-package-guide"]  # 교재(scripts/build_guide_package.py)는 받은 뒤에 생긴다 — 없으면 건너뛴다
 FORM_CANDIDATES = _CONTENT / "form-candidates.json"
-_LOCATOR = re.compile(r"제\s*(\d+)\s*조(?:\s*의\s*(\d+))?")
 # 별지·별표 번호: '별지 제1호서식', '별지1', '별지 16의2' — DB 위치값은 '별지 1'과 '별지 제1호서식' 두 형식이 섞여 있다.
 # 법령·서식 목록·검색에서 숨기는 자료(근거 법령이 아닌 참고 자료, 2026-12-02 사용자 의견). 자료 자체는 설치·사용한다.
 LIST_HIDDEN = ("REF_MPM2022", "STAT_DISMISSAL", "LAW_RTA", "LAW_APA", "FORM_TEXT")  # LAW_APA: 행정절차법 일부 조문만(2026-12-13)
@@ -270,7 +271,7 @@ def form_layout(form_id: str) -> dict:
                   else "이 서식은 원본 파일(HWPX·PDF)이 자료 패키지에 없어 화면에 그대로 그릴 수 없습니다.")
         return {"id": form_id, "layout": None, "reason": reason, "has_pdf": has_pdf}
     data = _original_bytes(info)
-    hwpx.read_package(data)  # 안전 검사
+    package.read_package(data)  # 안전 검사
     return {"id": form_id, "layout": layout.extract(data), "reason": None, "has_pdf": has_pdf}
 
 

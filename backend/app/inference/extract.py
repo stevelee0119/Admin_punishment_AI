@@ -531,10 +531,14 @@ def _enum_rule(text: str, spec: QuestionSpec, fd, context: dict) -> list:
     return []
 
 
+# '피해자 A', '목격자 B', '참고인 갑' 같은 비식별 표기
+ALIAS = re.compile(r"(피해자|목격자|참고인|관련자)\s?([A-Z]|갑|을|병|정)(?![A-Za-z])")
+
+
 def _party_rule(text: str) -> list:
     out = []
     # '피해자 A', '목격자 B가', '참고인 갑은' 같은 비식별 표기(뒤에 붙는 조사는 표기에서 뺀다)
-    for k, m in enumerate(re.finditer(r"(피해자|목격자|참고인|관련자)\s?([A-Z]|갑|을|병|정)(?![A-Za-z])", text)):
+    for k, m in enumerate(ALIAS.finditer(text)):
         rel = {"피해자": "피해자", "목격자": "목격자"}.get(m.group(1), "기타")
         out += [_cand(text, f"/parties/+{k + 1}/alias", m.group(0), m.group(0)),
                             _cand(text, f"/parties/+{k + 1}/relation", rel, m.group(0))]

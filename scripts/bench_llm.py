@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
 from app.inference.llm import LlamaAdapter  # noqa: E402
-from app.services.conversation import _valid_candidate  # noqa: E402
+from app.services.evidence import _valid_candidate  # noqa: E402
 
 # 가상 사례(실제 인물·사건 아님). 정상·정정·질문 혼합·가정 문장을 섞는다.
 CASES = [

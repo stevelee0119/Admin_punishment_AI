@@ -6,10 +6,10 @@ import dataclasses
 import re
 
 from ..domain import fields as F, ranks as _ranks
-from . import copy as C, early as EY, intent as I, interpret as R, late, place as P, plan, questions as QS, revise as RV, shape as SH, when
+from . import copy as C, early as EY, intent as I, interpret as R, late, place as P, questions as QS, revise as RV, shape as SH, when
 from .engine_base import Extractor, _LABEL_PATH
 from .engine_ctx import _act
-from .engine_public import _SHAPE_OF, _label, _label_items, _route_fits
+from .engine_public import _SHAPE_OF, _label_items, _route_fits
 from .engine_read import _HEAD_JOSA, _STEM_JOSA, _question_words
 from .read_base import _WORD2, _ap, _nth
 from .engine_text import _bare, _it
@@ -18,6 +18,10 @@ from .interpret import _FIX_CUE, _known_path, _slot_paths
 from .questions.step2 import _duty_read
 from .read_common import _KIND_WORDS, _TOPIC, _word_occurs
 from .revise import _sq
+from ..domain.util import ISO_DAY
+from . import cells
+
+_SENT_SPLIT = re.compile(r"(?<=[.!?])\s+|\n")
 
 
 def _fix_items(case: dict, step: int, st: dict, t: "R.Target", quote: str, extractor: Extractor) -> list[dict]:
@@ -25,7 +29,7 @@ def _fix_items(case: dict, step: int, st: dict, t: "R.Target", quote: str, extra
     if t.key in P.FIELDS:  # 5~10단계 값 칸
         kind = P.FIELDS[t.key][1]
         if kind in ("date", "datetime", "delivery"):
-            old = late.dt_parts(str(plan.val(case["case_fields"], t.key) or ""))
+            old = late.dt_parts(str(cells.val(case["case_fields"], t.key) or ""))
             new = late.dt_parts(quote)
             pp = {k: new[k] or old[k] for k in old}
             if not any(new.values()) or not pp["y"] or not pp["md"] or (kind != "date" and not pp["hm"]):
@@ -34,7 +38,7 @@ def _fix_items(case: dict, step: int, st: dict, t: "R.Target", quote: str, extra
         pl = P.verify({"values": [{"field": t.label, "quote": quote}]}, quote, [t.key])
         return [_it(f"/case/{k}", v) for k, v in pl.items]
     if t.key in _LABEL_PATH:  # 인적사항·장소·상대방
-        more, fol, _s = _label_items(case, plan.Question("done", ""), quote, t.key, quote, _copy.deepcopy(st))
+        more, fol, _s = _label_items(case, cells.Question("done", ""), quote, t.key, quote, _copy.deepcopy(st))
         return [] if fol else more
     return []
 
@@ -73,7 +77,7 @@ def _dt_merge(value: str, post: str, with_time: bool) -> str | None:
     return f"{y}-{md}" + (f" {hm}" if with_time else "")
 
 
-def _acts_said(case: dict, cur: plan.Question, text: str) -> dict | None:
+def _acts_said(case: dict, cur: cells.Question, text: str) -> dict | None:
     """말이 가리키는 일: 'N번째'라고 했으면 그 일, 아니면 지금 묻는 일, 일이 하나면 그 일."""
     acts = case.get("acts") or []
     n = _nth(text)
@@ -86,20 +90,20 @@ def _fixable(case: dict, step: int, act: dict | None) -> list[tuple[str, str, ob
     """고쳐 말할 수 있는 지금 값: (종류, 열쇠, 지금 값, 그 칸을 가리키는 낱말)."""
     cands: list[tuple[str, str, object, set]] = []  # (종류, 열쇠, 지금 값, 단서 낱말)
     for lab in ("소속", "계급", "성명", "직책", "군번"):
-        v = plan.val(case["subject"], _LABEL_PATH[lab].rsplit("/", 1)[1])
+        v = cells.val(case["subject"], _LABEL_PATH[lab].rsplit("/", 1)[1])
         if v not in (None, ""):
             cands.append(("rank" if lab == "계급" else "subject", lab, v, {lab} | ({"이름"} if lab == "성명" else set())))
     for k, (_lab, kind, s_) in P.FIELDS.items():
-        v = plan.val(case["case_fields"], k)
+        v = cells.val(case["case_fields"], k)
         if s_ == step and isinstance(v, str) and v:
             cands.append((kind, k, v, P.label_grams(k) | set(_KIND_WORDS.get(kind, ()))))
     if act:
-        loc = plan.val(act["fields"], "location")
+        loc = cells.val(act["fields"], "location")
         if loc:
             cands.append(("location", act["id"], loc, set(_KIND_WORDS["location"])))
-        if plan.val(act["fields"], "date_mode") == "exact" and plan.val(act["fields"], "date_exact"):
-            tt = plan.val(act["fields"], "time_text") or ""
-            cands.append(("when", act["id"], plan.val(act["fields"], "date_exact") + (f" {tt}" if re.fullmatch(r"\d{2}:\d{2}", tt) else ""),
+        if cells.val(act["fields"], "date_mode") == "exact" and cells.val(act["fields"], "date_exact"):
+            tt = cells.val(act["fields"], "time_text") or ""
+            cands.append(("when", act["id"], cells.val(act["fields"], "date_exact") + (f" {tt}" if re.fullmatch(r"\d{2}:\d{2}", tt) else ""),
                           set(_KIND_WORDS["when"])))
     return cands
 
@@ -127,7 +131,7 @@ def _fixed_items(case: dict, st: dict, kind: str, key: str, v: object, post: str
     if not new or len(new) > 40 or _sq(new) == _sq(v):
         return []
     if kind in ("subject", "rank"):
-        more, fol, _s = _label_items(case, plan.Question("done", ""), new, key, new, _copy.deepcopy(st))
+        more, fol, _s = _label_items(case, cells.Question("done", ""), new, key, new, _copy.deepcopy(st))
         return [] if fol else more
     if kind == "location":
         a = _act(case, key)
@@ -139,9 +143,9 @@ def _fixed_items(case: dict, st: dict, kind: str, key: str, v: object, post: str
     return []
 
 
-def _inline_fixes(case: dict, step: int, st: dict, cur: plan.Question, ftext: str) -> tuple[str, list[dict]]:
+def _inline_fixes(case: dict, step: int, st: dict, cur: cells.Question, ftext: str) -> tuple[str, list[dict]]:
     """답에 섞인 고쳐 말하기 문장을 떼어 반영할 항목으로 만든다. 반환: (남은 말, 항목)."""
-    sents = [x for x in re.split(r"(?<=[.!?])\s+|\n", ftext.strip()) if x.strip()]
+    sents = [x for x in _SENT_SPLIT.split(ftext.strip()) if x.strip()]
     keep: list[str] = []
     items: list[dict] = []
     for sent in sents:
@@ -194,7 +198,7 @@ def _new_text(text: str) -> str:
 
 def _prev_items(db, case: dict, st: dict, t: "R.Target", quote: str) -> list[dict]:
     """앞에서 답한 질문(prev)을 고쳐 말한 조각 → 그 질문의 규칙이 읽은 항목(읽지 못하면 넣지 않는다)."""
-    q = plan.Question(t.key, t.text, None, t.act_id)
+    q = cells.Question(t.key, t.text, None, t.act_id)
     if t.key == "duty":
         tm = _TOPIC.match(quote)
         v = _duty_read(db, case, t.act_id, tm.group("rest") if tm else quote) if t.act_id else None
@@ -213,7 +217,7 @@ def _prev_items(db, case: dict, st: dict, t: "R.Target", quote: str) -> list[dic
 def _fix_split(text: str) -> list[str]:
     """문장 → 마디. 고쳐 달라는 말 뒤에 이어진 말('…고쳐 주시고 의무 조항은 …')과 쉼표 뒤는 따로."""
     out: list[str] = []
-    for sent in re.split(r"(?<=[.!?])\s+|\n", (text or "").strip()):
+    for sent in _SENT_SPLIT.split((text or "").strip()):
         rest = sent.strip()
         while rest:
             m = _FIX_REQ_END.search(rest)
@@ -234,7 +238,7 @@ def _fix_fields(case: dict) -> list[tuple[str, str, int | None]]:
                 out.append((f"/{scope}/{k}", c["value"], None))
     for n, m in enumerate(case.get("materials") or [], 1):
         for k in ("name", "made_date"):
-            v = plan.val(m["fields"], k)
+            v = cells.val(m["fields"], k)
             if isinstance(v, str) and v:
                 out.append((f"/materials/{m['id']}/{k}", v, n))
     for p in case.get("parties") or []:
@@ -270,17 +274,17 @@ def _old_part(pre: str, v: str) -> str | None:
 def _field_named(case: dict, path: str, clause: str) -> bool:
     """마디에 그 칸을 가리키는 말이 있는가: 칸 이름표의 낱말(프로그램 이름표에서 읽음), 사람 칸은 그 사람을 가리키는 말(관계·별칭)."""
     k = path.rsplit("/", 1)[-1]
-    words = {w for lab in R.field_labels([path]) for w in _WORD2.findall(lab)}
+    words = {w for lab in F.field_labels([path]) for w in _WORD2.findall(lab)}
     if path.startswith("/case/") and k in P.FIELDS:
         words |= set(P.label_grams(k)) | set(_KIND_WORDS.get(P.FIELDS[k][1], ()))
     if path.startswith("/subject/"):
         words |= {"이름"} if k == "name" else set()
-        words |= {w for lab in R.field_labels([re.sub(r"_at_act$", "", path)]) for w in _WORD2.findall(lab)}
+        words |= {w for lab in F.field_labels([re.sub(r"_at_act$", "", path)]) for w in _WORD2.findall(lab)}
     if path.startswith("/parties/"):
         pid = path.split("/")[2]
         p = next((x for x in case.get("parties") or [] if x["id"] == pid), None)
         if p:
-            words |= {w for key in ("relation", "alias") for w in _WORD2.findall(str(plan.val(p["fields"], key) or ""))}
+            words |= {w for key in ("relation", "alias") for w in _WORD2.findall(str(cells.val(p["fields"], key) or ""))}
     return any(_word_occurs(w, clause) for w in words if len(w) >= 2)
 
 
@@ -362,9 +366,9 @@ def _fix_by_old_value(case: dict, unit: str) -> list[dict] | None:
     # 앞서 한 말을 가리킨 꼴('A라고 했는데 B')은 옛 값이 맞으면 된다(2026-12-06 규칙의 두 근거, 2026-12-07 감사)
     named = (lambda path: _field_named(case, path, bare)) if RV.contrast_kind(bare) == "nb" else (lambda _path: True)
     hits: list[tuple[str, str]] = []
-    act_days = {plan.val(a["fields"], k) for a in case.get("acts") or [] for k in ("date_exact", "date_start", "date_end")}
+    act_days = {cells.val(a["fields"], k) for a in case.get("acts") or [] for k in ("date_exact", "date_start", "date_end")}
     for path, v, pos in _fix_fields(case):
-        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
+        if ISO_DAY.fullmatch(v):
             new = None if v in act_days and not RV.OTHER_DT.search(bare) else _new_date(bare, sp, v)
         elif re.fullmatch(r"[\dA-Za-z]+(?:-[\dA-Za-z]+)+", v):
             new = _new_code(bare, sp, v)
@@ -402,13 +406,13 @@ def _fix_halves(unit: str) -> tuple[str, str] | None:
     return head, tail
 
 
-def _named_before(case: dict, st: dict, cur: plan.Question, act: dict | None, head: str) -> list:
+def _named_before(case: dict, st: dict, cur: cells.Question, act: dict | None, head: str) -> list:
     """앞말에 칸 이름 낱말이 든, 이미 답한 앞 질문: ((맞은 낱말 수, 글자 수), 질문, 칸 경로)."""
     found = []
     for slot in QS.ordered("reread"):
         if slot == cur.slot:
             continue
-        q = plan.Question(slot, C.ASK.get(slot, ""), None, act["id"] if act and QS.of(slot).per_act else None)
+        q = cells.Question(slot, C.ASK.get(slot, ""), None, act["id"] if act and QS.of(slot).per_act else None)
         if QS.of(slot).per_act and not q.act_id:
             continue
         try:
@@ -426,7 +430,7 @@ def _named_before(case: dict, st: dict, cur: plan.Question, act: dict | None, he
     return found
 
 
-def _reread_as(db, case: dict, st: dict, q: plan.Question, fields: list[str], tail: str) -> list[dict]:
+def _reread_as(db, case: dict, st: dict, q: cells.Question, fields: list[str], tail: str) -> list[dict]:
     """뒷말을 그 질문의 규칙으로 읽는다. 읽히지 않거나 되물어야 하면 빈 목록."""
     if q.slot == "duty":  # 의무 조항은 추천 번호·조문 번호로 고른다(문장을 그대로 적지 않음)
         v = _duty_read(db, case, q.act_id, tail)
@@ -443,7 +447,7 @@ def _reread_as(db, case: dict, st: dict, q: plan.Question, fields: list[str], ta
     return its if its and not fol and fits else []
 
 
-def _fix_reread(case: dict, step: int, st: dict, cur: plan.Question, unit: str, db=None) -> list[dict] | None:
+def _fix_reread(case: dict, step: int, st: dict, cur: cells.Question, unit: str, db=None) -> list[dict] | None:
     """③ 고쳤다고 밝힌 뒤의 말을, 그 칸 이름이 든 앞 질문 하나의 규칙으로 다시 읽는다."""
     halves = _fix_halves(unit)
     if halves is None:
@@ -469,7 +473,7 @@ def _compound_head(w: str, text: str) -> bool:
     return False
 
 
-def _fix_resolve(case: dict, step: int, st: dict, cur: plan.Question, unit: str, fields_only: bool = False, db=None) -> list[dict] | None:
+def _fix_resolve(case: dict, step: int, st: dict, cur: cells.Question, unit: str, fields_only: bool = False, db=None) -> list[dict] | None:
     got = _fix_by_old_value(case, unit)
     if fields_only:
         return got
@@ -480,7 +484,7 @@ def _fix_resolve(case: dict, step: int, st: dict, cur: plan.Question, unit: str,
         if rv.items and not rv.ask:
             have = {i["path"] for i in got or []}
             return (got or []) + [i for i in rv.items if i["path"] not in have] + (
-                [_it("/case/allegation_change", "changed")] if step == 4 and plan.rec(case["case_fields"], "allegation_change") else [])
+                [_it("/case/allegation_change", "changed")] if step == 4 and cells.rec(case["case_fields"], "allegation_change") else [])
     return got or _fix_reread(case, step, st, cur, unit, db)
 
 
@@ -515,7 +519,7 @@ def _guessed_fix(clause: str) -> bool:
     return SH.conjecture(clause)
 
 
-def _value_fixes(case: dict, step: int, st: dict, cur: plan.Question, ftext: str, fields_only: bool = False,
+def _value_fixes(case: dict, step: int, st: dict, cur: cells.Question, ftext: str, fields_only: bool = False,
                  prior: bool = False, db=None) -> tuple[str, list[dict]]:
     """앞 답을 고쳐 말한 마디를 떼어 반영할 항목으로 만든다. 반환: (지금 질문의 답으로 남은 말, 항목).
     fields_only: 옛 값으로만 가린다(달라진 점 질문 — 행위 칸 고치기는 그 질문의 해석기가 한다).
@@ -598,7 +602,7 @@ _DT_PART_FIX = re.compile(r"^\s*(?P<lab>[가-힣 ]{0,14}?)\s*(?P<what>시간|시
                           r"(?:바뀌|바꼈|바뀐|변경|정정|수정|옮기|옮겼|옮겨|고쳐|고쳤|조정)")
 
 
-def _dt_part_fix(case: dict, step: int, cur: plan.Question, text: str) -> list[dict] | None:
+def _dt_part_fix(case: dict, step: int, cur: cells.Question, text: str) -> list[dict] | None:
     """이 단계에 이미 적힌 일시 칸 하나의 말한 부분만 바꾼다(나머지는 그대로). 지금 질문의 칸은 대상이 아니다.
     대상을 하나로 가릴 수 없으면 None(저장하지 않고 예전 흐름에 맡긴다 — 짐작하지 않음)."""
     b = _bare(text).strip()
@@ -611,7 +615,7 @@ def _dt_part_fix(case: dict, step: int, cur: plan.Question, text: str) -> list[d
     mine = P.asked(cur.slot)
     cands = []
     for k, (_label, _kind, st_) in P.FIELDS.items():
-        v = plan.val(case.get("case_fields") or {}, k)
+        v = cells.val(case.get("case_fields") or {}, k)
         if st_ != step or k in mine or P._vtype(k) == "text" or not isinstance(v, str) or len(v) < 10:  # noqa: SLF001
             continue
         if timed and len(v) < 16:
@@ -639,7 +643,7 @@ def _without_old_side(case: dict, act: dict | None, cmd):
     if not m:
         return cmd
     box = act["fields"] if act else (case.get("subject") if cmd.scope == "subject" else case.get("case_fields")) or {}
-    cur = plan.val(box, cmd.key)
+    cur = cells.val(box, cmd.key)
     if cmd.key == "act_sentence" or not isinstance(cur, str) or not cur or len(cur) > 40:
         return cmd                       # 문장을 통째로 고치는 말의 '…에서'는 옛 값이 아니다
     a = m.group("a").strip()

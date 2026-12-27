@@ -7,10 +7,12 @@ from __future__ import annotations
 from tests.conftest import new_case
 from tests.test_dialogue_engine import _case
 from tests.test_dialogue_script import _advance
-from app.dialogue import plan as P, charges as CH
-from app.dialogue.engine import _SURCHARGE_SAY
+from app.dialogue import charges as CH
+from app.dialogue.engine_base import _SURCHARGE_SAY
 from app.dialogue.when import spoken_to_digits
 from app.services import allegation as AL
+from app.dialogue.questions import ask
+from app.documents import facts
 
 ACTS = "12. 1. 후임병에게 담배 1갑을 빌려서 갚아주지 않고, 12. 3.에는 부소대장에게 10만원을 빌려 사이버 도박을 했어."
 
@@ -71,7 +73,7 @@ def test_spoken_time_words():
 
 
 def test_short_title_does_not_cut_mid_word():
-    assert P.short_title("후임병에게 담배 1갑을 빌려서 갚아주지 않았다") == "후임병에게 담배 1갑을 빌려서…"
+    assert ask.short_title("후임병에게 담배 1갑을 빌려서 갚아주지 않았다") == "후임병에게 담배 1갑을 빌려서…"
 
 
 def _act(text):
@@ -186,17 +188,16 @@ def test_victim_request_given_in_first_answer(api):
 
 def test_directions_go_into_attendance_place():
     """찾아오는 방법은 출석장소 뒤 괄호로 함께 적는다(출석통지서·피해자 개최일시 안내, 2026-12-05 사용자 요청)."""
-    from app.documents import catalog_c as CC
     from app.services.advice import _victim_request_text
     kv = lambda x: {"value": x, "knowledge_state": "known"}  # noqa: E731
     case = {"case_fields": {"hearing_place": kv("대대 본부 회의실"), "hearing_directions": kv("내비게이션 목적지 : 남성대 교회")},
             "parties": [{"fields": {"relation": kv("피해자"), "schedule_notice": kv("yes"), "alias": kv("피해자 A")}}]}
-    assert CC.hearing_place_text(case) == "대대 본부 회의실(내비게이션 목적지 : 남성대 교회)"
+    assert facts.hearing_place_text(case) == "대대 본부 회의실(내비게이션 목적지 : 남성대 교회)"
     assert "안내할 장소: 대대 본부 회의실(내비게이션 목적지 : 남성대 교회)" in _victim_request_text(case)
     case["case_fields"]["hearing_directions"] = {"value": None, "knowledge_state": "explicitly_none"}
-    assert CC.hearing_place_text(case) == "대대 본부 회의실"
+    assert facts.hearing_place_text(case) == "대대 본부 회의실"
     case["case_fields"].pop("hearing_place")
-    assert CC.hearing_place_text(case) is None
+    assert facts.hearing_place_text(case) is None
 
 
 def test_resolution_cover_unit_and_blank_signature(api):

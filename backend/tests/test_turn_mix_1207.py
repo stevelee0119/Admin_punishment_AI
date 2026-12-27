@@ -13,6 +13,9 @@ import pytest
 
 from app.dialogue import engine as E
 from app.dialogue import interpret as R
+from app.dialogue import engine_slots
+from app.dialogue import read_act
+from app.dialogue import read_topic
 from tests.flow24 import EV, flow  # noqa: F401
 
 _CASES = [
@@ -103,7 +106,7 @@ def test_branch_questions_are_not_ai_targets(flow):  # noqa: F811
     ("후임병을 때렸어요", None),
 ])
 def test_reason_clause(text, want):
-    assert E._reason_clause(text) == want  # noqa: SLF001
+    assert read_act._reason_clause(text) == want  # noqa: SLF001
 
 
 @pytest.mark.parametrize("text,ok", [
@@ -111,7 +114,7 @@ def test_reason_clause(text, want):
     ("청소를 안 했다는 이유로", False), ("징계의결요구로 건의합니다", False),
 ])
 def test_reason_sentence_shape(text, ok):
-    assert bool(E._REASON_SENT.search(text)) is ok  # noqa: SLF001
+    assert bool(read_topic._REASON_SENT.search(text)) is ok  # noqa: SLF001
 
 
 # ---- 2차(2026-12-07): 질문·보류·혼잣말·다른 칸 문장을 지금 칸 값으로 저장하지 않는다 / '모름'·'미정'은 모름으로 ----
@@ -187,7 +190,7 @@ def test_asking_shape(text, ok):
     ("당직사관 근무상황보고서 하나만 올릴 예정입니다.", False), ("카카오톡 대화 내용이요", False),
 ])
 def test_not_material_sentence(text, ok):
-    assert E._not_material_sentence(text) is ok  # noqa: SLF001
+    assert engine_slots._not_material_sentence(text) is ok  # noqa: SLF001
 
 
 # ---- 프로그램의 질문·선택지 글을 되풀이한 구절 속 낱말은 새 사실이 아니다(AI 판정 뒤 코드 검사, 2026-12-07) ----

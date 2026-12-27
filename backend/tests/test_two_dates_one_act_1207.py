@@ -2,7 +2,8 @@
 날짜 앞의 말이 아직 끝나지 않은 마디(받는 사람·목적어·곳 등 조사로 끝남)면 그 날짜에서 일을 나누지 않는다."""
 import pytest
 
-from app.dialogue.engine import _split_acts, _strip_when
+from app.dialogue.engine_ctx import _split_acts
+from app.dialogue.read_act import _strip_when
 from app.dialogue import when
 from tests.flow24 import flow  # noqa: F401
 

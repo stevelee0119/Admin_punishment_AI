@@ -7,12 +7,14 @@ from ..domain.errors import ApiError
 from ..domain.util import loads
 from ..retrieval import knowledge
 from ..services import allegation as AL, allegation as AL_, allegation as A_, committee, procedure
-from . import apply as A, copy as C, late, plan, polish as PL
+from . import apply as A, copy as C, late, polish as PL
 from .engine_base import _fresh
 from .engine_ctx import _POLISHER, _POLISH_LATER, _RECOMMENDER, _RECOMMEND_LATER
 from .engine_msgs import _ack, _act_day, _dot_date, _group_needed, _polish_targets, _show_disp, sort_acts_by_date
 from .engine_text import _it
 from .turn_send import _msg, _question_msg, plan_ahead
+from . import cells
+from .questions import step2
 
 
 def _step_done(db, case, step, rid) -> dict:
@@ -80,7 +82,7 @@ def recommend_now(db, case, step: int, notice_id: str, rid, recommender) -> list
         return []
     tok, tok2 = _RECOMMENDER.set(recommender), _RECOMMEND_LATER.set(False)  # 여기서는 기다리지 않고 바로 추천한다
     try:
-        q = plan.Question(p["slot"], p.get("q_text") or "", p.get("q_why"), p.get("act_id"))
+        q = cells.Question(p["slot"], p.get("q_text") or "", p.get("q_why"), p.get("act_id"))
         msg = _question_msg(db, case, step, q, rid, p.get("lead") or "", extra={"recommend_for": notice_id})
     finally:
         _RECOMMENDER.reset(tok)
@@ -123,9 +125,9 @@ def _polish_acts(db, case, step, rid, polish_for: str | None = None, reasons: li
     items, lines = [], []
     for n, a in enumerate(case["acts"], 1):
         rule = AL.rule_sentence(case, a)
-        if not rule or plan.val(a["fields"], "polished_from") == rule:
+        if not rule or cells.val(a["fields"], "polished_from") == rule:
             continue
-        if stale_only and not plan.val(a["fields"], "polished_from"):
+        if stale_only and not cells.val(a["fields"], "polished_from"):
             continue  # 4단계: 1단계에서 다듬었는데 사실이 바뀐 일만 다시 다듬는다(다듬지 못했던 일은 같은 입력이라 다시 부르지 않음)
         new, why = PL.polish(rule, ask, AL.STYLE_TEXT)
         if reasons is not None:
@@ -209,7 +211,7 @@ def _tally_proposal(db, case, step, st, rid) -> list[dict]:
 
 
 def _tally_diff(db, case, step, rid) -> list[dict]:
-    dec, per = plan.val(case["case_fields"], "decision_disposition"), plan.val(case["case_fields"], "decision_period")
+    dec, per = cells.val(case["case_fields"], "decision_disposition"), cells.val(case["case_fields"], "decision_period")
     if not dec:
         return []
     try:
@@ -226,11 +228,11 @@ def _tally_diff(db, case, step, rid) -> list[dict]:
 def _auto_surcharge(db, case: dict, step: int, rid, mid: str | None) -> tuple[list[dict], dict]:
     """징계부가금 대상 여부: 묻지 않고 혐의사실·징계건명의 금품·공금 낱말로 정해 반영을 알린다(2026-12-05 사용자 결정).
     2단계는 모든 행위의 징계건명이 정해진 뒤, 5단계는 아직 정하지 않았으면 바로."""
-    if not mid or step not in (2, 5) or not case["acts"] or plan.rec(case["case_fields"], "surcharge_applicable"):
+    if not mid or step not in (2, 5) or not case["acts"] or cells.rec(case["case_fields"], "surcharge_applicable"):
         return [], case
-    if step == 2 and not all(plan.rec(a["fields"], "charge_category") for a in case["acts"]):
+    if step == 2 and not all(cells.rec(a["fields"], "charge_category") for a in case["acts"]):
         return [], case
-    value, word = plan.surcharge_guess(case)
+    value, word = step2.surcharge_guess(case)
     res = A.apply_values(db, case, [_it("/case/surcharge_applicable", value)], mid)
     case = _fresh(db, case["id"])
     text = C.SURCHARGE_YES.format(word=word) if value == "yes" else C.SURCHARGE_NO
@@ -243,8 +245,8 @@ def _prefill_from_settings(db, case: dict, step: int, mid: str, rid) -> dict | N
     if step != 5:
         return None
     cf = case["case_fields"]
-    if plan.rec(cf, "committee_name") and plan.rec(cf, "authority_title"):
-        cur, auth = plan.val(cf, "committee_name"), plan.val(cf, "authority_title")
+    if cells.rec(cf, "committee_name") and cells.rec(cf, "authority_title"):
+        cur, auth = cells.val(cf, "committee_name"), cells.val(cf, "authority_title")
         unit = (settings_values(db).get("unit.name") or "").strip() or None
         com = late.committee_of(auth, unit)
         # 예전 규칙으로 자동으로 만든 이름('참모총 징계위원회'·'참모차 징계위원회')은 부대 정보 기준 이름으로 바꾼다(2026-12-06 사용자 요청)
@@ -259,10 +261,10 @@ def _prefill_from_settings(db, case: dict, step: int, mid: str, rid) -> dict | N
     if not title:
         return None
     items = []
-    if not plan.rec(cf, "authority_title"):
+    if not cells.rec(cf, "authority_title"):
         items.append(_it("/case/authority_title", title))
-    com = late.committee_of(plan.val(cf, "authority_title") or title, (sv.get("unit.name") or "").strip() or None)
-    if not plan.rec(cf, "committee_name") and com:
+    com = late.committee_of(cells.val(cf, "authority_title") or title, (sv.get("unit.name") or "").strip() or None)
+    if not cells.rec(cf, "committee_name") and com:
         items.append(_it("/case/committee_name", com))
     if not items:
         return None

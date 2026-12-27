@@ -5,8 +5,9 @@ import re
 
 from ..domain import ranks as _ranks
 from ..inference import extract as X
-from . import cells as CL, concrete, frames as FR, late, style as ST, when
-from .engine_base import _ALIAS, _RANK, _TIMEWORD
+from . import cells as CL, concrete, frames as FR, style as ST, when
+from ..inference.extract import ALIAS as _ALIAS
+from .engine_base import _RANK, _TIMEWORD
 from .engine_ctx import _CONJ_END, _KINDER
 from .engine_text import _AGREE, _bare, _close_verb_go, _content_of, _it, clean, formal
 from .read_base import _ap
@@ -280,8 +281,11 @@ def _at_act_items(case: dict, text: str) -> list[dict]:
     return out
 
 
+_TIMES = re.compile(r"(한|두|세|네|다섯|\d+)\s*(?:번|회)")
+
+
 def _count(t: str) -> str:
-    m = re.search(r"(한|두|세|네|다섯|\d+)\s*(?:번|회)", t)
+    m = _TIMES.search(t)
     if not m:
         return clean(t)
     n = {"한": 1, "두": 2, "세": 3, "네": 4, "다섯": 5}.get(m.group(1)) or int(m.group(1))

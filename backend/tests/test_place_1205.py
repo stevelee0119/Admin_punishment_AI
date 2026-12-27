@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from app.dialogue import engine as E
 from app.dialogue import place as P
+from app.dialogue import engine_text
+from app.dialogue import read_base
 from tests.test_dialogue_engine import _case, _db, fake_extractor
 from tests.test_dialogue_s5_10 import cf, q, start
 
@@ -157,9 +159,9 @@ def test_zero_width_and_fullwidth_normalized(api):
     m = say(api, c, "２０２６년 １２월​ １일이요", 5)
     assert cf(api, c, "referral_date")["value"] == "2026-12-01"
     assert m[0]["payload"]["text"] == "２０２６년 １２월​ １일이요"  # 화면에는 원문 그대로
-    assert E.normalize_input("ㅋㅋ ＡＩ") == "ㅋㅋ AI"
+    assert read_base.normalize_input("ㅋㅋ ＡＩ") == "ㅋㅋ AI"
 
 
 def test_conditional_question_not_stored_and_formal_negation():
     assert P.why_not("hearing_directions", "찾아오는 방법을 안 적으면 문제가 되나") == "question"
-    assert E.formal("인정하지 않은 건 아니에요") == "인정하지 않은 건 아님"
+    assert engine_text.formal("인정하지 않은 건 아니에요") == "인정하지 않은 건 아님"

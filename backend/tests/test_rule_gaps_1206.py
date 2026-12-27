@@ -14,8 +14,13 @@ import pytest
 from app.dialogue import duty as D
 from app.dialogue import engine as E
 from app.dialogue import late as L
-from app.dialogue import plan
 from app.dialogue import questions as QS
+from app.dialogue import cells
+from app.dialogue import engine_read
+from app.dialogue import engine_slots
+from app.dialogue import read_act
+from app.dialogue import read_base
+from app.dialogue import read_fix
 from tests.test_dialogue_engine import _case, _db, fake_extractor
 from tests.test_dialogue_review import _new
 
@@ -28,12 +33,12 @@ def _items(its):
 @pytest.mark.parametrize("text", ["왜 그랬는지는 아직 모릅니다", "그건 몰랐어요", "본인도 모른다고 합니다", "아직은 모를 것 같아요",
                                   "나중에 알려 드릴게요", "나중에", "나중에 확인해서 말씀드릴게요", "잘 모르겠어요", "모름"])
 def test_unknown_forms(text):
-    assert E._is_unknown(text), text  # noqa: SLF001
+    assert read_base._is_unknown(text), text  # noqa: SLF001
 
 
 @pytest.mark.parametrize("text", ["처음에 수령을 거부했다가 나중에 받았어요", "나중에 사과했다고 합니다", "그 자리에서는 부인하다가 나중에 인정했습니다"])
 def test_later_fact_is_not_unknown(text):
-    assert not E._is_unknown(text), text  # noqa: SLF001
+    assert not read_base._is_unknown(text), text  # noqa: SLF001
 
 
 # ---- 건의: 부정 ----
@@ -41,14 +46,14 @@ def test_later_fact_is_not_unknown(text):
                                   "징계의결 불요구로 건의합니다", "요구하지 않기로 했어요"])
 def test_referral_negated_is_not_required(api, text):
     c = _new(api)
-    its, *_ = QS.answer("decision", plan.Question("decision", ""), _case(api, c), text, {}, fake_extractor)  # noqa: SLF001
+    its, *_ = QS.answer("decision", cells.Question("decision", ""), _case(api, c), text, {}, fake_extractor)  # noqa: SLF001
     assert _items(its).get("/case/referral_decision") == "not_required", (text, its)
 
 
 @pytest.mark.parametrize("text", ["징계의결을 요구하는 것으로 건의할게요", "요구로 하겠습니다", "징계위원회에 넘기기로 했어요"])
 def test_referral_request_still_read(api, text):
     c = _new(api)
-    its, *_ = QS.answer("decision", plan.Question("decision", ""), _case(api, c), text, {}, fake_extractor)  # noqa: SLF001
+    its, *_ = QS.answer("decision", cells.Question("decision", ""), _case(api, c), text, {}, fake_extractor)  # noqa: SLF001
     assert _items(its).get("/case/referral_decision") == "request", (text, its)
 
 
@@ -56,20 +61,20 @@ def test_referral_request_still_read(api, text):
 def test_at_act_same_except_stated_rank(api):
     c = _new(api, subject=True)
     case = _case(api, c)
-    got = _items(E._at_act_items(case, "그때는 일병이었고 소속이랑 직책은 같아요"))  # noqa: SLF001
+    got = _items(read_act._at_act_items(case, "그때는 일병이었고 소속이랑 직책은 같아요"))  # noqa: SLF001
     assert got["/subject/rank_at_act"] in ("일병", "일등병") and got["/subject/unit_at_act"] == "제3보병대대 1중대" and got["/subject/position_at_act"] == "운전병"
 
 
 def test_at_act_same_except_stated_position(api):
     c = _new(api, subject=True)
-    got = _items(E._at_act_items(_case(api, c), "소속은 같은데 그때는 행정병이었어요"))  # noqa: SLF001
+    got = _items(read_act._at_act_items(_case(api, c), "소속은 같은데 그때는 행정병이었어요"))  # noqa: SLF001
     assert got["/subject/position_at_act"] == "행정병" and got["/subject/unit_at_act"] == "제3보병대대 1중대"
 
 
 @pytest.mark.parametrize("text", ["네, 같아요.", "지금이랑 똑같아요", "같습니다"])
 def test_at_act_plain_same_unchanged(api, text):
     c = _new(api, subject=True)
-    got = _items(E._at_act_items(_case(api, c), text))  # noqa: SLF001
+    got = _items(read_act._at_act_items(_case(api, c), text))  # noqa: SLF001
     assert got == {"/subject/unit_at_act": "제3보병대대 1중대", "/subject/rank_at_act": "상등병", "/subject/position_at_act": "운전병"}
 
 
@@ -94,7 +99,7 @@ def test_non_citations_left_alone(api, text):
                                        ("근신 10일 3표", [("근신", "10일", "3")])])
 def test_spoken_periods_in_votes(api, text, want):
     c = _new(api)
-    its, *_ = QS.answer("vote", plan.Question("vote", ""), _case(api, c), text, {})
+    its, *_ = QS.answer("vote", cells.Question("vote", ""), _case(api, c), text, {})
     got = _items(its)
     for i, (d, p, n) in enumerate(want, start=1):
         assert got[f"/votes/+{i}/disposition"] == d and got[f"/votes/+{i}/period"] == p and got[f"/votes/+{i}/count"] == n, (text, got)
@@ -109,14 +114,14 @@ def test_spoken_period_words_not_touched_elsewhere():
 @pytest.mark.parametrize("text", ["네", "넵", "ㅇㅇ 동일함", "그대로예요", "변동 없습니다", "맞아요", "예 동일합니다"])
 def test_at_act_yes_means_same(api, text):
     c = _new(api, subject=True)
-    got = _items(E._at_act_items(_case(api, c), text))  # noqa: SLF001
+    got = _items(read_act._at_act_items(_case(api, c), text))  # noqa: SLF001
     assert got == {"/subject/unit_at_act": "제3보병대대 1중대", "/subject/rank_at_act": "상등병", "/subject/position_at_act": "운전병"}, (text, got)
 
 
 @pytest.mark.parametrize("text", ["아니요, 그때는 2중대 행정병이었어요", "아뇨 본부중대였습니다"])
 def test_at_act_no_with_values_reads_values(api, text):
     c = _new(api, subject=True)
-    got = _items(E._at_act_items(_case(api, c), text))  # noqa: SLF001
+    got = _items(read_act._at_act_items(_case(api, c), text))  # noqa: SLF001
     assert got.get("/subject/unit_at_act") not in (None, "제3보병대대 1중대", text), (text, got)
 
 
@@ -137,21 +142,21 @@ def test_request_to_program_still_asking(text):
                                        ("진행 안 한대요", "not_proceed"), ("진행하지 않는답니다", "not_proceed"), ("일단 보류한대요", "not_proceed")])
 def test_proceed_reported(api, text, want):
     c = _new(api)
-    its, *_ = QS.answer("proceed", plan.Question("proceed", ""), _case(api, c), text, {}, fake_extractor)  # noqa: SLF001
+    its, *_ = QS.answer("proceed", cells.Question("proceed", ""), _case(api, c), text, {}, fake_extractor)  # noqa: SLF001
     assert _items(its).get("/case/proceed_decision") == want, (text, its)
 
 
 @pytest.mark.parametrize("text", ["진행할지는 아직 모르겠어요", "진행 여부는 미정입니다"])
 def test_proceed_undecided_not_stored_as_proceed(api, text):
     c = _new(api)
-    its, *_ = QS.answer("proceed", plan.Question("proceed", ""), _case(api, c), text, {}, fake_extractor)  # noqa: SLF001
+    its, *_ = QS.answer("proceed", cells.Question("proceed", ""), _case(api, c), text, {}, fake_extractor)  # noqa: SLF001
     assert _items(its).get("/case/proceed_decision") != "proceed", (text, its)
 
 
 @pytest.mark.parametrize("text", ["안 바뀌었어요", "바뀐 건 없습니다", "달라진 게 없어요"])
 def test_at_act_unchanged_means_same(api, text):
     c = _new(api, subject=True)
-    got = _items(E._at_act_items(_case(api, c), text))  # noqa: SLF001
+    got = _items(read_act._at_act_items(_case(api, c), text))  # noqa: SLF001
     assert got.get("/subject/unit_at_act") == "제3보병대대 1중대" and got.get("/subject/position_at_act") == "운전병", (text, got)
 
 
@@ -159,7 +164,7 @@ def test_at_act_unchanged_means_same(api, text):
 def test_decision_proposal_confirmed_by_short_agreement(api, text):
     c = _new(api)
     st = {"proposal": {"disposition": "근신", "period": "10일"}}
-    its, *_ = QS.answer("decision_result", plan.Question("decision_result", ""), _case(api, c), text, st)
+    its, *_ = QS.answer("decision_result", cells.Question("decision_result", ""), _case(api, c), text, st)
     got = _items(its)
     assert got.get("/case/decision_disposition") == "근신" and got.get("/case/decision_period") == "10일", (text, got)
 
@@ -168,13 +173,13 @@ def test_decision_proposal_confirmed_by_short_agreement(api, text):
 def test_decision_proposal_not_confirmed_by_no(api, text):
     c = _new(api)
     st = {"proposal": {"disposition": "근신", "period": "10일"}}
-    its, *_ = QS.answer("decision_result", plan.Question("decision_result", ""), _case(api, c), text, st)
+    its, *_ = QS.answer("decision_result", cells.Question("decision_result", ""), _case(api, c), text, st)
     assert "/case/decision_disposition" not in _items(its)
 
 
 # ---- 행위 문장 속 동기: 앞 마디가 서술로 끝난 뒤(쉼표)의 '…다는 이유로'는 통째로 동기 ----
 def _circ(clause):
-    its, _ = E._act_items(clause)  # noqa: SLF001
+    its, _ = read_act._act_items(clause)  # noqa: SLF001
     return next((i["value"] for i in its if i["path"].endswith("/circumstance")), None)
 
 
@@ -197,7 +202,7 @@ def _prefs(api, text):
     c = _new(api)
     case = _case(api, c)
     case["parties"] = [{"id": "p1", "fields": {"relation": {"value": "피해자", "knowledge_state": "known"}}}]
-    its, *_ = QS.answer("victim_prefs", plan.Question("victim_prefs", ""), case, text, {}, fake_extractor)  # noqa: SLF001
+    its, *_ = QS.answer("victim_prefs", cells.Question("victim_prefs", ""), case, text, {}, fake_extractor)  # noqa: SLF001
     return _items(its)
 
 
@@ -222,7 +227,7 @@ def test_victim_prefs_reported_all_three(api):
                                               ("어제 연락이 왔어요. 2026년 12월 4일에 서면으로 신청했습니다.", "2026-12-04", "서면")])
 def test_request_date_with_dots(text, date, method):
     v = {"id": "p1", "fields": {}}
-    got = _items(E._victim_request_items(v, text))  # noqa: SLF001
+    got = _items(engine_read._victim_request_items(v, text))  # noqa: SLF001
     assert got.get("/parties/p1/schedule_request_date") == date and got.get("/parties/p1/schedule_request_method") == method, (text, got)
 
 
@@ -241,7 +246,7 @@ def test_request_date_with_dots(text, date, method):
 ])
 def test_recipient_with_conjugated_send_verbs(api, slot, path, text, want):
     c = _new(api)
-    its, *_ = QS.answer(slot, plan.Question(slot, ""), _case(api, c), text, {})
+    its, *_ = QS.answer(slot, cells.Question(slot, ""), _case(api, c), text, {})
     assert _items(its).get(path) == want, (text, its)
 
 
@@ -272,7 +277,7 @@ def test_notice_date_with_trailing_year():
 def _late(slot, text, cf=None):
     case = {"subject": {}, "case_fields": {k: {"value": v, "knowledge_state": "known"} for k, v in (cf or {}).items()},
             "acts": [], "parties": [], "materials": [], "members": [], "settings": {}}
-    its, _c, fol, _fl = QS.answer(slot, plan.Question(slot, ""), case, text, {})
+    its, _c, fol, _fl = QS.answer(slot, cells.Question(slot, ""), case, text, {})
     return _items(its), fol
 
 
@@ -351,7 +356,7 @@ def test_report_recipient_with_a_date_in_between():
     ("CCTV 영상 2개", ["CCTV 영상 2개"]),
 ])
 def test_material_list_conjunctions_and_trailing_count(text, names):
-    assert [n for n, _d in E.material_entries(text)] == names, text
+    assert [n for n, _d in engine_slots.material_entries(text)] == names, text
 
 
 @pytest.mark.parametrize("text", ["감경하면 처분서는 감경한 걸로 쓰는 건지", "의결서를 다시 써야 하는 건지요", "그러면 통지를 다시 하는 건지"])
@@ -373,11 +378,11 @@ def test_fix_sentence_after_a_label_answer(api):
     """'직책은 운전병이요. 아 그리고 계급 상병 아니고 병장이었네요': 첫 문장이 '항목은 값' 꼴이어도 뒤 문장의 고쳐 말하기를 읽는다."""
     c = _new(api, subject=True)
     case = _case(api, c)
-    assert plan.val(case["subject"], "rank") == "상등병"
+    assert cells.val(case["subject"], "rank") == "상등병"
     st = {"flags": []}
-    cur = plan.Question("service_number", "군번을 알면 알려 주세요.")
-    rest, its = E._inline_fixes(case, 1, st, cur, "군번은 25-71234567이요. 아 그리고 계급 상병 아니고 병장이었네요")  # noqa: SLF001
+    cur = cells.Question("service_number", "군번을 알면 알려 주세요.")
+    rest, its = read_fix._inline_fixes(case, 1, st, cur, "군번은 25-71234567이요. 아 그리고 계급 상병 아니고 병장이었네요")  # noqa: SLF001
     assert _items(its) == {"/subject/rank": "병장"} and rest == "군번은 25-71234567이요.", (rest, its)
     m = E.handle(_db(api), case, 1, "군번은 25-71234567이요. 아 그리고 계급 상병 아니고 병장이었네요", fake_extractor, None)
     after = _case(api, c)
-    assert plan.val(after["subject"], "rank") == "병장" and plan.val(after["subject"], "service_number") == "25-71234567", m
+    assert cells.val(after["subject"], "rank") == "병장" and cells.val(after["subject"], "service_number") == "25-71234567", m

@@ -4,9 +4,11 @@ from __future__ import annotations
 import copy as _copy
 import re
 
-from . import interpret as R, place as P, plan, questions as QS
+from ..domain import fields as F
+from . import place as P, questions as QS
 from .engine_text import _bare
 from .engine_text import _PAST_SYL
+from . import cells
 
 
 def _cued(labels: list[str], text: str, own: str) -> bool:
@@ -40,7 +42,7 @@ def _verbatim_items(items: list[dict], text: str) -> bool:
     return False
 
 
-def _rule_reads(case: dict, st: dict, cur: plan.Question, text: str) -> bool:
+def _rule_reads(case: dict, st: dict, cur: cells.Question, text: str) -> bool:
     """해석기(AI)가 딴말로 표시한 말을 지금 질문의 규칙이 답으로 읽는가(2026-12-06, 'AI 표시보다 규칙이 읽은 답이 먼저').
     '요구로 갈게요'처럼 스스로 할 일을 말하는 끝맺음은 딴말일 수도, 결정을 말한 답일 수도 있다. 규칙이 그 말에서 값을 읽고
     그 값에 말의 끝맺음(마지막 어절)이 들어 있지 않을 때만 답으로 본다 — 말을 그대로 받는 칸은 무엇이든 '읽어' 값에 끝맺음이 남는다.
@@ -93,14 +95,14 @@ def _word_occurs(w: str, text: str) -> bool:
 def _place_label(paths: list[str]) -> str:
     """알림에 쓸 자리 이름: AI에게 보이는 이름표(place.FIELDS)가 있으면 그것, 없으면 항목 이름(domain.fields)."""
     labs = []
-    for path, lab in zip(paths, R.field_labels(paths), strict=False):
+    for path, lab in zip(paths, F.field_labels(paths), strict=False):
         k = path.rsplit("/", 1)[-1]
         labs.append(P.FIELDS[k][0] if path.startswith("/case/") and k in P.FIELDS else lab)
     labs = list(dict.fromkeys(x for x in labs if x))
     return "" if not labs else "·".join(labs) if len("·".join(labs)) <= 30 else labs[0]
 
 
-def _reads_nothing(case: dict, st: dict, cur: plan.Question, text: str) -> bool:
+def _reads_nothing(case: dict, st: dict, cur: cells.Question, text: str) -> bool:
     """지금 질문의 규칙(AI 없이)이 그 말에서 아무 항목도 읽지 못하는가. 미리 읽기는 실패해도 대화를 막지 않는다(그때는 '읽는다'로 본다)."""
     try:
         its, cands, _fol, _fl = QS.answer(cur.slot, cur, case, text, _copy.deepcopy(st), lambda *_a, **_k: [])

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from app.documents import service as S, catalog_c as C
-from app.services import advice
+from app.services import casefacts
 from tests.test_feedback_1203 import _to_step2, say
 from tests.test_dialogue_engine import _case
 
@@ -14,10 +14,10 @@ def _case_with(charge="", content=""):
 
 
 def test_detection():
-    assert advice.victim_rights(_case_with("품위유지의무위반(성폭력등)")) == {"result": True, "schedule": True}
-    assert advice.victim_rights(_case_with("품위유지의무위반(성희롱)")) == {"result": True, "schedule": True}
-    assert advice.victim_rights(_case_with("품위유지의무위반(영내 폭행·가혹행위)")) == {"result": False, "schedule": True}
-    assert advice.victim_rights(_case_with("성실의무위반(직무태만)", "보고서를 늦게 냈다")) == {"result": False, "schedule": False}
+    assert casefacts.victim_rights(_case_with("품위유지의무위반(성폭력등)")) == {"result": True, "schedule": True}
+    assert casefacts.victim_rights(_case_with("품위유지의무위반(성희롱)")) == {"result": True, "schedule": True}
+    assert casefacts.victim_rights(_case_with("품위유지의무위반(영내 폭행·가혹행위)")) == {"result": False, "schedule": True}
+    assert casefacts.victim_rights(_case_with("성실의무위반(직무태만)", "보고서를 늦게 냈다")) == {"result": False, "schedule": False}
 
 
 def test_pending_form_declared_step2_and_3():

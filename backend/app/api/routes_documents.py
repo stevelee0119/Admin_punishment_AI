@@ -15,10 +15,11 @@ import logging
 import time
 from .reply import _ok
 from . import schemas
-from ..dialogue import apply as A, engine as dlg
+from ..dialogue import apply as A
 from ..domain import route
 from starlette.concurrency import run_in_threadpool
-from ..documents import hwpx as _H
+from ..dialogue import turn_send
+from ..documents import package
 
 
 log = logging.getLogger("da")
@@ -144,7 +145,7 @@ def _register_hangul(app, ctx) -> None:
             if got["items"]:
                 text = (f"한글에서 저장한 「{got['title']}」의 고친 내용을 반영했어요: {', '.join(dict.fromkeys(got['labels']))}. "
                         "잘못 반영되었으면 ‘취소해 주세요’라고 말씀해 주세요.")
-                note = dlg._msg(ov.db, c, step, "assistant", "applied", {"text": text, "changes": []}, rid)  # noqa: SLF001
+                note = turn_send._msg(ov.db, c, step, "assistant", "applied", {"text": text, "changes": []}, rid)  # noqa: SLF001
                 A.apply_values(ov.db, c, got["items"], note["id"])
                 c = case_svc.get_case(ov.db, case_id)
                 if any(it["path"].startswith("/acts/") for it in got["items"]) and c.get("allegation_snapshot"):
@@ -153,7 +154,7 @@ def _register_hangul(app, ctx) -> None:
             if got["free"] or got["items"]:
                 version_id = doc_svc.store_hangul_version(ov.db, ctx.settings.blobs_dir, ov.keys["blob"], case_id, got["type_id"], data)["id"]
             if got["free"]:
-                dlg._msg(ov.db, c, step, "assistant", "notice", {"text": (  # noqa: SLF001
+                turn_send._msg(ov.db, c, step, "assistant", "notice", {"text": (  # noqa: SLF001
                     f"한글에서 저장한 「{got['title']}」의 서식 칸 밖 수정(문구·줄·글자 모양)은 저장한 파일 그대로 이 문서로 써요. "
                     "사건 정보가 바뀌면 새 초안이 만들어지니, 그때 문서 위의 ‘한글 수정본 계속 쓰기’를 눌러 주세요.")}, rid)
         rec["version_id"] = version_id  # 다음 저장은 이 판과 견준다
@@ -166,7 +167,7 @@ def _register_hangul(app, ctx) -> None:
                 "사건 정보와 초안은 바뀌지 않았고, 저장한 한글 파일은 그대로 있어요. 한글에서 다시 저장하면 다시 반영해 볼게요.")
         try:
             c = case_svc.get_case(ov.db, case_id)
-            dlg._msg(ov.db, c, step or c.get("current_step") or 1, "assistant", "notice", {"text": text}, rid)  # noqa: SLF001
+            turn_send._msg(ov.db, c, step or c.get("current_step") or 1, "assistant", "notice", {"text": text}, rid)  # noqa: SLF001
         except Exception as exc:  # noqa: BLE001 — 알림을 못 써도 응답으로는 알린다
             log.info("한글 반영 실패 알림을 쓰지 못함: %s", type(exc).__name__)
         return {"title": title, "message": text}
@@ -200,7 +201,7 @@ def _register_hangul(app, ctx) -> None:
                 reason, final = None, False
                 try:
                     data = f.read_bytes()
-                    _H.read_package(data)  # 한글이 아직 쓰는 중이면 다음에 다시 읽는다
+                    package.read_package(data)  # 한글이 아직 쓰는 중이면 다음에 다시 읽는다
                     got = _apply_copy(ov, case_id, rec, step, data, request.state.rid)
                     rec["mtime"] = m  # 반영이 끝난 뒤에만 읽은 것으로 적는다
                     if got:

@@ -91,9 +91,6 @@ _LABEL_PATH = {"소속": "/subject/unit", "계급": "/subject/rank", "성명": "
                "징계번호": "/case/official_number"}
 
 
-_ALIAS = re.compile(r"(피해자|목격자|참고인|관련자)\s?([A-Z]|갑|을|병|정)(?![A-Za-z])")
-
-
 _RANK = re.compile(r"(?<![가-힣])(" + _ranks.ALT + ")")  # 계급 목록 하나(domain/ranks)
 
 

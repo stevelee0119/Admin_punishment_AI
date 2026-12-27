@@ -321,12 +321,12 @@ def waits(text: str) -> bool:
 # '다시'는 다시 말한다는 뜻이 뚜렷할 때만('다시 말씀드리면 …'): '다시 볼게요'는 정정이 아니라 미루는 말이다.
 _RETRACT = re.compile(r"^\s*(?:아+[,\s]+)?(?:아니(?:요|에요|예요|야|다)?|아뇨|아닙니다|정정(?:합니다|할게요|하겠습니다|요)?|다시\s*(?:말씀드리면|말하면))"
                       r"[,.!\s]+(?P<rest>\S.*)$", re.S)
-_RETRACT_SENT = re.compile(r"(?<=[.!?…])\s+|\n+")
+SENT_END = re.compile(r"(?<=[.!?…])\s+|\n+")
 
 
 def retract(text: str) -> str | None:
     """즉시 정정을 반영한 말. 정정이 없으면 None."""
-    sents = [p for p in _RETRACT_SENT.split((text or "").strip()) if p.strip()]
+    sents = [p for p in SENT_END.split((text or "").strip()) if p.strip()]
     if len(sents) < 2:
         return None
     out: list[str] = []

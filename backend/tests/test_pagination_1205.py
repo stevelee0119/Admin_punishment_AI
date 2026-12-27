@@ -3,12 +3,13 @@ from __future__ import annotations
 
 import re
 
-from app.documents import hwpx, layout, official, tablebreak
+from app.documents import layout, official, tablebreak
 from app.documents.service import CATALOG, _template_bytes
+from app.documents import package
 
 
 def _section(data: bytes) -> str:
-    return hwpx.read_package(data)["Contents/section0.xml"].decode("utf-8")
+    return package.read_package(data)["Contents/section0.xml"].decode("utf-8")
 
 
 def _top_tables(sec: str) -> list[tuple[str, str]]:
@@ -33,7 +34,7 @@ def test_every_official_form_tables_break_across_pages():
             continue
         data = tablebreak.paginate(_template_bytes(t))
         sec = _section(data)
-        header = hwpx.read_package(data)["Contents/header.xml"].decode("utf-8")
+        header = package.read_package(data)["Contents/header.xml"].decode("utf-8")
         for tbl, pos in _top_tables(sec):
             assert 'pageBreak="CELL"' in tbl and 'repeatHeader="1"' in tbl, t.type_id
             assert 'treatAsChar="0"' in pos, t.type_id
