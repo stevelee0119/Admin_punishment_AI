@@ -61,16 +61,12 @@ def _is_unknown(text: str) -> bool:
     return len(b) <= _UNKNOWN_MAX and bool(_UNKNOWN.search(b))
 
 
-_ONE_FIELD = {"duty", "charge", "change", "decision", "execution", "not_required_reason", "materials", "material_dates",
-              "victim_request", "victim_prefs", "warning", "subject_duty", "future_attitude"}
-
-
-def _undecided_all(step: int, slot: str, text: str, reads=None) -> bool:
+def _undecided_all(step: int, one_field: bool, text: str, reads=None) -> bool:
     """2~4단계의 한 칸 질문: 모든 문장이 '아직 모른다·정하지 못했다'거나 나중에 답하겠다는 꼴이고, 그중 하나는 모른다는 꼴(2026-12-06).
     이어 말한 마디 가운데 그 칸의 값을 말한 마디가 있으면 아니다('진술서는 받았는데 CCTV는 아직 못 받았어요', 2026-12-07 감사).
     값을 말했는지는 그 칸의 규칙(reads)으로 본다: 이미 아는 사실을 받는 마디('신청한 건 맞는데 언제 했는지는 모르겠어요')는
     값이 아니다. 알아보는 동작의 마디('확인해 봤는데 아직 모르겠어요')도 값이 아니다."""
-    if not (2 <= step <= 4) or slot not in _ONE_FIELD:
+    if not (2 <= step <= 4) or not one_field:
         return False
     ss = SH.sentences(_bare(text))
     if not (ss and any(SH.undecided(x) for x in ss) and all(SH.undecided(x) or SH.defers(x) for x in ss)):
@@ -83,10 +79,10 @@ def _undecided_all(step: int, slot: str, text: str, reads=None) -> bool:
                for c in cls)
 
 
-def _defers_all(step: int, slot: str, text: str) -> bool:
+def _defers_all(step: int, text: str) -> bool:
     """모든 문장이 나중에 답하겠다는 말('좀 더 볼게요'): 저장하지 않고 기다린다."""
     ss = SH.sentences(_bare(text))
-    return 2 <= step <= 4 and slot not in _FREE_SLOTS and bool(ss) and all(SH.defers(x) for x in ss)
+    return 2 <= step <= 4 and bool(ss) and all(SH.defers(x) for x in ss)
 
 
 _PLACE_STOP = r"(?:을|를|이|가|은|는|에게|한테|께|로|와|과|고|며|서|게|도|만|에|하여|해서|없이)$"
@@ -1155,9 +1151,6 @@ def _count(t: str) -> str:
         return clean(t)
     n = {"한": 1, "두": 2, "세": 3, "네": 4, "다섯": 5}.get(m.group(1)) or int(m.group(1))
     return "1회" if n == 1 else f"총 {n}회"
-
-
-_FREE_SLOTS = {"acts"}
 
 
 # 고쳐 말하는 표지('A가 아니라 B', '잘못 말했네요', '…로 바꿔 주세요')

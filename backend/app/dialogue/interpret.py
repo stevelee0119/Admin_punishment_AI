@@ -28,6 +28,7 @@ from ..domain.util import known
 PREV_TARGETS = env_str("DA_INTERPRET_PREV", "1") != "0"  # 평가용: 0이면 '앞서 답한 질문' 자리를 칸 목록에서 뺀다(작은 모델 비교)
 from . import morph as MO  # noqa: E402
 from . import questions as QS  # noqa: E402
+from ..domain.fields import field_labels  # noqa: E402, F401
 
 ASK, CHAT, UNK = "Q", "X", "U"
 QUOTE_MIN = 2
@@ -291,8 +292,7 @@ def _mark(case: dict, items: list[dict]) -> None:
 
 def slot_items(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:
     """그 질문이 채우는 칸(모른다고 답했을 때 '모름'이 되는 칸)과 단계 표시. 질문 → 칸 표를 따로 두지 않고 여기서 읽는다."""
-    from . import engine as E  # noqa: PLC0415
-    return QS.unknown_items(q, case, st) if QS.of(q.slot).late else E._unknown_items(q, case)  # noqa: SLF001
+    return QS.unknown_items(q, case, st)
 
 
 def upcoming(case: dict, step: int, st: dict, cur, limit: int = 5) -> list:
@@ -391,19 +391,6 @@ def _walk(c: dict, s: dict, q, step: int, seen: set, out: list, limit: int, dept
         if len(out) >= limit:
             return
         q = nq
-
-
-def field_labels(paths: list[str]) -> list[str]:
-    """경로들의 칸 이름(domain.fields의 label)."""
-    from ..domain.fields import COLLECTIONS, FIELDS as SPEC  # noqa: PLC0415
-    out = []
-    for p in paths:
-        parts = p.strip("/").split("/")
-        scope = parts[0] if len(parts) == 2 else COLLECTIONS.get(parts[0], parts[0])
-        spec = SPEC.get(f"{scope}/{parts[-1]}")
-        if spec and spec.label not in out:
-            out.append(spec.label)
-    return out
 
 
 _ASKS = re.compile(r"\?|(?:알려|말씀해|골라|적어|정해)\s*주")

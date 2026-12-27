@@ -389,3 +389,5 @@ def _group_needed(case) -> bool:
 
 def _show_disp(d: str, p: str | None) -> str:
     return d + (f" {p}" if p else "")
+
+

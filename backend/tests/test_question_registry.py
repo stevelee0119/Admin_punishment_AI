@@ -81,6 +81,7 @@ def test_unknown_names_read_as_blank_definition():
     """예전 판이 저장한 대화의 질문 이름 등 등록되지 않은 이름은 성질이 모두 꺼진 빈 정의(오류로 턴을 끝내지 않는다)."""
     blank = QS.of("예전_질문")
     assert (blank.guide, blank.verbatim, blank.read_skip, blank.reask_free, blank.date_only, blank.reread) == (None, False, False, False, None, None)
+    assert (blank.read, blank.unknown, blank.unknown_act, blank.unknown_flags, blank.late, blank.takes_filler) == (None, None, None, (), False, False)
     assert QS.of(None).slot == ""
     with pytest.raises(KeyError):
         QS.spec("예전_질문")
@@ -95,6 +96,10 @@ def test_tables_moved_into_definitions_do_not_come_back():
             (engine_msgs, "_PRIOR_EXAMPLE")]
     from app.dialogue import late  # noqa: PLC0415
     gone += [(late, "SLOTS"), (late, "_STEP6_LATER"), (late, "_TRACK_DATES"), (late, "answer"), (late, "unknown"), (late, "_e")]  # 과제 3
+    from app.dialogue import engine, engine_read, engine_slots  # noqa: PLC0415
+    gone += [(engine_slots, "_answer"), (engine_slots, "_unknown_items"), (engine, "_answer"), (engine, "_unknown_items"),
+             (engine_slots, "_NOT_A_COUNT"), (engine_read, "_CREATES"), (engine_slots, "_CREATES"), (engine, "_slot_labels"),
+             (engine_read, "_ONE_FIELD"), (engine_read, "_FREE_SLOTS")]  # 과제 4
     back = [f"{m.__name__.rsplit('.', 1)[1]}.{name}" for m, name in gone if hasattr(m, name)]
     assert not back, back
 
@@ -175,9 +180,10 @@ def test_lower_layer_does_not_reach_the_question_layer():
 
 
 def test_late_questions_are_read_by_their_definition():
-    """5~10단계 질문은 모두 정의에 답 읽기가 있고, 등록되지 않은 이름은 아무것도 읽지 않는다(오류 없이)."""
-    assert not [s.slot for s in QS.QUESTIONS.values() if s.late and s.read is None]
-    assert not [s.slot for s in QS.QUESTIONS.values() if s.read is not None and not s.late]  # 1~4단계는 과제 4에서
+    """질문은 모두 정의에 답 읽기가 있고(엔진이 직접 받는 되묻기·끝 표시와 삭제된 이름만 예외), 등록되지 않은 이름은 아무것도 읽지 않는다(오류 없이)."""
+    no_reader = {"done", "which_act", "confirm_place", "confirm_answer",   # 단계 끝 표시와 되묻기: 엔진의 대기 처리가 답을 받는다
+                 "changes", "points"}                                      # 지금은 만들지 않는 이름
+    assert {s.slot for s in QS.QUESTIONS.values() if s.read is None} == no_reader
     empty = {"case_fields": {}, "members": [], "parties": [], "acts": []}
     assert tuple(QS.answer("예전_질문", None, empty, "네", {})) == ([], [], None, [])
 
@@ -186,9 +192,40 @@ def test_late_questions_are_read_by_their_definition():
     assert QS.unknown_items(_Q(), empty, {}) == ([], [])
 
 
-@pytest.mark.skip(reason="과제 4에서 켬: 질문 이름을 모은 표가 questions/ 밖에 새로 생기지 않는다")
+# 질문 이름이 여럿 든 표 가운데 questions/ 밖에 두는 것과 그 까닭. 여기에 없는 표가 생기면 정의의 성질로 옮긴다.
+_TABLES_ALLOWED = {
+    "copy.ASK", "copy.EXAMPLE", "copy.WHY", "copy.RECOMMENDING",   # 문구: 화면에 보이는 말은 copy.py 한 파일에 질문 이름으로 둔다
+    "change.ANCHOR_KEYS", "change._WHOLE_KEYS",                    # 행위 칸 이름(질문 이름과 글자가 같을 뿐)
+    "edit._ACT_SLOT",                                              # 행위 칸 → 그 칸을 묻는 질문(칸에 관한 표)
+}
+
+
+def _literal_keys(node) -> tuple[list[str], int]:
+    if isinstance(node, (ast.Set, ast.Tuple, ast.List)):
+        return [e.value for e in node.elts if isinstance(e, ast.Constant) and isinstance(e.value, str)], len(node.elts)
+    if isinstance(node, ast.Dict):
+        return [k.value for k in node.keys if isinstance(k, ast.Constant) and isinstance(k.value, str)], len(node.keys)
+    return [], 0
+
+
 def test_no_new_question_tables_outside_definitions():
-    pass
+    """질문 이름을 모은 표(집합·묶음·사전의 열쇠)가 questions/ 밖에 새로 생기지 않는다: 질문의 성질은 그 질문의 정의에 적는다."""
+    found = set()
+    for p, tree in _trees(DIALOGUE):
+        if p.parent != DIALOGUE:
+            continue
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name):
+                name, value = n.targets[0].id, n.value
+            elif isinstance(n, ast.AnnAssign) and isinstance(n.target, ast.Name) and n.value is not None:
+                name, value = n.target.id, n.value
+            else:
+                continue
+            got, total = _literal_keys(value)
+            hit = [x for x in got if x in QS.QUESTIONS]
+            if total >= 2 and len(hit) >= 2 and len(hit) >= total * 0.6:
+                found.add(f"{p.stem}.{name}")
+    assert found <= _TABLES_ALLOWED, sorted(found - _TABLES_ALLOWED)
 
 
 @pytest.mark.skip(reason="과제 5에서 켬: 순서 함수가 돌려주는 이름이 모두 정의에 있고 답 읽기가 있다")

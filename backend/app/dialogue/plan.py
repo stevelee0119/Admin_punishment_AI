@@ -18,6 +18,7 @@ from .cells import (  # noqa: F401
     rec,
     val,
 )
+from .engine_slots import _STATEMENT, undated_statements  # noqa: F401
 from .frames import (  # noqa: F401
     TARGET_KINDS,
     _AI_FRAMED,
@@ -32,6 +33,7 @@ from .frames import (  # noqa: F401
     _HAS_FORCE,
     _HAS_GAME,
     _KIND_KEYS,
+    _MD_ONLY,
     _RULE_FRAMED,
     _rule_kind,
     act_kind,
@@ -39,6 +41,8 @@ from .frames import (  # noqa: F401
     frame_keys,
     needs_ai_kind,
     needs_target,
+    needs_time,
+    yearless_md,
 )
 
 
@@ -51,13 +55,6 @@ def _why(slot: str) -> str | None:
 
 def _q(slot: str, text: str | None = None, act: dict | None = None, prefix: str = "") -> Question:
     return Question(slot, prefix + (text or C.ASK[slot]), _why(slot), act["id"] if act else None)
-
-
-from ..domain import ranks as _ranks  # noqa: E402  계급 목록 하나(군인사법 제3조, 진·임 표기 포함)
-_CIVIL_TITLES = ("주무관", "사무관", "서기관", "군무원")
-_TITLES = _ranks.ALL + _CIVIL_TITLES
-_TITLE_ALT = _ranks.BARE + "|" + "|".join(_CIVIL_TITLES)
-_SURNAMES = set("김이박최정강조윤장임한오서신권황안송전홍유고문양손배백허남심노하곽성차주우구민류나진지엄채원천방공현함변염여추도소석선설마길연위표명기반왕금옥육인맹제모탁국어은편용예경봉")
 
 
 # 징계부가금(군인사법 제56조의2) 관련 낱말: 금전·물품·향응 등 재산상 이익의 취득·제공, 공금 횡령·유용
@@ -74,14 +71,6 @@ def surcharge_guess(case: dict) -> tuple[str, str]:
             if m:
                 return "yes", m.group(0)
     return "no", ""
-
-
-_STATEMENT = re.compile(r"(?:진술서|자술서|확인서|경위서|진술조서)$")
-
-
-def undated_statements(case: dict) -> list[dict]:
-    """작성일이 없는 진술서류(이름 끝이 진술서·확인서 등). 증거요지에 작성일을 적기 위해 묻는다."""
-    return [m for m in case["materials"] if _STATEMENT.search(val(m["fields"], "name") or "") and not rec(m["fields"], "made_date")]
 
 
 _SEXUAL_CHARGE = re.compile(r"성폭력|성희롱")
@@ -169,24 +158,6 @@ def short_title(t: str, n: int = 20) -> str:
     cut = t[:n]
     sp = cut.rfind(" ")
     return (cut[:sp] if sp >= n // 2 else cut).rstrip(" ,") + "…"
-
-
-_MD_ONLY = re.compile(r"^\s*(\d{1,2})\.\s*(\d{1,2})\.\s*$")
-
-
-def yearless_md(f: dict) -> str | None:
-    """연도 없이 '12. 3.'처럼 월·일만 기록된 날짜면 '12월 3일'."""
-    if val(f, "date_mode") != "free_text":
-        return None
-    m = _MD_ONLY.match(val(f, "date_text") or "")
-    return f"{int(m.group(1))}월 {int(m.group(2))}일" if m else None
-
-
-def needs_time(f: dict) -> bool:
-    """날짜를 아는 일인데 시각(또는 '시간불상')이 기록되지 않았는지."""
-    mode = val(f, "date_mode")
-    has_date = (mode == "exact" and val(f, "date_exact")) or (mode == "range" and val(f, "date_start")) or (mode == "free_text" and val(f, "date_text"))
-    return bool(has_date) and not rec(f, "time_text")
 
 
 def _act_question(case: dict, act: dict, asked_acts: set) -> Question | None:

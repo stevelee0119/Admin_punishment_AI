@@ -317,14 +317,14 @@ def unknown_recusal(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:
 
 
 SPECS = (
-    Q("committee", steps=(5,), guide="s05_hearing", late=True, read=read_committee, unknown=("committee_name", "authority_title")),
-    Q("referral_date", steps=(5,), late=True, date_only="referral_date", read=read_referral_date, unknown=("referral_date",)),
+    Q("committee", steps=(5,), guide="s05_hearing", late=True, read=read_committee, unknown=("committee_name", "authority_title"), unknown_early="committee_name"),
+    Q("referral_date", steps=(5,), late=True, date_only="referral_date", read=read_referral_date, unknown=("referral_date",), unknown_early="referral_date"),
     Q("hearing", steps=(5,), guide="s05_hearing", late=True, read=read_hearing, unknown=unknown_hearing),
-    Q("directions", steps=(5,), late=True, read=read_directions, unknown=("hearing_directions",)),
+    Q("directions", steps=(5,), late=True, read=read_directions, unknown=("hearing_directions",), unknown_early="hearing_directions"),
     Q("notice_delivery", steps=(5,), guide="s05_delivery", late=True, read=read_doc_delivery, unknown=unknown_doc_delivery),
     Q("attend_delivery", steps=(5,), guide="s05_delivery", prior_example=("notice_received_at", "{}에 직접 줬어요"), late=True, read=read_doc_delivery,
       unknown=unknown_doc_delivery),
-    Q("notice_special", steps=(5,), guide="s05_delivery", why_from="s05_special", late=True, recount=True, read=read_notice_special, unknown=("notice_special",)),
+    Q("notice_special", steps=(5,), guide="s05_delivery", why_from="s05_special", late=True, recount=True, read=read_notice_special, unknown=("notice_special",), unknown_early="notice_special"),
     Q("victim_notice", steps=(5,), late=True, read=read_tracked_date, unknown=("victim_notice_at",)),
     Q("members", steps=(5,), guide="s06_members", late=True, read=read_members, unknown_flags=("members_skip",)),
     Q("gender", steps=(5,), guide="s06_gender", late=True, recount=True, read=read_gender, unknown_flags=("gender",)),

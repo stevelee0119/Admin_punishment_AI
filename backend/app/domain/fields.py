@@ -334,3 +334,15 @@ def validate_value(ref: FieldRef, value: Any, knowledge_state: str) -> Any:
     if spec.type == "enum" and value not in spec.choices:
         raise _err("INVALID_CHOICE", f"{spec.label} 선택값이 올바르지 않습니다.", ref.path)
     return value
+
+
+def field_labels(paths: list[str]) -> list[str]:
+    """경로들의 칸 이름(label)."""
+    out = []
+    for p in paths:
+        parts = p.strip("/").split("/")
+        scope = parts[0] if len(parts) == 2 else COLLECTIONS.get(parts[0], parts[0])
+        spec = FIELDS.get(f"{scope}/{parts[-1]}")
+        if spec and spec.label not in out:
+            out.append(spec.label)
+    return out

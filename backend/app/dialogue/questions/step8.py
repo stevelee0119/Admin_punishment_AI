@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import re
 
-from ..engine_text import _it, _short_no, formal
+from ...inference.base import Candidate
+from ..engine_text import _it, _short_no, clean, formal
 from ..late import _cf, _clauses, _resolve_dt
 from .spec import Answer, AnswerCtx, QuestionSpec as Q
 
@@ -87,11 +88,31 @@ def unknown_delivery(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:
     return [it("/case/delivery_status", None, "unknown")], []
 
 
+def read_subject_duty(c: AnswerCtx) -> Answer:
+    text = c.text
+    items: list[dict] = []
+    cands: list[Candidate] = []
+    follow = None
+    flags: list[str] = []
+    items.append(_it("/case/subject_duty", clean(text)))
+    return Answer(items, cands, follow, flags)
+
+
+def read_future_attitude(c: AnswerCtx) -> Answer:
+    text = c.text
+    items: list[dict] = []
+    cands: list[Candidate] = []
+    follow = None
+    flags: list[str] = []
+    items.append(_it("/case/future_attitude", None, "explicitly_none") if _short_no(text) else _it("/case/future_attitude", formal(text)))
+    return Answer(items, cands, follow, flags)
+
+
 SPECS = (
-    Q("disposition_date", steps=(8,), late=True, date_only="disposition_date", read=read_disposition_date, unknown=("disposition_date",)),
+    Q("disposition_date", steps=(8,), date_only="disposition_date", late=True, read=read_disposition_date, unknown=("disposition_date",)),
     Q("delivery", steps=(8,), guide="s08_delivery", late=True, read=read_delivery, unknown=unknown_delivery),
     Q("victim_result", steps=(8,), guide="s08_victim", late=True, read=read_victim_result, unknown_flags=("victim_result",)),
-    Q("subject_duty", steps=(8,), advice="w08_warning"),
-    Q("future_attitude", steps=(8,)),
+    Q("subject_duty", one_field=True, steps=(8,), advice="w08_warning", read=read_subject_duty, unknown=("subject_duty",)),
+    Q("future_attitude", one_field=True, steps=(8,), read=read_future_attitude, unknown=("future_attitude",)),
     Q("warning_date", steps=(8,), late=True, read=read_warning_date, unknown=("warning_date",)),
 )

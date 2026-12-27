@@ -28,6 +28,8 @@ class AnswerCtx:
     st: dict
     extractor: Callable | None = None
     db: Any = None
+    # 다른 질문의 답 읽기를 앞 처리부터 다시 부를 때(questions.answer와 같은 인수). read_answer가 넣어 준다
+    again: Callable | None = None
 
 
 @dataclass(frozen=True)
@@ -47,15 +49,26 @@ class QuestionSpec:
     # ---- 답을 다루는 방식 ----
     verbatim: bool = False        # 말을 그대로 값으로 받는다: 질문·딴말의 흔적이 있을 때만 AI로 확인
     indirect: bool = False        # 짧은 답도 의도 판별에 넘기지 않는다
+    free: bool = False            # 긴 말을 자유롭게 받는 질문(행위): 미루는 말·짧은 답 꼴 규칙을 적용하지 않는다
+    one_field: bool = False       # 2~4단계의 한 칸 질문: 모든 문장이 '아직 모른다·나중에'면 모름으로 둔다
     date_only: str | None = None  # 날짜만 받는 칸(사건 칸 이름): 시각까지 말하면 일시 칸과 겹치는지 본다
     read_skip: bool = False       # 되묻기·확인 대기: 말 해석기와 '고쳐 말하기' 읽기를 거치지 않는다
     reask_free: bool = False      # 같은 질문 되풀이를 세지 않는다
     reread: int | None = None     # 앞서 답한 질문으로 다시 읽을 수 있다(작은 수부터 본다)
-    late: bool = False            # 5~10단계 질문: 답 읽기·'모름'·칸 모양 검사를 이 정의로 한다(1~4단계는 과제 4에서 옮긴다)
-    # ---- 답 읽기 ----
+    late: bool = False            # 5~10단계 질문(칸 모양 검사·혼잣말 거르기 등 5~10단계의 처리를 받는다)
+    # ---- 답 읽기(questions.read_answer가 이 순서로 본다) ----
+    takes_filler: bool = False    # 되묻기: 군말만 한 답('음', '어')도 거르지 않고 읽는다
     period_words: bool = False    # 읽기 전에 고유어 기간('열흘')을 숫자로 바꾼다
     recount: bool = False         # 위원 수 질문 뒤의 질문: 위원 수를 다시 말한 답이면 위원을 더하거나 뺀다(답 읽기보다 먼저)
+    spoken_digits: bool = False   # 읽기 전에 말로 한 시각('오후 두시')을 숫자로 바꾼다
+    not_a_count: bool = False     # 횟수만 말한 답('한 번이요')은 이 칸의 값이 아니다: 횟수로 적고 다시 묻는다
     read: Callable[[AnswerCtx], Answer] | None = None
-    # '모름'이라고 답했을 때: 칸 이름들(비어 있는 칸만 '모름'으로, 다 차 있으면 첫 칸) 또는 처리 함수 (q, case, st) → (값들, 표시들)
+    # ---- '모름'이라고 답했을 때 ----
+    # unknown: 칸들(사건 칸 이름 또는 '/…' 경로 — 비어 있는 칸만 '모름'으로, 다 차 있으면 첫 칸) 또는 처리 함수 (q, case, st) → (값들, 표시들)
     unknown: tuple[str, ...] | Callable | None = None
+    unknown_act: str | None = None        # 행위마다 묻는 질문: 그 행위의 이 칸을 '모름'으로
     unknown_flags: tuple[str, ...] = ()   # 칸에 적지 않고 대화 상태에만 남기는 '모름'(건너뛰기 표시)
+    # 같은 질문을 세 번 되풀이했을 때 '모름'으로 둘 칸. 5~10단계 질문에만 적는다(1~4단계는 unknown과 같다) — 옮기기 전 표에
+    # 이 네 질문만 있었다(나머지 5~10단계 질문은 세 번째에도 칸을 '모름'으로 두지 않는다. 동작을 그대로 옮긴 것)
+    unknown_early: str | None = None
+    creates: str | None = None    # 답하면 새 항목이 생기는 질문('모름'으로 채울 칸이 없다): 그 항목 종류(칸 이름으로 가리킬 때 씀)

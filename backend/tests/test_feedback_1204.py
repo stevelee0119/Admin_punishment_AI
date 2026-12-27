@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 from app.dialogue import charges as CH
+from app.dialogue import questions as QS
 from app.dialogue import style as ST
 from app.services import allegation as AL
 
@@ -214,10 +215,10 @@ def test_unofficial_title_is_refused_with_official_candidates(api):
     act = case["acts"][0]
     qq = plan.Question("charge", "징계건명?", "", act["id"])
     st: dict = {}
-    items, _, follow, _ = E._answer("charge", qq, case, "복종의무위반(영내폭행)으로 해줘", st, lambda *a: [])
+    items, _, follow, _ = QS.answer("charge", qq, case, "복종의무위반(영내폭행)으로 해줘", st, lambda *a: [])
     assert items == []
     assert "‘복종의무위반(영내폭행)’은(는) 훈령 별표 8에 없는 건명" in follow and "1. 품위유지의무위반(영내 폭행·가혹행위)" in follow
-    items, _, follow, _ = E._answer("charge", qq, case, "1번이요", st, lambda *a: [])
+    items, _, follow, _ = QS.answer("charge", qq, case, "1번이요", st, lambda *a: [])
     assert [i["value"] for i in items] == ["품위유지의무위반(영내 폭행·가혹행위)"] and follow is None
-    items, _, follow, _ = E._answer("charge", qq, case, "품위 유지 의무 위반(영내 폭행ㆍ가혹행위)으로 해 주세요", {}, lambda *a: [])
+    items, _, follow, _ = QS.answer("charge", qq, case, "품위 유지 의무 위반(영내 폭행ㆍ가혹행위)으로 해 주세요", {}, lambda *a: [])
     assert [i["value"] for i in items] == ["품위유지의무위반(영내 폭행·가혹행위)"]

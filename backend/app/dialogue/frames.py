@@ -7,7 +7,7 @@ from __future__ import annotations
 import re
 
 from . import concrete
-from .cells import val
+from .cells import rec, val
 
 
 TARGET_KINDS = ("speech", "violence", "threat", "abuse", "sexual")
@@ -74,3 +74,21 @@ def frame_keys(act: dict) -> set[str]:
     if needs_ai_kind(text) and ai_kinds(act):
         return _COMMON_KEYS.union(*(_KIND_KEYS.get(x, set()) for x in ai_kinds(act)))
     return _COMMON_KEYS | _KIND_KEYS.get(k or "", set())
+
+
+_MD_ONLY = re.compile(r"^\s*(\d{1,2})\.\s*(\d{1,2})\.\s*$")
+
+
+def yearless_md(f: dict) -> str | None:
+    """연도 없이 '12. 3.'처럼 월·일만 기록된 날짜면 '12월 3일'."""
+    if val(f, "date_mode") != "free_text":
+        return None
+    m = _MD_ONLY.match(val(f, "date_text") or "")
+    return f"{int(m.group(1))}월 {int(m.group(2))}일" if m else None
+
+
+def needs_time(f: dict) -> bool:
+    """날짜를 아는 일인데 시각(또는 '시간불상')이 기록되지 않았는지."""
+    mode = val(f, "date_mode")
+    has_date = (mode == "exact" and val(f, "date_exact")) or (mode == "range" and val(f, "date_start")) or (mode == "free_text" and val(f, "date_text"))
+    return bool(has_date) and not rec(f, "time_text")

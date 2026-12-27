@@ -137,7 +137,6 @@ from .engine_read import (  # noqa: F401
     _DECL_END,
     _DONE_ADN,
     _DUTY,
-    _FREE_SLOTS,
     _HEAD_JOSA,
     _HM,
     _LATE,
@@ -148,7 +147,6 @@ from .engine_read import (  # noqa: F401
     _MOTIVE,
     _NOT_BUT,
     _NO_CHANGE,
-    _ONE_FIELD,
     _PERSON_WORD,
     _PLACE_SAY,
     _PLACE_STOP,
@@ -245,7 +243,6 @@ from .engine_slots import (  # noqa: F401
     _COORD,
     _COUNTISH,
     _COUNT_WORD,
-    _CREATES,
     _DOC,
     _DOC_END,
     _FILLER,
@@ -255,7 +252,6 @@ from .engine_slots import (  # noqa: F401
     _MATERIAL_SEEK,
     _MATERIAL_SEEK_ABOUT,
     _NOT_ADNOMINAL,
-    _NOT_A_COUNT,
     _ONLY_COUNT,
     _OPEN_TYPE,
     _PERSON_ONLY,
@@ -270,10 +266,8 @@ from .engine_slots import (  # noqa: F401
     _VT_WORD,
     _WILL_TAIL,
     _adnominal,
-    _answer,
     _charge_items,
     _charge_options,
-    _defers_current,
     _first_pick,
     _join_ok,
     _josa_ok,
@@ -282,9 +276,7 @@ from .engine_slots import (  # noqa: F401
     _not_material_sentence,
     _rejected_at,
     _share_head,
-    _slot_labels,
     _tells_act,
-    _unknown_items,
     _violation_types,
     _will_end,
     authority_choice,
@@ -350,9 +342,7 @@ from .engine_public import (  # noqa: F401
     _shown_changes,
 )
 from .engine_interp import (  # noqa: F401
-    _rule_settles,
     PREV_MAX,
-    _dt_part_fix,
     _ADMIT,
     _ADMIT_ONLY,
     _AFTER_STEM,
@@ -405,8 +395,10 @@ from .engine_interp import (  # noqa: F401
     _cued,
     _decided_rest,
     _decides_later,
+    _defers_current,
     _dt_merge,
     _dt_old_matches,
+    _dt_part_fix,
     _duty_read,
     _extra_items,
     _fact_words,
@@ -438,6 +430,7 @@ from .engine_interp import (  # noqa: F401
     _read_wanted,
     _reads_nothing,
     _rule_reads,
+    _rule_settles,
     _same_head,
     _says_unknown,
     _shown_question,
@@ -1160,13 +1153,13 @@ def _turn_pending(tn: _Turn):
             tn.out += _finish(tn.db, tn.case, tn.step, tn.rid, polish=True)
         _save(tn.db, tn.case["id"], tn.step, tn.st)
         return tn.out
-    if (2 <= tn.step <= 4 and tn.qtext and tn.ftext and not force_q and I.wonders(_bare(tn.qtext)) and tn.cur.slot in _ONE_FIELD
+    if (2 <= tn.step <= 4 and tn.qtext and tn.ftext and not force_q and I.wonders(_bare(tn.qtext)) and QS.of(tn.cur.slot).one_field
             and all(SH.defers(x) for x in SH.sentences(_bare(tn.ftext)))):
         # 스스로 묻고('…뭐가 맞는지 모르겠습니다') 나중에 답하겠다는 말: 프로그램에 묻는 말이 아니라 '아직 모름'(2026-12-06)
         tn.qtext, tn.ftext = None, tn.text
     if tn.ftext and not tn.force_answer and tn.confirm is None and (
-            P.asks_wait(_bare(tn.ftext)) or (tn.cur.slot not in _FREE_SLOTS and tn.cur.slot != "done"  # 기다려 달라는 꼴(SH.waits)은 모든 단계(2026-12-14 감사: 1·7단계에서 '잠깐만요 … 확인해 볼게요'가 저장됨). '나중에'는 1단계에선 '모름' 답이라 2~4단계만
-                                          and (SH.waits(_bare(tn.ftext)) or _defers_all(tn.step, tn.cur.slot, tn.ftext)
+            P.asks_wait(_bare(tn.ftext)) or (not QS.of(tn.cur.slot).free and tn.cur.slot != "done"  # 기다려 달라는 꼴(SH.waits)은 모든 단계(2026-12-14 감사: 1·7단계에서 '잠깐만요 … 확인해 볼게요'가 저장됨). '나중에'는 1단계에선 '모름' 답이라 2~4단계만
+                                          and (SH.waits(_bare(tn.ftext)) or _defers_all(tn.step, tn.ftext)
                                                or (2 <= tn.step <= 4 and _defers_current(tn.case, tn.st, tn.cur, tn.ftext))
                                                or (2 <= tn.step <= 4 and (SH.trails_off(_bare(tn.ftext)) or SH.muses(_bare(tn.ftext))))))):
         # 기다려 달라는 말('잠깐만요', '자료 찾아보고 올게요')은 어느 질문에서도 저장하지 않는다(AI가 없어도, 2026-12-06)
@@ -1192,7 +1185,7 @@ def _turn_interpret(tn: _Turn):
     # 답에 섞인 고쳐 말하기('…이요. 아 장소는 A가 아니라 B예요'): 이름표 낱말과 지금 값이 모두 맞는 문장만 떼어 고친다(AI 없이 규칙으로).
     tn.fix_extra: list[dict] = []
     if (tn.ftext and tn.confirm is None and not tn.force_answer and not tn.st.get("pending")
-            and tn.cur.slot not in _FREE_SLOTS and tn.cur.slot not in ("changes", "change", "done")):
+            and not QS.of(tn.cur.slot).free and tn.cur.slot not in ("changes", "change", "done")):
         fixed = SH.retract(tn.ftext)  # 같은 말 안의 즉시 정정('2번이요. 아 아니에요 1번으로 할게요'): 뒤 값을 쓴다(2026-12-25)
         if fixed:
             tn.ftext = fixed
@@ -1239,7 +1232,7 @@ def _turn_interpret(tn: _Turn):
     topical = False      # 주제어 규칙으로 다른 질문의 답을 떼어 냈다(이 말은 AI 해석기에 다시 보이지 않는다)
 
 
-    if (MO.on("q") and not tn.structural and not tn.fix_extra and tn.cur.slot not in _FREE_SLOTS
+    if (MO.on("q") and not tn.structural and not tn.fix_extra and not QS.of(tn.cur.slot).free
             and tn.cur.slot not in ("done", "changes", "change")):
         # v8 4.1 라(규칙 경로): 보류·유보 발화는 저장하지 않고 기다리고, 의문 부호 없는 질문은 질문으로 답한다
         b8 = _bare(tn.ftext).strip()
@@ -1258,7 +1251,7 @@ def _turn_interpret(tn: _Turn):
         tn.placer_fb = tn.placer if tn.read_wide else None  # 넓게 읽기: 해석기가 다른 칸 값을 얻지 못하면 예전 자리 고르기를 쓴다
         tn.placer = lambda t, question, keys: R.raw_placement(_turn_read(tn, t))  # noqa: E731
         full = _fully_read(tn.cur, tn.ftext)
-        tn.wide = tn.read_wide and tn.cur.slot not in _FREE_SLOTS and tn.cur.slot != "done" and not _plain_answer(tn.ftext) and not full
+        tn.wide = tn.read_wide and not QS.of(tn.cur.slot).free and tn.cur.slot != "done" and not _plain_answer(tn.ftext) and not full
         wanted = not tn.structural and not topical and (tn.read_all or _read_wanted(tn.case, tn.step, tn.st, tn.cur, tn.ftext))
         if (MO.on("g") and tn.wide and not wanted and not tn.structural and not topical
                 and MO.utype(_bare(tn.ftext)) == "S" and not _FIX_CUE.search(_bare(tn.ftext)) and not _NOT_BUT.search(tn.ftext)
@@ -1297,7 +1290,7 @@ def _turn_interpret(tn: _Turn):
                 elif R.only_asks(tn.rd):
                     tn.settled, tn.search_q = True, ("" if tn.qtext else " ".join(tn.rd.keywords))
                     tn.qtext, tn.ftext = " ".join(x for x in (tn.qtext, tn.ftext) if x), ""
-                elif tn.cur.slot in _FREE_SLOTS and tn.rd.answers and not asks:
+                elif QS.of(tn.cur.slot).free and tn.rd.answers and not asks:
                     pass  # 행위 서술은 날짜·장소·상대방을 함께 말하는 답이다: 나누지 않고 그 질문의 규칙이 통째로 읽는다
                 elif (tn.rd.answers and not (tn.rd.others or tn.rd.fixes or asks or tn.rd.chats or tn.rd.unknowns)
                       and (mine0 := R.in_order([p.quote for p in tn.rd.answers], tn.said)) and mine0 != tn.said.strip()
@@ -1341,7 +1334,7 @@ def _turn_interpret(tn: _Turn):
         if uncertain and tn.cur.slot == "change" and _CHANGER.get() is not None:
             uncertain = False  # 달라진 점: 끝맺음이 모호하거나 묻는 꼴('…빼야 돼요')도 그 질문의 AI(판단 종류에 '질문'이 있음)가 읽는다
         # 행위(acts) 질문은 어떤 말이든 행위로 받으므로, 짧은 말은 AI에 한 번 확인한다(인적사항·질문이 행위로 저장되는 것 방지).
-        free = tn.router is not None and ((tn.cur.slot in _FREE_SLOTS and len(_bare(tn.ftext).strip()) <= _FREE_MAX)
+        free = tn.router is not None and ((QS.of(tn.cur.slot).free and len(_bare(tn.ftext).strip()) <= _FREE_MAX)
                                        or (QS.of(tn.cur.slot).verbatim and _SUSPECT.search(_bare(tn.ftext))))
         # 행위 질문: 비위사실을 말했는지는 그 질문의 해석기(구조 해석 AI)가 본다. 범용 의도 판별은 행위 문장 속
         # 장소·이름을 '다른 항목 정보'로 읽어 행위 답을 버렸다(실제 모델 실측 2026-12-07: 명사로 끝난 말·전해 들은 말).
@@ -1473,7 +1466,7 @@ def _turn_slot(tn: _Turn):
         elif tn.cur.slot == "done":
             close_req = tn.step == 10 and _CLOSE_REQ.search(bare)  # 종결은 말로 하지 않고 버튼으로(되돌리기 어려운 동작)
             tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "notice", {"text": C.CLOSE_BY_BUTTON if close_req else C.AFTER_DONE}, tn.rid))
-        elif (tn.ai_unknown or _is_unknown(tn.ftext) or _undecided_all(tn.step, tn.cur.slot, tn.ftext, lambda c: not _reads_nothing(tn.case, tn.st, tn.cur, c))) and tn.cur.slot != "acts" and not (
+        elif (tn.ai_unknown or _is_unknown(tn.ftext) or _undecided_all(tn.step, QS.of(tn.cur.slot).one_field, tn.ftext, lambda c: not _reads_nothing(tn.case, tn.st, tn.cur, c))) and tn.cur.slot != "acts" and not (
                 tn.cur.slot == "change" and (_unconfirmed_change(tn.ftext) or _CHANGER.get() is not None)) and (
                 tn.cur.slot != "subject" or any(plan.rec(tn.case["subject"], k) for k in ("unit", "rank", "name"))):
             ua = _act(tn.case, tn.cur.act_id) if tn.cur.act_id else None
@@ -1488,7 +1481,7 @@ def _turn_slot(tn: _Turn):
             elif QS.of(tn.cur.slot).late:  # 5~10단계: 모르면 '모름'으로 두고 넘어간다(같은 질문 반복 방지)
                 unk, fl = QS.unknown_items(tn.cur, tn.case, tn.st)
             else:
-                unk, fl = _unknown_items(tn.cur, tn.case)
+                unk, fl = QS.unknown_items(tn.cur, tn.case, tn.st)
                 if tn.cur.slot == "victim_prefs" and unk:
                     # 담당자가 권리를 알렸다는 사실은 피해자의 답을 모르는 것과 별개다('다 알렸는데 답이 아직 안 왔습니다'):
                     # 마지막(모른다는) 마디 앞에서 말한 고지 여부는 그대로 적는다(2026-12-07 3차 점검)
@@ -1543,7 +1536,7 @@ def _turn_slot(tn: _Turn):
         else:
             from ..documents.service import settings_values, with_settings  # noqa: PLC0415
             ctx = with_settings(tn.case, settings_values(tn.db)) if tn.cur.slot == "committee" else tn.case  # 위원회 이름은 부대 정보 기준(2026-12-06)
-            tn.items, tn.cands, tn.follow, fl = _answer(tn.cur.slot, tn.cur, ctx, tn.ftext, tn.st, tn.extractor)
+            tn.items, tn.cands, tn.follow, fl = QS.answer(tn.cur.slot, tn.cur, ctx, tn.ftext, tn.st, tn.extractor)
             tn.st["flags"] = sorted(set(tn.st.get("flags", [])) | set(fl))
             tn.st.pop("correcting", None)
             if QS.of(tn.cur.slot).late:  # 말을 그대로 받는 칸에 날짜·질문·딴말·다른 칸 내용이 들어가지 않게(2026-12-05)
@@ -1568,7 +1561,7 @@ def _turn_settle(tn: _Turn):
         tn.st["pending"] = {"need": "confirm_answer", "text": tn.text}
         tn.follow, tn.slot = C.ANSWER_CONFIRM.format(text=tn.ftext.strip()), "confirm_answer"
     if (tn.items and not tn.cands and not tn.follow and tn.confirm is None and not tn.force_answer and not tn.fix_extra and not (tn.extra and tn.extra[0])
-            and not _label(tn.ftext) and tn.cur.slot not in _FREE_SLOTS and tn.cur.slot not in ("done", "confirm_snapshot") and not tn.st.get("pending")
+            and not _label(tn.ftext) and not QS.of(tn.cur.slot).free and tn.cur.slot not in ("done", "confirm_snapshot") and not tn.st.get("pending")
             and _ai_dissents(tn.read.get("raw"), tn.ftext) and _verbatim_items(tn.items, tn.ftext)):
         # 규칙이 말을 그대로 값으로 넣으려는데 AI는 이 말에 지금 질문의 답이 없다고 읽었다: 넣기 전에 되묻는다(2026-12-09)
         tn.st["flags"] = sorted(tn.flags_before)
@@ -1784,7 +1777,7 @@ def _reask(db, case, step, st, q, changed: bool, rid, uid=None) -> tuple[list[di
         ex = _example(case, q.slot)
         return [_msg(db, case, step, "assistant", "notice", {"text": C.REASK_HELP.format(ex=f"(예: {ex})" if ex else "")}, rid)], False
     if n >= 2:
-        items, fl = _unknown_items(q, case)
+        items, fl = QS.unknown_early(q, case)
         if not items and fl:  # 적을 칸이 없는 질문(더 반영할 사실): 넘어간다는 표시만 두고 다음으로(끝없는 되풀이 방지, 2026-12-15)
             st["flags"] = sorted(set(st.get("flags", [])) | set(fl))
             st.pop("reask", None)
@@ -1879,7 +1872,7 @@ def _edit(db, case, step, st, cmd, text, extractor, u, rid) -> list[dict] | None
             slot = ED._ACT_SLOT[cmd.key]
             if cmd.key == "when":  # 일시는 통째로 다시 받는다
                 st.pop("pending", None)
-            items, _c, follow, _f = _answer(slot, plan.Question(slot, "", None, act["id"]), case, cmd.value, st, extractor)
+            items, _c, follow, _f = QS.answer(slot, plan.Question(slot, "", None, act["id"]), case, cmd.value, st, extractor)
             if follow and not items:
                 _save(db, case["id"], step, st)
                 return [_msg(db, case, step, "assistant", "question", {"slot": slot, "text": follow, "act_id": act["id"]}, rid)]

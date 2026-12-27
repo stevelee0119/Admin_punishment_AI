@@ -36,7 +36,6 @@ from .engine_read import (  # noqa: F401
     _AGREE,
     _AGREE_MAX,
     _CORRECTS,
-    _FREE_SLOTS,
     _HEAD_JOSA,
     _NOT_BUT,
     _STEM_JOSA,
@@ -53,9 +52,6 @@ from .engine_read import (  # noqa: F401
 from .engine_slots import (  # noqa: F401
     _CHANGE_REQ,
     _SERVICE_NO,
-    _answer,
-    _slot_labels,
-    _unknown_items,
 )
 from .engine_msgs import (  # noqa: F401
     _DUTY_NORM,
@@ -101,7 +97,7 @@ def _intends(text: str) -> bool:
 def _unread_ask(cur: plan.Question, case: dict, st: dict, said: str) -> str:
     """읽은 것이 없는 말에 같은 문구로 되묻지 않고, 그 말과 찾지 못한 칸을 짚어 묻는다(2026-12-14 감사)."""
     from ..services import allegation as AL  # noqa: PLC0415
-    labs = list(dict.fromkeys(_slot_labels(cur, case, st)))[:3]
+    labs = list(dict.fromkeys(QS.labels(cur, case, st)))[:3]
     s = re.sub(r"\s+", " ", said or "").strip()
     if not s or not labs:
         return C.NOTHING + " " + cur.text
@@ -133,16 +129,16 @@ def _read_wanted(case: dict, step: int, st: dict, cur: plan.Question, ftext: str
         return True
     if _CORRECTS.search(bare):
         return True
-    if cur.slot in _FREE_SLOTS or cur.slot == "done":
+    if QS.of(cur.slot).free or cur.slot == "done":
         return False
-    own = cur.text + " " + " ".join(_slot_labels(cur, case, st))
+    own = cur.text + " " + " ".join(QS.labels(cur, case, st))
     if step >= 5:
         if P.other_cue(ftext, cur.text, case, step, P.asked(cur.slot)):
             return True
     elif step <= R.LABEL_STEP_MAX and _cued([lab for lab in ROUTE_FIELDS], bare, own):
         return True
     for q in R.upcoming(case, step, st, cur, R.NEXT_MAX):
-        if getattr(q, "cond", None) is None and _cued(_slot_labels(q, case, st), bare, own):  # 갈림길 너머 질문은 예전처럼 보지 않는다
+        if getattr(q, "cond", None) is None and _cued(QS.labels(q, case, st), bare, own):  # 갈림길 너머 질문은 예전처럼 보지 않는다
             return True
     return bool(P.has_dt(bare) and not _takes_date(cur, case, st))
 
@@ -253,10 +249,10 @@ def _rule_reads(case: dict, st: dict, cur: plan.Question, text: str) -> bool:
     미리 읽기에는 AI 추출을 쓰지 않는다(규칙만). 기다려 달라는 꼴·딴말 꼴이 뚜렷한 말은 답으로 보지 않는다."""
     import copy as _copy  # noqa: PLC0415
     b = _bare(text)
-    if cur.slot == "done" or cur.slot in _FREE_SLOTS or P.asks_wait(b) or P.is_chatter(b):
+    if cur.slot == "done" or QS.of(cur.slot).free or P.asks_wait(b) or P.is_chatter(b):
         return False
     try:
-        its, _c, fol, _fl = _answer(cur.slot, cur, case, text, _copy.deepcopy(st), lambda *_a, **_k: [])
+        its, _c, fol, _fl = QS.answer(cur.slot, cur, case, text, _copy.deepcopy(st), lambda *_a, **_k: [])
     except Exception:  # noqa: BLE001 — 미리 읽기는 실패해도 대화를 막지 않는다
         return False
     if QS.of(cur.slot).late:
@@ -448,7 +444,7 @@ def _slot_paths(q: plan.Question, case: dict) -> list[str]:
         v = next((p for p in case["parties"] if plan.val(p["fields"], "relation") == "피해자"), None)
         keys = list(_V_KEYS.values()) if q.slot == "victim_prefs" else ["schedule_request_date", "schedule_request_method"]
         return [f"/parties/{v['id']}/{k}" for k in keys] if v else []
-    return [i["path"] for i in _unknown_items(q, case)[0]]
+    return [i["path"] for i in QS.unknown_early(q, case)[0]]
 
 
 def _prev_targets(case: dict, step: int, st: dict, cur: plan.Question) -> list[tuple]:
@@ -466,7 +462,7 @@ def _prev_targets(case: dict, step: int, st: dict, cur: plan.Question) -> list[t
                 continue
             if not fields or not all(_known_path(case, pth) for pth in fields if not pth.endswith("criminal_status")):
                 continue
-            labs = _slot_labels(q, case, st)
+            labs = QS.labels(q, case, st)
             if not labs:
                 continue
             lab = "·".join(labs[:2]) + (f"({C.NTH[act['position']]} 일)" if act and len(acts) > 1 and act["position"] in C.NTH else "")
@@ -502,7 +498,7 @@ def _prev_items(db, case: dict, st: dict, t: "R.Target", quote: str) -> list[dic
         return [_it(_ap(t.act_id, "duty_basis"), v)] if v else []
     try:
         fields = _slot_paths(q, case)
-        its, _c, fol, _fl = _answer(t.key, q, case, quote, _copy.deepcopy(st), lambda *_a, **_k: [])
+        its, _c, fol, _fl = QS.answer(t.key, q, case, quote, _copy.deepcopy(st), lambda *_a, **_k: [])
     except Exception:  # noqa: BLE001
         return []
     its = [i for i in its if i["path"] in fields or i["path"].startswith(("/case/", "/subject/"))]
@@ -725,12 +721,12 @@ def _fix_reread(case: dict, step: int, st: dict, cur: plan.Question, unit: str, 
         if slot in ("duty", "charge") and not q.act_id:
             continue
         try:
-            fields = [i["path"] for i in _unknown_items(q, case)[0]]
+            fields = [i["path"] for i in QS.unknown_early(q, case)[0]]
         except Exception:  # noqa: BLE001
             continue
         if not fields or not all(_known_path(case, pth) for pth in fields if not pth.endswith("criminal_status")):
             continue
-        words = {w for lab in _slot_labels(q, case, st) for w in _WORD2.findall(lab)} | _question_words(q.text)
+        words = {w for lab in QS.labels(q, case, st) for w in _WORD2.findall(lab)} | _question_words(q.text)
         # 붙여 쓴 이름표 낱말은 띄어 말해도 같은 낱말이다('비위유형' ↔ '비위 유형'). 더 길게 맞은 이름이 더 구체적인 단서다
         got = [w for w in words if len(w) >= 2 and (_word_occurs(w, head) or _compound_head(w, head)
                                                     or (len(w) >= 4 and w in re.sub(r"\s+", "", head)))]
@@ -745,7 +741,7 @@ def _fix_reread(case: dict, step: int, st: dict, cur: plan.Question, unit: str, 
                 read.append((hits, [_it(_ap(q.act_id, "duty_basis"), v)]))
             continue
         try:
-            its, _cands, fol, _fl = _answer(q.slot, q, case, tail, _copy.deepcopy(st), lambda *_a, **_k: [])
+            its, _cands, fol, _fl = QS.answer(q.slot, q, case, tail, _copy.deepcopy(st), lambda *_a, **_k: [])
         except Exception:  # noqa: BLE001
             continue
         # 그 질문의 규칙이 함께 정하는 사건 칸(건의 → 서면경고 여부)도 받는다. 행위 칸은 그 질문의 칸만
@@ -998,13 +994,13 @@ def _place_label(paths: list[str]) -> str:
 
 def _topic_parts(case: dict, step: int, st: dict, cur: plan.Question, ftext: str, _allow_ec: bool = True) -> "list[tuple[str, R.Part | None]]":
     """문장마다 (문장, 주제어가 가리킨 곧 물을 질문의 조각 | None). 가리킨 문장이 하나도 없으면 빈 목록."""
-    if cur.slot in _FREE_SLOTS or cur.slot == "done" or not ftext:
+    if QS.of(cur.slot).free or cur.slot == "done" or not ftext:
         return []
     born: list[int] = []
     sents = _topic_clauses(ftext, born if _allow_ec else None)
     if not born and not any(_TOPIC.match(x) or (k and _REASON_SENT.search(x)) for k, x in enumerate(sents)):
         return []
-    mine = _slot_labels(cur, case, st)
+    mine = QS.labels(cur, case, st)
     own = cur.text + " " + " ".join(mine)
     mine_words = {w for lab in mine for w in _WORD2.findall(lab)}
     facts = _fact_words(case)
@@ -1014,7 +1010,7 @@ def _topic_parts(case: dict, step: int, st: dict, cur: plan.Question, ftext: str
             paths = [i["path"] for i in R.slot_items(nq, case, st)[0]]
         except Exception:  # noqa: BLE001
             continue
-        labs = _slot_labels(nq, case, st)
+        labs = QS.labels(nq, case, st)
         words = {w for lab in labs for w in _WORD2.findall(lab)}
         # 질문 글(묻는 문장)의 낱말: 칸 이름표에 없는 말로 가리킨 경우('증거요지에는 …' — 질문이 '증거요지에 포함할 핵심 자료')
         qwords = _question_words(nq.text)
@@ -1246,7 +1242,7 @@ def _act_parts(case: dict, step: int, st: dict, cur: plan.Question, ftext: str) 
     (마디, 그 일의 같은 질문 조각 | None, 다른 일인가). 다른 일을 가리킨 마디가 없으면 None.
     다른 일의 같은 질문이 곧 물을 질문에 없으면 조각은 None이고 그 마디는 넣지 않는다(지금 일에 넣지 않는다)."""
     acts = case.get("acts") or []
-    if len(acts) < 2 or not cur.act_id or cur.slot in _FREE_SLOTS or not ftext:
+    if len(acts) < 2 or not cur.act_id or QS.of(cur.slot).free or not ftext:
         return None
     by_pos = {a["position"]: a["id"] for a in acts}
     ms = _act_mentions(case, ftext)
@@ -1276,7 +1272,7 @@ def _act_parts(case: dict, step: int, st: dict, cur: plan.Question, ftext: str) 
                 paths = [i["path"] for i in R.slot_items(nq, case, st)[0]]
             except Exception:  # noqa: BLE001
                 paths = []
-            labs = _slot_labels(nq, case, st)
+            labs = QS.labels(nq, case, st)
             part = R.Part("0", seg, R.Target(0, "next", _place_label(paths) or (labs[0] if labs else ""), nq.slot, "", nq.act_id, nq.text))
         out.append((seg, part, True))
     return out
@@ -1299,7 +1295,7 @@ def _cond_holds(case: dict, st: dict, cur: plan.Question, text: str, cond: tuple
             continue
         if its is None:
             try:
-                its = _answer(cur.slot, cur, case, text, _copy.deepcopy(st), lambda *_a, **_k: [])[0] if text.strip() else []
+                its = QS.answer(cur.slot, cur, case, text, _copy.deepcopy(st), lambda *_a, **_k: [])[0] if text.strip() else []
             except Exception:  # noqa: BLE001
                 its = []
         said = [i.get("value") for i in its if i["path"] == path and i.get("value") not in (None, "")]
@@ -1321,7 +1317,7 @@ def _rule_settles(case: dict, st: dict, cur: plan.Question, text: str) -> bool:
     """v8 사전 판단용: 지금 질문의 규칙(AI 없이)이 그 말에서 값을 읽고 되물을 것이 없는가(5~10단계 값은 모양 검사도 통과)."""
     import copy as _copy  # noqa: PLC0415
     try:
-        its, _c, fol, _fl = _answer(cur.slot, cur, case, text, _copy.deepcopy(st), lambda *_a, **_k: [])
+        its, _c, fol, _fl = QS.answer(cur.slot, cur, case, text, _copy.deepcopy(st), lambda *_a, **_k: [])
     except Exception:  # noqa: BLE001
         return False
     if QS.of(cur.slot).late:
@@ -1337,7 +1333,7 @@ def _reads_nothing(case: dict, st: dict, cur: plan.Question, text: str) -> bool:
     """지금 질문의 규칙(AI 없이)이 그 말에서 아무 항목도 읽지 못하는가. 미리 읽기는 실패해도 대화를 막지 않는다(그때는 '읽는다'로 본다)."""
     import copy as _copy  # noqa: PLC0415
     try:
-        its, cands, _fol, _fl = _answer(cur.slot, cur, case, text, _copy.deepcopy(st), lambda *_a, **_k: [])
+        its, cands, _fol, _fl = QS.answer(cur.slot, cur, case, text, _copy.deepcopy(st), lambda *_a, **_k: [])
     except Exception:  # noqa: BLE001
         return False
     return not its and not cands
@@ -1356,7 +1352,7 @@ def _extra_items(db, case: dict, step: int, st: dict, cur: plan.Question, parts:
                  cued: bool = False):
     """말 해석기가 지금 질문 밖의 자리로 고른 조각을 반영할 항목으로 만든다. 판정·검증은 코드가 한다.
     - 이 단계의 다른 빈 칸(open): 원문·날짜 재해석·모양 검사(place.verify) + 근거 검사(place.sift)
-    - 곧 물을 질문(next): 그 질문의 규칙(_answer)으로 읽는다. 다 읽히지 않으면 넣지 않는다(곧 묻는다)
+    - 곧 물을 질문(next): 그 질문의 읽기(questions.answer)로 읽는다. 다 읽히지 않으면 넣지 않는다(곧 묻는다)
     - 항목 이름으로 받는 칸(label)·이미 입력된 값(filled): 말에 그 이름표 낱말이 있어야 하고, 고칠 때는 고쳐 말하는 표지도 있어야 한다
     cued: 주제어 규칙이 가리킨 조각 — 주제어가 곧 그 질문을 가리킨 단서라 이름표 낱말 검사(_cued)를 다시 하지 않는다.
     반환: (항목, 알림에 쓸 (자리 이름, 구절), 근거가 없어 되물을 배정 | None, 근거가 없어 버린 조각 수)"""
@@ -1365,7 +1361,7 @@ def _extra_items(db, case: dict, step: int, st: dict, cur: plan.Question, parts:
     placed: list[tuple[str, str]] = []
     held = None
     loose = 0
-    own = cur.text + " " + " ".join(_slot_labels(cur, case, st))
+    own = cur.text + " " + " ".join(QS.labels(cur, case, st))
     opens = [p for p in parts if p.target.kind == "open"]
     if opens:
         pl = P.verify({"values": [{"field": p.target.label, "quote": p.quote} for p in opens]}, said, [p.target.key for p in opens])
@@ -1395,9 +1391,9 @@ def _extra_items(db, case: dict, step: int, st: dict, cur: plan.Question, parts:
                         loose += 1
                         continue
                     else:
-                        its, _c, fol, fl = _answer(t.key, q2, case, quote, st2, extractor)
+                        its, _c, fol, fl = QS.answer(t.key, q2, case, quote, st2, extractor)
                 else:
-                    its, _c, fol, fl = _answer(t.key, q2, case, quote, st2, extractor)
+                    its, _c, fol, fl = QS.answer(t.key, q2, case, quote, st2, extractor)
             except Exception:  # noqa: BLE001 — 미리 읽기는 실패해도 대화를 막지 않는다
                 loose += 1
                 continue
@@ -1411,7 +1407,7 @@ def _extra_items(db, case: dict, step: int, st: dict, cur: plan.Question, parts:
             if not its or fol or st2.get("pending") != st.get("pending") or st2.get("after") != st.get("after"):
                 loose += 1
                 continue
-            if not cued and not _cued(_slot_labels(q2, case, st), said, own):  # 주제어 규칙은 주제어가 곧 단서(cued)
+            if not cued and not _cued(QS.labels(q2, case, st), said, own):  # 주제어 규칙은 주제어가 곧 단서(cued)
                 loose += 1
                 continue
             st["flags"] = sorted(set(st.get("flags", [])) | set(fl))
@@ -1564,3 +1560,16 @@ def _act_date(case) -> str | None:
         if isinstance(v, str) and re.match(r"^\d{4}-\d{2}-\d{2}", v):
             days.append(v[:10])
     return min(days) if days else None
+
+
+def _defers_current(case: dict, st: dict, cur: plan.Question, text: str) -> bool:
+    """주제어로 지금 질문을 미루는 마디가 있는가('사유는 좀 이따 쓰고 집행 여건 먼저요'): 미룬 주제어의 중심어가 지금 질문의
+    칸 이름·질문 글의 낱말이면 지금 칸에 아무것도 넣지 않는다(뒤 말을 지금 칸의 값으로 받지 않음, 2026-12-07)."""
+    if cur.slot == "done":
+        return False
+    words = {w for lab in QS.labels(cur, case, st) for w in _WORD2.findall(lab)} | _question_words(cur.text)
+    for x in SH.sentences(_bare(text)):
+        t = SH.deferred_topic(x)
+        if t and _HEAD_JOSA.sub("", t.split()[-1]) in words:
+            return True
+    return False

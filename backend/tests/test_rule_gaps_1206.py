@@ -41,14 +41,14 @@ def test_later_fact_is_not_unknown(text):
                                   "징계의결 불요구로 건의합니다", "요구하지 않기로 했어요"])
 def test_referral_negated_is_not_required(api, text):
     c = _new(api)
-    its, *_ = E._answer("decision", plan.Question("decision", ""), _case(api, c), text, {}, fake_extractor)  # noqa: SLF001
+    its, *_ = QS.answer("decision", plan.Question("decision", ""), _case(api, c), text, {}, fake_extractor)  # noqa: SLF001
     assert _items(its).get("/case/referral_decision") == "not_required", (text, its)
 
 
 @pytest.mark.parametrize("text", ["징계의결을 요구하는 것으로 건의할게요", "요구로 하겠습니다", "징계위원회에 넘기기로 했어요"])
 def test_referral_request_still_read(api, text):
     c = _new(api)
-    its, *_ = E._answer("decision", plan.Question("decision", ""), _case(api, c), text, {}, fake_extractor)  # noqa: SLF001
+    its, *_ = QS.answer("decision", plan.Question("decision", ""), _case(api, c), text, {}, fake_extractor)  # noqa: SLF001
     assert _items(its).get("/case/referral_decision") == "request", (text, its)
 
 
@@ -137,14 +137,14 @@ def test_request_to_program_still_asking(text):
                                        ("진행 안 한대요", "not_proceed"), ("진행하지 않는답니다", "not_proceed"), ("일단 보류한대요", "not_proceed")])
 def test_proceed_reported(api, text, want):
     c = _new(api)
-    its, *_ = E._answer("proceed", plan.Question("proceed", ""), _case(api, c), text, {}, fake_extractor)  # noqa: SLF001
+    its, *_ = QS.answer("proceed", plan.Question("proceed", ""), _case(api, c), text, {}, fake_extractor)  # noqa: SLF001
     assert _items(its).get("/case/proceed_decision") == want, (text, its)
 
 
 @pytest.mark.parametrize("text", ["진행할지는 아직 모르겠어요", "진행 여부는 미정입니다"])
 def test_proceed_undecided_not_stored_as_proceed(api, text):
     c = _new(api)
-    its, *_ = E._answer("proceed", plan.Question("proceed", ""), _case(api, c), text, {}, fake_extractor)  # noqa: SLF001
+    its, *_ = QS.answer("proceed", plan.Question("proceed", ""), _case(api, c), text, {}, fake_extractor)  # noqa: SLF001
     assert _items(its).get("/case/proceed_decision") != "proceed", (text, its)
 
 
@@ -197,7 +197,7 @@ def _prefs(api, text):
     c = _new(api)
     case = _case(api, c)
     case["parties"] = [{"id": "p1", "fields": {"relation": {"value": "피해자", "knowledge_state": "known"}}}]
-    its, *_ = E._answer("victim_prefs", plan.Question("victim_prefs", ""), case, text, {}, fake_extractor)  # noqa: SLF001
+    its, *_ = QS.answer("victim_prefs", plan.Question("victim_prefs", ""), case, text, {}, fake_extractor)  # noqa: SLF001
     return _items(its)
 
 
