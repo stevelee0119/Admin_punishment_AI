@@ -23,7 +23,8 @@ from ..services import allegation as A_
 from . import early as EY
 from . import shape as SH
 from . import edit as ED
-from . import plan, when
+from . import frames as FR
+from . import when
 
 # ---------- 값의 꼴 ----------
 _NUM = {"한": 1, "두": 2, "세": 3, "네": 4, "다섯": 5, "여섯": 6, "일곱": 7, "여덟": 8, "아홉": 9, "열": 10}
@@ -801,12 +802,12 @@ def _in_sentence(work: dict[str, str], key: str) -> list[str]:
     text = work.get("specific") or work.get("content") or ""
     if key == "body_part":
         return list(dict.fromkeys(m.group(0).rstrip("을를") if len(m.group(0)) > 1 else m.group(0)
-                                  for m in re.finditer(_SIDE + "(?:" + plan._HAS_BODY.pattern + ")", text)))  # noqa: SLF001
+                                  for m in re.finditer(_SIDE + "(?:" + FR._HAS_BODY.pattern + ")", text)))  # noqa: SLF001
     if key == "means":
         out = []
         for w in text.split():
             base, j = _strip_josa(w.strip(",."))
-            if j in ("으로", "로") and plan._HAS_FORCE.search(w):  # noqa: SLF001
+            if j in ("으로", "로") and FR._HAS_FORCE.search(w):  # noqa: SLF001
                 out.append(base)
         return list(dict.fromkeys(out))
     return []
@@ -1010,7 +1011,7 @@ def read(case: dict, text: str, n: int | None = None) -> Read:
             if sp or (cue and not cue[2]):
                 out.said, out.ask = True, out.ask or "act"
             continue
-        if cue and not works[act["id"]].get(cue[0]) and cue[0] not in plan.frame_keys(act):
+        if cue and not works[act["id"]].get(cue[0]) and cue[0] not in FR.frame_keys(act):
             cue = None  # 이 일에 없는 요소의 칸('폭행' 사건의 '거리'): 그 칸의 값으로 넣지 않는다(2026-12-07 감사)
         got = _text_claim(sent, works[act["id"]], cue)
         if got:

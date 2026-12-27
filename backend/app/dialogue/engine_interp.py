@@ -49,12 +49,12 @@ from .engine_read import (  # noqa: F401
     _nth,
     _question_words,
     _short_no,
-    _slot_labels,
 )
 from .engine_slots import (  # noqa: F401
     _CHANGE_REQ,
     _SERVICE_NO,
     _answer,
+    _slot_labels,
     _unknown_items,
 )
 from .engine_msgs import (  # noqa: F401

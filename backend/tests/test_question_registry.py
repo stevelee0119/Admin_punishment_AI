@@ -147,6 +147,33 @@ def test_lazy_imports_inside_the_cycle_do_not_grow():
     assert len(pairs) <= _LAZY_PAIRS_MAX, sorted(pairs)
 
 
+# 질문 정의가 가져다 쓰는 아래 층(읽기 도우미). 이 모듈들은 맨 위 import로 위 층(질문·순서·턴 흐름)에 닿지 않아야 한다 —
+# 닿으면 questions/가 이 모듈을 불러오는 순간 서로를 기다리다 실패한다.
+_LOWER = ("cells", "frames", "engine_text", "engine_base", "engine_ctx", "engine_read", "late", "place", "early", "revise", "change")
+_UPPER = {"questions", "plan", "interpret", "engine_slots", "engine_msgs", "engine_public", "engine_interp", "engine"}
+
+
+def test_lower_layer_does_not_reach_the_question_layer():
+    top: dict[str, set[str]] = {}
+    for p, tree in _trees(DIALOGUE):
+        if p.parent != DIALOGUE:
+            continue
+        deps: set[str] = set()
+        for n in tree.body:
+            if isinstance(n, ast.ImportFrom) and n.level == 1:
+                deps |= {n.module.split(".")[0]} if n.module else {a.name for a in n.names}
+        top[p.stem] = deps
+
+    def reach(m: str, seen: set[str]) -> set[str]:
+        for d in top.get(m, ()):
+            if d not in seen:
+                seen.add(d)
+                reach(d, seen)
+        return seen
+    bad = {m: sorted(reach(m, set()) & _UPPER) for m in _LOWER}
+    assert not {m: v for m, v in bad.items() if v}, bad
+
+
 def test_late_questions_are_read_by_their_definition():
     """5~10단계 질문은 모두 정의에 답 읽기가 있고, 등록되지 않은 이름은 아무것도 읽지 않는다(오류 없이)."""
     assert not [s.slot for s in QS.QUESTIONS.values() if s.late and s.read is None]

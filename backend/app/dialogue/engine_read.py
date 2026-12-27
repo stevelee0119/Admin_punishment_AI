@@ -5,14 +5,14 @@
 from __future__ import annotations
 
 import re
-from ..domain import fields as F
 from ..domain import ranks as _ranks
 from ..inference import extract as X
-from . import concrete, late, plan, when  # noqa: F401
+from . import cells as CL
+from . import concrete, late, when  # noqa: F401
+from . import frames as FR
 from . import early as EY
 from . import intent as I
 from . import revise as RV
-from . import interpret as R
 from . import morph as M
 from . import shape as SH
 from . import copy as C
@@ -87,19 +87,6 @@ def _defers_all(step: int, slot: str, text: str) -> bool:
     """모든 문장이 나중에 답하겠다는 말('좀 더 볼게요'): 저장하지 않고 기다린다."""
     ss = SH.sentences(_bare(text))
     return 2 <= step <= 4 and slot not in _FREE_SLOTS and bool(ss) and all(SH.defers(x) for x in ss)
-
-
-def _defers_current(case: dict, st: dict, cur: plan.Question, text: str) -> bool:
-    """주제어로 지금 질문을 미루는 마디가 있는가('사유는 좀 이따 쓰고 집행 여건 먼저요'): 미룬 주제어의 중심어가 지금 질문의
-    칸 이름·질문 글의 낱말이면 지금 칸에 아무것도 넣지 않는다(뒤 말을 지금 칸의 값으로 받지 않음, 2026-12-07)."""
-    if cur.slot == "done":
-        return False
-    words = {w for lab in _slot_labels(cur, case, st) for w in _WORD2.findall(lab)} | _question_words(cur.text)
-    for x in SH.sentences(_bare(text)):
-        t = SH.deferred_topic(x)
-        if t and _HEAD_JOSA.sub("", t.split()[-1]) in words:
-            return True
-    return False
 
 
 _PLACE_STOP = r"(?:을|를|이|가|은|는|에게|한테|께|로|와|과|고|며|서|게|도|만|에|하여|해서|없이)$"
@@ -208,11 +195,11 @@ def _place_change(case: dict, text: str, n: int | None) -> list[dict]:
                  for w in re.findall(r"[가-힣A-Za-z]{2,}", text[: m.start()]) if w not in _CTX_STOP]
 
         def score(a):
-            body = " ".join(x for x in (plan.val(a["fields"], "content"), plan.val(a["fields"], "specific")) if x)
+            body = " ".join(x for x in (CL.val(a["fields"], "content"), CL.val(a["fields"], "specific")) if x)
             return sum(1 for w in words if len(w) >= 2 and w in body)
         best = max((score(a) for a in acts), default=0)
         acts = [a for a in acts if best and score(a) == best]
-    if len(acts) != 1 or plan.val(acts[0]["fields"], "location") == new:
+    if len(acts) != 1 or CL.val(acts[0]["fields"], "location") == new:
         return []
     return [_it(_ap(acts[0]["id"], "location"), new)]
 
@@ -279,7 +266,7 @@ def _listed_date_items(case: dict, own: str, text: str, n: int | None, st: dict,
     target = next((a for a in case["acts"] if a["position"] == (n or 1)), None)
     if not target:
         return []
-    prev_d = plan.val(target["fields"], "date_exact") or plan.val(target["fields"], "date_start")
+    prev_d = CL.val(target["fields"], "date_exact") or CL.val(target["fields"], "date_start")
     src = own
     if strict:
         sp = RV._split_contrast(own)  # noqa: SLF001 — 'A가 아니라 B'·'A라고 했는데 B'·'A에서 B로 정정'의 B쪽만
@@ -292,7 +279,7 @@ def _listed_date_items(case: dict, own: str, text: str, n: int | None, st: dict,
     out = [i for i in _when_items(target["id"], w) if not i["path"].endswith("time_text")]
     cnts = list(re.finditer(r"(한|두|세|네|다섯|\d+)\s*(?:번|회)", text))  # '한 번이 아니라 세 번' → 마지막 것
     out.append(_it(_ap(target["id"], "count_text"), _count(cnts[-1].group(0)) if cnts else f"총 {len(w.dates)}회"))
-    if plan.val(target["fields"], "time_text"):
+    if CL.val(target["fields"], "time_text"):
         flags.append("more_times")
         st["more_times_act"] = target["id"]
     return out
@@ -478,7 +465,7 @@ def _partial_reply(case: dict, text: str, items: list[dict], n: int | None) -> s
         if name and it.get("value"):
             read.append(f"{name} ‘{it['value']}’")
     acts = [a for a in case["acts"] if n is None or a["position"] == n] or case["acts"]
-    rec = " ".join(str(plan.val(a["fields"], k) or "") for a in acts for k in a["fields"])
+    rec = " ".join(str(CL.val(a["fields"], k) or "") for a in acts for k in a["fields"])
     got = " ".join(str(i.get("value") or "") for i in items)
     left = [t.raw for kind in ("time", "amount", "count") for t in RV.tokens(text, kind)
             if not t.weak and not any(x.canon == t.canon for x in RV.tokens(got + " " + rec, kind))]
@@ -489,7 +476,7 @@ def _partial_reply(case: dict, text: str, items: list[dict], n: int | None) -> s
 def _left_values(case: dict, text: str, items: list[dict], n: int | None) -> list[str]:
     """말 속 값(시각·금액·횟수) 가운데 반영한 값에도, 지금 기록에도 없는 것(오후로 읽은 시각도 같은 값으로 본다)."""
     acts = [a for a in case["acts"] if n is None or a["position"] == n] or case["acts"]
-    blob = " ".join(str(plan.val(a["fields"], k) or "") for a in acts for k in a["fields"]) + " " + " ".join(
+    blob = " ".join(str(CL.val(a["fields"], k) or "") for a in acts for k in a["fields"]) + " " + " ".join(
         str(i.get("value") or "") for i in items)
     out = []
     for kind in ("time", "amount", "count"):
@@ -504,7 +491,7 @@ def _left_values(case: dict, text: str, items: list[dict], n: int | None) -> lis
 def _rule_covers(case: dict, text: str, items: list[dict], n: int | None) -> bool:
     """규칙이 읽은 결과가 말 속 값(시각·금액·횟수)을 모두 썼는가. 쓰지 않은 값이 지금 기록에도 없으면(옛 값도 아님) False."""
     acts = [a for a in case["acts"] if n is None or a["position"] == n] or case["acts"]
-    rec = " ".join(str(plan.val(a["fields"], k) or "") for a in acts for k in a["fields"])
+    rec = " ".join(str(CL.val(a["fields"], k) or "") for a in acts for k in a["fields"])
     got = " ".join(str(i.get("value") or "") for i in items)
     for kind in ("time", "amount", "count"):
         for t in RV.tokens(text, kind):
@@ -528,7 +515,7 @@ def _unread_reply(case: dict, said: str, n: int | None) -> str:
     for a in acts:
         vals = []
         for key, name in _VAL_NAMES:
-            v = plan.val(a["fields"], key)
+            v = CL.val(a["fields"], key)
             if isinstance(v, str) and v.strip() and len(v) <= 30:
                 vals.append(f"{name} ‘{v.strip()}’")
                 if not example and key in ("location", "means", "target"):
@@ -567,13 +554,13 @@ def _with_sentence(case: dict, items: list[dict]) -> list[dict]:
         if key not in ("target", "means", "amount"):
             continue
         act = next((a for a in case["acts"] if a["id"] == aid), None)
-        old = plan.val(act["fields"], key) if act else None
+        old = CL.val(act["fields"], key) if act else None
         new = it.get("value")
         if not act or not old or not isinstance(new, str) or old == new:
             continue
         for k in ("content", "specific", "act_sentence"):
             path = _ap(aid, k)
-            v = next((x["value"] for x in out if x["path"] == path), None) or plan.val(act["fields"], k) or ""
+            v = next((x["value"] for x in out if x["path"] == path), None) or CL.val(act["fields"], k) or ""
             i = v.find(old)
             if i < 0 or path in paths and k != "content" and False:
                 continue
@@ -715,7 +702,7 @@ def _past_word(word: str) -> str | None:
 
 def _acts_with(case: dict, needle: str, n: int | None) -> list[dict]:
     acts = [a for a in case["acts"] if n is None or a["position"] == n]
-    return [a for a in acts if any(needle in (plan.val(a["fields"], k) or "") for k in _ACT_TEXT_KEYS)]
+    return [a for a in acts if any(needle in (CL.val(a["fields"], k) or "") for k in _ACT_TEXT_KEYS)]
 
 
 def _verb_change(case: dict, text: str, n: int | None) -> list[dict]:
@@ -735,8 +722,8 @@ def _verb_change(case: dict, text: str, n: int | None) -> list[dict]:
     if len(acts) != 1:  # 어느 일인지 가릴 수 없으면 바꾸지 않는다
         return []
     a = acts[0]
-    return [_it(_ap(a["id"], k), (plan.val(a["fields"], k) or "").replace(old_p, new_p))
-            for k in _ACT_TEXT_KEYS if old_p in (plan.val(a["fields"], k) or "")]
+    return [_it(_ap(a["id"], k), (CL.val(a["fields"], k) or "").replace(old_p, new_p))
+            for k in _ACT_TEXT_KEYS if old_p in (CL.val(a["fields"], k) or "")]
 
 
 def _added_phrase(case: dict, text: str, n: int | None) -> list[dict]:
@@ -756,7 +743,7 @@ def _added_phrase(case: dict, text: str, n: int | None) -> list[dict]:
     a = acts[0]
     out = []
     for k in _ACT_TEXT_KEYS + ("target",):
-        v = plan.val(a["fields"], k) or ""
+        v = CL.val(a["fields"], k) or ""
         i = v.find(old)
         if i < 0 or new in v:
             continue
@@ -782,7 +769,7 @@ def _victim_request_items(v: dict, text: str, whole: bool = False) -> list[dict]
     word = EY.request_method(seg)  # 매체(서면·전화·문자)가 방식(직접·방문)보다 먼저
     if word:
         out.append(_it(f"/parties/{v['id']}/schedule_request_method", word))
-    if out and not plan.val(v["fields"], "schedule_notice"):
+    if out and not CL.val(v["fields"], "schedule_notice"):
         out.append(_it(f"/parties/{v['id']}/schedule_notice", "yes"))
     return out
 
@@ -821,7 +808,7 @@ def _victim_pref_items(v: dict, text: str) -> list[dict]:
     if out:
         have = {i["path"] for i in out}
         out += [_it(f"/parties/{vid}/{key}", None, "unknown") for key in _V_KEYS.values()
-                if f"/parties/{vid}/{key}" not in have and not plan.rec(v["fields"], key)]
+                if f"/parties/{vid}/{key}" not in have and not CL.rec(v["fields"], key)]
     return out
 
 
@@ -886,7 +873,7 @@ def _ai_kind_items(got: list[dict], prefix: str) -> list[dict]:
         return []
     spec = next((it["value"] for it in got if it["path"].endswith("/specific") and isinstance(it.get("value"), str)), "")
     text = " ".join(x for x in (content, spec) if x)
-    if not plan.needs_ai_kind(text):  # 규칙이 요소 질문 틀이 있는 유형을 찾았으면 그대로
+    if not FR.needs_ai_kind(text):  # 규칙이 요소 질문 틀이 있는 유형을 찾았으면 그대로
         return []
     got_kinds = ask(content)
     if not got_kinds:
@@ -1007,8 +994,8 @@ def _keep_other_clauses(act: dict | None, answer: str) -> str:
     if not act:
         return answer
     f = act.get("fields") or {}
-    content = plan.val(f, "content") or ""
-    kind = plan.act_kind(act)
+    content = CL.val(f, "content") or ""
+    kind = FR.act_kind(act)
     word = concrete.lead_word(content, kind) if kind and content else ""
     if not word:
         return answer
@@ -1125,7 +1112,7 @@ def _at_act_items(case: dict, text: str) -> list[dict]:
     """비위 당시 소속·직책(2026-12-05 사용자 점검: '인사과 행정병이었어' → 소속 '인사과', 직책 '행정병').
     '같아요'면 지금 값을 그대로 쓴다. 직책만 말하면 소속은 지금과 같다고 본다(질문이 '바뀌었다면 그때 소속·직책'을 묻기 때문)."""
     s = case["subject"]
-    now = {k: plan.val(s, k) for k in ("unit", "rank", "position")}
+    now = {k: CL.val(s, k) for k in ("unit", "rank", "position")}
     # '같은 소속·직책이었나요?'에 그렇다고 답한 말: '같아요'·'동일'·'그대로'·'변동 없음', 또는 짧게 '네'·'맞아요'(2026-12-06, '네'가 소속으로 저장되던 오류)
     b = _bare(text).strip()
     unchanged = re.search(r"안\s*바뀌|바뀌지\s*않|바뀐\s*(?:게|건|것|거)?\s*없|다르지\s*않|달라진\s*(?:게|건|것|거)?\s*없|변동\s*없|변함\s*없", text)
@@ -1175,21 +1162,6 @@ _FREE_SLOTS = {"acts"}
 
 # 고쳐 말하는 표지('A가 아니라 B', '잘못 말했네요', '…로 바꿔 주세요')
 _CORRECTS = re.compile(r"아니라|아니고|말고|잘못\s*(?:말|적|입력|알)|정정|바꿔|바꾸어|고쳐|수정해|변경해")
-
-
-# 답하면 새 항목이 생기는 질문(‘모름’으로 채울 칸이 없다): 그 항목 종류의 칸 이름으로 가리킨다(2026-12-07)
-_CREATES = {"materials": "material"}
-
-
-def _slot_labels(q: plan.Question, case: dict, st: dict) -> list[str]:
-    """그 질문이 채우는 칸들의 이름(domain.fields). 새 항목을 만드는 질문은 그 항목 종류의 칸 이름."""
-    try:
-        labs = R.field_labels([i["path"] for i in R.slot_items(q, case, st)[0]])
-    except Exception:  # noqa: BLE001
-        labs = []
-    if not labs and q.slot in _CREATES:
-        labs = [sp.label for sp in F.FIELDS.values() if sp.scope == _CREATES[q.slot]]
-    return labs
 
 
 _WORD2 = re.compile(r"[가-힣]{2,}")

@@ -5,11 +5,13 @@
 from __future__ import annotations
 
 import re
+from ..domain import fields as F
 from ..domain import ranks as _ranks
 from ..inference import extract as X
 from ..inference.base import Candidate
 from . import charges as CH
 from . import concrete, late, plan, when  # noqa: F401
+from . import interpret as R
 from . import questions as QS
 from . import early as EY
 from . import intent as I
@@ -43,10 +45,13 @@ from .engine_ctx import (  # noqa: F401
     _rec_sig,
 )
 from .engine_read import (  # noqa: F401
+    _HEAD_JOSA,
     _SHORT_YES,
     _V_KEYS,
+    _WORD2,
     _act_items,
     _act_part,
+    _act_place,
     _ai_kind_items,
     _ap,
     _at_act_items,
@@ -58,7 +63,7 @@ from .engine_read import (  # noqa: F401
     _is_unknown,
     _it,
     _keep_other_clauses,
-    _act_place,
+    _question_words,
     _reason_not_person,
     _short_no,
     _victim_pref_items,
@@ -972,3 +977,31 @@ _SERVICE_NO = re.compile(r"\d{2,4}-\d{4,9}")
 
 
 _CHANGE_REQ = re.compile(r"(?:으로|로)\s*(?:바꿔|바꾸어|변경|수정|고쳐|정정)")
+
+
+# 답하면 새 항목이 생기는 질문(‘모름’으로 채울 칸이 없다): 그 항목 종류의 칸 이름으로 가리킨다(2026-12-07)
+_CREATES = {"materials": "material"}
+
+
+def _slot_labels(q: plan.Question, case: dict, st: dict) -> list[str]:
+    """그 질문이 채우는 칸들의 이름(domain.fields). 새 항목을 만드는 질문은 그 항목 종류의 칸 이름."""
+    try:
+        labs = R.field_labels([i["path"] for i in R.slot_items(q, case, st)[0]])
+    except Exception:  # noqa: BLE001
+        labs = []
+    if not labs and q.slot in _CREATES:
+        labs = [sp.label for sp in F.FIELDS.values() if sp.scope == _CREATES[q.slot]]
+    return labs
+
+
+def _defers_current(case: dict, st: dict, cur: plan.Question, text: str) -> bool:
+    """주제어로 지금 질문을 미루는 마디가 있는가('사유는 좀 이따 쓰고 집행 여건 먼저요'): 미룬 주제어의 중심어가 지금 질문의
+    칸 이름·질문 글의 낱말이면 지금 칸에 아무것도 넣지 않는다(뒤 말을 지금 칸의 값으로 받지 않음, 2026-12-07)."""
+    if cur.slot == "done":
+        return False
+    words = {w for lab in _slot_labels(cur, case, st) for w in _WORD2.findall(lab)} | _question_words(cur.text)
+    for x in SH.sentences(_bare(text)):
+        t = SH.deferred_topic(x)
+        if t and _HEAD_JOSA.sub("", t.split()[-1]) in words:
+            return True
+    return False
