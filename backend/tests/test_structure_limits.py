@@ -135,6 +135,73 @@ def test_a_rule_pattern_is_written_in_one_place():
     assert not dup, dup
 
 
+def pattern_groups(p: str) -> set[str]:
+    """정규식의 괄호 묶음마다 갈래(가나다순, 순서만 다른 것은 같은 묶음)."""
+    out, st, i, cls = set(), [], 0, False
+    while i < len(p):
+        c = p[i]
+        if c == "\\":
+            i += 2
+            continue
+        if cls:
+            cls = c != "]"
+        elif c == "[":
+            cls = True
+            i += p[i + 1: i + 2] == "^"
+        elif c == "(":
+            st.append(i)
+        elif c == ")" and st:
+            body = re.sub(r"^\?(?:P<\w+>|<?[=!]|:)", "", p[st.pop() + 1:i])
+            if "(" not in body and "|" in body:
+                out.add("|".join(sorted(set(body.split("|")))))
+        i += 1
+    return out
+
+
+def test_a_word_list_inside_patterns_is_written_in_one_place():
+    """정규식 속 낱말 묶음(18자 이상)을 두 정규식에 적지 않는다: 이름을 붙여 함께 쓴다."""
+    where = defaultdict(set)
+    for p, t in TREES.items():
+        for n in ast.walk(t):
+            if isinstance(n, ast.Constant) and isinstance(n.value, str) and "|" in n.value and len(n.value) < 4000:
+                for g in pattern_groups(n.value):
+                    if len(g) >= 18:
+                        where[g].add(f"{_name(p)}:{n.lineno}")
+    dup = {k: sorted(v) for k, v in where.items() if len(v) > 1}
+    assert not dup, dup
+
+
+def test_hangul_syllables_are_taken_apart_in_one_place():
+    """받침·첫소리 계산(0xAC00, 28)은 domain/hangul에만 둔다."""
+    bad = [f"{_name(p)}:{n.lineno}" for p, t in TREES.items() if _name(p) != "app.domain.hangul"
+           for n in ast.walk(t) if isinstance(n, ast.Constant) and n.value in (0xAC00, 0xD7A3, 11172, 588)]
+    assert not bad, bad
+
+
+SAME_BLOCK_MAX = 50  # 글자까지 같은 코드 묶음의 크기(구문 마디 수) 상한
+
+
+def test_code_blocks_are_not_copied():
+    """이어진 문장 두 줄~다섯 줄이 두 곳에 똑같이 있지 않다."""
+    size = {}
+
+    def big(n) -> int:
+        if id(n) not in size:
+            size[id(n)] = 1 + sum(big(x) for x in ast.iter_child_nodes(n))
+        return size[id(n)]
+    where = defaultdict(set)
+    for p, t in TREES.items():
+        for n in ast.walk(t):
+            for body in ([getattr(n, "body", None), getattr(n, "orelse", None)] if not isinstance(n, ast.Module) else []):
+                for i in range(len(body) if isinstance(body, list) else 0):
+                    for w in range(2, 6):
+                        g = body[i:i + w]
+                        if len(g) == w and sum(map(big, g)) > SAME_BLOCK_MAX * 2:
+                            where["|".join(map(ast.dump, g))].add(f"{_name(p)}:{g[0].lineno}")
+    dup = sorted({tuple(sorted(v)) for v in where.values() if len(v) > 1})
+    assert not dup, dup
+
+
 # 이름을 다시 내보내는 모듈: 묶음의 앞면(질문 정의)과 plan(질문 순서와 질문 자료형)만
 _FRONTS = {"app.dialogue.questions", "app.dialogue.plan"}
 

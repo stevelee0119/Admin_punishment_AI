@@ -87,10 +87,11 @@ def _stem_past(stem: str) -> str | None:
 _TAILS = r"(?:" + SH.REMARK_YO + r")$"
 
 
+_PAST_MARK = r"(?<![했됐])(였|었|았|웠|갔|왔|봤|줬|렸|켰|쳤|났|겼|셨|냈|졌)"  # 지난 일 서술의 끝 글자(했·됐은 따로 맺는다)
 _COLLOQ_TAIL = (
     (re.compile(r"(?:했|하였)" + _TAILS), "했음"),
     (re.compile(r"(?:됐|되었)" + _TAILS), "됨"),
-    (re.compile(r"(?<![했됐])(였|었|았|웠|갔|왔|봤|줬|렸|켰|쳤|났|겼|셨|냈|졌)" + _TAILS), r"\1음"),
+    (re.compile(_PAST_MARK + _TAILS), r"\1음"),
     (re.compile(r"(있|없)" + _TAILS), r"\1음"),
     (re.compile(r"하" + _TAILS), "함"),
     (re.compile(r"(?:되|돼)" + _TAILS), "됨"),
@@ -143,7 +144,7 @@ _RECORD_END = (
     (re.compile(r"(?:했|하였)(?:어요|어|습니다|다|음|고요|지요|죠|네요|" + SH.REMARK_YO + r")?$"), "함"),
     (re.compile(r"(?:됐|되었)(?:어요|어|습니다|다|음|고요|" + SH.REMARK_YO + r")?$"), "됨"),
     (re.compile(r"(했|였|었|았)대요?$"), r"\1다고 함"),
-    (re.compile(r"(?<![했됐])(였|었|았|웠|갔|왔|봤|줬|렸|켰|쳤|났|겼|셨|냈|졌)(?:어요|어|습니다|다|고요|" + SH.REMARK_YO + r")$"), r"\1음"),
+    (re.compile(_PAST_MARK + r"(?:어요|어|습니다|다|고요|" + SH.REMARK_YO + r")$"), r"\1음"),
     (re.compile(r"(있|없)(?:어요|어|습니다|다|네요|" + SH.REMARK_YO + r")$"), r"\1음"),
     (re.compile(r"아니(?:에요|예요|야|다|ㅂ니다)$|아닙니다$"), "아님"),
     (re.compile(r"(?:해요|해|합니다|한다|하" + SH.REMARK_YO + r")$"), "함"),

@@ -41,8 +41,13 @@ def _at_heading(paras: list, heading: str) -> tuple:
     return head, _parents[head], list(_parents[head])
 
 
+def _body_paras(root) -> list:
+    """표를 품지 않은 문단들."""
+    return [p for p in root.iter(HP + "p") if not any(True for _ in p.iter(HP + "tbl"))]
+
+
 def _fill_paras(root, ops: Ops) -> None:
-    paras = [p for p in root.iter(HP + "p") if not any(True for _ in p.iter(HP + "tbl"))]
+    paras = _body_paras(root)
     seed = [1_900_000_000]
     for heading, lines in ops.paras:
         head, container, sibs = _at_heading(paras, heading)
@@ -173,7 +178,7 @@ def _fill_boxes(root, tables, ops: Ops) -> None:
 
 
 def _fill_gaps(root, ops: Ops) -> None:
-    paras = [p for p in root.iter(HP + "p") if not any(True for _ in p.iter(HP + "tbl"))]
+    paras = _body_paras(root)
     seed = [1_950_000_000]
     for heading, n in ops.gaps:
         head, container, sibs = _at_heading(paras, heading)

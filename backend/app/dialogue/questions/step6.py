@@ -10,23 +10,12 @@ from .. import place as P
 from ..engine_text import _AGREE, _bare, _is_no, _it, _short_no, formal, record_sentence
 from ..late_members import MEMBER_MAX, _ABSTAIN, _COUNT, _KNUM, _abstain_n
 from ..late import _DISP, _DISP_NAMED, _KOR_COUNT, _VOTE, _VOTE_REV, _disp, shape
-from ..late_when import _resolve_dt
 from ..late_attend import counsel_name, participation_other, participation_parts, participation_text
 from ...domain import route
 from ..cells import Question, rec
 from .ask import _q
-from .common_late import order_members
+from .common_late import order_members, read_one_date
 from .spec import Answer, AnswerCtx, QuestionSpec as Q, ans
-
-
-def read_held_at(c: AnswerCtx) -> Answer:
-    slot, text, st = c.slot, c.text, c.st
-    items: list[dict] = []
-    follow = None
-    v, follow, _src = _resolve_dt(slot, text, st, need_time=True)
-    if v:
-        items.append(_it("/case/hearing_held_at", v))
-    return ans(items, follow)
 
 
 def read_participation(c: AnswerCtx) -> Answer:
@@ -250,7 +239,7 @@ def order(case: dict, state: dict) -> Question | None:
 
 
 SPECS = (
-    Q("held_at", steps=(6,), prior_example=("hearing_datetime", "{}에 열렸어요"), late=True, recount=True, read=read_held_at, unknown=("hearing_held_at",)),
+    Q("held_at", steps=(6,), prior_example=("hearing_datetime", "{}에 열렸어요"), late=True, recount=True, read=read_one_date, unknown=("hearing_held_at",)),
     Q("participation", steps=(6,), late=True, recount=True, read=read_participation, unknown=("participation",)),
     Q("admission", steps=(6,), late=True, recount=True, read=read_admission, unknown=("fact_admission",)),
     Q("record", steps=(6,), guide="s06_record", late=True, recount=True, read=read_record, unknown_flags=("record",)),

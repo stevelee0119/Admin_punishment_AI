@@ -23,8 +23,6 @@ from .spec import Answer, AnswerCtx, QuestionSpec as Q, ans
 
 def read_change(c: AnswerCtx) -> Answer:
     case, text, st = c.case, c.text, c.st
-    items: list[dict] = []
-    follow = None
     flags: list[str] = []
     items, follow = _change_items(case, text, st, flags)
     return ans(items, follow, flags)

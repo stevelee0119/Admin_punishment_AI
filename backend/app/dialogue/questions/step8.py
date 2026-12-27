@@ -11,6 +11,7 @@ from ...domain import route
 from .. import copy as C
 from ..cells import Question, rec, val
 from .ask import _ga, _q
+from .common_late import read_one_date
 from .spec import Answer, AnswerCtx, QuestionSpec as Q, ans
 from ..late import UNDELIVERED
 
@@ -27,16 +28,6 @@ def read_warning_date(c: AnswerCtx) -> Answer:
     v, follow, _src = _resolve_dt(slot, rest, st, need_time=False)
     if v:
         items.append(_it("/case/warning_date", v))
-    return ans(items, follow)
-
-
-def read_disposition_date(c: AnswerCtx) -> Answer:
-    slot, text, st = c.slot, c.text, c.st
-    items: list[dict] = []
-    follow = None
-    v, follow, _src = _resolve_dt(slot, text, st, need_time=False)
-    if v:
-        items.append(_it("/case/disposition_date", v))
     return ans(items, follow)
 
 
@@ -128,7 +119,7 @@ def order(case: dict, state: dict) -> Question | None:
 
 
 SPECS = (
-    Q("disposition_date", steps=(8,), date_only="disposition_date", late=True, read=read_disposition_date, unknown=("disposition_date",)),
+    Q("disposition_date", steps=(8,), date_only="disposition_date", late=True, read=read_one_date, unknown=("disposition_date",)),
     Q("delivery", steps=(8,), guide="s08_delivery", late=True, read=read_delivery, unknown=unknown_delivery),
     Q("victim_result", steps=(8,), guide="s08_victim", late=True, read=read_victim_result, unknown_flags=("victim_result",)),
     Q("subject_duty", one_field=True, steps=(8,), advice="w08_warning", read=read_subject_duty, unknown=("subject_duty",)),

@@ -116,7 +116,7 @@ _ASK_PRED = {"궁금하", "알", "여쭈", "여쭙", "묻"}  # '-는지 궁금�
 def _asks_indirectly(tk: list) -> bool:
     """간접 의문 + 궁금하다·알고 싶다·여쭤보다: 묻는 서술어가 간접 의문절 뒤(안은 문장의 서술어)에 있을 때만
     ('권리는 알렸는데 … 진술할지 모르겠답니다'의 '알리다'는 앞 마디의 서술어다). '알다'는 '알고 싶다' 꼴만('알 수 없다'는 모른다는 진술)."""
-    ind = [i for i, t in enumerate(tk[:-1]) if t.tag in ("EC", "EF") and t.form in _INDIRECT]
+    ind = [i for i, t in enumerate(tk[:-1]) if _indirect(t)]
     rest = tk[ind[-1] + 1:] if ind else []
     for i, t in enumerate(rest):
         if t.tag not in ("VA", "VV", "VA-I", "VV-I", "XR", "NNG"):
@@ -255,6 +255,16 @@ _PAST_EP = {"었", "았", "였", "엇", "앗"}
 _DOUBT = re.compile(r"확신이?\s*(?:없|안\s*서|서지\s*않)|자신이?\s*없|헷갈리|헛갈리|궁금|의문이|애매하")
 
 
+def _not_known(tk: list) -> bool:
+    """'-는지 모른다'는 미상 진술과 꼴이 같다: 질문으로 확정하지 않는다."""
+    return any(t.tag.startswith("V") and t.form in ("모르", "몰르") for t in tk)
+
+
+def _indirect(t) -> bool:
+    """간접 의문의 어미('-는지·-ㄹ지')인가."""
+    return t.tag in ("EC", "EF") and t.form in _INDIRECT
+
+
 def question_form(text: str) -> bool:
     """의문 표현이 있는가: 의문 종결(유형 Q)이거나 간접 의문절('-는지·-ㄹ지')이 있다.
     간접 의문절 뒤가 지난 일 서술이면('어느 조항으로 할지 … 아직 못 정했어요') 제 사정을 말한 것이지 프로그램에 묻는 말이 아니다."""
@@ -262,9 +272,9 @@ def question_form(text: str) -> bool:
         return True
     s = last_sentence(text)
     tk = list(toks(s))
-    if any(t.tag.startswith("V") and t.form in ("모르", "몰르") for t in tk):
-        return False  # '-는지 모른다'는 미상 진술과 꼴이 같다: 질문으로 확정하지 않는다
-    at = [i for i, t in enumerate(tk) if t.tag in ("EC", "EF") and t.form in _INDIRECT]
+    if _not_known(tk):
+        return False
+    at = [i for i, t in enumerate(tk) if _indirect(t)]
     if not at:
         return False
     if any(t.tag == "EP" and t.form in _PAST_EP for t in tk[at[-1] + 1:]) and not _DOUBT.search(s):
@@ -284,9 +294,9 @@ def asks(text: str) -> bool:
     if utype(s) == "Q":
         return True
     tk = list(toks(s))
-    if any(t.tag.startswith("V") and t.form in ("모르", "몰르") for t in tk):
+    if _not_known(tk):
         return False
-    return any(t.tag in ("EC", "EF") and t.form in _INDIRECT for t in tk) and bool(_DOUBT.search(s))
+    return any(_indirect(t) for t in tk) and bool(_DOUBT.search(s))
 
 
 _TELL = re.compile(r"(?:알려\s*[드주줄]|말씀\s*드|답변?\s*드|답(?:변)?[하할]|연락\s*드|다시\s*말)\S*\s*[.!~…]*$")

@@ -15,7 +15,7 @@ from .common_late import read_tracked_date
 from ...domain import route
 from ..cells import Question, rec
 from .ask import _q
-from .common_late import order_members
+from .common_late import order_members, read_one_date
 from .spec import Answer, AnswerCtx, QuestionSpec as Q, ans
 from ...documents.versions import settings_values, with_settings
 from ..late import UNDELIVERED
@@ -45,16 +45,6 @@ def read_committee(c: AnswerCtx) -> Answer:
         if not com and derived and (not cur or (cur != derived and auto_committee(cur, case_value(case, "authority_title") or auth, unit))):
             items.append(_it("/case/committee_name", derived))
     return ans(items)
-
-
-def read_referral_date(c: AnswerCtx) -> Answer:
-    slot, text, st = c.slot, c.text, c.st
-    items: list[dict] = []
-    follow = None
-    v, follow, _src = _resolve_dt(slot, text, st, need_time=False)
-    if v:
-        items.append(_it("/case/referral_date", v))
-    return ans(items, follow)
 
 
 def read_hearing(c: AnswerCtx) -> Answer:
@@ -185,8 +175,6 @@ def read_members(c: AnswerCtx) -> Answer:
 
 def read_gender(c: AnswerCtx) -> Answer:
     case, text, st = c.case, c.text, c.st
-    items: list[dict] = []
-    follow = None
     flags: list[str] = []
     items, follow, skip = _genders(case, text)
     if skip or items:  # 일부만 말해도 다시 묻지 않는다(선택 질문)
@@ -337,7 +325,7 @@ def order(case: dict, state: dict) -> Question | None:
 
 SPECS = (
     Q("committee", steps=(5,), guide="s05_hearing", late=True, read=read_committee, unknown=("committee_name", "authority_title"), unknown_early="committee_name"),
-    Q("referral_date", steps=(5,), late=True, date_only="referral_date", read=read_referral_date, unknown=("referral_date",), unknown_early="referral_date"),
+    Q("referral_date", steps=(5,), late=True, date_only="referral_date", read=read_one_date, unknown=("referral_date",), unknown_early="referral_date"),
     Q("hearing", steps=(5,), guide="s05_hearing", late=True, read=read_hearing, unknown=unknown_hearing),
     Q("directions", steps=(5,), late=True, read=read_directions, unknown=("hearing_directions",), unknown_early="hearing_directions"),
     Q("notice_delivery", steps=(5,), guide="s05_delivery", late=True, read=read_doc_delivery, unknown=unknown_doc_delivery),

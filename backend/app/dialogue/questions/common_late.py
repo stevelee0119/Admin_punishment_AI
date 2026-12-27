@@ -18,6 +18,16 @@ _TRACK_DATES = {"victim_notice": ("victim_notice_at", True), "action_date": ("ac
                 "prenotice_date": ("prenotice_date", False), "opinion_deadline": ("opinion_deadline", False)}
 
 
+# 일시·날짜 하나만 받는 질문: 질문 이름 → (사건 칸, 시각까지 받는지)
+_ONE_DATE = {"referral_date": ("referral_date", False), "held_at": ("hearing_held_at", True), "disposition_date": ("disposition_date", False)}
+
+
+def read_one_date(c: AnswerCtx) -> Answer:
+    key, need_time = _ONE_DATE[c.slot]
+    v, follow, _src = _resolve_dt(c.slot, c.text, c.st, need_time=need_time)
+    return ans([_it(f"/case/{key}", v)] if v else [], follow)
+
+
 def recount_members(case: dict, text: str) -> Answer | None:
     """위원 수 질문 뒤의 질문에서 위원 수를 다시 말한 답이면 위원을 더하거나 뺀다(그 질문의 답 읽기보다 먼저). 아니면 None."""
     items: list[dict] = []
