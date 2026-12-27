@@ -25,6 +25,7 @@ AI 엔진
 from __future__ import annotations
 
 import argparse
+import faulthandler
 import hashlib
 import json
 import re
@@ -299,9 +300,26 @@ def run_case(api, sw, test, canon_all: dict, c: dict) -> dict:
 
 
 def record(mode: str, out: Path, tape_path: Path | None, manifest: Path, only: set[str], canon_only: bool, pick: str = "",
-           want_trace: bool = False, now: str = "") -> int:
+           want_trace: bool = False, now: str = "", stall: float = 0, resume: bool = False) -> int:
     if now:
         pin_now(now)
+
+    def beat() -> None:
+        """사례 하나가 stall초 넘게 끝나지 않으면 모든 스레드의 위치를 stderr에 남기고 끝낸다(종료 코드 1).
+        Windows에서 시험용 클라이언트가 가끔 멈춘다 — 멈춘 채 두지 않고, 다시 돌릴 때 --resume으로 이어 간다."""
+        if stall:
+            faulthandler.dump_traceback_later(stall, exit=True)
+    done: set[str] = set()
+    if resume and out.exists():  # 앞 실행이 남긴 줄은 두고 그 뒤부터(마지막 줄이 잘렸으면 버린다)
+        kept = []
+        for ln in out.read_text("utf-8").splitlines():
+            try:
+                done.add(json.loads(ln)["id"])
+                kept.append(ln)
+            except (ValueError, KeyError):
+                break
+        out.write_text("".join(k + "\n" for k in kept), "utf-8")
+    beat()
     mock = MockInferenceAdapter()
     sink: list = []
     if want_trace:  # 결정 기록(갈림길·AI 호출, 사건 내용 없음): 비교 대상(digest)에는 넣지 않는다
@@ -318,35 +336,39 @@ def record(mode: str, out: Path, tape_path: Path | None, manifest: Path, only: s
     sw = EV.Switch(mock, test)
     canon_all = load_canon()
     n = 0
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, out.open("w", encoding="utf-8") as f:
-        api = EV.make(sw, Path(tmp))
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, out.open("a" if resume else "w", encoding="utf-8") as f:
+        api = None
         for name, canon in canon_all.items():
-            if only and f"canon:{name}" not in only:
+            if (only and f"canon:{name}" not in only) or (pick and not re.search(pick, "canon")) or f"canon:{name}" in done:
                 continue
-            if pick and not re.search(pick, "canon"):
-                continue
+            api = api or EV.make(sw, Path(tmp))
             sink.clear()
             row = run_canon(api, sw, test, name, canon)
             f.write(json.dumps({"id": row["id"], "set": "canon", "digest": digest(row), "row": row, **traced()}, ensure_ascii=False) + "\n")
+            f.flush()
             n += 1
+            beat()
             print(f"canon:{name}", flush=True)
         if not canon_only:
             for p in sets():
-                api = EV.make(sw, Path(tmp) / p.stem)  # 세트마다 새 데이터 폴더(eval_dialogue와 같음)
                 if pick and not re.search(pick, p.stem):
                     continue
+                api = EV.make(sw, Path(tmp) / p.stem)  # 세트마다 새 데이터 폴더(eval_dialogue와 같음)
                 sealed = "holdout" in p.name
                 for c in json.loads(p.read_text("utf-8"))["cases"]:
                     rid = f"{p.stem}:{c['id']}"
-                    if only and rid not in only:
+                    if (only and rid not in only) or rid in done:
                         continue
                     sink.clear()
                     row = run_case(api, sw, test, canon_all, c)
                     f.write(json.dumps({"id": rid, "set": p.stem, "digest": digest(row),
                                         **({"sealed": sealed_view(row)} if sealed else {"row": row}), **traced()},
                                        ensure_ascii=False) + "\n")
+                    f.flush()
                     n += 1
+                    beat()
                 print(f"{p.stem} 완료", flush=True)
+    faulthandler.cancel_dump_traceback_later()
     if tape is not None:
         if mode == "record":
             tape.save()
@@ -404,11 +426,13 @@ def main() -> int:
     ap.add_argument("--show", type=int, default=20)
     ap.add_argument("--trace", action="store_true", help="사례마다 결정 기록(갈림길·AI 호출)도 남긴다(비교 대상 아님)")
     ap.add_argument("--sets", default="", help="평가 세트 파일 이름(정규식)만, 예: 'holdout$'. 정상 경로는 'canon'")
+    ap.add_argument("--stall", type=float, default=0, help="사례 하나가 이 초를 넘기면 스레드 위치를 남기고 끝낸다(0: 끔)")
+    ap.add_argument("--resume", action="store_true", help="결과 파일에 이미 있는 사례는 건너뛰고 이어서(멈춘 실행을 다시 돌릴 때)")
     ap.add_argument("--now", default="", help="현재 시각 고정(ISO, 예: 2026-12-27T10:00): 날짜에 따라 달라지는 안내를 같게")
     a = ap.parse_args()
     if a.mode == "diff":
         return diff(a.out, a.other, a.show)
-    return record(a.mode, a.out, a.tape, a.manifest, set(filter(None, a.only.split(","))), a.canon_only, a.sets, a.trace, a.now)
+    return record(a.mode, a.out, a.tape, a.manifest, set(filter(None, a.only.split(","))), a.canon_only, a.sets, a.trace, a.now, a.stall, a.resume)
 
 
 if __name__ == "__main__":

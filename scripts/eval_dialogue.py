@@ -77,7 +77,11 @@ class Api:
 def make(adapter, tmp: Path, interpret: str | None = None) -> Api:
     app = create_app(Settings(profile="development", data_dir=tmp, interpret=interpret or Settings.interpret), TOKEN,
                      kdf_overrides={"memory_kib": 8 * 1024, "time_cost": 1}, adapter=adapter)
-    a = Api(TestClient(app, base_url="http://127.0.0.1", raise_server_exceptions=False))  # 서버 오류는 그 사례의 결과로 기록
+    client = TestClient(app, base_url="http://127.0.0.1", raise_server_exceptions=False)  # 서버 오류는 그 사례의 결과로 기록
+    # 이벤트 루프 하나를 계속 쓴다(2026-12-27). 그냥 쓰면 요청마다 새 루프를 만드는데, Windows에서는 루프마다 소켓 쌍을 만들다가
+    # 수천 번째쯤 accept가 돌아오지 않아 멈춘다(여러 평가를 동시에 돌리면 더 잦다 — 스택으로 확인). 앱에 시작·종료 훅은 없다.
+    client.__enter__()
+    a = Api(client)
     a.session = a.post("/v1/auth/setup", {"password": PASSWORD}, mutate=False)["session"]
     return a
 
