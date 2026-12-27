@@ -19,7 +19,7 @@ from ..late import _cf, spoken_period
 from . import ask, flow, step1, step2, step3, step4, step5, step6, step7, step8, step9_10  # noqa: F401
 from .common_late import recount_members
 from .registry import QUESTIONS, of, spec  # noqa: F401
-from .spec import Answer, AnswerCtx, QuestionSpec  # noqa: F401
+from .spec import Answer, AnswerCtx, Claim, QuestionSpec  # noqa: F401
 from .step1 import only_count
 
 _MODULES = (step1, step2, step3, step4, step5, step6, step7, step8, step9_10, flow)
@@ -90,9 +90,15 @@ def read_answer(c: AnswerCtx) -> Answer:
     return sp.read(c) if sp.read else Answer([], [], None, [])
 
 
-def answer(slot: str, q, case: dict, text: str, st: dict, extractor=None) -> Answer:
-    """read_answer를 인수를 늘어놓아 부르는 앞면."""
-    return read_answer(AnswerCtx(slot, q, case, text, st, extractor))
+def answer(slot: str, q, case: dict, text: str, st: dict, extractor=None, db=None) -> Answer:
+    """read_answer를 인수를 늘어놓아 부르는 앞면. db는 지금 질문의 답을 읽을 때만 넘긴다(설정 값을 함께 보는 질문이 쓴다)."""
+    return read_answer(AnswerCtx(slot, q, case, text, st, extractor, db))
+
+
+def claim(q, case: dict, text: str, st: dict, db=None) -> Claim | None:
+    """그 질문이 일반 읽기보다 먼저 직접 받는 답(정의의 claim). 그런 질문이 아니거나 해당 없으면 None."""
+    sp = of(q.slot)
+    return sp.claim(AnswerCtx(q.slot, q, case, text, st, None, db)) if sp.claim else None
 
 
 def unknown_items(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:
@@ -108,6 +114,13 @@ def unknown_items(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:
     if sp.unknown_act and q.act_id:
         return [_it(_ap(q.act_id, sp.unknown_act), None, "unknown")], []
     return [], list(sp.unknown_flags)
+
+
+def said_unknown(q, case: dict, st: dict, text: str, pend: dict) -> tuple[list[dict], list[str]]:
+    """사용자가 지금 질문에 모른다고 답했을 때 넣을 값과 표시. 그 질문의 특례(정의의 unknown_said)가 먼저, 없거나 해당 없으면 unknown_items."""
+    sp = of(q.slot)
+    got = sp.unknown_said(AnswerCtx(q.slot, q, case, text, st), pend) if sp.unknown_said else None
+    return got if got is not None else unknown_items(q, case, st)
 
 
 def unknown_early(q, case: dict) -> tuple[list[dict], list[str]]:

@@ -507,7 +507,7 @@ def plan_ahead(db, case, recommender) -> None:
 def _rec_wait(db, case, q: plan.Question) -> float:
     """이 추천 질문을 보이기까지 걸릴 예상 시간(초). 보인 목록이 있거나 AI를 부르지 않으면 0."""
     ai = _RECOMMENDER.get()
-    if ai is None or not hasattr(ai, "estimate") or not q.act_id or q.slot not in ("duty", "charge"):
+    if ai is None or not hasattr(ai, "estimate") or not q.act_id or q.slot not in C.RECOMMENDING:
         return 0.0
     a = _act(case, q.act_id)
     if not a:
@@ -526,7 +526,7 @@ def _rec_wait(db, case, q: plan.Question) -> float:
 
 
 def _question_msg(db, case, step, q: plan.Question, rid, lead: str = "", extra: dict | None = None) -> dict:
-    if (_RECOMMEND_LATER.get() and q.slot in ("duty", "charge") and q.act_id
+    if (_RECOMMEND_LATER.get() and q.slot in C.RECOMMENDING and q.act_id
             and _rec_wait(db, case, q) >= AH.SHOW_WAIT_AT):
         # 추천에 3초 이상 걸릴 것 같으면 질문 대신 알림을 먼저 보내고, 화면이 기다림 화면을 보이며 /recommend 요청으로 질문을 받는다
         return _msg(db, case, step, "assistant", "notice", {
@@ -1185,7 +1185,7 @@ def _turn_interpret(tn: _Turn):
     # 답에 섞인 고쳐 말하기('…이요. 아 장소는 A가 아니라 B예요'): 이름표 낱말과 지금 값이 모두 맞는 문장만 떼어 고친다(AI 없이 규칙으로).
     tn.fix_extra: list[dict] = []
     if (tn.ftext and tn.confirm is None and not tn.force_answer and not tn.st.get("pending")
-            and not QS.of(tn.cur.slot).free and tn.cur.slot not in ("changes", "change", "done")):
+            and not QS.of(tn.cur.slot).free and not QS.of(tn.cur.slot).own_fix and tn.cur.slot != "done"):
         fixed = SH.retract(tn.ftext)  # 같은 말 안의 즉시 정정('2번이요. 아 아니에요 1번으로 할게요'): 뒤 값을 쓴다(2026-12-25)
         if fixed:
             tn.ftext = fixed
@@ -1193,20 +1193,20 @@ def _turn_interpret(tn: _Turn):
         if part_fix:
             tn.ftext, tn.fix_extra = "", part_fix
     if (tn.ftext and tn.confirm is None and not tn.force_answer and not tn.st.get("pending") and not QS.of(tn.cur.slot).read_skip
-            and tn.cur.slot not in ("changes", "change") and _NOT_BUT.search(tn.ftext) and not _FIX.match(_bare(tn.ftext))
+            and not QS.of(tn.cur.slot).own_fix and _NOT_BUT.search(tn.ftext) and not _FIX.match(_bare(tn.ftext))
             # '항목은 값' 한 문장은 항목 고치기 규칙이 읽는다. 문장이 더 있으면 뒤 문장의 고쳐 말하기를 떼어 읽는다
             and (not _label(tn.ftext) or len([x for x in I._SENT.split(tn.ftext.strip()) if x.strip()]) > 1)):  # noqa: SLF001
         tn.ftext, tn.fix_extra = _inline_fixes(tn.case, tn.step, tn.st, tn.cur, tn.ftext)
     if (tn.ftext and tn.confirm is None and not tn.force_answer and not tn.st.get("pending")
             and (not QS.of(tn.cur.slot).read_skip or tn.cur.slot == "confirm_snapshot")  # 확정 전에 앞 답을 고쳐 말한 말도(2026-12-07)
-            and tn.cur.slot not in ("changes", "change") and _FIX_CUE.search(_bare(tn.ftext)) and not _FIX.match(_bare(tn.ftext))):
+            and not QS.of(tn.cur.slot).own_fix and _FIX_CUE.search(_bare(tn.ftext)) and not _FIX.match(_bare(tn.ftext))):
         # 답과 앞 답 고쳐 말하기가 섞인 말: 고쳐 말한 마디를 떼어 그 칸에(가릴 수 있을 때만, 2026-12-07).
         # 한 마디뿐인 말도 앞 칸을 고친 말이면('아까 비위 유형 없다고 했는데 갑질로 넣어 주세요') 지금 질문의 답으로 읽지 않는다(2026-12-07 감사)
         tn.ftext, more_fix = _value_fixes(tn.case, tn.step, tn.st, tn.cur, tn.ftext, prior=bool(tn.fix_extra), db=tn.db)
         tn.fix_extra += [x for x in more_fix if x["path"] not in {y["path"] for y in tn.fix_extra}]
         if more_fix and tn.ftext and (P.asks_wait(_bare(tn.ftext).strip(" ,")) or P.is_chatter(_bare(tn.ftext).strip(" ,"))):
             tn.ftext = ""  # 고쳐 말한 값을 떼고 남은 말이 '잠깐만요'뿐이면 지금 질문의 답이 아니다('확정하기 전에 …' — 확정으로 받지 않음)
-    if (tn.step == 4 and tn.cur.slot not in ("changes", "change") and any(x["path"].startswith("/acts/") for x in tn.fix_extra)
+    if (tn.step == 4 and not QS.of(tn.cur.slot).own_fix and any(x["path"].startswith("/acts/") for x in tn.fix_extra)
             and plan.rec(tn.case["case_fields"], "allegation_change") and not any(x["path"] == "/case/allegation_change" for x in tn.fix_extra)):
         # 4단계에서 혐의사실(행위 칸)을 고쳐 말했다: 조사 뒤 달라진 점이 있는 것이다(혐의사실 해석기 경로와 같은 규칙)
         tn.fix_extra.append(_it("/case/allegation_change", "changed"))
@@ -1233,7 +1233,7 @@ def _turn_interpret(tn: _Turn):
 
 
     if (MO.on("q") and not tn.structural and not tn.fix_extra and not QS.of(tn.cur.slot).free
-            and tn.cur.slot not in ("done", "changes", "change")):
+            and tn.cur.slot != "done" and not QS.of(tn.cur.slot).own_fix):
         # v8 4.1 라(규칙 경로): 보류·유보 발화는 저장하지 않고 기다리고, 의문 부호 없는 질문은 질문으로 답한다
         b8 = _bare(tn.ftext).strip()
         s8 = [x for x in SH.sentences(b8) if x.strip()] or [b8]
@@ -1268,7 +1268,7 @@ def _turn_interpret(tn: _Turn):
                 pass
             elif tn.rd is not None and tn.rd.parts:
                 asks = [p.quote for p in tn.rd.asks]
-                if R.only_unknown(tn.rd) and tn.cur.slot != "acts" and (
+                if R.only_unknown(tn.rd) and not QS.of(tn.cur.slot).free and (
                         (known0 := _says_unknown(tn.ftext)) or _decides_later(tn.ftext)) and (
                         not _rule_reads(tn.case, tn.st, tn.cur, tn.ftext) or not _rule_reads(tn.case, tn.st, tn.cur, _decided_rest(tn.ftext))):
                     # AI의 '아직 모름·미정' 표시는 꼴로 확인될 때만 쓴다: 모른다는 마디가 있으면 그 칸을 '모름'으로,
@@ -1466,77 +1466,26 @@ def _turn_slot(tn: _Turn):
         elif tn.cur.slot == "done":
             close_req = tn.step == 10 and _CLOSE_REQ.search(bare)  # 종결은 말로 하지 않고 버튼으로(되돌리기 어려운 동작)
             tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "notice", {"text": C.CLOSE_BY_BUTTON if close_req else C.AFTER_DONE}, tn.rid))
-        elif (tn.ai_unknown or _is_unknown(tn.ftext) or _undecided_all(tn.step, QS.of(tn.cur.slot).one_field, tn.ftext, lambda c: not _reads_nothing(tn.case, tn.st, tn.cur, c))) and tn.cur.slot != "acts" and not (
+        elif (tn.ai_unknown or _is_unknown(tn.ftext) or _undecided_all(tn.step, QS.of(tn.cur.slot).one_field, tn.ftext, lambda c: not _reads_nothing(tn.case, tn.st, tn.cur, c))) and not QS.of(tn.cur.slot).free and not (
                 tn.cur.slot == "change" and (_unconfirmed_change(tn.ftext) or _CHANGER.get() is not None)) and (
                 tn.cur.slot != "subject" or any(plan.rec(tn.case["subject"], k) for k in ("unit", "rank", "name"))):
-            ua = _act(tn.case, tn.cur.act_id) if tn.cur.act_id else None
-            if tn.cur.slot == "when" and tn.cur.act_id and (tn.pend.get("need") == "time" or (ua and plan.needs_time(ua["fields"]))):
-                # '시간 모름' — 날짜는 그대로. 행위 문장에 때(오후·새벽 등)를 말했으면 '오후 시간불상'(2026-12-05 사용자 점검)
-                dp = re.search(A_.DAYPART, " ".join(x for x in (plan.val(ua["fields"], "content"), plan.val(ua["fields"], "specific")) if x)) if ua else None
-                tn.items.append(_it(_ap(tn.cur.act_id, "time_text"), f"{dp.group(0)} 시간불상" if dp else "시간불상"))
-                unk, fl = [], []
-            elif tn.cur.slot == "when" and tn.pend.get("need") == "year" and tn.cur.act_id and plan.val(
-                    (_act(tn.case, tn.cur.act_id) or {"fields": {}})["fields"], "date_mode") == "free_text":
-                unk, fl = [], []  # 연도를 모르면 들은 월·일·시간('12. 2.')을 원문대로 둔다(연도를 짐작하지 않음)
-            elif QS.of(tn.cur.slot).late:  # 5~10단계: 모르면 '모름'으로 두고 넘어간다(같은 질문 반복 방지)
-                unk, fl = QS.unknown_items(tn.cur, tn.case, tn.st)
-            else:
-                unk, fl = QS.unknown_items(tn.cur, tn.case, tn.st)
-                if tn.cur.slot == "victim_prefs" and unk:
-                    # 담당자가 권리를 알렸다는 사실은 피해자의 답을 모르는 것과 별개다('다 알렸는데 답이 아직 안 왔습니다'):
-                    # 마지막(모른다는) 마디 앞에서 말한 고지 여부는 그대로 적는다(2026-12-07 3차 점검)
-                    head = [c for x in SH.sentences(_bare(tn.ftext)) for c in SH.clauses(x)][:-1]
-                    told = EY.victim_prefs(" ".join(head)).get("rights") if head else None
-                    vpath = unk[0]["path"].rsplit("/", 1)[0] + "/rights_notified"
-                    if told in ("yes", "no") and not any(i["path"] == vpath for i in unk):
-                        unk = [_it(vpath, told)] + unk
+            # 모른다는 답: 그 칸을 '모름'으로 두거나 건너뛰기 표시를 한다. 질문마다의 특례(시간만 모름·연도만 모름·피해자에게 알린 사실)는
+            # 그 질문의 정의에 있다(unknown_said — questions/step1·step3)
+            unk, fl = QS.said_unknown(tn.cur, tn.case, tn.st, tn.ftext, tn.pend)
             tn.items += unk
             tn.st["flags"] = sorted(set(tn.st.get("flags", [])) | set(fl))
             tn.st.pop("pending", None)
             if not unk and not tn.items and not fl:
                 tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "notice", {"text": C.SKIPPED}, tn.rid))
-        elif tn.cur.slot == "duty" and tn.cur.act_id and (tn.st.get("duty_item") or {}).get("act_id") == tn.cur.act_id and _ITEM_PICK.match(tn.ftext):
-            # 조 번호만 말해 항·호를 되물은 뒤의 번호 답(2026-12-05): 고른 항·호의 원문으로 의무 문장을 만든다
-            chs = tn.st.pop("duty_item")["choices"]
-            idx = int(_ITEM_PICK.match(tn.ftext).group(1))
-            sent = _duty_cited(tn.db, tn.case, tn.cur.act_id, chs[idx - 1]["cite"]) if 1 <= idx <= len(chs) else None
-            if sent:
-                tn.items.append(_it(_ap(tn.cur.act_id, "duty_basis"), sent))
-        elif tn.cur.slot == "duty" and tn.cur.act_id and (chs := _duty_choices(tn.db, tn.case, tn.cur.act_id, tn.ftext)):
-            # '제27조'처럼 호를 골라야 문장이 되는 조문은 짐작하지 않고 항·호를 번호로 묻는다(2026-12-05 사용자 요청)
-            tn.st["duty_item"] = {"act_id": tn.cur.act_id, "choices": [{"cite": c["cite"]} for c in chs]}
-            _save(tn.db, tn.case["id"], tn.step, tn.st)
-            from . import duty as DU  # noqa: PLC0415
-            tn.a0 = DU._article(tn.db, chs[0]["loc"], plan.val(_act(tn.case, tn.cur.act_id)["fields"], "date_exact") or plan.val(_act(tn.case, tn.cur.act_id)["fields"], "date_start"))
-            listing = " / ".join(f"{i}. {c['cite']}({c['label']})" for i, c in enumerate(chs, start=1))
-            tn.text = C.DUTY_ITEM.format(loc=chs[0]["loc"].split(":")[0], title=f"({tn.a0['title']})" if tn.a0 else "", options=listing)
-            tn.payload = {"slot": "duty", "act_id": tn.cur.act_id, "text": tn.text}
-            if tn.a0:
-                from ..retrieval import knowledge  # noqa: PLC0415
-                tn.payload["sources"] = knowledge.get_articles(tn.db, [tn.a0["id"]])
-            tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "question", tn.payload, tn.rid))
-            return tn.out
-        elif tn.cur.slot == "duty" and _duty_pick(tn.db, tn.case, tn.cur.act_id, tn.ftext):
-            tn.items.append(_it(_ap(tn.cur.act_id, "duty_basis"), _duty_pick(tn.db, tn.case, tn.cur.act_id, tn.ftext)))
-        elif tn.cur.slot == "duty" and tn.cur.act_id and _duty_cited(tn.db, tn.case, tn.cur.act_id, tn.ftext):
-            # '군인복무기본법 제21조'처럼 조문 번호만 말하면 그 조문 원문으로 의무 문장을 만든다(2026-12-05 사용자 요청)
-            tn.items.append(_it(_ap(tn.cur.act_id, "duty_basis"), _duty_cited(tn.db, tn.case, tn.cur.act_id, tn.ftext)))
-        elif tn.cur.slot == "duty" and tn.cur.act_id and not _DUTY_NORM.search(tn.ftext) and _duty_pick_any(tn.db, tn.case, tn.cur.act_id, tn.ftext):
-            # 문장 속 번호('…사적 제재 금지인 1번으로 가야 한대요')로 고른 추천 조항(2026-12-06)
-            tn.items.append(_it(_ap(tn.cur.act_id, "duty_basis"), _duty_pick_any(tn.db, tn.case, tn.cur.act_id, tn.ftext)))
-        elif tn.cur.slot == "duty" and tn.cur.act_id and not _DUTY_NORM.search(tn.ftext) and _duty_cite_any(tn.db, tn.case, tn.cur.act_id, tn.ftext):
-            # 문장 속 조문 번호('…26조로 가라고 하시네요. 그걸로 해주세요')
-            tn.items.append(_it(_ap(tn.cur.act_id, "duty_basis"), _duty_cite_any(tn.db, tn.case, tn.cur.act_id, tn.ftext)))
-        elif tn.cur.slot == "duty" and tn.cur.act_id and not _DUTY_NORM.search(tn.ftext) and (picked := _ai_option_pick(tn.db, tn.case, tn.cur, tn.ftext)):
-            # 규칙이 번호를 읽지 못한 고르는 말('첫 번째 추천 문장 그대로 써 주세요'): AI가 목록 번호를 읽고 코드가 검증(2026-12-14)
-            tn.items.append(_it(_ap(tn.cur.act_id, "duty_basis"), picked))
-        elif (tn.cur.slot == "duty" and tn.cur.act_id and not re.search(r"[‘'“\"][^’'”\"]{6,}[’'”\"]", tn.ftext) and not _duty_statement(tn.ftext)
-              and not _BARE_NUMBER.fullmatch(tn.ftext)):  # 번호만 말한 답은 칸 읽기가 '추천 조항 없음'을 안내한다
-            pass  # 고르는 말·딴말인데 번호도 조문도 읽지 못했다: 그대로 적지 않고 다시 묻는다
+        elif (claimed := QS.claim(tn.cur, tn.case, tn.ftext, tn.st, tn.db)) is not None:
+            # 그 질문이 직접 받는 답(의무 조항: 추천 번호·조문 번호·항·호 고르기 — questions/step2.claim_duty). 말을 그대로 적는 일반 읽기보다 먼저
+            tn.items += claimed.items
+            if claimed.send:  # 항·호를 번호로 되묻는다: 대화 상태를 저장하고 그 질문을 보낸 뒤 턴을 끝낸다
+                _save(tn.db, tn.case["id"], tn.step, tn.st)
+                tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", claimed.send[0], claimed.send[1], tn.rid))
+                return tn.out
         else:
-            from ..documents.service import settings_values, with_settings  # noqa: PLC0415
-            ctx = with_settings(tn.case, settings_values(tn.db)) if tn.cur.slot == "committee" else tn.case  # 위원회 이름은 부대 정보 기준(2026-12-06)
-            tn.items, tn.cands, tn.follow, fl = QS.answer(tn.cur.slot, tn.cur, ctx, tn.ftext, tn.st, tn.extractor)
+            tn.items, tn.cands, tn.follow, fl = QS.answer(tn.cur.slot, tn.cur, tn.case, tn.ftext, tn.st, tn.extractor, tn.db)
             tn.st["flags"] = sorted(set(tn.st.get("flags", [])) | set(fl))
             tn.st.pop("correcting", None)
             if QS.of(tn.cur.slot).late:  # 말을 그대로 받는 칸에 날짜·질문·딴말·다른 칸 내용이 들어가지 않게(2026-12-05)

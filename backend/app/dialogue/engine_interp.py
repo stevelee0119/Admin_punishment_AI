@@ -53,6 +53,7 @@ from .engine_slots import (  # noqa: F401
     _CHANGE_REQ,
     _SERVICE_NO,
 )
+from .questions.step2 import _duty_read  # noqa: F401
 from .engine_msgs import (  # noqa: F401
     _DUTY_NORM,
     _ITEM_PICK,
@@ -75,8 +76,6 @@ from .engine_public import (  # noqa: F401
 # ---------- 말 해석기(P3, 2026-12-06) 연결 ----------
 # 되묻기의 답은 그 되묻기 규칙으로 받는다(해석기를 부르지 않는다)
 _READ_SKIP = {"q_or_a", "confirm_answer", "confirm_place", "place_dt", "which_act", "year", "time", "dt_year", "dt_time", "recusal_check"}
-
-
 
 
 # 스스로 할 일을 말하는 끝맺음('…올게요', '…보낼게요', '…하겠습니다'): 기다려 달라는 말일 수도, 다른 칸의 답일 수도 있다
@@ -452,7 +451,7 @@ def _prev_targets(case: dict, step: int, st: dict, cur: plan.Question) -> list[t
     acts = case.get("acts") or []
     out: list[tuple] = []
     for slot in reversed(QS.ordered("reread")):
-        for act in (acts if slot in ("duty", "charge") else [None]):
+        for act in (acts if QS.of(slot).per_act else [None]):
             if slot == cur.slot and (act["id"] if act else None) == cur.act_id:
                 continue
             q = plan.Question(slot, C.ASK.get(slot, ""), None, act["id"] if act else None)
@@ -686,14 +685,6 @@ def _fix_by_old_value(case: dict, unit: str) -> list[dict] | None:
     return None
 
 
-def _duty_read(db, case: dict, act_id: str, text: str) -> str | None:
-    """의무 조항 답을 지금 질문일 때와 같은 차례로 읽는다(번호로 고름 → 조문 번호 → 문장 속 번호 → 문장 속 조문)."""
-    if db is None or not act_id:
-        return None
-    return (_duty_pick(db, case, act_id, text) or _duty_cited(db, case, act_id, text)
-            or (None if _DUTY_NORM.search(text) else _duty_pick_any(db, case, act_id, text) or _duty_cite_any(db, case, act_id, text)))
-
-
 def _fix_reread(case: dict, step: int, st: dict, cur: plan.Question, unit: str, db=None) -> list[dict] | None:
     """③ 고쳤다고 밝힌 뒤의 말을, 그 칸 이름이 든 앞 질문 하나의 규칙으로 다시 읽는다."""
     import copy as _copy  # noqa: PLC0415
@@ -717,8 +708,8 @@ def _fix_reread(case: dict, step: int, st: dict, cur: plan.Question, unit: str, 
     for slot in QS.ordered("reread"):
         if slot == cur.slot:
             continue
-        q = plan.Question(slot, C.ASK.get(slot, ""), None, act["id"] if act and slot in ("duty", "charge") else None)
-        if slot in ("duty", "charge") and not q.act_id:
+        q = plan.Question(slot, C.ASK.get(slot, ""), None, act["id"] if act and QS.of(slot).per_act else None)
+        if QS.of(slot).per_act and not q.act_id:
             continue
         try:
             fields = [i["path"] for i in QS.unknown_early(q, case)[0]]
@@ -1464,8 +1455,6 @@ def _fully_read(cur: plan.Question, text: str) -> bool:
 def _member_resize(case: dict, step: int, text: str) -> bool:
     """위원이 적힌 사건의 5·6단계에서 위원 수를 다시 말한 말인가(칸 고치기·'고쳐 주세요' 되묻기보다 먼저 읽는다)."""
     return step in (5, 6) and bool(case.get("members")) and late.resize_count(text) is not None
-
-
 
 
 def _slot_label(slot: str, items: list[dict]) -> str:

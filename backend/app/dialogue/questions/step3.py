@@ -11,7 +11,7 @@ from .. import shape as SH
 from .. import when
 from ..engine_read import _V_KEYS, _is_unknown, _victim_pref_items, _victim_request_items
 from ..engine_slots import _material_asks, _material_date_items, _not_material_sentence, _share_head, material_entries, undated_statements
-from ..engine_text import _it, _short_no
+from ..engine_text import _bare, _it, _short_no
 from .. import copy as C
 from ..cells import Question, rec, val
 from ..engine_slots import _STATEMENT
@@ -120,6 +120,19 @@ def unknown_victim_prefs(q, case: dict, st: dict) -> tuple[list[dict], list[str]
     return [], ["victim_prefs"]
 
 
+def said_unknown_victim_prefs(c: AnswerCtx, pend: dict) -> tuple[list[dict], list[str]]:
+    """피해자 의사를 모른다고 답했을 때: 담당자가 권리를 알렸다는 사실은 피해자의 답을 모르는 것과 별개다('다 알렸는데 답이 아직 안 왔습니다') —
+    마지막(모른다는) 마디 앞에서 말한 고지 여부는 그대로 적는다(2026-12-07 3차 점검)."""
+    unk, fl = unknown_victim_prefs(c.q, c.case, c.st)
+    if unk:
+        head = [x for s in SH.sentences(_bare(c.text)) for x in SH.clauses(s)][:-1]
+        told = EY.victim_prefs(" ".join(head)).get("rights") if head else None
+        vpath = unk[0]["path"].rsplit("/", 1)[0] + "/rights_notified"
+        if told in ("yes", "no") and not any(i["path"] == vpath for i in unk):
+            unk = [_it(vpath, told)] + unk
+    return unk, fl
+
+
 def material_dates_text(undated: list[dict], need_year: bool) -> str:
     names = [val(m["fields"], "name") for m in undated]
     who = [re.sub(r"(?:의)?\s*" + _STATEMENT.pattern, "", n) or n for n in names]
@@ -156,7 +169,7 @@ def order(case: dict, state: dict) -> Question | None:
 
 
 SPECS = (
-    Q("victim_prefs", one_field=True, steps=(3,), guide="s03_prefs", read=read_victim_prefs, unknown=unknown_victim_prefs),
+    Q("victim_prefs", one_field=True, steps=(3,), guide="s03_prefs", read=read_victim_prefs, unknown=unknown_victim_prefs, unknown_said=said_unknown_victim_prefs),
     Q("victim_request", one_field=True, steps=(3,), why_from="s03_prefs", read=read_victim_request, unknown=unknown_victim_request),
     Q("materials", one_field=True, steps=(3,), why_from="s03_materials", advice="s03_materials", read=read_materials, unknown_flags=("materials",), creates="material"),
     Q("material_dates", one_field=True, steps=(3,), read=read_material_dates),

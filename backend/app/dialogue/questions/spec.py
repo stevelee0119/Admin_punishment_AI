@@ -18,6 +18,13 @@ class Answer(NamedTuple):
     flags: list[str]
 
 
+class Claim(NamedTuple):
+    """일반 읽기보다 먼저 그 질문이 직접 받은 답: 사건 정보에 넣을 값. send(메시지 종류, 내용)가 있으면 엔진이 대화 상태를 저장하고
+    그 메시지를 보낸 뒤 턴을 끝낸다(질문을 다시 보낼 때 — 보내기는 엔진이 한다)."""
+    items: list[dict]
+    send: tuple[str, dict] | None = None
+
+
 @dataclass
 class AnswerCtx:
     """답 읽기의 입력: 질문 이름·질문·사건 정보·사용자 말·단계 대화 상태."""
@@ -49,8 +56,14 @@ class QuestionSpec:
     # ---- 답을 다루는 방식 ----
     verbatim: bool = False        # 말을 그대로 값으로 받는다: 질문·딴말의 흔적이 있을 때만 AI로 확인
     indirect: bool = False        # 짧은 답도 의도 판별에 넘기지 않는다
-    free: bool = False            # 긴 말을 자유롭게 받는 질문(행위): 미루는 말·짧은 답 꼴 규칙을 적용하지 않는다
+    free: bool = False            # 긴 말을 자유롭게 받는 질문(행위): '모름'·미루는 말·짧은 답 꼴 규칙을 적용하지 않는다
     one_field: bool = False       # 2~4단계의 한 칸 질문: 모든 문장이 '아직 모른다·나중에'면 모름으로 둔다
+    own_fix: bool = False         # 고쳐 말하기를 제 읽기로 받는다(달라진 점): 엔진이 답에서 고쳐 말한 마디를 미리 떼지 않는다
+    per_act: bool = False         # 일마다 따로 묻는 질문(질문에 일 번호가 붙는다)
+    # 사용자가 지금 질문에 모른다고 답했을 때의 특례: (AnswerCtx, 되묻기 대기 상태) → (넣을 값, 표시). 해당 없으면 None(unknown대로)
+    unknown_said: Callable[[AnswerCtx, dict], tuple[list[dict], list[str]] | None] | None = None
+    # 일반 읽기보다 먼저 그 질문이 직접 받는 답(의무 조항: 추천 번호·조문 번호·항·호 고르기). 해당 없으면 None을 돌려준다
+    claim: Callable[[AnswerCtx], Claim | None] | None = None
     date_only: str | None = None  # 날짜만 받는 칸(사건 칸 이름): 시각까지 말하면 일시 칸과 겹치는지 본다
     read_skip: bool = False       # 되묻기·확인 대기: 말 해석기와 '고쳐 말하기' 읽기를 거치지 않는다
     reask_free: bool = False      # 같은 질문 되풀이를 세지 않는다

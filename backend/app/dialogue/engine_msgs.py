@@ -26,160 +26,30 @@ from .engine_ctx import (  # noqa: F401
 from .engine_read import (  # noqa: F401
     _bare,
 )
+from .questions.step2 import (  # noqa: F401
+    _DUTY_NORM,
+    _DUTY_REF,
+    _ITEM_PICK,
+    _PARTICLE_END,
+    _PICK,
+    _ai_option_pick,
+    _cite_duty_items,
+    _cites,
+    _duty_choices,
+    _duty_cite_any,
+    _duty_cited,
+    _duty_options,
+    _duty_pick,
+    _duty_pick_any,
+    _duty_statement,
+    _picks,
+)
 from .engine_slots import (  # noqa: F401
     _KOR_NUM,
     _PICK_ANY,
     _first_pick,
     _rejected_at,
 )
-
-
-# ---------- 메시지 ----------
-def _duty_options(db, case, act_id, ask: bool = False) -> list[dict]:
-    """의무 조항 후보(번호 순): 규칙 추천 + AI 추천 + 마지막 후보 제27조 제1항 제4호(dialogue/recommend, 2026-12-11).
-    ask: 질문을 보일 때만 AI를 부르고 그 목록을 저장한다. 답을 읽을 때는 보인 목록을 그대로 쓴다(번호가 화면과 같게)."""
-    from . import recommend as RC  # noqa: PLC0415
-    a = _act(case, act_id)
-    if not a:
-        return []
-    f = a["fields"]
-    cat, day, hint = plan.val(f, "charge_category"), plan.val(f, "date_exact") or plan.val(f, "date_start"), plan.val(f, "specific") or plan.val(f, "content")
-    sig = _rec_sig(cat, day, hint)
-    shown = _rec_shown(db, case["id"], act_id, "duty", sig)
-    if shown is not None:
-        return shown
-    recs = RC.duty_options(db, hint, day, cat, _RECOMMENDER.get() if ask else None)
-    if ask:
-        _rec_keep(db, case["id"], act_id, "duty", sig, recs)
-    return recs
-
-
-_PICK = re.compile(r"^\s*(?:추천\s*)?([①②③④]|\d)\s*(?:번|안)?(?:[\s,.]|으로|로|이요|요|$)")
-
-
-def _cite_duty_items(db, case, items: list[dict]) -> list[dict]:
-    """의무 근거로 조문 번호만 들어가면('법 제25조', '제27조 제1항 제1호') 어느 경로로 저장하든 조문 원문 문장으로 바꾼다(2026-12-06).
-    법 이름이 없으면 군인복무기본법 조문으로 읽는다. 문장을 직접 적었거나 다른 법령이면 그대로 둔다."""
-    out = []
-    for it in items:
-        m = re.fullmatch(r"/acts/([^/]+)/duty_basis", it.get("path") or "")
-        v = it.get("value")
-        if m and isinstance(v, str) and it.get("knowledge_state", "known") == "known":
-            sent = _duty_cited(db, case, m.group(1), v) if not m.group(1).startswith("+") else None
-            if sent:
-                it = {**it, "value": sent}
-        out.append(it)
-    return out
-
-
-def _duty_cited(db, case, act_id, text: str) -> str | None:
-    from . import duty as DU  # noqa: PLC0415
-    a = _act(case, act_id)
-    day = (plan.val(a["fields"], "date_exact") or plan.val(a["fields"], "date_start")) if a else None
-    return DU.from_citation(db, text, day)
-
-
-def _duty_choices(db, case, act_id, text: str) -> list[dict] | None:
-    from . import duty as DU  # noqa: PLC0415
-    a = _act(case, act_id)
-    day = (plan.val(a["fields"], "date_exact") or plan.val(a["fields"], "date_start")) if a else None
-    return DU.citation_choices(db, text, day)
-
-
-def _picks(text: str) -> set[int]:
-    """말 속에서 고른 번호들. 뺀 번호('말고·아니라'가 붙었거나 그 마디가 부정인 번호)는 넣지 않는다."""
-    out = set()
-    t = SH.norm(text)
-    for m in _PICK_ANY.finditer(t):
-        if _rejected_at(t, m.end()):
-            continue
-        out.add(_ORD.get(m.group(1), 0) if m.group(1) else _KOR_NUM[m.group(2)])
-    return out
-
-
-def _duty_pick_any(db, case, act_id, text: str) -> str | None:
-    """추천 조항을 문장 속 번호로 고른 답. 번호가 하나로 정해지고 추천 범위 안일 때만."""
-    recs = _duty_options(db, case, act_id) if act_id else []
-    got = _picks(text)
-    if not recs or len(got) != 1:
-        return None
-    idx = next(iter(got))
-    return recs[idx - 1]["text"] if 1 <= idx <= len(recs) else None
-
-
-def _ai_option_pick(db, case, cur, text: str) -> str | None:
-    """보인 의무 조항 목록에서 고른 번호를 AI가 읽는다(dialogue/choose). 코드가 번호 범위·원문 구절·빼는 말을 검증한다."""
-    from . import choose as CH  # noqa: PLC0415
-    adapter = _RECOMMENDER.get()
-    recs = _duty_options(db, case, cur.act_id) if cur.act_id else []
-    if adapter is None or not hasattr(adapter, "complete_json") or not recs:
-        return None
-    labels = [r.get("label") or r.get("cite") or r["text"][:60] for r in recs]
-    n = CH.check(CH.ask_with(adapter.complete_json, cur.text, labels, text), labels, text, _rejected_at)
-    return recs[n - 1]["text"] if n else None
-
-
-def _cites(text: str) -> list[str]:
-    """말 속의 조문 번호들('26조', '제27조 제1항 제4호'). 'A 말고 B'의 A, 건명 괄호 속 조문은 뺀다."""
-    from . import duty as DU  # noqa: PLC0415
-    t = re.sub(r"\([^()]*\)", " ", text)  # 건명의 괄호('청렴의무위반(법 제56조의2…)')는 의무 조문이 아니다
-    out = []
-    for m in DU._CITE.finditer(t):  # noqa: SLF001
-        if _rejected_at(t, m.end()):
-            continue
-        c = re.sub(r"\s+", " ", m.group(0).strip())
-        c = c if c.startswith("제") else "제" + c
-        if c not in out:
-            out.append(c)
-    return out
-
-
-def _duty_cite_any(db, case, act_id, text: str) -> str | None:
-    """문장 속에 말한 조문 번호로 만든 의무 문장('…26조로 가라고 하시네요. 그걸로 해주세요')."""
-    cs = _cites(text)
-    return _duty_cited(db, case, act_id, ", ".join(cs)) if cs else None
-
-
-# 규범 문장의 꼴(의무·금지를 말하는 서술): 끝맺음이 '-다'든 '-함'이든 같다
-_DUTY_NORM = re.compile(r"(?:서는|면)\s*(?:아니|안)\s*(?:된다|됨|되며|되고|됩니다)|(?:여야|어야|아야|해야)\s*(?:한다|함|하며|하고|합니다)|수\s*없(?:다|음|으며|습니다)|"
-                        r"의무(?:가\s*있다|를\s*진다)|따르면|금지(?:된다|한다|됨|함)")
-
-
-_DUTY_REF = re.compile(r"의무|법|[가-힣]령|규정|규칙|훈령|예규|지침|제?\s*\d+\s*조|위반")
-
-
-_PARTICLE_END = re.compile(r"[가-힣0-9](?:으로|로)(?:요|여)[\s.!~…]*$")  # '그걸로요': 서술어 없이 조사로 끝난 고르는 말
-
-
-def _duty_statement(text: str) -> bool:
-    """의무 근거로 그대로 적을 만한 글인가: 규범 문장이거나, 고르는 말·부탁·전해 들은 말·미루는 말의 끝맺음이 아닌 글."""
-    t = SH.norm(_bare(text)).strip()
-    if _DUTY_NORM.search(t) or _DUTY_NORM.search(SH.norm(text or "")):  # 따옴표로 묶어 말한 규범 문장('‘…아니 된다.’로 해 주세요')도
-        return True
-    # 규범 문장이 아니면 의무·법령을 말한 글만 받는다(적극 수용 조건, 2026-12-10 칸 계약 D4): 지난 일 서술('…이었습니다'),
-    # 말하는 사람이 할 일('발생일부터 고쳐야 돼요'), 맨 명사('직권남용')는 의무 근거가 아니다
-    if not _DUTY_REF.search(t):
-        return False
-    last = (SH.sentences(t) or [t])[-1]
-    return not (SH.intends(last) or SH.requests(last) or SH.permits(last) or SH.hearsay(last) or SH.undecided(last)
-                or SH.defers(last) or SH.hedged(last) or _PARTICLE_END.search(last))
-
-
-_ITEM_PICK = re.compile(r"^\s*(?:제\s*)?(\d+)\s*(?:호|번|항)?(?:[\s,.]|으로|로|이요|요|$)")
-
-
-def _duty_pick(db, case, act_id, text: str) -> str | None:
-    """'네/그대로' → 추천 1번, '2번으로 할게요' → 2번. 문장을 직접 말하면 None(그 문장을 그대로 씀)."""
-    recs = _duty_options(db, case, act_id) if act_id else []
-    if not recs:
-        return None
-    m = _PICK.match(text)
-    if m:
-        after = m.end(1) + re.match(r"\s*(?:번|안)?", text[m.end(1):]).end()
-        # 첫 번호가 뺀 번호면('2번 말고 1번으로', '1번 말고요, 2번') 빼지 않은 다음 번호를 고른 것이다(2026-12-07 감사)
-        idx = (_first_pick(text) or 0) if _rejected_at(text, after) else _ORD.get(m.group(1), 0)
-        return recs[idx - 1]["text"] if 1 <= idx <= len(recs) else None
-    return recs[0]["text"] if _ACCEPT.match(text) else None
 
 
 def _spoken(value: str) -> str:

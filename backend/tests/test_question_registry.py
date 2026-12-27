@@ -260,6 +260,73 @@ def test_plan_is_a_thin_front():
     assert defined == ["next_question"], defined
 
 
-@pytest.mark.skip(reason="과제 6에서 켬: questions/ 밖의 질문 이름 비교가 허용 목록 이하")
+# ---- questions/ 밖의 질문 이름 비교(설계서 §4.4)
+# 턴 흐름 자체를 가리키는 이름: 엔진이 직접 비교해도 된다(단계 끝 표시·되묻기·고치기)
+_FLOW_NAMES = {"done", "which_act", "confirm_answer", "confirm_place", "confirm_snapshot", "correction"}
+# 그 밖에 남긴 비교: (모듈.함수, 질문 이름) → 횟수와 까닭. 줄어들기만 한다 — 새 비교가 필요하면 정의의 성질로 적는다.
+_COMPARES_ALLOWED = {
+    # '달라진 점': 턴의 여러 지점(읽기 전 거르기·AI 읽기·'변경 있음' 표시)에 걸친 그 질문만의 처리. 한 자리에서 부를 수 없고,
+    # 쓰는 곳이 하나뿐인 훅을 만들지 않기로 해 엔진에 남긴다
+    ("engine._edit", "change"): 3, ("engine._swap_phrase", "change"): 1, ("engine._turn_interpret", "change"): 3, ("engine._turn_slot", "change"): 3,
+    # 추천 질문 꾸미기(후보 목록·기다림 예상): 시험이 바꿔 끼우는 _msg·_rec_prompt를 부르므로 engine.py에 둔다
+    ("engine._question_msg", "duty"): 1, ("engine._question_msg", "charge"): 1, ("engine._rec_wait", "duty"): 1,
+    ("engine_interp._fix_reread", "duty"): 1,    # 앞 질문 다시 읽기: 의무 조항은 문장을 그대로 적지 않고 번호·조문으로만 읽는다
+    ("engine._turn_interpret", "acts"): 1,       # 행위 구조 해석(AI)은 행위 질문 전용 경로
+    ("engine._turn_slot", "subject"): 1,         # 대상자를 하나도 듣지 못했으면 '모름'으로 넘기지 않는다
+    ("engine_interp._fully_read", "subject"): 1, ("engine_interp._fully_read", "position"): 1,  # 규칙이 남김없이 읽은 대상자·직책 답(AI 미호출, 12-09)
+    ("engine_interp._slot_paths", "victim_prefs"): 2, ("engine_interp._slot_paths", "victim_request"): 1,  # 피해자 질문의 칸 전체(이미 답한 칸 포함)
+    ("engine_interp._takes_date", "when"): 1,    # 일시 질문은 칸 이름에 날짜 낱말이 없어도 날짜를 받는다
+    ("engine_public._place_step", "record"): 1,  # 의결서 진술란 AI 나누기
+}
+
+
+def name_compares() -> dict[tuple[str, str], int]:
+    """questions/ 밖에서 질문 이름(slot)을 글자 값과 비교하는 자리: (모듈.함수, 질문 이름) → 횟수."""
+    out: dict[tuple[str, str], int] = {}
+    for p, tree in _trees(DIALOGUE):
+        if p.parent != DIALOGUE:
+            continue
+        for fn in ast.walk(tree):
+            if not isinstance(fn, ast.FunctionDef):
+                continue
+            for n in ast.walk(fn):
+                if not isinstance(n, ast.Compare):
+                    continue
+                sides = [n.left, *n.comparators]
+                if not any(ast.unparse(x).endswith(("slot", '["slot"]')) for x in sides):
+                    continue
+                for x in sides:
+                    for c in ast.walk(x):
+                        if isinstance(c, ast.Constant) and isinstance(c.value, str) and c.value in QS.QUESTIONS:
+                            k = (f"{p.stem}.{fn.name}", c.value)
+                            out[k] = out.get(k, 0) + 1
+    return out
+
+
 def test_engine_compares_question_names_only_where_allowed():
-    pass
+    """엔진이 질문 이름으로 갈라지는 곳은 턴 흐름 이름과 허용 목록뿐이다. 질문마다 다른 동작은 정의의 성질·읽기·claim에 적는다."""
+    got = name_compares()
+    assert sum(got.values()) >= 20  # 못 찾으면 시험이 비어 통과한다
+    over = {k: n for k, n in got.items() if k[1] not in _FLOW_NAMES and n > _COMPARES_ALLOWED.get(k, 0)}
+    assert not over, f"허용 목록에 없는 질문 이름 비교: {over}"
+    stale = {k: n for k, n in _COMPARES_ALLOWED.items() if got.get(k, 0) < n}
+    assert not stale, f"줄어든 비교는 허용 목록에서도 줄인다: {stale}"
+
+
+def test_per_act_marks_match_the_order_functions():
+    """일마다 묻는 질문 표시(per_act)는 순서 함수가 일을 붙여 만드는 질문과 같다(1단계 행위 요소, 2단계 의무 조항·건명)."""
+    made: set[str] = set()
+    for p, tree in _trees(DIALOGUE / "questions"):
+        for fn in ast.walk(tree):
+            if isinstance(fn, ast.FunctionDef) and (fn.name in _ORDER_FUNCS[:3] or (p.stem == "step2" and fn.name == "order")):
+                for n in ast.walk(fn):
+                    if isinstance(n, ast.Call) and n.args and getattr(n.func, "id", "") == "_q":
+                        made.update(c for c in _results(n.args[0]) if _NAME.fullmatch(c))
+    assert made == {s.slot for s in QS.QUESTIONS.values() if s.per_act and s.asked}
+
+
+def test_special_answers_live_in_the_definition():
+    """그 질문만의 답 받기(의무 조항 고르기)와 '모른다'는 답의 특례(일시·피해자 의사)는 정의에 있다."""
+    assert [s.slot for s in QS.QUESTIONS.values() if s.claim] == ["duty"]
+    assert sorted(s.slot for s in QS.QUESTIONS.values() if s.unknown_said) == ["victim_prefs", "when"]
+    assert sorted(s.slot for s in QS.QUESTIONS.values() if s.own_fix) == ["change", "changes"]

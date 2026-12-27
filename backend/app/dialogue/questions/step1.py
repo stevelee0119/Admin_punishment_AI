@@ -563,6 +563,19 @@ def unknown_when(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:
     return ([_it(_ap(q.act_id, "date_mode"), "unknown")], []) if q.act_id else ([], [])
 
 
+def said_unknown_when(c: AnswerCtx, pend: dict) -> tuple[list[dict], list[str]] | None:
+    """일시를 모른다고 답했을 때의 특례: 시간만 모름·연도만 모름. 해당 없으면 None(일시 전체가 '모름')."""
+    q, case = c.q, c.case
+    ua = _act(case, q.act_id) if q.act_id else None
+    if q.act_id and (pend.get("need") == "time" or (ua and FR.needs_time(ua["fields"]))):
+        # '시간 모름' — 날짜는 그대로. 행위 문장에 때(오후·새벽 등)를 말했으면 '오후 시간불상'(2026-12-05 사용자 점검)
+        dp = re.search(A_.DAYPART, " ".join(x for x in (CL.val(ua["fields"], "content"), CL.val(ua["fields"], "specific")) if x)) if ua else None
+        return [_it(_ap(q.act_id, "time_text"), f"{dp.group(0)} 시간불상" if dp else "시간불상")], []
+    if pend.get("need") == "year" and q.act_id and CL.val((_act(case, q.act_id) or {"fields": {}})["fields"], "date_mode") == "free_text":
+        return [], []  # 연도를 모르면 들은 월·일·시간('12. 2.')을 원문대로 둔다(연도를 짐작하지 않음)
+    return None
+
+
 def only_count(c: AnswerCtx) -> Answer | None:
     """횟수만 말한 답('한 번이요')은 부위·장소·수단이 아니다 — 횟수로 적고 지금 질문을 다시 묻는다(2026-12-14: 횟수 질문을 없앤 뒤
     앞서 말하던 횟수가 부위 칸에 '한 번'으로 들어가 '피해자 A의 한 번을'이 됨). 성질 not_a_count인 질문의 답 읽기보다 먼저 본다. 아니면 None."""
@@ -712,31 +725,31 @@ SPECS = (
     Q("position", steps=(1,), reread=1, read=read_person, unknown=("/subject/position",)),
     Q("at_act", steps=(1,), verbatim=True, reread=2, read=read_at_act, unknown=("/subject/unit_at_act",)),
     Q("acts", free=True, steps=(1,), why_from="s01_acts", advice="s01_privacy", spoken_digits=True, read=read_acts),
-    Q("specific", steps=(1,), verbatim=True, spoken_digits=True, read=read_specific, unknown_act="specific"),
-    Q("target", steps=(1,), verbatim=True, read=read_target, unknown_act="target"),
-    Q("when", steps=(1,), guide="s01_acts", spoken_digits=True, read=read_when, unknown=unknown_when),
-    Q("location", steps=(1,), verbatim=True, not_a_count=True, read=read_location, unknown_act="location"),
-    Q("circumstance", steps=(1,), verbatim=True, spoken_digits=True, read=read_circumstance, unknown_act="circumstance"),
-    Q("body_part", steps=(1,), not_a_count=True, read=read_body_part, unknown=unknown_body_part),
-    Q("force", steps=(1,), verbatim=True, not_a_count=True, read=read_force, unknown_act="means"),
-    Q("leave_time", steps=(1,), spoken_digits=True, read=read_leave_time, unknown_act="leave_from"),
-    Q("bac", steps=(1,), read=read_bac, unknown_act="bac"),
-    Q("distance", steps=(1,), read=read_distance, unknown_act="distance"),
-    Q("classified", steps=(1,), verbatim=True, read=read_classified, unknown_act="classified"),
-    Q("device", steps=(1,), verbatim=True, not_a_count=True, read=read_means, unknown_act="means"),
-    Q("gamble_kind", steps=(1,), verbatim=True, not_a_count=True, read=read_means, unknown_act="means"),
-    Q("amount", steps=(1,), verbatim=True, read=read_amount, unknown_act="amount"),
-    Q("count", steps=(1,), read=read_count, unknown_act="count_text"),
-    Q("document", steps=(1,), verbatim=True, read=read_document, unknown_act="document"),
-    Q("doc_author", steps=(1,), verbatim=True, read=read_doc_author, unknown_act="doc_author"),
-    Q("doc_permission", steps=(1,), verbatim=True, read=read_doc_permission, unknown_act="doc_permission"),
-    Q("used_for", steps=(1,), verbatim=True, read=read_used_for, unknown_act="used_for"),
-    Q("before_text", steps=(1,), verbatim=True, read=read_doc_text, unknown_act="before_text"),
-    Q("after_text", steps=(1,), verbatim=True, read=read_doc_text, unknown_act="after_text"),
+    Q("specific", per_act=True, steps=(1,), verbatim=True, spoken_digits=True, read=read_specific, unknown_act="specific"),
+    Q("target", per_act=True, steps=(1,), verbatim=True, read=read_target, unknown_act="target"),
+    Q("when", per_act=True, steps=(1,), guide="s01_acts", spoken_digits=True, read=read_when, unknown=unknown_when, unknown_said=said_unknown_when),
+    Q("location", per_act=True, steps=(1,), verbatim=True, not_a_count=True, read=read_location, unknown_act="location"),
+    Q("circumstance", per_act=True, steps=(1,), verbatim=True, spoken_digits=True, read=read_circumstance, unknown_act="circumstance"),
+    Q("body_part", per_act=True, steps=(1,), not_a_count=True, read=read_body_part, unknown=unknown_body_part),
+    Q("force", per_act=True, steps=(1,), verbatim=True, not_a_count=True, read=read_force, unknown_act="means"),
+    Q("leave_time", per_act=True, steps=(1,), spoken_digits=True, read=read_leave_time, unknown_act="leave_from"),
+    Q("bac", per_act=True, steps=(1,), read=read_bac, unknown_act="bac"),
+    Q("distance", per_act=True, steps=(1,), read=read_distance, unknown_act="distance"),
+    Q("classified", per_act=True, steps=(1,), verbatim=True, read=read_classified, unknown_act="classified"),
+    Q("device", per_act=True, steps=(1,), verbatim=True, not_a_count=True, read=read_means, unknown_act="means"),
+    Q("gamble_kind", per_act=True, steps=(1,), verbatim=True, not_a_count=True, read=read_means, unknown_act="means"),
+    Q("amount", per_act=True, steps=(1,), verbatim=True, read=read_amount, unknown_act="amount"),
+    Q("count", per_act=True, steps=(1,), read=read_count, unknown_act="count_text"),
+    Q("document", per_act=True, steps=(1,), verbatim=True, read=read_document, unknown_act="document"),
+    Q("doc_author", per_act=True, steps=(1,), verbatim=True, read=read_doc_author, unknown_act="doc_author"),
+    Q("doc_permission", per_act=True, steps=(1,), verbatim=True, read=read_doc_permission, unknown_act="doc_permission"),
+    Q("used_for", per_act=True, steps=(1,), verbatim=True, read=read_used_for, unknown_act="used_for"),
+    Q("before_text", per_act=True, steps=(1,), verbatim=True, read=read_doc_text, unknown_act="before_text"),
+    Q("after_text", per_act=True, steps=(1,), verbatim=True, read=read_doc_text, unknown_act="after_text"),
     Q("more_acts", steps=(1,), read=read_more_acts, unknown_flags=("more_acts_done",)),
     Q("number", steps=(1,), reread=8, read=read_number, unknown=("official_number",)),
     Q("notice", steps=(1,), guide="s01_notice", reread=3, read=read_notice, unknown=("investigation_notice",)),
     Q("proceed", steps=(1,), read=read_proceed, unknown=("proceed_decision",)),
     Q("stop_reason", steps=(1,), verbatim=True, read=read_stop_reason, unknown=("stop_reason",)),
-    Q("vehicle", asked=False, verbatim=True, not_a_count=True, read=read_means, unknown_act="means"),  # 묻는 곳이 없다(문구와 읽기 가지만 남음)
+    Q("vehicle", per_act=True, asked=False, verbatim=True, not_a_count=True, read=read_means, unknown_act="means"),  # 묻는 곳이 없다(문구와 읽기 가지만 남음)
 )
