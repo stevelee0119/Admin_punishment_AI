@@ -10,10 +10,9 @@ from __future__ import annotations
 
 from xml.etree import ElementTree as ET
 import copy
-import defusedxml.ElementTree as DET
 import re
 
-from .package import HP, HwpxError, _SECTION, _register_namespaces, read_package, to_xml, write_package
+from .package import HP, HwpxError, _SECTION, parse_section, read_package, to_xml, write_package
 
 from .devtemplate import BOLD_MARK, bold_char_id
 
@@ -35,8 +34,7 @@ def set_t(t, text: str) -> None:
 
 
 def fill_section(xml: bytes, values: dict, id_seed: list[int]) -> tuple[bytes, set[str]]:
-    _register_namespaces(xml)
-    root = DET.fromstring(xml)
+    root = parse_section(xml)
     used: set[str] = set()
     parent_of = {c: p for p in root.iter() for c in p}
     t_tag = f"{{{HP}}}t"

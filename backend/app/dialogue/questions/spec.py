@@ -9,6 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Callable, NamedTuple
 
+from ..engine_text import _it
+
 
 class Answer(NamedTuple):
     """답 읽기의 결과: 사건 정보에 넣을 값, AI 후보, 이어서 물을 말(있으면 값을 넣고 같은 질문에 머문다), 대화 상태 표시."""
@@ -16,6 +18,11 @@ class Answer(NamedTuple):
     cands: list
     follow: str | None
     flags: list[str]
+
+
+def ans(items=(), follow: str | None = None, flags=(), cands=()) -> Answer:
+    """읽은 값 → 답 읽기의 결과. 이어 물을 말·표시·후보는 있을 때만 적는다."""
+    return Answer(list(items), list(cands), follow, list(flags))
 
 
 class Claim(NamedTuple):
@@ -37,6 +44,19 @@ class AnswerCtx:
     db: Any = None
     # 다른 질문의 답 읽기를 앞 처리부터 다시 부를 때(questions.answer와 같은 인수). read_answer가 넣어 준다
     again: Callable | None = None
+
+    @property
+    def act(self) -> dict | None:
+        """지금 묻는 일(행위)."""
+        return next((a for a in self.case["acts"] if a["id"] == self.q.act_id), None)
+
+    @property
+    def act_id(self) -> str | None:
+        return self.act["id"] if self.act else None
+
+    def put(self, key: str, value, state: str = "known") -> dict:
+        """지금 묻는 일의 칸에 넣을 값."""
+        return _it(f"/acts/{self.act_id}/{key}", value, state)
 
 
 @dataclass(frozen=True)

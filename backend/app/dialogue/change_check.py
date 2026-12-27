@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from ..domain.hangul import jong
 from ..domain.util import squash as _squash
 from . import shape as SH
 from .change_words import (
@@ -332,7 +333,7 @@ def record_style(new: str) -> str:
     new = _COUNT_KO.sub(lambda m: f"{_NUM_KO[m.group(1)]}회", new)
     new = re.sub(r"(\d{1,2})시\s*0{1,2}분", r"\1시", new)  # '22시 0분경' → '22시경'(기록의 시각 꼴)
     m = _HEARSAY_PAST.search(new)
-    if m and (ord(m.group(1)) - 0xAC00) % 28 == 20 and m.group(1) != "겠":
+    if m and jong(m.group(1)) == 20 and m.group(1) != "겠":
         return new[:m.start()] + m.group(1) + "음"
     return new
 

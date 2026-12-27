@@ -8,10 +8,8 @@
 문구를 못 찾으면 그대로 둔다(서식이 바뀌어도 내용이 사라지지 않게)."""
 from __future__ import annotations
 
-import io
 import xml.etree.ElementTree as ET
 
-from defusedxml import ElementTree as DET
 
 from ..domain.util import squash as _key
 from . import package
@@ -63,18 +61,5 @@ def _cut(root, start: str | None, end: str | None) -> bool:
 def apply(data: bytes, part: dict | None) -> bytes:
     if not part or not (part.get("from") or part.get("until")):
         return data
-    entries = package.read_package(data)
-    changed = False
-    for name in sorted(n for n in entries if _SECTION.match(n))[:1]:  # 서식 본문은 첫 구역
-        xml = entries[name]
-        for _e, (prefix, uri) in DET.iterparse(io.BytesIO(xml), events=("start-ns",)):
-            ET.register_namespace(prefix, uri)
-        root = DET.fromstring(xml)
-        if _cut(root, part.get("from"), part.get("until")):
-            entries[name] = package.to_xml(root)
-            changed = True
-    if not changed:
-        return data
-    out = package.write_package(entries)
-    package.read_package(out)
-    return out
+    # 서식 본문은 첫 구역
+    return package.edit_sections(data, lambda root: _cut(root, part.get("from"), part.get("until")), first_only=True)

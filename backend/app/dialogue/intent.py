@@ -18,6 +18,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field as dc_field
 from typing import Callable
+from ..domain.hangul import jamo, jong
 
 INTENTS = ("question", "answer", "edit", "unclear")
 
@@ -118,7 +119,7 @@ def _past_before(clause: str) -> bool:
     if not m:
         return False
     ch = m.group(1)
-    return ch not in "있겠" and (ord(ch) - 0xAC00) % 28 == 20
+    return ch not in "있겠" and jong(ch) == 20
 
 
 def wonders(text: str) -> bool:
@@ -209,8 +210,7 @@ _AH_VOWELS = {0, 1, 4, 6, 9, 10, 11, 14}  # ㅏ ㅐ ㅓ ㅕ ㅘ ㅙ ㅚ ㅝ (중
 
 
 def _ah_form(ch: str) -> bool:
-    o = ord(ch) - 0xAC00
-    return 0 <= o < 11172 and o % 28 == 0 and (o // 28) % 21 in _AH_VOWELS
+    return jong(ch) == 0 and jamo(ch)[1] in _AH_VOWELS
 
 
 _ASK_FAVOR_TAIL = re.compile(r"([가-힣])\s*줄\s*(?:수\s*(?:있|없)(?:음|어|나|을까|어요|나요)?|래|래요)\s*[.!~…]*\s*$")
@@ -243,7 +243,7 @@ def formal_question(text: str) -> bool:
     if len(s) < 3 or not s.endswith("니까"):
         return False
     ch = s[-3]
-    return "가" <= ch <= "힣" and (ord(ch) - 0xAC00) % 28 == 17
+    return jong(ch) == 17
 
 
 # ---- 3. AI 출력 ----
@@ -400,7 +400,7 @@ _CLAUSE_EDGE = re.compile(r"(?:는데|은데|인데|던데|지만|니까|으니|
 
 
 def _rieul(ch: str) -> bool:
-    return "가" <= ch <= "힣" and (ord(ch) - 0xAC00) % 28 == 8
+    return jong(ch) == 8
 
 
 def embedded_only(quote: str, text: str) -> bool:

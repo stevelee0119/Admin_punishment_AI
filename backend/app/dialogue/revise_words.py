@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 
+from ..domain.hangul import jong
 from ..domain import fields as F
 from . import edit as ED, shape as SH
 from .revise_values import Tok
@@ -129,13 +130,13 @@ _CAUSE_END = re.compile(r"(?:아서|어서|해서|여서|라서|워서|니까|�
 def _closed(word: str) -> bool:
     ch = word[-1:] if word else ""
     if "가" <= ch <= "힣":
-        return (ord(ch) - 0xAC00) % 28 != 0
+        return jong(ch) != 0
     return ch in "0136780" or ch.upper() in "LMNR"  # 숫자·영문은 소리로(영·일·삼·육·칠·팔 / 엘·엠·엔·알)
 
 
 def _rieul(word: str) -> bool:
     ch = word[-1:] if word else ""
-    return ("가" <= ch <= "힣" and (ord(ch) - 0xAC00) % 28 == 8) or ch in "178"
+    return jong(ch) == 8 or ch in "178"
 
 
 def josa_for(word: str, josa: str) -> str:

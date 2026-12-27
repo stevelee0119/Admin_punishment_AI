@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from pathlib import Path
 
+from ..domain.errors import ApiError
 from ..inference.base import UnavailableAdapter
 
 
@@ -18,6 +20,21 @@ class ApiContext:
         self.model = adapter  # 실제로 불러온 AI(사용자가 꺼 두어도 그대로 둔다 — 다시 켜면 바로 씀)
         self.ai_off = False
         self.__dict__.update(kw)
+
+    def chosen_path(self, cap_id, kinds: tuple[str, ...] | None, what: str = "저장 위치") -> dict:
+        """저장·열기 대화상자에서 고른 위치(main이 짧은 시간 동안만 내준 표). 만료됐거나 다른 용도의 표면 오류."""
+        cap = self.capabilities.get(cap_id or "")
+        if not cap or cap["expires"] < time.time() or (kinds and cap["kind"] not in kinds):
+            raise ApiError(409, "CAPABILITY_EXPIRED", f"{what}를 다시 선택해 주세요.")
+        return cap
+
+    def save_path(self, cap_id, kinds: tuple[str, ...] | None, dev_path) -> Path:
+        """저장할 곳: 고른 위치, 개발 실행에서 고르지 않았으면 dev_path()."""
+        if cap_id:
+            return Path(self.chosen_path(cap_id, kinds)["path"])
+        if self.settings.is_development:
+            return dev_path()
+        raise ApiError(400, "CAPABILITY_REQUIRED", "저장 위치를 먼저 선택해 주세요.")
 
     @property
     def adapter(self):

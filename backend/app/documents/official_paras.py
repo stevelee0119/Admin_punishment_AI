@@ -33,16 +33,19 @@ def _blankish(p) -> bool:
     return _PLACEHOLDER.match(_norm(_text(p))) is not None
 
 
+def _at_heading(paras: list, heading: str) -> tuple:
+    """머리말 문단, 그 문단이 든 상자, 상자 속 문단들."""
+    head = next((p for p in paras if _norm(_text(p)).startswith(_norm(heading))), None)
+    if head is None:
+        raise FormMappingError(f"서식에서 '{heading}' 머리말을 찾지 못했습니다.")
+    return head, _parents[head], list(_parents[head])
+
+
 def _fill_paras(root, ops: Ops) -> None:
     paras = [p for p in root.iter(HP + "p") if not any(True for _ in p.iter(HP + "tbl"))]
     seed = [1_900_000_000]
     for heading, lines in ops.paras:
-        hits = [p for p in paras if _norm(_text(p)).startswith(_norm(heading))]
-        if not hits:
-            raise FormMappingError(f"서식에서 '{heading}' 머리말을 찾지 못했습니다.")
-        head = hits[0]
-        container = _parents[head]
-        sibs = list(container)
+        head, container, sibs = _at_heading(paras, heading)
         body = []
         for p in sibs[sibs.index(head) + 1:]:
             if p.tag != HP + "p" or not _blankish(p) or any(True for _ in p.iter(HP + "tbl")):
@@ -173,12 +176,7 @@ def _fill_gaps(root, ops: Ops) -> None:
     paras = [p for p in root.iter(HP + "p") if not any(True for _ in p.iter(HP + "tbl"))]
     seed = [1_950_000_000]
     for heading, n in ops.gaps:
-        hits = [p for p in paras if _norm(_text(p)).startswith(_norm(heading))]
-        if not hits:
-            raise FormMappingError(f"서식에서 '{heading}' 머리말을 찾지 못했습니다.")
-        head = hits[0]
-        container = _parents[head]
-        sibs = list(container)
+        head, container, sibs = _at_heading(paras, heading)
         i = sibs.index(head)
         blanks = []
         for p in reversed(sibs[:i]):

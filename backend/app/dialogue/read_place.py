@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 
+from ..domain.hangul import jong
 from ..domain import ranks as _ranks
 from . import morph as M
 from .engine_base import _TIMEWORD
@@ -20,7 +21,7 @@ def _clause_start(before: str) -> bool:
         return True
     w = b.split()[-1]
     mm = re.search(r"([가-힣])(?:고|으며|는데)$", w)
-    return bool(mm) and (ord(mm.group(1)) - 0xAC00) % 28 == 20  # 받침 ㅆ('때렸고·했으며' — '창고·하고'는 아님)
+    return bool(mm) and jong(mm.group(1)) == 20  # 받침 ㅆ('때렸고·했으며' — '창고·하고'는 아님)
 
 
 def _loc_by_morph(text: str, end: int) -> str | None:

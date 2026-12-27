@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 
+from ..domain.hangul import jong
 from . import cells as CL, change as CG, copy as C, revise as RV, shape as SH, when
 from .engine_ctx import _CHANGER, _ORD_KO
 from .engine_text import _it, _stem_past
@@ -526,7 +527,7 @@ def _adn_stem(word: str) -> str | None:
     if len(word) >= 2 and word.endswith("은"):
         return word[:-1]
     last = word[-1]
-    if "가" <= last <= "힣" and (ord(last) - 0xAC00) % 28 == 4:
+    if jong(last) == 4:
         return word[:-1] + chr(ord(last) - 4)
     return None
 

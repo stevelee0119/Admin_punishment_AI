@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import re
 
+from ..domain.hangul import jong
 from . import cells as CL, early as EY, when
 from .engine_text import _SHORT_YES, _bare, _it, _short_no
 from .read_base import _WORD2
@@ -103,6 +104,6 @@ def _question_words(text: str) -> set[str]:
         stem, noun, _a, end = toks[k]
         last = stem[-1]
         if (not noun and nouns[k + 1] and not body[end:toks[k + 1][2]].strip()
-                and (ord(last) - 0xAC00) % 28 not in (4, 8) and last not in _Q_CONNECT):
+                and jong(last) not in (4, 8) and last not in _Q_CONNECT):
             nouns[k] = True
     return {t[0] for t, n in zip(toks, nouns, strict=True) if n}

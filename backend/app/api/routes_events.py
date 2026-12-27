@@ -20,8 +20,6 @@ from ..services import guide
 from ..services import procedure
 from ..workflow import transitions
 from fastapi import Request
-from pathlib import Path
-import time
 from .reply import _ok
 from . import schemas
 from ..documents import exports
@@ -60,16 +58,7 @@ def register(app, ctx) -> None:
         b = await ctx.body_of(request)
         schemas.check(b, schemas.CapabilityExport)  # 값 종류 검사(틀리면 400)
         c = case_svc.get_case(ov.db, case_id)
-        cap_id = b.get("capability_id")
-        if cap_id:
-            cap = ctx.capabilities.get(cap_id)
-            if not cap or cap["expires"] < time.time():
-                raise ApiError(409, "CAPABILITY_EXPIRED", "저장 위치를 다시 선택해 주세요.")
-            dest = Path(cap["path"])
-        elif ctx.settings.is_development:
-            dest = ctx.settings.exports_dir
-        else:
-            raise ApiError(400, "CAPABILITY_REQUIRED", "저장 위치를 먼저 선택해 주세요.")
+        dest = ctx.save_path(b.get("capability_id"), None, lambda: ctx.settings.exports_dir)
         return _ok(exports.export_public_form(ov.db, form_id, dest, c["internal_number"]), request.state.rid)
 
     @app.get("/v1/cases/{case_id}/steps/{step}")

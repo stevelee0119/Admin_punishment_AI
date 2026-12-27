@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from ..domain.hangul import jong
 from ..inference import extract_dates
 import contextvars
 
@@ -159,7 +160,7 @@ _PLACE_WORD = re.compile(r"[가-힣]에$")
 def _broken(words: list[str]) -> bool:
     """날짜 앞의 말 안에서 이미 한 마디가 끝났는가(쉼표·마침표, 또는 지난 일을 말한 서술어 — 받침 ㅆ 글자가 든 낱말:
     '요구했고, 위원회는 (날짜)', '때렸는데 후임이 (날짜)'). 그러면 뒤 날짜는 새 마디의 일시라 예전처럼 따로 읽는다."""
-    return any(re.search(r"[,.;]$", w) or any("가" <= c <= "힣" and (ord(c) - 0xAC00) % 28 == 20 for c in w) for w in words)
+    return any(re.search(r"[,.;]$", w) or any(jong(c) == 20 for c in w) for w in words)
 
 
 def unfinished(before: str) -> bool:
@@ -176,7 +177,7 @@ def unfinished(before: str) -> bool:
         return True
     if _PLACE_WORD.search(last):
         prev = words[-2] if len(words) > 1 else ""
-        linked = bool(prev) and "가" <= prev[-1] <= "힣" and (prev[-1] == "기" or (ord(prev[-1]) - 0xAC00) % 28 in (4, 8))
+        linked = bool(prev) and "가" <= prev[-1] <= "힣" and (prev[-1] == "기" or jong(prev[-1]) in (4, 8))
         return not linked
     return False
 
@@ -210,7 +211,7 @@ def clause_closed(before: str) -> bool:
     if re.search(r"[가-힣](?:고|며|고서|면서)$", w) and len(w) >= 2:
         return True
     for i, ch in enumerate(w):
-        if "가" <= ch <= "힣" and (ord(ch) - 0xAC00) % 28 == 20:  # 받침 ㅆ 뒤에 맺는 끝
+        if jong(ch) == 20:  # 받침 ㅆ 뒤에 맺는 끝
             # 지난 일 서술의 맺는 끝과 잇는 끝('…적었는데', '…했지만', '…했으니') — 받침 ㅆ 뒤의 이음 끝도 끝난 마디다
             # ('12월 4일로 잘못 적었는데 12월 3일로 고쳐 주세요'의 12월 3일을 앞 문장 속 날짜로 읽던 것, 2026-12-15 회귀 시험)
             return bool(re.fullmatch(r"(?:어요?|다|습니다|음|대요?|네요?|죠|지요|는데요?|지만|으니까?|으므로|으나|던데)?", w[i + 1:]))

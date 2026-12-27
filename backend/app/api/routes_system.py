@@ -7,10 +7,7 @@ from __future__ import annotations
 
 import logging
 import sys
-import time
-from pathlib import Path
 
-from ..domain.errors import ApiError
 from ..services import diagnostics
 from ..services import system
 from ..updates.service import APP_VERSION
@@ -86,13 +83,5 @@ def register(app, ctx) -> None:
         ctx.session(request)
         b = await ctx.body_of(request)
         schemas.check(b, schemas.CapabilityExport)
-        if b.get("capability_id"):
-            cap = ctx.capabilities.get(b["capability_id"])
-            if not cap or cap["expires"] < time.time() or cap["kind"] != "export_file":
-                raise ApiError(409, "CAPABILITY_EXPIRED", "저장 위치를 다시 선택해 주세요.")
-            dest = Path(cap["path"])
-        elif ctx.settings.is_development:
-            dest = ctx.settings.exports_dir / diagnostics.file_name()
-        else:
-            raise ApiError(400, "CAPABILITY_REQUIRED", "저장 위치를 먼저 선택해 주세요.")
+        dest = ctx.save_path(b.get("capability_id"), ("export_file",), lambda: ctx.settings.exports_dir / diagnostics.file_name())
         return _ok(await ctx.off(diagnostics.save, b.get("diagnostic_id"), dest), request.state.rid)

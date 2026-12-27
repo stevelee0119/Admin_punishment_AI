@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 
+from ...domain.hangul import particle
 from .. import copy as C
 from ..cells import Question, val
 from .registry import of
@@ -22,20 +23,17 @@ def _q(slot: str, text: str | None = None, act: dict | None = None, prefix: str 
 
 def A_josa(word: str) -> str:
     """'진술서는'의 은/는."""
-    ch = word[-1:] if word else ""
-    return "은" if ch and "가" <= ch <= "힣" and (ord(ch) - 0xAC00) % 28 else "는"
+    return particle(word, "은/는")
 
 
 def _ga(word: str) -> str:
     """피해자 A가 / 피해자 갑이"""
-    ch = word[-1:] if word else ""
-    return "이" if ch and "가" <= ch <= "힣" and (ord(ch) - 0xAC00) % 28 else "가"
+    return particle(word, "이/가")
 
 
 def _ra(word: str) -> str:
     """‘폭언’이라고 / ‘욕설’이라고 / ‘갑질’이라고 / ‘구타’라고"""
-    ch = word[-1:] if word else ""
-    return "이라고" if ch and "가" <= ch <= "힣" and (ord(ch) - 0xAC00) % 28 else "라고"
+    return particle(word, "이라고/라고")
 
 
 def _act_prefix(case: dict, act: dict) -> str:

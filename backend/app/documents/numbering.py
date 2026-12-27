@@ -10,9 +10,7 @@
 from __future__ import annotations
 
 import copy
-import io
 import re
-import xml.etree.ElementTree as ET
 
 from defusedxml import ElementTree as DET
 
@@ -155,22 +153,11 @@ def _template_texts(template: bytes | None) -> set[str]:
 def apply(data: bytes, template: bytes | None = None, body_all: bool = False) -> bytes:
     """body_all: 앱이 만든 붙임 문서처럼 본문 전체가 앱의 글이면 항 밖 문단도 들여쓴다(공식 서식은 항 안만, 표 칸 값은 건드리지 않음)."""
     keep = _template_texts(template)
-    entries = package.read_package(data)
     seed = [2_100_000_000]
-    changed = False
-    for name in sorted(n for n in entries if _SECTION.match(n)):
-        xml = entries[name]
-        for _e, (prefix, uri) in DET.iterparse(io.BytesIO(xml), events=("start-ns",)):
-            ET.register_namespace(prefix, uri)
-        root = DET.fromstring(xml)
+
+    def edit(root) -> bool:
         hit = False
         for parent in [root, *root.iter(HP + "subList")]:
             hit |= _container(parent, keep, seed, body_all and parent is root)
-        if hit:
-            entries[name] = package.to_xml(root)
-            changed = True
-    if not changed:
-        return data
-    out = package.write_package(entries)
-    package.read_package(out)
-    return out
+        return hit
+    return package.edit_sections(data, edit)

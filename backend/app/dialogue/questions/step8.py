@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import re
 
-from ...inference.base import Candidate
 from ..engine_text import _it, _short_no, clean, formal
 from ..late_when import _cf, _resolve_dt
 from ..late import _clauses
@@ -11,62 +10,54 @@ from ...domain import route
 from .. import copy as C
 from ..cells import Question, rec, val
 from .ask import _ga, _q
-from .spec import Answer, AnswerCtx, QuestionSpec as Q
+from .spec import Answer, AnswerCtx, QuestionSpec as Q, ans
 from ..late import UNDELIVERED
 
 
 def read_warning_date(c: AnswerCtx) -> Answer:
     slot, case, text, st = c.slot, c.case, c.text, c.st
-    it = _it
     items: list[dict] = []
     follow = None
-    flags: list[str] = []
     # 경고장 날짜와 ①란 일련번호(훈령 제21조③: 수여일 순서). 번호('제3호')는 날짜로 읽지 않게 떼고 읽는다
     num = re.search(r"(?:제\s*)?(\d{1,4})\s*호", text)
     if num and not _cf(case, "warning_serial"):
-        items.append(it("/case/warning_serial", num.group(1)))
+        items.append(_it("/case/warning_serial", num.group(1)))
     rest = text[:num.start()] + " " + text[num.end():] if num else text
     v, follow, _src = _resolve_dt(slot, rest, st, need_time=False)
     if v:
-        items.append(it("/case/warning_date", v))
-    return Answer(items, [], follow, flags)
+        items.append(_it("/case/warning_date", v))
+    return ans(items, follow)
 
 
 def read_disposition_date(c: AnswerCtx) -> Answer:
     slot, text, st = c.slot, c.text, c.st
-    it = _it
     items: list[dict] = []
     follow = None
-    flags: list[str] = []
     v, follow, _src = _resolve_dt(slot, text, st, need_time=False)
     if v:
-        items.append(it("/case/disposition_date", v))
-    return Answer(items, [], follow, flags)
+        items.append(_it("/case/disposition_date", v))
+    return ans(items, follow)
 
 
 def read_delivery(c: AnswerCtx) -> Answer:
     slot, text, st = c.slot, c.text, c.st
-    it = _it
     items: list[dict] = []
     follow = None
-    flags: list[str] = []
     pend = st.get("pending") or {}
     if pend.get("slot") != slot and re.search(r"아직|예정", text):
-        items.append(it("/case/delivery_status", "not_yet"))
+        items.append(_it("/case/delivery_status", "not_yet"))
     elif pend.get("slot") != slot and UNDELIVERED.search(text):
-        items += [it("/case/delivery_status", "undeliverable"), it("/case/undeliverable_reason", formal(text))]
+        items += [_it("/case/delivery_status", "undeliverable"), _it("/case/undeliverable_reason", formal(text))]
     else:
         v, follow, _src = _resolve_dt(slot, text, st, need_time=True)
         if v:
-            items += [it("/case/delivery_status", "delivered"), it("/case/delivered_at", v)]
-    return Answer(items, [], follow, flags)
+            items += [_it("/case/delivery_status", "delivered"), _it("/case/delivered_at", v)]
+    return ans(items, follow)
 
 
 def read_victim_result(c: AnswerCtx) -> Answer:
     case, text, st = c.case, c.text, c.st
-    it = _it
     items: list[dict] = []
-    follow = None
     flags: list[str] = []
     flags.append("victim_result")
     victims = [p_ for p_ in case["parties"] if (p_["fields"].get("relation") or {}).get("value") == "피해자"]
@@ -79,10 +70,10 @@ def read_victim_result(c: AnswerCtx) -> Answer:
         mine = [c_ for c_ in cls if al and al in c_]
         v = wants(mine[0] if mine else text)
         if (p_["fields"].get("result_notice") or {}).get("value") != v:  # 3단계 값과 같으면 다시 적지 않는다
-            items.append(it(f"/parties/{p_['id']}/result_notice", v))
+            items.append(_it(f"/parties/{p_['id']}/result_notice", v))
     if victims and not items:
         st["after"] = "victim_kept"
-    return Answer(items, [], follow, flags)
+    return ans(items, flags=flags)
 
 
 def unknown_delivery(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:
@@ -95,23 +86,12 @@ def unknown_delivery(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:
 
 
 def read_subject_duty(c: AnswerCtx) -> Answer:
-    text = c.text
-    items: list[dict] = []
-    cands: list[Candidate] = []
-    follow = None
-    flags: list[str] = []
-    items.append(_it("/case/subject_duty", clean(text)))
-    return Answer(items, cands, follow, flags)
+    return ans([_it("/case/subject_duty", clean(c.text))])
 
 
 def read_future_attitude(c: AnswerCtx) -> Answer:
     text = c.text
-    items: list[dict] = []
-    cands: list[Candidate] = []
-    follow = None
-    flags: list[str] = []
-    items.append(_it("/case/future_attitude", None, "explicitly_none") if _short_no(text) else _it("/case/future_attitude", formal(text)))
-    return Answer(items, cands, follow, flags)
+    return ans([_it("/case/future_attitude", None, "explicitly_none") if _short_no(text) else _it("/case/future_attitude", formal(text))])
 
 
 def _order_warning(cf: dict) -> Question | None:

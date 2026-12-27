@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 
+from ..domain.hangul import jong
 from . import shape as SH
 
 
@@ -149,7 +150,7 @@ _NOMINAL_END = re.compile(r"(?:(?:것|거)(?:과|이랑|랑|이나|나|도|은|�
 def _embed_word(w: str) -> bool:
     w = re.sub(r"[.,!?~…]+$", "", w)
     m = re.fullmatch(r"([가-힣]*?)([가-힣])지" + _EMBED_TAIL, w)
-    return bool(_EMBED_NJI.match(w) or (m and _jong(m.group(2)) == 8))
+    return bool(_EMBED_NJI.match(w) or (m and jong(m.group(2)) == 8))
 
 
 def _embedded(t: str) -> tuple[bool, str]:
@@ -199,4 +200,3 @@ def _statement_pol(seg: str) -> str | None:
     return said[-1] if said else _pol(seg)
 
 
-_jong = SH._jong  # noqa: SLF001 — 받침 번호(같은 함수를 한 곳에)

@@ -18,7 +18,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from typing import Callable
-from . import shape as SH
+from ..domain.hangul import jong
 import difflib
 
 Polisher = Callable[[str], "str | None"]
@@ -92,7 +92,6 @@ _QCH = "'\"‘’“”"
 _NEG = re.compile(r"않|(?<![가-힣])안\s|(?<![가-힣])못\s|없|아니|(?:지|치)\s*말")
 
 
-_jong = SH._jong  # 받침 번호(한 곳 정의: dialogue/shape, 2026-12-15 중복 정리)
 
 
 
@@ -105,7 +104,7 @@ def _stems(text: str) -> list[tuple[str, str]]:
         if not m or len(w) - len(m.group(1)) < 2:
             continue
         stem = w[: m.start()]
-        if _jong(stem[-1]) == 20:  # '했…' 같은 서술어 줄기
+        if jong(stem[-1]) == 20:  # '했…' 같은 서술어 줄기
             continue
         out.append((stem, m.group(1)))
     return out
@@ -123,7 +122,7 @@ def _roles(text: str) -> dict[str, set[str]]:
 
 def _past_end(text: str) -> bool:
     t = text.rstrip()
-    return len(t) >= 3 and t.endswith("다.") and _jong(t[-3]) == 20
+    return len(t) >= 3 and t.endswith("다.") and jong(t[-3]) == 20
 
 
 _PASSIVE = re.compile(r"받았|받은|되었|됐|당했|당하였")

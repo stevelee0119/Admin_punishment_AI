@@ -6,9 +6,10 @@ import os
 from pathlib import Path
 
 from ..domain.errors import ApiError, not_found
-from ..domain.util import loads, new_id
+from ..domain.util import dumps, loads, new_id, now_utc, write_synced
 from ..repositories.db import Database
 from ..security import crypto
+from ..rules.engine import RULESET_VERSION
 from . import hwpx, numbering, official, part, tablebreak, textsize
 from .catalog_forms import REF_ARTICLES
 from .templates import TemplateDef, _template_bytes, _template_of
@@ -36,14 +37,29 @@ def _store_blob(db: Database, blobs_dir: Path, blob_key: bytes, data: bytes, med
     rel = f"{bid}.enc"
     blobs_dir.mkdir(parents=True, exist_ok=True)
     tmp = blobs_dir / (rel + ".tmp")
-    with open(tmp, "wb") as fh:
-        fh.write(enc)
-        fh.flush()
-        os.fsync(fh.fileno())
+    write_synced(tmp, enc)
     os.replace(tmp, blobs_dir / rel)
     db.x("INSERT INTO managed_blobs(id, relative_path, encrypted_size, digest, media_type, key_version) VALUES (?, ?, ?, ?, ?, 1)",
          (bid, rel, len(enc), digest, media_type))
     return bid, digest
+
+
+def store_version(db: Database, blobs_dir: Path, blob_key: bytes, case_id: str, t: TemplateDef, revision: int, data: bytes,
+                  snapshot: dict, missing: list) -> dict:
+    """채운 서식을 이 문서의 새 판(초안)으로 저장한다. 부르는 쪽의 트랜잭션 안에서 부른다."""
+    doc = db.q1("SELECT id FROM documents WHERE case_id = ? AND type_id = ?", (case_id, t.type_id))
+    did = doc["id"] if doc else new_id()
+    if doc is None:
+        db.x("INSERT INTO documents(id, case_id, step, type_id) VALUES (?, ?, ?, ?)", (did, case_id, t.step, t.type_id))
+    n = db.q1("SELECT coalesce(max(version_no), 0) AS n FROM document_versions WHERE document_id = ?", (did,))["n"] + 1
+    blob_id, digest = _store_blob(db, blobs_dir, blob_key, data, "application/hwp+zip")
+    vid = new_id()
+    db.x("INSERT INTO document_versions(id, document_id, version_no, case_revision, snapshot_json, template_id, template_version, "
+         "ruleset_version, status, missing_json, review_required, blob_id, digest, created_at) "
+         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, 0, ?, ?, ?)",
+         (vid, did, n, revision, dumps(snapshot), t.type_id, t.version, RULESET_VERSION, dumps(missing), blob_id, digest, now_utc()))
+    db.x("UPDATE documents SET latest_version_id = ? WHERE id = ?", (vid, did))
+    return _version_dto(db.q1("SELECT * FROM document_versions WHERE id = ?", (vid,)))
 
 
 def load_blob(db: Database, blobs_dir: Path, blob_key: bytes, blob_id: str) -> bytes:

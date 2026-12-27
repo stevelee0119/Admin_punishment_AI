@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 
+from ...domain.hangul import jong
 from .. import copy as C
 from .. import place as P
 from ..engine_text import _AGREE, _bare, _is_no, _it, _short_no, formal, record_sentence
@@ -14,62 +15,50 @@ from ...domain import route
 from ..cells import Question, rec
 from .ask import _q
 from .common_late import sexual_charge
-from .spec import Answer, AnswerCtx, QuestionSpec as Q
+from .spec import Answer, AnswerCtx, QuestionSpec as Q, ans
 
 
 def read_held_at(c: AnswerCtx) -> Answer:
     slot, text, st = c.slot, c.text, c.st
-    it = _it
     items: list[dict] = []
     follow = None
-    flags: list[str] = []
     v, follow, _src = _resolve_dt(slot, text, st, need_time=True)
     if v:
-        items.append(it("/case/hearing_held_at", v))
-    return Answer(items, [], follow, flags)
+        items.append(_it("/case/hearing_held_at", v))
+    return ans(items, follow)
 
 
 def read_participation(c: AnswerCtx) -> Answer:
     slot, text, st = c.slot, c.text, c.st
-    it = _it
     items: list[dict] = []
     follow = None
-    flags: list[str] = []
     pend = st.get("pending") or {}
     if pend.get("need") == "counsel_name":  # 변호인이 있었다고 했고 이름을 되물은 뒤의 답
         st.pop("pending", None)
         name = counsel_name("변호인 " + text.strip())
         if name:
-            items.append(it("/case/participation", participation_text(True, name)))
+            items.append(_it("/case/participation", participation_text(True, name)))
         else:
-            items.append(it("/case/participation", formal(pend.get("text") or text)))
+            items.append(_it("/case/participation", formal(pend.get("text") or text)))
     else:
         attended, counsel, name = participation_parts(text)
         if attended and counsel and not name:
             st["pending"] = {"slot": slot, "need": "counsel_name", "text": text}
             follow = C.ASK["counsel_name"]
         else:
-            items.append(it("/case/participation", participation_text(attended, name)
+            items.append(_it("/case/participation", participation_text(attended, name)
                             if attended is not None and not (counsel and not attended) and not participation_other(text)
                             else formal(text)))
-    return Answer(items, [], follow, flags)
+    return ans(items, follow)
 
 
 def read_admission(c: AnswerCtx) -> Answer:
-    case, text = c.case, c.text
-    it = _it
-    items: list[dict] = []
-    follow = None
-    flags: list[str] = []
-    items.append(it("/case/fact_admission", shape("fact_admission", text, case)))
-    return Answer(items, [], follow, flags)
+    return ans([_it("/case/fact_admission", shape("fact_admission", c.text, c.case))])
 
 
 def read_record(c: AnswerCtx) -> Answer:
     text = c.text
-    it = _it
     items: list[dict] = []
-    follow = None
     flags: list[str] = []
     flags.append("record")
     if not _short_no(text):
@@ -94,8 +83,8 @@ def read_record(c: AnswerCtx) -> Answer:
             seg = seg.strip(" ,.")
             if seg and k not in done:
                 done.add(k)
-                items.append(it(f"/case/{k}", record_sentence(seg)))
-    return Answer(items, [], follow, flags)
+                items.append(_it(f"/case/{k}", record_sentence(seg)))
+    return ans(items, flags=flags)
 
 
 def _vote_pairs(t: str) -> list[tuple]:
@@ -196,40 +185,38 @@ def read_vote(c: AnswerCtx) -> Answer:
             items.append(_it(f"/votes/+{i}/period", re.sub(r"\s+", "", p_)))
     if pairs:
         st["after"] = "tally"  # 반영 뒤 참고 집계를 보여 준다(engine)
-    return Answer(items, [], follow, [])
+    return ans(items, follow)
 
 
 def read_decision_result(c: AnswerCtx) -> Answer:
     case, text, st = c.case, c.text, c.st
-    it = _it
     items: list[dict] = []
     follow = None
-    flags: list[str] = []
     m = _DISP.search(text)
     prop = st.get("proposal")
     if prop and not m:
         # 제14조제3항 방식으로 계산한 제안을 확인받는다(사용자 결정 2026-12-02). '네/맞아요'면 그 값, 아니면 다시 묻는다.
         if (re.search(r"^\s*(?:네|예|응|맞아|맞습니다|맞아요|그래요|그렇습니다|맞게|그대로)", text)
                 or _AGREE.match(_bare(text).strip())) and not _is_no(text):  # 'ㅇㅇ 맞음'·'넵'도 같은 동의 규칙(engine._AGREE)으로
-            items.append(it("/case/decision_disposition", prop["disposition"]))
+            items.append(_it("/case/decision_disposition", prop["disposition"]))
             if prop.get("period"):
-                items.append(it("/case/decision_period", prop["period"]))
+                items.append(_it("/case/decision_period", prop["period"]))
             elif _cf(case, "decision_period"):
-                items.append(it("/case/decision_period", None, "not_applicable"))
+                items.append(_it("/case/decision_period", None, "not_applicable"))
             st.pop("proposal", None)
         else:
             st.pop("proposal", None)
             follow = C.ASK["decision_result"]
     elif m:
         st.pop("proposal", None)
-        items.append(it("/case/decision_disposition", _disp(m)))
+        items.append(_it("/case/decision_disposition", _disp(m)))
         if m.group(2):
-            items.append(it("/case/decision_period", re.sub(r"\s+", "", m.group(2))))
+            items.append(_it("/case/decision_period", re.sub(r"\s+", "", m.group(2))))
         elif _cf(case, "decision_period"):  # 기간 없는 처분으로 고쳐 말하면 이전 기간을 지운다
-            items.append(it("/case/decision_period", None, "not_applicable"))
+            items.append(_it("/case/decision_period", None, "not_applicable"))
         if case.get("votes"):
             st["after"] = "tally_cmp"  # 반영 뒤 참고 집계와 다르면 알려 준다(값은 바꾸지 않음, engine)
-    return Answer(items, [], follow, flags)
+    return ans(items, follow)
 
 
 def order(case: dict, state: dict) -> Question | None:
@@ -260,9 +247,7 @@ def order(case: dict, state: dict) -> Question | None:
         prop = state.get("proposal")
         if prop and case.get("votes"):  # 제14조제3항 방식으로 계산한 제안을 확인받는다(쓰지 않고 묻기만)
             r = prop["disposition"] + (f" {prop['period']}" if prop.get("period") else "")
-            ch = r[-1]
-            jong = (ord(ch) - 0xAC00) % 28 if "가" <= ch <= "힣" else 0
-            return _q("decision_result", C.ASK["decision_confirm"].format(result=r, ro="으로" if jong not in (0, 8) else "로"))
+            return _q("decision_result", C.ASK["decision_confirm"].format(result=r, ro="로" if jong(r[-1]) in (-1, 0, 8) else "으로"))
         return _q("decision_result")
     return None
 

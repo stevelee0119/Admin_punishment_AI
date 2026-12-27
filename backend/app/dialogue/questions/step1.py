@@ -28,7 +28,7 @@ from .act_details import (
     read_doc_text, read_document, read_force, read_leave_time, read_means, read_used_for,
 )
 from .ask import _act_prefix, _q, _ra
-from .spec import Answer, AnswerCtx, QuestionSpec as Q
+from .spec import Answer, AnswerCtx, QuestionSpec as Q, ans
 
 
 def read_person(c: AnswerCtx) -> Answer:
@@ -36,7 +36,6 @@ def read_person(c: AnswerCtx) -> Answer:
     items: list[dict] = []
     cands: list[Candidate] = []
     follow = None
-    flags: list[str] = []
     cands = extractor(text, case, "s01_subject")
     if slot != "correction":  # 이미 들은 인적사항은 덮어쓰지 않는다(고칠 때는 '소속은 …'처럼 말함)
         cands = [c for c in cands if not (c.path.startswith("/subject/") and CL.rec(case["subject"], c.path.rsplit("/", 1)[1]))]
@@ -51,29 +50,19 @@ def read_person(c: AnswerCtx) -> Answer:
     if act_part:  # 인적사항과 함께 행위까지 말한 경우: 행위도 바로 반영하고 나중에 다시 묻지 않는다
         more, _c, follow, _f = c.again("acts", CL.Question("acts", ""), case, act_part, st, extractor)
         items += more
-    return Answer(items, cands, follow, flags)
+    return ans(items, follow, cands=cands)
 
 
 def read_service_number(c: AnswerCtx) -> Answer:
-    text = c.text
     items: list[dict] = []
-    cands: list[Candidate] = []
-    follow = None
-    flags: list[str] = []
-    m = _SERVICE_NO.search(text)
+    m = _SERVICE_NO.search(c.text)
     if m:
         items.append(_it("/subject/service_number", m.group(0)))
-    return Answer(items, cands, follow, flags)
+    return ans(items)
 
 
 def read_at_act(c: AnswerCtx) -> Answer:
-    case, text = c.case, c.text
-    items: list[dict] = []
-    cands: list[Candidate] = []
-    follow = None
-    flags: list[str] = []
-    items += _at_act_items(case, text)
-    return Answer(items, cands, follow, flags)
+    return ans(_at_act_items(c.case, c.text))
 
 
 def read_acts(c: AnswerCtx) -> Answer:
@@ -81,7 +70,6 @@ def read_acts(c: AnswerCtx) -> Answer:
     items: list[dict] = []
     cands: list[Candidate] = []
     follow = None
-    flags: list[str] = []
     split = _act_clauses(text)  # AI 구조 해석(나누기·끝맺음). 없거나 검사에 걸리면 규칙 결과
     clauses = [c for c, _r in split]
     if len(clauses) == 1 and concrete.kind(text) in ("violence", "drunk_driving", "security"):
@@ -111,41 +99,34 @@ def read_acts(c: AnswerCtx) -> Answer:
         rank = _RANK.search(next((c for c in clauses if alias in c), ""))
         if rank:
             items.append(_it(f"/parties/+{n}/known_context", _ranks.canonical(rank.group(1))))
-    return Answer(items, cands, follow, flags)
+    return ans(items, follow, cands=cands)
 
 
 def read_specific(c: AnswerCtx) -> Answer:
-    q, case, text = c.q, c.case, c.text
-    act = _act(case, q.act_id)
-    aid = act["id"] if act else None
+    text = c.text
+    aid = c.act_id
     items: list[dict] = []
-    cands: list[Candidate] = []
     follow = None
-    flags: list[str] = []
     cat = concrete.category(text)
     if cat:
         follow = concrete.prompt(cat)
     else:
         # 구체화 답은 처음 말의 평가 낱말 마디만 대신한다(2026-12-13 사용자 지적: 기존 내용이 통째로 지워져 다시 설명해야 함).
         # '…휴대폰을 빼앗고 욕을 했어' + '너 같은 놈은 필요 없다고 했어요' → '…휴대폰을 빼앗고 너 같은 놈은 필요 없다고 했어요'
-        src = _keep_other_clauses(_act(case, aid), text)
+        src = _keep_other_clauses(_act(c.case, aid), text)
         items += _facts_from_sentence(aid, src, include_specific=True)
         if not any(i["path"].endswith("/specific") for i in items):
-            items.append(_it(_ap(aid, "specific"), formal(src)))
-    return Answer(items, cands, follow, flags)
+            items.append(c.put("specific", formal(src)))
+    return ans(items, follow)
 
 
 def read_target(c: AnswerCtx) -> Answer:
-    q, case, text = c.q, c.case, c.text
-    act = _act(case, q.act_id)
-    aid = act["id"] if act else None
+    text = c.text
+    aid = c.act_id
     items: list[dict] = []
-    cands: list[Candidate] = []
-    follow = None
-    flags: list[str] = []
     if _reason_not_person(text):
         # 상대방을 물었는데 이유를 답한 경우('말을 안들어서 그랬대') — 상대방이 아니라 경위로 적는다(2026-12-04 사용자 지적)
-        items.append(_it(_ap(aid, "circumstance"), clean(text)))
+        items.append(c.put("circumstance", clean(text)))
     else:
         al = _ALIAS.search(text)
         first = clean(re.split(r"(?<=[.])\s+", text.strip())[0])
@@ -157,14 +138,14 @@ def read_target(c: AnswerCtx) -> Answer:
         first = re.sub(r"(?<=\S)\s*(?:에게|한테)$|(?<=\))\s*(?:께|을|를)$", "", first)  # 이름 끝 글자('김가을')는 건드리지 않음
         first = re.sub(r"^\(\s*([^()]*?)\s*\)$", r"\1", first)
         target = (first or "상대방") + (f"({al.group(0)})" if al else "")
-        items.append(_it(_ap(aid, "target"), target))
-        if al and not any(CL.val(p["fields"], "alias") == al.group(0) for p in case["parties"]):
+        items.append(c.put("target", target))
+        if al and not any(CL.val(p["fields"], "alias") == al.group(0) for p in c.case["parties"]):
             rank = _RANK.search(text)
             items += [_it("/parties/+1/alias", al.group(0)), _it("/parties/+1/relation", "피해자" if al.group(1) == "피해자" else "목격자" if al.group(1) == "목격자" else "기타"),
                       _it("/parties/+1/linked_act_ids", [aid])]
             if rank:
                 items.append(_it("/parties/+1/known_context", _ranks.canonical(rank.group(1))))
-    return Answer(items, cands, follow, flags)
+    return ans(items)
 
 
 def _with_year(text: str, pend: dict) -> "when.When | None":
@@ -186,13 +167,10 @@ def _with_year(text: str, pend: dict) -> "when.When | None":
 
 
 def read_when(c: AnswerCtx) -> Answer:
-    q, case, text, st = c.q, c.case, c.text, c.st
-    act = _act(case, q.act_id)
-    aid = act["id"] if act else None
+    text, st = c.text, c.st
+    act, aid = c.act, c.act_id
     items: list[dict] = []
-    cands: list[Candidate] = []
     follow = None
-    flags: list[str] = []
     pend = st.get("pending") or {}
     md = FR.yearless_md(act["fields"]) if act else None
     if md and pend.get("need") != "year":  # 처음 함께 말한 다른 일: 월·일은 기록돼 있고 연도만 묻는 중
@@ -210,7 +188,7 @@ def read_when(c: AnswerCtx) -> Answer:
     elif pend.get("need") == "time":
         w = when.parse("2000년 1월 1일 " + text)
         if w.time_text:
-            items.append(_it(_ap(aid, "time_text"), w.time_text))
+            items.append(c.put("time_text", w.time_text))
             st.pop("pending", None)
     else:
         prev = CL.val(act["fields"], "date_exact") or CL.val(act["fields"], "date_start") if act else None
@@ -227,29 +205,23 @@ def read_when(c: AnswerCtx) -> Answer:
                 follow = C.ASK["time"]
             place = _act_place(text)
             if place and not CL.rec(act["fields"], "location"):
-                items.append(_it(_ap(aid, "location"), place))
-    return Answer(items, cands, follow, flags)
+                items.append(c.put("location", place))
+    return ans(items, follow)
 
 
 def read_location(c: AnswerCtx) -> Answer:
-    q, case, text = c.q, c.case, c.text
-    act = _act(case, q.act_id)
-    aid = act["id"] if act else None
+    text = c.text
     items: list[dict] = []
-    cands: list[Candidate] = []
-    follow = None
-    flags: list[str] = []
     if _short_no(text):  # '없어'를 장소 이름으로 적지 않는다(모르는 것으로, 2026-12-06 점검)
-        items.append(_it(_ap(aid, "location"), None, "unknown"))
+        items.append(c.put("location", None, "unknown"))
     else:
-        items.append(_it(_ap(aid, "location"), clean(re.sub(r"^\s*장소\s*(?:은|는)\s*", "", text))))
-    return Answer(items, cands, follow, flags)
+        items.append(c.put("location", clean(re.sub(r"^\s*장소\s*(?:은|는)\s*", "", text))))
+    return ans(items)
 
 
 def read_more_acts(c: AnswerCtx) -> Answer:
     case, text, st, extractor = c.case, c.text, c.st, c.extractor
     items: list[dict] = []
-    cands: list[Candidate] = []
     follow = None
     flags: list[str] = []
     # 혐의사실에 더 반영할 사실(2026-12-14 사용자 요청)
@@ -267,15 +239,12 @@ def read_more_acts(c: AnswerCtx) -> Answer:
         flags += fl
         if not any("/acts/+" in str(x.get("path", "")) for x in more) and not follow:
             follow = C.ASK["more_acts_which"]  # 새 일로 읽지 못했으면 같은 질문을 되풀이하지 않고 어떤 일인지 묻는다
-    return Answer(items, cands, follow, flags)
+    return ans(items, follow, flags)
 
 
 def read_number(c: AnswerCtx) -> Answer:
     text = c.text
     items: list[dict] = []
-    cands: list[Candidate] = []
-    follow = None
-    flags: list[str] = []
     # 공식 징계번호(2026-12-05 사용자 요청: 묻고 '아직 없음'을 고를 수 있게)
     nm = _OFFICIAL_NO.search(text)
     if nm:
@@ -285,28 +254,23 @@ def read_number(c: AnswerCtx) -> Answer:
     elif re.search(r"\d", text) and len(clean(text)) <= _NUMBER_FREE_MAX:
         # 번호 꼴이 아니어도 숫자가 든 짧은 말은 그대로 받는다. 긴 문장·숫자 없는 말은 번호가 아니다(다른 칸 내용이 번호로 저장되던 것 방지, 2026-12-06)
         items.append(_it("/case/official_number", clean(text)[:50]))
-    return Answer(items, cands, follow, flags)
+    return ans(items)
 
 
 def read_notice(c: AnswerCtx) -> Answer:
     case, text, extractor = c.case, c.text, c.extractor
     items: list[dict] = []
     cands: list[Candidate] = []
-    follow = None
-    flags: list[str] = []
     if _is_no(text):  # '통보는 받은 적 없어요' — 부정이면 후보를 쓰지 않는다
         items.append(_it("/case/investigation_notice", None, "explicitly_none"))
     else:
         cands = extractor(text, case, "s01_notice")
-    return Answer(items, cands, follow, flags)
+    return ans(items, cands=cands)
 
 
 def read_proceed(c: AnswerCtx) -> Answer:
     text = c.text
     items: list[dict] = []
-    cands: list[Candidate] = []
-    follow = None
-    flags: list[str] = []
     # 전해 들은 말('진행한대요', '진행 안 한대요')도 읽는다: 부정·중지 꼴이면 진행하지 않음, 그 밖에 '진행·계속'을 말했으면 진행(2026-12-06)
     if re.search(r"진행\S*\s*(?:안|않|못)|진행하지\s*(?:않|말)|안\s*[하한할해]|하지\s*(?:않|말)|중지|중단|멈추|보류", text):
         items.append(_it("/case/proceed_decision", "not_proceed"))
@@ -315,17 +279,11 @@ def read_proceed(c: AnswerCtx) -> Answer:
     w = when.parse(text)
     if w.dates:
         items.append(_it("/case/stop_decision_date", w.dates[0]))
-    return Answer(items, cands, follow, flags)
+    return ans(items)
 
 
 def read_stop_reason(c: AnswerCtx) -> Answer:
-    text = c.text
-    items: list[dict] = []
-    cands: list[Candidate] = []
-    follow = None
-    flags: list[str] = []
-    items.append(_it("/case/stop_reason", clean(text)))
-    return Answer(items, cands, follow, flags)
+    return ans([_it("/case/stop_reason", clean(c.text))])
 
 
 def unknown_subject(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:
@@ -361,7 +319,7 @@ def only_count(c: AnswerCtx) -> Answer | None:
     act = _act(c.case, c.q.act_id)
     aid = act["id"] if act else None
     if aid and _ONLY_COUNT.fullmatch(c.text.strip()):
-        return Answer([_it(_ap(aid, "count_text"), _count(c.text))], [], C.ASK.get(c.slot, ""), [])
+        return ans([_it(_ap(aid, "count_text"), _count(c.text))], C.ASK.get(c.slot, ""))
     return None
 
 

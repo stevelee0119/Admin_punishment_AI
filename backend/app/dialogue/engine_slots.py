@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import re
+from ..domain.hangul import jong
 from ..domain import ranks as _ranks
 from . import cells as CL
 from . import charges as CH
@@ -76,7 +77,7 @@ def _josa_ok(syl: str, j: str) -> bool:
     """'과'는 받침 뒤, '와'는 받침 없는 말 뒤에 오는 이음말이다('인사과 이지현'의 '과'는 이음말이 아님)."""
     if j == "하고":
         return True
-    has = (ord(syl) - 0xAC00) % 28 != 0
+    has = jong(syl) != 0
     return (j == "과") == has
 
 
@@ -100,7 +101,7 @@ def _join_ok(syl: str, j: str) -> bool:
         return True
     if not ("가" <= syl <= "힣"):
         return j in ("랑", "와", "이랑", "과")
-    has = (ord(syl) - 0xAC00) % 28 != 0
+    has = jong(syl) != 0
     return has if j in ("과", "이랑") else not has
 
 
@@ -145,13 +146,13 @@ _WILL_TAIL = re.compile(r"([가-힣])(?:게요?|께요?|래요?)[\s.!~…]*$")
 def _will_end(text: str) -> bool:
     """'…ㄹ게요·…ㄹ래요'로 끝나는가(하겠다는 말). 낱말 목록이 아니라 받침으로 본다."""
     m = _WILL_TAIL.search(text.strip())
-    return bool(m) and (ord(m.group(1)) - 0xAC00) % 28 == 8
+    return bool(m) and jong(m.group(1)) == 8
 
 
 def _adnominal(word: str) -> bool:
     """꾸미는 꼴로 끝난 낱말인가: 끝 글자 받침이 ㄴ('작성한·받은·쓴·보낸·제출된') 또는 '는·던'."""
     c = word[-1]
-    return c in "는던" or ("가" <= c <= "힣" and (ord(c) - 0xAC00) % 28 == 4)
+    return c in "는던" or jong(c) == 4
 
 
 def _split_materials(body: str) -> list[str]:

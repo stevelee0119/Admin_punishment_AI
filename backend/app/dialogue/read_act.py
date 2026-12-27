@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 
+from ..domain.hangul import jong
 from ..domain import ranks as _ranks
 from . import cells as CL, concrete, frames as FR, style as ST, when
 from ..inference.extract import ALIAS as _ALIAS
@@ -98,7 +99,7 @@ _REASON_CLAUSE_MAX = 8  # 동기 마디로 볼 낱말 수(더 길면 예전 규�
 def _past_connective(pre: str) -> bool:
     """앞 마디가 지난 일을 서술하고 이어지는 끝맺음인가('때렸는데', '밀쳤고', '했으며'): 받침 ㅆ 글자 + 이음 끝."""
     m = re.search(r"([가-힣])(?:는데|고|으며|지만|다가)$", pre.strip())
-    return bool(m) and (ord(m.group(1)) - 0xAC00) % 28 == 20
+    return bool(m) and jong(m.group(1)) == 20
 
 
 def _reason_clause(clause: str) -> str | None:

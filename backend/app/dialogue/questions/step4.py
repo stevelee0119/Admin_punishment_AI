@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import re
 
-from ...inference.base import Candidate
 from .. import cells as CL
 from .. import copy as C
 from .. import early as EY
@@ -19,24 +18,21 @@ from ...domain import route
 from ..cells import Question, rec, val
 from ..engine_slots import VT_LABEL
 from .ask import _q
-from .spec import Answer, AnswerCtx, QuestionSpec as Q
+from .spec import Answer, AnswerCtx, QuestionSpec as Q, ans
 
 
 def read_change(c: AnswerCtx) -> Answer:
     case, text, st = c.case, c.text, c.st
     items: list[dict] = []
-    cands: list[Candidate] = []
     follow = None
     flags: list[str] = []
     items, follow = _change_items(case, text, st, flags)
-    return Answer(items, cands, follow, flags)
+    return ans(items, follow, flags)
 
 
 def read_more_times(c: AnswerCtx) -> Answer:
     case, text, st = c.case, c.text, c.st
     items: list[dict] = []
-    cands: list[Candidate] = []
-    follow = None
     flags: list[str] = []
     flags.append("more_times_done")
     aid2 = st.get("more_times_act")
@@ -45,15 +41,12 @@ def read_more_times(c: AnswerCtx) -> Answer:
     if a2 and w.time_text and w.time_text != "시간불상":
         first = (CL.val(a2["fields"], "time_text") or "").split(" ·")[0]
         items.append(_it(_ap(aid2, "time_text"), f"{first} · 그 외 {w.time_text}"))
-    return Answer(items, cands, follow, flags)
+    return ans(items, flags=flags)
 
 
 def read_decision(c: AnswerCtx) -> Answer:
     text = c.text
     items: list[dict] = []
-    cands: list[Candidate] = []
-    follow = None
-    flags: list[str] = []
     # 담당자 건의(사용자 결정 2026-12-02): 징계의결요구 / 징계의결불요구 / 징계의결불요구(서면경고).
     # 징계권자의 결정은 묻지 않는다(출력한 보고서의 '징계권자의 조치'란에 징계권자가 직접 적음).
     warn = re.search(r"서면\s*경고|경고장|경고(?:로|만|를|도|\))", text)
@@ -64,7 +57,7 @@ def read_decision(c: AnswerCtx) -> Answer:
         items.append(_it("/case/warning_planned", "yes" if warn and not neg_warn else "no"))  # 세 가지 중 '불요구'만 고르면 경고 없음
     elif re.search(r"요구|넘기기로|올리기로", text):
         items.append(_it("/case/referral_decision", "request"))
-    return Answer(items, cands, follow, flags)
+    return ans(items)
 
 
 def _criminal_items(cf: dict, text: str, status: str | None, fix: bool) -> list[dict]:
@@ -82,8 +75,8 @@ def _criminal_items(cf: dict, text: str, status: str | None, fix: bool) -> list[
 
 
 def read_violation(c: AnswerCtx) -> Answer:
-    case, text = c.case, c.text
-    cf = case["case_fields"]
+    text = c.text
+    cf = c.case["case_fields"]
     items: list[dict] = []
     # 한 번 받은 답은 '고쳐 달라'는 말이 없으면 지우지 않는다(2026-12-06 사용자 점검: '성폭력' 뒤 남은 질문에 '없어요' →
     # 비위 유형이 빈 값으로 돌아가던 오류). 뒤 답의 '없다'는 '앞 답 말고는 없다'로 읽고, 새 유형은 앞 답에 더한다.
@@ -101,20 +94,17 @@ def read_violation(c: AnswerCtx) -> Answer:
         items.append(_it("/case/violation_types", None, "unknown"))
     elif fresh or not had_types:
         items.append(_it("/case/violation_types", old_types + fresh))
-    return Answer(items + _criminal_items(cf, text, status, fix), [], None, [])
+    return ans(items + _criminal_items(cf, text, status, fix))
 
 
 def read_execution(c: AnswerCtx) -> Answer:
     text = c.text
     items: list[dict] = []
-    cands: list[Candidate] = []
-    follow = None
-    flags: list[str] = []
     # 이미 끝난 일('교육은 이미 했어요')은 앞으로의 집행에 지장이 될 '예정된' 사정이 아니다: 그 마디는 빼고 읽는다(2026-12-07 감사)
     # 다가올 일을 가리키는 말('전역 신청을 이미 했어요', '…부터', '예정')이 있는 마디는 끝난 일로 보지 않는다
     left = [c for c in SH.clauses(text) if not SH.completed(c) or re.search(r"예정|신청|부터|까지|곧|앞으로|다음\s*(?:주|달)", c)]
     if not left:
-        return Answer(items, cands, follow, flags)
+        return ans(items)
     text = " ".join(left) if len(left) < len(SH.clauses(text)) else text
     # 사정을 말한 마디가 없고 모든 마디가 '없다'로 끝나면 지장 없음('예정된 휴가나 파견 없이 문제없습니다', 2026-12-07)
     if not EY.excepts(text) and (  # '○○ 말고는 없다'는 ○○이 사정이다
@@ -123,34 +113,24 @@ def read_execution(c: AnswerCtx) -> Answer:
     else:
         items.append(_it("/case/execution_check", "issue"))
         items.append(_it("/case/leave_note" if "휴가" in text and not re.search(r"전역|파견|교육|입원|출장|훈련", text) else "/case/schedule_note", formal(text)))
-    return Answer(items, cands, follow, flags)
+    return ans(items)
 
 
 def read_not_required_reason(c: AnswerCtx) -> Answer:
     text = c.text
     items: list[dict] = []
-    cands: list[Candidate] = []
-    follow = None
-    flags: list[str] = []
     if not SH.trails_off(text):  # 말끝을 흐린 혼잣말('이유라..')은 사유가 아니다(2026-12-10 D4)
         items.append(_it("/case/not_required_reason", formal(text)))
-    return Answer(items, cands, follow, flags)
+    return ans(items)
 
 
 def read_warning(c: AnswerCtx) -> Answer:
-    text = c.text
-    items: list[dict] = []
-    cands: list[Candidate] = []
-    follow = None
-    flags: list[str] = []
-    items.append(_it("/case/warning_planned", "no" if _is_no(text) else "yes"))
-    return Answer(items, cands, follow, flags)
+    return ans([_it("/case/warning_planned", "no" if _is_no(c.text) else "yes")])
 
 
 def read_authority_referral(c: AnswerCtx) -> Answer:
     text = c.text
     items: list[dict] = []
-    cands: list[Candidate] = []
     follow = None
     flags: list[str] = []
     # 징계권자의 최종 결정(2026-12-13 사용자 결정): 이 값이 있을 때만 단계가 바뀐다
@@ -166,7 +146,7 @@ def read_authority_referral(c: AnswerCtx) -> Answer:
             items.append(_it("/case/warning_decision", "withdraw"))
     else:
         follow = C.ASK["authority_referral"]
-    return Answer(items, cands, follow, flags)
+    return ans(items, follow, flags)
 
 
 def unknown_violation(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:

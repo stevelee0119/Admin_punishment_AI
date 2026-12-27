@@ -15,7 +15,7 @@ from ...domain import route
 from ..cells import Question, rec, val
 from .ask import _q
 from .common_late import sexual_charge
-from .spec import Answer, AnswerCtx, QuestionSpec as Q
+from .spec import Answer, AnswerCtx, QuestionSpec as Q, ans
 from ...documents.versions import settings_values, with_settings
 from ..late import UNDELIVERED
 
@@ -24,10 +24,7 @@ def read_committee(c: AnswerCtx) -> Answer:
     case, text = c.case, c.text
     if c.db is not None:  # 위원회 이름은 설정 › 부대 정보의 부대명 기준(2026-12-06): 지금 질문의 답을 읽을 때 설정 값을 함께 본다
         case = with_settings(case, settings_values(c.db))
-    it = _it
     items: list[dict] = []
-    follow = None
-    flags: list[str] = []
     # 원인(사용자 의견 2026-12-02): '본부근무대장이 징계권자입니다'처럼 직위를 앞에 말하면 징계권자를 못 읽어,
     # 두 칸이 다 차야 넘어가는 질문이 그대로 다시 나왔다. 앞뒤 어순을 모두 읽고, 징계권자에서 위원회 이름을 만든다.
     com, auth = committee_parts(text)
@@ -38,70 +35,56 @@ def read_committee(c: AnswerCtx) -> Answer:
     if not auth and not _cf(case, "authority_title") and _cf(case, "committee_name") and not com:
         auth = clean(text) or None  # 위원회만 들은 뒤 '징계권자 직위도…'에 대한 짧은 답('3대대장이요')
     if com and com != _cf(case, "committee_name"):
-        items.append(it("/case/committee_name", com))
+        items.append(_it("/case/committee_name", com))
     if auth:
-        items.append(it("/case/authority_title", auth))
+        items.append(_it("/case/authority_title", auth))
         unit = (case.get("settings") or {}).get("unit.name")
         derived = committee_of(auth, unit)
         cur = _cf(case, "committee_name")
         if not com and derived and (not cur or (cur != derived and auto_committee(cur, _cf(case, "authority_title") or auth, unit))):
-            items.append(it("/case/committee_name", derived))
-    return Answer(items, [], follow, flags)
+            items.append(_it("/case/committee_name", derived))
+    return ans(items)
 
 
 def read_referral_date(c: AnswerCtx) -> Answer:
     slot, text, st = c.slot, c.text, c.st
-    it = _it
     items: list[dict] = []
     follow = None
-    flags: list[str] = []
     v, follow, _src = _resolve_dt(slot, text, st, need_time=False)
     if v:
-        items.append(it("/case/referral_date", v))
-    return Answer(items, [], follow, flags)
+        items.append(_it("/case/referral_date", v))
+    return ans(items, follow)
 
 
 def read_hearing(c: AnswerCtx) -> Answer:
     slot, case, text, st = c.slot, c.case, c.text, c.st
-    it = _it
     items: list[dict] = []
     follow = None
-    flags: list[str] = []
     pend = st.get("pending") or {}
     continuing = pend.get("slot") == slot
     if not continuing and not any(dt_parts(text).values()):
         place = _place(text)  # 장소만 말한 경우
         if place:
-            items.append(it("/case/hearing_place", place))
+            items.append(_it("/case/hearing_place", place))
     else:
         v, follow, src = _resolve_dt(slot, text, st, need_time=True)
         if v:
-            items.append(it("/case/hearing_datetime", v))
+            items.append(_it("/case/hearing_datetime", v))
         if not continuing and not _cf(case, "hearing_place"):
             place = _place(_after_dt(text))
             if place:
-                items.append(it("/case/hearing_place", place))
-    return Answer(items, [], follow, flags)
+                items.append(_it("/case/hearing_place", place))
+    return ans(items, follow)
 
 
 def read_directions(c: AnswerCtx) -> Answer:
     text = c.text
-    it = _it
-    items: list[dict] = []
-    follow = None
-    flags: list[str] = []
-    items.append(it("/case/hearing_directions", None, "explicitly_none") if _short_no(text) else it("/case/hearing_directions", shape("hearing_directions", text)))
-    return Answer(items, [], follow, flags)
+    return ans([_it("/case/hearing_directions", None, "explicitly_none") if _short_no(text) else _it("/case/hearing_directions", shape("hearing_directions", text))])
 
 
 def read_notice_special(c: AnswerCtx) -> Answer:
     text = c.text
-    it = _it
-    items: list[dict] = []
-    follow = None
-    flags: list[str] = []
-    items.append(it("/case/notice_special", None, "explicitly_none") if _short_no(text) else it("/case/notice_special", formal(text)))
-    return Answer(items, [], follow, flags)
+    return ans([_it("/case/notice_special", None, "explicitly_none") if _short_no(text) else _it("/case/notice_special", formal(text))])
 
 
 def _status_items(targets: list[str], status: str, at: str | None = None) -> list[dict]:
@@ -133,7 +116,7 @@ def _each_document(text: str) -> Answer:
             items += _status_items([t_], "delivered", f"{w.dates[0]} {hm.group(1)}:{hm.group(2)}")
         elif re.search(r"아직|예정", p_):
             items += _status_items([t_], "not_yet")
-    return Answer(items, [], None if items else C.ASK["time" if years else "year"], [])
+    return ans(items, None if items else C.ASK["time" if years else "year"])
 
 
 def _documents_said(slot: str, text: str) -> list[str]:
@@ -150,29 +133,27 @@ def read_doc_delivery(c: AnswerCtx) -> Answer:
     pend = st.get("pending") or {}
     if slot == "attend_delivery" and not pend.get("slot") and _SAME.search(text) and not when.parse(text).dates \
             and _cf(case, "notice_doc_status"):
-        return Answer(_same_as_notice(case, text), [], None, [])
+        return ans(_same_as_notice(case, text))
     extra = pend.get("extra") if pend.get("slot") == slot else None
     if not extra and "고지서" in text and re.search(r"출석\s*통지", text) and not re.search(r"둘\s*다|모두|같이|함께", text):
         return _each_document(text)
     targets = extra["targets"] if extra else _documents_said(slot, text)
     if not extra and re.search(r"아직|예정", text):
-        return Answer(_status_items(targets, "not_yet"), [], None, [])
+        return ans(_status_items(targets, "not_yet"))
     if not extra and UNDELIVERED.search(text):
         prev = _cf(case, "notice_special")
-        return Answer(_status_items(targets, "undeliverable")
-                      + [_it("/case/notice_special", ((prev + " / ") if prev else "") + formal(text))], [], None, [])
+        return ans(_status_items(targets, "undeliverable")
+                      + [_it("/case/notice_special", ((prev + " / ") if prev else "") + formal(text))])
     st["_extra"] = {"targets": targets}
     v, follow, _src = _resolve_dt(slot, text, st, need_time=True)
     st.pop("_extra", None)
-    return Answer(_status_items(targets, "delivered", v) if v else [], [], follow, [])
+    return ans(_status_items(targets, "delivered", v) if v else [], follow)
 
 
 def read_members(c: AnswerCtx) -> Answer:
     text = c.text
-    it = _it
     items: list[dict] = []
     follow = None
-    flags: list[str] = []
     cnt = member_count(text)
     ms, problem = ([], None) if cnt else _members(text)
     if cnt:
@@ -193,12 +174,12 @@ def read_members(c: AnswerCtx) -> Answer:
     elif problem == "unclear" or not ms:
         follow = C.ASK["members_count"]
     for i, m in enumerate(ms, start=1):
-        items += [it(f"/members/+{i}/role", m["role"]), it(f"/members/+{i}/attendance", m["attendance"])]
+        items += [_it(f"/members/+{i}/role", m["role"]), _it(f"/members/+{i}/attendance", m["attendance"])]
         if m["position"]:
-            items.append(it(f"/members/+{i}/position", m["position"]))
+            items.append(_it(f"/members/+{i}/position", m["position"]))
         if m["rank"]:
-            items.append(it(f"/members/+{i}/rank", m["rank"]))
-    return Answer(items, [], follow, flags)
+            items.append(_it(f"/members/+{i}/rank", m["rank"]))
+    return ans(items, follow)
 
 
 def read_gender(c: AnswerCtx) -> Answer:
@@ -211,7 +192,7 @@ def read_gender(c: AnswerCtx) -> Answer:
         flags.append("gender")
     if items:
         st["after"] = "gender_check"  # 피해자와 같은 성별 위원 3분의 1 이상(징계령 제5조③) 확인(2026-12-06)
-    return Answer(items, [], follow, flags)
+    return ans(items, follow, flags)
 
 
 def _recusal_items(case: dict, pick) -> list[dict]:
@@ -263,31 +244,25 @@ def read_recusal(c: AnswerCtx) -> Answer:
         st.pop("pending", None)
         hits = _by_ho(case, text, prior)
         if hits:
-            return Answer(items + _excluded(case, st, hits), [], None, flags)
+            return ans(items + _excluded(case, st, hits), flags=flags)
         if not _is_no(text):
             text = (prior + ", " + text) if prior else text
     said, hit = _named_recusals(case, text)
     reasons = {} if said else recusal_reasons(case, text)
     if reasons:  # '부소대장이 피해자야': 제척 사유(훈령 제30조①)에 해당하는 낱말 → 그 위원은 제척, 조문과 함께 제외 안내
-        return Answer(items + _excluded(case, st, reasons), [], None, flags)
+        return ans(items + _excluded(case, st, reasons), flags=flags)
     if not _is_no(text) and not hit and not prior:
         # '없다'가 아닌데 제척 사유·위원을 맞추지 못했으면 훈령 제30조 원문을 보여 주고 어느 호에 해당하는지 되묻는다(2026-12-05)
         st["pending"] = {"need": "recusal_check", "text": text}
         st["after"] = "recusal_check"
     # 누구인지 맞추지 못했으면 '해당 없음'으로 두지 않는다
     rest = "해당 없음" if hit or (not said and _is_no(text)) else "확인 필요"
-    return Answer(items + _recusal_items(case, lambda mid: hit.get(mid, rest)), [], None, flags)
+    return ans(items + _recusal_items(case, lambda mid: hit.get(mid, rest)), flags=flags)
 
 
 def read_opinion_office(c: AnswerCtx) -> Answer:
-    text = c.text
-    it = _it
-    items: list[dict] = []
-    follow = None
-    flags: list[str] = []
     # 처분사전통지서 '제출처'(부서·연락처) — 말 그대로(끝맺음만 뗌)
-    items.append(it("/case/opinion_office", re.sub(r"\s*(?:이에요|예요|입니다|이요|요)\.?$", "", text.strip())))
-    return Answer(items, [], follow, flags)
+    return ans([_it("/case/opinion_office", re.sub(r"\s*(?:이에요|예요|입니다|이요|요)\.?$", "", c.text.strip()))])
 
 
 def unknown_hearing(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:

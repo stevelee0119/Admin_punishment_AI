@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 
+from ..domain.hangul import MIEUM, SSANG_SIOT, jamo, jong
 from . import shape as SH
 from .revise_values import _sino
 from . import revise_values
@@ -59,11 +60,9 @@ def _glued(text: str) -> str:
 def _noun_of_said(w: str, said_words: list[str]) -> bool:
     """기록체 명사형 한 글자('씀'·'줌'·'봄'·'함': 받침 ㅁ)는 담당자 말의 지난 일 동사('썼다고'·'줬대요')와 첫소리가 같으면
     그 동사의 기록체다(새 내용이 아님)."""
-    if len(w) != 1 or not ("가" <= w <= "힣") or (ord(w) - 0xAC00) % 28 != 16:
+    if len(w) != 1 or jong(w) != MIEUM:
         return False
-    cho = (ord(w) - 0xAC00) // 588
-    return any(x and "가" <= x[0] <= "힣" and (ord(x[0]) - 0xAC00) // 588 == cho and (ord(x[0]) - 0xAC00) % 28 == 20
-               for x in said_words)
+    return any(jong(x[:1]) == SSANG_SIOT and jamo(x[0])[0] == jamo(w)[0] for x in said_words)
 
 
 # 어미로 쓰이는 음절(어간 뒤에 붙는 것만 허용하려고 씀 — 사전이 아니라 문법 범주)과 어미가 만드는 받침(ㄴ·ㄹ·ㅁ·ㅆ)
@@ -73,13 +72,8 @@ _END_JONG = {4, 8, 16, 20}
 
 def _cv(ch: str) -> tuple[int, int]:
     """음절의 첫소리·가운뎃소리(받침 무시): '가'와 '갔'은 같다(줄어든 과거형)."""
-    c = ord(ch) - 0xAC00
-    return (c // 588, (c // 28) % 21) if 0 <= c < 11172 else (-1, -1)
-
-
-def _jamo(ch: str) -> tuple[int, int, int] | None:
-    c = ord(ch) - 0xAC00
-    return (c // 588, (c // 28) % 21, c % 28) if 0 <= c < 11172 else None
+    j = jamo(ch)
+    return j[:2] if j else (-1, -1)
 
 
 def _inflected(x: str, w: str) -> bool:
@@ -89,7 +83,7 @@ def _inflected(x: str, w: str) -> bool:
     ③ 말의 낱말 전체 뒤에 한 음절(‘욕’ → ‘욕설’)."""
     if not x or len(w) < 2:
         return False
-    a, b = _jamo(x[0]), _jamo(w[0])
+    a, b = jamo(x[0]), jamo(w[0])
     if a is None or b is None or a[:2] != b[:2]:
         return False
     p = 1
@@ -99,7 +93,7 @@ def _inflected(x: str, w: str) -> bool:
     if not rest or all(ch in _END_SYL for ch in rest):
         return True
     if p < len(x):
-        xs, ws = _jamo(x[p]), _jamo(rest[0])
+        xs, ws = jamo(x[p]), jamo(rest[0])
         if xs and ws and xs[0] == ws[0] and all(ch in _END_SYL for ch in rest[1:]):
             return bool(rest[1:]) or (ws[2] in _END_JONG and (xs[2] in (0, 20) or xs[1] != ws[1]))
         return False

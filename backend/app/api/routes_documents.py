@@ -7,12 +7,12 @@ from __future__ import annotations
 
 from ..documents import service as doc_svc
 from ..domain.errors import ApiError
+from ..domain.util import free_path
 from ..domain.errors import not_found
 from ..services import cases as case_svc
 from fastapi import Request
 from pathlib import Path
 import logging
-import time
 from .reply import _ok
 from . import schemas
 from ..dialogue import apply as A
@@ -26,6 +26,14 @@ from ..documents import versions
 
 
 log = logging.getLogger("da")
+
+
+def _of_version(ov, version_id: str) -> tuple[dict, str]:
+    """문서 판 → (그 사건, 문서 종류)."""
+    v = ov.db.q1("SELECT d.case_id, d.type_id FROM document_versions dv JOIN documents d ON d.id = dv.document_id WHERE dv.id = ?", (version_id,))
+    if v is None:
+        raise not_found("문서 버전")
+    return case_svc.get_case(ov.db, v["case_id"]), v["type_id"]
 
 
 def _register_versions(app, ctx) -> None:
@@ -64,14 +72,11 @@ def _register_versions(app, ctx) -> None:
         b = await ctx.body_of(request)
 
         def run():
-            v = ov.db.q1("SELECT d.case_id, d.type_id FROM document_versions dv JOIN documents d ON d.id = dv.document_id WHERE dv.id = ?", (version_id,))
-            if v is None:
-                raise not_found("문서 버전")
-            c = case_svc.get_case(ov.db, v["case_id"])
+            c, type_id = _of_version(ov, version_id)
             # 2026-12-03 사용자 점검: 4단계 조사결과보고(별지 제1호)·붙임 「징계혐의사실」을 작성 완료하면 그 내용으로 혐의사실을 확정한다
             # (대화에서 확정하지 않았어도 '의결요구 절차로' 다음 단계로 진행할 수 있게). 의결요구를 고른 경우에만.
             snap = c.get("allegation_snapshot")
-            confirm = bool(v["type_id"] in ("D09", "D09A") and route.requested(c)
+            confirm = bool(type_id in ("D09", "D09A") and route.requested(c)
                            and not (snap and snap["is_current"]) and c["acts"])
             out = doc_svc.complete(ov.db, version_id, c, b, confirms_allegation=confirm)
             rev = c["revision"]
@@ -88,23 +93,12 @@ def _register_versions(app, ctx) -> None:
         b = schemas.check(await ctx.body_of(request), schemas.CapabilityExport)
 
         def run():
-            v = ov.db.q1("SELECT d.case_id FROM document_versions dv JOIN documents d ON d.id = dv.document_id WHERE dv.id = ?", (version_id,))
-            if v is None:
-                raise not_found("문서 버전")
+            c, _t = _of_version(ov, version_id)
             cap_id = b.get("capability_id")
-            name = None
-            if cap_id:
-                cap = ctx.capabilities.get(cap_id)
-                if not cap or cap["expires"] < time.time() or cap["kind"] not in ("export_dir", "export_file"):
-                    raise ApiError(409, "CAPABILITY_EXPIRED", "저장 위치를 다시 선택해 주세요.")
-                dest = Path(cap["path"])
-                if cap["kind"] == "export_file":  # 저장 대화상자에서 고른 파일 이름 그대로(덮어쓰기 확인은 OS 대화상자)
-                    dest, name = dest.parent, dest.name
-            elif ctx.settings.is_development:
-                cap_id, dest = "dev-exports", ctx.settings.exports_dir
-            else:
-                raise ApiError(400, "CAPABILITY_REQUIRED", "저장 위치를 먼저 선택해 주세요.")
-            c = case_svc.get_case(ov.db, v["case_id"])
+            dest, name = ctx.save_path(cap_id, ("export_dir", "export_file"), lambda: ctx.settings.exports_dir), None
+            if cap_id and ctx.capabilities[cap_id]["kind"] == "export_file":  # 저장 대화상자에서 고른 파일 이름 그대로(덮어쓰기 확인은 OS 대화상자)
+                dest, name = dest.parent, dest.name
+            cap_id = cap_id or "dev-exports"
             return exports.export(ov.db, ctx.settings.blobs_dir, ov.keys["blob"], version_id, c, dest, cap_id, name), None
         return ctx.idem(request, ov, "documents.export", b, run)
 
@@ -116,10 +110,7 @@ def _register_versions(app, ctx) -> None:
         b = await ctx.body_of(request)
 
         def run():
-            v = ov.db.q1("SELECT d.case_id FROM document_versions dv JOIN documents d ON d.id = dv.document_id WHERE dv.id = ?", (version_id,))
-            if v is None:
-                raise not_found("문서 버전")
-            c = case_svc.get_case(ov.db, v["case_id"])
+            c, _t = _of_version(ov, version_id)
             r = exports.export(ov.db, ctx.settings.blobs_dir, ov.keys["blob"], version_id, c, ctx.settings.open_copies_dir, "open-copy")
             p = Path(r["path"])
             # 한글에서 저장하면 되가져온다(2026-12-12 사용자 요청): 연 사본을 기억해 두고 화면이 저장 여부를 묻는다(hangul-sync)
@@ -230,10 +221,7 @@ def _register_hangul(app, ctx) -> None:
         b = await ctx.body_of(request)
 
         def run():
-            v = ov.db.q1("SELECT d.case_id FROM document_versions dv JOIN documents d ON d.id = dv.document_id WHERE dv.id = ?", (version_id,))
-            if v is None:
-                raise not_found("문서 버전")
-            c = case_svc.get_case(ov.db, v["case_id"])
+            c, _t = _of_version(ov, version_id)
             return hangul.adopt_hangul(ov.db, ctx.settings.blobs_dir, ov.keys["blob"], c, version_id), c["revision"]
         return ctx.idem(request, ov, "documents.hangulAdopt", b, run)
 
@@ -249,21 +237,7 @@ def _register_exports(app, ctx) -> None:
 
         def run():
             c = case_svc.get_case(ov.db, case_id)
-            cap_id = b.get("capability_id")
-            if cap_id:
-                cap = ctx.capabilities.get(cap_id)
-                if not cap or cap["expires"] < time.time() or cap["kind"] != "export_file":
-                    raise ApiError(409, "CAPABILITY_EXPIRED", "저장 위치를 다시 선택해 주세요.")
-                dest = Path(cap["path"])
-            elif ctx.settings.is_development:
-                d = ctx.settings.exports_dir
-                name, i = exports.zip_base_name(c) + ".zip", 2
-                while (d / name).exists():
-                    name = f"{exports.zip_base_name(c)}({i}).zip"
-                    i += 1
-                dest = d / name
-            else:
-                raise ApiError(400, "CAPABILITY_REQUIRED", "저장 위치를 먼저 선택해 주세요.")
+            dest = ctx.save_path(b.get("capability_id"), ("export_file",), lambda: free_path(ctx.settings.exports_dir, exports.zip_base_name(c), ".zip"))
             return exports.export_all(ov.db, ctx.settings.blobs_dir, ov.keys["blob"], c, dest, ctx.settings.is_development), None
         return await ctx.idem_off(request, ov, "documents.exportAll", b, run)
 
@@ -278,12 +252,9 @@ def _register_exports(app, ctx) -> None:
     async def doc_export_name(request: Request, version_id: str):
         """main 전용: 저장 대화상자의 기본 파일 이름('YYMMDD 문서명(계급 성명).hwpx')."""
         ov = ctx.session(request)
-        v = ov.db.q1("SELECT d.case_id, d.type_id FROM document_versions dv JOIN documents d ON d.id = dv.document_id WHERE dv.id = ?", (version_id,))
-        if v is None:
-            raise not_found("문서 버전")
-        c = case_svc.get_case(ov.db, v["case_id"])
+        c, type_id = _of_version(ov, version_id)
         # case_folder: 기본 저장 폴더 C:\ProgramData\DisciplineAssistant\[사건명]의 사건명(2026-12-03 사용자 요청, 파일 이름에 못 쓰는 글자 제외)
-        return _ok({"file_name": exports.export_base_name(c, v["type_id"]) + ".hwpx",
+        return _ok({"file_name": exports.export_base_name(c, type_id) + ".hwpx",
                     "case_folder": exports.case_folder_name(c)}, request.state.rid)
 
 

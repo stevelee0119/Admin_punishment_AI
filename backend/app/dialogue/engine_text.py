@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import re
+from ..domain.hangul import NIEUN, RIEUL, SSANG_SIOT, jamo, jong, past_daga, syllable
 from . import shape as SH
 from . import style as ST
 
@@ -26,7 +27,7 @@ def clean(text: str) -> str:
 
 # 여러 일을 나눌 때 앞 일 끝에 남는 연결 어미('…갚아주지 않고,', '…하며')를 맺는다(2026-12-05 사용자 점검).
 # 받침 ㅆ인 음절(했·였·었·았·렀·웠·셨·졌 …): 지난 일 서술 + 이음 어미('질렀고')를 꼴로 가린다(2026-12-14: '…소리를 질렀고.'가 남던 결함)
-_PAST_SYL = "".join(chr(c) for c in range(0xAC00, 0xD7A4) if (c - 0xAC00) % 28 == 20)
+_PAST_SYL = "".join(syllable(c, v, SSANG_SIOT) for c in range(19) for v in range(21))
 
 
 _CONNECTIVE_END = ((re.compile(r"지\s*않(?:고|으며)$"), "지 않았음"), (re.compile(rf"([{_PAST_SYL}])(?:고|으며|며)$"), r"\1음"),
@@ -42,23 +43,20 @@ def _adnominal_past(word: str) -> str | None:
     if not word or not ("가" <= word[-1] <= "힣"):
         return None
     last = word[-1]
-    code = ord(last) - 0xAC00
+    lead, vowel, tail = jamo(last)
     if last == "은" and len(word) >= 2 and "가" <= word[-2] <= "힣":
         stem = word[:-1]
-        vowel = ((ord(stem[-1]) - 0xAC00) // 28) % 21
-        return stem + ("았음" if vowel in (0, 8) else "었음")
-    if code % 28 != 4:  # ㄴ 받침이 아니면 관형형으로 보지 않는다
+        return stem + ("았음" if jamo(stem[-1])[1] in (0, 8) else "었음")
+    if tail != NIEUN:  # ㄴ 받침이 아니면 관형형으로 보지 않는다
         return None
-    base = chr(code - 4 + 0xAC00)
+    base = syllable(lead, vowel)
     head = word[:-1] + base
     if base == "하":
         return head[:-1] + "하였음"
-    vowel = (code // 28) % 21
-    lead = code // 588
     if vowel in (0, 4, 1, 5, 6):  # ㅏ·ㅓ·ㅐ·ㅔ·ㅕ: 받침 ㅆ만 붙인다(간 → 갔음, 보낸 → 보냈음)
-        return word[:-1] + chr(code - 4 + 20 + 0xAC00) + "음"
+        return word[:-1] + syllable(lead, vowel, SSANG_SIOT) + "음"
     if vowel == 20:  # ㅣ → ㅕ + ㅆ(훔친 → 훔쳤음, 마친 → 마쳤음)
-        return word[:-1] + chr(lead * 588 + 6 * 28 + 20 + 0xAC00) + "음"
+        return word[:-1] + syllable(lead, 6, SSANG_SIOT) + "음"
     return head + ("았음" if vowel == 8 else "었음")
 
 
@@ -71,21 +69,18 @@ def _stem_past(stem: str) -> str | None:
     if not stem or not all("가" <= ch <= "힣" for ch in stem):
         return None
     last = stem[-1]
-    code = ord(last) - 0xAC00
-    lead, vowel, tail = code // 588, (code // 28) % 21, code % 28
+    lead, vowel, tail = jamo(last)
     if stem.endswith("하"):
         return stem[:-1] + "하였"
     if last == "르" and len(stem) >= 2:  # 르 불규칙: 지르 → 질러, 모르 → 몰라
-        pc = ord(stem[-2]) - 0xAC00
-        if pc % 28:
-            return None
-        return stem[:-2] + chr(pc + 8 + 0xAC00) + ("랐" if (pc // 28) % 21 in (0, 8) else "렀")
+        c0, v0, t0 = jamo(stem[-2])
+        return None if t0 else stem[:-2] + syllable(c0, v0, RIEUL) + ("랐" if v0 in (0, 8) else "렀")
     if tail:  # 받침 있는 어간: 잡 → 잡았, 먹 → 먹었
         return stem + ("았" if vowel in (0, 8) else "었")
     to = {0: 0, 4: 4, 1: 1, 5: 5, 6: 6, 8: 9, 13: 14, 18: 4, 20: 6}.get(vowel)  # ㅏㅓㅐㅔㅕ 그대로, ㅗ→ㅘ, ㅜ→ㅝ, ㅡ→ㅓ, ㅣ→ㅕ
     if to is None:
         return None
-    return stem[:-1] + chr(lead * 588 + to * 28 + 20 + 0xAC00)
+    return stem[:-1] + syllable(lead, to, SSANG_SIOT)
 
 
 _TAILS = r"(?:" + SH.REMARK_YO + r")$"
@@ -119,7 +114,7 @@ def close_connective(t: str) -> str:
         done = _adnominal_past(m.group(1))
         if done:
             return t[: m.start()] + done
-    if t.endswith("다가") and len(t) > 2 and "가" <= t[-3] <= "힣" and (ord(t[-3]) - 0xAC00) % 28 == 20:
+    if past_daga(t):
         return t[:-2] + "음"  # '…갔다가'(지난 일 + 이음 어미) → '…갔음'('갔다가함' 방지, 2026-12-12)
     for rx, rep in _CONNECTIVE_END:
         if rx.search(t):
@@ -193,7 +188,7 @@ def _close_verb_go(t: str) -> str:
     '술을 마시고'를 그대로 두는 2026-12-07 규칙을 지킨다."""
     m = _OBJ_VERB_GO.search(t)
     # 이미 지난 일인 어간('했고'·'하였고' — 받침 ㅆ)은 다른 규칙이 맺는다('했었다'·'하였었다'가 되지 않게)
-    if m and (ord(m.group(1)[-1]) - 0xAC00) % 28 != 20:
+    if m and jong(m.group(1)[-1]) != 20:
         done = _stem_past(m.group(1))
         if done:
             return t[: m.start(1)] + done + "음"

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import re
 
+from ..domain.hangul import SSANG_SIOT, jong
 from ..domain import ranks as _ranks
 from .base import Candidate
 from .extract_dates import _DT, _VAGUE_DATE, act_range, find_dates, iso_dt
@@ -250,8 +251,7 @@ def _is_connective(word: str) -> bool:
     prev = word[-2]
     if prev in "있없되하이":
         return True
-    code = ord(prev) - 0xAC00
-    return 0 <= code < 11172 and code % 28 == 20  # 받침 ㅆ(과거형)
+    return jong(prev) == SSANG_SIOT  # 받침 ㅆ(과거형)
 
 
 def _clauses(text: str) -> list[str]:

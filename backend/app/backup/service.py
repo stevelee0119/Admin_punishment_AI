@@ -25,7 +25,7 @@ from pathlib import Path
 from cryptography.exceptions import InvalidTag
 
 from ..domain.errors import ApiError
-from ..domain.util import new_id, now_utc
+from ..domain.util import free_path, new_id, now_utc, write_synced
 from ..repositories.db import Database
 from ..security import crypto
 from ..security.vault import _AAD_PW, _AAD_RK, VaultHeader, derive_subkeys, unwrap_questions  # noqa: PLC2701
@@ -79,10 +79,7 @@ def create_backup(db: Database, header: VaultHeader, keys: dict[str, bytes], blo
     name = file_name_for(hdr["created_at"], bid)
     final = out_dir / name
     tmp = out_dir / (name + ".partial")
-    with open(tmp, "wb") as fh:
-        fh.write(data)
-        fh.flush()
-        os.fsync(fh.fileno())
+    write_synced(tmp, data)
     os.replace(tmp, final)
     db.x("INSERT INTO backup_history(id, created_at, kind, format_version, app_version, schema_version, digest, verified_state) "
          "VALUES (?, ?, ?, ?, ?, ?, ?, 'unverified')", (bid, hdr["created_at"], kind, FORMAT_VERSION, APP_VERSION, schema, digest))
@@ -217,15 +214,9 @@ def export_backup(db: Database, backups_dir: Path, backup_id: str, dest_dir: Pat
     if hashlib.sha256(data).hexdigest() != row["digest"]:
         raise ApiError(422, "BACKUP_TAMPERED", "백업 파일의 무결성 확인에 실패했습니다.")
     dest_dir.mkdir(parents=True, exist_ok=True)
-    name, i = src.name, 2
-    while (dest_dir / name).exists():
-        name = f"{src.stem}({i}){src.suffix}"
-        i += 1
+    name = free_path(dest_dir, src.stem, src.suffix).name
     tmp = dest_dir / (name + ".partial")
-    with open(tmp, "wb") as fh:
-        fh.write(data)
-        fh.flush()
-        os.fsync(fh.fileno())
+    write_synced(tmp, data)
     if hashlib.sha256(tmp.read_bytes()).hexdigest() != row["digest"]:
         tmp.unlink(missing_ok=True)
         raise ApiError(500, "EXPORT_VERIFY_FAILED", "내보낸 파일 확인에 실패했습니다. 다시 시도해 주세요.")

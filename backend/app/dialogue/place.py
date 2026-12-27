@@ -19,6 +19,7 @@ import re
 from dataclasses import dataclass, field as dc_field
 from typing import Callable
 
+from ..domain.hangul import jong
 from . import late as L
 from . import when
 from .engine_slots import strip_filler
@@ -582,5 +583,5 @@ def misfit_note(bad: list[tuple[str, str, str]]) -> str:
 def _batchim(word: str) -> bool:
     ch = (word or " ").strip()[-1:] or " "
     if "가" <= ch <= "힣":
-        return (ord(ch) - 0xAC00) % 28 != 0
+        return jong(ch) != 0
     return ch in "0136789"  # 숫자 끝: 영·일·삼·육·칠·팔·구(받침 있음)

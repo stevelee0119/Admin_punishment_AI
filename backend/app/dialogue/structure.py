@@ -13,8 +13,8 @@ import re
 from dataclasses import dataclass
 from typing import Callable
 
+from ..domain.hangul import jong
 from . import when as W
-from . import shape as SH
 from ..inference import extract_dates
 
 Asker = Callable[[str], "dict | None"]
@@ -54,7 +54,6 @@ _SENT_BREAK = re.compile(r"[.!?]\s+\S")
 _DATE_DOT = re.compile(r"\d\s*\.\s*$")
 
 
-_jong = SH._jong  # 받침 번호(한 곳 정의: dialogue/shape, 2026-12-15 중복 정리)
 
 
 def _past_end(word: str) -> bool:
@@ -62,7 +61,7 @@ def _past_end(word: str) -> bool:
     잇는 끝('했고·했는데·했다가')은 아니다."""
     w = word.rstrip(".!~ ")
     for i, ch in enumerate(w):
-        if _jong(ch) == 20:
+        if jong(ch) == 20:
             return bool(re.fullmatch(r"(?:어요?|다|습니다|음|대요?|네요?|죠|지요|어서요)?", w[i + 1:]))
     return False
 
@@ -80,7 +79,7 @@ def simple(text: str) -> bool:
     if not _past_end(words[-1]):
         return False
     # 가운데에 지난 일을 서술한 마디가 또 있으면('때렸고 … 욕했어') 여러 일일 수 있다
-    return not any(any(_jong(c) == 20 for c in w) for w in words[:-1])
+    return not any(any(jong(c) == 20 for c in w) for w in words[:-1])
 
 
 def marked(text: str) -> tuple[str, list]:
@@ -117,7 +116,7 @@ _END_SYL = set("음함됨임요며고서해돼대래죠지다")  # 어미로 끝
 def _closes_two(adn: str, noun: str, e: str) -> bool:
     """끝맺음 e가 마지막 두 낱말('때린 사실' → '때렸다')을 바꾼 것인가. 앞 낱말을 그대로 둔 끝맺음('무단 취침' → '무단 취쳤다')은
     마지막 낱말만 바꾼 것이라 한 낱말 규칙으로 본다."""
-    if not (_jong(adn[-1]) == 4 and len(adn) >= 2 and e.startswith(adn[:-1]) and len(noun) <= 2):
+    if not (jong(adn[-1]) == 4 and len(adn) >= 2 and e.startswith(adn[:-1]) and len(noun) <= 2):
         return False
     return not e.startswith(adn + " ") or e.startswith(f"{adn} {noun}")
 
@@ -131,7 +130,7 @@ def close_with(clause: str, end: str) -> str | None:
     - 새 글자는 활용으로 생긴 한 글자(받침 ㅆ)까지만. 원문에 없는 낱말·숫자가 들어오면 버린다."""
     e = re.sub(r"\s+", " ", str(end or "")).strip().rstrip(".")
     words = clause.rstrip(" .,!~").split()
-    if not e or not words or not e.endswith("다") or not any(_jong(c) == 20 for c in e) or len(e) > 30:
+    if not e or not words or not e.endswith("다") or not any(jong(c) == 20 for c in e) or len(e) > 30:
         return None
     for k in (1, 2):
         if len(words) < k or words[-k][:1] != e[:1] or (k == 2 and not _closes_two(words[-2], words[-1], e)):
@@ -140,11 +139,11 @@ def close_with(clause: str, end: str) -> str | None:
         # 낱말 끝 글자를 바꿔 쓰는 것은 그 글자가 어미임이 꼴로 뚜렷할 때만('협박했음', '요구함', '때렸어요').
         # 'ㅁ' 받침 끝('취침·수면·때림')은 명사인지 명사형인지 꼴로 가를 수 없다 — 규칙(style.bare_predicate)과 같이 건드리지 않는다
         # ('무단 취침' → '무단 취쳤다', 2026-12-12 블라인드 판정). 덧붙이기('요청' → '요청하였다')는 그대로 받는다.
-        if k == 1 and not e.startswith(last) and not (last[-1] in _END_SYL or _jong(last[-1]) == 20):
+        if k == 1 and not e.startswith(last) and not (last[-1] in _END_SYL or jong(last[-1]) == 20):
             continue
         src = set("".join(words[-k:]))
         novel = [c for c in e if "가" <= c <= "힣" and c not in src and c not in _STYLE]
-        if len(novel) > 1 or any(_jong(c) != 20 for c in novel):
+        if len(novel) > 1 or any(jong(c) != 20 for c in novel):
             continue
         if re.search(r"\d", e) and not set(re.findall(r"\d+", e)) <= set(re.findall(r"\d+", " ".join(words[-k:]))):
             continue

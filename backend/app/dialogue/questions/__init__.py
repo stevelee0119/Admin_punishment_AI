@@ -20,7 +20,7 @@ from ..late import spoken_period
 from . import act_details, ask, flow, step1, step2, step3, step4, step5, step6, step7, step8, step9_10  # noqa: F401
 from .common_late import recount_members
 from .registry import QUESTIONS, of, spec  # noqa: F401
-from .spec import Answer, AnswerCtx, Claim, QuestionSpec  # noqa: F401
+from .spec import Answer, AnswerCtx, Claim, QuestionSpec  # noqa: F401, ans
 from .step1 import only_count
 
 _MODULES = (step1, step2, step3, step4, step5, step6, step7, step8, step9_10, flow)
@@ -62,7 +62,7 @@ def read_answer(c: AnswerCtx) -> Answer:
     text, extractor = c.text, c.extractor
     if _FILLER.match((text or "").strip()) and not sp.takes_filler:
         # 군말만 한 답('음', '어…', '글쎄요')은 어느 칸에도 값으로 적지 않는다(2026-12-13 실측: '음'이 경위·횟수로 저장됨)
-        return Answer([], [], C.NOTHING + " " + (c.q.text or C.ASK.get(c.slot, "")), [])
+        return ans([], C.NOTHING + " " + (c.q.text or C.ASK.get(c.slot, "")))
     # 말머리 군말('음 …', '어 그러니까 …')은 값이 아니다: 뒤에 내용이 있으면 떼고 읽는다(2026-12-14 감사: '음 항고 기간이 …'을
     # 딴말로 보아 버림, '어 그러니까 후임한테 …'가 혐의사실 문장에 남음). 군말 낱말은 _FILLER와 같은 감탄·망설임 소리만.
     said, text = text, strip_filler(text)
@@ -74,7 +74,7 @@ def read_answer(c: AnswerCtx) -> Answer:
     if sp.late and SH.muses(_bare(text)):
         # 5~10단계: 기억을 더듬는 혼잣말('어디로 보내더라… 지난번엔 어디였지')은 칸 규칙으로 읽지 않는다 — 읽은 것 없음으로 넘겨
         # AI 자리 고르기(딴말이면 저장 없이 기다림)·그 말을 짚는 되묻기가 받는다(2026-12-14 세트 8 개발)
-        return Answer([], [], None, [])
+        return ans()
     if sp.period_words:
         text = spoken_period(text)
     if sp.recount:
@@ -88,7 +88,7 @@ def read_answer(c: AnswerCtx) -> Answer:
         counted = only_count(c)
         if counted is not None:
             return counted
-    return sp.read(c) if sp.read else Answer([], [], None, [])
+    return sp.read(c) if sp.read else ans()
 
 
 def answer(slot: str, q, case: dict, text: str, st: dict, extractor=None, db=None) -> Answer:

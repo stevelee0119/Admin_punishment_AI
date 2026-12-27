@@ -78,6 +78,12 @@ def _para_of(el):
     return p
 
 
+def _drop_line_breaks(p) -> None:
+    """저장된 줄 나눔을 지운다(글이나 칸 너비가 바뀌면 맞지 않는다 — 한글이 열 때 다시 계산한다)."""
+    for lsa in [c for c in p if c.tag == HP + "linesegarray"]:
+        p.remove(lsa)
+
+
 def _drop_linesegs(el) -> None:
     """값을 쓴 문단의 저장된 줄 나눔(hp:linesegarray)을 지운다. 한글은 열 때 다시 계산하고, 화면 렌더러는 칸 너비로 줄을 바꾼다."""
     paras = [el] if el.tag == HP + "p" else list(el.iter(HP + "p"))
@@ -85,8 +91,7 @@ def _drop_linesegs(el) -> None:
         p = _para_of(el)
         paras = [p] if p is not None else []
     for p in paras:
-        for lsa in [c for c in p if c.tag == HP + "linesegarray"]:
-            p.remove(lsa)
+        _drop_line_breaks(p)
 
 
 def _set_text(el, value: str) -> None:

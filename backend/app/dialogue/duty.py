@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 import datetime as _dt
+from ..domain.hangul import particle
 
 
 # 돈·물건을 받은 일(빌린 돈을 갚지 않은 일은 제외): '정민영으로부터 현금 30만원을 받은 다음'(2026-12-05 사용자 점검).
@@ -138,14 +139,9 @@ def _clause(text: str, para: int | None, item: int | None) -> str | None:
         if not it or "다음 각 호" not in head:
             return None
         subj = re.match(r"(군인은)\s*", head)
-        return f"{subj.group(1) if subj else '군인은'} {it.group(1).strip()}{_eul(it.group(1).strip())} 하여서는 아니 된다."
+        return f"{subj.group(1) if subj else '군인은'} {it.group(1).strip()}{particle(it.group(1).strip(), '을/를')} 하여서는 아니 된다."
     first = t.split("\n")[0].strip()
     return first if first.endswith("다.") else None
-
-
-def _eul(w: str) -> str:
-    ch = w[-1:]
-    return "을" if ch and "가" <= ch <= "힣" and (ord(ch) - 0xAC00) % 28 else "를"
 
 
 def _join(sentences: list[str]) -> str:

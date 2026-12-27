@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import copy
 
-from .official_xml import FormMappingError, HP, Ops, _cells, _norm, _owner_table, _parents, _set_text, _split_nth, _text
+from .official_xml import _drop_line_breaks, FormMappingError, HP, Ops, _cells, _norm, _owner_table, _parents, _set_text, _split_nth, _text
 
 
 def _cell_width(tc) -> int:
@@ -14,8 +14,7 @@ def _set_cell_geom(tc, col: int, width: int) -> None:
     tc.find(HP + "cellAddr").set("colAddr", str(col))
     tc.find(HP + "cellSz").set("width", str(width))
     for p in tc.iter(HP + "p"):
-        for lsa in [c for c in p if c.tag == HP + "linesegarray"]:
-            p.remove(lsa)  # 칸 너비가 바뀌어 저장된 줄 나눔은 맞지 않는다(한글이 열 때 다시 계산)
+        _drop_line_breaks(p)
 
 
 def _single_line(tc, label) -> None:

@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 import unicodedata
 
+from ..domain.hangul import closed
 from . import intent as I, shape as SH
 from .engine_base import _HYPO, _HYPO_TAIL, _ORD, _QUESTION, _REQUEST, _UNKNOWN, _UNKNOWN_MAX, _WHICH
 from .engine_text import _SAID_AFTER, _bare
@@ -41,8 +42,7 @@ def _defers_all(step: int, text: str) -> bool:
 
 
 def _batchim(word: str) -> bool:
-    ch = (word or " ").rstrip(" .,!?~…'\"’”")[-1:] or " "
-    return "가" <= ch <= "힣" and (ord(ch) - 0xAC00) % 28 != 0
+    return closed((word or "").rstrip(" .,!?~…'\"’”"))
 
 
 def _eun(word: str) -> str:

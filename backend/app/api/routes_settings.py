@@ -95,10 +95,7 @@ def _register_backups(app, ctx) -> None:
         return _ok({"has_changes": backup_svc.has_changes(ov.db), **backup_svc.health(ov.db)}, request.state.rid)
 
     def _cap_path(cap_id, kind):
-        cap = ctx.capabilities.get(cap_id or "")
-        if not cap or cap["expires"] < time.time() or cap["kind"] != kind:
-            raise ApiError(409, "CAPABILITY_EXPIRED", "파일이나 위치를 다시 선택해 주세요.")
-        return Path(cap["path"])
+        return Path(ctx.chosen_path(cap_id, (kind,), "파일이나 위치")["path"])
 
     def _import_path(b: dict, suffix: str, default_dir: Path) -> Path:
         """main이 OS 대화상자로 고른 파일(import_file capability). 개발 프로필에서는 기본 폴더의 파일 이름도 허용."""

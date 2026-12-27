@@ -1,26 +1,23 @@
 """단계에 속하지 않는 흐름용 질문(되묻기·확인 대기)과, 묻지는 않지만 코드에 이름이 남은 것."""
 from __future__ import annotations
 
-from ...inference.base import Candidate
 from ..engine_base import _SNAP_NO, _YES
 from ..engine_text import _is_no
 from .step1 import read_person
-from .spec import Answer, AnswerCtx, QuestionSpec as Q
+from .spec import Answer, AnswerCtx, QuestionSpec as Q, ans
 
 
 def read_confirm_snapshot(c: AnswerCtx) -> Answer:
-    text, st = c.text, c.st
+    text = c.text
     items: list[dict] = []
-    cands: list[Candidate] = []
-    follow = None
     flags: list[str] = []
     flags.append("confirm_snapshot")
     # '확정하지 말아 주세요'는 확정 아님. '확정'이라고 말했으면 다른 부정어('다른 내용은 없어요')가 섞여도 확정한다(2026-12-03 사용자 점검)
     if _SNAP_NO.search(text) or (_is_no(text) and "확정" not in text and not _YES.search(text)):
         pass
     elif "확정" in text or _YES.search(text):
-        st["do_snapshot"] = True
-    return Answer(items, cands, follow, flags)
+        c.st["do_snapshot"] = True
+    return ans(items, flags=flags)
 
 
 SPECS = (

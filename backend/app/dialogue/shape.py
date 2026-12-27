@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import re
+from ..domain.hangul import jong
 
 _TAIL = r"[\s.!~…,]*$"
 
@@ -70,10 +71,6 @@ def lead_off(text: str) -> str:
     return _LEAD.sub("", (text or "").strip())
 
 
-def _jong(ch: str) -> int:
-    return (ord(ch) - 0xAC00) % 28 if "가" <= ch <= "힣" else -1
-
-
 _INTEND = re.compile(r"(?:([가-힣])게(?:요|여)?|겠(?:습니다|어요|어|음)|(?:려고|려구)(?:요|여)?|(?:ㄹ|을)\s*예정\S*)" + _TAIL)
 
 
@@ -82,7 +79,7 @@ def intends(text: str) -> bool:
     m = _INTEND.search(norm(text or ""))
     if not m:
         return False
-    return m.group(1) is None or _jong(m.group(1)) == 8  # '-ㄹ게': 앞 글자 받침이 ㄹ
+    return m.group(1) is None or jong(m.group(1)) == 8  # '-ㄹ게': 앞 글자 받침이 ㄹ
 
 
 # ---- 해 달라는 말·해도 된다는 말·전해 들은 말의 끝맺음 ----
@@ -105,7 +102,7 @@ def permits(text: str) -> bool:
 def hearsay(text: str) -> bool:
     """남의 말을 전하는 끝맺음('…한대요', '…된다던데요', '…라고 하시네요')."""
     m = _HEARSAY.search(norm(text or ""))
-    return bool(m) and (m.group(1) is None or _jong(m.group(1)) == 4)  # '-ㄴ대': 앞 글자 받침이 ㄴ
+    return bool(m) and (m.group(1) is None or jong(m.group(1)) == 4)  # '-ㄴ대': 앞 글자 받침이 ㄴ
 
 
 # ---- 짐작으로 말하는 끝맺음 ----
@@ -137,7 +134,7 @@ _MAYBE = re.compile(r"([가-힣])\s*수도\s*있(?!어서|으니|으므로|기\s
 
 def possible(text: str) -> bool:
     """가능성으로만 말한 마디('…일 수도 있어요', '…일지도 몰라요')."""
-    return any(_jong(m.group(1) or m.group(2) or m.group(3)) == 8 for m in _MAYBE.finditer(norm(text or "")))
+    return any(jong(m.group(1) or m.group(2) or m.group(3)) == 8 for m in _MAYBE.finditer(norm(text or "")))
 
 
 def unhedge(text: str) -> str:
@@ -226,7 +223,7 @@ def _topic_word(w: str, nxt: str = "") -> bool:
         return True     # 안긴 물음('원하는지는'), 늘어놓는 말('진술이든 일정 안내든')
     if len(w) < 2 or w[-1] not in "은는도" or w[:-1] in _TIME_ADV or _BOUND.match(nxt or ""):
         return False
-    j = _jong(w[-2])
+    j = jong(w[-2])
     return j < 0 or w[-1] == "도" or (j > 0) == (w[-1] == "은")
 
 

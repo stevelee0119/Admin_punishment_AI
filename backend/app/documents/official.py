@@ -9,7 +9,6 @@
 """
 from __future__ import annotations
 
-import defusedxml.ElementTree as DET
 import re
 
 from . import package
@@ -25,8 +24,7 @@ def fill_section(xml: bytes, ops: Ops) -> bytes:
 
 
 def _fill_section(xml: bytes, ops: Ops) -> bytes:
-    package._register_namespaces(xml)  # noqa: SLF001
-    root = DET.fromstring(xml)
+    root = package.parse_section(xml)
     _parents.clear()
     _parents.update({c: p for p in root.iter() for c in p})
     tables = list(root.iter(HP + "tbl"))

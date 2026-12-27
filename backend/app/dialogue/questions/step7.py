@@ -12,53 +12,42 @@ from ...domain import route
 from ..cells import Question, rec, val
 from .ask import _q
 from .common_late import final_kind
-from .spec import Answer, AnswerCtx, QuestionSpec as Q
+from .spec import Answer, AnswerCtx, QuestionSpec as Q, ans
 
 
 def read_legality(c: AnswerCtx) -> Answer:
     slot, text, st = c.slot, c.text, c.st
-    it = _it
     items: list[dict] = []
     follow = None
-    flags: list[str] = []
     pend = st.get("pending") or {}
     if pend.get("slot") != slot and re.search(r"아직|안\s*했|못\s*했|하지\s*않|요청\s*전|준비\s*중", text) and not _SAYS_DATE.search(text):
         # '아직이요': 군기교육이라 심사 대상이지만 요청 전 — 요청일은 모름, 회신은 묻지 않는다(2026-12-13 실측)
-        items += [it("/case/legality_review", "applicable"), it("/case/legality_requested_date", None, "unknown")]
+        items += [_it("/case/legality_review", "applicable"), _it("/case/legality_requested_date", None, "unknown")]
     elif pend.get("slot") != slot and _is_no(text) and not re.search(r"요청|신청", text):
-        items.append(it("/case/legality_review", "not_applicable"))
+        items.append(_it("/case/legality_review", "not_applicable"))
     elif pend.get("slot") == slot or _SAYS_DATE.search(text) or _REQUESTED.search(text) or _SHORT_YES.fullmatch(_bare(text).strip()):
-        items.append(it("/case/legality_review", "applicable"))
+        items.append(_it("/case/legality_review", "applicable"))
         if pend.get("slot") == slot or _SAYS_DATE.search(text):
             v, follow, _src = _resolve_dt(slot, text, st, need_time=False)
             if v:
-                items.append(it("/case/legality_requested_date", v))
-    return Answer(items, [], follow, flags)
+                items.append(_it("/case/legality_requested_date", v))
+    return ans(items, follow)
 
 
 def read_deferral_reason(c: AnswerCtx) -> Answer:
-    text = c.text
-    it = _it
-    items: list[dict] = []
-    follow = None
-    flags: list[str] = []
     # 별지 제14호 '4. 유예사유'(2026-12-06 사용자 요청)
-    items.append(it("/case/deferral_reason", formal(text)))
-    return Answer(items, [], follow, flags)
+    return ans([_it("/case/deferral_reason", formal(c.text))])
 
 
 def read_reply(c: AnswerCtx) -> Answer:
     slot, text = c.slot, c.text
-    it = _it
     items: list[dict] = []
-    follow = None
-    flags: list[str] = []
     # '아직'은 회신 내용이 아니다(모름으로 두어 되풀이하지 않음, 2026-12-06 감사)
     if re.search(r"아직|안\s*왔|못\s*받|안\s*받|없(?:어|습니다|음)", text) and not re.search(r"승인|불승인|적법|부적법|\d", text):
-        items.append(it(f"/case/{slot}", None, "unknown"))
+        items.append(_it(f"/case/{slot}", None, "unknown"))
     else:
-        items.append(it(f"/case/{slot}", formal(text)))
-    return Answer(items, [], follow, flags)
+        items.append(_it(f"/case/{slot}", formal(text)))
+    return ans(items)
 
 
 def _legality_said(case: dict, text: str, st: dict) -> Answer | None:
@@ -68,11 +57,11 @@ def _legality_said(case: dict, text: str, st: dict) -> Answer | None:
             and not re.search(r"회신|의견|결과", text) and not has_action:
         # 적법성심사 요청일(2026-12-13 실측: 조치 일자로 읽던 결함)
         v, follow, _src = _resolve_dt("legality", text, st, need_time=False)
-        return Answer([_it("/case/legality_review", "applicable")] + ([_it("/case/legality_requested_date", v)] if v else []), [], follow, [])
+        return ans([_it("/case/legality_review", "applicable")] + ([_it("/case/legality_requested_date", v)] if v else []), follow)
     if re.search(r"적법성\s*심사\S*\s*(?:회신|의견|결과)", text) and not has_action:
         # 적법성심사 회신은 회신으로 적는다(날짜를 조치 일자로 읽지 않음, 2026-12-13 실측)
         more = [] if _cf(case, "legality_review") == "applicable" else [_it("/case/legality_review", "applicable")]
-        return Answer([_it("/case/legality_reply", formal(text))] + more, [], None, [])
+        return ans([_it("/case/legality_reply", formal(text))] + more)
     return None
 
 
@@ -166,50 +155,43 @@ def read_final(c: AnswerCtx) -> Answer:
         st["after"] = "review_guide"
     if act == "유예" and act != was and deferral_limit_note(case):
         st["after"] = "deferral_limit"  # 유예 대상(장교·준사관·부사관의 근신·견책)이 아니면 조문과 함께 안내(막지 않음)
-    return Answer(items, [], follow or (None if items else C.ASK["final_action"]), [])
+    return ans(items, follow or (None if items else C.ASK["final_action"]))
 
 
 def read_approval(c: AnswerCtx) -> Answer:
     slot, text, st = c.slot, c.text, c.st
-    it = _it
     items: list[dict] = []
     follow = None
-    flags: list[str] = []
     pend = st.get("pending") or {}
     if pend.get("slot") != slot and _is_no(text) and not re.search(r"건의|보냈|요청", text):
-        items.append(it("/case/approval_needed", "no"))
+        items.append(_it("/case/approval_needed", "no"))
     else:
-        items.append(it("/case/approval_needed", "yes"))
+        items.append(_it("/case/approval_needed", "yes"))
         if pend.get("slot") == slot or _SAYS_DATE.search(text):
             v, follow, _src = _resolve_dt(slot, text, st, need_time=False)
             if v:
-                items.append(it("/case/approval_request_date", v))
+                items.append(_it("/case/approval_request_date", v))
         r = re.search(r"(\S+?)(?:으로|로|에|에게)\s*(?:건의|보냈|요청)", text)
         if r:
-            items.append(it("/case/recipient_approval", r.group(1)))
-    return Answer(items, [], follow, flags)
+            items.append(_it("/case/recipient_approval", r.group(1)))
+    return ans(items, follow)
 
 
 def read_opinion(c: AnswerCtx) -> Answer:
     text = c.text
-    it = _it
     items: list[dict] = []
-    follow = None
-    flags: list[str] = []
     # 처분사전통지에 대한 제출 의견(행정절차법 제27조) — 없으면 '의견 없음'(제27조④: 의견이 없는 것으로 봄)
     if re.search(r"(?:의견|아무\s*것|아무것)\S*\s*(?:없|안\s*냈|안\s*냄|내지\s*않|제출하지\s*않|미제출)", text) or _is_no(text):
-        items.append(it("/case/opinion_summary", "의견 없음"))
+        items.append(_it("/case/opinion_summary", "의견 없음"))
     else:
-        items.append(it("/case/opinion_summary", formal(text)))
-    return Answer(items, [], follow, flags)
+        items.append(_it("/case/opinion_summary", formal(text)))
+    return ans(items)
 
 
 def read_warning_decision(c: AnswerCtx) -> Answer:
     slot, case, text, st = c.slot, c.case, c.text, c.st
-    it = _it
     items: list[dict] = []
     follow = None
-    flags: list[str] = []
     # 서면경고 유지·철회와 결정일(행정절차법 제27조의2①)
     dec = None
     if re.search(r"철회|취소|안\s*하기로|하지\s*않기로|주지\s*않|안\s*주|없던\s*일", text):
@@ -217,19 +199,19 @@ def read_warning_decision(c: AnswerCtx) -> Answer:
     elif re.search(r"유지|그대로|하기로|주기로|수여|진행|경고(?:장)?\s*(?:한|할|해)", text):
         dec = "keep"
     if dec and dec != _cf(case, "warning_decision"):
-        items.append(it("/case/warning_decision", dec))
+        items.append(_it("/case/warning_decision", dec))
     v, f_dt, _src = _resolve_dt(slot, text, st, need_time=False)
     if v:
-        items.append(it("/case/warning_decision_date", v))
+        items.append(_it("/case/warning_decision_date", v))
     elif f_dt and (dec or _cf(case, "warning_decision")):
         follow = f_dt
     elif re.search(r"아직|미정", text) and not _cf(case, "warning_decision_date"):
-        items.append(it("/case/warning_decision_date", None, "unknown"))
+        items.append(_it("/case/warning_decision_date", None, "unknown"))
     if dec == "withdraw":
         st["after"] = "warning_withdrawn"
     if not items and not follow:
         follow = C.ASK["warning_decision"]
-    return Answer(items, [], follow, flags)
+    return ans(items, follow)
 
 
 def unknown_legality(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:

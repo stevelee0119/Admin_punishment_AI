@@ -72,6 +72,29 @@ def _register_namespaces(xml: bytes) -> None:
         ET.register_namespace(prefix, uri)
 
 
+def parse_section(xml: bytes):
+    """본문 XML → 뿌리. 이름공간 접두어를 등록해 다시 쓸 때 원본과 같은 접두어가 나오게 한다."""
+    _register_namespaces(xml)
+    return DET.fromstring(xml)
+
+
+def edit_sections(data: bytes, edit, first_only: bool = False) -> bytes:
+    """본문 구역마다 edit(뿌리)를 부르고, 바꿨다고(True) 한 구역만 다시 쓴다. 바뀐 것이 없으면 받은 파일 그대로."""
+    entries = read_package(data)
+    names = sorted(n for n in entries if _SECTION.match(n))
+    changed = False
+    for name in names[:1] if first_only else names:
+        root = parse_section(entries[name])
+        if edit(root):
+            entries[name] = to_xml(root)
+            changed = True
+    if not changed:
+        return data
+    out = write_package(entries)
+    read_package(out)
+    return out
+
+
 def to_xml(root) -> bytes:
     """문서 XML로 쓴다. 예전에 저장된 값에 남은 제어 문자도 여기서 빼, 열 수 없는 파일을 만들지 않는다(2026-12-17)."""
     for el in root.iter():

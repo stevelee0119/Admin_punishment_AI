@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .. import logs
 from ..domain.errors import ApiError, not_found
-from ..domain.util import new_id, now_utc
+from ..domain.util import free_path, new_id, now_utc, write_synced
 from ..repositories.db import Database
 from . import package
 from .templates import CATALOG, _template_of, templates_for_step
@@ -45,14 +45,6 @@ def export_base_name(case: dict, type_id: str, today: date | None = None) -> str
     return f"{day} {title}({_safe(who) or case['internal_number']}){suffix}"
 
 
-def _free_name(dest_dir: Path, base: str) -> str:
-    name, i = base + ".hwpx", 2
-    while (dest_dir / name).exists():  # 기존 파일(한글에서 편집했거나 열려 있을 수 있음)을 덮어쓰지 않는다.
-        name = f"{base}({i}).hwpx"
-        i += 1
-    return name
-
-
 def export(db: Database, blobs_dir: Path, blob_key: bytes, version_id: str, case: dict, dest_dir: Path,
            capability_id: str, file_name: str | None = None) -> dict:
     """초안을 HWPX 파일로 내보낸다. file_name이 있으면(사용자가 저장 대화상자에서 고른 이름, 덮어쓰기 확인은 OS 대화상자가 함)
@@ -62,14 +54,11 @@ def export(db: Database, blobs_dir: Path, blob_key: bytes, version_id: str, case
         raise not_found("문서 버전")
     data = load_blob(db, blobs_dir, blob_key, v["blob_id"])
     dest_dir.mkdir(parents=True, exist_ok=True)
-    name = file_name or _free_name(dest_dir, export_base_name(case, v["type_id"]))
+    name = file_name or free_path(dest_dir, export_base_name(case, v["type_id"]), ".hwpx").name
     final = dest_dir / name
     tmp = dest_dir / (name + ".partial")
     try:
-        with open(tmp, "wb") as fh:
-            fh.write(data)
-            fh.flush()
-            os.fsync(fh.fileno())
+        write_synced(tmp, data)
         os.replace(tmp, final)
     except PermissionError as e:  # Windows: 같은 이름 파일이 한글에서 열려 있으면 바꿀 수 없다
         try:
@@ -110,10 +99,7 @@ def export_public_form(db: Database, form_id: str, dest_dir: Path, internal_numb
 
 def _write_blank(dest_dir: Path, base: str, suffix: str, data: bytes, notice: str) -> dict:
     dest_dir.mkdir(parents=True, exist_ok=True)
-    name, i = base + suffix, 2
-    while (dest_dir / name).exists():
-        name = f"{base}({i}){suffix}"
-        i += 1
+    name = free_path(dest_dir, base, suffix).name
     tmp = dest_dir / (name + ".partial")
     tmp.write_bytes(data)
     os.replace(tmp, dest_dir / name)

@@ -4,6 +4,7 @@ from __future__ import annotations
 import copy as _copy
 import re
 
+from ..domain.hangul import jong
 from ..domain import ranks as _ranks
 from ..services.evidence import _valid_candidate
 from . import intent as I, interpret as R, morph as MO, place as P, questions as QS
@@ -53,7 +54,7 @@ def _np_mods(mods: list[str], words: set[str], qwords: set[str], facts: set[str]
         if t in _DETERMINER or stem in qwords or (len(t) >= 2 and t in facts) or any(_same_head(stem, w) for w in words):
             continue
         last = t[-1]
-        if "가" <= last <= "힣" and (ord(last) - 0xAC00) % 28 in (4, 8) and len(t) >= 2:  # 받침 ㄴ(4)·ㄹ(8)
+        if jong(last) in (4, 8) and len(t) >= 2:  # 받침 ㄴ(4)·ㄹ(8)
             continue
         return False
     return True

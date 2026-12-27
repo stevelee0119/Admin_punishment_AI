@@ -19,6 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
+from app.domain.hangul import jong  # noqa: E402
 from app.services import allegation as AL  # noqa: E402
 
 # 입력에 없으면 결과에 나오면 안 되는 표현(새 사실). 한 글자 부위는 조사와 함께 본다.
@@ -45,7 +46,7 @@ _END = re.compile(r"([가-힣])다\.?[\"'”]?\s*$")
 
 
 def _past(ch: str) -> bool:
-    b = AL._batchim(ch)  # noqa: SLF001
+    b = jong(ch)
     return b == 20  # ㅆ 받침(였·었·았·쳤…)
 
 

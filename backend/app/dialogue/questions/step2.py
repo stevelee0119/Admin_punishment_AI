@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import re
 
-from ...inference.base import Candidate
 from .. import cells as CL
 from .. import copy as C
 from .. import shape as SH
@@ -15,7 +14,7 @@ from ..engine_text import _bare, _it, clean
 from .. import charges as CH
 from ..cells import Question, rec, val
 from .ask import _act_prefix, _q
-from .spec import Answer, AnswerCtx, Claim, QuestionSpec as Q
+from .spec import Answer, AnswerCtx, Claim, QuestionSpec as Q, ans
 from .. import recommend as RC
 from .. import choose
 from .. import duty as DU
@@ -25,29 +24,23 @@ from ...retrieval import knowledge
 def read_charge(c: AnswerCtx) -> Answer:
     q, case, text, st = c.q, c.case, c.text, c.st
     act = _act(case, q.act_id)
-    items: list[dict] = []
-    cands: list[Candidate] = []
     follow = None
-    flags: list[str] = []
     got, follow_c = _charge_items(case, act, text, st)
-    items += got
+    items = got
     if follow_c:
         follow = follow_c  # 안내한 후보(가까운 공식 건명·낱말로 찾은 건명)는 _charge_items가 st["charge_near"]에 적는다
     elif got:
         st.pop("charge_near", None)
-    return Answer(items, cands, follow, flags)
+    return ans(items, follow)
 
 
 def read_duty(c: AnswerCtx) -> Answer:
-    q, case, text = c.q, c.case, c.text
-    act = _act(case, q.act_id)
-    aid = act["id"] if act else None
+    text = c.text
     items: list[dict] = []
-    cands: list[Candidate] = []
     follow = None
     flags: list[str] = []
     quotes = re.findall(r"[‘'“\"]([^’'”\"]{6,})[’'”\"]", text)
-    todo = [a for a in case["acts"] if not CL.rec(a["fields"], "duty_basis")]
+    todo = [a for a in c.case["acts"] if not CL.rec(a["fields"], "duty_basis")]
     if len(quotes) >= 2 and len(todo) >= 2:
         flags.append("duty_all")
         for a, qt in zip(todo, quotes):
@@ -55,8 +48,8 @@ def read_duty(c: AnswerCtx) -> Answer:
     elif _BARE_NUMBER.fullmatch(text):
         follow = C.DUTY_NO_OPTIONS  # 고를 추천 조항이 없는데 번호만 말하면 '1'을 의무 근거로 적지 않는다(2026-12-06 점검)
     else:
-        items.append(_it(_ap(aid, "duty_basis"), (quotes[0] if quotes else clean(text)).strip()))
-    return Answer(items, cands, follow, flags)
+        items.append(c.put("duty_basis", (quotes[0] if quotes else clean(text)).strip()))
+    return ans(items, follow, flags)
 
 
 # ---------- 메시지 ----------

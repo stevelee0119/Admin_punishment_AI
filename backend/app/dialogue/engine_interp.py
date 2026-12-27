@@ -7,6 +7,7 @@ from __future__ import annotations
 import copy as _copy
 import re
 
+from ..domain.hangul import jong
 from ..domain import fields as F
 from ..domain.fields import FIELDS as SPEC
 from ..domain.util import loads
@@ -42,7 +43,7 @@ def _intends(text: str) -> bool:
     if not m:
         return False
     ch = m.group(1)
-    return ch is None or (ord(ch) - 0xAC00) % 28 == 8  # 'ㄹ게요': 앞 음절 받침이 ㄹ
+    return ch is None or jong(ch) == 8  # 'ㄹ게요': 앞 음절 받침이 ㄹ
 
 
 def _unread_ask(cur: cells.Question, case: dict, st: dict, said: str) -> str:
@@ -103,7 +104,7 @@ def _asks_form(quote: str) -> bool:
     if I.is_ambiguous(quote):
         return True
     m = _ASK_END.search(I.last_sentence(b))
-    return bool(m and (m.group(1) is None or (ord(m.group(1)) - 0xAC00) % 28 == 8))  # '…ㄹ까': 앞 음절 받침이 ㄹ
+    return bool(m and (m.group(1) is None or jong(m.group(1)) == 8))  # '…ㄹ까': 앞 음절 받침이 ㄹ
 
 
 def _vet(rd: "R.Reading | None", targets: list) -> "R.Reading | None":

@@ -3,8 +3,9 @@ from __future__ import annotations
 
 import re
 
+from ..domain.hangul import jong
 from . import shape as SH
-from .polarity import _END, _jong, neg, neg_end
+from .polarity import _END, neg, neg_end
 
 
 # ---------- 자료 목록 ----------
@@ -70,7 +71,7 @@ def _mat_clauses(sent: str) -> list[str]:
                 out.append(head.strip())
                 start = m.end()
                 continue
-            if not (_jong(prev) == 20 or prev in "없않" or _MAT_VERB_GO.search(head)):
+            if not (jong(prev) == 20 or prev in "없않" or _MAT_VERB_GO.search(head)):
                 continue
         out.append(sent[start:m.end()].strip())
         start = m.end()
@@ -85,7 +86,7 @@ def _josa_fits(word: str) -> bool:
     j, prev = word[-1], word[-2]
     if not ("가" <= prev <= "힣"):
         return True
-    has = _jong(prev) > 0
+    has = jong(prev) > 0
     return j in "도만" or (has if j in "이을은" else not has)
 
 
@@ -114,7 +115,7 @@ def _not_yet(bare: str) -> bool:
         return False
     words = bare[m.end():].split()
     for i, w in enumerate(words):
-        if _jong(w[-1]) == 4 and any(_doc_word(x) for x in words[i + 1:]):
+        if jong(w[-1]) == 4 and any(_doc_word(x) for x in words[i + 1:]):
             mod = " ".join(words[: i + 1])
             return bool(neg(mod) and re.search(r"받|확보|입수|제출", mod))
     return True
@@ -138,8 +139,8 @@ def _ends_finite(t: str) -> bool:
     if not t:
         return False
     last = t.split()[-1]
-    return (t.endswith("니다") or any(_jong(c) == 20 for c in last) or bool(re.search(r"려고$", last))
-            or bool(re.search(r"[가-힣]게$", last) and _jong(last[-2]) == 8))
+    return (t.endswith("니다") or any(jong(c) == 20 for c in last) or bool(re.search(r"려고$", last))
+            or bool(re.search(r"[가-힣]게$", last) and jong(last[-2]) == 8))
 
 
 def material_strip(clause: str) -> str:

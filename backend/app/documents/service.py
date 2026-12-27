@@ -10,24 +10,29 @@ from pathlib import Path
 
 from ..dialogue import polish as PL
 from ..domain.errors import ApiError, not_found, revision_conflict
-from ..domain.util import dumps, loads, new_id, now_utc
+from ..domain.util import loads
 from ..repositories.db import Database
 from ..retrieval import knowledge
-from ..rules.engine import RULESET_VERSION
 from ..services import allegation as AL
 from . import aimark, catalog_forms as F, layout, package
 from .hangul import hangul_version
 from .templates import CATALOG, ROLES, TemplateDef, _template_of, doc_overrides, editable_keys, form_label, templates_for_step
-from .versions import _render, _store_blob, _version_dto, _version_row, _with_context, load_blob
+from .versions import _render, _version_dto, _version_row, _with_context, load_blob, store_version
+
+
+def _usable(type_id: str, development: bool):
+    """이 실행 방식에서 쓸 수 있는 문서 종류. 없으면 오류."""
+    t = CATALOG.get(type_id)
+    if t is None or t not in templates_for_step(t.step, development):
+        raise ApiError(404, "TEMPLATE_UNAVAILABLE", "사용할 수 있는 서식이 없습니다.")
+    return t
 
 
 def layout_for(db: Database, case: dict, type_id: str, development: bool,
                blobs_dir: Path | None = None, blob_key: bytes | None = None) -> dict:
     """우측 '문서 초안': 현재 사건 정보로 서식을 채운 HWPX의 배치(저장하지 않음).
     한글에서 저장한 파일로 만든 판이 지금 사건 정보와 같은 때의 것이면 그 파일을 보인다(2026-12-12 사용자 요청)."""
-    t = CATALOG.get(type_id)
-    if t is None or t not in templates_for_step(t.step, development):
-        raise ApiError(404, "TEMPLATE_UNAVAILABLE", "사용할 수 있는 서식이 없습니다.")
+    t = _usable(type_id, development)
     case = _with_context(db, case)
     available, why = t.availability(case)
     values, missing = t.build_values(case)
@@ -123,9 +128,7 @@ def list_for_case(db: Database, case: dict, step: int, development: bool) -> lis
 
 def generate(db: Database, blobs_dir: Path, blob_key: bytes, case: dict, type_id: str, expected_revision: int,
              development: bool) -> dict:
-    t = CATALOG.get(type_id)
-    if t is None or t not in templates_for_step(t.step, development):
-        raise ApiError(404, "TEMPLATE_UNAVAILABLE", "사용할 수 있는 서식이 없습니다.")
+    t = _usable(type_id, development)
     if case["revision"] != expected_revision:
         raise revision_conflict()
     case = _with_context(db, case)
@@ -140,21 +143,7 @@ def generate(db: Database, blobs_dir: Path, blob_key: bytes, case: dict, type_id
         cur = db.q1("SELECT revision FROM cases WHERE id = ?", (case["id"],))["revision"]
         if cur != expected_revision:
             raise revision_conflict()
-        doc = db.q1("SELECT * FROM documents WHERE case_id = ? AND type_id = ?", (case["id"], type_id))
-        if doc is None:
-            did = new_id()
-            db.x("INSERT INTO documents(id, case_id, step, type_id) VALUES (?, ?, ?, ?)", (did, case["id"], t.step, type_id))
-        else:
-            did = doc["id"]
-        n = db.q1("SELECT coalesce(max(version_no), 0) AS n FROM document_versions WHERE document_id = ?", (did,))["n"] + 1
-        blob_id, digest = _store_blob(db, blobs_dir, blob_key, data, "application/hwp+zip")
-        vid = new_id()
-        db.x("INSERT INTO document_versions(id, document_id, version_no, case_revision, snapshot_json, template_id, template_version, "
-             "ruleset_version, status, missing_json, review_required, blob_id, digest, created_at) "
-             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, 0, ?, ?, ?)",
-             (vid, did, n, cur, dumps(values), t.type_id, t.version, RULESET_VERSION, dumps(missing), blob_id, digest, now_utc()))
-        db.x("UPDATE documents SET latest_version_id = ? WHERE id = ?", (vid, did))
-    return _version_dto(db.q1("SELECT * FROM document_versions WHERE id = ?", (vid,)))
+        return store_version(db, blobs_dir, blob_key, case["id"], t, cur, data, values, missing)
 
 
 def complete(db: Database, version_id: str, case: dict, body: dict, confirms_allegation: bool = False) -> dict:

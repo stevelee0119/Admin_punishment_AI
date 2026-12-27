@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 
+from ..domain.hangul import NIEUN, RIEUL, SSANG_SIOT, closed, jamo, jong, particle, past_daga
 from . import morph as M
 from . import shape as SH  # 말끝 갈래(덧붙이는 말끝)는 shape 한곳에서 정의
 
@@ -43,17 +44,12 @@ def label_of(text: str | None) -> str | None:
     return None
 
 
-def _closed(word: str) -> bool:
-    ch = (word or "")[-1:]
-    return bool(ch) and "가" <= ch <= "힣" and (ord(ch) - 0xAC00) % 28 != 0
-
-
 def _eul(word: str) -> str:
-    return "을" if _closed(word) else "를"
+    return particle(word, "을/를")
 
 
 def _iga(word: str) -> str:
-    return "이" if _closed(word) else "가"
+    return particle(word, "이/가")
 
 
 # 입말 → 기재례 표현(뜻이 같은 것만). 숫자·사람·물건 낱말은 건드리지 않는다.
@@ -76,10 +72,10 @@ _COUNT_OBJ = re.compile(r"(\d+\s*(?:장|개|권|병|대|명|건|통|부))\s+(?=[
 
 def _noun_end(t: str) -> str:
     m = _NOUN_END.search(t)
-    if not m or not _closed(m.group(1)) or (ord(m.group(1)) - 0xAC00) % 28 == 20:  # ㅆ 받침(…었음)은 past()가 처리
+    if not m or not closed(m.group(1)) or jong(m.group(1)) == 20:  # ㅆ 받침(…었음)은 past()가 처리
         return t
     stem = m.group(1)
-    vowel = ((ord(stem) - 0xAC00) // 28) % 21  # 0=ㅏ, 8=ㅗ
+    vowel = jamo(stem)[1]  # 0=ㅏ, 8=ㅗ
     return t[: m.start()] + stem + ("았다" if vowel in (0, 8) else "었다")
 
 
@@ -106,8 +102,7 @@ def _reported_end(word: str) -> bool:
     if word[-1] not in "대래":
         return False
     prev = word[-2]
-    jong = (ord(prev) - 0xAC00) % 28
-    return jong in (4, 8, 20) or prev in "하이되"
+    return jong(prev) in (NIEUN, RIEUL, SSANG_SIOT) or prev in "하이되"
 
 
 def _has_argument(before: list[str], modified: bool) -> bool:
@@ -138,11 +133,11 @@ def bare_predicate(text: str, end: str) -> str:
             return done if end.endswith("다") else done[:-1] + "음"
         if not _MODIFIER.search(words[-2]) and M.modified_noun_end(t):
             return text  # '…후임을 때린 병장' — 꾸밈을 받는 명사는 서술어가 아니다
-    if "가" <= last[-1] <= "힣" and (ord(last[-1]) - 0xAC00) % 28 == 20:
+    if jong(last[-1]) == 20:
         # 받침 ㅆ으로 끝난 말('…때렸', 끝맺음이 잘리거나 빠진 과거형)은 명사가 아니라 동사다: '하였다'를 붙이지 않고 맺는다
         # ('때렸하였고' 방지, 2026-12-14). 맺는 꼴은 end를 따른다('…다' 또는 '…음').
         return t + ("다" if end.endswith("다") else "음")
-    if not _HANGUL_WORD.fullmatch(last) or _ENDING_LIKE.search(last) or _reported_end(last) or (ord(last[-1]) - 0xAC00) % 28 == 16:
+    if not _HANGUL_WORD.fullmatch(last) or _ENDING_LIKE.search(last) or _reported_end(last) or jong(last[-1]) == 16:
         return text
     # 바로 앞 낱말이 꾸미는 꼴('부적절한 부탁', '심한 욕설', '사적인 요구')이면 마지막 낱말은 명사로 남아야 하므로
     # '…을/를 하였다'로 맺는다('부적절한 부탁하였다'는 틀린 말). 꾸미는 꼴이 동사일 수도 있어('행정반에서 근무한 후임')
@@ -155,7 +150,7 @@ def bare_predicate(text: str, end: str) -> str:
 
 def past(text: str) -> str:
     t = re.sub(r"\s+", " ", (text or "").strip()).rstrip(".!~ ")
-    if t.endswith("다가") and len(t) > 2 and "가" <= t[-3] <= "힣" and (ord(t[-3]) - 0xAC00) % 28 == 20:
+    if past_daga(t):
         t = t[:-1]  # 날짜에서 나눈 앞 일이 '…갔다가'(이음 어미)로 끝나면 '…갔다'로 맺는다('갔다가하였다' 방지, 2026-12-12)
     # 키보드 오타로 틀린 끝맺음('욕햇음', '하겟습니다')은 끝맺음을 바꾸기 전에 바로잡는다(마지막 낱말만, shape의 오타 표 그대로).
     head, _, last = t.rpartition(" ")
@@ -174,7 +169,7 @@ def _join(parts: list[str]) -> str:
     for i, p in enumerate(parts):
         if i < len(parts) - 1:
             p = re.sub(r"(였|었|았|했|하였)다$", r"\1고,", p)
-            if p.endswith("다") and len(p) > 1 and "가" <= p[-2] <= "힣" and (ord(p[-2]) - 0xAC00) % 28 == 20:  # 냈다 → 냈고,
+            if p.endswith("다") and len(p) > 1 and jong(p[-2]) == 20:  # 냈다 → 냈고,
                 p = p[:-1] + "고,"
             if not p.endswith(","):
                 p += ","
@@ -255,11 +250,11 @@ def _josa(word: str, kind: str) -> str:
     base = re.sub(r"\([^)]*\)$", "", word).strip()
     last = base[-1:]
     if "가" <= last <= "힣":
-        closed = (ord(last) - 0xAC00) % 28 != 0
+        shut = closed(last)
     else:
-        closed = last.upper() in _LATIN_CLOSED
+        shut = last.upper() in _LATIN_CLOSED
     if kind in ("을", "를"):
-        return "을" if closed else "를"
+        return "을" if shut else "를"
     return kind if kind in ("에게", "의") else "에게"
 
 
@@ -315,7 +310,7 @@ def frame(sentence: str, raw: str, f: dict, kind: str | None = None) -> str:
         return _drunk_driving(sentence[: m.start()], f)
     cl, means = f.get("classified"), f.get("means")
     if kind == "security" and cl and cl not in sentence:
-        tool = f"{means}{'로' if not _closed(_base(means)) or _base(means).endswith('ㄹ') else '으로'} " if means and means not in sentence else ""
+        tool = f"{means}{'로' if not closed(_base(means)) or _base(means).endswith('ㄹ') else '으로'} " if means and means not in sentence else ""
         new = re.sub(r"사진\s*(?:을|를)?\s*(?:찍었다|촬영하였다)\.?$", f"{tool}{cl}{_eul(_base(cl))} 촬영하였다.", sentence)
         if new != sentence:
             return new
@@ -336,11 +331,7 @@ def _doc_in(raw: str) -> str | None:
 
 
 def _ro(w: str) -> str:
-    ch = (w or "")[-1:]
-    if not ("가" <= ch <= "힣"):
-        return "로"
-    jong = (ord(ch) - 0xAC00) % 28
-    return "로" if jong in (0, 8) else "으로"
+    return "로" if jong((w or "")[-1:]) in (-1, 0, RIEUL) else "으로"
 
 
 def join_sentences(parts: list[str]) -> str:
@@ -351,9 +342,8 @@ def insert_means(sentence: str, means: str) -> str:
     """폭행: 유형력의 행사 수단이 문장에 없으면 동사 앞에 넣는다(‘등을 때려’ → ‘등을 손바닥으로 때려’)."""
     if means in sentence:
         return sentence
-    ro = "로" if not _closed(means) or (ord(means[-1]) - 0xAC00) % 28 == 8 else "으로"
     return re.sub(r"(\S+)\s+(폭행하였다|전치 \d+주의 상해를 가하였다)\.$",
-                  lambda m: f"{means}{ro} {m.group(1)} {m.group(2)}.", sentence, count=1)
+                  lambda m: f"{means}{_ro(means)} {m.group(1)} {m.group(2)}.", sentence, count=1)
 
 
 def duration(count: str, sentence: str) -> str | None:
@@ -393,10 +383,7 @@ _QUOTED_REASON = re.compile(r"^(.+?)(?:다고|라고)\s*(?:그랬|했|하더|그
 
 def _add_ss(syl: str) -> str | None:
     """받침 없는 글자에 'ㅆ' 받침(들어 → 들었, 해 → 했, 때려 → 때렸). 받침이 있으면 None."""
-    code = ord(syl) - 0xAC00
-    if not (0 <= code < 11172) or code % 28:
-        return None
-    return chr(ord(syl) + 20)
+    return chr(ord(syl) + SSANG_SIOT) if jong(syl) == 0 else None
 
 
 # 감정·상태로 끝나는 동기(2026-12-06 사용자 점검: '보고서를 반복해서 수정하라고 해서 화가났대'

@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 
+from ..domain.hangul import NIEUN, jong
 from ..dialogue import style as ST
 from ..domain.util import known as _v
 from ..dialogue.concrete import kind as ST_kind
@@ -25,15 +26,9 @@ STYLE_TEXT = ("그럼에도 불구하고 징계혐의자는 경 에서 에게 �
               "하게 하였다 있었다 되었다 이었다 였다 았다 었다 지시하여 대하여 관하여 하던 중 위 의 을 를 이 가 은 는 도 와 과 하는 한 된")
 
 
-def _batchim(ch: str) -> int | None:
-    if not ch or not ("가" <= ch <= "힣"):
-        return None
-    return (ord(ch) - 0xAC00) % 28
-
-
 def josa(word: str, pair: str) -> str:
     """을/를, 은/는, 이/가, (으)로 선택. 한글이 아니면 앞 형태를 쓴다."""
-    b = _batchim(word.strip()[-1:] if word.strip() else "")
+    b = jong(word.strip()[-1:])
     a, c = pair.split("/")
     if pair == "으로/로":
         return word + ("로" if b in (0, 8) else "으로")  # ㄹ 받침은 '로'
@@ -162,7 +157,7 @@ def to_past(s: str) -> str:
         return t + "."
     if t[-1:] in _PAST:
         return t[:-1] + _PAST[t[-1]] + "."
-    if t.endswith("음") and _batchim(t[-2:-1]) == 20:  # …었음 → …었다
+    if t.endswith("음") and jong(t[-2:-1]) == 20:  # …었음 → …었다
         return t[:-1] + "다."
     return t + "."
 
@@ -367,10 +362,9 @@ def _continuative(sentence: str) -> str | None:
     if stem.endswith("는"):            # '지킨다'꼴이 아닌 '…하는다'는 없음 — '-는다'(먹는다) → '먹고'
         return stem[:-1] + "고,"
     last = stem[-1:]
-    code = ord(last) - 0xAC00 if last else -1
-    if 0 <= code < 11172 and code % 28 == 4:  # 받침 ㄴ(된·한·간): ㄴ을 떼면 어간(되·하·가)
+    if jong(last) == NIEUN:  # 받침 ㄴ(된·한·간): ㄴ을 떼면 어간(되·하·가)
         return stem[:-1] + chr(ord(last) - 4) + "고,"
-    if 0 <= code < 11172 and code % 28 == 0:  # '…이다'처럼 받침 없는 어간
+    if jong(last) == 0:  # '…이다'처럼 받침 없는 어간
         return stem + "고,"
     return None
 
