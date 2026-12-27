@@ -46,7 +46,7 @@ _TITLE_ALT = _ranks.BARE + "|" + "|".join(_CIVIL_TITLES)
 _SURNAMES = set("김이박최정강조윤장임한오서신권황안송전홍유고문양손배백허남심노하곽성차주우구민류나진지엄채원천방공현함변염여추도소석선설마길연위표명기반왕금옥육인맹제모탁국어은편용예경봉")
 
 
-_STATEMENT = re.compile(r"(?:진술서|자술서|확인서|경위서|진술조서)$")
+_STATEMENT = re.compile(_DOC + "$")
 
 
 def undated_statements(case: dict) -> list[dict]:
@@ -402,7 +402,8 @@ _AUTH_WAIT = re.compile(r"아직|결정\s*(?:전|안|못|중)|미정|모르|보�
 _AUTH_WARN = re.compile(r"서면\s*경고|경고장|경고(?:로|만|를|\))")
 
 
-_AUTH_NO = re.compile(r"불\s*요구|요구\s*(?:까지)?(?:는|를|도)?\s*(?:하지\s*(?:않|말|못)|안\s*하|않)|필요\s*없|안\s*하기로|하지\s*않기로")
+NOT_DEMANDED = r"불\s*요구|요구\s*(?:까지)?(?:는|를|도)?\s*(?:하지\s*(?:않|말|못)|안\s*하|않)"  # 의결요구를 하지 않는다는 말('요구까지는 안 하려고요')
+_AUTH_NO = re.compile(NOT_DEMANDED + r"|필요\s*없|안\s*하기로|하지\s*않기로")
 
 
 _AUTH_REQ = re.compile(r"의결\s*요구|요구(?:하기로|했|한대|하라|하신)|위원회(?:에|로)\s*(?:넘기|회부|올리)|징계위원회\s*(?:개최|열)")

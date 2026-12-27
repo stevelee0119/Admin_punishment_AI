@@ -14,7 +14,7 @@ _RANKS = _ranks.ALL
 _RANK_ALT = _ranks.BARE
 # 계급 바로 뒤를 가리키는 앞보기 묶음('중령과'·'중령(진)과')
 _AFTER_RANK = "|".join([f"(?<={r_})" for r_ in _RANKS] + [r"(?<=\(진\))"])
-_POSITION_WORD = re.compile(r"장교|장|관|계|사|원|담당|참모|위원|병|반|처|과")
+_POSITION_WORD = re.compile(r"장|관|계|사|원|담당|참모|병|반|처|과")
 _SURNAMES = set("김이박최정강조윤장임한오서신권황안송전홍유고문양손배백허남심노하곽성차주우구민류나진지엄채원천방공현함변염여추도소석선설마길연위표명기반왕금옥육인맹제모탁국어은편용예경봉")
 _ABSENT = re.compile(r"([가-힣]+(?:\s+(?:" + _RANK_ALT + r"))?)\s*(?:은|는|이|가)?\s*(?:불참|결석|참석\s*못|참석하지\s*않|안\s*왔|오지\s*않)\S*")
 _VERBISH = re.compile(r"(?:했|어요|습니다|있|없|이고$|에요$|셋|넷|둘|다섯|\d+\s*명)")
@@ -186,7 +186,7 @@ def _genders(case: dict, text: str) -> tuple[list[dict], str | None, bool]:
     return [it(f"/members/{i}/gender", g) for i, g in got.items()], None, False
 
 
-_V_FEM = re.compile(r"여성|여자|여군|여직원|여주무관|여군무원|여하사|여중사|여소위|여중위|여대위")
+_V_FEM = re.compile(r"여성|여자|여군|여직원|여주무관|여하사|여중사|여소위|여중위|여대위")
 _V_MAL = re.compile(r"남성|남자|남군|남직원|남주무관")
 
 

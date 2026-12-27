@@ -128,7 +128,7 @@ def lexical_scores(question: str, rows: list) -> tuple[list[str], dict, list]:
     idf = _idf(kws, rows)
     scored = []
     t_intents = [want for ask, want in _TITLE_INTENT if ask.search(question or "")]
-    sizing = "양정" in kws or bool(re.search(r"기준|처리기준|가중|감경|수위|얼마|퍼센트|금액", question or ""))
+    sizing = "양정" in kws or bool(re.search(r"기준|가중|감경|수위|얼마|퍼센트|금액", question or ""))
     specific = {kw for kw in kws if idf[kw] >= math.log((n + 1) / (0.03 * n + 1))}  # 조문 3% 이하에만 나오는 낱말
     for r in rows:
         # 관련성 문턱: 제목에 낱말(앞부분 2/3 이상)이 있거나, 드물게 쓰이는 낱말이 본문에 있어야 한다. 아니면 근거로 쓰지 않는다(보류).

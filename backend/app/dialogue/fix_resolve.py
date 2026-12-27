@@ -11,7 +11,7 @@ from .engine_public import _SHAPE_OF, _route_fits
 from .engine_read import _HEAD_JOSA, _STEM_JOSA, _question_words
 from .engine_slots import _CHANGE_REQ
 from .engine_text import _bare, _it
-from .targets import _known_path, _slot_paths
+from .targets import _answered, _slot_paths
 from .questions.step2 import _duty_read
 from .read_base import _WORD2, _ap, _nth
 from .read_common import _KIND_WORDS, _TOPIC, _word_occurs
@@ -280,7 +280,7 @@ def _named_before(case: dict, st: dict, cur: cells.Question, act: dict | None, h
             fields = [i["path"] for i in QS.unknown_early(q, case)[0]]
         except Exception:  # noqa: BLE001
             continue
-        if not fields or not all(_known_path(case, pth) for pth in fields if not pth.endswith("criminal_status")):
+        if not _answered(case, fields):
             continue
         words = {w for lab in QS.labels(q, case, st) for w in _WORD2.findall(lab)} | _question_words(q.text)
         # 붙여 쓴 이름표 낱말은 띄어 말해도 같은 낱말이다('비위유형' ↔ '비위 유형'). 더 길게 맞은 이름이 더 구체적인 단서다

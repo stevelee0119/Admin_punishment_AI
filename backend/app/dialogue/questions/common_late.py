@@ -4,10 +4,11 @@ from __future__ import annotations
 import re
 
 from .. import copy as C
-from ..cells import val
+from ..cells import Question, rec, val
 from ..engine_text import _it
 from ..late_members import MEMBER_MAX, MEMBER_MIN, _plain_member, resize_count
 from ..late_when import _resolve_dt
+from .ask import _q
 from .spec import Answer, AnswerCtx, ans
 
 
@@ -63,3 +64,15 @@ _SEXUAL_CHARGE = re.compile(r"성폭력|성희롱")
 def sexual_charge(case: dict) -> bool:
     """징계건명(행위별 charge_category)에 '성폭력'·'성희롱'이 들어 있는가. 예: 품위유지의무위반(성폭력등)."""
     return any(_SEXUAL_CHARGE.search(str(val(a["fields"], "charge_category") or "")) for a in case.get("acts", []))
+
+
+def order_members(case: dict, flags: set[str]) -> Question | None:
+    """위원 수 → 성별 → 제척(5단계에서 묻고, 5단계를 건너뛴 사건은 6단계에서 묻는다)."""
+    if not case.get("members") and "members_skip" not in flags:
+        return _q("members")
+    if "gender" not in flags and sexual_charge(case) and any(not rec(m["fields"], "gender") for m in case["members"]):
+        # 징계건명에 성폭력·성희롱이 있을 때만 묻는다(군인 징계령 제5조③ 같은 성별 위원 3분의 1, 사용자 결정 2026-12-05)
+        return _q("gender")
+    if "recusal" not in flags and any(not rec(m["fields"], "recusal") for m in case["members"]):
+        return _q("recusal")
+    return None

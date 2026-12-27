@@ -7,6 +7,9 @@ from ..domain.casefields import case_value
 from ..domain.util import known as v
 
 
+_SUBJECT_LABEL = {"unit": "소속", "position": "직책", "rank": "계급", "name": "성명", "service_number": "군번"}
+
+
 class Missing:
     def __init__(self):
         self.items: list[dict] = []
@@ -17,6 +20,10 @@ class Missing:
             self.items.append({"path": path, "label": label})
             return ""
         return val
+
+    def subject(self, case, *keys: str) -> list:
+        """징계혐의자 칸들(빠지면 말한 순서대로 빠진 항목에 올린다)."""
+        return [self.need(f"/subject/{k}", _SUBJECT_LABEL[k], v(case["subject"].get(k))) for k in keys]
 
 
 def _fmt_date(d: str | None) -> str | None:

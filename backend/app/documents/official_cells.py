@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from .official_xml import (
-    FormMappingError, HP, Ops, _CellFill, _PLACEHOLDER, _beside, _cells, _drop_linesegs, _find_header, _norm, _plain, _retag, _set_text, _text,
+    FormMappingError, HP, Ops, _CellFill, _PLACEHOLDER, _beside, _cells, _drop_linesegs, _find_header, _next_cell, _norm, _plain, _retag, _set_text, _text,
 )
 
 
@@ -56,11 +56,11 @@ def _value_cell_char(tables, header: str) -> str | None:
     """머리글 칸 오른쪽 값 칸의 첫 글자 모양 번호."""
     for tbl in tables:
         cells = _cells(tbl)
-        for (col, row), tc in cells.items():
+        for at, tc in cells.items():
             if _norm(_text(tc)) == _norm(header):
-                cand = sorted(((c, r), t) for (c, r), t in cells.items() if r == row and c > col)
-                if cand:
-                    run = next(cand[0][1].iter(HP + "run"), None)
+                beside = _next_cell(cells, at)
+                if beside is not None:
+                    run = next(beside.iter(HP + "run"), None)
                     return run.get("charPrIDRef") if run is not None else None
     return None
 

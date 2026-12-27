@@ -43,7 +43,7 @@ def read_reply(c: AnswerCtx) -> Answer:
     slot, text = c.slot, c.text
     items: list[dict] = []
     # '아직'은 회신 내용이 아니다(모름으로 두어 되풀이하지 않음, 2026-12-06 감사)
-    if re.search(r"아직|안\s*왔|못\s*받|안\s*받|없(?:어|습니다|음)", text) and not re.search(r"승인|불승인|적법|부적법|\d", text):
+    if re.search(r"아직|안\s*왔|못\s*받|안\s*받|없(?:어|습니다|음)", text) and not re.search(r"승인|적법|\d", text):
         items.append(_it(f"/case/{slot}", None, "unknown"))
     else:
         items.append(_it(f"/case/{slot}", formal(text)))

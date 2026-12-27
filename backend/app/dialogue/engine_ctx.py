@@ -176,7 +176,7 @@ def _comma_conj(seg: str) -> str:
 
 def _split_conj(text: str) -> list[str]:
     text = re.sub(r"(라고|하고|다고)\s+(말하고|하고)\s+", lambda m: f"{m.group(1)} {m.group(2)}\u2060", text)  # '…라고 말하고 몸을 만졌어요'는 한 가지 일(나누지 않음)
-    parts = re.split(r"(?<=했고|였고|었고|았고|하고|웠고|졌고|렸고|쳤고|겼고|켰고|냈고|섰고|갔고|봤고|줬고|됐고|찼고)\s*,?\s+|\s*,\s*(?:그리고|또)\s+|\s+그리고\s+", text.strip())
+    parts = re.split(_CONJ_END + r"\s*,?\s+|\s*,\s*(?:그리고|또)\s+|\s+그리고\s+", text.strip())
     return [p.replace("\u2060", " ") for p in (x.strip(" ,.") for x in parts) if len(p) >= 4]
 
 

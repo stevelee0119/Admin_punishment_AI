@@ -10,6 +10,7 @@ import re
 from ..domain.hangul import NIEUN, RIEUL, SSANG_SIOT, jamo, jong, past_daga, syllable
 from . import shape as SH
 from . import style as ST
+from . import when
 
 
 # ---------- 문장 다듬기 ----------
@@ -208,7 +209,7 @@ _QUOTED = re.compile(r"[“\"‘'][^”\"’']*[”\"’']")
 
 
 _DT_PHRASE = re.compile(r"(?:\d{2,4}\s*[년.]\s*)?\d{1,2}\s*[월.]\s*\d{1,2}\s*일?\.?\s*(?:,\s*\d{1,2}\s*일)*\s*(?:에는|에)?|"
-                        r"(?:오전|오후|새벽|아침|낮|저녁|밤)?\s*\d{1,2}\s*시\s*(?:\d{1,2}\s*분|반)?\s*(?:쯤|경|께|부터|까지)?\s*(?:에는|에)?|\d{1,2}:\d{2}")
+                        r"(?:" + when.DAYPART + r")?\s*\d{1,2}\s*시\s*(?:\d{1,2}\s*분|반)?\s*(?:쯤|경|께|부터|까지)?\s*(?:에는|에)?|\d{1,2}:\d{2}")
 
 
 # 따옴표 없이 옮긴 말 끝의 물음표('…안 해?라고 소리를 질렀대요', '…안 해? 라고 …'): 질문이 아니라 한 말의 인용이다(2026-12-13 사용자 점검)

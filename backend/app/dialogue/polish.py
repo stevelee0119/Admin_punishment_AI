@@ -20,6 +20,7 @@ from collections import Counter
 from typing import Callable
 from ..domain.hangul import jong
 import difflib
+from .shape import CASE_JOSA
 
 Polisher = Callable[[str], "str | None"]
 
@@ -86,7 +87,7 @@ _NUM = re.compile(r"\d+")
 _NUMRUN = re.compile(r"\d(?:[\d.:,]|\s(?=\d))*")  # 날짜·시각·수량 표기 한 덩이('2026. 12. 2.', '14:30', '3. 5')
 _QUOTED = re.compile(r"'([^']+)'|\"([^\"]+)\"|‘([^’]+)’|“([^”]+)”")
 # 격을 나타내는 조사(낱말 끝). 몸통 = 낱말에서 이 조사를 뗀 것.
-_JOSA = re.compile(r"(에게서|으로부터|로부터|에게|한테|에서|으로|까지|부터|을|를|이|가|은|는|의|와|과|로|에|도)$")
+_JOSA = re.compile(rf"({CASE_JOSA})$")
 _ROLE = {"이": "S", "가": "S", "은": "S", "는": "S", "을": "O", "를": "O", "에게": "D", "한테": "D"}
 _QCH = "'\"‘’“”"
 _NEG = re.compile(r"않|(?<![가-힣])안\s|(?<![가-힣])못\s|없|아니|(?:지|치)\s*말")

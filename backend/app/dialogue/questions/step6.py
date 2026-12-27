@@ -15,7 +15,7 @@ from ..late_attend import counsel_name, participation_other, participation_parts
 from ...domain import route
 from ..cells import Question, rec
 from .ask import _q
-from .common_late import sexual_charge
+from .common_late import order_members
 from .spec import Answer, AnswerCtx, QuestionSpec as Q, ans
 
 
@@ -227,13 +227,9 @@ def order(case: dict, state: dict) -> Question | None:
     if route.warning_path(case):  # 징계의결불요구(서면경고) 경로: 위원회를 열지 않는다(2026-12-13, domain/route.py)
         return None  # 이 경로에는 이 단계의 질문이 없다
     # 5단계를 건너뛰어(예외 진행) 위원 정보가 없으면 표결 집계에 필요하므로 여기서 묻는다(5단계에서 받았으면 묻지 않음)
-    if not case.get("members") and "members_skip" not in flags:
-        return _q("members")
-    if "gender" not in flags and sexual_charge(case) and any(not rec(m["fields"], "gender") for m in case["members"]):
-        # 징계건명에 성폭력·성희롱이 있을 때만 묻는다(군인 징계령 제5조③ 같은 성별 위원 3분의 1, 사용자 결정 2026-12-05)
-        return _q("gender")
-    if "recusal" not in flags and any(not rec(m["fields"], "recusal") for m in case["members"]):
-        return _q("recusal")
+    q = order_members(case, flags)
+    if q:
+        return q
     if not rec(cf, "hearing_held_at"):
         return _q("held_at")
     if not rec(cf, "participation"):

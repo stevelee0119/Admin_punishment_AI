@@ -18,12 +18,7 @@ def fact_report(case):
     """사실조사결과 보고(훈령 제20조④). 사실은 본문 '※ 붙임 : 「징계혐의사실」 참조'(서식 고정 문구)대로 붙임에만 둔다(사용자 결정 2026-12-02)."""
 
     m = Missing()
-    s = case["subject"]
-    name = m.need("/subject/name", "성명", v(s.get("name")))
-    rank = m.need("/subject/rank", "계급", v(s.get("rank")))
-    unit = m.need("/subject/unit", "소속", v(s.get("unit")))
-    sn = m.need("/subject/service_number", "군번", v(s.get("service_number")))
-    position = m.need("/subject/position", "직책", v(s.get("position")))
+    name, rank, unit, sn, position = m.subject(case, "name", "rank", "unit", "service_number", "position")
     charge = m.need("acts", "징계 건명", _charges(case))
     _snapshot_rows(case, m)  # 확정 여부만 점검(사실은 붙임 「징계혐의사실」에)
     duty = duty_word(case)
@@ -68,10 +63,7 @@ def fact_report(case):
 def stop_notice(case):
     """징계등 절차 진행 중지 통보서(훈령 제23조④, 징계령 제8조)."""
     m = Missing()
-    s = case["subject"]
-    unit = m.need("/subject/unit", "소속", v(s.get("unit")))
-    rank = m.need("/subject/rank", "계급", v(s.get("rank")))
-    name = m.need("/subject/name", "성명", v(s.get("name")))
+    unit, rank, name = m.subject(case, "unit", "rank", "name")
     agency = m.need("/case/notice_agency", "통보기관", case_value(case, "notice_agency"))
     day = m.need("/case/notice_date", "통보일자", _fmt_date(case_value(case, "notice_date")))
     case_no = m.need("/case/notice_case_no", "사건번호", case_value(case, "notice_case_no"))

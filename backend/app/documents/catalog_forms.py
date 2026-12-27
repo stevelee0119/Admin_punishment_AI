@@ -15,7 +15,7 @@ from ..services import allegation
 from .attach import attachment_lines
 from .common import Missing, _fmt_date, _set, authority, unit_of
 from ..domain.util import known as v
-from .facts import _snapshot_rows
+from .facts import _snapshot_rows, act_charges
 from .devtemplate import BOLD_MARK
 
 
@@ -30,11 +30,7 @@ def writer(case) -> dict:
 def confirmation(case):
     """확인서(훈령 제20조: 징계의결등 요구 시 관할 징계위원회에 제출). 체크란은 사용자가 확인한 경우에만 표시한다."""
     m = Missing()
-    s = case["subject"]
-    unit = m.need("/subject/unit", "소속", v(s.get("unit")))
-    rank = m.need("/subject/rank", "계급", v(s.get("rank")))
-    name = m.need("/subject/name", "성명", v(s.get("name")))
-    sn = m.need("/subject/service_number", "군번", v(s.get("service_number")))
+    unit, rank, name, sn = m.subject(case, "unit", "rank", "name", "service_number")
     # 2026-12-12 사용자 요청: 소속·계급란은 현재 값만('(현재)/(혐의 당시)' 두 줄이 아니라 '인사참모부 인사기획과', '중령(03-12345)')
     fields = {"unit": unit, "rank": f"{rank}({sn})" if rank and sn else rank, "name": name}
     vt = case["case_fields"].get("violation_types") or {}
@@ -63,16 +59,13 @@ def warning(case):
     """경고장(훈령 제21조: 의결 불요구 후 경고장 수여). 서식의 작성요령 ①~⑩을 따른다."""
     m = Missing()
     s = case["subject"]
-    unit = m.need("/subject/unit", "소속", v(s.get("unit")))
-    rank = m.need("/subject/rank", "계급", v(s.get("rank")))
-    name = m.need("/subject/name", "성명", v(s.get("name")))
+    unit, rank, name = m.subject(case, "unit", "rank", "name")
     unit_at = v(s.get("unit_at_act"))
     unit_txt = unit + (f"({unit_at})" if unit and unit_at and unit_at != unit else "")  # ② 전 소속은 괄호
-    charges = [v(a["fields"].get("charge_category")) or v(a["fields"].get("charge_name")) for a in case["acts"]]  # 행위 내용은 건명이 아님
+    charges = act_charges(case)
     charge = ", ".join(dict.fromkeys(c for c in charges if c))
     duty = m.need("/case/subject_duty", "징계혐의자의 임무", case_value(case, "subject_duty"))
-    facts = _snapshot_rows(case, m) if case.get("allegation_snapshot") else [
-        v(a["fields"].get("allegation_text")) or v(a["fields"].get("content")) or "" for a in case["acts"]]
+    facts = _facts(case, m)
     fact_txt = " ".join(f.replace("\n", " ") for f in facts if f).rstrip(". ")
     reason = m.need("/case/not_required_reason", "경고에 그치는 참작사항", case_value(case, "not_required_reason"))
     a = authority(case)
@@ -90,9 +83,22 @@ def warning(case):
     return {"subject": " ".join(x for x in (unit, rank, name) if x), "charge": charge}, fields, m.items
 
 
+def _act_facts(case) -> list[str]:
+    """행위마다의 사실: 저장한 문안, 없으면 말한 내용."""
+    return [v(a["fields"].get("allegation_text")) or v(a["fields"].get("content")) or "" for a in case["acts"]]
+
+
+def _facts(case, m) -> list[str]:
+    return _snapshot_rows(case, m) if case.get("allegation_snapshot") else _act_facts(case)
+
+
+def _who(case) -> str:
+    """'소속 계급 성명'(아는 것만)."""
+    return " ".join(x for x in (v(case["subject"].get(k)) for k in ("unit", "rank", "name")) if x)
+
+
 def _fact_text(case, m) -> str:
-    facts = _snapshot_rows(case, m) if case.get("allegation_snapshot") else [
-        v(a["fields"].get("allegation_text")) or v(a["fields"].get("content")) or "" for a in case["acts"]]
+    facts = _facts(case, m)
     return " ".join(f.replace("\n", " ") for f in facts if f).strip()
 
 
@@ -108,8 +114,7 @@ def nonreferral_reason(case):
     쓴다(조사결과 보고 건의란에는 넣지 않음). 서식 파일을 받으면 formset의 D32에 file·anchors를 넣고 사유 칸 앵커에 이 값을,
     징계혐의자·혐의사실 칸에 아래 값을 연결한다(그때 구현)."""
     m = Missing()
-    s = case["subject"]
-    who = " ".join(x for x in (v(s.get("unit")), v(s.get("rank")), v(s.get("name"))) if x)
+    who = _who(case)
     reason = m.need("/case/not_required_reason", "의결불요구 사유", case_value(case, "not_required_reason"))
     lines = ["", "※ 육군규정 서식 확인 시 반영 예정입니다. 지금은 문서 자리와 참고 내용만 보여 줍니다.", "",
              BOLD_MARK + "징계혐의자", "  " + who, "",
@@ -163,11 +168,9 @@ def stop_decision(case):
     """징계절차 중지결정서(훈령 제23조: 절차를 중지한 경우 기록에 첨부)."""
     m = Missing()
     s = case["subject"]
-    unit = m.need("/subject/unit", "소속", v(s.get("unit")))
-    rank = m.need("/subject/rank", "계급", v(s.get("rank")))
-    name = m.need("/subject/name", "성명", v(s.get("name")))
-    charges = [v(a["fields"].get("charge_category")) or v(a["fields"].get("charge_name")) for a in case["acts"]]  # 건명 칸은 고른 건명만(행위 내용 아님)
-    facts = [v(a["fields"].get("allegation_text")) or v(a["fields"].get("content")) or "" for a in case["acts"]]
+    unit, rank, name = m.subject(case, "unit", "rank", "name")
+    charges = act_charges(case)
+    facts = _act_facts(case)
     reason = m.need("/case/stop_reason", "중지사유", case_value(case, "stop_reason"))
     a = authority(case)
     fields = {"official_number": case_value(case, "official_number"), "authority": " ".join(x for x in a.values() if x) or None,
@@ -208,8 +211,7 @@ def award_extract(case):
     """상벌발췌확인서(2026-12-05 사용자 요청). 육군규정 서식이라 서식 파일을 받기 전까지는 배치만 보여 준다(공식 서식 아님).
     대화에서 들은 공적·징계 사항이 있으면 같은 항목(공적 사항 / 징계 사항[경고 포함])으로 적어 둔다."""
     m = Missing()
-    s = case["subject"]
-    who = " ".join(x for x in (v(s.get("unit")), v(s.get("rank")), v(s.get("name"))) if x)
+    who = _who(case)
     awards, puns = _awards(case)
     lines = ["", "", f"징계혐의자: {who}" if who else "징계혐의자:", ""]
     for head, rows in (("1. 공적 사항", awards), ("2. 징계 사항[경고 포함]", puns)):

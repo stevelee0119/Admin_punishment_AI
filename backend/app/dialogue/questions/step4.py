@@ -12,7 +12,7 @@ from ..engine_base import _NO
 from ..engine_ctx import _act
 from ..read_base import _ap
 from ..read_change import _change_items
-from ..engine_slots import _OPEN_TYPE, _VIOLATION_FIX, _VT_WORD, _violation_types, authority_choice
+from ..engine_slots import NOT_DEMANDED, _OPEN_TYPE, _VIOLATION_FIX, _VT_WORD, _violation_types, authority_choice
 from ..engine_text import _is_no, _it, _short_no, formal
 from ...domain import route
 from ..cells import Question, rec, val
@@ -51,7 +51,7 @@ def read_decision(c: AnswerCtx) -> Answer:
     # 징계권자의 결정은 묻지 않는다(출력한 보고서의 '징계권자의 조치'란에 징계권자가 직접 적음).
     warn = re.search(r"서면\s*경고|경고장|경고(?:로|만|를|도|\))", text)
     # '요구는 하지 않을게요'·'요구까지는 안 하려고요'처럼 '요구' 뒤에 조사가 끼어도 부정이면 불요구(2026-12-06)
-    if re.search(r"필요\s*없|불\s*요구|요구\s*(?:까지)?(?:는|를|도)?\s*(?:하지\s*(?:않|말|못)|안\s*하|않)|안\s*하(?:기로|고|겠)|하지\s*않기로", text) or warn:
+    if re.search(r"필요\s*없|" + NOT_DEMANDED + r"|안\s*하(?:기로|고|겠)|하지\s*않기로", text) or warn:
         items.append(_it("/case/referral_decision", "not_required"))
         neg_warn = re.search(r"경고\S*\s*(?:없이|는\s*(?:안|없|하지)|안|하지\s*않|말고)", text)
         items.append(_it("/case/warning_planned", "yes" if warn and not neg_warn else "no"))  # 세 가지 중 '불요구'만 고르면 경고 없음

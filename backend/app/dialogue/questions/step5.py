@@ -15,7 +15,7 @@ from .common_late import read_tracked_date
 from ...domain import route
 from ..cells import Question, rec
 from .ask import _q
-from .common_late import sexual_charge
+from .common_late import order_members
 from .spec import Answer, AnswerCtx, QuestionSpec as Q, ans
 from ...documents.versions import settings_values, with_settings
 from ..late import UNDELIVERED
@@ -327,13 +327,9 @@ def order(case: dict, state: dict) -> Question | None:
         return _q("victim_notice")  # 개최일시 안내를 신청한 피해자가 있을 때만(훈령 제27조제1항, 기한·확인사항 표)
     # 위원 수·성별·제척은 5단계 '징계등 의결기록'(별지 제9호 뒤쪽) 작성에 쓴다(2026-12-06 사용자 요청: 의결기록은 의결서보다 먼저 작성).
     # 불참은 위원회 때 확정되므로 여기서는 처음 정한 위원 수대로 위원 표 칸을 만들고, 불참 칸은 위원장이 직접 적는다.
-    if not case.get("members") and "members_skip" not in flags:
-        return _q("members")
-    if "gender" not in flags and sexual_charge(case) and any(not rec(m["fields"], "gender") for m in case["members"]):
-        # 징계건명에 성폭력·성희롱이 있을 때만 묻는다(군인 징계령 제5조③ 같은 성별 위원 3분의 1, 사용자 결정 2026-12-05)
-        return _q("gender")
-    if "recusal" not in flags and any(not rec(m["fields"], "recusal") for m in case["members"]):
-        return _q("recusal")
+    q = order_members(case, flags)
+    if q:
+        return q
     if not rec(cf, "notice_special"):
         return _q("notice_special")
     return None

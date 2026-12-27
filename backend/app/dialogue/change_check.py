@@ -395,7 +395,7 @@ def _drop(text: str, old: str) -> str | None:
     if i < 0:
         return _replace(text, old, "")
     end = i + len(old)
-    j = re.match(r"(?:에게서|으로부터|로부터|에게|한테|에서|으로|까지|부터|을|를|이|가|은|는|의|와|과|로|에|도)(?=\s|$)", text[end:])
+    j = re.match(rf"(?:{SH.CASE_JOSA})(?=\s|$)", text[end:])
     if j:
         end += j.end()
     return re.sub(r"\s{2,}", " ", text[:i] + text[end:]).strip(" ,")

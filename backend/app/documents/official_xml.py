@@ -171,16 +171,22 @@ def _find_header(tables, header: str) -> tuple[int, dict, tuple[int, int], objec
     raise FormMappingError(f"서식에서 '{header}' 칸을 찾지 못했습니다.")
 
 
-def _beside(cells: dict, at: tuple[int, int], where: str, header: str):
-    """병합 칸을 고려해 같은 행(오른쪽)·같은 열(아래)에서 가장 가까운 칸을 찾는다."""
+def _next_cell(cells: dict, at: tuple[int, int], where: str = "right"):
+    """같은 행(오른쪽)·같은 열(아래)에서 가장 가까운 칸. 없으면 None."""
     col, row = at
     if where == "below":
         cand = sorted(((r, c), t) for (c, r), t in cells.items() if c == col and r > row)
     else:
         cand = sorted(((c, r), t) for (c, r), t in cells.items() if r == row and c > col)
-    if not cand:
+    return cand[0][1] if cand else None
+
+
+def _beside(cells: dict, at: tuple[int, int], where: str, header: str):
+    """병합 칸을 고려해 같은 행(오른쪽)·같은 열(아래)에서 가장 가까운 칸을 찾는다."""
+    tc = _next_cell(cells, at, where)
+    if tc is None:
         raise FormMappingError(f"'{header}' 옆 칸이 없습니다(서식 구조 확인 필요).")
-    return cand[0][1]
+    return tc
 
 
 def _retag(target, ops: Ops, tag: str, shape) -> None:

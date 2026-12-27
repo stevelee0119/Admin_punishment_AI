@@ -16,7 +16,8 @@ import contextvars
 # AI가 한 행위로 묶은 조각을 읽는 동안: 그 조각의 날짜별 역할('행위'·'내용'·'이어짐', dialogue/structure). 없으면 None(규칙으로 판별)
 ROLES: "contextvars.ContextVar[list[str] | None]" = contextvars.ContextVar("date_roles", default=None)
 
-_TIME = re.compile(r"(오전|오후|새벽|아침|낮|저녁|밤)?\s*(\d{1,2})\s*시(?!간)\s*(?:(\d{1,2})\s*분|(반))?")
+DAYPART = "오전|오후|새벽|아침|낮|저녁|밤"  # 때 이름(시각 앞에 붙는 말)
+_TIME = re.compile(rf"({DAYPART})?\s*(\d{{1,2}})\s*시(?!간)\s*(?:(\d{{1,2}})\s*분|(반))?")
 _CLOCK = re.compile(r"(?<![\d.])(\d{1,2}):(\d{2})(?!\d)")
 _UNKNOWN_TIME = re.compile(r"시간\S*\s*(?:은|는)?\s*(?:모르|몰라|모름|불상|기억\s*안|기억이\s*안)")
 _DAY_ONLY = re.compile(r"^\s*(?:,|와|과|및|그리고)?\s*(\d{1,2})\s*일")
@@ -78,9 +79,10 @@ def _quoted(pos: int, spans: list[tuple[int, int]]) -> bool:
 # 한자어('십사 시', '이십삼 시'), 분은 한자어('삼십 분', '오 분')를 숫자로 바꾼 뒤 같은 규칙으로 읽는다.
 _NATIVE_ONES = {"한": 1, "두": 2, "세": 3, "석": 3, "네": 4, "넉": 4, "다섯": 5, "여섯": 6, "일곱": 7, "여덟": 8, "아홉": 9}
 _SINO = {"일": 1, "이": 2, "삼": 3, "사": 4, "오": 5, "육": 6, "칠": 7, "팔": 8, "구": 9}
-_NATIVE_HOUR = re.compile(r"(?<![가-힣])(열|스물|스무)?\s*(한|두|세|석|네|넉|다섯|여섯|일곱|여덟|아홉)?(?=\s*시(?!간|작|기|점|설|험|키|켜|각|청|도))")
+_NOT_CLOCK = "(?!간|작|기|점|설|험|키|켜|각|청|도)"  # '시'가 시각이 아닌 말(시간·시작·시기 …)
+_NATIVE_HOUR = re.compile(r"(?<![가-힣])(열|스물|스무)?\s*(한|두|세|석|네|넉|다섯|여섯|일곱|여덟|아홉)?(?=\s*시" + _NOT_CLOCK + ")")
 _SINO_NUM = r"(?:[이삼사오]?십[일이삼사오육칠팔구]?|[일이삼사오육칠팔구])"
-_SINO_HOUR = re.compile(r"(?<![가-힣])([이]?십[일이삼사오육칠팔구]?)(?=\s*시(?!간|작|기|점|설|험|키|켜|각|청|도))")
+_SINO_HOUR = re.compile(r"(?<![가-힣])([이]?십[일이삼사오육칠팔구]?)(?=\s*시" + _NOT_CLOCK + ")")
 _SINO_MIN = re.compile(rf"(?<![가-힣])({_SINO_NUM})(?=\s*분)")
 _NOON = re.compile(r"정오|낮\s*열두\s*시")
 _MIDNIGHT = re.compile(r"자정|밤\s*열두\s*시")
@@ -298,7 +300,7 @@ _RANGE_WORD = re.compile(r"(?<!로)부터|까지|[~∼〜]|사이|(?:시|분|\d)
 
 # ---- 숫자만 한 답(2026-12-13 사용자 점검: '몇 시쯤이었나요?'에 '14'라고 하면 14시로 읽지 못함) ----
 # 무엇을 물었는지(물은 문장)로 숫자의 뜻을 정하고, 읽은 뜻을 글로 바꿔 기존 규칙으로 읽는다. 모든 단계의 연·월·일·시각 질문 공통.
-_PERIOD = r"(?:(오전|오후|새벽|아침|낮|저녁|밤)\s*)?"
+_PERIOD = rf"(?:({DAYPART})\s*)?"
 _TAIL = r"\s*(?:경|쯤|께|정도)?\s*(?:이요|요|입니다|이에요|예요|이야|야)?\s*[.!~]?\s*$"
 _NUM_TIME = re.compile(r"^\s*" + _PERIOD + r"(\d{1,2})(?:\s*[:.\s]\s*(\d{2}))?" + _TAIL)
 _NUM_HHMM = re.compile(r"^\s*" + _PERIOD + r"(\d{1,2})(\d{2})" + _TAIL)  # '1430', '930'
@@ -376,7 +378,7 @@ def _bare_ymd(t: str) -> tuple[bool, str | None]:
     if m:
         return True, _ymd(m.group(1), m.group(2), m.group(3))
     m = _NUM_YMD.match(t)
-    if m and not re.search(r"[가-힣]", re.sub(r"오전|오후|새벽|아침|낮|저녁|밤|경|쯤|께|정도|이요|요|입니다|이에요|예요|이야|야", "", t)):
+    if m and not re.search(r"[가-힣]", re.sub(DAYPART + r"|경|쯤|께|정도|이요|요|입니다|이에요|예요|이야|야", "", t)):
         d = _ymd(m.group(1), m.group(2), m.group(3))
         if d and m.group(5):
             hm = _hm(m.group(4), m.group(5), m.group(6))

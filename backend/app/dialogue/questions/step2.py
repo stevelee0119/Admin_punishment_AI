@@ -72,7 +72,8 @@ def _duty_options(db, case, act_id, ask: bool = False) -> list[dict]:
     return recs
 
 
-_PICK = re.compile(r"^\s*(?:추천\s*)?([①②③④]|\d)\s*(?:번|안)?(?:[\s,.]|으로|로|이요|요|$)")
+_PICK_END = r"(?:[\s,.]|으로|로|이요|요|$)"  # 번호 바로 뒤에 올 수 있는 말
+_PICK = re.compile(r"^\s*(?:추천\s*)?([①②③④]|\d)\s*(?:번|안)?" + _PICK_END)
 
 
 def _cite_duty_items(db, case, items: list[dict]) -> list[dict]:
@@ -175,7 +176,7 @@ def _duty_statement(text: str) -> bool:
                 or SH.defers(last) or SH.hedged(last) or _PARTICLE_END.search(last))
 
 
-_ITEM_PICK = re.compile(r"^\s*(?:제\s*)?(\d+)\s*(?:호|번|항)?(?:[\s,.]|으로|로|이요|요|$)")
+_ITEM_PICK = re.compile(r"^\s*(?:제\s*)?(\d+)\s*(?:호|번|항)?" + _PICK_END)
 
 
 def _duty_pick(db, case, act_id, text: str) -> str | None:

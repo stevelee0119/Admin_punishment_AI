@@ -58,13 +58,18 @@ def _charges(case) -> str | None:
     return ", ".join(_charge_names(case)) or None
 
 
+def act_charges(case) -> list[str | None]:
+    """행위마다 고른 징계건명(행위 내용은 건명이 아님)."""
+    return [v(a["fields"].get("charge_category")) or v(a["fields"].get("charge_name")) for a in case["acts"]]
+
+
 def _charge_names(case) -> list[str]:
     snap = case.get("allegation_snapshot")
     acts = snap.get("content", []) if snap else []
     # 징계건명은 2단계에서 고른 건명(charge_category)이다. 행위 내용(title)을 건명으로 쓰지 않는다(사용자 의견 2026-12-02).
     names = [n for n in (a.get("charge_category") or a.get("charge_name") for a in acts) if n]
     if not names:
-        names = [n for n in (v(a["fields"].get("charge_category")) or v(a["fields"].get("charge_name")) for a in case["acts"]) if n]
+        names = [n for n in act_charges(case) if n]
     # 예전 판에서 말 전체('…으로 해줘')가 건명으로 저장된 값도 건명만 쓴다(2026-12-04 사용자 점검).
     names = [said_category(n) or n for n in names]
     return list(dict.fromkeys(names))

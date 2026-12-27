@@ -125,12 +125,17 @@ def archive_act(db: Database, case: dict, act_id: str, message_id: str) -> int:
     return rev
 
 
+# 아직 되돌리지 않은 반영 이력(h)
+_NOT_UNDONE = ("AND NOT EXISTS (SELECT 1 FROM fact_history u WHERE u.case_id = h.case_id "
+               "AND u.message_id = 'undo:' || h.message_id)")
+
+
 def last_undoable(db: Database, case_id: str, step: int) -> str | None:
     """이 단계에서 반영 이력이 있고 아직 되돌리지 않은 마지막 사용자 메시지(말로 '취소해 주세요')."""
     r = db.q1("SELECT h.message_id AS mid FROM fact_history h JOIN chat_messages m ON m.id = h.message_id "
               "WHERE h.case_id = ? AND m.step = ? "  # 사용자 답, 또는 AI가 다듬어 넣은 알림(dialogue/polish)
               
-              "AND NOT EXISTS (SELECT 1 FROM fact_history u WHERE u.case_id = h.case_id AND u.message_id = 'undo:' || h.message_id) "
+              f"{_NOT_UNDONE} "
               "ORDER BY h.seq DESC LIMIT 1", (case_id, step))
     return r["mid"] if r else None
 
@@ -151,7 +156,7 @@ def undo(db: Database, case_id: str, message_id: str, expected_revision: int) ->
         top = max(r["seq"] for r in rows)
         for p in created:  # 새로 만든 일에 그 뒤 다른 답으로 내용이 더 쌓였으면 조용히 지우지 않는다(이미 되돌린 답과 되돌림 기록은 제외)
             if db.q1("SELECT 1 AS x FROM fact_history h WHERE h.case_id = ? AND h.seq > ? AND h.path LIKE ? AND (h.message_id IS NULL OR h.message_id NOT LIKE 'undo:%') "
-                     "AND NOT EXISTS (SELECT 1 FROM fact_history u WHERE u.case_id = h.case_id AND u.message_id = 'undo:' || h.message_id) LIMIT 1",
+                     f"{_NOT_UNDONE} LIMIT 1",
                      (case_id, top, p + "/%")):
                 raise ApiError(409, "UNDO_HAS_LATER", "그 뒤에 이 일에 대한 내용이 더 기록되어 되돌릴 수 없어요. 고칠 내용을 말로 알려 주세요.")
         tag = "undo:" + message_id

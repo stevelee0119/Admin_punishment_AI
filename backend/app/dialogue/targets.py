@@ -201,7 +201,7 @@ def _prev_targets(case: dict, step: int, st: dict, cur: cells.Question) -> list[
                 fields = _slot_paths(q, case)
             except Exception:  # noqa: BLE001
                 continue
-            if not fields or not all(_known_path(case, pth) for pth in fields if not pth.endswith("criminal_status")):
+            if not _answered(case, fields):
                 continue
             labs = QS.labels(q, case, st)
             if not labs:
@@ -227,6 +227,11 @@ def _path_value(case: dict, path: str):
     except Exception:  # noqa: BLE001
         return None
     return None
+
+
+def _answered(case: dict, fields: list[str]) -> bool:
+    """이미 답한 질문인가: 그 질문의 칸이 모두 채워졌다(형사처벌 여부는 따로 묻지 않을 수 있어 뺀다)."""
+    return bool(fields) and all(_known_path(case, pth) for pth in fields if not pth.endswith("criminal_status"))
 
 
 def _known_path(case: dict, path: str) -> bool:
