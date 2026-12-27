@@ -20,6 +20,11 @@ def _cell(v):
     return {"value": v, "knowledge_state": "known"}
 
 
+# 군인사법 제3조 원문의 정식 명칭
+STATUTE = ("원수", "대장", "중장", "소장", "준장", "대령", "중령", "소령", "대위", "중위", "소위", "준위",
+           "원사", "상사", "중사", "하사", "병장", "상등병", "일등병", "이등병")
+
+
 def _subject(text):
     return {c.path: c.value for c in X.rule_extract(text, extract_fields.SPECS["s01_subject"], {})}
 
@@ -28,7 +33,7 @@ def test_ranks_match_military_personnel_act_article_3(api):
     """계급 목록이 군인사법 제3조 원문의 모든 계급을 담는다(자료 패키지 원문과 대조)."""
     text = _db(api).q1("SELECT text FROM source_articles WHERE id = ?", ("LAW_MPA:제3조",))["text"]
     named = set(re.findall(r"[가-힣]{2,3}", re.sub(r"\([^)]*\)|<[^>]*>|\[[^\]]*\]", "", text)))
-    for rank in R.STATUTE:
+    for rank in STATUTE:
         assert rank in text and rank in R.ALL, rank
     # 원문에 나오는 계급 낱말 중 목록에 없는 것이 없어야 한다
     words = {w for w in named if w.endswith(("수", "장", "령", "위", "사", "병"))} - {"구분", "장성", "영관", "위관", "준사관", "부사관"}
@@ -36,7 +41,7 @@ def test_ranks_match_military_personnel_act_article_3(api):
 
 
 def test_every_statute_rank_extracted():
-    for rank in R.STATUTE:
+    for rank in STATUTE:
         got = _subject(f"제3보병대대 {rank} 홍길동입니다.")
         assert got.get("/subject/rank") == rank and got.get("/subject/name") == "홍길동", (rank, got)
 

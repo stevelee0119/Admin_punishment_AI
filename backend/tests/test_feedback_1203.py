@@ -101,7 +101,6 @@ def test_duty_recommend_lists_numbered_options(api):
     recs = D.recommend(_db(api), "복종의무위반(근무지이탈금지의무 위반)", "2026-11-03")
     assert len(recs) >= 2
     assert recs[0]["label"] == "제25조(명령 복종의 의무)·제29조(직무이탈 금지)" and recs[0]["reason"]
-    assert recs[0]["text"] == D.suggest(_db(api), "복종의무위반(근무지이탈금지의무 위반)", "2026-11-03")["text"]
     assert any(r["label"] == "제29조(직무이탈 금지)" for r in recs[1:])
     for r in recs:  # 모든 문장은 조문 원문에서 만든다
         assert r["text"].startswith("군인의 지위 및 복무에 관한 기본법 ") and r["articles"]

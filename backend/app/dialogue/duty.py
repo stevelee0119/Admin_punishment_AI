@@ -333,12 +333,6 @@ def reference_articles(db, act_date: str | None) -> list[dict]:
     return out
 
 
-def suggest(db, category: str | None, act_date: str | None, hint: str | None = None) -> dict | None:
-    """기본 제안 {'text', 'articles'} 또는 None(추천 1번)."""
-    recs = recommend(db, category, act_date, hint)
-    return {"text": recs[0]["text"], "articles": recs[0]["articles"]} if recs else None
-
-
 _LOC = re.compile(r"제\d+조(?:의\d+)?(?:\s*제\d+항)?(?:\s*제\d+호)?")
 
 

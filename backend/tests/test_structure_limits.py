@@ -183,3 +183,24 @@ def test_scripts_reach_the_app_and_its_names():
                         except ImportError:
                             bad.append(f"{p.name}:{n.lineno} {n.module}.{a.name} 없음")
     assert not bad, bad
+
+
+def test_definitions_are_used_by_the_product():
+    """제품이 부르지 않고 시험·도구만 부르는 정의를 app에 두지 않는다(그런 것은 시험·도구 쪽에 둔다)."""
+    words = re.compile(r"[A-Za-z_]\w*")
+    used: dict[str, int] = defaultdict(int)
+    for p, t in TREES.items():
+        for n in ast.walk(t):
+            if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load):
+                used[n.id] += 1
+            elif isinstance(n, ast.Attribute):
+                used[n.attr] += 1
+            elif isinstance(n, ast.ImportFrom):
+                for a in n.names:
+                    used[a.name] += 1
+            elif isinstance(n, ast.Constant) and isinstance(n.value, str) and len(n.value) < 200:
+                for w in set(words.findall(n.value)):  # 글로 적은 형 표시·이름으로 찾아 부르는 것
+                    used[w] += 1
+    idle = [f"{_name(p)}.{n.name}" for p, t in TREES.items() for n in t.body
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and not n.decorator_list and not used[n.name]]
+    assert not idle, idle

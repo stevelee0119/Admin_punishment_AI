@@ -157,14 +157,6 @@ def build_catalog(data: dict) -> dict[str, TemplateDef]:
 CATALOG: dict[str, TemplateDef] = build_catalog(formsets.load())
 
 
-def use_set(set_id: str | None = None, base: Path | None = None) -> dict:
-    """다른 서식 묶음으로 바꾼다(시험·설정용). CATALOG를 그 자리에서 바꿔 끼운다."""
-    data = formsets.load(set_id, base)
-    CATALOG.clear()
-    CATALOG.update(build_catalog(data))
-    return data
-
-
 def templates_for_step(step: int, development: bool) -> list[TemplateDef]:
     # 개발용 예시 서식은 development 프로필에서만 활성화한다(PRD §10.2).
     return [t for t in CATALOG.values() if (t.step == step or step in t.also_steps) and (development or t.origin != "development_sample")]

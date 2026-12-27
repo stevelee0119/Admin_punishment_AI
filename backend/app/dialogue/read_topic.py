@@ -362,15 +362,6 @@ def _cond_holds(case: dict, st: dict, cur: cells.Question, text: str, cond: tupl
     return True
 
 
-def _topic_reading(case: dict, step: int, st: dict, cur: cells.Question, ftext: str) -> "R.Reading | None":
-    """주제어 규칙의 표시를 말 해석기의 읽기(Reading)와 같은 모양으로: 가리킨 문장은 '곧 물을 질문', 나머지는 '지금 질문'."""
-    pairs = _topic_parts(case, step, st, cur, ftext)
-    if not pairs:
-        return None
-    now = targets.Target(0, "now", targets.first_sentence(cur.text), cur.slot, "", cur.act_id, cur.text)
-    return R.Reading([p or R.Part("0", x, now) for x, p in pairs], [])
-
-
 class _Loose(Exception):
     """이 조각은 넣을 근거가 없다(버린 조각으로 센다)."""
 

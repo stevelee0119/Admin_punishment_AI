@@ -18,13 +18,6 @@ def test_josa_and_conclusion():
     assert "[확인 필요" in text and warn
 
 
-def test_formal_ending():
-    assert A.formal_ending("노트북을 무단 사용함")[0] == "노트북을 무단 사용하였다."
-    assert A.formal_ending("후임에게 폭언했음.")[0] == "후임에게 폭언하였다."
-    assert A.formal_ending("근무지를 이탈하였다")[0] == "근무지를 이탈하였다."
-    assert A.formal_ending("근무지 이탈")[1] is False
-
-
 def test_guard_rejects_new_facts():
     src = ["위병 근무 중 근무지를 이탈함", "위병소", "2026. 11. 10."]
     ok = "징계혐의자는 2026. 11. 10. 위병소에서 위병 근무 중 근무지를 이탈하였다."

@@ -4,7 +4,7 @@ from __future__ import annotations
 import dataclasses
 
 from app.dialogue import engine as E
-from app.dialogue.copy import lint
+from tests.tone import lint
 from app.retrieval import knowledge as K
 from app.retrieval import terms
 from tests.conftest import new_case

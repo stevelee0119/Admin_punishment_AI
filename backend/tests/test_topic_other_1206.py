@@ -56,15 +56,15 @@ def test_topic_reading_shape(api):
     st = engine_base._state(_db(api), case["id"], 5)  # noqa: SLF001
     cur = turn_send._current(case, 5, st)  # noqa: SLF001
     assert cur.slot == "referral_date"
-    rd = read_topic._topic_reading(case, 5, st, cur, "위원회는 2026년 12월 15일 14시에 대대 본부 회의실에서 열려요")  # noqa: SLF001
-    assert rd and [p.target.kind for p in rd.parts] == ["next"] and rd.parts[0].target.key == "hearing"
-    assert rd.parts[0].quote == "2026년 12월 15일 14시에 대대 본부 회의실에서 열려요"
+    rd = read_topic._topic_parts(case, 5, st, cur, "위원회는 2026년 12월 15일 14시에 대대 본부 회의실에서 열려요")  # noqa: SLF001
+    assert [p.target.kind for _, p in rd] == ["next"] and rd[0][1].target.key == "hearing"
+    assert rd[0][1].quote == "2026년 12월 15일 14시에 대대 본부 회의실에서 열려요"
     # 지금 질문의 낱말이 주제어면 표시하지 않는다
-    assert read_topic._topic_reading(case, 5, st, cur, "의결요구는 2026년 12월 1일에 했어요") is None  # noqa: SLF001
+    assert not read_topic._topic_parts(case, 5, st, cur, "의결요구는 2026년 12월 1일에 했어요")  # noqa: SLF001
     # 주제어가 없으면 표시하지 않는다
-    assert read_topic._topic_reading(case, 5, st, cur, "2026년 12월 1일이요") is None  # noqa: SLF001
+    assert not read_topic._topic_parts(case, 5, st, cur, "2026년 12월 1일이요")  # noqa: SLF001
     # 어느 질문의 낱말도 아니면 표시하지 않는다
-    assert read_topic._topic_reading(case, 5, st, cur, "날씨는 맑았어요") is None  # noqa: SLF001
+    assert not read_topic._topic_parts(case, 5, st, cur, "날씨는 맑았어요")  # noqa: SLF001
 
 
 def test_free_narrative_slot_is_not_split(api):
@@ -75,7 +75,7 @@ def test_free_narrative_slot_is_not_split(api):
     st = engine_base._state(_db(api), case["id"], 1)  # noqa: SLF001
     cur = turn_send._current(case, 1, st)  # noqa: SLF001
     assert cur.slot == "acts"
-    assert read_topic._topic_reading(case, 1, st, cur, "통보는 아직 없고 12월 1일에 생활관에서 후임을 때렸어요") is None  # noqa: SLF001
+    assert not read_topic._topic_parts(case, 1, st, cur, "통보는 아직 없고 12월 1일에 생활관에서 후임을 때렸어요")  # noqa: SLF001
 
 
 def test_only_the_readable_topic_sentence_is_moved(api):

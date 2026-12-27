@@ -5,7 +5,6 @@
 - 앱 guard: 원문 대조 검사(allegation.guard) 통과 여부(참고)
 사용: backend/.venv/bin/python -I scripts/eval_rewrite.py --model rule2 [--json out.jsonl]
       rule2: 대화 엔진의 기재례 문체 규칙(compose_act) — 사실 15/15 유지 조건(CLAUDE.md).
-      rule: 예전 템플릿 문장(template_act).
 예전에는 GGUF 모델로 문장을 다시 쓰게 해 비교했다(Kanana 시절, 2026-12-01 모델 비교). 그 경로는 2026-12-11 지웠다 —
 지금의 AI 문장 다듬기는 dialogue/polish.py, 평가는 scripts/eval_polish.py.
 """
@@ -91,29 +90,27 @@ def score(case: dict, text: str) -> dict:
             "style_ok": not style_why, "style_why": style_why, "guard": g}
 
 
-def rule_text(case: dict, mode: str) -> str:
-    if mode == "rule2":  # 대화 엔진의 기재례 문체 규칙(dialogue/style, compose_act)
-        f = {"content": case["input"], "specific": case["input"]}
-        if case.get("date"):
-            f.update(date_mode="free_text", date_text=case["date"])
-        if case.get("location"):
-            f["location"] = case["location"]
-        act = {"id": "a", "position": 1, "fields": {k: {"value": v, "knowledge_state": "known"} for k, v in f.items()}}
-        return next(x for x in AL.compose_act({"acts": [act]}, act).split("\n") if x.startswith("징계혐의자는"))
-    facts = {"date": case.get("date"), "location": case.get("location"), "content": case["input"], "date_iso": []}
-    return AL.template_act(facts, False)[0]
+def rule_text(case: dict) -> str:
+    """대화 엔진의 기재례 문체 규칙(dialogue/style, compose_act)."""
+    f = {"content": case["input"], "specific": case["input"]}
+    if case.get("date"):
+        f.update(date_mode="free_text", date_text=case["date"])
+    if case.get("location"):
+        f["location"] = case["location"]
+    act = {"id": "a", "position": 1, "fields": {k: {"value": v, "knowledge_state": "known"} for k, v in f.items()}}
+    return next(x for x in AL.compose_act({"acts": [act]}, act).split("\n") if x.startswith("징계혐의자는"))
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", required=True, choices=("rule", "rule2"))
+    ap.add_argument("--model", required=True, choices=("rule2",))
     ap.add_argument("--json", help="사례별 결과를 jsonl로 저장")
     ap.add_argument("--cases", default=str(ROOT / "tests/eval/rewrite_cases.json"))
     a = ap.parse_args()
     cases = json.loads(Path(a.cases).read_text("utf-8"))["cases"]
     rows = []
     for c in cases:
-        text = rule_text(c, a.model)
+        text = rule_text(c)
         s = score(c, text)
         rows.append({"id": c["id"], "input": c["input"], "output": text, **s})
         print(f"{c['id']} {'F' if s['fact_ok'] else 'f'}{'S' if s['style_ok'] else 's'}{'G' if s['guard'] is None else 'g'} | {text}", flush=True)

@@ -38,6 +38,7 @@ def test_limitation_advice_comes_with_time_question(api):
 from app.dialogue import style as S  # noqa: E402
 from app.services import allegation as AL  # noqa: E402
 from app.dialogue import engine_msgs  # noqa: E402
+from tests.tone import lint
 
 
 def _act(**kw):
@@ -117,7 +118,7 @@ def test_act_answer_shows_allegation_preview(api):
 
 def test_ack_copy_passes_lint():
     from app.dialogue import copy as C
-    assert not [t for t in C.ACKS + C.ALL if C.lint(t)]
+    assert not [t for t in C.ACKS + C.ALL if lint(t)]
 
 
 # ⑤ 말로 고치기·지우기(되돌리기 버튼 없이). 모든 단계 공통 엔진

@@ -7,7 +7,6 @@ from __future__ import annotations
 import base64
 import hashlib
 import os
-import secrets
 from dataclasses import dataclass
 
 from argon2.low_level import Type, hash_secret_raw
@@ -94,15 +93,7 @@ def open_bytes(key: bytes, blob: bytes, aad: bytes) -> bytes:
     return AESGCM(key).decrypt(blob[:12], blob[12:], aad)
 
 
-# --- 복구키: 256비트 난수, 사람이 옮겨 적을 수 있는 base32 묶음 + 체크섬 ---
-_RK_GROUP = 4
-
-
-def new_recovery_key() -> str:
-    raw = secrets.token_bytes(32)
-    check = hashlib.sha256(raw).digest()[:2]
-    text = base64.b32encode(raw + check).decode("ascii").rstrip("=")
-    return "-".join(text[i : i + _RK_GROUP] for i in range(0, len(text), _RK_GROUP))
+# --- 예전 저장소의 복구키(256비트 난수 + 체크섬 2바이트를 base32로 적은 것). 새로 만들지는 않는다(2026-12-05 본인 확인 질문으로 바꿈) ---
 
 
 def normalize_recovery_key(text: str) -> str:

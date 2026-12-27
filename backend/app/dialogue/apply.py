@@ -12,10 +12,9 @@ from dataclasses import dataclass, field
 from ..domain import fields as F
 from ..domain.errors import ApiError, not_found
 from ..domain.util import dumps, loads, new_id, now_utc
-from ..inference.base import Candidate
 from ..repositories.db import Database
 from ..services import cases as case_svc
-from ..services.evidence import NEW_OBJECT, _valid_candidate  # 원문 근거 검증은 우회하지 않는다
+from ..services.evidence import NEW_OBJECT
 
 _KIND = {"acts": "act", "parties": "related_party", "materials": "material", "awards": "award", "members": "member", "votes": "vote"}
 _CORRECTION = re.compile(r"고칠게|고치고\s*싶|고쳐\s*주|수정할게|수정하고\s*싶|수정해\s*주|틀렸|잘못\s*(?:말|적|들어|입력)|바꿀게|바꾸고\s*싶|정정")
@@ -47,20 +46,9 @@ def _history(db: Database, case_id: str, path: str, old, old_state, new, new_sta
           message_id, now_utc(), seq))
 
 
-def apply_now(db: Database, case: dict, candidates: list[Candidate], text: str, message_id: str) -> Applied:
-    seen: set[str] = set()
-    valid = []
-    for c in candidates:
-        if c.path in seen or not _valid_candidate(text, c):
-            continue
-        seen.add(c.path)
-        valid.append(c)
-    return apply_values(db, case, [{"path": c.path, "value": c.value, "knowledge_state": "known"} for c in valid], message_id)
-
-
 def apply_values(db: Database, case: dict, items: list[dict], message_id: str) -> Applied:
     """대화 엔진이 사용자 문장에서 규칙으로 정한 값(연도 합치기·모름·행위 나누기 등)을 반영한다.
-    AI가 고른 값은 apply_now(원문 근거 검증)를 거친다. items: {path, value, knowledge_state}."""
+    AI가 고른 값은 부르는 쪽(turn_apply·read_topic)이 원문 근거 검증(evidence._valid_candidate)을 거친 것만 넘긴다. items: {path, value, knowledge_state}."""
     out = Applied(revision=case["revision"])
     if not items:
         return out

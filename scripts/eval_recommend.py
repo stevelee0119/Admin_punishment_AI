@@ -26,7 +26,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import eval_dialogue as E  # noqa: E402
 from app.api.app import create_app  # noqa: E402
 from app.config import Settings  # noqa: E402
-from app.dialogue import charges as CH, duty as DU  # noqa: E402
+from app.dialogue import charges as CH, duty as DU, recommend as RC  # noqa: E402
 from app.inference.mock import MockInferenceAdapter  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -58,24 +58,49 @@ def act_of(text: str) -> dict:
     return {"fields": {"content": {"value": text, "knowledge_state": "known"}}}
 
 
+def _merge(ai_list: list[str], rule_list: list[str], limit: int) -> list[str]:
+    """AI가 고른 순서를 따르되 규칙도 고른 것을 앞에 둔다. 남는 자리는 규칙 결과로.
+    규칙의 첫째 후보는 반드시 남긴다(AI가 있을 때가 없을 때보다 나빠지지 않게 — 자리가 없으면 마지막 후보와 바꾼다)."""
+    both = [x for x in ai_list if x in rule_list]
+    rest = [x for x in ai_list if x not in both]
+    out = (both + rest + [x for x in rule_list if x not in ai_list])[:limit]
+    if rule_list and rule_list[0] not in out:
+        out[-1] = rule_list[0]
+    return out
+
+
+def rule_duty(db, act_text: str, act_date: str | None) -> list[str]:
+    recs = DU.recommend(db, None, act_date, act_text)
+    return list(dict.fromkeys(RC.RTA if "도로교통법" in r["label"] else m for r in recs
+                              for m in (RC._ART_NO.findall(r["label"]) or [r["label"]])))
+
+
+def with_fallback(picked: list[str]) -> list[str]:
+    """사용자 결정(2026-12-11): 특정한 행위 유형에 해당하지 않는 부적절한 행위는 제27조 제1항 제4호로 추천한다.
+    AI 지시문에 넣으면 다른 유형(음주운전 등)의 판단이 흔들려(실측: 적중 83 → 78) 코드가 마지막 후보로 덧붙인다."""
+    return picked if RC.FALLBACK_DUTY in picked else picked + [RC.FALLBACK_DUTY]
+
+
+def rule_charges(act: dict, cls: str | None, duty_text: str | None) -> list[str]:
+    return [o["category"] for o in CH.recommend(act, cls, duty_text)]
+
+
 def duty_articles(db, act_text: str, act_date: str | None, ai, mode: str = "merge") -> list[str]:
-    from app.dialogue import recommend as RC  # noqa: PLC0415
-    rule = RC.rule_duty(db, act_text, act_date)
+    rule = rule_duty(db, act_text, act_date)
     got = RC.ai_duty(db, act_text, act_date, ai) if ai is not None else None
     if not got:
-        return RC.with_fallback(rule)
-    return got if mode == "ai" else RC.with_fallback(RC._merge(got, rule, 3))
+        return with_fallback(rule)
+    return got if mode == "ai" else with_fallback(_merge(got, rule, 3))
 
 
 def charge_names(db, act: dict, cls: str | None, duty_text: str | None, ai, mode: str = "merge", duty_label: str | None = None) -> list[str]:
-    from app.dialogue import recommend as RC  # noqa: PLC0415
-    rule = RC.rule_charges(act, cls, duty_text)
+    rule = rule_charges(act, cls, duty_text)
     f = act["fields"]
     text = " ".join(str((f.get(k) or {}).get("value")) for k in ("content", "specific") if (f.get(k) or {}).get("value"))
     got = RC.ai_charges(text, cls, duty_label, ai) if ai is not None else None
     if not got:
         return rule
-    return got if mode == "ai" else RC._merge(got, rule, RC.MAX_CHARGES)
+    return got if mode == "ai" else _merge(got, rule, RC.MAX_CHARGES)
 
 
 def judge_duty(got: list[str], want: list[str]) -> str:
@@ -123,7 +148,6 @@ def main() -> int:
         data = json.loads(Path(a.cases).read_text(encoding="utf-8"))
         sealed = "holdout" in Path(a.cases).name
         cases = [c for c in data["cases"] if not a.only or c["id"] in a.only.split(",")]
-        from app.dialogue import recommend as RC  # noqa: PLC0415
         if a.keep_rule:
             RC.KEEP_RULE = a.keep_rule
         mode = "rule" if ai is None and a.mode != "program" else a.mode
@@ -134,13 +158,13 @@ def main() -> int:
                 opts = RC.duty_options(db, c["act"], ACT_DATE, None, ai)
                 first_text[c["id"]] = opts[0]["text"] if opts else None
                 return list(dict.fromkeys(x for o in opts for x in sorted(RC._arts_of(o))))  # noqa: SLF001
-            return RC.rule_duty(db, c["act"], ACT_DATE) if mode == "rule" else duty_articles(db, c["act"], ACT_DATE, ai, mode)
+            return rule_duty(db, c["act"], ACT_DATE) if mode == "rule" else duty_articles(db, c["act"], ACT_DATE, ai, mode)
 
         def f_charges(c, duty):
             if mode == "program":
                 return [o["category"] for o in RC.charge_options(act_of(c["act"]), c["cls"], first_text.get(c["id"]), ai)]
             if mode == "rule":
-                return RC.rule_charges(act_of(c["act"]), c["cls"], None)
+                return rule_charges(act_of(c["act"]), c["cls"], None)
             return charge_names(db, act_of(c["act"]), c["cls"], None, ai, mode, duty_label=(duty[0] if duty and a.with_duty else None))
         rows = []
         for c in cases:

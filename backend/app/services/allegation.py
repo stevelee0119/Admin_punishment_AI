@@ -13,13 +13,10 @@ from collections import Counter
 
 from ..dialogue import style as ST
 from ..domain.util import known as _v
-from ..dialogue import when as _when
 from ..dialogue.concrete import kind as ST_kind
 from ..dialogue import charges as CH
 from ..domain import ranks as _ranks
 
-_LEAD = re.compile(r"^(?:징계\s*혐의자는|혐의자는|대상자는|본인은)\s*")
-_HAS_DATE = re.compile(r"\d{4}\s*[.\-년]|\d{1,2}\s*월|\d{1,2}\.\s*\d{1,2}\.")
 _ENDINGS = (("하였음", "하였다"), ("했음", "하였다"), ("였음", "였다"), ("었음", "었다"), ("았음", "았다"),
             ("했다", "하였다"), ("함", "하였다"), ("됨", "되었다"), ("임", "이다"))
 # 기재례 문체에 쓰는 연결·종결 표현. fact guard에서 원문에 없어도 허용하는 글자 조각의 출처다(사실 내용 아님).
@@ -47,19 +44,6 @@ def fmt_date(iso: str | None) -> str | None:
     m = re.match(r"^(\d{4})-(\d{2})-(\d{2})", iso or "")
     return f"{m.group(1)}. {int(m.group(2))}. {int(m.group(3))}." if m else None
 
-
-
-def formal_ending(s: str) -> tuple[str, bool]:
-    """'~함', '~했음' 같은 메모체 끝을 '~하였다.'로 바꾼다. 바꿀 수 없으면 원문 + 경고."""
-    t = s.strip().rstrip(".。 ").strip()
-    if t.endswith("다"):
-        return t + ".", True
-    for a, b in _ENDINGS:
-        if t.endswith(a):
-            return t[: -len(a)] + b + ".", True
-    if t.endswith("음") and _batchim(t[-2:-1]) == 20:  # 과거형(ㅆ 받침)+음: 다녀왔음 → 다녀왔다
-        return t[:-1] + "다.", True
-    return t + ".", False
 
 
 def position_text(case: dict) -> tuple[str, list[str]]:
@@ -94,37 +78,6 @@ def conclusion_text(cat: str | None) -> tuple[str, list[str]]:
     said = f"{main}위반" + (f"({sub})" if sub else "")
     notes = [] if CH.match_official(said) else [f"‘{said}’은(는) 훈령 별표 7·8에 없는 건명이에요. 1단계에서 공식 건명으로 고쳐 주세요."]
     return f"이로써 징계혐의자는 {josa(main, '을/를')} 위반{f'({sub})' if sub else ''}하였다.", notes
-
-
-def _has_act_date(body: str) -> bool:
-    """본문에 행위 일시가 이미 적혀 있는가. 본문 첫머리의 날짜만 행위 일시로 본다 — 내용 뒤에 나온 날짜
-    ('…김검사에게 12. 2. 아침 출근길에 …')는 문장 속 일시(행위 내용)라 앞머리에 행위 일자를 따로 쓴다(2026-12-07).
-    (행위 일자는 입력 때 본문에서 빼 따로 적으므로, 본문 가운데의 날짜는 행위 일자가 아니다.)"""
-    m = _HAS_DATE.search(body)
-    if not m:
-        return False
-    return not _when.has_content(body[: m.start()])
-
-
-def template_act(facts: dict, has_duty: bool) -> tuple[str, list[str]]:
-    warn = []
-    body = _LEAD.sub("", (facts["content"] or "").strip())
-    if not body:
-        return "[확인 필요: 1단계 행위 내용]", ["행위 내용이 없습니다. 1단계에서 행위 내용을 입력해 주세요."]
-    parts = []
-    if facts["date"] and not _has_act_date(body):
-        parts.append(facts["date"])
-    elif not facts["date"] and not _has_act_date(body):
-        parts.append("[확인 필요: 일시]")
-        warn.append("행위 일시가 없어 '[확인 필요: 일시]'로 두었어요.")
-    loc = facts["location"]
-    if loc and loc not in body:
-        parts.append(loc if loc.endswith("에서") else loc + "에서")
-    sentence, ok = formal_ending(body)
-    if not ok:
-        warn.append("행위 문장의 끝맺음을 확인해 주세요(예: '~하였다.').")
-    lead = ("그럼에도 불구하고 " if has_duty else "") + "징계혐의자는 "
-    return lead + " ".join(parts + [sentence]).strip(), warn
 
 
 # ---- fact guard ----

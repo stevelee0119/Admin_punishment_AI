@@ -182,7 +182,8 @@ def test_switch_form_set_shows_only_declared_roles(tmp_path, monkeypatch):
     (tmp_path / "test-army" / "formset.json").write_text(json.dumps(fake, ensure_ascii=False), "utf-8")
     saved = dict(templates.CATALOG)
     try:
-        templates.use_set("test-army", tmp_path)
+        templates.CATALOG.clear()
+        templates.CATALOG.update(templates.build_catalog(formsets.load("test-army", tmp_path)))
         assert set(templates.CATALOG) == {"D09", "D09A"}
         assert templates.form_label(templates.CATALOG["D09"]) == "가상 육군 규정 가상 서식 제1호"
         assert [t.type_id for t in templates.templates_for_step(8, False)] == []
