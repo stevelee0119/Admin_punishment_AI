@@ -10,7 +10,7 @@ from .engine_ctx import _CHANGER, _says_act
 from .engine_interp import (
     _READ_SKIP, _decided_rest, _decides_later, _fully_read, _plain_answer, _read_wanted, _rule_settles, _says_unknown, _shown_question, _vet,
 )
-from .interpret import _FIX_CUE
+from .targets import _FIX_CUE
 from .read_common import _reads_nothing, _rule_reads
 from .read_fix import _dt_part_fix, _fix_split, _inline_fixes, _value_fixes
 from .read_topic import _TOPIC_AHEAD, _act_parts, _cond_holds, _extra_items, _topic_parts
@@ -21,11 +21,12 @@ from .engine_text import _bare, _it
 from .turn_send import _answer_msg, _msg
 from .turn_state import _Turn
 from . import cells
+from . import targets
 
 
 def _turn_read(tn, _t: str = ""):
     if "rd" not in tn.read:
-        ts = R.targets_for(tn.case, tn.step, tn.st, tn.cur, tn.said)
+        ts = targets.targets_for(tn.case, tn.step, tn.st, tn.cur, tn.said)
         turns = R.turns_of([m for m in list_messages(tn.db, tn.case["id"], tn.step, 6) if m["id"] != tn.u["id"]])
         tn.read["raw"] = tn.reader(tn.said, ts, turns)
         tn.read["rd"] = _vet(tn.read["raw"], ts)
@@ -68,7 +69,7 @@ def _turn_by_topic(tn) -> bool:
                     continue
             dropped = True
         rest = " ".join(mine_segs)
-    conds = {(q.slot, q.act_id): getattr(q, "cond", None) for q in R.upcoming(tn.case, tn.step, tn.st, tn.cur, _TOPIC_AHEAD)}
+    conds = {(q.slot, q.act_id): getattr(q, "cond", None) for q in targets.upcoming(tn.case, tn.step, tn.st, tn.cur, _TOPIC_AHEAD)}
     parts = _topic_parts(tn.case, tn.step, tn.st, tn.cur, rest) or [(rest, None)]
     mine_text = " ".join(x for x, p in parts if p is None)
     for sent, part in parts:

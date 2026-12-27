@@ -13,6 +13,7 @@ import pytest
 from app.dialogue import edit as ED
 from app.dialogue import engine_slots
 from app.dialogue import read_fix
+from app.dialogue import fix_resolve
 from tests.flow24 import EV, flow  # noqa: F401
 
 _CASES = [
@@ -93,7 +94,7 @@ def test_edit_value_does_not_cross_sentences():
 @pytest.mark.parametrize("w,text,ok", [("의무", "의무조항은", True), ("의무", "의무대 진료기록", False), ("의무", "청렴의무위반", False),
                                        ("건명", "건명은", False)])
 def test_compound_head(w, text, ok):
-    assert read_fix._compound_head(w, text) is ok  # noqa: SLF001
+    assert fix_resolve._compound_head(w, text) is ok  # noqa: SLF001
 
 
 # ---- 자료 목록: 진술서 밖의 서류·증거 이름 뒤 이음말도 자료를 나눈다(받침에 맞는 이음말만) ----

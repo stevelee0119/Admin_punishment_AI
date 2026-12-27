@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from app.dialogue import late
+from app.dialogue import late_when
 from tests.test_dialogue_s5_10 import cf, q, start
 from tests.test_place_1205 import fake_placer, notices, say
 
@@ -15,11 +16,11 @@ def _to_hearing(api):
 
 
 def test_dt_parts_reads_each_part():
-    assert late.dt_parts("12. 3. 14:00") == {"y": None, "md": "12-03", "hm": "14:00"}
-    assert late.dt_parts("2026") == {"y": 2026, "md": None, "hm": None}
-    assert late.dt_parts("2026. 12. 3. 14:00") == {"y": 2026, "md": "12-03", "hm": "14:00"}
-    assert late.dt_parts("본관 1210호") == {"y": None, "md": None, "hm": None}
-    assert late._without_dt("12. 3. 14:00, 대대 본부 회의실") == "대대 본부 회의실"
+    assert late_when.dt_parts("12. 3. 14:00") == {"y": None, "md": "12-03", "hm": "14:00"}
+    assert late_when.dt_parts("2026") == {"y": 2026, "md": None, "hm": None}
+    assert late_when.dt_parts("2026. 12. 3. 14:00") == {"y": 2026, "md": "12-03", "hm": "14:00"}
+    assert late_when.dt_parts("본관 1210호") == {"y": None, "md": None, "hm": None}
+    assert late_when._without_dt("12. 3. 14:00, 대대 본부 회의실") == "대대 본부 회의실"
 
 
 def test_year_followup_completes_dot_date(api):
@@ -70,7 +71,7 @@ def _notes(m):
 
 def _fix_now(monkeypatch, y, mo, d, h=9):
     from datetime import datetime
-    monkeypatch.setattr(late, "_now", lambda: datetime(y, mo, d, h, 0))
+    monkeypatch.setattr(late_when, "_now", lambda: datetime(y, mo, d, h, 0))
 
 
 def test_hearing_datetime_gives_deadline(api, monkeypatch):

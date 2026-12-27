@@ -16,6 +16,7 @@ from ..inference.mock import MockInferenceAdapter
 from ..retrieval import rerank as _rerank, semantic as _semantic
 from ..services import guide as _G
 from .context import log
+from ..inference import extract_fields
 
 
 def select_adapter(settings: Settings) -> InferenceAdapter:
@@ -41,7 +42,7 @@ def _start_warmup(adapter) -> None:
     보관소 101MB → 152MB로 기존 항목은 밀려나지 않음; '달라진 점' 지시문까지 넣으면 예열이 30초 넘게 늘어 넣지 않았다). 행위 장소 고르기(2026-12-27 실측: 첫 호출 8.7초 → 2.2초, 예열 +6.7초)."""
     texts = {it.id: it.text for it in _G.GUIDE[1]["items"]}
     adapter.start_warmup([(_I.SYSTEM, {}), (_ST.SYSTEM, {})]
-                         + [(_X.prompt_for(_X.SPECS[i], texts.get(i, i)), _X.llm_schema(_X.SPECS[i])) for i in ("s01_subject", "s01_acts")]
+                         + [(_X.prompt_for(extract_fields.SPECS[i], texts.get(i, i)), _X.llm_schema(extract_fields.SPECS[i])) for i in ("s01_subject", "s01_acts")]
                          + [(_W.SYSTEM, {}), (_K.SYSTEM, {}), (_PO.SYSTEM, {})])
 
 

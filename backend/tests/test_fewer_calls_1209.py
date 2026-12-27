@@ -11,10 +11,11 @@ from app.dialogue import engine as E
 from app.inference import extract as X
 from app.inference.base import Extraction
 from app.services import conversation as conv
+from app.inference import extract_fields
 from tests.flow24 import EV, flow  # noqa: F401
 from tests.test_wide_1208 import reader_of
 
-SPEC = X.SPECS["s01_subject"]
+SPEC = extract_fields.SPECS["s01_subject"]
 
 
 def cov(text: str) -> bool:
@@ -78,7 +79,7 @@ def _turn(flow, text, reader):  # noqa: F811
 
     def extractor(t, case, slot):
         seen.append(slot)
-        return X.rule_extract(t, X.SPECS[slot], {}) if slot in X.SPECS else []
+        return X.rule_extract(t, extract_fields.SPECS[slot], {}) if slot in extract_fields.SPECS else []
     E.handle(db, flow.case(cid), 1, text, extractor, None, reader=reader, read_wide=True)
     return EV.flatten(flow.case(cid)), seen
 

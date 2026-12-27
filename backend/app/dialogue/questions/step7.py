@@ -5,7 +5,8 @@ import re
 
 from .. import copy as C
 from ..engine_text import _SHORT_YES, _bare, _is_no, _it, formal
-from ..late import _DISP, _DISP_NAMED, _REQUESTED, _SAYS_DATE, _cf, _disp, _resolve_dt, _without_dt, deferral_limit_note
+from ..late import _DISP, _DISP_NAMED, _REQUESTED, _SAYS_DATE, _disp, deferral_limit_note
+from ..late_when import _cf, _resolve_dt, _without_dt
 from .common_late import read_tracked_date
 from ...domain import route
 from ..cells import Question, rec, val

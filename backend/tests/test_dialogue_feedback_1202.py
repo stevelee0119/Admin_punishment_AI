@@ -41,11 +41,11 @@ def _subject(api, text="본부근무대 상병 김가상이고 운전병이에�
 def test_unit_names_without_numbers():
     from app.inference import extract as X
     for unit in ("본부근무대", "근무지원단", "정비대대", "○○사령부 본부대", "근무지원단 정비대대", "제3보병대대 1중대"):
-        got = {c.path: c.value for c in X.rule_extract(f"{unit} 상병 김가상이고 운전병이에요.", X.SPECS["s01_subject"], {})}
+        got = {c.path: c.value for c in X.rule_extract(f"{unit} 상병 김가상이고 운전병이에요.", extract_fields.SPECS["s01_subject"], {})}
         assert got.get("/subject/unit") == unit, (unit, got)
         assert got["/subject/name"] == "김가상" and got["/subject/position"] == "운전병"
-    assert X.find_unit("본부근무대요") == "본부근무대"
-    assert X.find_unit("상대에게 반대했어요") is None  # 부대 이름이 아닌 '…대'
+    assert extract_names.find_unit("본부근무대요") == "본부근무대"
+    assert extract_names.find_unit("상대에게 반대했어요") is None  # 부대 이름이 아닌 '…대'
 
 
 def test_unit_only_answer_is_accepted(api):
@@ -78,10 +78,10 @@ def test_act_sentence_with_date_place_target_not_reasked(api):
 def test_dot_month_day_and_times():
     from app.dialogue import when
     from app.inference import extract as X
-    hits = X.find_dates("12. 2. 아침에 08시 30분까지 출근해야 하는데", known_only=False)
+    hits = extract_dates.find_dates("12. 2. 아침에 08시 30분까지 출근해야 하는데", known_only=False)
     assert [(h.quote, h.value) for h in hits] == [("12. 2.", None)]
-    assert X.find_dates("12. 2. 08시 30분", known_only=False)[0].quote == "12. 2."  # 2012-02-08이 아님
-    assert X.find_dates("혈중알코올농도 0.08.", known_only=False) == []
+    assert extract_dates.find_dates("12. 2. 08시 30분", known_only=False)[0].quote == "12. 2."  # 2012-02-08이 아님
+    assert extract_dates.find_dates("혈중알코올농도 0.08.", known_only=False) == []
     assert when.parse("12. 2. 08시 30분에서 09시", prev_year=2026).dates == ["2026-12-02"]
     assert when.parse("12. 2. 08시 30분에서 09시").time_text == "08:30~09:00"
     assert when.parse("2시간 동안 자리를 비웠다").time_text is None  # '2시간'은 시각이 아님
@@ -447,6 +447,9 @@ from pathlib import Path as _Path  # noqa: E402
 
 import pytest  # noqa: E402
 from app.dialogue import engine_base  # noqa: E402
+from app.inference import extract_dates  # noqa: E402
+from app.inference import extract_fields  # noqa: E402
+from app.inference import extract_names  # noqa: E402
 
 _FS = _json.loads((_Path(__file__).resolve().parents[2] / "packages/content/form-sets/mnd-hunryeong-3084/formset.json").read_text(encoding="utf-8"))
 _CHARGE_KEYS = ("charge", "record_charge")
@@ -455,7 +458,7 @@ _CHARGE_FORMS = [(f["doc"], f["role"], k) for f in _FS["forms"] for k in _CHARGE
 
 @pytest.mark.parametrize("doc,role,key", _CHARGE_FORMS)
 def test_every_charge_cell_is_chosen_charge(doc, role, key):
-    from app.documents.service import ROLES
+    from app.documents.templates import ROLES
     case = _doc_case()
     case["case_fields"].update({k: {"value": v, "knowledge_state": "known"} for k, v in
                                 (("referral_decision", "not_required"), ("warning_planned", "yes"), ("proceed_decision", "not_proceed"),

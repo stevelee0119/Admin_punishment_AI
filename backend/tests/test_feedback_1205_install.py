@@ -8,6 +8,8 @@ from app.dialogue import style as ST
 from app.dialogue.engine_text import close_connective
 from app.dialogue.read_act import _strip_when
 from app.services import allegation as AL
+from app.documents import templates
+from app.documents import versions
 
 SAID = ("2026. 12. 1. 오후 세시쯤 행정반에서 후임병 정민영이 휴가가 없는데도 있는 것처럼 휴가증을 발급해주고, "
         "오후 여섯시쯤 정민영으로부터 현금 30만원을 받은 다음, 12. 2. 점호가 끝난 밤 10시쯤 사이버도박을 했어.")
@@ -142,7 +144,7 @@ def test_confirmation_award_cells_merged_in_hwpx():
     import io, zipfile
     import xml.etree.ElementTree as ET
     from app.documents import service as S, official
-    t = S.CATALOG["D35"]
+    t = templates.CATALOG["D35"]
     out = official.render(t.file.read_bytes(), official.ops_from(t.anchors, {"awards_ref": "붙임 「상벌발췌확인서」 참조"}))
     x = ET.fromstring(zipfile.ZipFile(io.BytesIO(out)).read("Contents/section0.xml"))
     P = "{http://www.hancom.co.kr/hwpml/2011/paragraph}"
@@ -161,12 +163,12 @@ def test_confirmation_award_cells_merged_in_hwpx():
 def test_statement_forms_pending_with_article_20_2(api):
     from app.documents import service as S, catalog_forms as F
     for d in ("D30A", "D30B"):
-        t = S.CATALOG[d]
-        assert t.origin == "pending_form" and t.step == 3 and "육군규정 서식 확인 시 반영 예정" in S.form_label(t)
+        t = templates.CATALOG[d]
+        assert t.origin == "pending_form" and t.step == 3 and "육군규정 서식 확인 시 반영 예정" in templates.form_label(t)
     from tests.test_dialogue_engine import _db
     # 조문은 설치된 자료 패키지(DB)에서 읽는다(자료 업데이트를 따름, 2026-12-05 점검)
     assert "제20조의2" not in "\n".join(F.statement_form({})[0]["body"])  # DB 문맥 없이는 조문을 싣지 않음
-    preview, _, _ = F.statement_form(S._with_context(_db(api), {"settings": {}}))
+    preview, _, _ = F.statement_form(versions._with_context(_db(api), {"settings": {}}))
     body = "\n".join(preview["body"])
     assert "제20조의2(징계조사 간 휴식시간 부여)" in body
     assert "실제 조사시간이 8시간을 초과해서는 안 되고" in body and "③ 제1항의 규정은 피해자, 참고인 등" in body

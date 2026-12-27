@@ -13,6 +13,7 @@ from app.services import allegation as AL
 from app.dialogue import engine_ctx
 from app.dialogue import engine_text
 from app.dialogue import read_base
+from app.dialogue import revise_text
 from tests.conftest import new_case
 from tests.test_dialogue_engine import _case
 from tests.test_feedback_1205 import _talk
@@ -210,9 +211,9 @@ def test_step4_adding_person_is_not_a_replacement():
     """2026-12-13 실측: 4단계 '피해자 A 말고 피해자 B도 같이 맞았대요'가 상대방을 '피해자 B도 같'으로 바꿨다 — 더하는 말은 바꾸지 않는다."""
     from app.dialogue import revise as RV
     for t in ("피해자 A 말고 피해자 B도 같이 맞았대요", "손바닥 말고 주먹도 썼대요"):
-        assert RV._split_contrast(t) is None and RV.contrast_kind(t) is None, t
+        assert revise_text._split_contrast(t) is None and revise_text.contrast_kind(t) is None, t
     for t in ("손바닥이 아니라 주먹으로 때렸대요", "2회 말고 3회였어요", "2생활관이 아니라 화장실도 아니고 복도였어요"):
-        assert RV._split_contrast(t) is not None, t
+        assert revise_text._split_contrast(t) is not None, t
 
 
 def test_one_letter_swap_needs_quotes():
@@ -228,8 +229,8 @@ def test_adds_only_inside_the_new_phrase():
     from app.dialogue import revise as RV
     for t in ("11월 12일이 아니라 2026년 11월 13일이고, 장소도 3생활관이 아니라 체력단련실입니다.",
               "목격자가 이가상이 아니라 오가상이에요. 자료 이름도 목격자 일병 오가상 진술서예요"):
-        assert RV._split_contrast(t) is not None, t
-    assert RV._split_contrast("피해자 A 말고 피해자 B도 같이 맞았대요") is None
+        assert revise_text._split_contrast(t) is not None, t
+    assert revise_text._split_contrast("피해자 A 말고 피해자 B도 같이 맞았대요") is None
 
 
 from tests.flow24 import flow  # noqa: E402,F401

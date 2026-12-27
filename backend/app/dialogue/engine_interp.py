@@ -12,7 +12,7 @@ from ..domain.fields import FIELDS as SPEC
 from ..domain.util import loads
 from ..inference import extract as X
 from ..services import allegation as AL
-from . import copy as C, intent as I, interpret as R, late, morph as MO, place as P, questions as QS, shape as SH
+from . import copy as C, intent as I, interpret as R, morph as MO, place as P, questions as QS, shape as SH
 from .engine_base import _FIX, _QUESTION, _REQUEST
 from .engine_msgs import _show
 from .questions.step2 import _ITEM_PICK
@@ -24,8 +24,9 @@ from .read_change import _NOT_BUT
 from .engine_text import _AGREE, _bare, _short_no
 from .read_common import _cued, _verbatim_items
 from . import cells
-
-# 다른 모듈·시험이 이 모듈 이름으로 부르는 것(정의는 각 조각에 있다)
+from . import late_members
+from . import targets as targets_mod
+from ..inference import extract_fields
 
 
 # ---------- 말 해석기(P3, 2026-12-06) 연결 ----------
@@ -56,7 +57,7 @@ def _unread_ask(cur: cells.Question, case: dict, st: dict, said: str) -> str:
 
 def _takes_date(q: cells.Question, case: dict, st: dict) -> bool:
     try:
-        paths = [i["path"] for i in R.slot_items(q, case, st)[0]]
+        paths = [i["path"] for i in targets_mod.slot_items(q, case, st)[0]]
     except Exception:  # noqa: BLE001
         return True
     return q.slot == "when" or any(_DATE_KEY.search(p.rsplit("/", 1)[-1]) for p in paths)
@@ -79,9 +80,9 @@ def _read_wanted(case: dict, step: int, st: dict, cur: cells.Question, ftext: st
     if step >= 5:
         if P.other_cue(ftext, cur.text, case, step, P.asked(cur.slot)):
             return True
-    elif step <= R.LABEL_STEP_MAX and _cued([lab for lab in ROUTE_FIELDS], bare, own):
+    elif step <= targets_mod.LABEL_STEP_MAX and _cued([lab for lab in ROUTE_FIELDS], bare, own):
         return True
-    for q in R.upcoming(case, step, st, cur, R.NEXT_MAX):
+    for q in targets_mod.upcoming(case, step, st, cur, targets_mod.NEXT_MAX):
         if getattr(q, "cond", None) is None and _cued(QS.labels(q, case, st), bare, own):  # 갈림길 너머 질문은 예전처럼 보지 않는다
             return True
     return bool(P.has_dt(bare) and not _takes_date(cur, case, st))
@@ -189,13 +190,13 @@ def _fully_read(cur: cells.Question, text: str) -> bool:
     남는 낱말이 하나라도 있으면(읽지 못한 이름·딴말·묻는 말·행위) 예전처럼 AI가 본다."""
     if cur.slot not in ("subject", "position") or not text.strip():
         return False
-    spec = X.SPECS["s01_subject"]
+    spec = extract_fields.SPECS["s01_subject"]
     return X.covered(text, spec, X.rule_extract(text, spec, {}))
 
 
 def _member_resize(case: dict, step: int, text: str) -> bool:
     """위원이 적힌 사건의 5·6단계에서 위원 수를 다시 말한 말인가(칸 고치기·'고쳐 주세요' 되묻기보다 먼저 읽는다)."""
-    return step in (5, 6) and bool(case.get("members")) and late.resize_count(text) is not None
+    return step in (5, 6) and bool(case.get("members")) and late_members.resize_count(text) is not None
 
 
 def _slot_label(slot: str, items: list[dict]) -> str:

@@ -15,7 +15,7 @@ def test_every_remark_ending_is_treated_alike(tail):
     assert ST.past("후임의 어깨를 때렸" + tail) == "후임의 어깨를 때렸다"
     assert engine_text.formal("소속 중대장 입회하에 전달했" + tail) == "소속 중대장 입회하에 전달했음"
     assert engine_text.record_sentence("선처해 달라고 했" + tail, "징계심의대상자") == "징계심의대상자는 선처해 달라고 함."
-    assert CG._SPEECH.search("그건 제가 확인했" + tail)
+    assert change_words._SPEECH.search("그건 제가 확인했" + tail)
 
 
 def test_endings_are_defined_once():
@@ -63,6 +63,7 @@ def test_bare_predicate_never_glues_to_a_past_verb():
 from app.dialogue import place as P  # noqa: E402
 from app.dialogue import engine_slots  # noqa: E402
 from app.dialogue import engine_text  # noqa: E402
+from app.dialogue import change_words  # noqa: E402
 from tests.flow24 import EV, flow  # noqa: E402,F401
 from tests.test_dialogue_engine import fake_extractor  # noqa: E402
 

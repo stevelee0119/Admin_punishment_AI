@@ -11,6 +11,9 @@ from app.documents import service as S
 from app.dialogue import read_base
 from app.dialogue import read_change
 from app.documents import common
+from app.dialogue import late_members
+from app.documents import templates
+from app.documents import versions
 from tests.test_b2 import _add, _case_with_act, _patch
 from tests.test_dialogue_engine import _case, _db
 
@@ -18,10 +21,10 @@ BULLET = ""
 
 
 def _evidence_lines(api, c):
-    ctx = S._with_context(_db(api), _case(api, c))
-    T = S.CATALOG["D09"]
+    ctx = versions._with_context(_db(api), _case(api, c))
+    T = templates.CATALOG["D09"]
     vals, _ = T.build_values(ctx)
-    x = zipfile.ZipFile(io.BytesIO(S._render(T, vals))).read("Contents/section0.xml").decode()
+    x = zipfile.ZipFile(io.BytesIO(versions._render(T, vals))).read("Contents/section0.xml").decode()
     paras = ["".join(re.findall(r"<hp:t>([^<]*)</hp:t>", p)) for p in re.findall(r"<hp:p [^>]*>.*?</hp:p>", x, re.S)]
     i = next(k for k, p in enumerate(paras) if "증거요지" in p)
     j = next(k for k, p in enumerate(paras) if "정상자료" in p)
@@ -112,8 +115,8 @@ def test_committee_from_unit_settings_not_staff_title(api):
 def test_report_bottom_unit_uses_settings(api):
     _, c = _case_with_act(api)
     api.patch("/v1/settings", {"values": {"unit.name": "육군본부", "authority.title": "참모차장"}})
-    ctx = S._with_context(_db(api), _case(api, c))
-    _p, fields, _m = S.ROLES[S.CATALOG["D09"].role](ctx)
+    ctx = versions._with_context(_db(api), _case(api, c))
+    _p, fields, _m = templates.ROLES[templates.CATALOG["D09"].role](ctx)
     assert fields["authority_unit"] == "육군본부"
 
 
@@ -158,7 +161,7 @@ def test_gender_enough_is_info(api):
     m = say(api, c, "인사과장과 군수과장이 여성이고 나머지는 남성이에요", 6)  # 5명 중 2명(3분의 1 이상)
     n = [x for x in m if x["type"] == "notice" and "3분의 1" in x["payload"].get("text", "")]
     assert len(n) == 1 and n[0]["payload"]["level"] == "info" and "전체 5명 중 2명" in n[0]["payload"]["text"] and "위법" not in n[0]["payload"]["text"]
-    assert late.victim_gender({"acts": [{"fields": {"specific": {"value": "피해자 A에게"}}}]}) is None  # 성별을 짐작하지 않음
+    assert late_members.victim_gender({"acts": [{"fields": {"specific": {"value": "피해자 A에게"}}}]}) is None  # 성별을 짐작하지 않음
 
 
 STATEMENT = ("친하다고 생각해서 어깨동무를 했을 뿐 성적 의도는 없었고, 피해자에게 진심으로 사과하여 용서를 받았으며, 진심어린 사과를 받아들이는 것 같아 "
@@ -191,9 +194,9 @@ def test_disposition_date_in_top_right(api):
     """8단계 처분일 '2026년 12월 5일' → 징계처분서 우측 상단 날짜란(2026-12-06 사용자 요청)."""
     _, c = _case_with_act(api)
     c = _patch(api, c, [{"path": "/case/disposition_date", "value": "2026-12-05"}])
-    ctx = S._with_context(_db(api), _case(api, c))
-    T = S.CATALOG["D21"]
+    ctx = versions._with_context(_db(api), _case(api, c))
+    T = templates.CATALOG["D21"]
     vals, _ = T.build_values(ctx)
-    x = zipfile.ZipFile(io.BytesIO(S._render(T, vals))).read("Contents/section0.xml").decode()
+    x = zipfile.ZipFile(io.BytesIO(versions._render(T, vals))).read("Contents/section0.xml").decode()
     line = next(p for p in re.findall(r"<hp:t>([^<]*)</hp:t>", x) if "제" in p and "호" in p and "2026" in p)
     assert line.rstrip().endswith("2026. 12. 5.") and ".        .         ." not in x

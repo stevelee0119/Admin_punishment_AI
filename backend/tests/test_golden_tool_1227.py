@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import golden as G  # noqa: E402
 from app.inference import llm as L  # noqa: E402
+from app.dialogue import late_when  # noqa: E402
 
 MSGS = [{"role": "system", "content": "지시"}, {"role": "user", "content": "말"}]
 
@@ -105,7 +106,7 @@ def test_now_option_pins_the_clock():
     from app.dialogue import late
     undo = G.pin_now("2026-12-27T10:00")
     try:
-        assert late._now().isoformat(timespec="minutes") == "2026-12-27T10:00"  # noqa: SLF001
+        assert late_when._now().isoformat(timespec="minutes") == "2026-12-27T10:00"  # noqa: SLF001
     finally:
         undo()
-    assert late._now().year >= 2026  # noqa: SLF001
+    assert late_when._now().year >= 2026  # noqa: SLF001

@@ -4,8 +4,9 @@ from __future__ import annotations
 import re
 
 from app.documents import layout, official, tablebreak
-from app.documents.service import CATALOG, _template_bytes
+from app.documents.templates import CATALOG, _template_bytes
 from app.documents import package
+from app.documents import official_xml
 
 
 def _section(data: bytes) -> str:
@@ -45,7 +46,7 @@ def test_every_official_form_tables_break_across_pages():
 
 def test_resolution_has_two_blank_lines_between_items():
     t = CATALOG["D17"]
-    ops = official.Ops(paras=[("1. 비행건명", ["품위유지의무위반"]), ("2. 징계등 혐의사실", ["사실 한 줄"])],
+    ops = official_xml.Ops(paras=[("1. 비행건명", ["품위유지의무위반"]), ("2. 징계등 혐의사실", ["사실 한 줄"])],
                        gaps=[("2. 징계등 혐의사실", 2), ("3. 심사개요", 2)])
     sec = _section(official.render(_template_bytes(t), ops))
     texts = [("".join(re.findall(r"<hp:t>([^<]*)</hp:t>", p))).strip() for p in re.findall(r"<hp:p [^>]*>.*?</hp:p>", sec, re.S)]

@@ -15,6 +15,9 @@ from .turn_finish import _auto_surcharge, _finish, _tally_diff, _tally_proposal
 from .turn_send import _advice_msgs, _answer_msg, _applied_msg, _current, _msg, _question_msg
 from .turn_state import _Turn, _law, _notice
 from . import cells
+from . import late_members
+from . import late_recusal
+from . import late_when
 
 
 def _after_tally(tn: _Turn) -> None:
@@ -46,7 +49,7 @@ def _after_deferral_limit(tn: _Turn) -> None:
 
 def _after_gender_check(tn: _Turn) -> None:
     """성범죄·성희롱 사건: 피해자와 같은 성별 위원 3분의 1 이상(징계령 제5조③, 2026-12-06)."""
-    got = late.gender_composition_note(tn.case)
+    got = late_members.gender_composition_note(tn.case)
     if got:
         note, bad = got
         extra = {"procedural": True, "highlight": ["위원회 구성에 위법 소지"]} if bad else {}
@@ -56,7 +59,7 @@ def _after_gender_check(tn: _Turn) -> None:
 def _after_recusal_advice(tn: _Turn) -> None:
     """6단계 제척 사유(훈령 제30조①)에 해당하는 위원 → 조문 원문과 함께 제외 안내(2026-12-05)."""
     note = tn.st.pop("recusal_note", "")
-    _notice(tn, note, level="warning", procedural=True, highlight=late.recusal_highlights(note), sources=_law(tn, "ADM_3084:제30조", "LAW_MPA:제58조의3"))
+    _notice(tn, note, level="warning", procedural=True, highlight=late_recusal.recusal_highlights(note), sources=_law(tn, "ADM_3084:제30조", "LAW_MPA:제58조의3"))
 
 
 def _after_recusal_check(tn: _Turn) -> None:
@@ -81,9 +84,9 @@ def _after_values(tn: _Turn, after: "str | None", changes: list[dict], was_curre
     paths = {c["path"] for c in changes}
     if tn.place_note:  # AI가 고른 다른 빈 칸에 넣었음을 알린다(되돌리기: '취소해 주세요')
         _notice(tn, tn.place_note)
-    npn = late.notice_period_note(tn.case, paths) if tn.step >= 5 else None
+    npn = late_when.notice_period_note(tn.case, paths) if tn.step >= 5 else None
     if npn:  # 출석통지서 도달 기한 안내·경고(군인 징계령 제9조①, 사용자 결정 2026-12-05)
-        tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "notice", {**npn, "sources": knowledge.get_articles(tn.db, late.NOTICE_SOURCES)}, tn.rid))
+        tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "notice", {**npn, "sources": knowledge.get_articles(tn.db, late_when.NOTICE_SOURCES)}, tn.rid))
     if tn.step >= 5 and "/case/notice_special" in paths and cells.val(tn.case["case_fields"], "notice_special"):
         if DL.attend_late(tn.case):  # 늦은 도달 + 특별한 사정 기록 → 경고 단계를 낮춘다(2026-12-13 사용자 요청)
             _notice(tn, C.NOTICE_EXCUSED)
@@ -95,10 +98,10 @@ def _after_values(tn: _Turn, after: "str | None", changes: list[dict], was_curre
     if after in _AFTER:
         _AFTER[after](tn)
     if tn.step in (5, 6) and any(p.endswith("/recusal") for p in paths):
-        short = late.recusal_shortfall(tn.case)  # 제척 등을 빼면 제5조 구성 인원에 못 미치는지(2026-12-05 사용자 요청)
+        short = late_recusal.recusal_shortfall(tn.case)  # 제척 등을 빼면 제5조 구성 인원에 못 미치는지(2026-12-05 사용자 요청)
         if short:
             _notice(tn, short, level="warning", procedural=True, highlight=[short.split(". ")[0]] if "못 미쳐요" in short else [],
-                    sources=knowledge.get_articles(tn.db, late.MEMBER_SOURCES))
+                    sources=knowledge.get_articles(tn.db, late_members.MEMBER_SOURCES))
     if after in _AFTER_LAST:
         _AFTER_LAST[after](tn)
     if tn.slot and tn.slot != "done":

@@ -9,8 +9,7 @@ import re
 from . import cells as CL, early as EY, when
 from .engine_text import _SHORT_YES, _bare, _it, _short_no
 from .read_base import _WORD2
-
-# 다른 모듈·시험이 이 모듈 이름으로 부르는 것(정의는 각 조각에 있다)
+from . import early_victim
 
 
 def _victim_request_items(v: dict, text: str, whole: bool = False) -> list[dict]:
@@ -43,7 +42,7 @@ def _victim_pref_items(v: dict, text: str) -> list[dict]:
     사용자 결정(2026-12-06): 피해자에 관해 무엇이든 읽었으면, 따로 말하지 않은 의사는 빈칸이 아니라 '모름'으로 남긴다.
     아무것도 읽지 못한 말은 저장하지 않는다(다시 묻는다)."""
     vid = v["id"]
-    got = EY.victim_prefs(text)
+    got = early_victim.victim_prefs(text)
     out: list[dict] = []
     if got.get("rights") in ("yes", "no"):
         out.append(_it(f"/parties/{vid}/rights_notified", got["rights"]))

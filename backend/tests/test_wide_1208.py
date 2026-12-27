@@ -14,6 +14,7 @@ import pytest
 from app.dialogue import engine as E
 from app.dialogue import interpret as R
 from app.dialogue import engine_interp
+from app.dialogue import targets as targets_mod
 from tests.flow24 import EV, flow  # noqa: F401
 from tests.test_dialogue_engine import fake_extractor
 from tests.test_interpret_1206 import mode, ref_of  # noqa: F401
@@ -57,7 +58,7 @@ def test_plain_answers_skip_the_reader():
 
 
 def test_parse_accepts_unknown_mark():
-    ts = [R.Target(1, "now", "무엇을 건의할까요?", "decision")]
+    ts = [targets_mod.Target(1, "now", "무엇을 건의할까요?", "decision")]
     rd = R.parse({"parts": [{"to": "U", "quote": "아직 결정을 못 했습니다"}]}, "아직 결정을 못 했습니다. 보고 뒤에 정하겠습니다", ts)
     assert rd and [p.to for p in rd.unknowns] == ["U"] and R.only_unknown(rd)
 
@@ -117,7 +118,7 @@ def test_prev_targets_are_not_listed_without_a_cue_when_ai_is_called(flow, monke
 
 
 def test_parse_keeps_a_lone_unknown_mark_whose_quote_is_not_verbatim():
-    ts = [R.Target(1, "now", "무엇을 건의할까요?", "decision")]
+    ts = [targets_mod.Target(1, "now", "무엇을 건의할까요?", "decision")]
     text = "아직 결정을 못 했습니다. 보고 뒤에 정하겠습니다"
     rd = R.parse({"parts": [{"to": "U", "quote": "아직 결정 못함"}]}, text, ts)
     assert rd and R.only_unknown(rd) and rd.parts[0].quote == text

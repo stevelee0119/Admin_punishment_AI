@@ -16,6 +16,7 @@ MAX_TOTAL = 80 * 1024 * 1024
 MAX_ENTRIES = 500
 REQUIRED = ("mimetype", "META-INF/container.xml", "Contents/content.hpf", "Contents/header.xml")
 _SECTION = re.compile(r"^Contents/section\d+\.xml$")
+PARA_COUNT = re.compile(r'<hh:paraProperties itemCnt="(\d+)">')  # 머리 정보의 문단 모양 개수
 
 
 class HwpxError(Exception):

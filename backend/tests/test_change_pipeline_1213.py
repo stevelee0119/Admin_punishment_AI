@@ -2,11 +2,12 @@
 가짜 AI(정해 둔 판단)를 프로그램 경로에 끼워 구조만 고정한다(실제 모델 실측은 eval_dialogue)."""
 from tests.flow24 import flow  # noqa: F401
 from app.dialogue import engine as E, change as CG
+from app.dialogue import change_check
 
 
 def _with_ai(monkeypatch, raw_of):
     orig = E.handle
-    monkeypatch.setattr(E, "handle", lambda *a, **k: orig(*a, **{**k, "changer": lambda acts, said: CG.check(acts, raw_of(said), said)}))
+    monkeypatch.setattr(E, "handle", lambda *a, **k: orig(*a, **{**k, "changer": lambda acts, said: change_check.check(acts, raw_of(said), said)}))
 
 
 def test_ai_kinds_replace_word_lists(flow, monkeypatch):  # noqa: F811

@@ -5,6 +5,7 @@ import zipfile
 import io
 
 from app.documents import package
+from app.inference import extract_fields
 from tests.conftest import new_case
 from tests.test_b2 import _add, _case_with_act, _patch
 
@@ -225,7 +226,7 @@ def test_step8_documents_and_undeliverable(api):
 def test_official_forms_render_valid_hwpx_with_values(api):
     """공식 원본에 채운 결과가 유효한 HWPX이고 값이 들어갔는지(서식 고정 문구 보존)."""
     from app.documents import official
-    from app.documents.service import CATALOG, _template_bytes
+    from app.documents.templates import CATALOG, _template_bytes
     v, c = _full_to(api, 8)
     c = _patch(api, c, [{"path": "/case/disposition_date", "value": "2026-12-20"}, {"path": "/case/delivery_status", "value": "delivered"},
                         {"path": "/case/delivered_at", "value": "2026-12-21 09:30"}, {"path": "/subject/service_number", "value": "00-00000000"}])
@@ -277,15 +278,15 @@ def test_extraction_specs_for_later_steps():
     from app.inference import extract as X
     from app.services.evidence import _valid_candidate
     t = "2026년 12월 1일에 요구했고 2026년 12월 10일 오후 2시에 대대 본부 회의실에서 열립니다."
-    cands = X.rule_extract(t, X.SPECS["s05_hearing"], {})
+    cands = X.rule_extract(t, extract_fields.SPECS["s05_hearing"], {})
     got = {c.path: c.value for c in cands if _valid_candidate(t, c)}
     assert got == {"/case/referral_date": "2026-12-01", "/case/hearing_datetime": "2026-12-10 14:00"}
     t = "2026년 12월 20일 처분했고 2026년 12월 21일 9시 30분에 교부했습니다."
-    got = {c.path: c.value for c in X.rule_extract(t, X.SPECS["s08_delivery"], {}) if _valid_candidate(t, c)}
+    got = {c.path: c.value for c in X.rule_extract(t, extract_fields.SPECS["s08_delivery"], {}) if _valid_candidate(t, c)}
     assert got["/case/delivered_at"] == "2026-12-21 09:30" and got["/case/delivery_status"] == "delivered"
     # LLM 인용 경로: 표결 표 수
     t = "군기교육 10일 2표, 근신 7일 1표입니다."
     items = [{"field": "disposition", "entity": "1", "quote": "군기교육"}, {"field": "period", "entity": "1", "quote": "10일"},
              {"field": "count", "entity": "1", "quote": "2표"}]
-    got = {c.path: c.value for c in X.from_llm_items(t, X.SPECS["s06_vote"], items, {}) if _valid_candidate(t, c)}
+    got = {c.path: c.value for c in X.from_llm_items(t, extract_fields.SPECS["s06_vote"], items, {}) if _valid_candidate(t, c)}
     assert got == {"/votes/+1/disposition": "군기교육", "/votes/+1/period": "10일", "/votes/+1/count": "2"}

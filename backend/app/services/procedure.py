@@ -19,7 +19,7 @@ from ..rules.engine import _p07_final
 from ..retrieval.passages import keywords
 from .casefacts import _cf, _final_kind
 
-from ..documents.service import CATALOG  # 공식 서식 목록에 있는 문서만 안내한다(임의 양식 금지)
+from ..documents.templates import CATALOG  # 공식 서식 목록에 있는 문서만 안내한다(임의 양식 금지)
 from ..retrieval import passages
 
 

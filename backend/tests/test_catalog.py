@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 from app.documents import official
-from app.documents.service import CATALOG, _template_bytes
+from app.documents.templates import CATALOG, _template_bytes
 from app.documents import package
+from app.documents import templates
+from app.documents import versions
 from tests.conftest import new_case
 from tests.test_b2 import _case_with_act, _patch
 
@@ -15,7 +17,7 @@ def _xml(api, c, tid):
     full = api.get(f"/v1/cases/{c['id']}").json()["data"]
     from app.documents import service as S
     values = api.get("/v1/settings").json()["data"]["values"]
-    vals, _ = CATALOG[tid].build_values(S.with_settings(full, values))
+    vals, _ = CATALOG[tid].build_values(versions.with_settings(full, values))
     return package.read_package(official.render(_template_bytes(CATALOG[tid]), vals["__ops__"]))["Contents/section0.xml"].decode("utf-8")
 
 
@@ -125,9 +127,9 @@ def test_advice_does_not_name_removed_documents():
 def test_retired_form_version_answers_404_not_500(api, monkeypatch):
     from app.documents import service as S
     c = new_case(api)
-    monkeypatch.setitem(S.CATALOG, "DX", S.CATALOG["D09"].__class__(**{**S.CATALOG["D09"].__dict__, "type_id": "DX"}))
+    monkeypatch.setitem(templates.CATALOG, "DX", templates.CATALOG["D09"].__class__(**{**templates.CATALOG["D09"].__dict__, "type_id": "DX"}))
     v = api.post(f"/v1/cases/{c['id']}/documents", {"type_id": "DX", "expected_revision": c["revision"]}).json()["data"]
-    monkeypatch.delitem(S.CATALOG, "DX")
+    monkeypatch.delitem(templates.CATALOG, "DX")
     for r in (api.get(f"/v1/document-versions/{v['id']}/preview"),
               api.post(f"/v1/document-versions/{v['id']}/export", {}),
               api.post(f"/v1/document-versions/{v['id']}/complete", {"expected_revision": c["revision"], "acknowledged": True})):

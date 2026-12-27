@@ -28,12 +28,13 @@ from . import guide
 LEGAL_DOCS = ("LAW_MPA", "DEC_MDD", "RUL_MDD", "ADM_3084", "LAW_MSB", "LAW_RTA")  # 군인복무기본법(의무)·도로교통법 제44조(2026-12-01 추가)
 EXCLUDED_CHAPTERS = ("제4장 군무원징계",)
 TOTAL_MAX = 1800
+_ASKS_WHEN = re.compile(r"언제|기한|며칠|기간|까지|이내|얼마나")
 # 질문 의도 → 그 의도에 답하는 항의 표현(발췌 고르기 가중치)
-_INTENT = ((re.compile(r"언제|기한|며칠|기간|까지|이내|얼마나"), re.compile(r"\d+\s*일|이내|전에|전까지|지체\s*없이|기간|년")),
+_INTENT = ((_ASKS_WHEN, re.compile(r"\d+\s*일|이내|전에|전까지|지체\s*없이|기간|년")),
            (re.compile(r"몇\s*명|인원|구성"), re.compile(r"\d+\s*명|명\s*이상|명\s*이하|위원")),
            (re.compile(r"어떻게|방법|절차|처리"), re.compile(r"하여야|해야|한다|할\s*수\s*있다")))
 # 질문 의도 → 그 의도를 다루는 조문 제목(조문 고르기 가중치)
-_TITLE_INTENT = ((re.compile(r"언제|기한|며칠|기간|까지|이내|얼마나"), re.compile(r"기간|기한|시효")),
+_TITLE_INTENT = ((_ASKS_WHEN, re.compile(r"기간|기한|시효")),
                  (re.compile(r"몇\s*명|인원"), re.compile(r"구성")),
                  (re.compile(r"어떻게|방법|절차"), re.compile(r"방법|절차|제기|집행|처리")))
 

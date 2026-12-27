@@ -12,7 +12,7 @@ from tests.test_feedback_1205 import _last_q, _talk
 
 
 def _pos(t, u):
-    return X.find_position(t, 0, ((t.find(u), t.find(u) + len(u)),) if u else ())
+    return extract_names.find_position(t, 0, ((t.find(u), t.find(u) + len(u)),) if u else ())
 
 
 @pytest.mark.parametrize("text,unit,pos", [
@@ -25,7 +25,7 @@ def _pos(t, u):
     ("제3보병대대 1중대 병장 홍길동", "제3보병대대 1중대", None),
 ])
 def test_unit_and_position(text, unit, pos):
-    u = X.find_unit(text)
+    u = extract_names.find_unit(text)
     assert u == unit
     m = _pos(text, u)
     assert (m.group(1) if m else None) == pos
@@ -33,16 +33,16 @@ def test_unit_and_position(text, unit, pos):
 
 @pytest.mark.parametrize("text", ["사무실에서 병장 홍길동을 때렸어", "행정반 사무실에서 때렸어", "회의실 앞에서", "그 결과 병장이 됐어"])
 def test_places_and_common_words_are_not_units(text):
-    assert X.find_unit(text) is None
+    assert extract_names.find_unit(text) is None
 
 
 def test_widen_ai_quote_cut_mid_word():
     """AI가 '과'를 조사로 읽어 '정책실 인공지능정책'만 고르면 낱말 끝까지 넓힌다. 조사만 붙은 경우는 그대로."""
     t = "정책실 인공지능정책과 병장 홍길동입니다."
-    assert X.widen_unit_quote(t, "정책실 인공지능정책") == "정책실 인공지능정책과"
-    assert X.widen_unit_quote("제3대대는 병장", "제3대대") == "제3대대"
-    assert X.widen_unit_quote("정책실 인공지능정책과에서 근무", "정책실 인공지능정책") == "정책실 인공지능정책과"
-    spec = X.SPECS["s01_subject"]
+    assert extract_names.widen_unit_quote(t, "정책실 인공지능정책") == "정책실 인공지능정책과"
+    assert extract_names.widen_unit_quote("제3대대는 병장", "제3대대") == "제3대대"
+    assert extract_names.widen_unit_quote("정책실 인공지능정책과에서 근무", "정책실 인공지능정책") == "정책실 인공지능정책과"
+    spec = extract_fields.SPECS["s01_subject"]
     got = X.from_llm_items(t, spec, [{"field": "unit", "entity": "", "quote": "정책실 인공지능정책"}], {})
     assert [(c.value, c.source_quote) for c in got] == [("정책실 인공지능정책과", "정책실 인공지능정책과")]
 
@@ -69,6 +69,8 @@ def test_position_sentence_with_previous_unit_and_position(api):
 
 # ---------- 상대방·동기 중복 기재 방지와 동기 문어체(2026-12-06 사용자 점검) ----------
 from app.dialogue import style as ST  # noqa: E402
+from app.inference import extract_fields  # noqa: E402
+from app.inference import extract_names  # noqa: E402
 
 SAID = ("11. 1. 15시 경 과장이던 이철호 대령에게 '못해먹겠네'라고 불손한 발언을 하였고, "
         "10. 15. 에는 후임으로 인수인계 중이던 이진석 중령에게 똑바로 하라는 이유로 엉덩이를 한대 때렸다.")

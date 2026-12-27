@@ -5,7 +5,8 @@ import re
 
 from ...inference.base import Candidate
 from ..engine_text import _it, _short_no, clean, formal
-from ..late import _cf, _clauses, _resolve_dt
+from ..late_when import _cf, _resolve_dt
+from ..late import _clauses
 from ...domain import route
 from .. import copy as C
 from ..cells import Question, rec, val

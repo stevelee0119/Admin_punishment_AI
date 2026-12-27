@@ -14,6 +14,7 @@ from app.services import allegation as AL
 from app.dialogue import cells as cells_mod
 from app.documents import facts
 from app.documents import package
+from app.documents import templates
 
 
 def test_motive_drops_reported_speech_tail():
@@ -147,7 +148,7 @@ def test_notice_reason_cell_left_aligned():
 def test_request_notice_writes_see_attachment_and_attachment_has_facts():
     from app.documents import catalog_c as C
     from app.documents import service as S
-    assert "D12S" in S.CATALOG and S.CATALOG["D12S"].origin == "attachment" and S.CATALOG["D12S"].step == 5
+    assert "D12S" in templates.CATALOG and templates.CATALOG["D12S"].origin == "attachment" and templates.CATALOG["D12S"].step == 5
     case = {"case_fields": {}, "acts": [], "subject": {"fields": {}}, "settings": {}}
     try:
         _, fields, _ = C.request_notice(case)

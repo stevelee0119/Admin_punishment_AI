@@ -4,7 +4,6 @@ from __future__ import annotations
 import re
 
 from ..domain import ranks as _ranks
-from ..inference import extract as X
 from . import cells as CL, concrete, frames as FR, style as ST, when
 from ..inference.extract import ALIAS as _ALIAS
 from .engine_base import _RANK, _TIMEWORD
@@ -12,6 +11,8 @@ from .engine_ctx import _CONJ_END, _KINDER
 from .engine_text import _AGREE, _bare, _close_verb_go, _content_of, _it, clean, formal
 from .read_base import _ap
 from .read_place import _act_place
+from ..inference import extract_dates
+from ..inference import extract_names
 
 
 def _ai_kind_items(got: list[dict], prefix: str) -> list[dict]:
@@ -153,7 +154,7 @@ def _act_part(text: str) -> str | None:
     """대상자 답 속 행위 부분('…운전병인데, 12월 2일에 늦잠을 자서 …'). 날짜나 비위 낱말이 있는 뒤 마디만."""
     parts = re.split(r"(?<=[^\d\s][.!?])\s+|(?<=인데)\s*,?\s+|(?<=이고)\s*,\s*|(?<=예요)\s*,?\s+|(?<=이에요)\s*,?\s+|(?<=입니다)\s*,?\s+", text.strip())
     for i, seg in enumerate(parts[1:], start=1):
-        if concrete.kind(seg) or X.find_dates(seg, known_only=False) or _LATE.search(seg):
+        if concrete.kind(seg) or extract_dates.find_dates(seg, known_only=False) or _LATE.search(seg):
             return " ".join(parts[i:]).strip()
     return None
 
@@ -166,7 +167,7 @@ def _strip_when(text: str, times: bool = True) -> str:
     k = when.head_end(text)  # 문장 속 일시('…에게 12. 2. 아침 출근길에 …')는 행위 내용이라 남긴다(2026-12-07)
     if k < len(text):
         return (_strip_when(text[:k], times) + " " + text[k:].strip()).strip(" ,")
-    spans = [(h.start, h.end) for h in X.find_dates(text, known_only=False)]
+    spans = [(h.start, h.end) for h in extract_dates.find_dates(text, known_only=False)]
     if times:  # 인용한 말 속 시각('…밤 12시까지 근무해야 한다고 …')은 행위 시각이 아니므로 남긴다(2026-12-07)
         quoted = when.quoted_spans(text)
         spans += [m.span() for m in re.finditer(rf"(?:{_HM})\s*(?:쯤|경|께)?\s*(?:부터|까지)?\s*(?:에는|에|)(?![가-힣\d])", text)
@@ -189,7 +190,7 @@ def _act_items(clause: str) -> tuple[list[dict], str | None]:
     items: list[dict] = []
     need_year = None
     w = when.parse(clause)
-    yearless = [h for h in X.find_dates(clause, known_only=False) if h.value is None]
+    yearless = [h for h in extract_dates.find_dates(clause, known_only=False) if h.value is None]
     if "year" in w.missing and yearless:
         h = yearless[0]
         mm = re.match(r"\s*(\d{1,2})\D+(\d{1,2})", h.quote)
@@ -256,16 +257,16 @@ def _at_act_items(case: dict, text: str) -> list[dict]:
         rk = _ranks.find(text, r"이|였|[\s,.]|$")
         if rk:
             said["rank"] = rk
-        un = X.find_unit(text)
+        un = extract_names.find_unit(text)
         if un:
             said["unit"] = un
-        ps = X.find_position(text, 0, tuple((i, i + len(un)) for i in [text.find(un) if un else -1] if i >= 0))
+        ps = extract_names.find_position(text, 0, tuple((i, i + len(un)) for i in [text.find(un) if un else -1] if i >= 0))
         if ps:
             said["position"] = ps.group(1)
         return [_it(f"/subject/{k}_at_act", v) for k, v in said.items() if v]
-    unit = X.find_unit(text)
+    unit = extract_names.find_unit(text)
     skip = tuple((i, i + len(unit)) for i in [text.find(unit) if unit else -1] if i >= 0)
-    pm = X.find_position(text, 0, skip)
+    pm = extract_names.find_position(text, 0, skip)
     rank = _ranks.find(text, r"이|였|[\s,.]|$")
     out = []
     if pm:

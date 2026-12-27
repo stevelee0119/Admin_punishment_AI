@@ -1,7 +1,7 @@
 """단계 마무리와 화면이 뒤이어 부르는 두 번째 요청(문장 정리·사실 묶기·추천 기다림), 앱이 스스로 정하는 값(징계부가금·부대 정보·표결 계산)."""
 from __future__ import annotations
 
-from ..documents.service import settings_values
+from ..documents.versions import settings_values
 from ..domain import fields as F
 from ..domain.errors import ApiError
 from ..domain.util import loads

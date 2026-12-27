@@ -24,6 +24,7 @@ from pathlib import Path
 import time
 from .reply import _ok
 from . import schemas
+from ..documents import exports
 
 
 def register(app, ctx) -> None:
@@ -69,7 +70,7 @@ def register(app, ctx) -> None:
             dest = ctx.settings.exports_dir
         else:
             raise ApiError(400, "CAPABILITY_REQUIRED", "저장 위치를 먼저 선택해 주세요.")
-        return _ok(doc_svc.export_public_form(ov.db, form_id, dest, c["internal_number"]), request.state.rid)
+        return _ok(exports.export_public_form(ov.db, form_id, dest, c["internal_number"]), request.state.rid)
 
     @app.get("/v1/cases/{case_id}/steps/{step}")
     async def step_get(request: Request, case_id: str, step: int):

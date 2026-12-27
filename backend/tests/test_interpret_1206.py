@@ -18,6 +18,7 @@ from app.dialogue import cells
 from app.dialogue import engine_base
 from app.dialogue import engine_interp
 from app.dialogue import turn_send
+from app.dialogue import targets as targets_mod
 from tests.test_dialogue_engine import _case, _db, fake_extractor
 from tests.test_dialogue_review import _new
 from tests.test_dialogue_s5_10 import cf, q, start
@@ -75,8 +76,8 @@ def notices(m):
 
 # ---- 출력 검사(parse) ----
 def _targets():
-    return [R.Target(1, "now", "언제 요구했나요?", "referral_date"), R.Target(2, "open", "위원회 장소", "hearing_place"),
-            R.Target(3, "filled", "징계권자 직위", "authority_title", "현재 값: 대대장")]
+    return [targets_mod.Target(1, "now", "언제 요구했나요?", "referral_date"), targets_mod.Target(2, "open", "위원회 장소", "hearing_place"),
+            targets_mod.Target(3, "filled", "징계권자 직위", "authority_title", "현재 값: 대대장")]
 
 
 def test_parse_keeps_only_verbatim_quotes_and_listed_targets(numbered):
@@ -116,7 +117,7 @@ def test_targets_come_from_existing_tables(api, numbered):
     case = _case(api, c)
     st = engine_base._state(_db(api), c["id"], 5)  # noqa: SLF001
     cur = turn_send._current(case, 5, st)  # noqa: SLF001
-    ts = R.targets_for(case, 5, st, cur)
+    ts = targets_mod.targets_for(case, 5, st, cur)
     assert ts[0].kind == "now" and ts[0].key == cur.slot == "committee"
     asked = {t.key for t in ts if t.kind == "asked"}
     opens = {t.key for t in ts if t.kind == "open"}
@@ -132,7 +133,7 @@ def test_upcoming_does_not_touch_case(api):
     st = engine_base._state(_db(api), c["id"], 1)  # noqa: SLF001
     cur = turn_send._current(case, 1, st)  # noqa: SLF001
     before = _case(api, c)["revision"]
-    nxt = R.upcoming(case, 1, st, cur)
+    nxt = targets_mod.upcoming(case, 1, st, cur)
     assert nxt and all(isinstance(x, cells.Question) for x in nxt) and nxt[0].slot != cur.slot
     assert _case(api, c)["revision"] == before and engine_base._state(_db(api), c["id"], 1) == st  # noqa: SLF001
 

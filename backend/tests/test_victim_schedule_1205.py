@@ -3,14 +3,15 @@ from __future__ import annotations
 
 from app.documents import service as S
 from app.services import advice
+from app.documents import templates
 from tests.conftest import new_case
 from tests.test_b2 import _patch
 from tests.test_c import _to_step5
 
 
 def test_pending_form_at_step5():
-    t = S.CATALOG["D13V"]
-    assert t.origin == "pending_form" and t.step == 5 and "육군규정 서식 확인 시 반영 예정" in S.form_label(t)
+    t = templates.CATALOG["D13V"]
+    assert t.origin == "pending_form" and t.step == 5 and "육군규정 서식 확인 시 반영 예정" in templates.form_label(t)
 
 
 def test_only_when_victim_asked(api):

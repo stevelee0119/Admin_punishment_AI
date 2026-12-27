@@ -6,26 +6,10 @@ import re
 from .. import copy as C
 from .. import place as P
 from ..engine_text import _AGREE, _bare, _is_no, _it, _short_no, formal, record_sentence
-from ..late import (
-    MEMBER_MAX,
-    _ABSTAIN,
-    _COUNT,
-    _DISP,
-    _DISP_NAMED,
-    _KNUM,
-    _KOR_COUNT,
-    _VOTE,
-    _VOTE_REV,
-    _abstain_n,
-    _cf,
-    _disp,
-    _resolve_dt,
-    counsel_name,
-    participation_other,
-    participation_parts,
-    participation_text,
-    shape,
-)
+from ..late_members import MEMBER_MAX, _ABSTAIN, _COUNT, _KNUM, _abstain_n
+from ..late import _DISP, _DISP_NAMED, _KOR_COUNT, _VOTE, _VOTE_REV, _disp, shape
+from ..late_when import _cf, _resolve_dt
+from ..late_attend import counsel_name, participation_other, participation_parts, participation_text
 from ...domain import route
 from ..cells import Question, rec
 from .ask import _q

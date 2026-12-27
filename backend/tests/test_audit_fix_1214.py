@@ -8,6 +8,7 @@ from app.dialogue.engine_text import formal, record_sentence
 from app.dialogue.engine_slots import strip_filler
 
 from .flow24 import EV, flow  # noqa: F401
+from app.inference import extract_fields
 
 
 # ---- 1. 기다려 달라는 꼴은 모든 단계에서 저장하지 않는다(예전: 1·7단계에서 저장) ----
@@ -203,8 +204,8 @@ def test_vote_total_people_is_not_a_vote(flow):  # noqa: F811
 def test_position_label_with_object_particle_is_not_value():
     from app.inference import extract as X
     t = "지금 직책을 적는 건지 사건 당시 직책을 적는 건지 헷갈리네요"
-    assert not X.rule_extract(t, X.SPECS["s01_subject"], {})
-    assert [(c.path, c.value) for c in X.rule_extract("직책은 운전병이에요", X.SPECS["s01_subject"], {})] == [("/subject/position", "운전병")]
+    assert not X.rule_extract(t, extract_fields.SPECS["s01_subject"], {})
+    assert [(c.path, c.value) for c in X.rule_extract("직책은 운전병이에요", extract_fields.SPECS["s01_subject"], {})] == [("/subject/position", "운전병")]
 
 
 def test_filler_does_not_break_candidate_offsets(flow):  # noqa: F811

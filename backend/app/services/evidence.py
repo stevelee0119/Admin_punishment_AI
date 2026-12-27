@@ -5,8 +5,8 @@ import re
 
 from ..domain import fields as F, ranks as _ranks
 from ..domain.errors import ApiError
-from ..inference import extract as X
 from ..inference.base import Candidate
+from ..inference import extract_dates
 
 
 _DUMMY = "00000000-0000-4000-8000-000000000000"
@@ -16,9 +16,9 @@ def _dates_in(quote: str, text: str | None = None, start: int = 0) -> list[str]:
     """인용문 안의 날짜(YYYY-MM-DD). 연도를 생략한 날짜는 원문 전체에서 추출기와 같은 방식으로 연도를 정한다.
     일만 있는 정정(예: '12일')은 '--12'로 돌려준다."""
     if text is not None:
-        out = [h.value for h in X.find_dates(text) if start <= h.start and h.end <= start + len(quote)]
+        out = [h.value for h in extract_dates.find_dates(text) if start <= h.start and h.end <= start + len(quote)]
     else:
-        out = [h.value for h in X.find_dates(quote)]
+        out = [h.value for h in extract_dates.find_dates(quote)]
     if not out:
         out = [f"--{int(m.group(1)):02d}" for m in re.finditer(r"(?<![\d월.])(\d{1,2})\s*일", quote)]
     return out
@@ -52,7 +52,7 @@ def _valid_candidate(text: str, c: Candidate) -> bool:
         n = len([d for d in _dates_in(quote, text, c.source_start) if not d.startswith("--")])
         return (c.value == "exact" and n >= 1) or (c.value == "range" and n >= 2) or c.value in ("free_text", "unknown")
     if ref.spec.type == "datetime":
-        return any(X.iso_dt(m) == c.value for m in X._DT.finditer(quote))  # noqa: SLF001
+        return any(extract_dates.iso_dt(m) == c.value for m in extract_dates._DT.finditer(quote))  # noqa: SLF001
     if ref.spec.type == "int":
         return re.search(r"(?<!\d)" + re.escape(c.value) + r"(?!\d)", quote) is not None
     if ref.spec.type == "enum":

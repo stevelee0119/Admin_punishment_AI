@@ -20,8 +20,8 @@ from pathlib import Path
 from ..domain.util import now_utc
 from ..repositories.db import Database
 from ..services import cases as case_svc
-from .service import hangul_version
-from . import service as _docs
+from .hangul import hangul_version
+from . import hangul
 
 CAPABILITY = "open-copy"  # document_exports.export_capability_id: 한글로 연 사본의 표지
 JOURNAL = "hangul-cleanup.json"
@@ -129,7 +129,7 @@ def sweep(db: Database, blobs_dir: Path, blob_key: bytes, open_dir: Path, watch:
                 case = case_svc.get_case(db, row["case_id"])
                 base = (watch.get(str(p)) or {}).get("version_id") or _baseline(db, case, row)
                 # 한글이 내용 변화 없이 다시 저장한 파일도 지운다(글자가 같으면 changed가 False)
-                done = not _docs.import_hangul(db, blobs_dir, blob_key, case, base or row["version_id"], data)["changed"]
+                done = not hangul.import_hangul(db, blobs_dir, blob_key, case, base or row["version_id"], data)["changed"]
                 if not done and base and str(p) not in watch:
                     watch[str(p)] = {"case_id": row["case_id"], "version_id": base, "mtime": None}
         except Exception as exc:  # noqa: BLE001 — 읽지 못하는 사본은 남긴다(잠금 해제·종결을 막지 않음)

@@ -6,37 +6,17 @@ import re
 from .. import copy as C
 from .. import when
 from ..engine_text import _is_no, _it, _short_no, clean, formal
-from ..late import (
-    MEMBER_MAX,
-    MEMBER_MIN,
-    RECUSAL_GROUNDS,
-    _HHMM,
-    _SAME,
-    _YEAR,
-    _after_dt,
-    _cf,
-    _genders,
-    _member_spans,
-    _members,
-    _place,
-    _resolve_dt,
-    auto_committee,
-    committee_of,
-    committee_parts,
-    dt_parts,
-    label_unnamed,
-    member_count,
-    recusal_note,
-    recusal_reasons,
-    shape,
-)
+from ..late_members import MEMBER_MAX, MEMBER_MIN, _genders, _members
+from ..late_recusal import RECUSAL_GROUNDS, _member_spans, label_unnamed, recusal_note, recusal_reasons
+from ..late_when import _HHMM, _SAME, _YEAR, _after_dt, _cf, _place, _resolve_dt, dt_parts
+from ..late import auto_committee, committee_of, committee_parts, member_count, shape
 from .common_late import read_tracked_date
 from ...domain import route
 from ..cells import Question, rec, val
 from .ask import _q
 from .common_late import sexual_charge
 from .spec import Answer, AnswerCtx, QuestionSpec as Q
-from ...documents.service import settings_values, with_settings
+from ...documents.versions import settings_values, with_settings
 from ..late import UNDELIVERED
 
 

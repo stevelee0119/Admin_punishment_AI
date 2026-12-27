@@ -12,6 +12,7 @@ import pytest
 
 from tests.flow24 import EV, flow  # noqa: F401
 from app.dialogue import engine_read
+from app.dialogue import early_victim
 
 NO_ACT = "__no_act__"  # 행위 칸이 하나도 바뀌지 않아야 한다
 
@@ -492,7 +493,7 @@ def test_edit_from_old_rank(flow):  # noqa: F811
 ])
 def test_adverbial_result_only_before_another_topic(text, expect):
     from app.dialogue import early as EY  # noqa: PLC0415
-    got = EY.victim_prefs(text)
+    got = early_victim.victim_prefs(text)
     assert {k: v for k, v in got.items() if k != "rights"} == expect, (text, got)
 
 
@@ -779,7 +780,7 @@ _EMBED_JOINED = [
 @pytest.mark.parametrize("text,want", _EMBED_JOINED)
 def test_victim_embedded_question_with_joining_particle(text, want):
     from app.dialogue import early as EY  # noqa: PLC0415
-    got = EY.victim_prefs(text)
+    got = early_victim.victim_prefs(text)
     assert {k: got.get(k) for k in want} == want, (text, got)
     assert got.get("rights") == "yes", (text, got)
 
@@ -793,7 +794,7 @@ def test_victim_embedded_question_with_joining_particle(text, want):
 ])
 def test_victim_thinking_it_over_in_any_conjugation(text):
     from app.dialogue import early as EY  # noqa: PLC0415
-    got = EY.victim_prefs(text)
+    got = early_victim.victim_prefs(text)
     assert got.get("statement") == "unknown" and got.get("rights") == "yes", (text, got)
 
 
@@ -821,7 +822,7 @@ _TOLD_WISH = [
 @pytest.mark.parametrize("text,want", _TOLD_CONTENT + _TOLD_WISH)
 def test_victim_rights_content_is_not_a_wish(text, want):
     from app.dialogue import early as EY  # noqa: PLC0415
-    got = EY.victim_prefs(text)
+    got = early_victim.victim_prefs(text)
     assert {k: v for k, v in got.items() if v != "unknown" or k in want} == want, (text, got)
 
 

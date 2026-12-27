@@ -28,6 +28,7 @@ from . import shape as SH
 from ..domain.fields import FIELDS as SPEC
 from . import copy as C
 from ..services.allegation import josa
+from . import late_when
 
 # key: (칸 이름, 종류, 단계). 종류: committee·authority·place·short(통보처)·text·date·datetime·delivery(전달 일시)
 FIELDS: dict[str, tuple[str, str, int]] = {
@@ -368,7 +369,7 @@ def verify(raw, text: str, keys: list[str]) -> Placement:
             if k in RECORD_KEYS:
                 val = record_sentence(q)  # 진술란은 규칙 경로와 같은 기록체로
             if kind == "place":
-                val = L._place(val) or ""  # noqa: SLF001 — '…에서 열려요'의 끝맺음을 뗀다
+                val = late_when._place(val) or ""  # noqa: SLF001 — '…에서 열려요'의 끝맺음을 뗀다
             if kind == "authority":
                 val = re.sub(r"\s*님$", "", val)  # 높임 '님'은 직위에 넣지 않는다('5대대장님' → '5대대장')
             if len(val) < 2 or hard_why_not(k, val) or has_dt(val):
@@ -546,7 +547,7 @@ def note(p: Placement) -> str:
 
 def need_year_note(p: Placement) -> str:
     lab, q = p.need_year[0]
-    d = L.dt_parts(q)
+    d = late_when.dt_parts(q)
     kind = next((f[1] for f in FIELDS.values() if f[0] == lab), "datetime")
     miss = "year" if not d["y"] else "date" if not d["md"] else "time" if kind != "date" and not d["hm"] else "year"
     return f"‘{q}’{_eun(q)} {lab}인 것 같아요. 빠진 부분만 알려 주시면 이어서 넣을게요. {C.ASK[miss]}"

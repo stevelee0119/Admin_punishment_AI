@@ -11,7 +11,7 @@ from ..domain.util import known as _v
 from . import duty as DU
 from .duty import MONEY_RECEIPT  # noqa: F401 — 돈·물건을 받은 일의 꼴은 duty에 있다(서로 부르지 않게)
 from ..domain.ranks import is_enlisted
-from . import early as EY
+from . import polarity
 
 # ── 공식 징계건명(2026-12-04 사용자 결정: 법령·훈령에 명시된 건명만 쓴다) ──────────────────────
 # 원문: 국방부 군인·군무원 징계업무처리 훈령 별표 7(장교·준사관·부사관), 별표 8(병)의 '비행의 유형'.
@@ -185,7 +185,7 @@ def _hit_len(word: str, hay: str) -> int:
 
 def search(text: str, cls: str | None = None, n: int = SEARCH_MAX) -> list[str]:
     """말 속 낱말에 가장 맞는 공식 건명(최대 n개). 맞는 것이 없으면 빈 목록."""
-    if EY.neg_end(text or ""):  # '해당하는 게 없어요'처럼 없다고 맺은 말은 찾는 낱말이 아니다
+    if polarity.neg_end(text or ""):  # '해당하는 게 없어요'처럼 없다고 맺은 말은 찾는 낱말이 아니다
         return []
     words = [w for w in (_COMMON.sub("", _key(x)) for x in re.findall(r"[가-힣A-Za-z0-9·ㆍ]+", text or "")) if len(w) >= 2]
     if not words:

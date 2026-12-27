@@ -10,10 +10,9 @@ from __future__ import annotations
 import functools
 from xml.sax.saxutils import escape
 
-from .package import write_package
+from .package import PARA_COUNT, read_package, write_package
 from .. import resources as _res
 import re
-from .package import read_package
 
 DEV_BANNER = "개발용 예시 / 공식 서식 아님"
 
@@ -170,7 +169,7 @@ def based_header(header: str) -> tuple[str, dict]:
     header, _ = _bump(header, "charProperties", char(ids["body"], 1000, False) + char(ids["title"], 1600, True) + char(ids["bold"], 1000, True))
     # 3) 문단 모양: 양쪽 정렬·가운데 정렬(들여쓰기·여백 없음, 줄 간격 160%)
     psrc = _block(header, "paraPr", _PARA_SRC)
-    n_para = int(re.search(r'<hh:paraProperties itemCnt="(\d+)">', header).group(1))
+    n_para = int(PARA_COUNT.search(header).group(1))
 
     def para(pid: int, align: str) -> str:
         q = re.sub(r'<hh:paraPr id="\d+"', f'<hh:paraPr id="{pid}"', psrc, count=1)

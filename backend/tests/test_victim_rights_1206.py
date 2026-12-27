@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from app.documents import service as S, catalog_c as C
 from app.services import casefacts
+from app.documents import templates
 from tests.test_feedback_1203 import _to_step2, say
 from tests.test_dialogue_engine import _case
 
@@ -21,9 +22,9 @@ def test_detection():
 
 
 def test_pending_form_declared_step2_and_3():
-    t = S.CATALOG["D07V"]
+    t = templates.CATALOG["D07V"]
     assert t.origin == "pending_form" and t.step == 2 and 3 in t.also_steps
-    assert "육군규정 서식 확인 시 반영 예정" in S.form_label(t)
+    assert "육군규정 서식 확인 시 반영 예정" in templates.form_label(t)
 
 
 def test_notice_body_lists_rights_by_case():
@@ -51,8 +52,8 @@ def test_step2_charge_sexual_shows_advice_and_doc(api):
 
 def test_result_notice_form_17_shown_in_step8_for_sexual_cases(api):
     """2026-12-06 사용자 요청: 성폭력·성희롱 사건이면 8단계에 별지 제17호 '징계처분등 결과 통보서' 초안(요청한 경우도 그대로)."""
-    t = S.CATALOG["D23"]
-    assert t.step == 8 and "제17호" in S.form_label(t)
+    t = templates.CATALOG["D23"]
+    assert t.step == 8 and "제17호" in templates.form_label(t)
     assert C.victim_result(_case_with("품위유지의무위반(성희롱)"))[0] is True
     assert C.victim_result(_case_with("품위유지의무위반(성폭력등)"))[0] is True
     assert C.victim_result(_case_with("품위유지의무위반(영내 폭행·가혹행위)"))[0] is False

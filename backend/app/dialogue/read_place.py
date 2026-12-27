@@ -23,6 +23,31 @@ def _clause_start(before: str) -> bool:
     return bool(mm) and (ord(mm.group(1)) - 0xAC00) % 28 == 20  # 받침 ㅆ('때렸고·했으며' — '창고·하고'는 아님)
 
 
+def _loc_by_morph(text: str, end: int) -> str | None:
+    """형태소 분석: 조사·어미 없이 이어진 체언까지가 장소 이름('서울 용산구 ○○ 호텔 3층 세미나실', 2026-12-26). 확신이 없으면 None."""
+    at = M.place_start(text, end)
+    if at is None:
+        return None
+    words = text[at:end].split()
+    while len(words) > 1 and _TIMEWORD.match(words[0]):
+        words = words[1:]
+    if _TIMEWORD.match(words[0]) or any(re.fullmatch(_ranks.BARE, w) for w in words):
+        return None
+    return " ".join(words)
+
+
+def _widen_name(text: str, start: int, toks: list[str]) -> list[str]:
+    """'부대 자체 조사에서' — 조사 없이 이어진 앞 이름도 장소 이름의 일부다(두 낱말만 떼면 '부대'가 홀로 남음, 2026-12-12).
+    앞 이름 바로 앞이 문장 첫머리·날짜·때 낱말·조사가 붙은 말일 때만(이름 묶음의 시작이 뚜렷할 때만) 넓힌다."""
+    before = text[:start].split()
+    edge = lambda w: bool(re.fullmatch(r"[\d.\-/:~]+", w) or _TIMEWORD.match(w) or re.search(_PLACE_STOP, w))  # noqa: E731
+    name = lambda w: bool(re.fullmatch(r"[가-힣A-Za-z0-9]+", w)) and not edge(w) and not re.match(r"\d+[A-Za-z%]", w)  # noqa: E731
+    for k in (1, 2):
+        if len(before) >= k and all(name(w) for w in before[-k:]) and (len(before) == k or edge(before[-k - 1])):
+            return before[-k:] + toks
+    return toks
+
+
 def _loc(text: str) -> str | None:
     """'어제 생활관에서' → '생활관'(때를 나타내는 말은 장소가 아님)."""
     dates = list(_LOC_DATE.finditer(text))
@@ -31,14 +56,10 @@ def _loc(text: str) -> str | None:
     m = next((x for x in re.finditer(r"(\S+(?:\s\S+)?)에서\s", text) if not (M.on("c") and M.quoted(text, x.end(1)))), None)
     if not m:
         return None
-    if M.on("c"):  # 형태소 분석: 조사·어미 없이 이어진 체언까지가 장소 이름('서울 용산구 ○○ 호텔 3층 세미나실', 2026-12-26)
-        at = M.place_start(text, m.end(1))
-        if at is not None:
-            words = text[at:m.end(1)].split()
-            while len(words) > 1 and _TIMEWORD.match(words[0]):
-                words = words[1:]
-            if not _TIMEWORD.match(words[0]) and not any(re.fullmatch(_ranks.BARE, w) for w in words):
-                return " ".join(words)
+    if M.on("c"):
+        named = _loc_by_morph(text, m.end(1))
+        if named:
+            return named
     toks = [t for t in m.group(1).split() if not _TIMEWORD.match(t) and not re.fullmatch(r"[\d.\-/:~]+", t)]
     words = m.group(1).split()
     if len(words) == 2 and re.search(r"(?:은|는|던)$", words[0]):
@@ -51,16 +72,8 @@ def _loc(text: str) -> str | None:
         # 끝난 마디(‘…때렸고’·쉼표·문장 첫머리) 바로 뒤의 한 글자 말은 장소 이름이 아니라 이음말이다
         # ('…때렸고 또 행정반에서' → '또 행정반'으로 적히던 것, 2026-12-15 사용자 요청). '부대 앞 카페'처럼 명사 뒤의 '앞'은 그대로
         toks = toks[1:]
-    if len(toks) == 2 and toks == m.group(1).split():
-        # '부대 자체 조사에서' — 조사 없이 이어진 앞 이름도 장소 이름의 일부다(두 낱말만 떼면 '부대'가 홀로 남음, 2026-12-12).
-        # 앞 이름 바로 앞이 문장 첫머리·날짜·때 낱말·조사가 붙은 말일 때만(이름 묶음의 시작이 뚜렷할 때만) 넓힌다.
-        before = text[: m.start()].split()
-        edge = lambda w: bool(re.fullmatch(r"[\d.\-/:~]+", w) or _TIMEWORD.match(w) or re.search(_PLACE_STOP, w))  # noqa: E731
-        for k in (1, 2):
-            if len(before) >= k and all(re.fullmatch(r"[가-힣A-Za-z0-9]+", w) and not edge(w) and not re.match(r"\d+[A-Za-z%]", w) for w in before[-k:]) \
-                    and (len(before) == k or edge(before[-k - 1])):
-                toks = before[-k:] + toks
-                break
+    if len(toks) == 2 and toks == words:
+        toks = _widen_name(text, m.start(), toks)
     return " ".join(toks) or None
 
 

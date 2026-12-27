@@ -226,12 +226,12 @@ def pin_now(iso: str):
     """오늘 날짜에 따라 달라지는 안내(위원회 개최 3일 전 경고 등)를 고정한다: 기준 기록과 비교 기록을 다른 날 만들어도 같게.
     제품 코드는 그대로 두고 이 도구에서만 시계를 바꿔 끼운다. 돌려주는 함수를 부르면 원래대로."""
     from datetime import datetime  # noqa: PLC0415
-    from app.dialogue import late  # noqa: PLC0415
-    at, old = datetime.fromisoformat(iso), late._now  # noqa: SLF001
-    late._now = lambda: at  # noqa: SLF001
+    from app.dialogue import late_when  # noqa: PLC0415
+    at, old = datetime.fromisoformat(iso), late_when._now  # noqa: SLF001
+    late_when._now = lambda: at  # noqa: SLF001
 
     def undo():
-        late._now = old  # noqa: SLF001
+        late_when._now = old  # noqa: SLF001
     return undo
 
 

@@ -20,6 +20,9 @@ from ..domain import route
 from starlette.concurrency import run_in_threadpool
 from ..dialogue import turn_send
 from ..documents import package
+from ..documents import exports
+from ..documents import hangul
+from ..documents import versions
 
 
 log = logging.getLogger("da")
@@ -53,7 +56,7 @@ def _register_versions(app, ctx) -> None:
     @app.get("/v1/document-versions/{version_id}/preview")
     async def doc_preview(request: Request, version_id: str):
         ov = ctx.session(request)
-        return _ok(doc_svc.preview(ov.db, version_id), request.state.rid)
+        return _ok(versions.preview(ov.db, version_id), request.state.rid)
 
     @app.post("/v1/document-versions/{version_id}/complete")
     async def doc_complete(request: Request, version_id: str):
@@ -102,7 +105,7 @@ def _register_versions(app, ctx) -> None:
             else:
                 raise ApiError(400, "CAPABILITY_REQUIRED", "저장 위치를 먼저 선택해 주세요.")
             c = case_svc.get_case(ov.db, v["case_id"])
-            return doc_svc.export(ov.db, ctx.settings.blobs_dir, ov.keys["blob"], version_id, c, dest, cap_id, name), None
+            return exports.export(ov.db, ctx.settings.blobs_dir, ov.keys["blob"], version_id, c, dest, cap_id, name), None
         return ctx.idem(request, ov, "documents.export", b, run)
 
     @app.post("/v1/document-versions/{version_id}/open-copy")
@@ -117,7 +120,7 @@ def _register_versions(app, ctx) -> None:
             if v is None:
                 raise not_found("문서 버전")
             c = case_svc.get_case(ov.db, v["case_id"])
-            r = doc_svc.export(ov.db, ctx.settings.blobs_dir, ov.keys["blob"], version_id, c, ctx.settings.open_copies_dir, "open-copy")
+            r = exports.export(ov.db, ctx.settings.blobs_dir, ov.keys["blob"], version_id, c, ctx.settings.open_copies_dir, "open-copy")
             p = Path(r["path"])
             # 한글에서 저장하면 되가져온다(2026-12-12 사용자 요청): 연 사본을 기억해 두고 화면이 저장 여부를 묻는다(hangul-sync)
             open_copies[str(p)] = {"case_id": c["id"], "version_id": version_id, "mtime": p.stat().st_mtime_ns}
@@ -135,7 +138,7 @@ def _register_hangul(app, ctx) -> None:
         """한글에서 저장한 파일 하나를 반영한다. 알림·사건 정보·새 판은 한 트랜잭션이라 중간에 실패하면 아무것도 남지 않는다
         (예전에는 '반영했어요'를 먼저 쓰고 실패하면 다시 시도하지도 않았다, 2026-12-17 점검). 바뀐 것이 없으면 None."""
         c = case_svc.get_case(ov.db, case_id)
-        got = doc_svc.import_hangul(ov.db, ctx.settings.blobs_dir, ov.keys["blob"], c, rec["version_id"], data)
+        got = hangul.import_hangul(ov.db, ctx.settings.blobs_dir, ov.keys["blob"], c, rec["version_id"], data)
         if not got["changed"]:
             return None
         step = step or c.get("current_step") or 1
@@ -152,7 +155,7 @@ def _register_hangul(app, ctx) -> None:
                     case_svc.create_allegation_snapshot(ov.db, case_id, c["revision"])  # 이후 단계 문서가 고친 혐의사실을 쓰게
                     c = case_svc.get_case(ov.db, case_id)
             if got["free"] or got["items"]:
-                version_id = doc_svc.store_hangul_version(ov.db, ctx.settings.blobs_dir, ov.keys["blob"], case_id, got["type_id"], data)["id"]
+                version_id = hangul.store_hangul_version(ov.db, ctx.settings.blobs_dir, ov.keys["blob"], case_id, got["type_id"], data)["id"]
             if got["free"]:
                 turn_send._msg(ov.db, c, step, "assistant", "notice", {"text": (  # noqa: SLF001
                     f"한글에서 저장한 「{got['title']}」의 서식 칸 밖 수정(문구·줄·글자 모양)은 저장한 파일 그대로 이 문서로 써요. "
@@ -162,7 +165,7 @@ def _register_hangul(app, ctx) -> None:
 
     def _sync_failed(ov, case_id: str, rec: dict, step: int | None, reason: str | None, rid) -> dict:
         """반영하지 못한 저장을 대화에 한 번 알린다(다시 저장하면 다시 시도한다)."""
-        title = doc_svc.title_of_version(ov.db, rec["version_id"])
+        title = versions.title_of_version(ov.db, rec["version_id"])
         text = (f"한글에서 저장한 「{title}」의 고친 내용을 반영하지 못했어요{'(' + reason.rstrip('.') + ')' if reason else ''}. "
                 "사건 정보와 초안은 바뀌지 않았고, 저장한 한글 파일은 그대로 있어요. 한글에서 다시 저장하면 다시 반영해 볼게요.")
         try:
@@ -231,7 +234,7 @@ def _register_hangul(app, ctx) -> None:
             if v is None:
                 raise not_found("문서 버전")
             c = case_svc.get_case(ov.db, v["case_id"])
-            return doc_svc.adopt_hangul(ov.db, ctx.settings.blobs_dir, ov.keys["blob"], c, version_id), c["revision"]
+            return hangul.adopt_hangul(ov.db, ctx.settings.blobs_dir, ov.keys["blob"], c, version_id), c["revision"]
         return ctx.idem(request, ov, "documents.hangulAdopt", b, run)
 
 
@@ -254,14 +257,14 @@ def _register_exports(app, ctx) -> None:
                 dest = Path(cap["path"])
             elif ctx.settings.is_development:
                 d = ctx.settings.exports_dir
-                name, i = doc_svc.zip_base_name(c) + ".zip", 2
+                name, i = exports.zip_base_name(c) + ".zip", 2
                 while (d / name).exists():
-                    name = f"{doc_svc.zip_base_name(c)}({i}).zip"
+                    name = f"{exports.zip_base_name(c)}({i}).zip"
                     i += 1
                 dest = d / name
             else:
                 raise ApiError(400, "CAPABILITY_REQUIRED", "저장 위치를 먼저 선택해 주세요.")
-            return doc_svc.export_all(ov.db, ctx.settings.blobs_dir, ov.keys["blob"], c, dest, ctx.settings.is_development), None
+            return exports.export_all(ov.db, ctx.settings.blobs_dir, ov.keys["blob"], c, dest, ctx.settings.is_development), None
         return await ctx.idem_off(request, ov, "documents.exportAll", b, run)
 
     @app.get("/v1/internal/cases/{case_id}/export-all-name")
@@ -269,7 +272,7 @@ def _register_exports(app, ctx) -> None:
         """main 전용: 일괄 내려받기 저장 대화상자의 기본 이름과 사건 폴더."""
         ov = ctx.session(request)
         c = case_svc.get_case(ov.db, case_id)
-        return _ok({"file_name": doc_svc.zip_base_name(c) + ".zip", "case_folder": doc_svc.case_folder_name(c)}, request.state.rid)
+        return _ok({"file_name": exports.zip_base_name(c) + ".zip", "case_folder": exports.case_folder_name(c)}, request.state.rid)
 
     @app.get("/v1/internal/document-versions/{version_id}/export-name")
     async def doc_export_name(request: Request, version_id: str):
@@ -280,8 +283,8 @@ def _register_exports(app, ctx) -> None:
             raise not_found("문서 버전")
         c = case_svc.get_case(ov.db, v["case_id"])
         # case_folder: 기본 저장 폴더 C:\ProgramData\DisciplineAssistant\[사건명]의 사건명(2026-12-03 사용자 요청, 파일 이름에 못 쓰는 글자 제외)
-        return _ok({"file_name": doc_svc.export_base_name(c, v["type_id"]) + ".hwpx",
-                    "case_folder": doc_svc.case_folder_name(c)}, request.state.rid)
+        return _ok({"file_name": exports.export_base_name(c, v["type_id"]) + ".hwpx",
+                    "case_folder": exports.case_folder_name(c)}, request.state.rid)
 
 
 def register(app, ctx) -> None:

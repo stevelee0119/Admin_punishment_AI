@@ -3,10 +3,8 @@ from __future__ import annotations
 
 import re
 
-from ...inference import extract as X
 from ...inference.base import Candidate
 from .. import cells as CL
-from .. import early as EY
 from .. import shape as SH
 from .. import when
 from ..engine_read import _V_KEYS, _victim_pref_items, _victim_request_items
@@ -18,6 +16,10 @@ from ..cells import Question, rec, val
 from ..engine_slots import _STATEMENT
 from .ask import A_josa, _q
 from .spec import Answer, AnswerCtx, QuestionSpec as Q
+from .. import early_material
+from .. import early_victim
+from .. import polarity
+from ...inference import extract_dates
 
 
 def read_victim_prefs(c: AnswerCtx) -> Answer:
@@ -45,7 +47,7 @@ def read_victim_request(c: AnswerCtx) -> Answer:
     if got:
         flags.append("victim_request")
         items += got
-    elif EY.neg_end(text) or _short_no(text):
+    elif polarity.neg_end(text) or _short_no(text):
         flags.append("victim_request")  # '신청 안 했대요': 신청하지 않았다는 답이면 다시 묻지 않는다(이전 동작, 2026-12-07 감사)
     return Answer(items, cands, follow, flags)
 
@@ -57,7 +59,7 @@ def read_materials(c: AnswerCtx) -> Answer:
     follow = None
     flags: list[str] = []
     # 짧은 부정이라도 자료를 말했으면 자료다('진술서밖에 없습니다' — 'X 말고는 없다'의 X)
-    if _short_no(text) and not EY.material_tidy(text):
+    if _short_no(text) and not early_material.material_tidy(text):
         flags.append("materials")
     else:
         # 말머리('증거요지에는')·끝 서술어('넣으려고요', '하나만 올릴 예정입니다')는 자료 이름이 아니다(2026-12-07)
@@ -67,7 +69,7 @@ def read_materials(c: AnswerCtx) -> Answer:
         kept = sents if st.get("as_answer") else [x for x in sents if not _not_material_sentence(x)]
         if sents and not kept and all(_material_asks(x) for x in sents):
             st["asked_shape"] = True  # 묻는 꼴뿐인 말: 저장하지 않고 답으로 적을지 되묻는다(2026-12-10 D4)
-        src = EY.material_tidy(" ".join(kept)) if kept else None
+        src = early_material.material_tidy(" ".join(kept)) if kept else None
         if src == "":
             flags.append("materials")  # 모든 마디가 '아직 못 받았다·없다': 받은 자료가 아직 없다는 답
         elif src:
@@ -91,7 +93,7 @@ def read_material_dates(c: AnswerCtx) -> Answer:
         und = undated_statements(case)
         others = [m for m in case["materials"] if m not in und and not CL.rec(m["fields"], "made_date")]
         prev = st.get("material_yearless")
-        year = when.bare_year(text) if prev and not X.find_dates(text, known_only=False) else None
+        year = when.bare_year(text) if prev and not extract_dates.find_dates(text, known_only=False) else None
         if year:  # 연도를 되물은 뒤 연도만 답함('26'·'2026년이요') → 앞서 말한 월·일에 붙여 읽는다(2026-12-11 사용자 요청)
             text = f"{year}년 {prev}"
         got, yearless = _material_date_items(und, text, others)
@@ -127,7 +129,7 @@ def said_unknown_victim_prefs(c: AnswerCtx, pend: dict) -> tuple[list[dict], lis
     unk, fl = unknown_victim_prefs(c.q, c.case, c.st)
     if unk:
         head = [x for s in SH.sentences(_bare(c.text)) for x in SH.clauses(s)][:-1]
-        told = EY.victim_prefs(" ".join(head)).get("rights") if head else None
+        told = early_victim.victim_prefs(" ".join(head)).get("rights") if head else None
         vpath = unk[0]["path"].rsplit("/", 1)[0] + "/rights_notified"
         if told in ("yes", "no") and not any(i["path"] == vpath for i in unk):
             unk = [_it(vpath, told)] + unk

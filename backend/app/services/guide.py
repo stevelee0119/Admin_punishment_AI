@@ -241,7 +241,7 @@ GUIDE: dict[int, dict] = {
 from ..domain import fields as F  # noqa: E402
 from .procedure import _s07_final_done  # noqa: E402
 from .why import WHY  # noqa: E402
-from ..inference.extract import SPECS  # noqa: E402
+from ..inference.extract_fields import SPECS  # noqa: E402
 
 DELIV = {"delivered": "교부함", "not_yet": "아직", "undeliverable": "교부불능"}
 ENUM_LABELS = {

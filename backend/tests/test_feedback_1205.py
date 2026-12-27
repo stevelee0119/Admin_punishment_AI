@@ -13,6 +13,7 @@ from app.dialogue.when import spoken_to_digits
 from app.services import allegation as AL
 from app.dialogue.questions import ask
 from app.documents import facts
+from app.dialogue import late_recusal
 
 ACTS = "12. 1. 후임병에게 담배 1갑을 빌려서 갚아주지 않고, 12. 3.에는 부소대장에게 10만원을 빌려 사이버 도박을 했어."
 
@@ -247,10 +248,10 @@ def test_recusal_reason_needs_member_and_respects_negation(api):
     from app.dialogue import late as L
     kv = lambda x: {"value": x, "knowledge_state": "known"}  # noqa: E731
     case = {"members": [{"id": "a", "fields": {"position": kv("부소대장")}}, {"id": "b", "fields": {"position": kv("소대장")}}]}
-    assert set(L.recusal_reasons(case, "부소대장이 피해자야")) == {"a"}  # '부소대장' 안의 '소대장'은 다른 위원이 아님
-    assert L.recusal_reasons(case, "부소대장은 피해자가 아니야") == {}
-    assert L.recusal_reasons(case, "피해자가 위원 중에 있어") == {}  # 누구인지 모르면 짐작하지 않음
-    assert L.recusal_reasons(case, "소대장이 심의대상자 형이야")["b"][0][1] == "제1호"
+    assert set(late_recusal.recusal_reasons(case, "부소대장이 피해자야")) == {"a"}  # '부소대장' 안의 '소대장'은 다른 위원이 아님
+    assert late_recusal.recusal_reasons(case, "부소대장은 피해자가 아니야") == {}
+    assert late_recusal.recusal_reasons(case, "피해자가 위원 중에 있어") == {}  # 누구인지 모르면 짐작하지 않음
+    assert late_recusal.recusal_reasons(case, "소대장이 심의대상자 형이야")["b"][0][1] == "제1호"
 
 
 def test_step7_shows_resolution_record_page_with_marks(api):

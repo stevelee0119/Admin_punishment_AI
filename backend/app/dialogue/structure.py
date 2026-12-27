@@ -13,9 +13,9 @@ import re
 from dataclasses import dataclass
 from typing import Callable
 
-from ..inference import extract as X
 from . import when as W
 from . import shape as SH
+from ..inference import extract_dates
 
 Asker = Callable[[str], "dict | None"]
 
@@ -71,7 +71,7 @@ def simple(text: str) -> bool:
     """겉모양이 뚜렷이 단순한 말: 날짜가 하나 이하이고, 한 문장이며, 지난 일을 서술한 끝맺음으로 끝난다.
     이런 말만 AI 없이 규칙으로 처리한다."""
     t = (text or "").strip()
-    if not t or len(X.find_dates(t, known_only=False)) > 1:
+    if not t or len(extract_dates.find_dates(t, known_only=False)) > 1:
         return False
     inner = t[:-1]
     if any(not _DATE_DOT.search(inner[: m.start() + 1]) for m in _SENT_BREAK.finditer(inner)):
@@ -85,7 +85,7 @@ def simple(text: str) -> bool:
 
 def marked(text: str) -> tuple[str, list]:
     """날짜마다 <번호>를 붙인 글과 날짜 목록."""
-    hits = X.find_dates(text, known_only=False)
+    hits = extract_dates.find_dates(text, known_only=False)
     out, off = text, 0
     for i, h in enumerate(hits, start=1):
         tag = f"<{i}>"
@@ -190,7 +190,7 @@ def reconcile(text: str, raw: dict | None) -> dict | None:
     (2026-12-14: A.X는 행위를 둘로 보고 끝맺음도 맞게 냈으나 날짜 역할을 한 칸씩 밀어 적음). 새 행위 후보는 첫 날짜와,
     앞 마디가 끝난 자리('…지르고,')에 오고 '…까지'가 붙지 않은 날짜. 후보 수가 AI의 행위 수와 같을 때만 그 날짜들을 '행위'로 하고,
     나머지는 되짚는 날(refers_back)이면 '내용', 아니면 '이어짐'. 맞출 수 없으면 None."""
-    hits = X.find_dates(text, known_only=False)
+    hits = extract_dates.find_dates(text, known_only=False)
     ends = (raw or {}).get("끝") or []
     if is_act(raw) is not True or not hits or not isinstance(ends, list) or not ends:
         return None
@@ -212,7 +212,7 @@ def reconcile(text: str, raw: dict | None) -> dict | None:
 
 def hint(text: str, raw: dict | None) -> str | None:
     """AI 답이 꼴과 맞지 않을 때 다시 물을 때 덧붙일 검토 글(맞지 않는 까닭 + 날짜마다 앞 마디가 끝났는지). 맞으면 None."""
-    hits = X.find_dates(text, known_only=False)
+    hits = extract_dates.find_dates(text, known_only=False)
     roles = (raw or {}).get("날짜") or []
     if not isinstance(roles, list) or len(roles) != len(hits):
         return None
@@ -230,7 +230,7 @@ def apply(text: str, raw: dict | None) -> list[Part] | None:
     """AI 답을 검사해 원문을 행위 조각으로 나눈다. 꼴이 틀리면 None(부른 쪽이 규칙 결과를 쓴다)."""
     if is_act(raw) is not True:
         return None
-    hits = X.find_dates(text, known_only=False)
+    hits = extract_dates.find_dates(text, known_only=False)
     roles = raw.get("날짜") or []
     ends = raw.get("끝") or []
     if not isinstance(roles, list) or not isinstance(ends, list) or len(roles) != len(hits) or any(r not in ROLES for r in roles):

@@ -16,6 +16,7 @@ from app.dialogue import interpret as R
 from app.dialogue import engine_slots
 from app.dialogue import read_act
 from app.dialogue import read_topic
+from app.dialogue import targets
 from tests.flow24 import EV, flow  # noqa: F401
 
 _CASES = [
@@ -77,7 +78,7 @@ def test_upcoming_tags_branch_questions(flow):  # noqa: F811
     st = {"flags": [], "asked_acts": []}
     cur = plan.next_question(case, 4, st)
     assert cur is not None and cur.slot == "decision", cur
-    ups = {q.slot: getattr(q, "cond", "없음") for q in R.upcoming(case, 4, st, cur, 8)}
+    ups = {q.slot: getattr(q, "cond", "없음") for q in targets.upcoming(case, 4, st, cur, 8)}
     assert ups.get("not_required_reason") == (("/case/referral_decision", ("not_required",)),), ups
     assert "subject_duty" not in ups, ups  # 임무·근무자세는 8단계 경고장 질문(2026-12-13)
     assert ups.get("violation") == (("/case/referral_decision", ("request",)),), ups  # 계획상 요구일 때만 묻는다
@@ -96,7 +97,7 @@ def test_branch_questions_are_not_ai_targets(flow):  # noqa: F811
     from app.dialogue import plan  # noqa: PLC0415
     st = {"flags": [], "asked_acts": []}
     cur = plan.next_question(case, 4, st)
-    keys = [t.key for t in R.targets_for(case, 4, st, cur) if t.kind == "next"]
+    keys = [t.key for t in targets.targets_for(case, 4, st, cur) if t.kind == "next"]
     assert not {"violation", "execution", "not_required_reason", "warning"} & set(keys), keys
 
 

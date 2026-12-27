@@ -4,10 +4,11 @@ from __future__ import annotations
 import re
 import unicodedata
 
-from ..inference import extract as X
-from . import early as EY, intent as I, shape as SH
+from . import intent as I, shape as SH
 from .engine_base import _HYPO, _HYPO_TAIL, _ORD, _QUESTION, _REQUEST, _UNKNOWN, _UNKNOWN_MAX, _WHICH
 from .engine_text import _SAID_AFTER, _bare
+from . import polarity
+from ..inference import extract_dates
 
 
 def _is_unknown(text: str) -> bool:
@@ -81,7 +82,7 @@ def _split_question(text: str) -> tuple[str | None, str]:
     # 날짜로 읽힌 구절 속 마침표('2026. 11. 5. 이렇게 하는 게 맞나')는 문장 끝이 아니다(2026-12-12 물음꼴 세트).
     # 날짜가 아닌 숫자 뒤 마침표는 예전처럼 나눈다(봉인 세트에서 모든 숫자 점을 묶었을 때 한 건이 달라짐 — 범위를 날짜로 좁힘)
     t0 = text.strip()
-    dates = [(h.start, h.end) for h in X.find_dates(t0, known_only=False)]
+    dates = [(h.start, h.end) for h in extract_dates.find_dates(t0, known_only=False)]
     parts, last = [], 0
     # 인용한 말 끝('…안 해? 라고', '…안 해? ”라고')에서는 나누지 않는다(물음표 뒤가 '라고'·닫는 따옴표, 2026-12-13)
     for m in re.finditer(r"(?<=[.?!])\s+(?![”\"’']|" + _SAID_AFTER + r")|(?<=는데)\s+|(?<=지만)\s+|(?<=고요)\s+", t0):
@@ -104,7 +105,7 @@ def _split_question(text: str) -> tuple[str | None, str]:
 def _nth(text: str) -> int | None:
     """말이 가리킨 일의 번호. 뺐거나('두 번째 일 말고 첫 번째 일') 그대로라고 한 일('첫 번째는 그대로고 두 번째 …')은 건너뛴다(2026-12-07 감사)."""
     for m in _WHICH.finditer(text or ""):
-        if EY.rejected_after(text, m.end()) or EY.unchanged_after(text, m.end()):
+        if polarity.rejected_after(text, m.end()) or polarity.unchanged_after(text, m.end()):
             continue
         return _ORD.get(m.group(1) or "") or int(m.group(2) or m.group(3))
     return None

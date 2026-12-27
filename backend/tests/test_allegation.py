@@ -39,7 +39,7 @@ def test_guard_rejects_new_facts():
 
 def test_saved_text_flows_to_snapshot_and_official_form(api):
     from app.documents import official
-    from app.documents.service import CATALOG, _template_bytes
+    from app.documents.templates import CATALOG, _template_bytes
 
     act, c = _case_with_act(api)
     cid = c["id"]
@@ -61,7 +61,7 @@ def test_saved_text_flows_to_snapshot_and_official_form(api):
     xml = package.read_package(out)["Contents/section0.xml"].decode("utf-8")
     # 고지서 '징계사유'는 '별지 참조', 사유는 고지서 별지(D12S)에(2026-12-04 사용자 요청)
     assert "별지 참조" in xml and "노트북을 무단 사용하였다." not in xml
-    from app.documents.service import _render
+    from app.documents.versions import _render
     vals, _ = CATALOG["D12S"].build_values(full)
     xml = package.read_package(_render(CATALOG["D12S"], vals))["Contents/section0.xml"].decode("utf-8")
     assert "1. 품위유지의무위반(기타)" in xml and "노트북을 무단 사용하였다." in xml and "징계사유" in xml

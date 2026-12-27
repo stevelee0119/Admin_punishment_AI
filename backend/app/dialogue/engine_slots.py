@@ -6,10 +6,8 @@ from __future__ import annotations
 
 import re
 from ..domain import ranks as _ranks
-from ..inference import extract as X
 from . import cells as CL
 from . import charges as CH
-from . import early as EY
 from . import shape as SH
 from . import copy as C
 from .engine_base import _ORD
@@ -18,6 +16,9 @@ from .engine_ctx import _DB, _RECOMMENDER, _rec_keep, _rec_shown, _rec_sig
 from .read_base import _ap
 from .engine_text import _it
 from . import recommend as RC
+from . import early_material
+from . import polarity
+from ..inference import extract_dates
 
 
 # ---------- 1~4단계 답 읽기의 도우미(질문마다의 읽기는 questions/step1…4의 정의에 있다) ----------
@@ -79,7 +80,7 @@ def _josa_ok(syl: str, j: str) -> bool:
     return (j == "과") == has
 
 
-_DOC_END = EY.DOC_END
+_DOC_END = early_material.DOC_END
 
 
 # 'A와 …한 B'가 한 자료인 것은 꾸미는 서술어가 '와/과' 말을 받는 것일 때뿐이다(서로 견주거나 주고받는 뜻의 서술어 — 국어 문법의
@@ -120,7 +121,7 @@ def _not_material_sentence(sent: str) -> bool:
         return True  # '피해자 A의 진술서는 진술조서로 바꿔 주세요': 고쳐 달라는 말이다(자료 이름이 아님, 2026-12-07 감사)
     if _material_asks(sent):
         return True  # 확인을 구하거나 묻는 끝맺음('…넣으면 실명이 나가는 건 아니죠', '…넣어야 하나요?'): 자료 이름이 아니다(2026-12-10 D4)
-    t = EY.material_strip(sent) or sent   # 받았다·넣겠다는 서술어만 뗀 글(그 밖의 서술어가 남으면 자료를 말한 문장이 아니다)
+    t = early_material.material_strip(sent) or sent   # 받았다·넣겠다는 서술어만 뗀 글(그 밖의 서술어가 남으면 자료를 말한 문장이 아니다)
     if re.search(_DOC, t) or re.search(r"[가-힣A-Za-z]" + _DOC_END + r"(?:을|를|은|는|이|가|도|만|와|과|랑|이랑|하고|의)?(?![가-힣])", t):
         return False
     # 지난 일·사정의 서술어, 짐작하는 끝맺음('…잘못 고른 것 같아요'), 하겠다는 끝맺음('다시 볼게요': 받침 ㄹ 음절 + 게요·래요)
@@ -181,7 +182,7 @@ def _take_date(seg: str) -> tuple[str, str | None]:
     date = None
     seg0 = seg
     last_end = None
-    for h in X.find_dates(seg, known_only=False):
+    for h in extract_dates.find_dates(seg, known_only=False):
         if h.value:
             date = h.value
         seg = seg[:h.start] + " " * (h.end - h.start) + seg[h.end:]
@@ -198,7 +199,7 @@ def _take_date(seg: str) -> tuple[str, str | None]:
     if date is not None or seg != seg0:
         # 날짜를 떼고 남은 조사('진술서는 12월 2일에' → '진술서는  에')는 이름이 아니다
         seg = re.sub(r"(?<=\s)(?:에|자|자로|부로)(?=\s|$)", " ", seg).rstrip()
-        if EY._josa_fits(seg.split()[-1] if seg.split() else ""):  # noqa: SLF001
+        if early_material._josa_fits(seg.split()[-1] if seg.split() else ""):  # noqa: SLF001
             seg = seg[:-1]
     return seg, date
 
@@ -260,7 +261,7 @@ def _material_date_items(undated: list[dict], text: str, others: list[dict] | No
     """'강한솔 소령은 2026년 11월 5일, 한정훈 주무관은 2026년 11월 6일' → 이름이 앞에 나온 자료에, 없으면 순서대로.
     others: 묻지 않은 자료(진술서가 아닌 자료, 작성일 없음) — 날짜 바로 앞에 그 자료 이름을 그대로 말했을 때만 넣는다
     ('계좌 거래 내역은 2026년 11월 10일에 발급받은 거예요', 2026-12-07)."""
-    hits = X.find_dates(text, known_only=False)
+    hits = extract_dates.find_dates(text, known_only=False)
     yearless = any(h.value is None for h in hits)
     items, used, prev = [], set(), 0
     for h in hits:
@@ -421,7 +422,7 @@ _PICK_ANY = re.compile(r"(?:(?<![\d가-힣])|(?<=[은는이가을를도에]))(?:
 _KOR_NUM = {"일": 1, "이": 2, "삼": 3, "사": 4}
 
 
-_rejected_at = EY.rejected_after  # 번호·조문 뒤의 말이 그것을 빼는 말인가('2번 말고', '1번은 안 맞고')
+_rejected_at = polarity.rejected_after  # 번호·조문 뒤의 말이 그것을 빼는 말인가('2번 말고', '1번은 안 맞고')
 
 
 def _first_pick(text: str) -> int | None:

@@ -6,11 +6,9 @@ from __future__ import annotations
 
 import re
 from ..domain import ranks as _ranks
-from ..inference import extract as X
-from . import late, when
+from . import when
 from . import questions as QS
 from . import place as P
-from . import revise as RV
 from . import copy as C
 from .engine_base import (  # noqa: F401
     _LABEL,
@@ -28,12 +26,17 @@ from .engine_text import _it  # noqa: F401
 from .engine_slots import (  # noqa: F401
     _SERVICE_NO,
 )
+from . import late_when
+from . import revise_text
+from . import revise_words
+from ..inference import extract_fields
+from ..inference import extract_names
 
 
-_X_SPECS = X.SPECS
+_X_SPECS = extract_fields.SPECS
 
 
-_X_WHOLE = X.WHOLE_TEXT
+_X_WHOLE = extract_fields.WHOLE_TEXT
 
 
 _FREE_MAX = 40
@@ -65,7 +68,7 @@ def _route_fits(field: str, quote: str) -> bool:
     """AI가 고른 값이 그 항목의 꼴인가(2026-12-07): 소속은 부대·부서 이름, 계급은 계급, 군번은 번호 꼴. 그 밖의 항목은 꼴을 보지 않는다."""
     q = (quote or "").strip()
     if field == "소속":
-        u = X.find_unit(q)
+        u = extract_names.find_unit(q)
         return bool(u) and u in q
     if field == "계급":
         return bool(_ranks.find(q, r"이|였|[\s,.]|$"))
@@ -90,9 +93,9 @@ def _label_items(case, cur, ftext, lab_field, lab_value, st) -> tuple[list[dict]
     state = "unknown" if unknown else "known"
     if value:  # '군번을 06-10129로 반영' → 값은 '06-10129'(요청 말끝은 값이 아니다, 2026-12-06 사용자 점검)
         value = _REQ_TAIL.sub("", value).strip() or value
-        sp = RV._split_contrast(value)  # noqa: SLF001 — '계급이 상병이 아니라 병장이었어요': 새 값은 '아니라' 뒤(2026-12-07 감사)
+        sp = revise_text._split_contrast(value)  # noqa: SLF001 — '계급이 상병이 아니라 병장이었어요': 새 값은 '아니라' 뒤(2026-12-07 감사)
         if sp:
-            value = RV.new_value(sp[1]) or value
+            value = revise_words.new_value(sp[1]) or value
     if field == "/subject/rank" and value and _ranks.find(value):
         value = _ranks.find(value)
     if field == "/case/official_number" and value:
@@ -130,17 +133,17 @@ def _shown_changes(changes: list[dict], step: int) -> list[dict]:
 def _place_dt(st: dict, pend: dict, ftext: str):
     """AI가 고른 다른 칸의 일시에 연도·시각이 빠져 되물은 뒤의 답: 들은 부분에 새 답을 합친다(겹치면 새 값).
     날짜·시각이 없는 말이면 되묻기를 끝내고 None(원래 질문의 답으로 읽는다)."""
-    new = late.dt_parts(ftext)
+    new = late_when.dt_parts(ftext)
     if not new["y"] and when.bare_year(ftext):  # 연도만 답한 '26'(2026-12-11 사용자 점검)
         new["y"] = when.bare_year(ftext)
     if not any(new.values()) or _is_unknown(ftext):
         st.pop("pending", None)
         return None
-    old = late.dt_parts(pend.get("text") or "")
+    old = late_when.dt_parts(pend.get("text") or "")
     p = {k: new[k] or old[k] for k in old}
     k = pend["field"]
     lab, kind = P.FIELDS[k][0], P.FIELDS[k][1]
-    canon = late._canon(p)
+    canon = late_when._canon(p)
     miss = "year" if not p["y"] else "date" if not p["md"] else "time" if kind != "date" and not p["hm"] else None
     if miss:
         pend["text"] = canon
@@ -217,6 +220,35 @@ def _other_slots(items, follow, qtext, pl, others, rule_keys, mine):
     return P.note(others), None, qtext, kept + more
 
 
+def _slot_doubt(case, step, cur, ftext, items, misfit, can_ai: bool) -> tuple[set[str], set[str], bool]:
+    """규칙이 넣은 값이 다른 칸의 정보일 수 있는가. 반환: (규칙이 값을 넣은 칸, 지금 질문의 칸까지 더한 것, 의심)."""
+    own = QS.of(cur.slot).date_only
+    suspect = bool(own and _HOUR.search(ftext) and any(i["path"] == f"/case/{own}" for i in items))
+    rule_keys = {i["path"][6:] for i in items if i["path"].startswith("/case/")}
+    mine = P.asked(cur.slot) | rule_keys
+    cued = bool(can_ai and rule_keys and not suspect and not misfit and P.other_cue(ftext, cur.text, case, step, mine))
+    return rule_keys, mine, suspect or cued
+
+
+def _sifted_places(case, step, cur, ftext, placer, fallback, mine: set[str]):
+    """AI 자리 고르기를 부르고 근거 있는 것과 되물을 것으로 가른다. 다른 칸 값이 없으면 예전 자리 고르기로 한 번 더."""
+    pl = P.placements(placer, ftext, cur.text, case, step)
+    keep, held = P.sift(pl, ftext, step, mine)
+    if fallback and not P.without(keep, mine).items and not held.items:
+        pl = P.placements(fallback, ftext, cur.text, case, step)
+        keep, held = P.sift(pl, ftext, step, mine)
+    return pl, keep, held
+
+
+def _ask_year(pl, st: dict | None) -> str:
+    """연도를 말하지 않은 일시: 들은 부분을 남기고 빠진 것만 다음 답으로 채운다(사용자 요청 2026-12-05)."""
+    lab, q = pl.need_year[0]
+    k = next((kk for kk, f in P.FIELDS.items() if f[0] == lab), None)
+    if k and st is not None:
+        st["pending"] = {"need": "place_dt", "field": k, "text": late_when._canon(late_when.dt_parts(q))}
+    return P.need_year_note(pl)
+
+
 def _place_step(case, step, cur, ftext, items, misfit, follow, qtext, placer, nothing: bool, st: dict | None = None,
                 fallback=None):
     """5~10단계 자리 고르기(place). 반환: (알림 문장, follow, qtext, items).
@@ -234,19 +266,11 @@ def _place_step(case, step, cur, ftext, items, misfit, follow, qtext, placer, no
     if cur.slot == "record" and (placer or fallback) and not misfit and any(
             i["path"].startswith("/case/") and i["path"][6:] in P.RECORD_KEYS for i in items):
         return None, follow, qtext, _split_record(case, step, cur, ftext, items, (placer, fallback))
-    own = QS.of(cur.slot).date_only
-    suspect = bool(own and _HOUR.search(ftext) and any(i["path"] == f"/case/{own}" for i in items))
-    rule_keys = {i["path"][6:] for i in items if i["path"].startswith("/case/")}
-    mine = P.asked(cur.slot) | rule_keys
-    cued = bool((placer or fallback) and rule_keys and not suspect and not misfit and P.other_cue(ftext, cur.text, case, step, mine))
-    if not (misfit or nothing or suspect or cued):
+    rule_keys, mine, doubted = _slot_doubt(case, step, cur, ftext, items, misfit, bool(placer or fallback))
+    if not (misfit or nothing or doubted):
         return None, follow, qtext, items
-    pl = P.placements(placer, ftext, cur.text, case, step)
-    keep, held = P.sift(pl, ftext, step, mine)
-    if fallback and not P.without(keep, mine).items and not held.items:
-        pl = P.placements(fallback, ftext, cur.text, case, step)
-        keep, held = P.sift(pl, ftext, step, mine)
-    if suspect or cued:
+    pl, keep, held = _sifted_places(case, step, cur, ftext, placer, fallback, mine)
+    if doubted:
         return _other_slots(items, follow, qtext, pl, P.without(keep, mine), rule_keys, mine)
     if held.items and st is not None:  # 값 종류가 겹치는 칸: 근거 없이 넣지 않고 되묻는다
         st["pending"] = P.pending_of(held)
@@ -255,11 +279,7 @@ def _place_step(case, step, cur, ftext, items, misfit, follow, qtext, placer, no
     if held.items and st is not None:
         return None, None, qtext, items
     if pl.need_year:
-        lab, q = pl.need_year[0]
-        k = next((kk for kk, f in P.FIELDS.items() if f[0] == lab), None)
-        if k and st is not None:  # 들은 부분을 남기고 빠진 것만 다음 답으로 채운다(사용자 요청 2026-12-05)
-            st["pending"] = {"need": "place_dt", "field": k, "text": late._canon(late.dt_parts(q))}
-        return None, P.need_year_note(pl), qtext, items
+        return None, _ask_year(pl, st), qtext, items
     if misfit:
         return None, P.misfit_note(misfit) + " " + cur.text, qtext, items
     if nothing and not items and not follow and not qtext and P.asked(cur.slot):

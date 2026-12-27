@@ -4,7 +4,7 @@ from __future__ import annotations
 from ..domain.errors import ApiError
 from ..repositories.db import Database
 from ..services import allegation as A_
-from . import apply as A, copy as C, edit as ED, late, questions as QS, revise as RV
+from . import apply as A, copy as C, edit as ED, questions as QS
 from .engine_base import _fresh, _save, _state
 from .engine_ctx import _CHANGER, _DB, _RECOMMENDER, _act
 from .engine_interp import _SWAP_SKIP
@@ -16,6 +16,8 @@ from .engine_text import _it
 from .engine_text import clean
 from .turn_send import _applied_msg, _current, _msg, _question_msg
 from . import cells
+from . import late_when
+from . import revise_words
 
 
 def _edit_target_act(case: dict, step: int, st: dict, cmd) -> dict | None:
@@ -38,7 +40,7 @@ def _swap_phrase(db, case, step, st, cmd, u, rid) -> list[dict] | None:
             v = (cell or {}).get("value")
             if k in _SWAP_SKIP or (cell or {}).get("knowledge_state") != "known" or not isinstance(v, str) or cmd.label not in v:
                 continue
-            items.append(_it(_ap(a["id"], k), RV.swap(v, cmd.label, cmd.value)))
+            items.append(_it(_ap(a["id"], k), revise_words.swap(v, cmd.label, cmd.value)))
     if not items:
         return None
     cq = _current(case, step, st) if step == 4 else None
@@ -66,7 +68,7 @@ def _values_to_set(db, case, step, st, act, cmd, extractor, rid) -> tuple[list[d
             _save(db, case["id"], step, st)
             return [], [_msg(db, case, step, "assistant", "question", {"slot": slot, "text": follow, "act_id": act["id"]}, rid)]
     elif cmd.ftype in ("date", "datetime"):
-        v, follow, _src = late._resolve_dt("edit", cmd.value, st, need_time=cmd.ftype == "datetime")
+        v, follow, _src = late_when._resolve_dt("edit", cmd.value, st, need_time=cmd.ftype == "datetime")
         st.pop("pending", None)
         if not v:
             return [], [_msg(db, case, step, "assistant", "notice", {"text": C.EDIT_DATE}, rid)]

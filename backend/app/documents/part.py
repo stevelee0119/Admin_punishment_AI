@@ -17,7 +17,7 @@ from ..domain.util import squash as _key
 from . import package
 
 HP = "{http://www.hancom.co.kr/hwpml/2011/paragraph}"
-_SECTION = package._SECTION  # 본문 구역 파일 이름(한 곳 정의: documents/hwpx)
+_SECTION = package._SECTION  # 본문 구역 파일 이름
 
 
 def _ptext(p) -> str:

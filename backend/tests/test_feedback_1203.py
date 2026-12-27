@@ -12,6 +12,8 @@ from app.dialogue.questions import step2
 from app.dialogue import turn_send
 from app.documents import common
 from app.documents import package
+from app.documents import exports
+from app.documents import templates
 from tests.test_dialogue_review import _one_act, say, q
 from tests.test_dialogue_script import _advance
 from tests.test_dialogue_engine import _case, _db
@@ -241,15 +243,15 @@ def test_confirmation_awards_refer_to_extract():
     preview, _, _ = F.award_extract(_with_awards(4, 1))
     text = "\n".join(preview["awards_block"])
     assert "1. 공적 사항" in text and "4) 2026. 4. 15.  가상 상 3" in text
-    t = S.CATALOG["D35B"]
-    assert t.origin == "pending_form" and t.step == 4 and "육군규정" in S.form_label(t)
+    t = templates.CATALOG["D35B"]
+    assert t.origin == "pending_form" and t.step == 4 and "육군규정" in templates.form_label(t)
 
 
 def test_case_folder_name_for_export():
     from app.documents import service as S
-    assert S.case_folder_name({"title": "홍길동 병 징계사건"}) == "홍길동 병 징계사건"
-    assert S.case_folder_name({"title": 'a/b:c*?"<>|', "internal_number": "X"}) == "abc"
-    assert S.case_folder_name({"title": "", "internal_number": "2026-0001"}) == "2026-0001"
+    assert exports.case_folder_name({"title": "홍길동 병 징계사건"}) == "홍길동 병 징계사건"
+    assert exports.case_folder_name({"title": 'a/b:c*?"<>|', "internal_number": "X"}) == "abc"
+    assert exports.case_folder_name({"title": "", "internal_number": "2026-0001"}) == "2026-0001"
 
 
 def test_limitation_start_question_finds_mpa_60_3(api):
@@ -315,7 +317,7 @@ def test_d09_table_charge_numbered_or_etc(api):
     two = B.table_charge(["성실의무위반(직무태만)", "근무지이탈금지의무위반"])
     assert two == "1. 성실의무위반(직무태만)\n2. 근무지이탈금지의무위반"
     assert B.table_charge(["성실의무위반(직무태만)", "근무지이탈금지의무위반", "품위유지의무위반"]) == "성실의무위반(직무태만) 등"
-    t = S.CATALOG["D09"]
+    t = templates.CATALOG["D09"]
     fields = {k: None for k in t.anchors}
     fields["charge"] = two
     lay = layout.extract(official.render(t.file.read_bytes(), official.ops_from(t.anchors, fields)))
@@ -339,7 +341,7 @@ def test_d09_charge_cell_para_shape_only_that_cell(api):
     다른 칸의 문단 모양은 원본 그대로."""
     import re
     from app.documents import service as S, official, layout
-    t = S.CATALOG["D09"]
+    t = templates.CATALOG["D09"]
     two = "1. 품위유지의무위반(폭행·협박·상해·명예훼손·모욕)\n2. 품위유지의무위반(성폭력등)"
     fields = {k: None for k in t.anchors}
     fields.update({"charge": two, "unit": "제1대대 본부중대", "name": "이가상"})

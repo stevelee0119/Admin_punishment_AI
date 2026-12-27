@@ -6,6 +6,10 @@ from app.dialogue import copy as C
 from app.dialogue import engine as E
 from app.dialogue import late as L
 from app.documents import package
+from app.dialogue import late_members
+from app.dialogue import late_recusal
+from app.documents import templates
+from app.documents import versions
 from tests.conftest import new_case
 from tests.test_dialogue_review import _case, _db
 from tests.test_dialogue_s5_10 import mem, q, say
@@ -21,10 +25,10 @@ def test_member_count_parse():
 
 def test_range_is_from_source_text(api):
     """3명 이상 7명 이하는 군인 징계령 제5조제1항·훈령 제18조제1항 원문 그대로다."""
-    for sid in L.MEMBER_SOURCES:
+    for sid in late_members.MEMBER_SOURCES:
         text = _db(api).q1("SELECT text FROM source_articles WHERE id = ?", (sid,))["text"]
         assert "위원장 1명을 포함하여 3명 이상 7명 이하의 위원으로 구성한다" in text
-    assert (L.MEMBER_MIN, L.MEMBER_MAX) == (3, 7)
+    assert (late_members.MEMBER_MIN, late_members.MEMBER_MAX) == (3, 7)
 
 
 def test_step6_asks_count_and_stores_members(api):
@@ -76,9 +80,9 @@ def test_add_rows_keeps_last_row_border_and_hwpx_valid(api):
     c = new_case(api)
     E.start_step(_db(api), _case(api, c), 6, None)
     say(api, c, "4명", 6)
-    t = S.CATALOG["D17R"]
-    values, _missing = t.build_values(S._with_context(_db(api), _case(api, c)))
-    data = S._render(t, values)
+    t = templates.CATALOG["D17R"]
+    values, _missing = t.build_values(versions._with_context(_db(api), _case(api, c)))
+    data = versions._render(t, values)
     package.read_package(data)
     x = zipfile.ZipFile(BytesIO(data)).read("Contents/section0.xml").decode()
     j = x.find("징계 등 심의대상자 성명")
@@ -174,7 +178,7 @@ def test_recusal_with_enough_members_no_shortfall(api):
 
 
 def test_chair_recused_notes_new_chair(api):
-    assert "최상위 서열자가 위원장" in L.recusal_shortfall({"members": [
+    assert "최상위 서열자가 위원장" in late_recusal.recusal_shortfall({"members": [
         {"fields": {"role": {"value": "위원장"}, "recusal": {"value": "제척"}}},
         *({"fields": {"role": {"value": "위원"}, "recusal": {"value": "해당 없음"}}} for _ in range(4))]})
 
@@ -184,7 +188,7 @@ def test_officer_dispositions_counted_and_abstain_answer(api):
     '나머지 한명은 기권'을 출석 1명으로 읽던 오류. 간부 처분(파면·해임·정직)도 읽고, 기권은 출석 인원 안에서 남은 표로 본다."""
     t = "정직 1월 1표, 감봉 3월 1표, 근신 10일 2표"
     assert [(m.group("d"), m.group("n")) for m in L._VOTE.finditer(t)] == [("정직", "1"), ("감봉", "1"), ("근신", "2")]
-    assert L._abstain_n("나머지 한명은 기권했어요") == 1 and L._abstain_n("기권 1표") == 1 and L._abstain_n("나머지는 기권") == -1
+    assert late_members._abstain_n("나머지 한명은 기권했어요") == 1 and late_members._abstain_n("기권 1표") == 1 and late_members._abstain_n("나머지는 기권") == -1
     c = _to_vote(api, "5명")
     m = say(api, c, t, 6)  # 표 4 < 출석 5 → 다시 확인
     assert _case(api, c)["votes"] == [] and q(m)["text"] == C.ASK["vote_mismatch"].format(total=4, present=5)

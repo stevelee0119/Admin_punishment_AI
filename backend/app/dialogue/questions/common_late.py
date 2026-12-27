@@ -6,7 +6,8 @@ import re
 from .. import copy as C
 from ..cells import val
 from ..engine_text import _it
-from ..late import MEMBER_MAX, MEMBER_MIN, _plain_member, _resolve_dt, resize_count
+from ..late_members import MEMBER_MAX, MEMBER_MIN, _plain_member, resize_count
+from ..late_when import _resolve_dt
 from .spec import Answer, AnswerCtx
 
 

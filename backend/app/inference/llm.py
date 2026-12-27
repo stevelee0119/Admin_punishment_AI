@@ -21,9 +21,9 @@ from pathlib import Path
 from .. import logs
 from ..resources import content_root
 from ..dialogue import trace as _TR
-from . import extract as X
 from .base import AdapterStatus, Candidate, Extraction, INTENTS
 from ..services.system import _avx, _avx2
+from . import extract_names
 import time
 
 # (2026-12-01 사용자 결정) AI 모델을 A.X 4.0 Light 하나로 합쳤다: 추출·문장 고르기·AI 설명을 한 모델이 맡는다.
@@ -490,7 +490,7 @@ def _parse(raw: str, text: str) -> Extraction:
     for c in d["candidates"]:
         quote, value = str(c["source_quote"]), str(c["value"]).strip()
         if str(c["path"]).endswith("/unit") and quote and value == quote.strip():
-            quote = value = X.widen_unit_quote(text, quote)
+            quote = value = extract_names.widen_unit_quote(text, quote)
         start = text.find(quote) if quote else -1
         cands.append(Candidate(str(c["path"]), value, quote, start, start + len(quote) if start >= 0 else -1))
     return Extraction(intent, cands, list(d.get("unanswered_fields") or []), d.get("clarification"))

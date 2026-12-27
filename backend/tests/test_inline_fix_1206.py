@@ -17,6 +17,7 @@ from app.dialogue import cells
 from app.dialogue import engine_base
 from app.dialogue import engine_interp
 from app.dialogue import turn_send
+from app.dialogue import targets
 from tests.test_dialogue_engine import _case, _db, fake_extractor
 from tests.test_dialogue_review import _new
 from tests.test_dialogue_s5_10 import cf, q, start
@@ -130,7 +131,7 @@ def test_fix_only_turn_keeps_the_question(api):
 # ---- 해석기 표시 검증(말의 종류는 꼴로 확인한다) ----
 @pytest.mark.parametrize("text", ["진행한대요", "문자로 신청했대요", "작성일은 모름", "기본법 25조", "결과 통보는 받고 싶대요"])
 def test_statement_marked_as_question_is_not_a_question(text):
-    ts = [R.Target(1, "now", "지금 질문", "x")]
+    ts = [targets.Target(1, "now", "지금 질문", "x")]
     rd = engine_interp._vet(R.Reading(parts=[R.Part("Q", text)]), ts)  # noqa: SLF001
     assert [(p.to, p.quote) for p in rd.parts] == [("1", text)]
 
@@ -138,13 +139,13 @@ def test_statement_marked_as_question_is_not_a_question(text):
 @pytest.mark.parametrize("text", ["명단은 같이 보내는 게 원칙인가", "출석을 거부하면 어떻게 하나", "서명 없이도 처리할 수 있을까요",
                                   "이름은 꼭 적어야 하는 건지 모르겠네", "대리인이 받아도 되는지"])
 def test_question_form_marked_as_question_stays(text):
-    ts = [R.Target(1, "now", "지금 질문", "x")]
+    ts = [targets.Target(1, "now", "지금 질문", "x")]
     rd = engine_interp._vet(R.Reading(parts=[R.Part("Q", text)]), ts)  # noqa: SLF001
     assert [p.to for p in rd.parts] == ["Q"]
 
 
 def test_chat_mark_needs_a_waiting_form():
-    ts = [R.Target(1, "now", "지금 질문", "x")]
+    ts = [targets.Target(1, "now", "지금 질문", "x")]
     keep = engine_interp._vet(R.Reading(parts=[R.Part("X", "잠깐만요, 메모 좀 보고 올게요")]), ts)  # noqa: SLF001
     assert [p.to for p in keep.parts] == ["X"]
     back = engine_interp._vet(R.Reading(parts=[R.Part("X", "제5공병대대 2중대 일병 박가상 건이에요"), R.Part("1", "제5공병대대 2중대 일병 박가상 건이에요", ts[0])]), ts)  # noqa: SLF001

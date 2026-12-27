@@ -10,6 +10,7 @@ from __future__ import annotations
 from app.documents import service as S
 from app.documents.catalog_c import case_record
 from app.services import reminders
+from app.documents import versions
 from tests.test_b2 import _patch
 from tests.test_c import _advance
 from tests.test_dialogue_engine import _case, _db
@@ -37,7 +38,7 @@ def test_plain_nonref_goes_from_step4_to_step10(api):
     assert c["current_step"] == 10 and r.json()["data"]["skipped_steps"] == [5, 6, 7, 8, 9]
     d = _docs(api, c, 10)["D38"]
     assert d["available"] is True
-    _pv, vals, missing = case_record(S._with_context(_db(api), _case(api, c)))
+    _pv, vals, missing = case_record(versions._with_context(_db(api), _case(api, c)))
     labels = {m["label"] for m in missing}
     assert not labels & {"의결요구일", "의결 결과", "징계권자 조치 일자"}, labels
     assert vals["note"].startswith("징계의결불요구")
@@ -53,7 +54,7 @@ def test_warning_path_reaches_step10_with_record_and_reminders(api):
     assert _cell(row, "action")["value"] == "2026-12-22" and _cell(row, "action")["sub"] == "(서면경고 유지)"
     assert _cell(row, "delivered") == {"key": "delivered", "step": 8, "value": "2026-12-23", "state": "done", "sub": "(서면경고)"}
     assert _cell(row, "order")["state"] == "na" and _cell(row, "report").get("next")
-    _pv, vals, _m = case_record(S._with_context(_db(api), _case(api, c)))
+    _pv, vals, _m = case_record(versions._with_context(_db(api), _case(api, c)))
     assert vals["action"] == "서면경고" and vals["action_date"] == "2026. 12. 22."
     assert vals["note"].startswith("징계의결불요구(서면경고)")
 
@@ -63,7 +64,7 @@ def test_withdrawn_reminder_and_record(api):
     c = _patch(api, c, [{"path": "/case/warning_decision", "value": "withdraw"}, {"path": "/case/warning_decision_date", "value": "2026-12-22"}])
     row = _row(api, c)
     assert _cell(row, "action")["sub"] == "(서면경고 철회)" and _cell(row, "delivered")["state"] == "na"
-    _pv, vals, _m = case_record(S._with_context(_db(api), _case(api, c)))
+    _pv, vals, _m = case_record(versions._with_context(_db(api), _case(api, c)))
     assert vals["action"] == "서면경고 철회" and vals["note"].startswith("징계의결불요구(서면경고) 후 철회")
 
 

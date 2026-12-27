@@ -273,7 +273,7 @@ def _texts(flow, cid):  # noqa: F811
 
 
 def test_failed_apply_leaves_nothing_then_retries(flow, monkeypatch):  # noqa: F811
-    from app.documents import service as doc_svc
+    from app.documents import hangul as doc_svc
     cid, _q = flow.at("base", 4, "change")
     name = flow.case(cid)["subject"]["name"]["value"]
     o = _open(flow, cid, "D09")
@@ -293,7 +293,7 @@ def test_failed_apply_leaves_nothing_then_retries(flow, monkeypatch):  # noqa: F
 
 
 def test_repeated_failure_is_told_once_and_retried_on_next_save(flow, monkeypatch):  # noqa: F811
-    from app.documents import service as doc_svc
+    from app.documents import hangul as doc_svc
     cid, _q = flow.at("base", 4, "change")
     name = flow.case(cid)["subject"]["name"]["value"]
     o = _open(flow, cid, "D09")

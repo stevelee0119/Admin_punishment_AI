@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from ..inference import extract as X
+from ..inference import extract_dates
 import contextvars
 
 # 구조 해석(dialogue/structure)이 한 행위로 정한 조각을 읽는 동안 켠다
@@ -79,7 +79,7 @@ _NATIVE_ONES = {"한": 1, "두": 2, "세": 3, "석": 3, "네": 4, "넉": 4, "다
 _SINO = {"일": 1, "이": 2, "삼": 3, "사": 4, "오": 5, "육": 6, "칠": 7, "팔": 8, "구": 9}
 _NATIVE_HOUR = re.compile(r"(?<![가-힣])(열|스물|스무)?\s*(한|두|세|석|네|넉|다섯|여섯|일곱|여덟|아홉)?(?=\s*시(?!간|작|기|점|설|험|키|켜|각|청|도))")
 _SINO_NUM = r"(?:[이삼사오]?십[일이삼사오육칠팔구]?|[일이삼사오육칠팔구])"
-_SINO_HOUR = re.compile(rf"(?<![가-힣])([이]?십[일이삼사오육칠팔구]?)(?=\s*시(?!간|작|기|점|설|험|키|켜|각|청|도))")
+_SINO_HOUR = re.compile(r"(?<![가-힣])([이]?십[일이삼사오육칠팔구]?)(?=\s*시(?!간|작|기|점|설|험|키|켜|각|청|도))")
 _SINO_MIN = re.compile(rf"(?<![가-힣])({_SINO_NUM})(?=\s*분)")
 _NOON = re.compile(r"정오|낮\s*열두\s*시")
 _MIDNIGHT = re.compile(r"자정|밤\s*열두\s*시")
@@ -230,7 +230,7 @@ def head_end(text: str) -> int:
     행위 일시로 읽지 않고 문장에서도 빼지 않는다. 그런 날짜가 없으면 문장 끝.
     AI가 날짜 역할을 정한 조각(ROLES)은 그 역할을 따른다: '내용'은 문장 속 일시, '이어짐'은 사이에 내용이 있으면
     문장 속 일시(적발·복귀한 날), 내용 없이 이어지면('…부터 …까지', '11. 3., 11. 7.') 예전처럼 기간·나열로 읽는다."""
-    hits = X.find_dates(text, known_only=False)
+    hits = extract_dates.find_dates(text, known_only=False)
     roles = ROLES.get()
     if roles is not None and len(hits) <= len(roles):
         for i in range(1, len(hits)):
@@ -259,14 +259,14 @@ def parse(text: str, prev_year: int | None = None) -> When:
     """prev_year: 이미 기록된 같은 행위의 연도(4단계 정정 등). 주면 연도 없는 날짜에 그 연도를 쓴다."""
     w = When(quote=text)
     text = text[: head_end(text)]   # 문장 속 일시(끝나지 않은 마디 뒤의 날짜·시각)는 행위 일시가 아니다
-    hits = X.find_dates(text, known_only=False, default_year=prev_year)
+    hits = extract_dates.find_dates(text, known_only=False, default_year=prev_year)
     yearless = any(h.value is None for h in hits)
-    last_end, last = None, None
+    last = None
     for h in hits:
         if h.value is None:
             continue
         w.dates.append(h.value)
-        last_end, last = h.end, h.value
+        last = h.value
         # 뒤따르는 '7일, 10일'은 같은 연·월
         rest = text[h.end:]
         while True:
@@ -342,6 +342,65 @@ def _ymd(y: str, mo: str, d: str) -> str | None:
     return f"{yy}년 {int(mo)}월 {int(d)}일"
 
 
+def _bare_time(t: str) -> str | None:
+    m = _NUM_TIME.match(t) or _NUM_HHMM.match(t)
+    return _hm(m.group(1), m.group(2), m.group(3)) if m else None
+
+
+def _bare_range(t: str) -> str | None:
+    """'14~15', '14 15:30', '1400-1530' → '14시부터 15시 30분까지'"""
+    m = _NUM_RANGE.match(t)
+    if not m:
+        return None
+    a, b = _hm(None, m.group(1), m.group(2)), _hm(None, m.group(3), m.group(4))
+    return f"{a}부터 {b}까지" if a and b else None
+
+
+def _bare_year_word(t: str) -> str | None:
+    """'26'·'2026' → '2026년'(연도 질문 자리에서만, bare_year와 같은 읽기)"""
+    y = bare_year(t) if not re.search(r"년", t) else None
+    return f"{y}년" if y else None
+
+
+def _bare_md(t: str) -> str | None:
+    m = _NUM_MD.match(t)
+    if m and 1 <= int(m.group(1)) <= 12 and 1 <= int(m.group(2)) <= 31:
+        return f"{int(m.group(1))}월 {int(m.group(2))}일"
+    return None
+
+
+def _bare_ymd(t: str) -> tuple[bool, str | None]:
+    """연도·월·일(뒤에 시각까지) 숫자. 반환: (이 꼴인가, 바꾼 글)."""
+    m = _NUM_YMD8.match(t)
+    if m:
+        return True, _ymd(m.group(1), m.group(2), m.group(3))
+    m = _NUM_YMD.match(t)
+    if m and not re.search(r"[가-힣]", re.sub(r"오전|오후|새벽|아침|낮|저녁|밤|경|쯤|께|정도|이요|요|입니다|이에요|예요|이야|야", "", t)):
+        d = _ymd(m.group(1), m.group(2), m.group(3))
+        if d and m.group(5):
+            hm = _hm(m.group(4), m.group(5), m.group(6))
+            return True, f"{d} {hm}" if hm else None
+        return True, d
+    return False, None
+
+
+def _hour_after_date(t: str) -> str | None:
+    """단위를 붙인 날짜 뒤의 숫자('2026년 11월 3일 14')는 시각."""
+    if re.search(r"시(?!간)|분|:\d{2}", t):
+        return None
+    m = _DATE_THEN_HOUR.match(t)
+    if not m:
+        return None
+    dates = extract_dates.find_dates(m.group(1), known_only=False)
+    if not dates or dates[-1].end < len(m.group(1).rstrip(" ,.")) - 1:
+        return None
+    hm = _hm(m.group(2), m.group(3), m.group(4))
+    return f"{m.group(1)} {hm}" if hm else None
+
+
+_BARE_READ = {"time": _bare_time, "range": _bare_range, "year": _bare_year_word, "date": _bare_md}
+
+
 def expand_bare(text: str, kind: str | None) -> str | None:
     """숫자만 한 답을 물은 뜻대로 글로 바꾼다. 바꾸지 않으면 None.
     '14'(몇 시) → '14시', '1430' → '14시 30분', '2026'·'26'(몇 년도) → '2026년', '11 3'(몇 월 며칠) → '11월 3일',
@@ -351,42 +410,13 @@ def expand_bare(text: str, kind: str | None) -> str | None:
         return None
     if kind != "datetime" and re.search(r"시(?!간)|분|년|월|일" + ("" if kind == "range" else r"|:\d{2}"), t):
         return None  # 이미 단위를 붙여 말한 답은 기존 규칙대로 읽는다
-    if kind == "time":
-        m = _NUM_TIME.match(t)
-        if m:
-            return _hm(m.group(1), m.group(2), m.group(3))
-        m = _NUM_HHMM.match(t)
-        return _hm(m.group(1), m.group(2), m.group(3)) if m else None
-    if kind == "range":  # '14~15', '14 15:30', '1400-1530' → '14시부터 15시 30분까지'
-        m = _NUM_RANGE.match(t)
-        if m:
-            a, b = _hm(None, m.group(1), m.group(2)), _hm(None, m.group(3), m.group(4))
-            return f"{a}부터 {b}까지" if a and b else None
-        return None
-    if kind == "year":  # '26'·'2026' → '2026년'(연도 질문 자리에서만, bare_year와 같은 읽기)
-        y = bare_year(t) if not re.search(r"년", t) else None
-        return f"{y}년" if y else None
-    if kind == "date":
-        m = _NUM_MD.match(t)
-        if m and 1 <= int(m.group(1)) <= 12 and 1 <= int(m.group(2)) <= 31:
-            return f"{int(m.group(1))}월 {int(m.group(2))}일"
-        return None
+    if kind in _BARE_READ:
+        return _BARE_READ[kind](t)
     if kind in ("ymd", "datetime"):
-        m = _NUM_YMD8.match(t)
-        if m:
-            return _ymd(m.group(1), m.group(2), m.group(3))
-        m = _NUM_YMD.match(t)
-        if m and not re.search(r"[가-힣]", re.sub(r"오전|오후|새벽|아침|낮|저녁|밤|경|쯤|께|정도|이요|요|입니다|이에요|예요|이야|야", "", t)):
-            d = _ymd(m.group(1), m.group(2), m.group(3))
-            if d and m.group(5):
-                hm = _hm(m.group(4), m.group(5), m.group(6))
-                return f"{d} {hm}" if hm else None
-            return d
-        if kind == "datetime" and not re.search(r"시(?!간)|분|:\d{2}", t):
-            m = _DATE_THEN_HOUR.match(t)
-            if m and X.find_dates(m.group(1), known_only=False) and X.find_dates(m.group(1), known_only=False)[-1].end >= len(m.group(1).rstrip(" ,.")) - 1:
-                hm = _hm(m.group(2), m.group(3), m.group(4))
-                return f"{m.group(1)} {hm}" if hm else None
+        hit, out = _bare_ymd(t)
+        if hit:
+            return out
+        return _hour_after_date(t) if kind == "datetime" else None
     return None
 
 

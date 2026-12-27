@@ -3,12 +3,19 @@ from __future__ import annotations
 
 import re
 
-from . import cells as CL, change as CG, copy as C, early as EA, revise as RV, shape as SH, when
+from . import cells as CL, change as CG, copy as C, revise as RV, shape as SH, when
 from .engine_ctx import _CHANGER, _ORD_KO
 from .engine_text import _it, _stem_past
 from .read_act import _count, _when_items
 from .read_base import _CORRECTS, _ap, _eul, _eun, _iga, _nth, _short
 from .read_act import _TIMES
+from . import change_check
+from . import polarity
+from . import revise_acts
+from . import revise_text
+from . import revise_values
+from . import revise_words
+from ..domain import util
 
 
 def _find_value(case: dict, old: str) -> str | None:
@@ -64,7 +71,7 @@ def _amount_change(case: dict, text: str, n: int | None) -> list[dict]:
     말 속의 낱말(도박·현금 등)이 들어 있는 행위 하나를 찾아, 그 문장에 금액이 하나 있으면 바꾸고 없으면 그 낱말 앞에
     '50만원 상당의 '를 넣는다. 맞는 행위가 하나가 아니면 바꾸지 않는다(짐작하지 않음)."""
     m = _MONEY.search(text)
-    if not m or len(_MONEY.findall(text)) != 1 or RV._PART_OF.search(text[:m.start()]):  # '받은 돈 중에 20만원은' = 일부
+    if not m or len(_MONEY.findall(text)) != 1 or revise_values._PART_OF.search(text[:m.start()]):  # '받은 돈 중에 20만원은' = 일부
         return []
     new = re.sub(r"\s+", "", m.group(0))
     topics = {t.group(0) for t in _AMOUNT_TOPIC.finditer(text[: m.start()] + " " + text[m.end():])}
@@ -101,10 +108,10 @@ _NO_CHANGE = re.compile(r"변경\s*없|^\s*없|그대로|같아|같습니다|^\s
 
 
 def _acts_lines(case: dict) -> str:
-    acts = [a for a in case["acts"] if RV.sentence_of(case, a)]
+    acts = [a for a in case["acts"] if revise_acts.sentence_of(case, a)]
     if len(acts) == 1:
-        return RV.sentence_of(case, acts[0])
-    return "\n".join(f"{_ORD_KO.get(a['position'], str(a['position']) + ' 번째')} 일: {RV.sentence_of(case, a)}" for a in acts)
+        return revise_acts.sentence_of(case, acts[0])
+    return "\n".join(f"{_ORD_KO.get(a['position'], str(a['position']) + ' 번째')} 일: {revise_acts.sentence_of(case, a)}" for a in acts)
 
 
 def _listed_date_items(case: dict, own: str, text: str, n: int | None, st: dict, flags: list[str], strict: bool) -> list[dict]:
@@ -116,7 +123,7 @@ def _listed_date_items(case: dict, own: str, text: str, n: int | None, st: dict,
     prev_d = CL.val(target["fields"], "date_exact") or CL.val(target["fields"], "date_start")
     src = own
     if strict:
-        sp = RV._split_contrast(own)  # noqa: SLF001 — 'A가 아니라 B'·'A라고 했는데 B'·'A에서 B로 정정'의 B쪽만
+        sp = revise_text._split_contrast(own)  # noqa: SLF001 — 'A가 아니라 B'·'A라고 했는데 B'·'A에서 B로 정정'의 B쪽만
         src = sp[1] if sp else own
         if re.search(r"부터|까지|~", src):
             return []
@@ -198,7 +205,7 @@ def _rule_change(case: dict, text: str, own: str, n: int | None, st: dict, rv, l
 
 def _safety_net(case: dict, text: str, own: str, n: int | None, st: dict, flags: list[str]) -> list[dict]:
     """해석기가 읽지 못한 꼴: 예전 규칙(‘…한 장소가 ○○였대’, 낱말 앞 금액 넣기, 여러 날짜 → 기간·횟수)."""
-    old = [] if CG._DROP.search(text) else (_place_change(case, text, n) or _amount_change(case, text, n))  # 빼 달라는 말에 값을 넣지 않는다
+    old = [] if change_check._DROP.search(text) else (_place_change(case, text, n) or _amount_change(case, text, n))  # 빼 달라는 말에 값을 넣지 않는다
     return old + _listed_date_items(case, own, text, n, st, flags, strict=False)
 
 
@@ -210,13 +217,13 @@ def _change_items(case: dict, text: str, st: dict, flags: list[str]) -> tuple[li
       두 번째에도 읽지 못하면 '변경 있음'만 적고 문장은 그대로 둔다고 알린다(같은 질문을 되풀이하지 않음).
     - 말한 새 값이 이미 혐의사실에 적힌 값이면 고치지 않고 알린다."""
     n = _nth(text)
-    text = RV.sino_digits(text)  # '칠십만 원' → '70만 원'(규칙이 금액으로 읽게)
+    text = revise_values.sino_digits(text)  # '칠십만 원' → '70만 원'(규칙이 금액으로 읽게)
     ai_on = _CHANGER.get() is not None
     if not ai_on and (wait := _change_on_hold(text, st)):
         return [], wait
     rv = RV.read(case, text, n)
     # 다른 칸의 날짜를 말한 문장('…신청일을 12월 3일로 고쳐 주세요')은 행위 날짜 규칙에 쓰지 않는다
-    own = " ".join(x for x in SH.sentences(text) if not RV.OTHER_DT.search(x)) or ("" if RV.OTHER_DT.search(text) else text)
+    own = " ".join(x for x in SH.sentences(text) if not revise_words.OTHER_DT.search(x)) or ("" if revise_words.OTHER_DT.search(text) else text)
     prev = st.get("change_text")
     if not rv.said and n is not None and prev:   # '두 번째 일이에요': 앞서 어느 일인지 물은 말을 그 번호로 다시 읽는다
         rv = RV.read(case, prev, n)
@@ -274,7 +281,7 @@ def _ai_disagrees(case: dict, text: str, n: int | None, st: dict, cand: list[dic
         return False
     olds = [w.partition(":")[2] for w in r.refused if ":" in w]
     ai_keys = {k for a in acts for o in olds for k in ("content", "location", "target", "means", "amount", "circumstance", "count_text")
-               if o and CG._squash(o) in CG._squash(CG._val(a["fields"], k))}  # noqa: SLF001
+               if o and util.squash(o) in util.squash(change_check._val(a["fields"], k))}  # noqa: SLF001
     rule_keys = {it["path"].rsplit("/", 1)[-1] for it in cand if it.get("path", "").startswith("/acts/")}
     rule_keys -= {"specific", "title", "act_sentence"}
     return bool(ai_keys) and bool(rule_keys) and not (ai_keys & rule_keys)
@@ -299,7 +306,7 @@ def _change_ai_first(case: dict, text: str, n: int | None, st: dict, covered: bo
         st.pop("change_text", None)
         return [], C.CHANGE_PROGRESS.format(said=_short(text))
     if covered and not r.edits:  # 규칙은 말 속 값을 모두 읽었고 AI는 검증을 통과한 고침이 없다: 규칙 결과로(AI가 확인중으로 보면 저장하지 않음)
-        if r.kind == "확인중" or CG.unsure_said(text):  # 확인 전·가능성뿐인 말은 규칙이 값을 읽었어도 사실로 적지 않는다(사실 보호 검사)
+        if r.kind == "확인중" or change_check.unsure_said(text):  # 확인 전·가능성뿐인 말은 규칙이 값을 읽었어도 사실로 적지 않는다(사실 보호 검사)
             st.pop("change_text", None)
             return [], C.CHANGE_UNCONFIRMED.format(said=_short(text))
         return None
@@ -332,8 +339,8 @@ def _partial_reply(case: dict, text: str, items: list[dict], n: int | None) -> s
     acts = [a for a in case["acts"] if n is None or a["position"] == n] or case["acts"]
     rec = " ".join(str(CL.val(a["fields"], k) or "") for a in acts for k in a["fields"])
     got = " ".join(str(i.get("value") or "") for i in items)
-    left = [t.raw for kind in ("time", "amount", "count") for t in RV.tokens(text, kind)
-            if not t.weak and not any(x.canon == t.canon for x in RV.tokens(got + " " + rec, kind))]
+    left = [t.raw for kind in ("time", "amount", "count") for t in revise_values.tokens(text, kind)
+            if not t.weak and not any(x.canon == t.canon for x in revise_values.tokens(got + " " + rec, kind))]
     head = f"{', '.join(read)}(으)로 읽었지만 " if read else ""
     return C.CHANGE_PARTIAL.format(said=_short(text), read=head, left="’, ‘".join(left) or "나머지")
 
@@ -345,9 +352,9 @@ def _left_values(case: dict, text: str, items: list[dict], n: int | None) -> lis
         str(i.get("value") or "") for i in items)
     out = []
     for kind in ("time", "amount", "count"):
-        have = {x.canon for x in RV.tokens(blob, kind)}
-        for t in RV.tokens(text, kind):
-            if t.weak or t.canon in have or (kind == "time" and (RV._pm(t.canon) in have or str(t.canon) in blob)):  # noqa: SLF001
+        have = {x.canon for x in revise_values.tokens(blob, kind)}
+        for t in revise_values.tokens(text, kind):
+            if t.weak or t.canon in have or (kind == "time" and (revise_values._pm(t.canon) in have or str(t.canon) in blob)):  # noqa: SLF001
                 continue
             out.append(t.raw)
     return out
@@ -359,11 +366,11 @@ def _rule_covers(case: dict, text: str, items: list[dict], n: int | None) -> boo
     rec = " ".join(str(CL.val(a["fields"], k) or "") for a in acts for k in a["fields"])
     got = " ".join(str(i.get("value") or "") for i in items)
     for kind in ("time", "amount", "count"):
-        for t in RV.tokens(text, kind):
+        for t in revise_values.tokens(text, kind):
             if t.weak:
                 continue
-            seen_in = lambda blob: any(x.canon in (t.canon, RV._pm(t.canon) if kind == "time" else t.canon)  # noqa: E731, SLF001
-                                       for x in RV.tokens(blob, kind)) or (kind == "time" and str(t.canon) in blob)
+            seen_in = lambda blob: any(x.canon in (t.canon, revise_values._pm(t.canon) if kind == "time" else t.canon)  # noqa: E731, SLF001
+                                       for x in revise_values.tokens(blob, kind)) or (kind == "time" and str(t.canon) in blob)
             if not seen_in(got) and not seen_in(rec):
                 return False
     return True
@@ -498,7 +505,7 @@ _UNCHANGED_SAID = re.compile(r"그대로|똑같|같(?:아|습|다|네|고|음)|�
 
 def _says_unchanged(text: str) -> bool:
     """담당자 말이 달라진 것이 없다는 꼴이다: 서술어가 부정(없다·아니다·않다)이거나 '그대로·같다·맞다·동일'."""
-    return EA.neg(text) or bool(_UNCHANGED_SAID.search(text or ""))
+    return polarity.neg(text) or bool(_UNCHANGED_SAID.search(text or ""))
 
 
 _ACT_TEXT_KEYS = ("content", "specific", "act_sentence")
@@ -554,7 +561,7 @@ def _verb_change(case: dict, text: str, n: int | None) -> list[dict]:
 
 def _added_phrase(case: dict, text: str, n: int | None) -> list[dict]:
     """'피해자 A 말고 피해자 B도 같이 맞았대요' → 행위 기록의 '피해자 A(후임 일병)' 뒤에 ' 및 피해자 B'(옛 값이 적힌 일이 하나일 때만)."""
-    m = _ADD_NB.search(RV._LEAD.sub("", text.strip()))
+    m = _ADD_NB.search(revise_words._LEAD.sub("", text.strip()))
     if not m:
         return []
     old, new = m.group("old").strip(" ‘’'\"“”"), m.group("new").strip(" ‘’'\"“”")

@@ -18,6 +18,7 @@ from ..retrieval import knowledge
 from . import cases as case_svc, guide as G, procedure
 from .evidence import NEW_OBJECT, _concrete, _valid_candidate
 from .procedure import is_overview_question
+from ..inference import extract_fields
 
 
 MAX_TEXT = 8000
@@ -64,8 +65,7 @@ _HYPOTHETICAL = re.compile(r"^\s*(만약|가령|예를 들어|예컨대|만일)"
 _GUIDE_ID = re.compile(r"^s\d{2}_[a-z_]{1,30}$")
 
 
-def post_message(db: Database, case: dict, step: int, text: str, mode: str, adapter: InferenceAdapter,
-                 request_id: str, guide_item: str | None = None) -> list[dict]:
+def _check_message(text, mode: str, guide_item) -> None:
     if not isinstance(text, str) or not text.strip():
         raise ApiError(422, "EMPTY_MESSAGE", "내용을 입력해 주세요.")
     if len(text) > MAX_TEXT:
@@ -74,6 +74,50 @@ def post_message(db: Database, case: dict, step: int, text: str, mode: str, adap
         raise ApiError(400, "BAD_MODE", "mode가 올바르지 않습니다.")
     if guide_item is not None and (not isinstance(guide_item, str) or not _GUIDE_ID.match(guide_item)):
         raise ApiError(400, "BAD_GUIDE_ITEM", "질문 식별자가 올바르지 않습니다.")
+
+
+def _save_candidates(db: Database, case: dict, message_id: str, valid: list, build_id) -> tuple[str, list[dict]]:
+    """찾은 값을 확인 카드의 후보로 저장한다. 반환: (후보 묶음 id, 화면에 보일 칸)."""
+    cs_id = new_id()
+    db.x("INSERT INTO candidate_sets(id, case_id, message_id, base_revision, status, model_build_id, created_at) "
+         "VALUES (?, ?, ?, ?, 'pending', ?, ?)", (cs_id, case["id"], message_id, case["revision"], build_id, now_utc()))
+    fields = []
+    for c in valid:
+        old = case_svc.get_value(case, c.path) if not NEW_OBJECT.match(c.path) else None
+        fid = new_id()
+        db.x("INSERT INTO candidate_fields(id, candidate_set_id, field_path, old_value_json, proposed_value_json, source_span_json) "
+             "VALUES (?, ?, ?, ?, ?, ?)",
+             (fid, cs_id, c.path, dumps(old["value"] if old else None), dumps(c.value),
+              dumps({"start": c.source_start, "end": c.source_end, "quote": c.source_quote})))
+        fields.append({"id": fid, "path": c.path, "label": _label(c.path), "old_value": old["value"] if old else None,
+                       "proposed_value": c.value, "source_quote": c.source_quote})
+    return cs_id, fields
+
+
+def _answer_question(db: Database, case: dict, step: int, question: str) -> dict:
+    """질문의 답(answer 메시지 내용). 절차 질문은 단계 안내로, 그 밖은 관련 조문 원문만 보인다."""
+    if _procedure_q(db, question):
+        # 절차 질문(무엇을 해야 하나요·어떤 서류가 필요한가요)은 단계 절차 안내로 답한다. 법적 판단을 하지 않는다.
+        b = procedure.briefing(case, step)
+        return {
+            "status": "guided", "question": question,
+            "text": b["purpose"] + " 지금 할 일을 정리했어요.",
+            "tasks": b["tasks"],
+            "basis_note": "업무 절차 안내입니다. 기한·적법 여부 판단은 하지 않습니다."}
+    # 법무 검토를 마친 근거·답변 규칙이 아직 없다. 법적 결론을 생성하지 않고 보류하되,
+    # 검색으로 찾은 '검토 전 원문' 조문을 함께 보여준다(PRD §9.4-8, 인용은 서버가 원문에서 조립).
+    related = _related_articles(db, question)
+    return {
+        "status": "withheld", "question": question,
+        "text": "확인할 근거가 부족합니다. 법무 검토를 마친 근거가 없어 답변을 보류합니다."
+                + (" 관련될 수 있는 조문 원문을 아래에 표시합니다." if related else ""),
+        "related_articles": related,
+        "basis_note": "답변은 현재 확정된 사건정보 기준입니다. 후보를 반영한 뒤 다시 질문할 수 있습니다."}
+
+
+def post_message(db: Database, case: dict, step: int, text: str, mode: str, adapter: InferenceAdapter,
+                 request_id: str, guide_item: str | None = None) -> list[dict]:
+    _check_message(text, mode, guide_item)
     cid = case["id"]
     out: list[dict] = []
     # 같은 요청에서 나온 메시지는 사용자가 답하던 질문(guide_item) 아래에 이어서 보이도록 표시한다.
@@ -97,19 +141,7 @@ def post_message(db: Database, case: dict, step: int, text: str, mode: str, adap
             ex.question_text = text
         valid = [c for c in ex.candidates if _valid_candidate(text, c)] if wants_facts else []
         if valid:
-            cs_id = new_id()
-            db.x("INSERT INTO candidate_sets(id, case_id, message_id, base_revision, status, model_build_id, created_at) "
-                 "VALUES (?, ?, ?, ?, 'pending', ?, ?)", (cs_id, cid, user_msg["id"], case["revision"], build_id, now_utc()))
-            fields = []
-            for c in valid:
-                old = case_svc.get_value(case, c.path) if not NEW_OBJECT.match(c.path) else None
-                fid = new_id()
-                db.x("INSERT INTO candidate_fields(id, candidate_set_id, field_path, old_value_json, proposed_value_json, source_span_json) "
-                     "VALUES (?, ?, ?, ?, ?, ?)",
-                     (fid, cs_id, c.path, dumps(old["value"] if old else None), dumps(c.value),
-                      dumps({"start": c.source_start, "end": c.source_end, "quote": c.source_quote})))
-                fields.append({"id": fid, "path": c.path, "label": _label(c.path), "old_value": old["value"] if old else None,
-                               "proposed_value": c.value, "source_quote": c.source_quote})
+            cs_id, fields = _save_candidates(db, case, user_msg["id"], valid, build_id)
             out.append(add(db, cid, step, "assistant", "candidate_review", {
                 "candidate_set_id": cs_id, "base_revision": case["revision"], "model_kind": kind, "model_build_id": build_id,
                 "fields": fields, "unanswered_fields": ex.unanswered_fields,
@@ -119,24 +151,8 @@ def post_message(db: Database, case: dict, step: int, text: str, mode: str, adap
             out.append(add(db, cid, step, "assistant", "question", {"text": follow_up}, request_id))
         if ex.clarification:
             out.append(add(db, cid, step, "assistant", "question", {"text": ex.clarification}, request_id))
-        if wants_question and ex.question_text and _procedure_q(db, ex.question_text):
-            # 절차 질문(무엇을 해야 하나요·어떤 서류가 필요한가요)은 단계 절차 안내로 답한다. 법적 판단을 하지 않는다.
-            b = procedure.briefing(case, step)
-            out.append(add(db, cid, step, "assistant", "answer", {
-                "status": "guided", "question": ex.question_text,
-                "text": b["purpose"] + " 지금 할 일을 정리했어요.",
-                "tasks": b["tasks"],
-                "basis_note": "업무 절차 안내입니다. 기한·적법 여부 판단은 하지 않습니다."}, request_id))
-        elif wants_question and ex.question_text:
-            # 법무 검토를 마친 근거·답변 규칙이 아직 없다. 법적 결론을 생성하지 않고 보류하되,
-            # 검색으로 찾은 '검토 전 원문' 조문을 함께 보여준다(PRD §9.4-8, 인용은 서버가 원문에서 조립).
-            related = _related_articles(db, ex.question_text)
-            out.append(add(db, cid, step, "assistant", "answer", {
-                "status": "withheld", "question": ex.question_text,
-                "text": "확인할 근거가 부족합니다. 법무 검토를 마친 근거가 없어 답변을 보류합니다."
-                        + (" 관련될 수 있는 조문 원문을 아래에 표시합니다." if related else ""),
-                "related_articles": related,
-                "basis_note": "답변은 현재 확정된 사건정보 기준입니다. 후보를 반영한 뒤 다시 질문할 수 있습니다."}, request_id))
+        if wants_question and ex.question_text:
+            out.append(add(db, cid, step, "assistant", "answer", _answer_question(db, case, step, ex.question_text), request_id))
         if not valid and not ex.clarification and not ex.question_text:
             out.append(add(db, cid, step, "assistant", "question", {
                 "text": "사건정보로 반영할 값을 찾지 못했습니다. 사건정보 입력인지 일반 질문인지 선택하거나, 내용을 짧게 나눠 다시 말씀해 주세요.",
@@ -171,7 +187,7 @@ def _context_for(case: dict, text: str) -> dict:
 def _run_extraction(text: str, case: dict, guide_item: str | None, adapter: InferenceAdapter, st):
     """질문별 추출: 1차 규칙 + 2차 AI. (Extraction, 표시용 종류, build_id, 후속 질문, 알림)"""
 
-    spec = X.SPECS.get(guide_item or "")
+    spec = extract_fields.SPECS.get(guide_item or "")
     q = _QUESTION.search(text)
     if spec is None:
         # 질문 맥락이 없으면 일반 추출(기존 어댑터)로 처리한다.
@@ -189,7 +205,7 @@ def _run_extraction(text: str, case: dict, guide_item: str | None, adapter: Infe
     note = None
     used_llm = False
     # 규칙이 말의 모든 낱말을 읽었으면 AI가 더 고를 구절이 없다(같은 칸은 규칙 값이 우선) — 부르지 않는다(2026-12-09)
-    if (spec.id not in X.WHOLE_TEXT and st.kind == "llm" and st.available and hasattr(adapter, "_llm")
+    if (spec.id not in extract_fields.WHOLE_TEXT and st.kind == "llm" and st.available and hasattr(adapter, "_llm")
             and not X.covered(text, spec, rule)):
         guide_text = next((it["text"] for it in _guide_texts(case, spec.id)), spec.id)
         try:
@@ -212,7 +228,7 @@ def _run_extraction(text: str, case: dict, guide_item: str | None, adapter: Infe
     intent = "question" if is_question else ("mixed" if q else "facts")
     kind = ("llm" if used_llm else "rule") if cands else st.kind
     build = st.build_id if used_llm else "rules-1"
-    if not st.available and spec.id not in X.WHOLE_TEXT and not note:
+    if not st.available and spec.id not in extract_fields.WHOLE_TEXT and not note:
         note = None  # 규칙 추출만으로 계속(알림은 후보 카드의 표시로 대신)
     return Extraction(intent, cands, missing, None, text if q else None), kind, build, follow, note
 

@@ -21,6 +21,8 @@ from app.dialogue import engine_slots
 from app.dialogue import read_act
 from app.dialogue import read_base
 from app.dialogue import read_fix
+from app.inference import extract_dates
+from app.inference import extract_fields
 from tests.test_dialogue_engine import _case, _db, fake_extractor
 from tests.test_dialogue_review import _new
 
@@ -263,13 +265,13 @@ def test_recipient_with_conjugated_send_verbs(api, slot, path, text, want):
 ])
 def test_year_right_after_month_day(text, want):
     from app.inference import extract as X
-    assert [h.value for h in X.find_dates(text)] == want, text
+    assert [h.value for h in extract_dates.find_dates(text)] == want, text
 
 
 def test_notice_date_with_trailing_year():
     from app.inference import extract as X
     text = "11월 25일 2026년에 군사경찰대에서 수사개시 통보서 받았습니다"
-    got = {x.path: x.value for x in X.rule_extract(text, X.SPECS["s01_notice"], {})}
+    got = {x.path: x.value for x in X.rule_extract(text, extract_fields.SPECS["s01_notice"], {})}
     assert got.get("/case/notice_date") == "2026-11-25", got
 
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field as _dc_field
 
 from ..inference.base import Candidate
-from . import apply as A, copy as C, intent as I, interpret as R, place as P, plan, questions as QS, revise as RV, shape as SH
+from . import apply as A, copy as C, intent as I, place as P, plan, questions as QS, revise as RV, shape as SH
 from .engine_base import _CLOSE_REQ, _FIX, _SURCHARGE_SAY, _save
 from .engine_ctx import _CHANGER
 from .engine_interp import _ai_dissents, _member_resize, _shown_question
@@ -18,6 +18,8 @@ from .turn_interpret import _turn_read
 from .turn_send import _msg
 from .turn_state import _Turn, _notice
 from . import cells
+from . import revise_words
+from . import targets
 
 
 def _split_surcharge(tn: _Turn, sm, bare, sur_aside):
@@ -79,7 +81,7 @@ def _read_fix(tn: _Turn, bare: str, chg: bool) -> _Fix:
     fx = _FIX.match(bare)
     lab = _label(tn.ftext)
     if chg and fx and (fx.group(1) in ("장소", "상대방") or RV.read(tn.case, tn.ftext, _nth(tn.ftext)).said
-                       or _ADD_NB.search(RV._LEAD.sub("", tn.ftext.strip()))):  # 'A 말고 B도 …'는 더한 말(2026-12-13 실측)
+                       or _ADD_NB.search(revise_words._LEAD.sub("", tn.ftext.strip()))):  # 'A 말고 B도 …'는 더한 말(2026-12-13 실측)
         fx = None
     if fx and fx.group(1):
         out.field, out.value = fx.group(1), fx.group(3)
@@ -217,7 +219,7 @@ def _merge_other_places(tn: _Turn):
         # 지금 질문의 규칙이 곁들여 정한 칸(건의 → 서면경고 여부를 '말 없으면 없음'으로)보다, 그 칸을 주제로 따로 말한 문장
         # ('경고장은 줄 예정이에요')에서 읽은 값이 앞선다. 지금 질문 자체의 칸은 지금 질문의 규칙이 앞선다(2026-12-07 감사)
         try:
-            own_paths = {i["path"] for i in R.slot_items(tn.cur, tn.case, tn.st)[0]}
+            own_paths = {i["path"] for i in targets.slot_items(tn.cur, tn.case, tn.st)[0]}
         except Exception:  # noqa: BLE001
             own_paths = set()
         over = {i["path"] for i in more} - own_paths

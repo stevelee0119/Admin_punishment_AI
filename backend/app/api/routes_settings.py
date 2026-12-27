@@ -6,7 +6,6 @@ ctx는 create_app이 만든 공용 상태(설정·잠금 해제 상태·지금 A
 from __future__ import annotations
 
 from ..backup import service as backup_svc
-from ..documents import service as doc_svc
 from ..domain.errors import ApiError
 from ..domain.errors import not_found
 from ..domain.util import dumps
@@ -19,6 +18,7 @@ from .reply import _ok
 from . import schemas
 from .context import save_ai_off
 from ..repositories import db as _db
+from ..documents import versions
 
 
 def _register_settings(app, ctx) -> None:
@@ -45,7 +45,7 @@ def _register_settings(app, ctx) -> None:
         b = await ctx.body_of(request)
         schemas.check(b, schemas.SettingsPatch)  # 값 종류 검사(틀리면 400)
         # ai.enabled: AI 사용 여부(이 PC의 사용 설정 파일에 적음) · notice.ai_ack: 'AI 사용 안내'를 확인한 판(시작 화면이 한 번 받음)
-        allowed = {"recipient.routes": list, "ai.enabled": bool, "notice.ai_ack": str, **{k: str for k in doc_svc.SETTINGS_KEYS}}
+        allowed = {"recipient.routes": list, "ai.enabled": bool, "notice.ai_ack": str, **{k: str for k in versions.SETTINGS_KEYS}}
         if ctx.settings.is_development:
             allowed["dev.demo_block_step"] = (int, type(None))
         for k, v in (b.get("values") or {}).items():

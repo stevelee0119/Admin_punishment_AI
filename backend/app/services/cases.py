@@ -364,6 +364,44 @@ LIFECYCLE_ACTIONS = {
 LIFECYCLE_LABEL = {"suspend": "절차 중지", "waiting": "회신 대기", "transfer": "이송", "resume": "재개", "close": "종결(보관)", "reopen": "종결 사건 재개"}
 
 
+def _check_lifecycle_reason(action: str, reason, need_reason: bool) -> None:
+    if need_reason and (not isinstance(reason, str) or not reason.strip()):
+        code = "CLOSE_REASON_REQUIRED" if action == "close" else "LIFECYCLE_REASON_REQUIRED"
+        raise ApiError(422, code, "사유를 입력해 주세요.", field_errors=[{"path": "reason"}])
+    if isinstance(reason, str) and len(reason) > 2000:
+        raise ApiError(422, "LIFECYCLE_REASON_TOO_LONG", "사유는 2,000자 이내로 입력해 주세요.", field_errors=[{"path": "reason"}])
+
+
+def _check_lifecycle_date(on) -> None:
+    try:
+        date.fromisoformat(on or "")
+        assert len(on) == 10
+    except (ValueError, AssertionError, TypeError) as exc:
+        raise ApiError(422, "LIFECYCLE_DATE_REQUIRED", "관련 일자(YYYY-MM-DD)를 입력해 주세요.",
+                       field_errors=[{"path": "date"}]) from exc
+
+
+def _transfer_destination(body: dict) -> str:
+    dest = body.get("destination")
+    if not isinstance(dest, str) or not dest.strip() or len(dest) > 200:
+        raise ApiError(422, "TRANSFER_DESTINATION_REQUIRED", "이송받을 부대·기관을 입력해 주세요.",
+                       field_errors=[{"path": "destination"}])
+    return dest.strip()
+
+
+def _check_closable(db: Database, case_id: str, cur: int) -> None:
+    """종결(보관)할 수 있는 단계인가."""
+    case = get_case(db, case_id)
+    # 서면경고(2026-12-13 사용자 요청): 철회했으면 7단계에서, 아니면 경고장을 수여하는 8단계에서 종결(보관)
+    warn_end = route.warning_path(case) and (cur == route.WARNING_LAST_STEP
+                                              or (cur == 7 and route.withdrawn(case)))
+    # 4단계 종결은 징계권자가 징계의결불요구로 최종 결정했을 때만(건의만으로는 안 됨, 2026-12-13 사용자 결정)
+    if not (cur == 4 and route.nonref_final(case)) and cur != 10 and not warn_end:
+        raise ApiError(422, "CLOSE_NOT_AVAILABLE",
+                       "종결은 4단계에서 징계권자가 징계의결불요구로 결정했거나, 서면경고 사건의 경고장 수여(철회했으면 징계권자 조치) 단계, "
+                       "또는 10단계 결과 정리에서 할 수 있습니다.")
+
+
 def set_lifecycle(db: Database, case_id: str, body: dict) -> int:
     """종결은 보관이다. 삭제와 분리한다(§12.6). 중지·대기·이송은 사유·관련 일자를 기록하고 재개할 수 있다(개발계획 §3)."""
     action = body.get("action")
@@ -378,36 +416,15 @@ def set_lifecycle(db: Database, case_id: str, body: dict) -> int:
         if row["lifecycle"] not in allowed:
             raise ApiError(422, "LIFECYCLE_BLOCKS", f"지금 상태에서는 ‘{LIFECYCLE_LABEL[action]}’을 할 수 없습니다.")
         reason = body.get("reason")
-        if need_reason and (not isinstance(reason, str) or not reason.strip()):
-            code = "CLOSE_REASON_REQUIRED" if action == "close" else "LIFECYCLE_REASON_REQUIRED"
-            raise ApiError(422, code, "사유를 입력해 주세요.", field_errors=[{"path": "reason"}])
-        if isinstance(reason, str) and len(reason) > 2000:
-            raise ApiError(422, "LIFECYCLE_REASON_TOO_LONG", "사유는 2,000자 이내로 입력해 주세요.", field_errors=[{"path": "reason"}])
+        _check_lifecycle_reason(action, reason, need_reason)
         on = body.get("date")
         if need_date:
-            try:
-                date.fromisoformat(on or "")
-                assert len(on) == 10
-            except (ValueError, AssertionError, TypeError) as exc:
-                raise ApiError(422, "LIFECYCLE_DATE_REQUIRED", "관련 일자(YYYY-MM-DD)를 입력해 주세요.",
-                               field_errors=[{"path": "date"}]) from exc
+            _check_lifecycle_date(on)
         detail = {}
         if action == "transfer":
-            dest = body.get("destination")
-            if not isinstance(dest, str) or not dest.strip() or len(dest) > 200:
-                raise ApiError(422, "TRANSFER_DESTINATION_REQUIRED", "이송받을 부대·기관을 입력해 주세요.",
-                               field_errors=[{"path": "destination"}])
-            detail["destination"] = dest.strip()
+            detail["destination"] = _transfer_destination(body)
         if action == "close":
-            case = get_case(db, case_id)
-            # 서면경고(2026-12-13 사용자 요청): 철회했으면 7단계에서, 아니면 경고장을 수여하는 8단계에서 종결(보관)
-            warn_end = route.warning_path(case) and (row["current_step"] == route.WARNING_LAST_STEP
-                                                      or (row["current_step"] == 7 and route.withdrawn(case)))
-            # 4단계 종결은 징계권자가 징계의결불요구로 최종 결정했을 때만(건의만으로는 안 됨, 2026-12-13 사용자 결정)
-            if not (row["current_step"] == 4 and route.nonref_final(case)) and row["current_step"] != 10 and not warn_end:
-                raise ApiError(422, "CLOSE_NOT_AVAILABLE",
-                               "종결은 4단계에서 징계권자가 징계의결불요구로 결정했거나, 서면경고 사건의 경고장 수여(철회했으면 징계권자 조치) 단계, "
-                               "또는 10단계 결과 정리에서 할 수 있습니다.")
+            _check_closable(db, case_id, row["current_step"])
             db.x("UPDATE cases SET lifecycle = 'closed', closed_at = ?, close_reason = ?, lifecycle_reason = ?, lifecycle_since = ? WHERE id = ?",
                  (now_utc(), reason.strip(), reason.strip(), now_utc()[:10], case_id))
         elif action == "reopen":

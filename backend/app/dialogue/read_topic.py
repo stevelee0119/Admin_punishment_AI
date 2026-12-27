@@ -6,7 +6,7 @@ import re
 
 from ..domain import ranks as _ranks
 from ..services.evidence import _valid_candidate
-from . import intent as I, interpret as R, late, morph as MO, place as P, questions as QS
+from . import intent as I, interpret as R, morph as MO, place as P, questions as QS
 from .engine_base import Extractor
 from .questions.step2 import _duty_statement
 from .engine_public import _label_items
@@ -14,11 +14,14 @@ from .engine_read import _HEAD_JOSA, _STEM_JOSA, _question_words
 from .read_base import _CORRECTS, _WORD2, _ap, _nth
 from .engine_text import _bare, _it
 from .engine_slots import _CHANGE_REQ, _SERVICE_NO
-from .interpret import _FIX_CUE
+from .targets import _FIX_CUE
 from .questions.step2 import _duty_read
 from .read_common import _TOPIC, _cued, _place_label, _reads_nothing, _word_occurs
-from .read_fix import _fix_items, _prev_items
+from .read_fix import _fix_items
+from .fix_resolve import _prev_items
 from . import cells
+from . import late_when
+from . import targets
 
 _ACT_WORD_KEYS = ("title", "content", "specific", "location")  # 그 일을 가리킬 때 쓰는 낱말이 적힌 칸
 
@@ -64,9 +67,9 @@ def _same_head(a: str, b: str) -> bool:
 def _ahead_questions(case: dict, step: int, st: dict, cur: cells.Question) -> list:
     """곧 물을 질문: (질문, 칸 경로, 칸 이름, 이름 낱말, 질문 글 낱말)."""
     ahead = []
-    for nq in R.upcoming(case, step, st, cur, _TOPIC_AHEAD):
+    for nq in targets.upcoming(case, step, st, cur, _TOPIC_AHEAD):
         try:
-            paths = [i["path"] for i in R.slot_items(nq, case, st)[0]]
+            paths = [i["path"] for i in targets.slot_items(nq, case, st)[0]]
         except Exception:  # noqa: BLE001
             continue
         labs = QS.labels(nq, case, st)
@@ -110,7 +113,7 @@ def _named_by_topic(case: dict, st: dict, cur: cells.Question, x: str, ahead: li
 def _next_part(x: str, quote: str, named: tuple) -> tuple:
     """(문장, 곧 물을 질문으로 보낼 조각)."""
     nq, paths, labs = named
-    return x.strip(), R.Part("0", quote, R.Target(0, "next", _place_label(paths) or (labs[0] if labs else ""), nq.slot, "", nq.act_id, nq.text))
+    return x.strip(), R.Part("0", quote, targets.Target(0, "next", _place_label(paths) or (labs[0] if labs else ""), nq.slot, "", nq.act_id, nq.text))
 
 
 def _narrow(named: list, cur: cells.Question) -> list:
@@ -190,9 +193,9 @@ def _shape_named(case: dict, step: int, cur: cells.Question, clause: str, ahead:
 
 def _inherit_day(quote: str, before: str) -> str:
     """v8 4.1 나: '같은 날·그날'은 앞 절의 날짜를 이어받는다(이 절에 날짜가 없고 앞 절에 날짜가 하나 있을 때)."""
-    if not P._SAME_DAY.search(quote) or late.dt_parts(P._SAME_DAY.sub(" ", quote))["md"]:  # noqa: SLF001
+    if not P._SAME_DAY.search(quote) or late_when.dt_parts(P._SAME_DAY.sub(" ", quote))["md"]:  # noqa: SLF001
         return quote
-    d = late.dt_parts(before)
+    d = late_when.dt_parts(before)
     if not d["md"]:
         return quote
     mm, dd = d["md"].split("-")
@@ -302,7 +305,7 @@ def _act_parts(case: dict, step: int, st: dict, cur: cells.Question, ftext: str)
             segs.append((who, ftext[start:at]))
         start, who = at, n
     segs.append((who, ftext[start:]))
-    ups = R.upcoming(case, step, st, cur, _TOPIC_AHEAD)
+    ups = targets.upcoming(case, step, st, cur, _TOPIC_AHEAD)
     out: list = []
     for n, seg in segs:
         seg = seg.strip()
@@ -316,11 +319,11 @@ def _act_parts(case: dict, step: int, st: dict, cur: cells.Question, ftext: str)
         part = None
         if nq is not None:
             try:
-                paths = [i["path"] for i in R.slot_items(nq, case, st)[0]]
+                paths = [i["path"] for i in targets.slot_items(nq, case, st)[0]]
             except Exception:  # noqa: BLE001
                 paths = []
             labs = QS.labels(nq, case, st)
-            part = R.Part("0", seg, R.Target(0, "next", _place_label(paths) or (labs[0] if labs else ""), nq.slot, "", nq.act_id, nq.text))
+            part = R.Part("0", seg, targets.Target(0, "next", _place_label(paths) or (labs[0] if labs else ""), nq.slot, "", nq.act_id, nq.text))
         out.append((seg, part, True))
     return out
 
@@ -351,7 +354,7 @@ def _cond_holds(case: dict, st: dict, cur: cells.Question, text: str, cond: tupl
             continue
         if own is None:
             try:
-                own = {i["path"] for i in R.slot_items(cur, case, st)[0]}
+                own = {i["path"] for i in targets.slot_items(cur, case, st)[0]}
             except Exception:  # noqa: BLE001
                 own = set()
         if path not in own:
@@ -364,7 +367,7 @@ def _topic_reading(case: dict, step: int, st: dict, cur: cells.Question, ftext: 
     pairs = _topic_parts(case, step, st, cur, ftext)
     if not pairs:
         return None
-    now = R.Target(0, "now", R.first_sentence(cur.text), cur.slot, "", cur.act_id, cur.text)
+    now = targets.Target(0, "now", targets.first_sentence(cur.text), cur.slot, "", cur.act_id, cur.text)
     return R.Reading([p or R.Part("0", x, now) for x, p in pairs], [])
 
 

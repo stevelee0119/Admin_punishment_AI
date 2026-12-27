@@ -6,7 +6,8 @@ import re
 from .. import place as P
 from .. import when
 from ..engine_text import _it, _short_no, clean, formal
-from ..late import _SAYS_DATE, _TO_ORDER, _TO_REPORT, _V_SEND, _edu_place, _resolve_dt, _without_dt, shape
+from ..late import _SAYS_DATE, _TO_ORDER, _TO_REPORT, _V_SEND, _edu_place, shape
+from ..late_when import _resolve_dt, _without_dt
 from .common_late import read_tracked_date
 from ...domain import route
 from ..cells import Question, rec, val

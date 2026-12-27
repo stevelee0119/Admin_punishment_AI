@@ -7,6 +7,9 @@ from pathlib import Path
 
 from app.domain import ranks as R
 from app.inference import extract as X
+from app.dialogue import late_members
+from app.dialogue import late_when
+from app.inference import extract_fields
 from tests.conftest import new_case
 from tests.test_dialogue_engine import _db
 
@@ -18,7 +21,7 @@ def _cell(v):
 
 
 def _subject(text):
-    return {c.path: c.value for c in X.rule_extract(text, X.SPECS["s01_subject"], {})}
+    return {c.path: c.value for c in X.rule_extract(text, extract_fields.SPECS["s01_subject"], {})}
 
 
 def test_ranks_match_military_personnel_act_article_3(api):
@@ -59,7 +62,7 @@ def test_enlisted_short_names_saved_as_statute_names(api):
     assert r.status_code == 200, r.text
     assert api.get(f"/v1/cases/{c['id']}").json()["data"]["subject"]["rank"]["value"] == "상등병"
     from app.dialogue import late
-    assert late._members("위원장은 대대장 중령이고 위원은 행정병 상병이에요.")[0][1]["rank"] == "상등병"
+    assert late_members._members("위원장은 대대장 중령이고 위원은 행정병 상병이에요.")[0][1]["rank"] == "상등병"
 
 
 def test_promotion_and_temporary_rank_marks_extracted():
@@ -116,7 +119,7 @@ def test_deadlines_one_calculation_shared():
             "parties": [], "acts": [], "subject": {}}
     assert DL.due(case).strftime("%Y-%m-%d %H:%M") == "2026-12-07 14:00"
     assert DL.attend_late(case) and reminders._attend_late(case)
-    note = late.notice_period_note(case, {"/case/attend_received_at"})
+    note = late_when.notice_period_note(case, {"/case/attend_received_at"})
     assert note and note["level"] == "warning"
     # 실제 개최 일시가 있으면 그것이 기준(예정 일시보다 앞섬)
     case["case_fields"]["hearing_held_at"] = _cell("2026-12-20 14:00")

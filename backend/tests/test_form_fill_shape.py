@@ -14,11 +14,13 @@ import pytest
 
 from app.documents import layout, official
 from app.documents import package
+from app.documents import official_paras
+from app.documents import official_xml
 
 ROOT = Path(__file__).resolve().parents[2] / "packages/content"
 FORMSET = json.loads((ROOT / "form-sets/mnd-hunryeong-3084/formset.json").read_text(encoding="utf-8"))
 FORMS = [f for f in FORMSET["forms"] if f.get("file")]
-HP = official.HP
+HP = official_xml.HP
 
 LONG = "제1군단 제9보병사단 제28보병연대 제1대대 본부중대"
 CHARGE = "복종의무위반(근무지이탈금지의무 위반)"
@@ -66,7 +68,7 @@ def _tables(root):
         sz = tbl.find(HP + "sz")
         cells = []
         for tc in tbl.iter(HP + "tc"):
-            if official._owner_table(tc) is not tbl:  # noqa: SLF001 - 아래 parents 준비 후 사용
+            if official_xml._owner_table(tc) is not tbl:  # noqa: SLF001 - 아래 parents 준비 후 사용
                 continue
             a, sp, cs, cm = (tc.find(HP + k) for k in ("cellAddr", "cellSpan", "cellSz", "cellMargin"))
             cells.append((a.get("colAddr"), a.get("rowAddr"), sp.get("colSpan"), sp.get("rowSpan"), cs.get("width"), cs.get("height"),
@@ -76,8 +78,8 @@ def _tables(root):
 
 
 def _with_parents(root):
-    official._parents.clear()  # noqa: SLF001
-    official._parents.update({c: p for p in root.iter() for c in p})  # noqa: SLF001
+    official_xml._parents.clear()  # noqa: SLF001
+    official_xml._parents.update({c: p for p in root.iter() for c in p})  # noqa: SLF001
     return root
 
 
@@ -130,13 +132,13 @@ def test_filled_form_keeps_label_text_and_spacing(f):
         if label:
             assert label in text_b, f"{f['label']} {name}: 표지 '{label}'이 바뀜"
         if "cell" in a:
-            head = official._split_nth(a["cell"])[0]  # noqa: SLF001
+            head = official_xml._split_nth(a["cell"])[0]  # noqa: SLF001
             if any(head in t for t in raw_a):
                 assert head in text_b, f"{f['label']} {name}: 머리글 '{head}'이 바뀜"
 
 
 def _col(text: str, needle: str) -> int:
-    return official._width(text[:text.index(needle)])  # noqa: SLF001
+    return official_paras._width(text[:text.index(needle)])  # noqa: SLF001
 
 
 def _para_text(root, needle):
