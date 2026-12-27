@@ -7,6 +7,10 @@ from .. import copy as C
 from ..engine_text import _SHORT_YES, _bare, _is_no, _it, formal
 from ..late import _DISP, _DISP_NAMED, _REQUESTED, _SAYS_DATE, _cf, _disp, _resolve_dt, _without_dt, deferral_limit_note
 from .common_late import read_tracked_date
+from ...domain import route
+from ..cells import Question, rec, val
+from .ask import _q
+from .common_late import final_kind
 from .spec import Answer, AnswerCtx, QuestionSpec as Q
 
 
@@ -214,6 +218,55 @@ def unknown_legality(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:
 
 def unknown_approval(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:
     return [_it("/case/approval_needed", "unknown")], []
+
+
+def _order_warning(cf: dict) -> Question | None:
+    """서면경고 경로의 7단계: 제출 의견 → 서면경고 유지·철회와 결정일."""
+    if not rec(cf, "opinion_summary"):
+        return _q("opinion")
+    if not rec(cf, "warning_decision") or not rec(cf, "warning_decision_date"):
+        return _q("warning_decision", C.ASK["warning_decision_date"] if rec(cf, "warning_decision") else None)
+    return None
+
+
+def order(case: dict, state: dict) -> Question | None:
+    """7단계: 적법성심사(군기교육) → 징계권자 조치·일자 → 감경·유예 사유 → 승인(강등). 빈 칸만, 한 번에 하나."""
+    cf = case["case_fields"]
+    if route.warning_path(case):  # 징계의결불요구(서면경고) 경로: 위원회를 열지 않는다(2026-12-13, domain/route.py)
+        return _order_warning(cf)
+    # 사용자 결정(2026-12-02): 적법성심사는 군기교육일 때만(훈령 제42조①, 군인사법 제59조의2③),
+    # 승인은 강등일 때만(군인사법 제58조③). 기준은 최종 조치(감경 뒤 처분), 정하기 전이면 의결 결과.
+    disp = final_kind(case)
+    if disp == "군기교육" and not rec(cf, "legality_review"):
+        return _q("legality")
+    if disp == "군기교육" and val(cf, "legality_review") == "applicable" and not rec(cf, "legality_reply") \
+            and not (rec(cf, "legality_requested_date") and not val(cf, "legality_requested_date")):  # 요청 전('아직')이면 회신을 묻지 않음
+        return _q("legality_reply")
+    # 징계권자 조치 내용(확인·감경·유예·심사청구)과 일자를 한 질문으로 받는다(2026-12-05 사용자 지정).
+    # 의결기록 '(1) 조치'는 징계권자 자필이라 채우지 않고, 징계(원심)사건기록 '조치 결과·일자'와 기한·확인사항 표에 쓴다.
+    act, adate = rec(cf, "authority_action"), rec(cf, "action_date")
+    if not act or not adate:
+        text = C.ASK["final_date"] if act and not adate else (C.ASK["final_action"] if adate and not act else C.ASK["final"])
+        if disp == "군기교육" and not act:  # 적법성심사 의견 회신 → 그에 따른 조치 순서를 안내(2026-12-13 사용자 요청)
+            lr = val(cf, "legality_review")
+            not_yet = rec(cf, "legality_requested_date") and not val(cf, "legality_requested_date")
+            if (lr != "applicable" and lr != "not_applicable") or (lr == "applicable" and not_yet):
+                text = C.LEGALITY_NOT_REQUESTED + text
+            elif lr == "applicable" and not val(cf, "legality_reply"):
+                text = C.LEGALITY_BEFORE_ACTION + text
+        return _q("final", text)
+    if val(cf, "authority_action") == "확인" and not val(cf, "final_disposition"):
+        return _q("final", C.ASK["final_confirmed"])  # 6단계 의결 결과가 비어 있으면 '확인'의 처분을 알 수 없다
+    if val(cf, "authority_action") == "감경" and not rec(cf, "final_disposition"):
+        return _q("final", C.ASK["final_reduced"])  # 처분서에 들어갈 감경한 처분
+    if val(cf, "authority_action") == "유예" and not rec(cf, "deferral_reason"):
+        return _q("deferral_reason")  # 별지 제14호 징계유예 통지서 '4. 유예사유'(훈령 제46조①, 2026-12-06 사용자 요청)
+    if final_kind(case) == "강등" and not rec(cf, "approval_needed"):
+        return _q("approval")
+    # 승인 회신(규칙 P07_APPROVAL이 확인하는 값). 묻지 않으면 강등 사건은 늘 '회신 없음'으로 막혔다(2026-12-06 감사)
+    if final_kind(case) == "강등" and val(cf, "approval_needed") == "yes" and not rec(cf, "approval_reply"):
+        return _q("approval_reply")
+    return None
 
 
 SPECS = (

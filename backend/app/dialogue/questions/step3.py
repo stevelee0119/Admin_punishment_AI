@@ -1,6 +1,8 @@
 """3단계(조사): 피해자 의사·권리 고지, 핵심 자료와 작성일."""
 from __future__ import annotations
 
+import re
+
 from ...inference import extract as X
 from ...inference.base import Candidate
 from .. import cells as CL
@@ -10,6 +12,10 @@ from .. import when
 from ..engine_read import _V_KEYS, _is_unknown, _victim_pref_items, _victim_request_items
 from ..engine_slots import _material_asks, _material_date_items, _not_material_sentence, _share_head, material_entries, undated_statements
 from ..engine_text import _it, _short_no
+from .. import copy as C
+from ..cells import Question, rec, val
+from ..engine_slots import _STATEMENT
+from .ask import A_josa, _q
 from .spec import Answer, AnswerCtx, QuestionSpec as Q
 
 
@@ -112,6 +118,41 @@ def unknown_victim_prefs(q, case: dict, st: dict) -> tuple[list[dict], list[str]
     if v:
         return [_it(f"/parties/{v['id']}/{k}", None, "unknown") for k in _V_KEYS.values() if not CL.rec(v["fields"], k)], ["victim_prefs"]
     return [], ["victim_prefs"]
+
+
+def material_dates_text(undated: list[dict], need_year: bool) -> str:
+    names = [val(m["fields"], "name") for m in undated]
+    who = [re.sub(r"(?:의)?\s*" + _STATEMENT.pattern, "", n) or n for n in names]
+    example = ", ".join(f"{w} 2026년 11월 {5 + i}일" for i, w in enumerate(who[:2]))
+    joined = "와 ".join(names) if len(names) == 2 else ", ".join(names)
+    if len(names) == 1:
+        joined = names[0] + A_josa(names[0])
+        example = "2026년 11월 5일"
+    elif len(names) == 2:
+        joined = joined + A_josa(names[-1])
+    else:
+        joined = joined + A_josa(names[-1])
+    return (C.ASK_MATERIAL_YEAR if need_year else C.ASK_MATERIAL_DATES).format(names=joined, example=example)
+
+
+def order(case: dict, state: dict) -> Question | None:
+    """3단계: 피해자 의사 → 개최일시 안내 신청 → 핵심 자료 → 진술서 작성일. 빈 칸만, 한 번에 하나."""
+    flags = set(state.get("flags", []))
+    victims = [p for p in case["parties"] if val(p["fields"], "relation") == "피해자"]
+    if victims and not rec(victims[0]["fields"], "result_notice") and "victim_prefs" not in flags:
+        return _q("victim_prefs")
+    vf = victims[0]["fields"] if victims else {}
+    if victims and val(vf, "schedule_notice") == "yes" and not (rec(vf, "schedule_request_date") and rec(vf, "schedule_request_method")) \
+            and "victim_request" not in flags:
+        return _q("victim_request")
+    # 포상·처벌 내역과 평소 근무 태도는 묻지 않는다(2026-12-05 사용자 결정: 의결요구 때 함께 작성하는 확인서와 중복).
+    # 정상 참작 사유는 묻지 않는다(사용자 결정 2026-12-02): 조사결과 보고의 정상자료는 '상벌발췌확인서'로 고정.
+    if "materials" not in flags and not case["materials"]:
+        return _q("materials")
+    undated = undated_statements(case)
+    if undated and "material_dates" not in flags:
+        return Question("material_dates", material_dates_text(undated, "material_year" in flags))
+    return None
 
 
 SPECS = (

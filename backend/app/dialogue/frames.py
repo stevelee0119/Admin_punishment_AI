@@ -37,7 +37,7 @@ _HAS_DOCUMENT = re.compile(r"증|일지|문서|대장|보고서|명부|서류|�
 _CONTACT = re.compile(r"만졌|만지|접촉|껴안|안았|주물|쓰다듬|입맞|뽀뽀|비볐|엉덩이|가슴")
 
 
-# 행위 칸 가운데 어느 비위에나 쓰는 요소와 비위 유형마다 쓰는 요소(plan._frame_question이 묻는 칸과 같다)
+# 행위 칸 가운데 어느 비위에나 쓰는 요소와 비위 유형마다 쓰는 요소(questions.step1._frame_question이 묻는 칸과 같다)
 _COMMON_KEYS = {"location", "target", "circumstance", "count_text", "time_text", "on_duty", "result", "means", "body_part", "amount"}
 _KIND_KEYS = {"absence": {"leave_from", "leave_to", "late_arrival"}, "drunk_driving": {"bac", "distance"},
               "security": {"classified"}, "forgery": {"document", "doc_author", "doc_permission", "before_text", "after_text", "used_for"}}

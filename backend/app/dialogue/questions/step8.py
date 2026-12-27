@@ -6,6 +6,10 @@ import re
 from ...inference.base import Candidate
 from ..engine_text import _it, _short_no, clean, formal
 from ..late import _cf, _clauses, _resolve_dt
+from ...domain import route
+from .. import copy as C
+from ..cells import Question, rec, val
+from .ask import _ga, _q
 from .spec import Answer, AnswerCtx, QuestionSpec as Q
 
 
@@ -106,6 +110,38 @@ def read_future_attitude(c: AnswerCtx) -> Answer:
     flags: list[str] = []
     items.append(_it("/case/future_attitude", None, "explicitly_none") if _short_no(text) else _it("/case/future_attitude", formal(text)))
     return Answer(items, cands, follow, flags)
+
+
+def _order_warning(cf: dict) -> Question | None:
+    """서면경고 경로의 8단계: 유지했을 때만 경고장 칸(임무·근무자세·수여일)."""
+    if val(cf, "warning_decision") != "withdraw":
+        if not rec(cf, "subject_duty"):
+            return _q("subject_duty")
+        if not rec(cf, "future_attitude"):
+            return _q("future_attitude")
+        if not rec(cf, "warning_date"):
+            return _q("warning_date")
+        return None
+    return None
+
+
+def order(case: dict, state: dict) -> Question | None:
+    """8단계: 처분일 → 처분서 교부 → 피해자 결과 통보. 빈 칸만, 한 번에 하나."""
+    cf = case["case_fields"]
+    flags = set(state.get("flags", []))
+    if route.warning_path(case):  # 징계의결불요구(서면경고) 경로: 위원회를 열지 않는다(2026-12-13, domain/route.py)
+        return _order_warning(cf)
+    if not rec(cf, "disposition_date"):
+        return _q("disposition_date")
+    if not rec(cf, "delivery_status"):
+        return _q("delivery")
+    victims = [p for p in case["parties"] if val(p["fields"], "relation") == "피해자"]
+    if victims and "victim_result" not in flags:
+        if all(val(p["fields"], "result_notice") == "yes" for p in victims):  # 3단계에서 원했으면 확인만(대본 §5)
+            who = "·".join(val(p["fields"], "alias") or "피해자" for p in victims)
+            return _q("victim_result", C.ASK["victim_result_confirm"].format(who=who, ga=_ga(who)))
+        return _q("victim_result")  # 원하지 않았거나 모르면 다시 묻고 기록
+    return None
 
 
 SPECS = (

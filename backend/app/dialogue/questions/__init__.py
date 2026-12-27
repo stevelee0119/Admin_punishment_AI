@@ -11,12 +11,14 @@ from ...domain import fields as F
 from .. import copy as C
 from .. import shape as SH
 from .. import when
+from ..cells import Question
 from ..engine_read import _ap
 from ..engine_slots import _FILLER, strip_filler
 from ..engine_text import _bare, _it
 from ..late import _cf, spoken_period
-from . import flow, step1, step2, step3, step4, step5, step6, step7, step8, step9_10
+from . import ask, flow, step1, step2, step3, step4, step5, step6, step7, step8, step9_10  # noqa: F401
 from .common_late import recount_members
+from .registry import QUESTIONS, of, spec  # noqa: F401
 from .spec import Answer, AnswerCtx, QuestionSpec  # noqa: F401
 from .step1 import only_count
 
@@ -33,17 +35,18 @@ def _collect() -> dict[str, QuestionSpec]:
     return out
 
 
-QUESTIONS: dict[str, QuestionSpec] = _collect()
+QUESTIONS.update(_collect())
+
+# 단계 → 그 단계의 질문 순서 함수
+ORDER = {1: step1.order, 2: step2.order, 3: step3.order, 4: step4.order, 5: step5.order, 6: step6.order, 7: step7.order, 8: step8.order,
+         9: step9_10.order_9, 10: step9_10.order_10}
 
 
-def spec(slot: str) -> QuestionSpec:
-    """등록된 정의. 없는 이름은 KeyError."""
-    return QUESTIONS[slot]
-
-
-def of(slot: str | None) -> QuestionSpec:
-    """성질을 읽을 때: 등록되지 않은 이름은 빈 정의."""
-    return QUESTIONS.get(slot) or QuestionSpec(slot or "")
+def next_question(case: dict, step: int, state: dict) -> Question | None:
+    """사건 정보를 보고 '다음에 물을 것' 하나를 정한다(빈 칸만, 한 번에 하나). 없으면 None.
+    값이 이미 기록된 칸(known·explicitly_none·unknown)은 다시 묻지 않는다. 대화 상태(state)의 flags·asked_acts도 본다."""
+    order = ORDER.get(step)
+    return order(case, state) if order else None
 
 
 def ordered(prop: str) -> tuple[str, ...]:

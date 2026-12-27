@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 
 from .. import copy as C
+from ..cells import val
 from ..engine_text import _it
 from ..late import MEMBER_MAX, MEMBER_MIN, _plain_member, _resolve_dt, resize_count
 from .spec import Answer, AnswerCtx
@@ -57,3 +58,17 @@ def read_tracked_date(c: AnswerCtx) -> Answer:
         if v:
             items.append(it(f"/case/{key}", v))
     return Answer(items, [], follow, flags)
+
+
+_SEXUAL_CHARGE = re.compile(r"성폭력|성희롱")
+
+
+def sexual_charge(case: dict) -> bool:
+    """징계건명(행위별 charge_category)에 '성폭력'·'성희롱'이 들어 있는가. 예: 품위유지의무위반(성폭력등)."""
+    return any(_SEXUAL_CHARGE.search(str(val(a["fields"], "charge_category") or "")) for a in case.get("acts", []))
+
+
+def final_kind(case: dict) -> str | None:
+    """7단계 조건의 기준 처분: 최종 조치(감경 뒤)가 있으면 그것, 없으면 위원회 의결 결과."""
+    cf = case["case_fields"]
+    return val(cf, "final_disposition") or val(cf, "decision_disposition")

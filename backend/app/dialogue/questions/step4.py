@@ -14,6 +14,10 @@ from ..engine_ctx import _act
 from ..engine_read import _ap, _change_items
 from ..engine_slots import _OPEN_TYPE, _VIOLATION_FIX, _VT_WORD, _violation_types, authority_choice
 from ..engine_text import _is_no, _it, _short_no, formal
+from ...domain import route
+from ..cells import Question, rec, val
+from ..engine_slots import VT_LABEL
+from .ask import _q
 from .spec import Answer, AnswerCtx, QuestionSpec as Q
 
 
@@ -168,6 +172,43 @@ def read_authority_referral(c: AnswerCtx) -> Answer:
 
 def unknown_violation(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:
     return [_it("/case/violation_types", None, "unknown"), _it("/case/criminal_status", None, "unknown")], []
+
+
+def order(case: dict, state: dict) -> Question | None:
+    """4단계: 달라진 점 → 건의 → (의결요구) 확인서·집행 여건 / (불요구) 사유·경고·징계권자 결정. 빈 칸만, 한 번에 하나."""
+    cf = case["case_fields"]
+    flags = set(state.get("flags", []))
+    if not rec(cf, "allegation_change"):
+        return _q("change")
+    if "more_times" in flags and "more_times_done" not in flags:
+        return _q("more_times")
+    # 조사 의견은 묻지 않는다(2026-12-05 사용자 결정).
+    if not rec(cf, "referral_decision"):
+        return _q("decision")
+    if route.requested(case):  # 건의가 의결요구이거나, 불요구 건의에도 징계권자가 의결요구로 결정했을 때(2026-12-13)
+        if not (rec(cf, "violation_types") and rec(cf, "criminal_status")):
+            # 한쪽만 들었으면 남은 것만 묻고 앞 답을 알려 준다(2026-12-06 사용자 점검: 같은 질문 반복)
+            if rec(cf, "violation_types"):
+                got = "·".join(VT_LABEL.get(t, t) for t in (val(cf, "violation_types") or [])) or "해당 없음"
+                return _q("violation", C.VIOLATION_CRIMINAL.format(types=got))
+            if rec(cf, "criminal_status"):
+                return _q("violation", C.VIOLATION_TYPES_ONLY.format(crim=val(cf, "criminal_status")))
+            return _q("violation")
+        if not rec(cf, "execution_check"):  # 집행 여건 확인(2026-12-03 사용자 점검)
+            return _q("execution")
+        # '혐의사실을 확정할까요?'는 묻지 않는다(2026-12-13 사용자 의견): '다음 단계로 이동'할 때 그때까지의 혐의사실로 확정한다
+        # (workflow/transitions). 말로 '확정해 줘'라고 하면 예전처럼 바로 확정한다(engine confirm_snapshot 처리 유지).
+    if val(cf, "referral_decision") == "not_required" and not route.requested(case):
+        if not rec(cf, "not_required_reason"):
+            return _q("not_required_reason")
+        if not rec(cf, "warning_planned"):
+            return _q("warning")
+        # 단계를 정하는 것은 징계권자의 최종 결정(2026-12-13 사용자 결정): 건의만으로는 단계를 바꾸지 않는다.
+        if not rec(cf, "authority_referral"):
+            return _q("authority_referral")
+        # 경고장 칸(임무·앞으로의 근무자세)은 묻지 않는다: 처분사전통지서를 보내고 의견을 받은 뒤 경고장을 줄지 정하므로
+        # 8단계(경고장 수여)에서 묻는다(2026-12-13 사용자 지적).
+    return None
 
 
 SPECS = (

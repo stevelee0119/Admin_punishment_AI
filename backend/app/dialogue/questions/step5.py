@@ -31,6 +31,10 @@ from ..late import (
     shape,
 )
 from .common_late import read_tracked_date
+from ...domain import route
+from ..cells import Question, rec, val
+from .ask import _q
+from .common_late import sexual_charge
 from .spec import Answer, AnswerCtx, QuestionSpec as Q
 
 
@@ -314,6 +318,60 @@ def unknown_doc_delivery(q, case: dict, st: dict) -> tuple[list[dict], list[str]
 
 def unknown_recusal(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:
     return [_it(f"/members/{m['id']}/recusal", "확인 필요") for m in case["members"]], ["recusal"]
+
+
+def _order_warning(cf: dict) -> Question | None:
+    """서면경고 경로의 5단계: 처분사전통지일 → 의견제출기한 → 제출처."""
+    if not rec(cf, "prenotice_date"):
+        return _q("prenotice_date")
+    if not rec(cf, "opinion_deadline"):
+        return _q("opinion_deadline")
+    if not rec(cf, "opinion_office"):
+        return _q("opinion_office")
+    return None
+
+
+def order(case: dict, state: dict) -> Question | None:
+    """5단계: 위원회·징계권자 → 의결요구일 → 개최 일시·장소 → 찾아오는 방법 → 통지 전달 → 위원 수·성별·제척 → 특별 사정. 빈 칸만, 한 번에 하나."""
+    cf = case["case_fields"]
+    flags = set(state.get("flags", []))
+    if route.warning_path(case):  # 징계의결불요구(서면경고) 경로: 위원회를 열지 않는다(2026-12-13, domain/route.py)
+        return _order_warning(cf)
+    if not (rec(cf, "committee_name") or rec(cf, "authority_title")):
+        return _q("committee")
+    if not rec(cf, "authority_title"):  # 들은 것은 다시 묻지 않고 남은 것만(사용자 의견 2026-12-02)
+        return _q("committee", C.ASK["authority_only"])
+    if not rec(cf, "committee_name"):
+        return _q("committee", C.ASK["committee_only"])
+    if not rec(cf, "referral_date"):
+        return _q("referral_date")
+    if not (rec(cf, "hearing_datetime") or rec(cf, "hearing_place")):
+        return _q("hearing")
+    if not rec(cf, "hearing_place"):  # 일시는 들었으면 장소만 묻는다(2026-12-04 사용자 점검)
+        return _q("hearing", C.ASK["hearing_place_only"])
+    if not rec(cf, "hearing_datetime"):
+        return _q("hearing", C.ASK["hearing_time_only"])
+    if not rec(cf, "hearing_directions"):
+        return _q("directions")
+    if not rec(cf, "notice_doc_status"):
+        return _q("notice_delivery")
+    if not rec(cf, "attend_doc_status"):
+        return _q("attend_delivery")
+    if not rec(cf, "victim_notice_at") and any(val(p["fields"], "relation") == "피해자" and val(p["fields"], "schedule_notice") == "yes"
+                                               for p in case["parties"]):
+        return _q("victim_notice")  # 개최일시 안내를 신청한 피해자가 있을 때만(훈령 제27조제1항, 기한·확인사항 표)
+    # 위원 수·성별·제척은 5단계 '징계등 의결기록'(별지 제9호 뒤쪽) 작성에 쓴다(2026-12-06 사용자 요청: 의결기록은 의결서보다 먼저 작성).
+    # 불참은 위원회 때 확정되므로 여기서는 처음 정한 위원 수대로 위원 표 칸을 만들고, 불참 칸은 위원장이 직접 적는다.
+    if not case.get("members") and "members_skip" not in flags:
+        return _q("members")
+    if "gender" not in flags and sexual_charge(case) and any(not rec(m["fields"], "gender") for m in case["members"]):
+        # 징계건명에 성폭력·성희롱이 있을 때만 묻는다(군인 징계령 제5조③ 같은 성별 위원 3분의 1, 사용자 결정 2026-12-05)
+        return _q("gender")
+    if "recusal" not in flags and any(not rec(m["fields"], "recusal") for m in case["members"]):
+        return _q("recusal")
+    if not rec(cf, "notice_special"):
+        return _q("notice_special")
+    return None
 
 
 SPECS = (

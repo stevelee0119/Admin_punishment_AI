@@ -70,7 +70,7 @@ def test_asked_questions_have_their_text_in_copy():
 def test_definitions_are_all_collected_and_statically_imported():
     """questions/의 모듈은 모두 __init__이 이름을 적어 불러온다 — 설치본 묶음(PyInstaller)이 빠뜨리지 않게, 정의가 조용히 빠지지 않게."""
     files = {p.stem for p in (DIALOGUE / "questions").glob("*.py")} - {"__init__", "spec"}
-    helpers = {"common_late"}  # 정의가 없는 모듈(여러 질문이 함께 쓰는 읽기 함수)
+    helpers = {"common_late", "ask", "registry"}  # 정의가 없는 모듈(여러 질문이 함께 쓰는 읽기 함수, 질문 만들기 도우미, 등록부)
     assert files - helpers == {m.__name__.rsplit(".", 1)[1] for m in QS._MODULES}  # noqa: SLF001
     src = (DIALOGUE / "questions" / "__init__.py").read_text("utf-8")
     assert all(re.search(rf"^from \. import .*\b{f}\b|^from \.{f} import ", src, re.M) for f in files)
@@ -133,7 +133,7 @@ def test_questions_do_not_call_the_engine():
 # 함수 안 import로 서로를 부르는 대화 모듈 묶음(설계서 §2). 묶음 안에서 '누가 누구를 함수 안에서 부르는가'의 짝 수가 늘지 않아야 한다.
 _CYCLE = {"change", "engine", "engine_base", "engine_text", "engine_ctx", "engine_read", "engine_slots", "engine_msgs", "engine_public",
           "engine_interp", "interpret", "late", "place", "plan", "revise", "questions"}
-_LAZY_PAIRS_MAX = 9  # 시작할 때 12(late→engine·late→place·interpret→late를 과제 3에서 없앰). 과제 8에서 0 또는 허용 목록으로
+_LAZY_PAIRS_MAX = 8  # 시작할 때 12(late→engine·late→place·interpret→late를 과제 3에서, plan→engine을 과제 5에서 없앰). 과제 8에서 0 또는 허용 목록으로
 
 
 def test_lazy_imports_inside_the_cycle_do_not_grow():
@@ -154,8 +154,8 @@ def test_lazy_imports_inside_the_cycle_do_not_grow():
 
 # 질문 정의가 가져다 쓰는 아래 층(읽기 도우미). 이 모듈들은 맨 위 import로 위 층(질문·순서·턴 흐름)에 닿지 않아야 한다 —
 # 닿으면 questions/가 이 모듈을 불러오는 순간 서로를 기다리다 실패한다.
-_LOWER = ("cells", "frames", "engine_text", "engine_base", "engine_ctx", "engine_read", "late", "place", "early", "revise", "change")
-_UPPER = {"questions", "plan", "interpret", "engine_slots", "engine_msgs", "engine_public", "engine_interp", "engine"}
+_LOWER = ("cells", "frames", "engine_text", "engine_base", "engine_ctx", "engine_read", "engine_slots", "late", "place", "early", "revise", "change")
+_UPPER = {"questions", "plan", "interpret", "engine_msgs", "engine_public", "engine_interp", "engine"}
 
 
 def test_lower_layer_does_not_reach_the_question_layer():
@@ -228,9 +228,36 @@ def test_no_new_question_tables_outside_definitions():
     assert found <= _TABLES_ALLOWED, sorted(found - _TABLES_ALLOWED)
 
 
-@pytest.mark.skip(reason="과제 5에서 켬: 순서 함수가 돌려주는 이름이 모두 정의에 있고 답 읽기가 있다")
+_ORDER_FUNCS = ("_act_question", "_frame_question", "_kind_question", "_order_warning")
+
+
+def ordered_names() -> set[str]:
+    """순서 함수(단계 모듈의 order…와 일 단위 질문 고르기)가 돌려줄 수 있는 질문 이름."""
+    out: set[str] = set()
+    for p, tree in _trees(DIALOGUE / "questions"):
+        for fn in ast.walk(tree):
+            if isinstance(fn, ast.FunctionDef) and (fn.name.startswith("order") or fn.name in _ORDER_FUNCS):
+                for n in ast.walk(fn):
+                    if isinstance(n, ast.Call) and n.args and getattr(n.func, "id", "") in ("Question", "_q"):
+                        out.update(c for c in _results(n.args[0]) if _NAME.fullmatch(c))
+    return out
+
+
 def test_every_ordered_question_has_a_reader():
-    pass
+    """순서 함수가 돌려주는 이름은 모두 정의에 있고, 묻는 질문이며, 답 읽기가 있다. 단계마다 순서 함수가 하나씩 있다."""
+    names = ordered_names()
+    assert len(names) >= 85  # 못 찾으면 시험이 비어 통과한다
+    bad = sorted(n for n in names if n not in QS.QUESTIONS or not QS.of(n).asked or QS.of(n).read is None)
+    assert not bad, bad
+    assert sorted(QS.ORDER) == list(range(1, 11))
+
+
+def test_plan_is_a_thin_front():
+    """plan.py에는 next_question 하나만 정의한다(순서는 단계 모듈에, 나머지는 다시 내보내기)."""
+    tree = ast.parse((DIALOGUE / "plan.py").read_text("utf-8"))
+    defined = [n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.ClassDef))]
+    defined += [t.id for n in tree.body if isinstance(n, ast.Assign) for t in n.targets if isinstance(t, ast.Name)]
+    assert defined == ["next_question"], defined
 
 
 @pytest.mark.skip(reason="과제 6에서 켬: questions/ 밖의 질문 이름 비교가 허용 목록 이하")

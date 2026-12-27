@@ -8,6 +8,9 @@ from .. import when
 from ..engine_text import _it, _short_no, clean, formal
 from ..late import _SAYS_DATE, _TO_ORDER, _TO_REPORT, _V_SEND, _edu_place, _resolve_dt, _without_dt, shape
 from .common_late import read_tracked_date
+from ...domain import route
+from ..cells import Question, rec, val
+from .ask import _q
 from .spec import Answer, AnswerCtx, QuestionSpec as Q
 
 
@@ -108,6 +111,35 @@ def read_recipient_report(c: AnswerCtx) -> Answer:
             items.append(it("/case/report_date", w.dates[0]))
     items.append(it("/case/recipient_report", r.group(1) if r else clean(text)))
     return Answer(items, [], follow, flags)
+
+
+def order_9(case: dict, state: dict) -> Question | None:
+    """9단계: 인사명령 통보처 → 군기교육 의뢰 → 명령 발령일. 빈 칸만, 한 번에 하나."""
+    cf = case["case_fields"]
+    flags = set(state.get("flags", []))
+    if route.warning_path(case):  # 징계의결불요구(서면경고) 경로: 위원회를 열지 않는다(2026-12-13, domain/route.py)
+        return None  # 이 경로에는 이 단계의 질문이 없다
+    if not rec(cf, "recipient_order"):
+        return _q("order")
+    if val(cf, "final_disposition") == "군기교육" and not rec(cf, "recipient_edu"):
+        return _q("edu_recipient" if "edu" in flags or rec(cf, "edu_planned_date") else "edu")
+    if not rec(cf, "order_date"):  # 입소 예정일 답이 발령일로 들어가지 않게 마지막에 묻는다
+        return _q("order_date")
+    return None
+
+
+def order_10(case: dict, state: dict) -> Question | None:
+    """10단계: 결과 요약 → 남은 절차 → 결과보고처 → 보고일. 빈 칸만, 한 번에 하나."""
+    cf = case["case_fields"]
+    if not rec(cf, "result_summary"):
+        return _q("result_summary")
+    if not rec(cf, "remaining_procedures"):
+        return _q("remaining")
+    if not rec(cf, "recipient_report"):
+        return _q("recipient_report")
+    if not rec(cf, "report_date"):
+        return _q("report_date")
+    return None
 
 
 SPECS = (

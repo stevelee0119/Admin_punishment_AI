@@ -31,6 +31,26 @@ from ..engine_read import (
 )
 from ..engine_slots import _COUNTISH, _ONLY_COUNT, _SERVICE_NO, _tells_act
 from ..engine_text import _NEG, _SHORT_YES, _bare, _is_no, _it, _short_no, clean, formal
+from ..cells import Question, rec, val
+from ..frames import (
+    _CONTACT,
+    _HAS_AMOUNT,
+    _HAS_BAC,
+    _HAS_BODY,
+    _HAS_CLASSIFIED,
+    _HAS_DEVICE,
+    _HAS_DOCUMENT,
+    _HAS_FORCE,
+    _HAS_GAME,
+    _rule_kind,
+    act_kind,
+    ai_kinds,
+    needs_ai_kind,
+    needs_target,
+    needs_time,
+    yearless_md,
+)
+from .ask import _act_prefix, _q, _ra
 from .spec import Answer, AnswerCtx, QuestionSpec as Q
 
 
@@ -550,6 +570,139 @@ def only_count(c: AnswerCtx) -> Answer | None:
     aid = act["id"] if act else None
     if aid and _ONLY_COUNT.fullmatch(c.text.strip()):
         return Answer([_it(_ap(aid, "count_text"), _count(c.text))], [], C.ASK.get(c.slot, ""), [])
+    return None
+
+
+def _act_question(case: dict, act: dict, asked_acts: set) -> Question | None:
+    f = act["fields"]
+    pre = _act_prefix(case, act) if act["id"] not in asked_acts else ""
+    kind = act_kind(act)
+    if not rec(f, "specific"):
+        if kind:
+            word = concrete.lead_word(val(f, "content") or "", kind)
+            lead = C.CONCRETE_LEAD.format(word=word, ra=_ra(word)) if word else ""
+            return _q("specific", lead + concrete.prompt(kind), act, pre)
+        return _q("specific", None, act, pre)
+    if needs_target(act) and not rec(f, "target"):
+        return _q("target", None, act, pre)
+    if not rec(f, "date_mode"):
+        return _q("when", None, act, pre)
+    md = yearless_md(f)
+    if md:  # 월·일만 들은 날짜는 그 일의 다른 것보다 연도를 먼저 묻는다(2026-12-05: 두 번째 일의 연도를 묻지 않던 문제)
+        return _q("when", C.YEAR_OF.format(md=md, eun="은" if md.endswith("일") else "는"), act, pre)
+    if needs_time(f):  # 날짜는 있는데 시각이 없으면('오후'만 말한 경우 포함) 시각을 묻는다(2026-12-05 사용자 점검)
+        return _q("when", C.ASK["time"], act, pre)
+    if not rec(f, "location"):
+        k0, t0 = _rule_kind(act)
+        if k0 == "absence" or (needs_ai_kind(t0) and "absence" in ai_kinds(act)):
+            return _q("location", C.ASK["duty_place"], act, pre)  # 근무지 이탈: 근무해야 하는 장소
+        return _q("location", None, act, pre)
+    if needs_target(act) and not rec(f, "circumstance"):
+        return _q("circumstance", None, act, pre)
+    # '이런 일이 한 번이었나요, 여러 번이었나요?'는 묻지 않는다(2026-12-14 사용자 결정). 횟수를 말했으면 그대로 적고,
+    # 도박처럼 횟수가 기재례 요소인 유형은 _frame_question이 묻는다.
+    return _frame_question(act, pre)
+
+
+def _frame_question(act: dict, pre: str) -> Question | None:
+    """비위 유형별 기재례 빈칸(사용자 결정 2026-12-01).
+    폭행: 신체 부위·유형력의 행사·동기 / 근무지 이탈: 근무 장소·이탈 시작·종료 시간·동기 / 음주운전: 혈중알코올농도·이동 거리 /
+    보안위규: 군사자료·군사비밀·기기 / 성희롱(신체 접촉): 부위 / 도박: 종류·금액·횟수 / 공문서 위·변조: 문서명·사용(행사)."""
+    f = act["fields"]
+    k, text = _rule_kind(act)
+    if needs_ai_kind(text) and ai_kinds(act):
+        for x in ai_kinds(act):  # 규칙이 유형을 못 찾은 일: AI가 고른 유형의 빈칸을 묻되 AI 판단임을 밝힌다('해당 없음'으로 물림)
+            q = _kind_question(act, f, text, x, pre + C.AI_KIND_NOTE.format(label=C.AI_KIND_LABEL[x]), contact=x == "contact")
+            if q:
+                return q
+        return None
+    return _kind_question(act, f, text, k, pre, contact=bool(_CONTACT.search(text)))
+
+
+def _kind_question(act: dict, f: dict, text: str, k: str | None, pre: str, contact: bool) -> Question | None:
+    if k == "violence":
+        if not rec(f, "body_part") and not _HAS_BODY.search(text):
+            return _q("body_part", None, act, pre)
+        if not rec(f, "means") and not _HAS_FORCE.search(text):
+            return _q("force", None, act, pre)
+    if k == "absence":
+        if not rec(f, "leave_from"):
+            return _q("leave_time", None, act, pre)
+        if not rec(f, "circumstance"):
+            return _q("circumstance", C.ASK["absence_why"], act, pre)
+    if k == "drunk_driving":
+        if not rec(f, "bac") and not _HAS_BAC.search(text):
+            return _q("bac", None, act, pre)
+        if not rec(f, "distance"):
+            return _q("distance", None, act, pre)
+    if k == "security":
+        if not rec(f, "classified") and not _HAS_CLASSIFIED.search(text):
+            return _q("classified", None, act, pre)
+        if not rec(f, "means") and not _HAS_DEVICE.search(text):
+            return _q("device", None, act, pre)
+    if contact and not rec(f, "body_part") and not _HAS_BODY.search(text.replace("몸을", "")):
+        return _q("body_part", C.ASK["contact_part"], act, pre)
+    if k == "gambling":
+        if not rec(f, "means") and not _HAS_GAME.search(text):
+            return _q("gamble_kind", None, act, pre)
+        if not rec(f, "amount") and not _HAS_AMOUNT.search(text):
+            return _q("amount", None, act, pre)
+        if not rec(f, "count_text"):
+            return _q("count", None, act, pre)
+    if k == "forgery":  # 위조: 작성권자·허락 부재·문서명·제출/사용처 / 변조: 문서·변조 전·후 내용·제출/사용처
+        if not rec(f, "document") and not _HAS_DOCUMENT.search(text):
+            return _q("document", None, act, pre)
+        if concrete.forgery_type(text) == "forgery":
+            if not rec(f, "doc_author"):
+                return _q("doc_author", None, act, pre)
+            if not rec(f, "doc_permission"):
+                return _q("doc_permission", None, act, pre)
+        else:
+            if not rec(f, "before_text"):
+                return _q("before_text", None, act, pre)
+            if not rec(f, "after_text"):
+                return _q("after_text", None, act, pre)
+        if not rec(f, "used_for"):
+            return _q("used_for", None, act, pre)
+    return None
+
+
+def order(case: dict, state: dict) -> Question | None:
+    """1단계: 대상자 → 직책 → 군번 → 비위 당시 소속 → 행위(일마다 빈 요소) → 더 반영할 사실 → 징계번호 → 수사기관 통보. 빈 칸만, 한 번에 하나."""
+    s = case["subject"]
+    cf = case["case_fields"]
+    acts = case["acts"]
+    flags = set(state.get("flags", []))
+    asked = set(state.get("asked_acts", []))
+    miss = [lab for k, lab in (("unit", "소속"), ("rank", "계급"), ("name", "성명")) if not rec(s, k)]
+    if len(miss) == 3:
+        return _q("subject")
+    if miss:  # 일부만 들었으면 남은 것만 묻는다(같은 질문 반복 방지)
+        return _q("subject", C.SUBJECT_MORE.format(items="·".join(miss)))
+    if not rec(s, "position"):
+        return _q("position")
+    if not rec(s, "service_number"):
+        return _q("service_number")
+    if not rec(s, "unit_at_act"):
+        return _q("at_act")
+    if not acts:
+        return _q("acts")
+    for a in acts:
+        q = _act_question(case, a, asked)
+        if q:
+            return q
+    if "more_acts_done" not in flags:
+        # 사실관계 확인이 끝나면 징계번호 전에 더 반영할 사실이 있는지 묻는다(2026-12-14 사용자 요청). 있다고 하면 새 일로 받아
+        # 앞과 같은 확인 질문을 거치고 다시 이 질문으로 돌아온다. 없다고 하면 징계번호로 넘어간다.
+        return _q("more_acts")
+    if not rec(cf, "official_number"):  # 2026-12-05 사용자 요청: 징계번호를 묻고 '아직 없음'을 고를 수 있게
+        return _q("number")
+    if not (rec(cf, "notice_kind") or rec(cf, "investigation_notice")):
+        return _q("notice")
+    if val(cf, "notice_kind") == "수사기관" and not rec(cf, "proceed_decision"):
+        return _q("proceed")
+    if val(cf, "proceed_decision") == "not_proceed" and not rec(cf, "stop_reason"):
+        return _q("stop_reason")
     return None
 
 
