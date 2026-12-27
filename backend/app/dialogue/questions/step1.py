@@ -20,6 +20,7 @@ from ..frames import (
 )
 from ..late_when import _YEAR
 from ..read_act import (
+    _yearless_items,
     _act_items, _act_part, _ai_kind_items, _at_act_items, _count, _facts_from_sentence, _keep_other_clauses, _reason_not_person, _when_items,
 )
 from ..read_base import _ap, _is_unknown
@@ -301,16 +302,27 @@ def unknown_when(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:
     return ([_it(_ap(q.act_id, "date_mode"), "unknown")], []) if q.act_id else ([], [])
 
 
+def _year_flag(act_id: str) -> str:
+    """이 일의 연도를 모른다고 들었다는 대화 상태 표시(월·일만 적힌 일의 연도를 다시 묻지 않는다)."""
+    return FR.YEAR_UNKNOWN + act_id
+
+
 def said_unknown_when(c: AnswerCtx, pend: dict) -> tuple[list[dict], list[str]] | None:
-    """일시를 모른다고 답했을 때의 특례: 시간만 모름·연도만 모름. 해당 없으면 None(일시 전체가 '모름')."""
-    q, case = c.q, c.case
-    ua = _act(case, q.act_id) if q.act_id else None
-    if q.act_id and (pend.get("need") == "time" or (ua and FR.needs_time(ua["fields"]))):
+    """일시를 모른다고 답했을 때의 특례: 연도만 모름·시간만 모름(지금 물은 것만 모르는 것으로 둔다). 해당 없으면 None(일시 전체가 '모름')."""
+    act = c.act
+    if not act:
+        return None
+    f, need, flag = act["fields"], pend.get("need"), _year_flag(act["id"])
+    if need == "year" or (not need and yearless_md(f) and flag not in c.st.get("flags", [])):
+        # 연도를 모르면 들은 월·일·시간('12. 2.')을 원문대로 두고 연도를 다시 묻지 않는다(연도를 짐작하지 않음)
+        if CL.val(f, "date_mode") == "free_text":
+            return [], [flag]
+        heard = _yearless_items(pend.get("text") or "")[0] if not CL.rec(f, "date_mode") else []
+        return ([{**i, "path": i["path"].replace("@", act["id"], 1)} for i in heard], [flag]) if heard else None
+    if need == "time" or needs_time(f):
         # '시간 모름' — 날짜는 그대로. 행위 문장에 때(오후·새벽 등)를 말했으면 '오후 시간불상'(2026-12-05 사용자 점검)
-        dp = re.search(A_.DAYPART, " ".join(x for x in (CL.val(ua["fields"], "content"), CL.val(ua["fields"], "specific")) if x)) if ua else None
-        return [_it(_ap(q.act_id, "time_text"), f"{dp.group(0)} 시간불상" if dp else "시간불상")], []
-    if pend.get("need") == "year" and q.act_id and CL.val((_act(case, q.act_id) or {"fields": {}})["fields"], "date_mode") == "free_text":
-        return [], []  # 연도를 모르면 들은 월·일·시간('12. 2.')을 원문대로 둔다(연도를 짐작하지 않음)
+        dp = re.search(A_.DAYPART, " ".join(x for x in (CL.val(f, "content"), CL.val(f, "specific")) if x))
+        return [_it(_ap(act["id"], "time_text"), f"{dp.group(0)} 시간불상" if dp else "시간불상")], []
     return None
 
 
@@ -324,7 +336,7 @@ def only_count(c: AnswerCtx) -> Answer | None:
     return None
 
 
-def _act_question(case: dict, act: dict, asked_acts: set) -> Question | None:
+def _act_question(case: dict, act: dict, asked_acts: set, flags: set[str]) -> Question | None:
     f = act["fields"]
     pre = _act_prefix(case, act) if act["id"] not in asked_acts else ""
     kind = act_kind(act)
@@ -338,7 +350,7 @@ def _act_question(case: dict, act: dict, asked_acts: set) -> Question | None:
         return _q("target", None, act, pre)
     if not rec(f, "date_mode"):
         return _q("when", None, act, pre)
-    md = yearless_md(f)
+    md = None if _year_flag(act["id"]) in flags else yearless_md(f)
     if md:  # 월·일만 들은 날짜는 그 일의 다른 것보다 연도를 먼저 묻는다(2026-12-05: 두 번째 일의 연도를 묻지 않던 문제)
         return _q("when", C.YEAR_OF.format(md=md, eun="은" if md.endswith("일") else "는"), act, pre)
     if needs_time(f):  # 날짜는 있는데 시각이 없으면('오후'만 말한 경우 포함) 시각을 묻는다(2026-12-05 사용자 점검)
@@ -437,7 +449,7 @@ def order(case: dict, state: dict) -> Question | None:
     if not acts:
         return _q("acts")
     for a in acts:
-        q = _act_question(case, a, asked)
+        q = _act_question(case, a, asked, flags)
         if q:
             return q
     if "more_acts_done" not in flags:
@@ -463,7 +475,7 @@ SPECS = (
     Q("acts", free=True, steps=(1,), why_from="s01_acts", advice="s01_privacy", spoken_digits=True, read=read_acts),
     Q("specific", per_act=True, steps=(1,), verbatim=True, spoken_digits=True, read=read_specific, unknown_act="specific"),
     Q("target", per_act=True, steps=(1,), verbatim=True, read=read_target, unknown_act="target"),
-    Q("when", per_act=True, steps=(1,), guide="s01_acts", spoken_digits=True, read=read_when, unknown=unknown_when, unknown_said=said_unknown_when),
+    Q("when", per_act=True, steps=(1,), guide="s01_acts", spoken_digits=True, read=read_when, topic="일시", unknown=unknown_when, unknown_said=said_unknown_when),
     Q("location", per_act=True, steps=(1,), verbatim=True, not_a_count=True, read=read_location, unknown_act="location"),
     Q("circumstance", per_act=True, steps=(1,), verbatim=True, spoken_digits=True, read=read_circumstance, unknown_act="circumstance"),
     Q("body_part", per_act=True, steps=(1,), not_a_count=True, read=read_body_part, unknown=unknown_body_part),

@@ -215,10 +215,14 @@ def read_warning_decision(c: AnswerCtx) -> Answer:
 
 
 def unknown_legality(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:
+    if (st.get("pending") or {}).get("slot") == q.slot:
+        return [], []  # 요청한 것은 맞고 날짜의 연도만 모름: 요청일을 '모름'으로 적으면 '아직 요청 전'으로 읽히므로 빈칸으로 둔다
     return [_it("/case/legality_review", "unknown")], []
 
 
 def unknown_approval(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:
+    if (st.get("pending") or {}).get("slot") == q.slot:  # 요청한 것은 맞고 날짜만 모름
+        return [_it("/case/approval_request_date", None, "unknown")], []
     return [_it("/case/approval_needed", "unknown")], []
 
 
@@ -259,6 +263,12 @@ def _order_approval(cf: dict) -> Question | None:
     return None
 
 
+def unknown_final(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:
+    keys = [k for k in ("authority_action", "action_date", "final_disposition") if not case_value(case, k)]
+    # '확인'한 처분을 모름(의결 결과가 없는 사건): 처분은 값이 있어야 묻기를 마치므로 물었다는 표시를 남긴다(끝없이 되묻지 않게)
+    return [_it(f"/case/{k}", None, "unknown") for k in keys], ["final_unknown"] if case_value(case, "authority_action") else []
+
+
 def order(case: dict, state: dict) -> Question | None:
     """7단계: 적법성심사(군기교육) → 징계권자 조치·일자 → 감경·유예 사유 → 승인(강등). 빈 칸만, 한 번에 하나."""
     cf = case["case_fields"]
@@ -277,7 +287,7 @@ def order(case: dict, state: dict) -> Question | None:
         if disp == "군기교육" and not act:
             text = _legality_lead(cf) + text
         return _q("final", text)
-    if val(cf, "authority_action") == "확인" and not val(cf, "final_disposition"):
+    if val(cf, "authority_action") == "확인" and not val(cf, "final_disposition") and "final_unknown" not in state.get("flags", []):
         return _q("final", C.ASK["final_confirmed"])  # 6단계 의결 결과가 비어 있으면 '확인'의 처분을 알 수 없다
     if val(cf, "authority_action") == "감경" and not rec(cf, "final_disposition"):
         return _q("final", C.ASK["final_reduced"])  # 처분서에 들어갈 감경한 처분
@@ -287,11 +297,11 @@ def order(case: dict, state: dict) -> Question | None:
 
 
 SPECS = (
-    Q("legality", steps=(7,), guide="s07_legality", late=True, read=read_legality, unknown=unknown_legality),
+    Q("legality", steps=(7,), guide="s07_legality", late=True, read=read_legality, unknown=unknown_legality, topic="적법성심사 요청"),
     Q("legality_reply", steps=(7,), late=True, read=read_reply, unknown=("legality_reply",)),
-    Q("final", steps=(7,), guide="s07_final", late=True, period_words=True, read=read_final, unknown=("authority_action", "action_date", "final_disposition")),
+    Q("final", steps=(7,), guide="s07_final", late=True, period_words=True, read=read_final, unknown=unknown_final),
     Q("action_date", asked=False, late=True, date_only="action_date", read=read_tracked_date, unknown=("action_date",)),  # 7단계 조치 질문(final)이 일자를 함께 받으면서 따로 묻지 않는다(2026-12-05)
-    Q("approval", steps=(7,), guide="s07_approval", late=True, read=read_approval, unknown=unknown_approval),
+    Q("approval", steps=(7,), guide="s07_approval", late=True, read=read_approval, unknown=unknown_approval, topic="승인 요청"),
     Q("approval_reply", steps=(7,), guide="s07_approval", late=True, read=read_reply, unknown=("approval_reply",)),
     Q("deferral_reason", steps=(7,), late=True, read=read_deferral_reason, unknown=("deferral_reason",)),
     Q("opinion", steps=(7,), advice="w07_opinion", late=True, read=read_opinion, unknown=("opinion_summary",)),

@@ -18,6 +18,7 @@ from .turn_interpret import _turn_read
 from .turn_send import _msg
 from .turn_state import _Turn, _notice
 from . import cells
+from . import frames as FR
 from . import revise_words
 from . import targets
 
@@ -145,7 +146,7 @@ def _take_unknown(tn: _Turn, pend: dict) -> None:
     tn.items += unk
     tn.st["flags"] = sorted(set(tn.st.get("flags", [])) | set(fl))
     tn.st.pop("pending", None)
-    if not unk and not tn.items and not fl:
+    if not unk and not tn.items and all(x.startswith(FR.YEAR_UNKNOWN) for x in fl):  # 적은 것도 접은 질문도 없으면 들었다고 답한다
         _notice(tn, C.SKIPPED)
 
 

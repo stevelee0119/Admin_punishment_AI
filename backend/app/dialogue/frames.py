@@ -79,6 +79,10 @@ def frame_keys(act: dict) -> set[str]:
 _MD_ONLY = re.compile(r"^\s*(\d{1,2})\.\s*(\d{1,2})\.\s*$")
 
 
+# 연도를 모른다고 들은 일의 대화 상태 표시(뒤에 행위 id)
+YEAR_UNKNOWN = "year_unknown:"
+
+
 def yearless_md(f: dict) -> str | None:
     """연도 없이 '12. 3.'처럼 월·일만 기록된 날짜면 '12월 3일'."""
     if val(f, "date_mode") != "free_text":

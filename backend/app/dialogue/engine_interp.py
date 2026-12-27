@@ -9,7 +9,6 @@ import re
 from ..domain.casefields import act_day
 from ..domain.hangul import jong
 from ..domain import fields as F
-from ..domain.fields import FIELDS as SPEC
 from ..domain.util import loads
 from ..inference import extract as X
 from ..services import allegation as AL
@@ -191,15 +190,6 @@ def _fully_read(cur: cells.Question, text: str) -> bool:
 def _member_resize(case: dict, step: int, text: str) -> bool:
     """위원이 적힌 사건의 5·6단계에서 위원 수를 다시 말한 말인가(칸 고치기·'고쳐 주세요' 되묻기보다 먼저 읽는다)."""
     return step in (5, 6) and bool(case.get("members")) and late_members.resize_count(text) is not None
-
-
-def _slot_label(slot: str, items: list[dict]) -> str:
-    parts = items[0]["path"].strip("/").split("/") if items else []
-    key = f"{parts[0]}/{parts[-1]}" if len(parts) >= 2 else ""
-    if parts and parts[0] == "acts":
-        key = f"act/{parts[-1]}"
-    spec = SPEC.get(key)
-    return spec.label if spec else "이 항목"
 
 
 # 구절 바꾸기에서 고치지 않는 칸(날짜·시각·선택 값)

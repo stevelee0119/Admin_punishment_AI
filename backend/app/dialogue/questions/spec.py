@@ -101,7 +101,6 @@ class QuestionSpec:
     unknown: tuple[str, ...] | Callable | None = None
     unknown_act: str | None = None        # 행위마다 묻는 질문: 그 행위의 이 칸을 '모름'으로
     unknown_flags: tuple[str, ...] = ()   # 칸에 적지 않고 대화 상태에만 남기는 '모름'(건너뛰기 표시)
-    # 같은 질문을 세 번 되풀이했을 때 '모름'으로 둘 칸. 5~10단계 질문에만 적는다(1~4단계는 unknown과 같다) — 옮기기 전 표에
-    # 이 네 질문만 있었다(나머지 5~10단계 질문은 세 번째에도 칸을 '모름'으로 두지 않는다. 동작을 그대로 옮긴 것)
-    unknown_early: str | None = None
+    # 같은 질문의 되풀이로 넘어갈 때 알림에 쓸 이름. '모름'으로 둘 칸이 없거나 칸 이름이 화면 말로 어색한 질문에만 적는다
+    topic: str | None = None
     creates: str | None = None    # 답하면 새 항목이 생기는 질문('모름'으로 채울 칸이 없다): 그 항목 종류(칸 이름으로 가리킬 때 씀)

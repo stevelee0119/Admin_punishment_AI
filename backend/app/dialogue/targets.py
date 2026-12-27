@@ -185,7 +185,7 @@ def _slot_paths(q: cells.Question, case: dict) -> list[str]:
         v = next(iter(victims(case)), None)
         keys = list(_V_KEYS.values()) if q.slot == "victim_prefs" else ["schedule_request_date", "schedule_request_method"]
         return [f"/parties/{v['id']}/{k}" for k in keys] if v else []
-    return [i["path"] for i in QS.unknown_early(q, case)[0]]
+    return [i["path"] for i in QS.unknown_items(q, case, {})[0]]
 
 
 def _prev_targets(case: dict, step: int, st: dict, cur: cells.Question) -> list[tuple]:

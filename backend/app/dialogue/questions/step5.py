@@ -13,7 +13,7 @@ from ..late_when import _HHMM, _SAME, _YEAR, _after_dt, _place, _resolve_dt, dt_
 from ..late import auto_committee, committee_of, committee_parts, member_count, shape
 from .common_late import read_tracked_date
 from ...domain import route
-from ..cells import Question, rec
+from ..cells import Question, rec, val
 from .ask import _q
 from .common_late import order_members, read_one_date
 from .spec import Answer, AnswerCtx, QuestionSpec as Q, ans
@@ -254,14 +254,6 @@ def read_opinion_office(c: AnswerCtx) -> Answer:
     return ans([_it("/case/opinion_office", re.sub(r"\s*(?:이에요|예요|입니다|이요|요)\.?$", "", c.text.strip()))])
 
 
-def unknown_hearing(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:
-    it = _it
-    out = [it("/case/hearing_datetime", None, "unknown")]
-    if not case_value(case, "hearing_place"):
-        out.append(it("/case/hearing_place", None, "unknown"))
-    return out, []
-
-
 def unknown_doc_delivery(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:
     slot = q.slot
     it = _it
@@ -273,7 +265,8 @@ def unknown_doc_delivery(q, case: dict, st: dict) -> tuple[list[dict], list[str]
 
 
 def unknown_recusal(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:
-    return [_it(f"/members/{m['id']}/recusal", "확인 필요") for m in case["members"]], ["recusal"]
+    # 앞서 제척 등으로 적은 위원은 그대로 두고 아직 듣지 못한 위원만 '확인 필요'로 둔다
+    return [_it(f"/members/{m['id']}/recusal", "확인 필요") for m in case["members"] if not val(m["fields"], "recusal")], ["recusal"]
 
 
 def _order_warning(cf: dict) -> Question | None:
@@ -324,18 +317,18 @@ def order(case: dict, state: dict) -> Question | None:
 
 
 SPECS = (
-    Q("committee", steps=(5,), guide="s05_hearing", late=True, read=read_committee, unknown=("committee_name", "authority_title"), unknown_early="committee_name"),
-    Q("referral_date", steps=(5,), late=True, date_only="referral_date", read=read_one_date, unknown=("referral_date",), unknown_early="referral_date"),
-    Q("hearing", steps=(5,), guide="s05_hearing", late=True, read=read_hearing, unknown=unknown_hearing),
-    Q("directions", steps=(5,), late=True, read=read_directions, unknown=("hearing_directions",), unknown_early="hearing_directions"),
+    Q("committee", steps=(5,), guide="s05_hearing", late=True, read=read_committee, unknown=("committee_name", "authority_title")),
+    Q("referral_date", steps=(5,), late=True, date_only="referral_date", read=read_one_date, unknown=("referral_date",)),
+    Q("hearing", steps=(5,), guide="s05_hearing", late=True, read=read_hearing, unknown=("hearing_datetime", "hearing_place")),
+    Q("directions", steps=(5,), late=True, read=read_directions, unknown=("hearing_directions",)),
     Q("notice_delivery", steps=(5,), guide="s05_delivery", late=True, read=read_doc_delivery, unknown=unknown_doc_delivery),
     Q("attend_delivery", steps=(5,), guide="s05_delivery", prior_example=("notice_received_at", "{}에 직접 줬어요"), late=True, read=read_doc_delivery,
       unknown=unknown_doc_delivery),
-    Q("notice_special", steps=(5,), guide="s05_delivery", why_from="s05_special", late=True, recount=True, read=read_notice_special, unknown=("notice_special",), unknown_early="notice_special"),
+    Q("notice_special", steps=(5,), guide="s05_delivery", why_from="s05_special", late=True, recount=True, read=read_notice_special, unknown=("notice_special",)),
     Q("victim_notice", steps=(5,), late=True, read=read_tracked_date, unknown=("victim_notice_at",)),
-    Q("members", steps=(5,), guide="s06_members", late=True, read=read_members, unknown_flags=("members_skip",)),
-    Q("gender", steps=(5,), guide="s06_gender", late=True, recount=True, read=read_gender, unknown_flags=("gender",)),
-    Q("recusal", steps=(5,), late=True, recount=True, read=read_recusal, unknown=unknown_recusal),
+    Q("members", steps=(5,), guide="s06_members", late=True, read=read_members, unknown_flags=("members_skip",), topic="징계위원회 위원"),
+    Q("gender", steps=(5,), guide="s06_gender", late=True, recount=True, read=read_gender, unknown_flags=("gender",), topic="위원 성별"),
+    Q("recusal", steps=(5,), late=True, recount=True, read=read_recusal, unknown=unknown_recusal, topic="제척·기피·회피 여부"),
     Q("prenotice_date", steps=(5,), advice="w05_prenotice", late=True, read=read_tracked_date, unknown=("prenotice_date",)),
     Q("opinion_deadline", steps=(5,), late=True, read=read_tracked_date, unknown=("opinion_deadline",)),
     Q("opinion_office", steps=(5,), late=True, read=read_opinion_office, unknown=("opinion_office",)),

@@ -67,6 +67,20 @@ def find_field(word: str, step: int) -> tuple[str, str, str, str] | None:
     return s.scope, s.key, s.label, s.type
 
 
+_LABELS = {s.label for s in F.FIELDS.values()}
+_LABEL_END = re.compile(r"(?:을|를|은|는|이|가)\s+")
+
+
+def _split_at_label(head: str, rest: str, value: str) -> tuple[str, str]:
+    """'○○을 △△로'의 (항목, 새 값). 칸 이름 속 글자를 조사로 읽어 끊었으면('찾아오|는 방법을 …', '남|은 절차를 …')
+    칸 이름과 글자까지 같은 자리에서 다시 끊는다. 그런 자리가 없으면 처음 끊은 그대로."""
+    whole = head + rest
+    for m in _LABEL_END.finditer(whole):
+        if whole[:m.start()].strip() in _LABELS and m.end() < len(whole):
+            return whole[:m.start()].strip(), whole[m.end():]
+    return head, value
+
+
 def parse(text: str, step: int) -> Command | None:
     t = (text or "").strip()
     if len(t) > 120:
@@ -78,9 +92,10 @@ def parse(text: str, step: int) -> Command | None:
     if m and len(SH.sentences(t)) > 1:  # 문장이 둘 이상이면 고치기 한 마디가 아니다('건명은 1번이요. 그런데 …로 바꿔 주세요').
         return None                      # 날짜의 마침표('2026. 11. 4.')는 문장 끝이 아니다(shape.sentences)
     if m:
-        f = find_field(m.group(2), step)
+        label, value = _split_at_label(m.group(2), t[m.end(2):m.end(3)], m.group(3))
+        f = find_field(label, step)
         if f:
-            return Command("set", f[0], f[1], f[2], m.group(3).strip(" ‘’'\""), _nth(m.group(1)), f[3])
+            return Command("set", f[0], f[1], f[2], value.strip(" ‘’'\""), _nth(m.group(1)), f[3])
         # 칸 이름이 아니면 혐의사실 문장 속 구절 바꾸기('‘소령 김한솔’을 ‘중령 정민영, 소령 김한솔’로 바꿔줘', 2026-12-13 사용자 점검).
         # 바꿀 구절이 행위 기록에 글자 그대로 있을 때만 바꾼다(engine._edit).
         old, new = m.group(2).strip(" ‘’'\"“”"), m.group(3).strip(" ‘’'\"“”")

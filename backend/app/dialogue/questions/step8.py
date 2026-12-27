@@ -121,7 +121,7 @@ def order(case: dict, state: dict) -> Question | None:
 SPECS = (
     Q("disposition_date", steps=(8,), date_only="disposition_date", late=True, read=read_one_date, unknown=("disposition_date",)),
     Q("delivery", steps=(8,), guide="s08_delivery", late=True, read=read_delivery, unknown=unknown_delivery),
-    Q("victim_result", steps=(8,), guide="s08_victim", late=True, read=read_victim_result, unknown_flags=("victim_result",)),
+    Q("victim_result", steps=(8,), guide="s08_victim", late=True, read=read_victim_result, unknown_flags=("victim_result",), topic="피해자 결과 통보"),
     Q("subject_duty", one_field=True, steps=(8,), advice="w08_warning", read=read_subject_duty, unknown=("subject_duty",)),
     Q("future_attitude", one_field=True, steps=(8,), read=read_future_attitude, unknown=("future_attitude",)),
     Q("warning_date", steps=(8,), late=True, read=read_warning_date, unknown=("warning_date",)),

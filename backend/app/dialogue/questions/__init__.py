@@ -127,19 +127,10 @@ def unknown_items(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:
 
 
 def said_unknown(q, case: dict, st: dict, text: str, pend: dict) -> tuple[list[dict], list[str]]:
-    """사용자가 지금 질문에 모른다고 답했을 때 넣을 값과 표시. 그 질문의 특례(정의의 unknown_said)가 먼저, 없거나 해당 없으면 unknown_items."""
+    """사용자가 지금 질문에 모른다고 답했을 때(같은 질문을 되풀이해 넘어갈 때도 같다) 넣을 값과 표시. 그 질문의 특례(정의의 unknown_said)가 먼저, 없거나 해당 없으면 unknown_items."""
     sp = of(q.slot)
     got = sp.unknown_said(AnswerCtx(q.slot, q, case, text, st), pend) if sp.unknown_said else None
     return got if got is not None else unknown_items(q, case, st)
-
-
-def unknown_early(q, case: dict) -> tuple[list[dict], list[str]]:
-    """대화 상태 없이 보는 '모름' 칸: 같은 질문을 세 번 되풀이했을 때 넘어가기, 앞서 답한 질문의 칸 찾기에 쓴다.
-    1~4단계 질문은 unknown_items와 같고, 5~10단계 질문은 정의에 unknown_early를 적은 것만 칸이 있다(옮기기 전 동작 그대로)."""
-    sp = of(q.slot)
-    if sp.late:
-        return ([_it(f"/case/{sp.unknown_early}", None, "unknown")], []) if sp.unknown_early else ([], [])
-    return unknown_items(q, case, {})
 
 
 def labels(q, case: dict, st: dict) -> list[str]:

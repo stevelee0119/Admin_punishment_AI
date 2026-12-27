@@ -165,6 +165,6 @@ def order(case: dict, state: dict) -> Question | None:
 SPECS = (
     Q("victim_prefs", one_field=True, steps=(3,), guide="s03_prefs", read=read_victim_prefs, unknown=unknown_victim_prefs, unknown_said=said_unknown_victim_prefs),
     Q("victim_request", one_field=True, steps=(3,), why_from="s03_prefs", read=read_victim_request, unknown=unknown_victim_request),
-    Q("materials", one_field=True, steps=(3,), why_from="s03_materials", advice="s03_materials", read=read_materials, unknown_flags=("materials",), creates="material"),
+    Q("materials", one_field=True, steps=(3,), why_from="s03_materials", advice="s03_materials", read=read_materials, unknown_flags=("materials",), topic="핵심 자료", creates="material"),
     Q("material_dates", one_field=True, steps=(3,), read=read_material_dates),
 )

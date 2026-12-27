@@ -1,13 +1,17 @@
 """읽은 값을 사건 정보에 넣고, 반영 뒤 안내와 다음 질문(또는 단계 마무리)을 보낸다."""
 from __future__ import annotations
 
+import json
+import re
+
+from ..domain import fields as F
 from ..retrieval import knowledge
 from ..rules import deadlines as DL
 from ..services import allegation as A_, cases as case_svc
 from ..services.evidence import _valid_candidate
-from . import apply as A, copy as C, late, questions as QS
+from . import apply as A, copy as C, edit as ED, late, questions as QS
 from .engine_base import _fresh, _save
-from .engine_interp import _slot_label, _unread_ask
+from .engine_interp import _unread_ask
 from .engine_msgs import _HIDE, _ack, _example
 from .questions.step2 import _cite_duty_items
 from .engine_text import _it
@@ -157,7 +161,7 @@ def _turn_next(tn: _Turn):
     # 규정 질문을 하거나 무언가 반영됐으면 못 알아들은 것이 아니다
     changed = bool(tn.qtext) or _fresh(tn.db, tn.case["id"])["revision"] != tn.rev0
     if tn.follow:
-        guard = _reask(tn.db, tn.case, tn.step, tn.st, cells.Question(tn.slot or tn.cur.slot, tn.follow, act_id=tn.cur.act_id), changed, tn.rid, tn.u["id"])
+        guard = _reask(tn, cells.Question(tn.slot or tn.cur.slot, tn.follow, act_id=tn.cur.act_id), changed)
         tn.out += guard[0]
         if guard[0] and tn.follow.startswith(C.NOTHING):  # 안내에서 이미 못 알아들었다고 말했으니 질문 앞의 같은 말은 뺀다
             tn.follow = tn.follow[len(C.NOTHING):].strip()
@@ -172,7 +176,7 @@ def _turn_next(tn: _Turn):
             tn.out += auto
         nq = _current(tn.case, tn.step, tn.st)
         if nq and not tn.st.get("pending"):
-            guard = _reask(tn.db, tn.case, tn.step, tn.st, nq, changed, tn.rid, tn.u["id"])
+            guard = _reask(tn, nq, changed)
             tn.out += guard[0]
             if guard[1]:
                 tn.case = _fresh(tn.db, tn.case["id"])
@@ -190,29 +194,73 @@ def _turn_next(tn: _Turn):
     return tn.out
 
 
-def _reask(db, case, step, st, q, changed: bool, rid, uid=None) -> tuple[list[dict], bool]:
-    """같은 질문(칸·일)이 저장된 것 없이 다시 나오면 센다. 두 번째: 다른 방법 안내. 세 번째: 묻지 않고 '모름'으로 두고 넘어감
-    (그 칸을 모름으로 둘 수 없으면 안내만). 앞서 반영한 내용은 건드리지 않는다. 돌려줌: (덧붙일 메시지, 넘어갔는지)."""
-    key = f"{step}:{q.slot}:{q.act_id or ''}"
+def _asking_key(step: int, q, pend: dict) -> str:
+    """무엇을 묻고 있는지(단계·질문·일). 되묻는 중이면(빠진 연도·시각, '…인가요?', 다른 칸에 알아들은 값의 확인)
+    그 되묻기도 함께 본다 — 새로 들은 것이 있어 되묻는 말은 같은 질문의 되풀이가 아니다."""
+    heard = {k: v for k, v in pend.items() if v and k not in ("need", "slot", "act_id", "act_pos", "ask")}  # 무엇이 빠졌는지만 적힌 되묻기는 들은 것이 없다
+    half = json.dumps({"need": pend.get("need"), **heard}, ensure_ascii=False, sort_keys=True) if heard else ""
+    return f"{step}:{q.slot}:{q.act_id or ''}{half}"
+
+
+def _reask(tn: _Turn, q, changed: bool) -> tuple[list[dict], bool]:
+    """방금 물은 것을 저장된 것 없이 그대로 다시 물으려 하면 센다. 두 번째: 다른 방법 안내. 세 번째: 묻지 않고 '모름'으로 두고 넘어감
+    (모른다고 답할 수 없는 질문은 안내만). 돌려줌: (덧붙일 메시지, 넘어갔는지)."""
     if QS.of(q.slot).reask_free:
-        st.pop("reask", None)
+        tn.st.pop("reask", None)
         return [], False
-    prev = st.get("reask") or {}
-    n = prev.get("n", 0) + 1 if prev.get("key") == key and not changed else 0
-    st["reask"] = {"key": key, "n": n}
+    if tn.hold:  # '잠깐만요': 못 알아들은 것이 아니므로 세지 않는다
+        return [], False
+    key = _asking_key(tn.step, q, tn.st.get("pending") or {})
+    prev = tn.st.get("reask") or {}
+    # 단계를 열며 물은 첫 질문은 아직 세어 둔 것이 없다: 같은 글로 다시 물을 때만 되풀이로 본다(짚어서 되묻는 말은 새 질문)
+    again = prev.get("key") == key or (key == _asking_key(tn.step, tn.cur, tn.pend0) and tn.cur.text and tn.cur.text in q.text)
+    n = (prev.get("n", 0) if prev.get("key") == key else 0) + 1 if again and not changed else 0
+    tn.st["reask"] = {"key": key, "n": n}
     if n == 1:
-        ex = _example(case, q.slot)
-        return [_msg(db, case, step, "assistant", "notice", {"text": C.REASK_HELP.format(ex=f"(예: {ex})" if ex else "")}, rid)], False
+        ex = _example(tn.case, q.slot)
+        return [_said(tn, C.REASK_HELP.format(ex=f"(예: {ex})" if ex else ""))], False
     if n >= 2:
-        items, fl = QS.unknown_early(q, case)
-        if not items and fl:  # 적을 칸이 없는 질문(더 반영할 사실): 넘어간다는 표시만 두고 다음으로(끝없는 되풀이 방지, 2026-12-15)
-            st["flags"] = sorted(set(st.get("flags", [])) | set(fl))
-            st.pop("reask", None)
-            return [_msg(db, case, step, "assistant", "notice", {"text": C.REASK_SKIP_MORE}, rid)], True
-        if not items:
-            return [], False
-        A.apply_values(db, case, items, uid)
-        st.pop("reask", None)
-        label = _slot_label(q.slot, items)
-        return [_msg(db, case, step, "assistant", "notice", {"text": C.REASK_SKIP.format(label=label, eun=A_.josa(label, "은/는")[len(label):])}, rid)], True
+        note = _skip_question(tn, q)
+        return ([_said(tn, note)], True) if note else ([], False)
     return [], False
+
+
+def _said(tn: _Turn, text: str) -> dict:
+    return _msg(tn.db, tn.case, tn.step, "assistant", "notice", {"text": text}, tn.rid)
+
+
+def _particle(label: str, pair: str) -> str:
+    """칸 이름 뒤의 조사. 괄호 풀이는 읽지 않고 붙인다('징계권자(직위)는')."""
+    word = re.sub(r"\([^()]*\)$", "", label)
+    return A_.josa(word, pair)[len(word):]
+
+
+def _refill_how(paths: list[str], step: int) -> str:
+    """넘어간 칸을 나중에 채우는 방법. 말로 고치기가 실제로 그 칸으로 읽는 이름만 예로 든다(그런 칸이 없으면 문서에서 고치기)."""
+    for path in paths:
+        parts, label = path.strip("/").split("/"), F.field_labels([path])[0]
+        eul = _particle(label, "을/를")
+        cmd = ED.parse(f"{label}{eul} 새 값으로 바꿔 줘", step)
+        if cmd and cmd.kind == "set" and cmd.value == "새 값" and cmd.key == parts[-1] and cmd.label == label:
+            return C.REFILL_SAY.format(label=label, eul=eul)
+    return C.REFILL_DOC
+
+
+def _skip_question(tn: _Turn, q) -> str | None:
+    """이 질문을 사용자가 '모름'이라고 답한 것과 똑같이 마친다. 돌려줌: 알림 글(모른다고 답할 수 없는 질문이면 None)."""
+    pend = tn.st.get("pending") or {}
+    items, flags = QS.said_unknown(q, tn.case, tn.st, "모름", pend)
+    if not items and not flags and not pend:
+        return None
+    if items:
+        A.apply_values(tn.db, tn.case, items, tn.u["id"])
+    tn.st["flags"] = sorted(set(tn.st.get("flags", [])) | set(flags))
+    tn.st.pop("reask", None)
+    tn.st.pop("pending", None)
+    unknown = [i["path"] for i in items if i.get("knowledge_state") == "unknown"]
+    label = QS.of(q.slot).topic or "·".join(F.field_labels(unknown or [i["path"] for i in items]))
+    if not label:  # 적을 칸이 없는 질문(더 반영할 사실, 2026-12-15)
+        return C.REASK_SKIP_MORE
+    note = (C.REASK_SKIP if unknown else C.REASK_SKIP_BLANK).format(label=label, eun=_particle(label, "은/는"), how=_refill_how(unknown, tn.step))
+    half = pend.get("text") if pend.get("slot") == q.slot and str(pend.get("need")).startswith("dt_") else None
+    return note + (" " + C.REASK_SKIP_HALF.format(text=half) if half else "")

@@ -277,7 +277,7 @@ def _named_before(case: dict, st: dict, cur: cells.Question, act: dict | None, h
         if QS.of(slot).per_act and not q.act_id:
             continue
         try:
-            fields = [i["path"] for i in QS.unknown_early(q, case)[0]]
+            fields = [i["path"] for i in QS.unknown_items(q, case, {})[0]]
         except Exception:  # noqa: BLE001
             continue
         if not _answered(case, fields):

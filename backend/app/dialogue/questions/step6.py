@@ -42,6 +42,13 @@ def read_participation(c: AnswerCtx) -> Answer:
     return ans(items, follow)
 
 
+def unknown_participation(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:
+    pend = st.get("pending") or {}
+    if pend.get("need") == "counsel_name":  # 변호인 성명만 모름: 출석했다는 말은 들은 대로 적는다
+        return [_it("/case/participation", formal(pend["text"]))], []
+    return [_it("/case/participation", None, "unknown")], []
+
+
 def read_admission(c: AnswerCtx) -> Answer:
     return ans([_it("/case/fact_admission", shape("fact_admission", c.text, c.case))])
 
@@ -240,9 +247,9 @@ def order(case: dict, state: dict) -> Question | None:
 
 SPECS = (
     Q("held_at", steps=(6,), prior_example=("hearing_datetime", "{}에 열렸어요"), late=True, recount=True, read=read_one_date, unknown=("hearing_held_at",)),
-    Q("participation", steps=(6,), late=True, recount=True, read=read_participation, unknown=("participation",)),
+    Q("participation", steps=(6,), late=True, recount=True, read=read_participation, unknown=unknown_participation),
     Q("admission", steps=(6,), late=True, recount=True, read=read_admission, unknown=("fact_admission",)),
-    Q("record", steps=(6,), guide="s06_record", late=True, recount=True, read=read_record, unknown_flags=("record",)),
-    Q("vote", steps=(6,), guide="s06_vote", late=True, period_words=True, recount=True, read=read_vote, unknown_flags=("vote_skip",)),
+    Q("record", steps=(6,), guide="s06_record", late=True, recount=True, read=read_record, unknown_flags=("record",), topic="위원회 진술·논의 내용"),
+    Q("vote", steps=(6,), guide="s06_vote", late=True, period_words=True, recount=True, read=read_vote, unknown_flags=("vote_skip",), topic="표결 결과"),
     Q("decision_result", steps=(6,), guide="s06_vote", late=True, period_words=True, recount=True, read=read_decision_result, unknown=("decision_disposition",)),
 )
