@@ -11,7 +11,7 @@ from . import apply as A, copy as C, late, plan, polish as PL
 from .engine_base import _fresh
 from .engine_ctx import _POLISHER, _POLISH_LATER, _RECOMMENDER, _RECOMMEND_LATER
 from .engine_msgs import _ack, _act_day, _dot_date, _group_needed, _polish_targets, _show_disp, sort_acts_by_date
-from .engine_read import _it
+from .engine_text import _it
 from .turn_send import _msg, _question_msg, plan_ahead
 
 

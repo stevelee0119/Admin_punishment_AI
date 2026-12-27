@@ -23,9 +23,7 @@ from .engine_ctx import (  # noqa: F401
     _rec_shown,
     _rec_sig,
 )
-from .engine_read import (  # noqa: F401
-    _bare,
-)
+from .engine_text import _bare  # noqa: F401
 from .questions.step2 import (  # noqa: F401
     _DUTY_NORM,
     _DUTY_REF,

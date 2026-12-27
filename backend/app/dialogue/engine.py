@@ -25,16 +25,18 @@ from .turn_state import _Turn
 from . import apply as A  # noqa: F401
 from .engine_base import _CANCEL, _FIX, _LABEL, _SURCHARGE_SAY  # noqa: F401
 from .engine_ctx import _STRUCTURER, _act_clauses, _comma_conj, _split_acts  # noqa: F401
-from .engine_interp import (  # noqa: F401
-    _REASON_SENT, _TOPIC, _act_date, _act_mentions, _compound_head, _decides_later, _inline_fixes, _np_mods, _plain_answer, _read_wanted,
-    _rule_reads, _topic_clauses, _topic_reading, _vet, _word_occurs,
-)
-from .engine_msgs import _WORD, _ack, _cites, _duty_statement, _example, _picks, _show, _spoken, sort_acts_by_date  # noqa: F401
+from .engine_interp import _act_date, _decides_later, _plain_answer, _read_wanted, _vet  # noqa: F401
+from .read_common import _TOPIC, _rule_reads, _word_occurs  # noqa: F401
+from .read_fix import _compound_head, _inline_fixes  # noqa: F401
+from .read_topic import _REASON_SENT, _act_mentions, _np_mods, _topic_clauses, _topic_reading  # noqa: F401
+from .engine_msgs import _WORD, _ack, _example, _show, _spoken, sort_acts_by_date  # noqa: F401
+from .questions.step2 import _cites, _duty_statement, _picks  # noqa: F401
 from .engine_public import _left_out  # noqa: F401
 from .engine_read import (  # noqa: F401
-    _act_items, _amount_change, _at_act_items, _bare, _is_unknown, _it, _loc, _place_change, _question_words, _reason_clause, _split_question,
-    _strip_when, _victim_request_items, normalize_input,
+    _act_items, _amount_change, _at_act_items, _is_unknown, _loc, _place_change, _question_words, _reason_clause, _split_question, _strip_when,
+    _victim_request_items, normalize_input,
 )
+from .engine_text import _bare, _it  # noqa: F401
 from .engine_slots import (  # noqa: F401
     _first_pick, _not_material_sentence, _tells_act, _violation_types, authority_choice, material_entries, strip_filler,
 )

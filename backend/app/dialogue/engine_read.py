@@ -18,20 +18,8 @@ from . import morph as M
 from . import shape as SH
 from . import copy as C
 from . import style as ST
-from .engine_base import (  # noqa: F401
-    _ALIAS,
-    _HYPO,
-    _HYPO_TAIL,
-    _NEG,
-    _ORD,
-    _QUESTION,
-    _RANK,
-    _REQUEST,
-    _TIMEWORD,
-    _UNKNOWN,
-    _UNKNOWN_MAX,
-    _WHICH,
-)
+from .engine_base import _ALIAS, _HYPO, _HYPO_TAIL, _ORD, _QUESTION, _RANK, _REQUEST, _TIMEWORD, _UNKNOWN, _UNKNOWN_MAX, _WHICH  # noqa: F401
+from .engine_text import _NEG  # noqa: F401
 from .engine_text import (  # noqa: F401
     _AGREE,
     _SAID_AFTER,
@@ -47,14 +35,8 @@ from .engine_text import (  # noqa: F401
     clean,
     formal,
 )
-from .engine_ctx import (  # noqa: F401
-    _CHANGER,
-    _CONJ_END,
-    _KINDER,
-    _LOCATOR,
-    _ORD_KO,
-    _QUOTED,
-)
+from .engine_ctx import _CHANGER, _CONJ_END, _KINDER, _LOCATOR, _ORD_KO  # noqa: F401
+from .engine_text import _QUOTED  # noqa: F401
 from . import early as EA
 import unicodedata
 

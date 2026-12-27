@@ -7,9 +7,11 @@ from ..inference.base import Candidate
 from . import apply as A, copy as C, intent as I, interpret as R, place as P, plan, questions as QS, revise as RV, shape as SH
 from .engine_base import _CLOSE_REQ, _FIX, _SURCHARGE_SAY, _save
 from .engine_ctx import _CHANGER
-from .engine_interp import _ai_dissents, _member_resize, _reads_nothing, _shown_question, _verbatim_items
+from .engine_interp import _ai_dissents, _member_resize, _shown_question
+from .read_common import _reads_nothing, _verbatim_items
 from .engine_public import ROUTE_FIELDS, _X_SPECS, _X_WHOLE, _drop_shadowed_date, _label, _label_items, _place_dt, _place_step, _route_fits
-from .engine_read import _ADD_NB, _ap, _bare, _find_value, _is_unknown, _it, _nth, _unconfirmed_change, _undecided_all
+from .engine_read import _ADD_NB, _ap, _find_value, _is_unknown, _nth, _unconfirmed_change, _undecided_all
+from .engine_text import _bare, _it
 from .engine_text import clean
 from .turn_interpret import _turn_read
 from .turn_send import _msg

@@ -373,6 +373,122 @@ def _vague(new: str) -> bool:
 _FIELD_NAMES = {"장소", "곳", "데", "시간", "시각", "금액", "돈", "액수", "횟수", "상대", "상대방", "피해자", "이유", "동기", "수단", "방법", "물건", "내용"}
 
 
+class _Refused(Exception):
+    """이 고침은 받지 않는다: mark(거절 까닭과 원래 구절), hint(AI에게 알려 다시 판단하게 할 말), weak(앞서 적은 hint가 있으면 그것을 둔다)."""
+
+    def __init__(self, mark: str, hint: str = "", weak: bool = False):
+        super().__init__(mark)
+        self.mark, self.hint, self.weak = mark, hint, weak
+
+
+def _in_record(act: dict, old: str) -> bool:
+    return any(_squash(old) in _squash(_val(act["fields"], k)) for k in ANCHOR_KEYS)
+
+
+def _edit_of(acts: list[dict], e: dict) -> tuple[dict | None, str, str]:
+    """AI가 낸 고칠 것 하나 → (어느 일, 원래 구절, 새 구절). 가리킨 일이 없거나 바뀐 것이 없으면 일은 None."""
+    old, new = str(e.get("원래") or "").strip(" '\"‘’“”"), str(e.get("새") or "").strip(" '\"‘’“”")
+    new = record_style(new)
+    try:
+        pos = int(e.get("일") or (1 if len(acts) == 1 else 0))
+    except (TypeError, ValueError):
+        pos = 0
+    act = {a["position"]: a for a in acts}.get(pos) if len(acts) > 1 else acts[0] if acts else None
+    if _COPULA_END.search(new) and (not _COPULA_END.search(old) or (act and _noun_field(act, old))):
+        new = _COPULA_END.sub("", new)  # 명사 값을 말투째 옮겨 적은 것('…(바카라)였습니다') → 명사만
+    if new in ("-", "없음", "(없음)", "빈칸"):
+        new = ""
+    return (None if not old or _squash(old) == _squash(new) else act), old, new
+
+
+def _check_drop(act: dict, old: str, said: str) -> dict:
+    """빼기: 담당자가 빼라고·사실이 아니라고 한 말에서만(코드 검사)."""
+    if not _DROP.search(said):
+        raise _Refused("근거없음:" + old)
+    if not _in_record(act, old):
+        raise _Refused("찾지못함:" + old)
+    if _DATETIME.search(old):
+        raise _Refused("일시")
+    return {"act": act, "old": _whole_value(act, old), "new": ""}
+
+
+def _check_wording(old: str, new: str, said: str) -> None:
+    """새 구절이 혐의사실에 적을 수 있는 말인가: 값이 있고, 옮긴 말이나 담당자의 말투가 아니다."""
+    if _vague(new):  # '다른 장소'처럼 무엇으로 바뀌었는지 없는 말은 값이 아니다
+        raise _Refused("모호:" + old)
+    if _REPORTED.search(new) and not _REPORTED.search(old) and not _said_speech(new, said):
+        # 혐의사실은 사실을 적는다: '…라고 진술함'처럼 옮긴 말로 바꾸지 않는다. 다만 담당자가 그 사람이 한 말 자체를 행위로
+        # 말했으면('보고하지 말라고 했대요', '‘이 새끼야’라고 했어요') 그 말을 한 것은 사실이다
+        raise _Refused("근거없음:" + old, f"‘{new}’은 누가 그렇게 말했다는 꼴이에요. 혐의사실에는 조사로 확인된 사실만 기록 문체로 쓰세요.")
+    if _SPEECH.search(new):
+        raise _Refused("근거없음:" + old, f"‘{new}’은 담당자의 말투예요. 같은 내용을 기록 문체(…했음, …했어요)로 다시 쓰세요.")
+
+
+def _check_time(act: dict, old: str, new: str, said: str) -> list | None:
+    """날짜는 고치지 않는다. 시각은 새 시각이 담당자 말에서 왔을 때만(12시간 꼴은 오후로 읽은 것까지). 돌려줌: 바뀌는 시각 짝, 시각이 없으면 None."""
+    if _DATE.search(old) or _DATE.search(new):
+        raise _Refused("일시")
+    if not (_DATETIME.search(old) or _DATETIME.search(new)):
+        return None
+    times = _time_edit(old, new, said)
+    if times is None:
+        heard = [c if RV._pm(c) == c else f"{c} 또는 {RV._pm(c)}" for c in dict.fromkeys(_canon_times(_sino_said(said)))]  # noqa: SLF001
+        hint = ""
+        if heard:
+            rec = ", ".join(f"{k} {_val(act['fields'], k)}" for k in TIME_KEYS if _val(act["fields"], k))
+            hint = (f"새 시각 ‘{new}’은 담당자가 말한 시각이 아니에요. 담당자가 말한 시각은 {', '.join(heard)}뿐이에요(오전·오후는 기록과 문맥으로)."
+                    f" 기록의 시각({rec}) 가운데 어느 것이 바뀌었는지 문맥(시작·복귀 등)으로 정해 그 시각만 고치세요.")
+        raise _Refused("일시", hint, weak=True)
+    flip = [(a_t, b_t) for a_t, b_t in times if int(a_t[:2]) >= 12 > int(b_t[:2]) and not _PERIOD_SAID.search(said)]
+    if flip:  # 기록은 오후인데 오전으로 썼다: 짐작하지 않고 까닭을 알려 AI가 문맥으로 다시 판단하게 한다
+        raise _Refused("일시", f"기록의 시각은 {flip[0][0]}(오후)인데 새 시각을 {flip[0][1]}(오전)로 썼어요. 담당자가 오전·오후를 말하지 않았으니"
+                             " 기록과 문맥에 맞춰 판단하고, 24시간 꼴(예: '13시 30분경')로 쓰세요.")
+    return times
+
+
+def _check_place(act: dict, old: str, new: str, times: list | None) -> None:
+    """원래 구절이 기록에 있고, 새 구절이 그 자리에 들어가도 뜻이 뒤집히거나 값·행위가 덧붙지 않는가."""
+    if not _in_record(act, old) and not (
+            times and all(any(a_t in _val(act["fields"], k) for k in TIME_KEYS) for a_t, _b in times)):
+        raise _Refused("찾지못함:" + old)  # 시각은 시각 칸(이탈 종료 등)에만 있어도 된다
+    if _negates(old, new):
+        # 원래 구절을 부정문으로 바꿔 넣은 꼴('위병소 근무 중' → '근무하지 않았음'): 사실이 아니면 빠질 내용이다(검증 → 다시 묻기)
+        raise _Refused("근거없음:" + old, f"‘{new}’은 원래 구절을 부정한 꼴이라 문장에 넣으면 어색해요. 그 내용이 사실이 아니라면 ‘새’를 빈칸으로 해서 빼고,"
+                                       " 다른 사실로 바뀐 것이면 바뀐 사실을 쓰세요.")
+    if _appends_value(act, old, new):
+        # 값 칸('30만 원')에 다른 값을 덧붙인 꼴('30만 원 + 10만 원'): 더해진 일은 값을 합치지 않고 행위 내용에 넣는다
+        raise _Refused("근거없음:" + old, f"‘{new}’은 원래 값에 다른 값을 덧붙인 꼴이에요. 같은 값이 바뀐 것이 아니라 더해진 일이면, ‘원래’에 행위 내용의 끝 구절을"
+                                       " 쓰고 ‘새’에 그 구절과 더해진 일을 함께 쓰세요.")
+    if _motive_only(act, old) and _adds_act(old, new):
+        # 동기('…다는 이유로') 칸 구절 뒤에 새 행위를 붙였다: 행위는 행위 내용에 넣어야 한다(검증 → 까닭을 알려 다시 묻기)
+        raise _Refused("근거없음:" + old, f"‘{new}’은 동기(이유) 칸에 행위를 붙인 꼴이에요. 더해진 행위는 동기가 아니라 행위 내용에 넣으세요"
+                                       " — ‘원래’에 행위 내용의 끝 구절을 쓰고 ‘새’에 그 구절과 더해진 행위를 함께 쓰세요.")
+
+
+def _check_edit(acts: list[dict], act: dict, old: str, new: str, said: str) -> dict:
+    """고칠 것 하나를 검증해 반영할 꼴로 돌려준다. 받을 수 없으면 _Refused."""
+    if len(acts) > 1 and sum(_in_record(a, old) for a in acts) > 1:
+        raise _Refused("여러일:" + old)  # 고칠 구절이 여러 일에 있으면 어느 일인지 짐작하지 않는다
+    if not new:
+        return _check_drop(act, old, said)
+    _check_wording(old, new, said)
+    times = _check_time(act, old, new, said)
+    _check_place(act, old, new, times)
+    bad = _from_said(_no_time(new) if times else new, _no_time(old) if times else old, said,
+                     " ".join(_val(act["fields"], k) for k in ANCHOR_KEYS))
+    if bad and _DROP.search(said) and _named(old, said) and not _DATETIME.search(old):
+        # 빼라는·사실이 아니라는 말에서 담당자가 그 구절을 직접 가리켰다('매점 다녀왔다는 건 사실이 아니래요'):
+        # 모델이 다른 말로 바꿔 쓴 것은 받지 않고, 담당자가 말한 대로 그 구절을 뺀다
+        return {"act": act, "old": _whole_value(act, old), "new": ""}
+    if bad:
+        raise _Refused("근거없음:" + old, f"새 구절의 ‘{bad}’는 담당자가 말하지 않은 내용이에요. 담당자가 말한 내용만 쓰세요.", weak=True)
+    if len(new) > len(old) + 40:
+        raise _Refused("근거없음:" + old)
+    if times:  # 검증된 새 시각은 기록의 시각 꼴로('오후 6시 40분쯤' → '18시 40분경'; 값은 그대로, 표기만)
+        new = _record_times(new, [b for _, b in times])
+    return {"act": act, "old": old, "new": new, "times": times or []}
+
+
 def check(acts: list[dict], raw: dict | None, said: str) -> Reading:
     """AI 답을 검증해 받을 것만 남긴다."""
     r = Reading()
@@ -392,110 +508,16 @@ def check(acts: list[dict], raw: dict | None, said: str) -> Reading:
         r.hint = "담당자는 가능성이나 확인 전인 내용만 말했어요. 확인된 사실이 아니니 고치지 말고 판단을 '확인중'으로 하세요."
         r.unsure = True
         return r
-    by_pos = {a["position"]: a for a in acts}
     for e in raw.get("고칠것") or []:
-        if not isinstance(e, dict):
+        act, old, new = _edit_of(acts, e) if isinstance(e, dict) else (None, "", "")
+        if not act:
             continue
-        old, new = str(e.get("원래") or "").strip(" '\"‘’“”"), str(e.get("새") or "").strip(" '\"‘’“”")
-        new = record_style(new)
         try:
-            pos = int(e.get("일") or (1 if len(acts) == 1 else 0))
-        except (TypeError, ValueError):
-            pos = 0
-        act = by_pos.get(pos) if len(acts) > 1 else acts[0] if acts else None
-        if _COPULA_END.search(new) and (not _COPULA_END.search(old) or (act and _noun_field(act, old))):
-            new = _COPULA_END.sub("", new)  # 명사 값을 말투째 옮겨 적은 것('…(바카라)였습니다') → 명사만
-        if new in ("-", "없음", "(없음)", "빈칸"):
-            new = ""
-        if not act or not old or _squash(old) == _squash(new):
-            continue
-        if len(acts) > 1 and sum(any(_squash(old) in _squash(_val(a["fields"], k)) for k in ANCHOR_KEYS) for a in acts) > 1:
-            r.refused.append("여러일:" + old)  # 고칠 구절이 여러 일에 있으면 어느 일인지 짐작하지 않는다
-            continue
-        if not new:  # 빼기: 담당자가 빼라고·사실이 아니라고 한 말에서만(코드 검사)
-            if not _DROP.search(said):
-                r.refused.append("근거없음:" + old)
-                continue
-            if not any(_squash(old) in _squash(_val(act["fields"], k)) for k in ANCHOR_KEYS):
-                r.refused.append("찾지못함:" + old)
-                continue
-            if _DATETIME.search(old):
-                r.refused.append("일시")
-                continue
-            r.edits.append({"act": act, "old": _whole_value(act, old), "new": ""})
-            continue
-        if _vague(new):  # '다른 장소'처럼 무엇으로 바뀌었는지 없는 말은 값이 아니다
-            r.refused.append("모호:" + old)
-            continue
-        if _REPORTED.search(new) and not _REPORTED.search(old) and not _said_speech(new, said):
-            # 혐의사실은 사실을 적는다: '…라고 진술함'처럼 옮긴 말로 바꾸지 않는다. 다만 담당자가 그 사람이 한 말 자체를 행위로
-            # 말했으면('보고하지 말라고 했대요', '‘이 새끼야’라고 했어요') 그 말을 한 것은 사실이다
-            r.hint = f"‘{new}’은 누가 그렇게 말했다는 꼴이에요. 혐의사실에는 조사로 확인된 사실만 기록 문체로 쓰세요."
-            r.refused.append("근거없음:" + old)
-            continue
-        if _SPEECH.search(new):
-            r.hint = f"‘{new}’은 담당자의 말투예요. 같은 내용을 기록 문체(…했음, …했어요)로 다시 쓰세요."
-            r.refused.append("근거없음:" + old)
-            continue
-        times = None
-        if _DATE.search(old) or _DATE.search(new):
-            r.refused.append("일시")
-            continue
-        if _DATETIME.search(old) or _DATETIME.search(new):
-            times = _time_edit(old, new, said)  # 시각: 새 시각이 담당자 말에서 왔는지 코드가 확인(12시간 꼴은 오후로 읽은 것까지)
-            if times is None:
-                heard = [c if RV._pm(c) == c else f"{c} 또는 {RV._pm(c)}" for c in dict.fromkeys(_canon_times(_sino_said(said)))]  # noqa: SLF001
-                if heard:
-                    rec = ", ".join(f"{k} {_val(act['fields'], k)}" for k in TIME_KEYS if _val(act["fields"], k))
-                    r.hint = r.hint or (f"새 시각 ‘{new}’은 담당자가 말한 시각이 아니에요. 담당자가 말한 시각은 {', '.join(heard)}뿐이에요(오전·오후는 기록과 문맥으로)."
-                                        f" 기록의 시각({rec}) 가운데 어느 것이 바뀌었는지 문맥(시작·복귀 등)으로 정해 그 시각만 고치세요.")
-                r.refused.append("일시")
-                continue
-            flip = [(a_t, b_t) for a_t, b_t in times if int(a_t[:2]) >= 12 > int(b_t[:2]) and not _PERIOD_SAID.search(said)]
-            if flip:  # 기록은 오후인데 오전으로 썼다: 짐작하지 않고 까닭을 알려 AI가 문맥으로 다시 판단하게 한다
-                r.hint = (f"기록의 시각은 {flip[0][0]}(오후)인데 새 시각을 {flip[0][1]}(오전)로 썼어요. 담당자가 오전·오후를 말하지 않았으니"
-                          " 기록과 문맥에 맞춰 판단하고, 24시간 꼴(예: '13시 30분경')로 쓰세요.")
-                r.refused.append("일시")
-                continue
-        if not any(_squash(old) in _squash(_val(act["fields"], k)) for k in ANCHOR_KEYS) and not (
-                times and all(any(a_t in _val(act["fields"], k) for k in TIME_KEYS) for a_t, _b in times)):
-            r.refused.append("찾지못함:" + old)  # 시각은 시각 칸(이탈 종료 등)에만 있어도 된다
-            continue
-        if new and _negates(old, new):
-            # 원래 구절을 부정문으로 바꿔 넣은 꼴('위병소 근무 중' → '근무하지 않았음'): 사실이 아니면 빠질 내용이다(검증 → 다시 묻기)
-            r.hint = (f"‘{new}’은 원래 구절을 부정한 꼴이라 문장에 넣으면 어색해요. 그 내용이 사실이 아니라면 ‘새’를 빈칸으로 해서 빼고,"
-                      " 다른 사실로 바뀐 것이면 바뀐 사실을 쓰세요.")
-            r.refused.append("근거없음:" + old)
-            continue
-        if new and _appends_value(act, old, new):
-            # 값 칸('30만 원')에 다른 값을 덧붙인 꼴('30만 원 + 10만 원'): 더해진 일은 값을 합치지 않고 행위 내용에 넣는다
-            r.hint = (f"‘{new}’은 원래 값에 다른 값을 덧붙인 꼴이에요. 같은 값이 바뀐 것이 아니라 더해진 일이면, ‘원래’에 행위 내용의 끝 구절을"
-                      " 쓰고 ‘새’에 그 구절과 더해진 일을 함께 쓰세요.")
-            r.refused.append("근거없음:" + old)
-            continue
-        if _motive_only(act, old) and _adds_act(old, new):
-            # 동기('…다는 이유로') 칸 구절 뒤에 새 행위를 붙였다: 행위는 행위 내용에 넣어야 한다(검증 → 까닭을 알려 다시 묻기)
-            r.hint = (f"‘{new}’은 동기(이유) 칸에 행위를 붙인 꼴이에요. 더해진 행위는 동기가 아니라 행위 내용에 넣으세요"
-                      " — ‘원래’에 행위 내용의 끝 구절을 쓰고 ‘새’에 그 구절과 더해진 행위를 함께 쓰세요.")
-            r.refused.append("근거없음:" + old)
-            continue
-        bad = _from_said(_no_time(new) if times else new, _no_time(old) if times else old, said,
-                         " ".join(_val(act["fields"], k) for k in ANCHOR_KEYS))
-        if bad and _DROP.search(said) and _named(old, said) and not _DATETIME.search(old):
-            # 빼라는·사실이 아니라는 말에서 담당자가 그 구절을 직접 가리켰다('매점 다녀왔다는 건 사실이 아니래요'):
-            # 모델이 다른 말로 바꿔 쓴 것은 받지 않고, 담당자가 말한 대로 그 구절을 뺀다
-            r.edits.append({"act": act, "old": _whole_value(act, old), "new": ""})
-            continue
-        if bad:
-            r.hint = r.hint or f"새 구절의 ‘{bad}’는 담당자가 말하지 않은 내용이에요. 담당자가 말한 내용만 쓰세요."
-            r.refused.append("근거없음:" + old)
-            continue
-        if len(new) > len(old) + 40:
-            r.refused.append("근거없음:" + old)
-            continue
-        if times:  # 검증된 새 시각은 기록의 시각 꼴로('오후 6시 40분쯤' → '18시 40분경'; 값은 그대로, 표기만)
-            new = _record_times(new, [b for _, b in times])
-        r.edits.append({"act": act, "old": old, "new": new, "times": times or []})
+            r.edits.append(_check_edit(acts, act, old, new, said))
+        except _Refused as x:
+            r.refused.append(x.mark)
+            if x.hint and not (x.weak and r.hint):
+                r.hint = x.hint
     _check_result_shape(r)
     if not r.edits and not r.refused:
         r.kind = "불명"

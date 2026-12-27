@@ -8,8 +8,9 @@ from ..services.conversation import _valid_candidate
 from . import apply as A, copy as C, late, plan, questions as QS
 from .engine_base import _fresh, _save
 from .engine_interp import _slot_label, _unread_ask
-from .engine_msgs import _HIDE, _ack, _cite_duty_items, _example
-from .engine_read import _it
+from .engine_msgs import _HIDE, _ack, _example
+from .questions.step2 import _cite_duty_items
+from .engine_text import _it
 from .turn_finish import _auto_surcharge, _finish, _tally_diff, _tally_proposal
 from .turn_send import _advice_msgs, _answer_msg, _applied_msg, _current, _msg, _question_msg
 from .turn_state import _Turn, _law, _notice

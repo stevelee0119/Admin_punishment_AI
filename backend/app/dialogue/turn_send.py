@@ -11,7 +11,8 @@ from . import ahead as AH, charges as CH, copy as C, duty as DU, place as P, pla
 from .engine_base import _CITE_TYPES, _STORE_AS
 from .engine_ctx import _RECOMMENDER, _RECOMMEND_LATER, _act, _act_label, _rec_shown, _rec_sig
 from .engine_interp import _act_date
-from .engine_msgs import _duty_options, _example, _preview
+from .engine_msgs import _example, _preview
+from .questions.step2 import _duty_options
 from .engine_public import _shown_changes
 from .engine_slots import _charge_options
 

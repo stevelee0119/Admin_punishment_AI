@@ -8,10 +8,12 @@ from ..domain.errors import ApiError
 from ..services import allegation as A_
 from . import apply as A, copy as C, edit as ED, intent as I, place as P, plan, questions as QS, shape as SH, when
 from .engine_base import MAX_TEXT, _CANCEL, _CLOSE_ASK, _CLOSE_REQ, _FACTS_MAX, _FACTS_REQ, _fresh, _save, _state
-from .engine_ctx import _CHANGER, _DB, _KINDER, _LOCATOR, _POLISHER, _POLISH_LATER, _QUOTED, _RECOMMENDER, _RECOMMEND_LATER, _STRUCTURER, _act
+from .engine_ctx import _CHANGER, _DB, _KINDER, _LOCATOR, _POLISHER, _POLISH_LATER, _RECOMMENDER, _RECOMMEND_LATER, _STRUCTURER, _act
+from .engine_text import _QUOTED
 from .engine_interp import _defers_current, _last_question, _member_resize, facts_sections
 from .engine_public import _SAY_A, _SAY_Q
-from .engine_read import _AGREE, _AGREE_MAX, _AI_KIND_NO, _ap, _bare, _defers_all, _it, _short_no, _split_question, normalize_input
+from .engine_read import _AGREE_MAX, _AI_KIND_NO, _ap, _defers_all, _split_question, normalize_input
+from .engine_text import _AGREE, _bare, _it, _short_no
 from .engine_slots import authority_choice
 from .turn_edit import _cancel, _edit
 from .turn_finish import _finish

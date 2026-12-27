@@ -133,7 +133,7 @@ def test_questions_do_not_call_the_engine():
 # 함수 안 import로 서로를 부르는 대화 모듈 묶음(설계서 §2). 묶음 안에서 '누가 누구를 함수 안에서 부르는가'의 짝 수가 늘지 않아야 한다.
 _CYCLE = {"change", "engine", "engine_base", "engine_text", "engine_ctx", "engine_read", "engine_slots", "engine_msgs", "engine_public",
           "engine_interp", "interpret", "late", "place", "plan", "revise", "questions",
-          "turn_send", "turn_finish", "turn_state", "turn_edit", "turn_open", "turn_interpret", "turn_answer", "turn_apply"}
+          "turn_send", "turn_finish", "turn_state", "turn_edit", "turn_open", "turn_interpret", "turn_answer", "turn_apply", "read_common", "read_fix", "read_topic"}
 _LAZY_PAIRS_MAX = 0  # 시작할 때 12 → 과제 3·5에서 8 → 과제 8에서 0(change↔revise는 한자어 수 읽기를 revise로, interpret↔engine_interp는
 # 앞 질문 도우미를 interpret로, place·engine_read·interpret는 도우미가 정의된 아래 모듈을 맨 위에서 바로 부름). 허용 목록 없음
 
@@ -158,7 +158,7 @@ def test_lazy_imports_inside_the_cycle_do_not_grow():
 # 닿으면 questions/가 이 모듈을 불러오는 순간 서로를 기다리다 실패한다.
 _LOWER = ("cells", "frames", "engine_text", "engine_base", "engine_ctx", "engine_read", "engine_slots", "late", "place", "early", "revise", "change")
 _UPPER = {"questions", "plan", "interpret", "engine_msgs", "engine_public", "engine_interp", "engine",
-          "turn_send", "turn_finish", "turn_state", "turn_edit", "turn_open", "turn_interpret", "turn_answer", "turn_apply"}
+          "turn_send", "turn_finish", "turn_state", "turn_edit", "turn_open", "turn_interpret", "turn_answer", "turn_apply", "read_common", "read_fix", "read_topic"}
 
 
 def test_lower_layer_does_not_reach_the_question_layer():
@@ -275,7 +275,7 @@ _COMPARES_ALLOWED = {
     ("turn_answer._heard_unknown", "change"): 1,
     # 추천 질문 꾸미기(후보 목록·기다림 예상): 질문 메시지를 만드는 곳(turn_send)의 일
     ("turn_send._question_msg", "duty"): 1, ("turn_send._question_msg", "charge"): 1, ("turn_send._rec_wait", "duty"): 1,
-    ("engine_interp._fix_reread", "duty"): 1,    # 앞 질문 다시 읽기: 의무 조항은 문장을 그대로 적지 않고 번호·조문으로만 읽는다
+    ("read_fix._reread_as", "duty"): 1,    # 앞 질문 다시 읽기: 의무 조항은 문장을 그대로 적지 않고 번호·조문으로만 읽는다
     ("turn_interpret._judge_intent", "acts"): 1,  # 행위 구조 해석(AI)은 행위 질문 전용 경로
     ("turn_answer._heard_unknown", "subject"): 1,  # 대상자를 하나도 듣지 못했으면 '모름'으로 넘기지 않는다
     ("engine_interp._fully_read", "subject"): 1, ("engine_interp._fully_read", "position"): 1,  # 규칙이 남김없이 읽은 대상자·직책 답(AI 미호출, 12-09)

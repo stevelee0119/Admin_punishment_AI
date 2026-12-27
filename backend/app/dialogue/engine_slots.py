@@ -13,18 +13,8 @@ from . import concrete, late, when  # noqa: F401
 from . import early as EY
 from . import shape as SH
 from . import copy as C
-from .engine_base import (  # noqa: F401
-    Extractor,
-    _ALIAS,
-    _NEG,
-    _NO,
-    _NUMBER_FREE_MAX,
-    _OFFICIAL_NO,
-    _ORD,
-    _RANK,
-    _SNAP_NO,
-    _YES,
-)
+from .engine_base import Extractor, _ALIAS, _NO, _NUMBER_FREE_MAX, _OFFICIAL_NO, _ORD, _RANK, _SNAP_NO, _YES  # noqa: F401
+from .engine_text import _NEG  # noqa: F401
 from .engine_text import (  # noqa: F401
     _PAST_SYL,
     clean,
@@ -40,31 +30,11 @@ from .engine_ctx import (  # noqa: F401
     _rec_sig,
 )
 from .engine_read import (  # noqa: F401
-    _HEAD_JOSA,
-    _SHORT_YES,
-    _V_KEYS,
-    _WORD2,
-    _act_items,
-    _act_part,
-    _act_place,
-    _ai_kind_items,
-    _ap,
-    _at_act_items,
-    _bare,
-    _change_items,
-    _count,
-    _facts_from_sentence,
-    _is_no,
-    _is_unknown,
-    _it,
-    _keep_other_clauses,
-    _question_words,
-    _reason_not_person,
-    _short_no,
-    _victim_pref_items,
-    _victim_request_items,
+    _HEAD_JOSA, _V_KEYS, _WORD2, _act_items, _act_part, _act_place, _ai_kind_items, _ap, _at_act_items, _change_items, _count,
+    _facts_from_sentence, _is_unknown, _keep_other_clauses, _question_words, _reason_not_person, _victim_pref_items, _victim_request_items,
     _when_items,
 )
+from .engine_text import _SHORT_YES, _bare, _is_no, _it, _short_no  # noqa: F401
 from . import recommend as RC
 
 

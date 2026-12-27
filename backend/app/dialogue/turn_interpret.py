@@ -8,12 +8,15 @@ from . import copy as C, intent as I, interpret as R, morph as MO, place as P, p
 from .engine_base import _FIX, _save
 from .engine_ctx import _CHANGER, _says_act
 from .engine_interp import (
-    _FIX_CUE, _READ_SKIP, _TOPIC_AHEAD, _act_parts, _cond_holds, _decided_rest, _decides_later, _dt_part_fix, _extra_items, _fix_split,
-    _fully_read, _inline_fixes, _plain_answer, _read_wanted, _reads_nothing, _rule_reads, _rule_settles, _says_unknown, _shown_question,
-    _topic_parts, _value_fixes, _vet,
+    _READ_SKIP, _decided_rest, _decides_later, _fully_read, _plain_answer, _read_wanted, _rule_settles, _says_unknown, _shown_question, _vet,
 )
+from .interpret import _FIX_CUE
+from .read_common import _reads_nothing, _rule_reads
+from .read_fix import _dt_part_fix, _fix_split, _inline_fixes, _value_fixes
+from .read_topic import _TOPIC_AHEAD, _act_parts, _cond_holds, _extra_items, _topic_parts
 from .engine_public import ROUTE_FIELDS, _FREE_MAX, _SUSPECT, _label, _route_fits
-from .engine_read import _NOT_BUT, _bare, _is_unknown, _it, _nth
+from .engine_read import _NOT_BUT, _is_unknown, _nth
+from .engine_text import _bare, _it
 from .turn_send import _answer_msg, _msg
 from .turn_state import _Turn
 
