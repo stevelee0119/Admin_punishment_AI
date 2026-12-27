@@ -64,9 +64,9 @@ def _criminal_items(cf: dict, text: str, status: str | None, fix: bool) -> list[
     if status == "<unknown>":
         return [] if had else [_it("/case/criminal_status", None, "unknown")]
     crim = (status if status == "없음" else formal(status)) if status else "없음" if _NO.search(text) and not had else None
-    if not had:
+    old = CL.val(cf, "criminal_status") if had else None
+    if old is None:  # 처음 듣거나 앞 답이 '모름'
         return [_it("/case/criminal_status", crim)] if crim else []
-    old = CL.val(cf, "criminal_status")
     if not crim or crim in ("없음", old):
         return []
     return [_it("/case/criminal_status", crim if old == "없음" else f"{old} {crim}")]
