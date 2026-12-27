@@ -1,6 +1,8 @@
-"""문장 다듬기: 이음 어미 맺기·기록체 끝맺음 등.
+"""문장 다듬기(이음 어미 맺기·기록체 끝맺음)와 답 읽기의 기본 도우미(따옴표 지우기·짧은 부정·칸 값 한 건 만들기).
 
 대화 엔진(engine.py)을 나눈 조각(2026-12-15 구조 정리, 동작 변경 없음). engine이 이 이름들을 그대로 다시 내보낸다.
+맨 아래 층이다: shape·style 말고는 대화 모듈을 부르지 않는다. 그래서 답 읽기(late·questions)가 엔진을 거꾸로 부르지 않고
+여기서 바로 가져다 쓴다(2026-12-27 질문 단위 재편).
 """
 from __future__ import annotations
 
@@ -202,3 +204,46 @@ def _content_of(clause: str) -> str:
     t = clause.strip().rstrip(",. ")
     t = re.sub(r"(했|였|었|았)(?:고|어요|습니다|다)$", r"\1음", t)
     return close_connective(_close_verb_go(t))
+
+
+_NEG = re.compile(r"없|아니|아닙|아뇨|않|안\s*(?:했|받|줬|주|줄|할|하|됐|되|원|해)|못\s*받|싫|거부|말아|마세요|하지\s*마")
+
+
+_QUOTED = re.compile(r"[“\"‘'][^”\"’']*[”\"’']")
+
+
+_DT_PHRASE = re.compile(r"(?:\d{2,4}\s*[년.]\s*)?\d{1,2}\s*[월.]\s*\d{1,2}\s*일?\.?\s*(?:,\s*\d{1,2}\s*일)*\s*(?:에는|에)?|"
+                        r"(?:오전|오후|새벽|아침|낮|저녁|밤)?\s*\d{1,2}\s*시\s*(?:\d{1,2}\s*분|반)?\s*(?:쯤|경|께|부터|까지)?\s*(?:에는|에)?|\d{1,2}:\d{2}")
+
+
+# 따옴표 없이 옮긴 말 끝의 물음표('…안 해?라고 소리를 질렀대요', '…안 해? 라고 …'): 질문이 아니라 한 말의 인용이다(2026-12-13 사용자 점검)
+_SAID_AFTER = r"(?:이?라고|하고|하며|하면서|라며|라면서|라는|란\s*말)"
+
+
+_SAID_Q = re.compile(r"[?？](?=\s*[”\"’']?\s*" + _SAID_AFTER + ")")
+
+
+def _bare(text: str) -> str:
+    """따옴표 안(실제로 한 말 인용)을 지운 문장 — 모름·부정·질문 판정용."""
+    return _SAID_Q.sub(" ", _QUOTED.sub(" ", text or ""))
+
+
+def _is_no(text: str) -> bool:
+    return bool(_NEG.search(_bare(text)))
+
+
+def _short_no(text: str) -> bool:
+    """'없어요'·'아닙니다'처럼 짧게 부정만 한 답(사실을 함께 말한 문장은 아님)."""
+    b = _bare(text).strip(" .,!~")
+    return len(b) <= 12 and _is_no(b)
+
+
+def _it(path: str, value, state: str = "known") -> dict:
+    return {"path": path, "value": value if state == "known" else None, "knowledge_state": state}
+
+
+_SHORT_YES = re.compile(r"(?:네|예|응|넵|옙)(?:요)?[\s,.!~]*(?:알렸\S*|했\S*|맞\S*|그렇\S*|그래\S*)?[\s.!~]*")
+
+
+# 되묻기('…인가요?')에 대한 짧은 동의. 부정('아니요')은 _short_no로 먼저 가른다.
+_AGREE = re.compile(r"^(?:네|넵|넹|예|응|어|ㅇㅇ|ㅇㅋ)(?:$|[\s,.!~]|요$)|^(?:맞아|맞습|맞음|맞는|그래|그렇|좋아|좋습|오케이|넣어)")

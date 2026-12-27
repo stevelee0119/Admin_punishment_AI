@@ -11,6 +11,9 @@ from ..inference.base import Candidate
 from ..repositories.db import Database
 from ..services import cases as case_svc
 from . import concrete, late, plan, when  # noqa: F401
+from .engine_text import (  # noqa: F401
+    _NEG,
+)
 
 
 Extractor = Callable[[str, dict, str | None], list[Candidate]]
@@ -49,9 +52,6 @@ _NO = re.compile(r"없어|없습니다|없음|없고|없었|아니요|아뇨|해
 
 
 _SNAP_NO = re.compile(r"확정\s*(?:하지|안|은\s*아직|말|못|보류|미루)|안\s*확정|아직\s*(?:확정|아니|안)|보류|나중에|아니(?:요|오)|아뇨")
-
-
-_NEG = re.compile(r"없|아니|아닙|아뇨|않|안\s*(?:했|받|줬|주|줄|할|하|됐|되|원|해)|못\s*받|싫|거부|말아|마세요|하지\s*마")
 
 
 _YES = re.compile(r"^\s*(?:네|예|응|맞아|그래|좋아|확정)|있어요|있습니다|할\s*예정|주기로|줄\s*거")

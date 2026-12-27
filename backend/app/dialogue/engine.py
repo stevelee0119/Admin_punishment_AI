@@ -1077,7 +1077,7 @@ def _turn_commands(tn: _Turn):
     if cmd and cmd.kind == "set" and not cmd.value.strip():
         cmd = None
     if cmd and _member_resize(tn.case, tn.step, tn.text):
-        cmd = None  # '위원을 3명으로 바꿔 줘'는 칸 고치기가 아니라 위원 수를 다시 말한 것(late.answer가 더하거나 뺀다, 2026-12-07)
+        cmd = None  # '위원을 3명으로 바꿔 줘'는 칸 고치기가 아니라 위원 수를 다시 말한 것(답 읽기 앞의 recount_members가 더하거나 뺀다, 2026-12-07)
     if cmd:
         tn.res = _edit(tn.db, tn.case, tn.step, tn.st, cmd, tn.text, tn.extractor, tn.u, tn.rid)
         if tn.res is not None:
@@ -1485,8 +1485,8 @@ def _turn_slot(tn: _Turn):
             elif tn.cur.slot == "when" and tn.pend.get("need") == "year" and tn.cur.act_id and plan.val(
                     (_act(tn.case, tn.cur.act_id) or {"fields": {}})["fields"], "date_mode") == "free_text":
                 unk, fl = [], []  # 연도를 모르면 들은 월·일·시간('12. 2.')을 원문대로 둔다(연도를 짐작하지 않음)
-            elif tn.cur.slot in late.SLOTS:  # 5~10단계: 모르면 '모름'으로 두고 넘어간다(같은 질문 반복 방지)
-                unk, fl = late.unknown(tn.cur.slot, tn.case, tn.st)
+            elif QS.of(tn.cur.slot).late:  # 5~10단계: 모르면 '모름'으로 두고 넘어간다(같은 질문 반복 방지)
+                unk, fl = QS.unknown_items(tn.cur, tn.case, tn.st)
             else:
                 unk, fl = _unknown_items(tn.cur, tn.case)
                 if tn.cur.slot == "victim_prefs" and unk:
@@ -1546,7 +1546,7 @@ def _turn_slot(tn: _Turn):
             tn.items, tn.cands, tn.follow, fl = _answer(tn.cur.slot, tn.cur, ctx, tn.ftext, tn.st, tn.extractor)
             tn.st["flags"] = sorted(set(tn.st.get("flags", [])) | set(fl))
             tn.st.pop("correcting", None)
-            if tn.cur.slot in late.SLOTS:  # 말을 그대로 받는 칸에 날짜·질문·딴말·다른 칸 내용이 들어가지 않게(2026-12-05)
+            if QS.of(tn.cur.slot).late:  # 말을 그대로 받는 칸에 날짜·질문·딴말·다른 칸 내용이 들어가지 않게(2026-12-05)
                 items0 = tn.items
                 tn.items, tn.misfit = P.drop_misfits(tn.items, tn.answered, tn.ftext)
                 if (tn.misfit and tn.reader is not None and not tn.settled and not tn.answered and not tn.structural
@@ -1595,7 +1595,7 @@ def _turn_settle(tn: _Turn):
             tn.st["pending"] = P.pending_of(held)
             tn.follow, tn.slot = P.confirm_text(tn.st["pending"]["placed"]), "confirm_place"
         tn.lost = not tn.more and not rule_read and not tn.follow and not tn.qtext
-    if tn.step >= 5 and tn.ftext and not tn.qtext and tn.confirm is None and tn.cur.slot in late.SLOTS and not (tn.st.get("pending") or {}).get("need") == "confirm_place":
+    if tn.step >= 5 and tn.ftext and not tn.qtext and tn.confirm is None and QS.of(tn.cur.slot).late and not (tn.st.get("pending") or {}).get("need") == "confirm_place":
         tn.place_note, tn.follow, tn.qtext, tn.items = _place_step(tn.case, tn.step, tn.cur, tn.ftext, tn.items, tn.misfit, tn.follow, tn.qtext, None if tn.settled else tn.placer,
                                                         nothing=not tn.items and not tn.cands and not tn.follow and not tn.flagged
                                                         and not any(m["type"] == "notice" for m in tn.out), st=tn.st,

@@ -1,16 +1,229 @@
 """7단계(징계권자 조치). 서면경고 경로는 제출 의견과 유지·철회."""
 from __future__ import annotations
 
-from .spec import QuestionSpec as Q
+import re
+
+from .. import copy as C
+from ..engine_text import _SHORT_YES, _bare, _is_no, _it, formal
+from ..late import _DISP, _DISP_NAMED, _REQUESTED, _SAYS_DATE, _cf, _disp, _resolve_dt, _without_dt, deferral_limit_note
+from .common_late import read_tracked_date
+from .spec import Answer, AnswerCtx, QuestionSpec as Q
+
+
+def read_legality(c: AnswerCtx) -> Answer:
+    slot, text, st = c.slot, c.text, c.st
+    it = _it
+    items: list[dict] = []
+    follow = None
+    flags: list[str] = []
+    pend = st.get("pending") or {}
+    if pend.get("slot") != slot and re.search(r"아직|안\s*했|못\s*했|하지\s*않|요청\s*전|준비\s*중", text) and not _SAYS_DATE.search(text):
+        # '아직이요': 군기교육이라 심사 대상이지만 요청 전 — 요청일은 모름, 회신은 묻지 않는다(2026-12-13 실측)
+        items += [it("/case/legality_review", "applicable"), it("/case/legality_requested_date", None, "unknown")]
+    elif pend.get("slot") != slot and _is_no(text) and not re.search(r"요청|신청", text):
+        items.append(it("/case/legality_review", "not_applicable"))
+    elif pend.get("slot") == slot or _SAYS_DATE.search(text) or _REQUESTED.search(text) or _SHORT_YES.fullmatch(_bare(text).strip()):
+        items.append(it("/case/legality_review", "applicable"))
+        if pend.get("slot") == slot or _SAYS_DATE.search(text):
+            v, follow, _src = _resolve_dt(slot, text, st, need_time=False)
+            if v:
+                items.append(it("/case/legality_requested_date", v))
+    return Answer(items, [], follow, flags)
+
+
+def read_deferral_reason(c: AnswerCtx) -> Answer:
+    text = c.text
+    it = _it
+    items: list[dict] = []
+    follow = None
+    flags: list[str] = []
+    # 별지 제14호 '4. 유예사유'(2026-12-06 사용자 요청)
+    items.append(it("/case/deferral_reason", formal(text)))
+    return Answer(items, [], follow, flags)
+
+
+def read_reply(c: AnswerCtx) -> Answer:
+    slot, text = c.slot, c.text
+    it = _it
+    items: list[dict] = []
+    follow = None
+    flags: list[str] = []
+    # '아직'은 회신 내용이 아니다(모름으로 두어 되풀이하지 않음, 2026-12-06 감사)
+    if re.search(r"아직|안\s*왔|못\s*받|안\s*받|없(?:어|습니다|음)", text) and not re.search(r"승인|불승인|적법|부적법|\d", text):
+        items.append(it(f"/case/{slot}", None, "unknown"))
+    else:
+        items.append(it(f"/case/{slot}", formal(text)))
+    return Answer(items, [], follow, flags)
+
+
+def read_final(c: AnswerCtx) -> Answer:
+    slot, case, text, st = c.slot, c.case, c.text, c.st
+    it = _it
+    items: list[dict] = []
+    follow = None
+    flags: list[str] = []
+    if re.search(r"적법성\s*심사\S*\s*(?:\S+\s+){0,4}\S*(?:요청|신청|의뢰)", text) \
+            and not re.search(r"회신|의견|결과|확인|감경|유예|심사\s*청구", text):
+        # 조치 질문 차례에 말한 적법성심사 요청일(2026-12-13 실측: 조치 일자로 읽던 결함)
+        items.append(it("/case/legality_review", "applicable"))
+        v, follow, _src = _resolve_dt("legality", text, st, need_time=False)
+        if v:
+            items.append(it("/case/legality_requested_date", v))
+    elif re.search(r"적법성\s*심사\S*\s*(?:회신|의견|결과)", text) and not re.search(r"확인|감경|유예|심사\s*청구", text):
+        # 조치 질문 차례에 말한 적법성심사 회신은 회신으로 적는다(날짜를 조치 일자로 읽지 않음, 2026-12-13 실측)
+        items.append(it("/case/legality_reply", formal(text)))
+        if _cf(case, "legality_review") != "applicable":
+            items.append(it("/case/legality_review", "applicable"))
+    else:
+        # 징계권자 조치 내용(확인·감경·유예·심사청구)과 조치 일자(2026-12-05 사용자 지정). 의결기록 '(1) 조치'는 자필이라 채우지 않고
+        # 징계(원심)사건기록 '조치 결과·일자'에 쓴다. 확인이면 의결 결과가 최종 처분, 감경이면 감경한 처분(처분서용)을 받는다.
+        dec, per = _cf(case, "decision_disposition"), _cf(case, "decision_period")
+        no_cut = re.search(r"감경\S*\s*(?:안|않|없)", text)
+        act = None
+        if re.search(r"심사\s*(?:\(재심사\)\s*)?청구|재심사", text):
+            act = "심사청구"
+        elif re.search(r"유예", text):
+            act = "유예"
+        elif re.search(r"감경|낮췄|줄였|가볍게", text) and not no_cut:
+            act = "감경"
+        elif re.search(r"확인|의결대로|의결한\s*대로|그대로|같아요|같습니다", text) or no_cut:
+            act = "확인"
+        cur_act = act or _cf(case, "authority_action")
+        if act and act != _cf(case, "authority_action"):
+            items.append(it("/case/authority_action", act))
+        # 일자: 처분 기간('근신 10일')을 날짜로 읽지 않도록 처분 표현을 떼고 읽는다
+        v, f_dt, _src = _resolve_dt(slot, _DISP.sub(" ", text), st, need_time=False)
+        if v:
+            items.append(it("/case/action_date", v))
+        elif f_dt:
+            follow = f_dt
+        elif re.search(r"아직|미정|안\s*했", text) and not _cf(case, "action_date"):
+            items.append(it("/case/action_date", None, "unknown"))
+        if cur_act == "확인" and not dec and not _cf(case, "final_disposition") and _DISP.search(text):
+            # 6단계 의결 결과가 비어 있으면(예외 진행 등) '확인' = 의결대로이므로 말한 의결 처분을 의결 결과·최종 조치로 함께 적는다(2026-12-06 사용자 점검)
+            m_ = list(_DISP.finditer(text))[-1]
+            dec, per = _disp(m_), (re.sub(r"\s+", "", m_.group(2)) if m_.group(2) else None)
+            items.append(it("/case/decision_disposition", dec))
+            if per:
+                items.append(it("/case/decision_period", per))
+        if cur_act == "확인" and dec and not _cf(case, "final_disposition"):
+            items.append(it("/case/final_disposition", dec))
+            if per:
+                items.append(it("/case/final_period", per))
+            items.append(it("/case/reduction", "none"))
+        elif cur_act == "심사청구":
+            if not _cf(case, "final_disposition"):
+                items.append(it("/case/final_disposition", None, "unknown"))
+            if act:
+                st["after"] = "review_guide"
+        elif cur_act == "유예" and not _cf(case, "final_disposition"):
+            items.append(it("/case/final_disposition", None, "unknown"))
+        if act == "유예" and act != _cf(case, "authority_action") and deferral_limit_note(case):
+            st["after"] = "deferral_limit"  # 유예 대상(장교·준사관·부사관의 근신·견책)이 아니면 조문과 함께 안내(막지 않음)
+        elif cur_act == "감경":
+            mm = re.search(_DISP_NAMED + r"\s*(?:에서|보다)\s*" + _DISP_NAMED.replace("?P<d>", "?P<d2>").replace("?P<p>", "?P<p2>"), text)
+            all_m = list(_DISP.finditer(text))
+            disp = period = None
+            if mm:
+                disp, period = mm.group("d2"), mm.group("p2")
+            elif all_m:
+                disp, period = _disp(all_m[-1]), all_m[-1].group(2)
+            if disp and disp.startswith("징계하지"):
+                disp = "징계하지 않음"
+            period = re.sub(r"\s+", "", period) if period else None
+            if not _cf(case, "reduction"):
+                items.append(it("/case/reduction", "reduced"))
+            if disp:
+                items.append(it("/case/final_disposition", disp))
+                if period:
+                    items.append(it("/case/final_period", period))
+                rest = _DISP.sub(" ", _without_dt(text))
+                if len(re.sub(r"[\s.,요이에로으]+|감경\S*", "", rest)) > 3 and not _cf(case, "reduction_reason"):
+                    items.append(it("/case/reduction_reason", formal(text)))  # '표창 공적이 있어 근신 10일로 감경했어요'
+        if not items and not follow:
+            follow = C.ASK["final_action"]
+    return Answer(items, [], follow, flags)
+
+
+def read_approval(c: AnswerCtx) -> Answer:
+    slot, text, st = c.slot, c.text, c.st
+    it = _it
+    items: list[dict] = []
+    follow = None
+    flags: list[str] = []
+    pend = st.get("pending") or {}
+    if pend.get("slot") != slot and _is_no(text) and not re.search(r"건의|보냈|요청", text):
+        items.append(it("/case/approval_needed", "no"))
+    else:
+        items.append(it("/case/approval_needed", "yes"))
+        if pend.get("slot") == slot or _SAYS_DATE.search(text):
+            v, follow, _src = _resolve_dt(slot, text, st, need_time=False)
+            if v:
+                items.append(it("/case/approval_request_date", v))
+        r = re.search(r"(\S+?)(?:으로|로|에|에게)\s*(?:건의|보냈|요청)", text)
+        if r:
+            items.append(it("/case/recipient_approval", r.group(1)))
+    return Answer(items, [], follow, flags)
+
+
+def read_opinion(c: AnswerCtx) -> Answer:
+    text = c.text
+    it = _it
+    items: list[dict] = []
+    follow = None
+    flags: list[str] = []
+    # 처분사전통지에 대한 제출 의견(행정절차법 제27조) — 없으면 '의견 없음'(제27조④: 의견이 없는 것으로 봄)
+    if re.search(r"(?:의견|아무\s*것|아무것)\S*\s*(?:없|안\s*냈|안\s*냄|내지\s*않|제출하지\s*않|미제출)", text) or _is_no(text):
+        items.append(it("/case/opinion_summary", "의견 없음"))
+    else:
+        items.append(it("/case/opinion_summary", formal(text)))
+    return Answer(items, [], follow, flags)
+
+
+def read_warning_decision(c: AnswerCtx) -> Answer:
+    slot, case, text, st = c.slot, c.case, c.text, c.st
+    it = _it
+    items: list[dict] = []
+    follow = None
+    flags: list[str] = []
+    # 서면경고 유지·철회와 결정일(행정절차법 제27조의2①)
+    dec = None
+    if re.search(r"철회|취소|안\s*하기로|하지\s*않기로|주지\s*않|안\s*주|없던\s*일", text):
+        dec = "withdraw"
+    elif re.search(r"유지|그대로|하기로|주기로|수여|진행|경고(?:장)?\s*(?:한|할|해)", text):
+        dec = "keep"
+    if dec and dec != _cf(case, "warning_decision"):
+        items.append(it("/case/warning_decision", dec))
+    v, f_dt, _src = _resolve_dt(slot, text, st, need_time=False)
+    if v:
+        items.append(it("/case/warning_decision_date", v))
+    elif f_dt and (dec or _cf(case, "warning_decision")):
+        follow = f_dt
+    elif re.search(r"아직|미정", text) and not _cf(case, "warning_decision_date"):
+        items.append(it("/case/warning_decision_date", None, "unknown"))
+    if dec == "withdraw":
+        st["after"] = "warning_withdrawn"
+    if not items and not follow:
+        follow = C.ASK["warning_decision"]
+    return Answer(items, [], follow, flags)
+
+
+def unknown_legality(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:
+    return [_it("/case/legality_review", "unknown")], []
+
+
+def unknown_approval(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:
+    return [_it("/case/approval_needed", "unknown")], []
+
 
 SPECS = (
-    Q("legality", steps=(7,), guide="s07_legality"),
-    Q("legality_reply", steps=(7,)),
-    Q("final", steps=(7,), guide="s07_final"),
-    Q("action_date", asked=False, date_only="action_date"),  # 7단계 조치 질문(final)이 일자를 함께 받으면서 따로 묻지 않는다(2026-12-05)
-    Q("approval", steps=(7,), guide="s07_approval"),
-    Q("approval_reply", steps=(7,), guide="s07_approval"),
-    Q("deferral_reason", steps=(7,)),
-    Q("opinion", steps=(7,), advice="w07_opinion"),
-    Q("warning_decision", steps=(7,)),
+    Q("legality", steps=(7,), guide="s07_legality", late=True, read=read_legality, unknown=unknown_legality),
+    Q("legality_reply", steps=(7,), late=True, read=read_reply, unknown=("legality_reply",)),
+    Q("final", steps=(7,), guide="s07_final", late=True, period_words=True, read=read_final, unknown=("authority_action", "action_date", "final_disposition")),
+    Q("action_date", asked=False, late=True, date_only="action_date", read=read_tracked_date, unknown=("action_date",)),  # 7단계 조치 질문(final)이 일자를 함께 받으면서 따로 묻지 않는다(2026-12-05)
+    Q("approval", steps=(7,), guide="s07_approval", late=True, read=read_approval, unknown=unknown_approval),
+    Q("approval_reply", steps=(7,), guide="s07_approval", late=True, read=read_reply, unknown=("approval_reply",)),
+    Q("deferral_reason", steps=(7,), late=True, read=read_deferral_reason, unknown=("deferral_reason",)),
+    Q("opinion", steps=(7,), advice="w07_opinion", late=True, read=read_opinion, unknown=("opinion_summary",)),
+    Q("warning_decision", steps=(7,), late=True, read=read_warning_decision, unknown=("warning_decision", "warning_decision_date")),
 )

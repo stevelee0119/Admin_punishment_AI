@@ -11,6 +11,10 @@ from . import concrete, late, plan, when  # noqa: F401
 from . import intent as I
 from . import structure as SU
 import contextvars as _cv
+from .engine_text import (  # noqa: F401
+    _DT_PHRASE,
+    _QUOTED,
+)
 
 
 # 이번 턴에 쓸 구조 해석기(실제 AI 모델이 있을 때만 handle이 넣는다)
@@ -178,9 +182,6 @@ def _split_conj(text: str) -> list[str]:
     return [p.replace("\u2060", " ") for p in (x.strip(" ,.") for x in parts) if len(p) >= 4]
 
 
-_QUOTED = re.compile(r"[“\"‘'][^”\"’']*[”\"’']")
-
-
 _ORD_KO = {1: "첫 번째", 2: "두 번째", 3: "세 번째", 4: "네 번째", 5: "다섯 번째"}
 
 
@@ -188,5 +189,3 @@ def _act(case: dict, act_id: str | None) -> dict | None:
     return next((a for a in case["acts"] if a["id"] == act_id), None)
 
 
-_DT_PHRASE = re.compile(r"(?:\d{2,4}\s*[년.]\s*)?\d{1,2}\s*[월.]\s*\d{1,2}\s*일?\.?\s*(?:,\s*\d{1,2}\s*일)*\s*(?:에는|에)?|"
-                        r"(?:오전|오후|새벽|아침|낮|저녁|밤)?\s*\d{1,2}\s*시\s*(?:\d{1,2}\s*분|반)?\s*(?:쯤|경|께|부터|까지)?\s*(?:에는|에)?|\d{1,2}:\d{2}")

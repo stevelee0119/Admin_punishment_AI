@@ -15,6 +15,7 @@ from app.dialogue import duty as D
 from app.dialogue import engine as E
 from app.dialogue import late as L
 from app.dialogue import plan
+from app.dialogue import questions as QS
 from tests.test_dialogue_engine import _case, _db, fake_extractor
 from tests.test_dialogue_review import _new
 
@@ -93,7 +94,7 @@ def test_non_citations_left_alone(api, text):
                                        ("근신 10일 3표", [("근신", "10일", "3")])])
 def test_spoken_periods_in_votes(api, text, want):
     c = _new(api)
-    its, *_ = L.answer("vote", plan.Question("vote", ""), _case(api, c), text, {})
+    its, *_ = QS.answer("vote", plan.Question("vote", ""), _case(api, c), text, {})
     got = _items(its)
     for i, (d, p, n) in enumerate(want, start=1):
         assert got[f"/votes/+{i}/disposition"] == d and got[f"/votes/+{i}/period"] == p and got[f"/votes/+{i}/count"] == n, (text, got)
@@ -158,7 +159,7 @@ def test_at_act_unchanged_means_same(api, text):
 def test_decision_proposal_confirmed_by_short_agreement(api, text):
     c = _new(api)
     st = {"proposal": {"disposition": "근신", "period": "10일"}}
-    its, *_ = L.answer("decision_result", plan.Question("decision_result", ""), _case(api, c), text, st)
+    its, *_ = QS.answer("decision_result", plan.Question("decision_result", ""), _case(api, c), text, st)
     got = _items(its)
     assert got.get("/case/decision_disposition") == "근신" and got.get("/case/decision_period") == "10일", (text, got)
 
@@ -167,7 +168,7 @@ def test_decision_proposal_confirmed_by_short_agreement(api, text):
 def test_decision_proposal_not_confirmed_by_no(api, text):
     c = _new(api)
     st = {"proposal": {"disposition": "근신", "period": "10일"}}
-    its, *_ = L.answer("decision_result", plan.Question("decision_result", ""), _case(api, c), text, st)
+    its, *_ = QS.answer("decision_result", plan.Question("decision_result", ""), _case(api, c), text, st)
     assert "/case/decision_disposition" not in _items(its)
 
 
@@ -240,7 +241,7 @@ def test_request_date_with_dots(text, date, method):
 ])
 def test_recipient_with_conjugated_send_verbs(api, slot, path, text, want):
     c = _new(api)
-    its, *_ = L.answer(slot, plan.Question(slot, ""), _case(api, c), text, {})
+    its, *_ = QS.answer(slot, plan.Question(slot, ""), _case(api, c), text, {})
     assert _items(its).get(path) == want, (text, its)
 
 
@@ -271,7 +272,7 @@ def test_notice_date_with_trailing_year():
 def _late(slot, text, cf=None):
     case = {"subject": {}, "case_fields": {k: {"value": v, "knowledge_state": "known"} for k, v in (cf or {}).items()},
             "acts": [], "parties": [], "materials": [], "members": [], "settings": {}}
-    its, _c, fol, _fl = L.answer(slot, plan.Question(slot, ""), case, text, {})
+    its, _c, fol, _fl = QS.answer(slot, plan.Question(slot, ""), case, text, {})
     return _items(its), fol
 
 

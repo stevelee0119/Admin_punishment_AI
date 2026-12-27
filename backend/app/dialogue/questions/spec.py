@@ -7,6 +7,27 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any, Callable, NamedTuple
+
+
+class Answer(NamedTuple):
+    """답 읽기의 결과: 사건 정보에 넣을 값, AI 후보, 이어서 물을 말(있으면 값을 넣고 같은 질문에 머문다), 대화 상태 표시."""
+    items: list[dict]
+    cands: list
+    follow: str | None
+    flags: list[str]
+
+
+@dataclass
+class AnswerCtx:
+    """답 읽기의 입력: 질문 이름·질문·사건 정보·사용자 말·단계 대화 상태."""
+    slot: str
+    q: Any
+    case: dict
+    text: str
+    st: dict
+    extractor: Callable | None = None
+    db: Any = None
 
 
 @dataclass(frozen=True)
@@ -30,3 +51,11 @@ class QuestionSpec:
     read_skip: bool = False       # 되묻기·확인 대기: 말 해석기와 '고쳐 말하기' 읽기를 거치지 않는다
     reask_free: bool = False      # 같은 질문 되풀이를 세지 않는다
     reread: int | None = None     # 앞서 답한 질문으로 다시 읽을 수 있다(작은 수부터 본다)
+    late: bool = False            # 5~10단계 질문: 답 읽기·'모름'·칸 모양 검사를 이 정의로 한다(1~4단계는 과제 4에서 옮긴다)
+    # ---- 답 읽기 ----
+    period_words: bool = False    # 읽기 전에 고유어 기간('열흘')을 숫자로 바꾼다
+    recount: bool = False         # 위원 수 질문 뒤의 질문: 위원 수를 다시 말한 답이면 위원을 더하거나 뺀다(답 읽기보다 먼저)
+    read: Callable[[AnswerCtx], Answer] | None = None
+    # '모름'이라고 답했을 때: 칸 이름들(비어 있는 칸만 '모름'으로, 다 차 있으면 첫 칸) 또는 처리 함수 (q, case, st) → (값들, 표시들)
+    unknown: tuple[str, ...] | Callable | None = None
+    unknown_flags: tuple[str, ...] = ()   # 칸에 적지 않고 대화 상태에만 남기는 '모름'(건너뛰기 표시)

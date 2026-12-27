@@ -70,9 +70,10 @@ def test_asked_questions_have_their_text_in_copy():
 def test_definitions_are_all_collected_and_statically_imported():
     """questions/의 모듈은 모두 __init__이 이름을 적어 불러온다 — 설치본 묶음(PyInstaller)이 빠뜨리지 않게, 정의가 조용히 빠지지 않게."""
     files = {p.stem for p in (DIALOGUE / "questions").glob("*.py")} - {"__init__", "spec"}
-    assert files == {m.__name__.rsplit(".", 1)[1] for m in QS._MODULES}  # noqa: SLF001
+    helpers = {"common_late"}  # 정의가 없는 모듈(여러 질문이 함께 쓰는 읽기 함수)
+    assert files - helpers == {m.__name__.rsplit(".", 1)[1] for m in QS._MODULES}  # noqa: SLF001
     src = (DIALOGUE / "questions" / "__init__.py").read_text("utf-8")
-    assert all(re.search(rf"^from \. import .*\b{f}\b", src, re.M) for f in files)
+    assert all(re.search(rf"^from \. import .*\b{f}\b|^from \.{f} import ", src, re.M) for f in files)
     assert all(s.slot == k for k, s in QS.QUESTIONS.items())
 
 
@@ -92,6 +93,8 @@ def test_tables_moved_into_definitions_do_not_come_back():
             (engine_public, "_VERBATIM_SLOTS"), (engine_public, "_INDIRECT_SLOTS"), (engine_public, "_DATE_ONLY_SLOTS"),
             (engine_interp, "_READ_SKIP_SLOTS"), (engine_interp, "_REREAD_SLOTS"), (engine_interp, "_REASK_FREE"),
             (engine_msgs, "_PRIOR_EXAMPLE")]
+    from app.dialogue import late  # noqa: PLC0415
+    gone += [(late, "SLOTS"), (late, "_STEP6_LATER"), (late, "_TRACK_DATES"), (late, "answer"), (late, "unknown"), (late, "_e")]  # 과제 3
     back = [f"{m.__name__.rsplit('.', 1)[1]}.{name}" for m, name in gone if hasattr(m, name)]
     assert not back, back
 
@@ -102,9 +105,58 @@ def test_reread_order_is_kept():
                                     "execution", "number", "violation", "duty", "charge")
 
 
-@pytest.mark.skip(reason="과제 3에서 켬: questions/가 engine·engine_interp를 부르지 않는다")
+def _trees(root: Path):
+    for p in sorted(root.rglob("*.py")):
+        yield p, ast.parse(p.read_text("utf-8"))
+
+
 def test_questions_do_not_call_the_engine():
-    pass
+    """정의는 엔진(턴 흐름)을 거꾸로 부르지 않는다 — 아래 층(engine_text·late의 읽기 도우미 등)만 쓴다.
+    멈추기 신호(BaseException)를 삼키는 except도 두지 않는다."""
+    bad = []
+    for p, tree in _trees(DIALOGUE / "questions"):
+        for n in ast.walk(tree):
+            if isinstance(n, ast.ImportFrom):
+                mods = {(n.module or "").split(".")[0]} | ({a.name for a in n.names} if not n.module else set())
+                if n.level >= 2 and mods & {"engine", "engine_interp"}:
+                    bad.append((p.name, n.lineno, "엔진을 부름"))
+            if isinstance(n, ast.ExceptHandler) and (n.type is None or (isinstance(n.type, ast.Name) and n.type.id == "BaseException")):
+                bad.append((p.name, n.lineno, "모든 예외를 잡음"))
+    assert not bad, bad
+
+
+# 함수 안 import로 서로를 부르는 대화 모듈 묶음(설계서 §2). 묶음 안에서 '누가 누구를 함수 안에서 부르는가'의 짝 수가 늘지 않아야 한다.
+_CYCLE = {"change", "engine", "engine_base", "engine_text", "engine_ctx", "engine_read", "engine_slots", "engine_msgs", "engine_public",
+          "engine_interp", "interpret", "late", "place", "plan", "revise", "questions"}
+_LAZY_PAIRS_MAX = 9  # 시작할 때 12(late→engine·late→place·interpret→late를 과제 3에서 없앰). 과제 8에서 0 또는 허용 목록으로
+
+
+def test_lazy_imports_inside_the_cycle_do_not_grow():
+    pairs = set()
+    for p, tree in _trees(DIALOGUE):
+        me = p.stem if p.parent == DIALOGUE else p.parent.name
+        if me not in _CYCLE:
+            continue
+        for fn in ast.walk(tree):
+            if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                for n in ast.walk(fn):
+                    if isinstance(n, ast.ImportFrom) and n.level >= 1:
+                        for t in ([n.module.split(".")[0]] if n.module else [a.name for a in n.names]):
+                            if t in _CYCLE and t != me:
+                                pairs.add((me, t))
+    assert len(pairs) <= _LAZY_PAIRS_MAX, sorted(pairs)
+
+
+def test_late_questions_are_read_by_their_definition():
+    """5~10단계 질문은 모두 정의에 답 읽기가 있고, 등록되지 않은 이름은 아무것도 읽지 않는다(오류 없이)."""
+    assert not [s.slot for s in QS.QUESTIONS.values() if s.late and s.read is None]
+    assert not [s.slot for s in QS.QUESTIONS.values() if s.read is not None and not s.late]  # 1~4단계는 과제 4에서
+    empty = {"case_fields": {}, "members": [], "parties": [], "acts": []}
+    assert tuple(QS.answer("예전_질문", None, empty, "네", {})) == ([], [], None, [])
+
+    class _Q:
+        slot = "예전_질문"
+    assert QS.unknown_items(_Q(), empty, {}) == ([], [])
 
 
 @pytest.mark.skip(reason="과제 4에서 켬: 질문 이름을 모은 표가 questions/ 밖에 새로 생기지 않는다")

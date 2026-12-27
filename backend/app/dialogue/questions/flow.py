@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from .spec import QuestionSpec as Q
 
+
 SPECS = (
     Q("done", reask_free=True),
     Q("which_act", read_skip=True, reask_free=True),

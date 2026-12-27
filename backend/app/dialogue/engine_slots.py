@@ -10,6 +10,7 @@ from ..inference import extract as X
 from ..inference.base import Candidate
 from . import charges as CH
 from . import concrete, late, plan, when  # noqa: F401
+from . import questions as QS
 from . import early as EY
 from . import intent as I
 from . import shape as SH
@@ -97,12 +98,12 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
 
         def extractor(t, c, spec, _b=_base_ex, _s=said, _t=text):  # noqa: E306
             return _b(_s if t == _t else t, c, spec)
-    if slot in late.SLOTS and SH.muses(_bare(text)):
+    if QS.of(slot).late and SH.muses(_bare(text)):
         # 5~10단계: 기억을 더듬는 혼잣말('어디로 보내더라… 지난번엔 어디였지')은 칸 규칙으로 읽지 않는다 — 읽은 것 없음으로 넘겨
         # AI 자리 고르기(딴말이면 저장 없이 기다림)·그 말을 짚는 되묻기가 받는다(2026-12-14 세트 8 개발)
         return items, cands, None, flags
-    if slot in late.SLOTS:  # 5~10단계(계획 6)
-        return late.answer(slot, q, case, text, st)
+    if QS.of(slot).late:  # 5~10단계: 그 질문의 정의가 읽는다
+        return QS.answer(slot, q, case, text, st)
     if slot in ("acts", "when", "specific", "leave_time", "circumstance"):
         text = when.spoken_to_digits(text)  # '오후 두시에' → '오후 2시에'(시각으로 읽고 행위 문장에서는 뺀다, 2026-12-05)
     act = _act(case, q.act_id)

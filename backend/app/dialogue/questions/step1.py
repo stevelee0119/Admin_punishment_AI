@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from .spec import QuestionSpec as Q
 
+
 SPECS = (
     Q("subject", steps=(1,), guide="s01_subject"),
     Q("service_number", steps=(1,), reread=0),

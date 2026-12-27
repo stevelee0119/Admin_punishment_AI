@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from .spec import QuestionSpec as Q
 
+
 SPECS = (
     Q("duty", steps=(2,), why_from="s04_allegation", reread=10),
     Q("charge", steps=(2,), guide="s02_narrative", reread=11),

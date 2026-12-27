@@ -1,13 +1,97 @@
 """8단계(처분·교부). 서면경고 경로는 경고장."""
 from __future__ import annotations
 
-from .spec import QuestionSpec as Q
+import re
+
+from ..engine_text import _it, _short_no, formal
+from ..late import _cf, _clauses, _resolve_dt
+from .spec import Answer, AnswerCtx, QuestionSpec as Q
+
+
+def read_warning_date(c: AnswerCtx) -> Answer:
+    slot, case, text, st = c.slot, c.case, c.text, c.st
+    it = _it
+    items: list[dict] = []
+    follow = None
+    flags: list[str] = []
+    # 경고장 날짜와 ①란 일련번호(훈령 제21조③: 수여일 순서). 번호('제3호')는 날짜로 읽지 않게 떼고 읽는다
+    num = re.search(r"(?:제\s*)?(\d{1,4})\s*호", text)
+    if num and not _cf(case, "warning_serial"):
+        items.append(it("/case/warning_serial", num.group(1)))
+    rest = text[:num.start()] + " " + text[num.end():] if num else text
+    v, follow, _src = _resolve_dt(slot, rest, st, need_time=False)
+    if v:
+        items.append(it("/case/warning_date", v))
+    return Answer(items, [], follow, flags)
+
+
+def read_disposition_date(c: AnswerCtx) -> Answer:
+    slot, text, st = c.slot, c.text, c.st
+    it = _it
+    items: list[dict] = []
+    follow = None
+    flags: list[str] = []
+    v, follow, _src = _resolve_dt(slot, text, st, need_time=False)
+    if v:
+        items.append(it("/case/disposition_date", v))
+    return Answer(items, [], follow, flags)
+
+
+def read_delivery(c: AnswerCtx) -> Answer:
+    slot, text, st = c.slot, c.text, c.st
+    it = _it
+    items: list[dict] = []
+    follow = None
+    flags: list[str] = []
+    pend = st.get("pending") or {}
+    if pend.get("slot") != slot and re.search(r"아직|예정", text):
+        items.append(it("/case/delivery_status", "not_yet"))
+    elif pend.get("slot") != slot and re.search(r"거부|주소\s*불명|전하지\s*못|전달\s*(?:불가|못)|연락\s*(?:두절|안\s*돼)", text):
+        items += [it("/case/delivery_status", "undeliverable"), it("/case/undeliverable_reason", formal(text))]
+    else:
+        v, follow, _src = _resolve_dt(slot, text, st, need_time=True)
+        if v:
+            items += [it("/case/delivery_status", "delivered"), it("/case/delivered_at", v)]
+    return Answer(items, [], follow, flags)
+
+
+def read_victim_result(c: AnswerCtx) -> Answer:
+    case, text, st = c.case, c.text, c.st
+    it = _it
+    items: list[dict] = []
+    follow = None
+    flags: list[str] = []
+    flags.append("victim_result")
+    victims = [p_ for p_ in case["parties"] if (p_["fields"].get("relation") or {}).get("value") == "피해자"]
+    cls = _clauses(text)
+
+    def wants(t_: str) -> str:
+        return "no" if re.search(r"원하지\s*않|안\s*원|싫|거부|필요\s*없", t_) or (_short_no(t_) and not re.search(r"원했|원한|요청", t_)) else "yes"
+    for p_ in victims:
+        al = (p_["fields"].get("alias") or {}).get("value") or ""
+        mine = [c_ for c_ in cls if al and al in c_]
+        v = wants(mine[0] if mine else text)
+        if (p_["fields"].get("result_notice") or {}).get("value") != v:  # 3단계 값과 같으면 다시 적지 않는다
+            items.append(it(f"/parties/{p_['id']}/result_notice", v))
+    if victims and not items:
+        st["after"] = "victim_kept"
+    return Answer(items, [], follow, flags)
+
+
+def unknown_delivery(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:
+    slot = q.slot
+    it = _it
+    pend = st.get("pending") or {}
+    if pend.get("slot") == slot:
+        return [it("/case/delivery_status", "delivered"), it("/case/delivered_at", None, "unknown")], []
+    return [it("/case/delivery_status", None, "unknown")], []
+
 
 SPECS = (
-    Q("disposition_date", steps=(8,), date_only="disposition_date"),
-    Q("delivery", steps=(8,), guide="s08_delivery"),
-    Q("victim_result", steps=(8,), guide="s08_victim"),
+    Q("disposition_date", steps=(8,), late=True, date_only="disposition_date", read=read_disposition_date, unknown=("disposition_date",)),
+    Q("delivery", steps=(8,), guide="s08_delivery", late=True, read=read_delivery, unknown=unknown_delivery),
+    Q("victim_result", steps=(8,), guide="s08_victim", late=True, read=read_victim_result, unknown_flags=("victim_result",)),
     Q("subject_duty", steps=(8,), advice="w08_warning"),
     Q("future_attitude", steps=(8,)),
-    Q("warning_date", steps=(8,)),
+    Q("warning_date", steps=(8,), late=True, read=read_warning_date, unknown=("warning_date",)),
 )

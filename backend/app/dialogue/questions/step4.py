@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from .spec import QuestionSpec as Q
 
+
 SPECS = (
     Q("change", steps=(4,), why_from="s04_change"),
     Q("more_times", steps=(4,)),  # 달라진 점에서 날짜를 여럿 말했을 때만

@@ -32,8 +32,16 @@ from .engine_base import (  # noqa: F401
     _WHICH,
 )
 from .engine_text import (  # noqa: F401
+    _AGREE,
+    _SAID_AFTER,
+    _SAID_Q,
+    _SHORT_YES,
+    _bare,
     _close_verb_go,
     _content_of,
+    _is_no,
+    _it,
+    _short_no,
     _stem_past,
     clean,
     formal,
@@ -46,18 +54,6 @@ from .engine_ctx import (  # noqa: F401
     _ORD_KO,
     _QUOTED,
 )
-
-
-# 따옴표 없이 옮긴 말 끝의 물음표('…안 해?라고 소리를 질렀대요', '…안 해? 라고 …'): 질문이 아니라 한 말의 인용이다(2026-12-13 사용자 점검)
-_SAID_AFTER = r"(?:이?라고|하고|하며|하면서|라며|라면서|라는|란\s*말)"
-
-
-_SAID_Q = re.compile(r"[?？](?=\s*[”\"’']?\s*" + _SAID_AFTER + ")")
-
-
-def _bare(text: str) -> str:
-    """따옴표 안(실제로 한 말 인용)을 지운 문장 — 모름·부정·질문 판정용."""
-    return _SAID_Q.sub(" ", _QUOTED.sub(" ", text or ""))
 
 
 def _is_unknown(text: str) -> bool:
@@ -104,16 +100,6 @@ def _defers_current(case: dict, st: dict, cur: plan.Question, text: str) -> bool
         if t and _HEAD_JOSA.sub("", t.split()[-1]) in words:
             return True
     return False
-
-
-def _is_no(text: str) -> bool:
-    return bool(_NEG.search(_bare(text)))
-
-
-def _short_no(text: str) -> bool:
-    """'없어요'·'아닙니다'처럼 짧게 부정만 한 답(사실을 함께 말한 문장은 아님)."""
-    b = _bare(text).strip(" .,!~")
-    return len(b) <= 12 and _is_no(b)
 
 
 _PLACE_STOP = r"(?:을|를|이|가|은|는|에게|한테|께|로|와|과|고|며|서|게|도|만|에|하여|해서|없이)$"
@@ -500,7 +486,6 @@ def _partial_reply(case: dict, text: str, items: list[dict], n: int | None) -> s
     return C.CHANGE_PARTIAL.format(said=_short(text), read=head, left="’, ‘".join(left) or "나머지")
 
 
-
 def _left_values(case: dict, text: str, items: list[dict], n: int | None) -> list[str]:
     """말 속 값(시각·금액·횟수) 가운데 반영한 값에도, 지금 기록에도 없는 것(오후로 읽은 시각도 같은 값으로 본다)."""
     acts = [a for a in case["acts"] if n is None or a["position"] == n] or case["acts"]
@@ -805,9 +790,6 @@ def _victim_request_items(v: dict, text: str, whole: bool = False) -> list[dict]
 _V_KEYS = {"statement": "statement_intent", "schedule": "schedule_notice", "result": "result_notice"}
 
 
-_SHORT_YES = re.compile(r"(?:네|예|응|넵|옙)(?:요)?[\s,.!~]*(?:알렸\S*|했\S*|맞\S*|그렇\S*|그래\S*)?[\s.!~]*")
-
-
 # 남의 말을 전하는 끝맺음(짧은 답 안에서): '-대(요)', '-답니다·-랍니다', '-다고 …', '-다네요', '-다던데요'
 _TOLD_END = re.compile(r"(?:대(?:요|여)?|[답랍]니다|[다라]고\s*\S+|[다라](?:네|던데)(?:요)?)[\s.!~]*$")
 
@@ -917,10 +899,6 @@ _AI_KIND_NO = re.compile(r"^(?:해당\s*(?:사항\s*)?(?:없|아니|안\s*(?:돼
 
 def _ap(act_id: str, key: str) -> str:
     return f"/acts/{act_id}/{key}"
-
-
-def _it(path: str, value, state: str = "known") -> dict:
-    return {"path": path, "value": value if state == "known" else None, "knowledge_state": state}
 
 
 def _when_items(act_id: str, w: when.When) -> list[dict]:
@@ -1267,10 +1245,6 @@ def _question_words(text: str) -> set[str]:
                 and (ord(last) - 0xAC00) % 28 not in (4, 8) and last not in _Q_CONNECT):
             nouns[k] = True
     return {t[0] for t, n in zip(toks, nouns, strict=True) if n}
-
-
-# 되묻기('…인가요?')에 대한 짧은 동의. 부정('아니요')은 _short_no로 먼저 가른다.
-_AGREE = re.compile(r"^(?:네|넵|넹|예|응|어|ㅇㅇ|ㅇㅋ)(?:$|[\s,.!~]|요$)|^(?:맞아|맞습|맞음|맞는|그래|그렇|좋아|좋습|오케이|넣어)")
 
 
 _AGREE_MAX = 15

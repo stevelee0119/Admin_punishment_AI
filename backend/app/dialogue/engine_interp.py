@@ -259,7 +259,7 @@ def _rule_reads(case: dict, st: dict, cur: plan.Question, text: str) -> bool:
         its, _c, fol, _fl = _answer(cur.slot, cur, case, text, _copy.deepcopy(st), lambda *_a, **_k: [])
     except Exception:  # noqa: BLE001 — 미리 읽기는 실패해도 대화를 막지 않는다
         return False
-    if cur.slot in late.SLOTS:
+    if QS.of(cur.slot).late:
         its, bad = P.drop_misfits(its, False, text)
         if bad:
             return False
@@ -1324,7 +1324,7 @@ def _rule_settles(case: dict, st: dict, cur: plan.Question, text: str) -> bool:
         its, _c, fol, _fl = _answer(cur.slot, cur, case, text, _copy.deepcopy(st), lambda *_a, **_k: [])
     except Exception:  # noqa: BLE001
         return False
-    if cur.slot in late.SLOTS:
+    if QS.of(cur.slot).late:
         its, bad = P.drop_misfits(its, False, text)
         if bad:
             return False
@@ -1405,7 +1405,7 @@ def _extra_items(db, case: dict, step: int, st: dict, cur: plan.Question, parts:
                 from ..services.conversation import _valid_candidate  # noqa: PLC0415
                 have0 = {i["path"] for i in its}
                 its = its + [_it(c.path, c.value) for c in _c if c.path not in have0 and _valid_candidate(p.quote, c)]
-            if t.key in late.SLOTS:
+            if QS.of(t.key).late:
                 its, bad = P.drop_misfits(its, False, p.quote)
                 its = [] if bad else its
             if not its or fol or st2.get("pending") != st.get("pending") or st2.get("after") != st.get("after"):

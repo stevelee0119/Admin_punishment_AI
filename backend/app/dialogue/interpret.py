@@ -27,6 +27,7 @@ from ..domain.util import known
 
 PREV_TARGETS = env_str("DA_INTERPRET_PREV", "1") != "0"  # 평가용: 0이면 '앞서 답한 질문' 자리를 칸 목록에서 뺀다(작은 모델 비교)
 from . import morph as MO  # noqa: E402
+from . import questions as QS  # noqa: E402
 
 ASK, CHAT, UNK = "Q", "X", "U"
 QUOTE_MIN = 2
@@ -290,8 +291,8 @@ def _mark(case: dict, items: list[dict]) -> None:
 
 def slot_items(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:
     """그 질문이 채우는 칸(모른다고 답했을 때 '모름'이 되는 칸)과 단계 표시. 질문 → 칸 표를 따로 두지 않고 여기서 읽는다."""
-    from . import engine as E, late  # noqa: PLC0415
-    return late.unknown(q.slot, case, st) if q.slot in late.SLOTS else E._unknown_items(q, case)  # noqa: SLF001
+    from . import engine as E  # noqa: PLC0415
+    return QS.unknown_items(q, case, st) if QS.of(q.slot).late else E._unknown_items(q, case)  # noqa: SLF001
 
 
 def upcoming(case: dict, step: int, st: dict, cur, limit: int = 5) -> list:

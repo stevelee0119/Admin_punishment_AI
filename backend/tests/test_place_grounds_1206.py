@@ -13,8 +13,9 @@ from __future__ import annotations
 import pytest
 
 from app.dialogue import engine as E
-from app.dialogue import late
 from app.dialogue import place as P
+from app.dialogue import plan
+from app.dialogue import questions as QS
 from tests.test_dialogue_engine import _case, _db, fake_extractor, new_case
 from tests.test_dialogue_s5_10 import _patch, cf, q, start
 from tests.test_place_1205 import fake_placer, notices, say
@@ -78,8 +79,8 @@ def test_slot_table_matches_the_questions():
     assert set(P.SLOT_OF) == set(P.FIELDS)
     for k, slots in P.SLOT_OF.items():
         for s in slots:
-            assert s in late.SLOTS, (k, s)
-            items, _flags = late.unknown(s, empty, {})
+            assert QS.of(s).late, (k, s)
+            items, _flags = QS.unknown_items(plan.Question(s, ""), empty, {})
             if items:
                 keys = {i["path"].split("/")[-1] for i in items}
                 assert k in keys or P._STATUS.get(k) in keys, (k, s, keys)
