@@ -8,6 +8,7 @@ import re
 from ..services import cases as case_svc
 from . import charges as CH
 from . import concrete, late, plan, when  # noqa: F401
+from . import questions as QS
 from . import shape as SH
 from . import copy as C
 from ..services import allegation as A_
@@ -181,15 +182,6 @@ def _duty_pick(db, case, act_id, text: str) -> str | None:
     return recs[0]["text"] if _ACCEPT.match(text) else None
 
 
-# 뒤 단계에서 다시 묻는 값의 예시는 앞 단계에서 이미 들은 값으로 보인다(2026-12-11 사용자 점검: 6단계 '실제로 언제 열렸나요'의
-# 예시는 5단계 출석통지서의 개최 일시). 질문 칸 → (앞서 들은 칸, 예시 꼴). 값이 없으면 고정 예시(C.EXAMPLE).
-_PRIOR_EXAMPLE = {
-    "held_at": ("hearing_datetime", "{}에 열렸어요"),              # 5단계 개최 예정 일시
-    "attend_delivery": ("notice_received_at", "{}에 직접 줬어요"),  # 같은 날 함께 준 요구 고지서 받은 일시
-    "final_confirmed": ("decision_disposition", "{}이에요"),        # 6단계 의결 결과
-}
-
-
 def _spoken(value: str) -> str:
     """저장 꼴 일시('2026-12-10 14:00')를 말하는 꼴('2026년 12월 10일 14시')로. 날짜 꼴이 아니면 그대로."""
     m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?", value.strip())
@@ -202,7 +194,9 @@ def _spoken(value: str) -> str:
 
 
 def _example(case: dict, slot: str) -> str:
-    prior = _PRIOR_EXAMPLE.get(slot)
+    # 뒤 단계에서 다시 묻는 값의 예시는 앞 단계에서 이미 들은 값으로 보인다(2026-12-11 사용자 점검: 6단계 '실제로 언제 열렸나요'의
+    # 예시는 5단계 출석통지서의 개최 일시). 정의의 prior_example = (앞서 들은 칸, 예시 꼴). 값이 없으면 고정 예시(C.EXAMPLE).
+    prior = QS.of(slot).prior_example
     if prior:
         val = plan.val(case.get("case_fields", {}), prior[0])
         if val:

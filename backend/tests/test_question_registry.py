@@ -1,0 +1,122 @@
+"""질문 정의 묶음(app/dialogue/questions)의 구조 시험(2026-12-27 질문 단위 재편).
+
+질문 하나의 동작이 여러 파일의 표와 분기로 흩어지는 것을 막는다. 항목마다 그 구조가 만들어진 단계에서 켠다
+(설계서 docs/superpowers/specs/2026-12-27-질문단위재편-design.md §4.6).
+"""
+from __future__ import annotations
+
+import ast
+import re
+from pathlib import Path
+
+import pytest
+
+from app.dialogue import copy as C
+from app.dialogue import questions as QS
+
+DIALOGUE = Path(__file__).resolve().parents[1] / "app" / "dialogue"
+_NAME = re.compile(r"[a-z_0-9]+")
+TEXT_IN_CODE = {"material_dates"}  # 질문 글을 코드가 만든다(작성일이 빠진 자료 이름을 넣어서)
+
+
+def _strings(node) -> list[str]:
+    return [c.value for c in ast.walk(node) if isinstance(c, ast.Constant) and isinstance(c.value, str)]
+
+
+def _results(node) -> list[str]:
+    """식이 낼 수 있는 글자 값: 조건식은 두 갈래의 결과만(조건 속 상수는 질문 이름이 아니다)."""
+    if isinstance(node, ast.Constant):
+        return [node.value] if isinstance(node.value, str) else []
+    if isinstance(node, ast.IfExp):
+        return _results(node.body) + _results(node.orelse)
+    if isinstance(node, ast.BoolOp):
+        return [r for v in node.values for r in _results(v)]
+    return []
+
+
+def made_names() -> dict[str, set[str]]:
+    """코드가 만드는 질문 이름: Question(…)·_q(…)의 첫 인수(조건식 속 상수 포함)와 slot에 넣는 글자 값."""
+    out: dict[str, set[str]] = {}
+    for p in sorted(DIALOGUE.rglob("*.py")):
+        for n in ast.walk(ast.parse(p.read_text("utf-8"))):
+            if isinstance(n, ast.Call) and n.args:
+                f = n.func
+                name = f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else ""
+                if name in ("Question", "_q"):
+                    for c in _results(n.args[0]):
+                        if _NAME.fullmatch(c):
+                            out.setdefault(c, set()).add(p.name)
+            if isinstance(n, ast.Assign) and re.search(r"(^|\.)slot$", ast.unparse(n.targets[0])):
+                for c in _strings(n.value):
+                    if _NAME.fullmatch(c):
+                        out.setdefault(c, set()).add(p.name)
+    return out
+
+
+def test_every_question_the_code_makes_is_defined():
+    made = made_names()
+    assert len(made) >= 90  # 못 찾으면 시험이 비어 통과한다
+    missing = {s: sorted(where) for s, where in made.items() if s not in QS.QUESTIONS}
+    assert not missing, f"questions/에 정의가 없는 질문 이름: {missing}"
+
+
+def test_asked_questions_have_their_text_in_copy():
+    """단계에서 묻는 질문은 copy.ASK에 글이 있다(코드가 글을 만드는 질문 제외). 정의에는 문구를 복사하지 않는다."""
+    no_text = sorted(s.slot for s in QS.QUESTIONS.values() if s.asked and s.steps and s.slot not in C.ASK and s.slot not in TEXT_IN_CODE)
+    assert not no_text, no_text
+    assert not set(C.WHY) - set(QS.QUESTIONS), "copy.WHY에 정의가 없는 질문 이름"
+
+
+def test_definitions_are_all_collected_and_statically_imported():
+    """questions/의 모듈은 모두 __init__이 이름을 적어 불러온다 — 설치본 묶음(PyInstaller)이 빠뜨리지 않게, 정의가 조용히 빠지지 않게."""
+    files = {p.stem for p in (DIALOGUE / "questions").glob("*.py")} - {"__init__", "spec"}
+    assert files == {m.__name__.rsplit(".", 1)[1] for m in QS._MODULES}  # noqa: SLF001
+    src = (DIALOGUE / "questions" / "__init__.py").read_text("utf-8")
+    assert all(re.search(rf"^from \. import .*\b{f}\b", src, re.M) for f in files)
+    assert all(s.slot == k for k, s in QS.QUESTIONS.items())
+
+
+def test_unknown_names_read_as_blank_definition():
+    """예전 판이 저장한 대화의 질문 이름 등 등록되지 않은 이름은 성질이 모두 꺼진 빈 정의(오류로 턴을 끝내지 않는다)."""
+    blank = QS.of("예전_질문")
+    assert (blank.guide, blank.verbatim, blank.read_skip, blank.reask_free, blank.date_only, blank.reread) == (None, False, False, False, None, None)
+    assert QS.of(None).slot == ""
+    with pytest.raises(KeyError):
+        QS.spec("예전_질문")
+
+
+def test_tables_moved_into_definitions_do_not_come_back():
+    """정의로 옮긴 표가 예전 자리에 다시 생기지 않는다."""
+    from app.dialogue import engine_base, engine_interp, engine_msgs, engine_public, plan  # noqa: PLC0415
+    gone = [(plan, "SLOT_GUIDE"), (plan, "WHY_ID"), (engine_base, "_LEGACY"), (engine_base, "_ADVICE_ONLY"),
+            (engine_public, "_VERBATIM_SLOTS"), (engine_public, "_INDIRECT_SLOTS"), (engine_public, "_DATE_ONLY_SLOTS"),
+            (engine_interp, "_READ_SKIP_SLOTS"), (engine_interp, "_REREAD_SLOTS"), (engine_interp, "_REASK_FREE"),
+            (engine_msgs, "_PRIOR_EXAMPLE")]
+    back = [f"{m.__name__.rsplit('.', 1)[1]}.{name}" for m, name in gone if hasattr(m, name)]
+    assert not back, back
+
+
+def test_reread_order_is_kept():
+    """'앞서 답한 질문으로 다시 읽기'는 순서가 뜻이 있다(가까운 질문부터): 옮기기 전의 순서 그대로."""
+    assert QS.ordered("reread") == ("service_number", "position", "at_act", "notice", "decision", "not_required_reason", "warning",
+                                    "execution", "number", "violation", "duty", "charge")
+
+
+@pytest.mark.skip(reason="과제 3에서 켬: questions/가 engine·engine_interp를 부르지 않는다")
+def test_questions_do_not_call_the_engine():
+    pass
+
+
+@pytest.mark.skip(reason="과제 4에서 켬: 질문 이름을 모은 표가 questions/ 밖에 새로 생기지 않는다")
+def test_no_new_question_tables_outside_definitions():
+    pass
+
+
+@pytest.mark.skip(reason="과제 5에서 켬: 순서 함수가 돌려주는 이름이 모두 정의에 있고 답 읽기가 있다")
+def test_every_ordered_question_has_a_reader():
+    pass
+
+
+@pytest.mark.skip(reason="과제 6에서 켬: questions/ 밖의 질문 이름 비교가 허용 목록 이하")
+def test_engine_compares_question_names_only_where_allowed():
+    pass

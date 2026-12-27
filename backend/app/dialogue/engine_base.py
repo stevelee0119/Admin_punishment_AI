@@ -107,15 +107,6 @@ _ORD = {"첫": 1, "두": 2, "세": 3, "네": 4, "다섯": 5, "1": 1, "2": 2, "3"
 _WHICH = re.compile(r"(첫|두|세|네|다섯)\s*번째|행위\s*(\d)|(\d)\s*번(?:째)?\s*(?:일|행위)")
 
 
-_LEGACY = plan.SLOT_GUIDE  # 칸 → 안내 항목 id 표 하나(plan.SLOT_GUIDE)
-
-
-# 유의사항만 고르는 칸(AI 추출 틀은 붙이지 않음). 3단계 자료 질문의 조사·조사시간 안내가 한 번도 나오지 않던 오류(2026-12-06 감사)
-_ADVICE_ONLY = {"materials": "s03_materials", "acts": "s01_privacy",  # 행위 질문: 개인정보 안내(2026-12-06)
-                # 징계의결불요구(서면경고) 경로(2026-12-13): 사전통지·철회 방법·경고장 수여 유의사항
-                "prenotice_date": "w05_prenotice", "opinion": "w07_opinion", "subject_duty": "w08_warning"}
-
-
 _CLOSE_REQ = re.compile(r"종결|보관\s*처리|사건\s*(?:을\s*)?(?:닫|끝내|마무리)")
 
 

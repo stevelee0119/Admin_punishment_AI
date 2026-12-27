@@ -8,6 +8,7 @@ import re
 from ..domain import ranks as _ranks
 from ..inference import extract as X
 from . import concrete, late, plan, when  # noqa: F401
+from . import questions as QS
 from . import place as P
 from . import revise as RV
 from . import copy as C
@@ -42,17 +43,8 @@ _X_WHOLE = X.WHOLE_TEXT
 _FREE_MAX = 40
 
 
-# 말을 그대로 값으로 받는 칸: 질문·다른 항목·딴말의 흔적이 있을 때만 AI로 확인(매번 부르면 답마다 몇 초씩 늘어남)
-_VERBATIM_SLOTS = {"at_act", "specific", "target", "location", "circumstance", "vehicle", "device", "gamble_kind", "force",
-                   "classified", "amount", "document", "doc_author", "doc_permission", "used_for", "stop_reason",
-                   "before_text", "after_text"}
-
-
 _SUSPECT = re.compile(r"어떻게|언제|며칠|무엇|무슨|뭐|뭘|왜|어디|누가|누구|어느|얼마|절차|규정|조문|법령|방법|얘기|잠깐|그거|아까|"
                       r"(?:소속|계급|성명|이름|직책|군번)(?:은|는|이|가|을|를|도)\s|해야|되나|하나요|궁금|알려|가능|필요")
-
-
-_INDIRECT_SLOTS = {"points"}
 
 
 ROUTE_FIELDS = ["소속", "계급", "성명", "직책", "군번", "장소", "상대방"]  # AI가 '다른 항목 고치기'로 고를 수 있는 항목
@@ -165,10 +157,6 @@ def _place_dt(st: dict, pend: dict, ftext: str):
     return items, None, P.note(P.Placement(placed=[(lab, canon)]))
 
 
-_DATE_ONLY_SLOTS = {"referral_date": "referral_date", "disposition_date": "disposition_date", "action_date": "action_date",
-                    "order_date": "order_date", "report_date": "report_date"}
-
-
 _HOUR = re.compile(r"\d{1,2}\s*시(?!간)|\d{1,2}:\d{2}")
 
 
@@ -176,7 +164,7 @@ def _drop_shadowed_date(cur, items: list[dict], placed: list) -> list[dict]:
     """날짜만 받는 칸의 규칙 값과 같은 날짜를 해석기가 시각까지 든 구절로 다른 일시 칸에 넣었으면 일시 칸만 남긴다
     (place._drop_shadowed와 같은 규칙을 해석기 길에도: '12월 15일 9시에 줬어요' → 처분일이 아니라 처분서 전달 일시.
     2026-12-08 회귀 평가 U-26). 지금 질문은 답을 받지 못한 것이라 다시 묻는다."""
-    own = _DATE_ONLY_SLOTS.get(cur.slot)
+    own = QS.of(cur.slot).date_only
     mine = next((i for i in items if own and i["path"] == f"/case/{own}" and i.get("value")), None)
     if not mine:
         return items
@@ -230,7 +218,7 @@ def _place_step(case, step, cur, ftext, items, misfit, follow, qtext, placer, no
                 items = [i for i in items if not (i["path"].startswith("/case/") and i["path"][6:] in rec)]
                 return None, follow, qtext, items + [_it(f"/case/{k}", v) for k, v in got]
         return None, follow, qtext, items
-    own = _DATE_ONLY_SLOTS.get(cur.slot)
+    own = QS.of(cur.slot).date_only
     suspect = bool(own and _HOUR.search(ftext) and any(i["path"] == f"/case/{own}" for i in items))
     rule_keys = {i["path"][6:] for i in items if i["path"].startswith("/case/")}
     mine = P.asked(cur.slot) | rule_keys

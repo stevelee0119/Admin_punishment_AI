@@ -9,6 +9,7 @@ from ..domain import fields as F
 from ..domain import ranks as _ranks
 from ..inference import extract as X
 from . import concrete, late, plan, when  # noqa: F401
+from . import questions as QS
 from . import morph as MO  # noqa: E402
 from . import early as EY
 from . import intent as I
@@ -80,7 +81,6 @@ from .engine_public import (  # noqa: F401
 _READ_SKIP = {"q_or_a", "confirm_answer", "confirm_place", "place_dt", "which_act", "year", "time", "dt_year", "dt_time", "recusal_check"}
 
 
-_READ_SKIP_SLOTS = {"which_act", "correction", "confirm_place", "confirm_snapshot"}
 
 
 # 스스로 할 일을 말하는 끝맺음('…올게요', '…보낼게요', '…하겠습니다'): 기다려 달라는 말일 수도, 다른 칸의 답일 수도 있다
@@ -439,10 +439,6 @@ def _new_text(text: str) -> str:
     return " ".join(seg.split()[-4:]).strip()
 
 
-_REREAD_SLOTS = ("service_number", "position", "at_act", "notice", "decision", "not_required_reason", "warning", "execution",
-                 "number", "violation", "duty", "charge")
-
-
 PREV_MAX = 8  # 지시문에 보일 '앞에서 답한 질문' 수(가까운 것부터)
 
 
@@ -459,7 +455,7 @@ def _prev_targets(case: dict, step: int, st: dict, cur: plan.Question) -> list[t
     """말 해석기(AI)에 보일 '앞에서 이미 답한 질문'(이름표, 질문 칸, 현재 값, 일, 질문 글). 고쳐 말한 조각을 그 질문의 규칙으로 다시 읽는다."""
     acts = case.get("acts") or []
     out: list[tuple] = []
-    for slot in reversed(_REREAD_SLOTS):
+    for slot in reversed(QS.ordered("reread")):
         for act in (acts if slot in ("duty", "charge") else [None]):
             if slot == cur.slot and (act["id"] if act else None) == cur.act_id:
                 continue
@@ -722,7 +718,7 @@ def _fix_reread(case: dict, step: int, st: dict, cur: plan.Question, unit: str, 
     act = (next((a for a in acts if a["position"] == n), None) if n else
            _act(case, cur.act_id) if cur.act_id else (acts[0] if len(acts) == 1 else None))
     found = []
-    for slot in _REREAD_SLOTS:
+    for slot in QS.ordered("reread"):
         if slot == cur.slot:
             continue
         q = plan.Question(slot, C.ASK.get(slot, ""), None, act["id"] if act and slot in ("duty", "charge") else None)
@@ -1474,7 +1470,6 @@ def _member_resize(case: dict, step: int, text: str) -> bool:
     return step in (5, 6) and bool(case.get("members")) and late.resize_count(text) is not None
 
 
-_REASK_FREE = {"done", "which_act", "confirm_answer", "confirm_place", "confirm_snapshot", "correction"}
 
 
 def _slot_label(slot: str, items: list[dict]) -> str:

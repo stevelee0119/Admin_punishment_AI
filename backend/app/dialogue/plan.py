@@ -14,6 +14,7 @@ from ..domain.util import known
 from . import charges as CH
 from . import concrete
 from . import copy as C
+from . import questions as QS
 
 TARGET_KINDS = ("speech", "violence", "threat", "abuse", "sexual")
 
@@ -49,45 +50,11 @@ def needs_target(act: dict) -> bool:
     return k in TARGET_KINDS or bool(val(act["fields"], "target"))
 
 
-# 대화 칸(slot) → 옛 안내 항목 id. 표 하나(2026-12-05 점검: engine·plan에 따로 있어 어긋났음).
-# 이 표는 질문과 함께 보이는 단계 유의사항과 '못 알아들었어요' 전 AI 추출 틀을 고른다.
-SLOT_GUIDE = {"subject": "s01_subject", "when": "s01_acts", "notice": "s01_notice",
-              "charge": "s02_narrative", "victim_prefs": "s03_prefs",
-              "decision": "s04_decision", "execution": "s04_schedule",
-              "committee": "s05_hearing", "hearing": "s05_hearing", "notice_delivery": "s05_delivery", "attend_delivery": "s05_delivery",
-              "notice_special": "s05_delivery", "members": "s06_members", "gender": "s06_gender", "vote": "s06_vote",
-              "decision_result": "s06_vote", "record": "s06_record", "legality": "s07_legality", "final": "s07_final",
-              "approval": "s07_approval", "approval_reply": "s07_approval", "delivery": "s08_delivery", "victim_result": "s08_victim",
-              "order": "s09_order", "edu": "s09_edu", "result_summary": "s10_result"}
-# 질문 이유(WHY) 문장만 고르는 칸. 위 표에 넣으면 유의사항이 앞 질문으로 당겨지거나(행위 질문에 시효 안내)
-# 자기 해석 규칙이 있는 칸에 AI 추출이 붙으므로 따로 둔다. '특별한 사정'의 유의사항(수령 거부 안내)은 교부 항목과 함께,
-# 이유 문장은 s05_special('통지 기간에 문제가 있을 때 그 사정을 기록')을 쓴다.
-WHY_ID = {"acts": "s01_acts", "victim_request": "s03_prefs", "materials": "s03_materials", "change": "s04_change",
-          "duty": "s04_allegation", "notice_special": "s05_special"}
-
-
 def _why(slot: str) -> str | None:
+    """질문 이유: 이 질문에만 쓰는 문장(copy.WHY)이 먼저, 없으면 안내 항목의 이유(정의의 why_from, 없으면 guide)."""
     from ..services.procedure import WHY  # noqa: PLC0415
-    legacy = SLOT_GUIDE
-    extra = {"specific": "혐의사실에는 ‘폭언’ 같은 평가 대신 실제로 한 말·행동이 들어가야 해요.",
-             "at_act": "확인서의 ‘혐의 당시’ 칸과 혐의사실 첫 문장에 들어가요.",
-             "service_number": "확인서·조사결과 보고의 계급(군번)란에 들어가요.",
-             "violation": "확인서의 비위유형·형사처벌 칸에 들어가요.",
-             "charge": "조사결과 보고의 징계건명과 혐의사실 결론 문장에 들어가요.",
-             "deferral_reason": "징계유예 통지서(별지 제14호) ‘4. 유예사유’에 들어가요.",
-             "more_acts": "더 말씀하신 일은 징계혐의사실의 다음 항으로 들어가고, 앞의 일과 같은 확인 질문을 거쳐요.",
-             "number": "사건 목록의 사건 이름과 조사결과 보고(별지 제1호) 등 서식의 징계번호 칸에 들어가요.",
-             "prenotice_date": "처분사전통지서(행정절차법 시행규칙 별지 제8호서식)의 시행일과 의견제출기한 계산에 써요.",
-             "opinion_deadline": "처분사전통지서 ‘제출기한’에 들어가요. 의견제출에 필요한 기간을 10일 이상으로 고려해 정해요(행정절차법 제21조제3항).",
-             "opinion_office": "처분사전통지서 ‘의견제출 - 제출처’에 들어가요.",
-             "opinion": "징계권자가 경고장을 줄지 정할 때 고려해요(행정절차법 제27조의2제1항).",
-             "warning_decision": "유지하면 8단계에서 경고장을 작성하고, 철회하면 경고장 없이 종결(보관)해요.",
-             "subject_duty": "경고장 ③란(징계혐의자의 임무)에 들어가요.",
-             "future_attitude": "경고장 ⑦란(앞으로의 근무자세)에 들어가요.",
-             "authority_referral": "징계권자가 최종 결정해야 다음 단계가 정해져요. 불요구면 10단계 결과 정리로, 서면경고면 위원회 없이 사전통지·경고장 순서로 바뀌어요.",
-             "warning_date": "경고장의 날짜와 ①란 일련번호에 들어가요. 일련번호는 연도마다 수여일 순서로 매겨요(훈령 제21조제3항).",
-             "decision": "조사결과 보고의 ‘건의’란에 들어가요. ‘징계권자의 조치’란은 징계권자가 출력본에 직접 적도록 비워 둬요."}
-    return extra.get(slot) or WHY.get(WHY_ID.get(slot) or legacy.get(slot, ""))
+    sp = QS.of(slot)
+    return C.WHY.get(slot) or WHY.get(sp.why_from or sp.guide or "")
 
 
 def _q(slot: str, text: str | None = None, act: dict | None = None, prefix: str = "") -> Question:
