@@ -17,7 +17,7 @@ from typing import Callable
 
 from . import revise as RV
 from . import shape as SH
-from .revise import _SINO, _sino  # noqa: F401 — 한자어 수 읽기는 revise에 있다(서로 부르지 않게)
+from .revise import _sino
 
 # 고칠 수 있는 행위 칸(사실 서술 칸). 날짜·시각·건명·의무 근거·AI 표시 칸은 건드리지 않는다.
 TEXT_KEYS = ("content", "specific", "act_sentence", "location", "target", "count_text", "means", "amount",

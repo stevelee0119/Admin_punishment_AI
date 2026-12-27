@@ -282,6 +282,59 @@ def _err(code: str, msg: str, path: str) -> ApiError:
     return ApiError(422, code, msg, field_errors=[{"path": path}])
 
 
+def _id_list(ref: FieldRef, value: Any) -> list[str]:
+    if not isinstance(value, list) or len(value) > 50 or not all(isinstance(v, str) and is_uuid(v) for v in value):
+        raise _err("INVALID_LIST", f"{ref.spec.label} 값이 올바르지 않습니다.", ref.path)
+    return sorted(set(value))
+
+
+def _choice_list(ref: FieldRef, value: Any) -> list[str]:
+    """빈 목록 = 모두 해당 없음(사용자가 확인한 값)."""
+    choices = ref.spec.choices
+    if not isinstance(value, list) or not all(isinstance(v, str) and v in choices for v in value):
+        raise _err("INVALID_LIST", f"{ref.spec.label} 값이 올바르지 않습니다.", ref.path)
+    return [c for c in choices if c in value]
+
+
+def _question_list(ref: FieldRef, value: Any) -> list[dict]:
+    if not isinstance(value, list) or len(value) > 30:
+        raise _err("INVALID_QUESTIONS", "질문 목록이 올바르지 않습니다.", ref.path)
+    out = []
+    for q in value:
+        if (not isinstance(q, dict) or not isinstance(q.get("text"), str) or not q["text"].strip()
+                or len(q["text"]) > 300 or not isinstance(q.get("adopted"), bool) or q.get("source") not in ("basic", "edited", "user")):
+            raise _err("INVALID_QUESTIONS", "질문 항목 형식이 올바르지 않습니다.", ref.path)
+        out.append({"text": q["text"].strip(), "adopted": q["adopted"], "source": q["source"]})
+    return out
+
+
+def _is_date(text: str) -> bool:
+    try:
+        date.fromisoformat(text)
+    except ValueError:
+        return False
+    return len(text) == 10
+
+
+def _text_shape(ref: FieldRef, value: str) -> None:
+    """글 값의 종류별 모양. 맞지 않으면 오류."""
+    spec = ref.spec
+    if spec.type == "date" and not _is_date(value):
+        raise _err("INVALID_DATE", f"{spec.label}은(는) YYYY-MM-DD 형식이어야 합니다.", ref.path)
+    if spec.type == "datetime":
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", value):
+            raise _err("INVALID_DATETIME", f"{spec.label}은(는) YYYY-MM-DD HH:MM 형식이어야 합니다.", ref.path)
+        if not _is_date(value[:10]) or int(value[11:13]) > 23 or int(value[14:16]) > 59:
+            raise _err("INVALID_DATETIME", f"{spec.label}의 날짜·시각이 올바르지 않습니다.", ref.path)
+    if spec.type == "int" and not re.fullmatch(r"\d{1,3}", value):
+        raise _err("INVALID_NUMBER", f"{spec.label}은(는) 0~999 사이 숫자여야 합니다.", ref.path)
+    if spec.type == "enum" and value not in spec.choices:
+        raise _err("INVALID_CHOICE", f"{spec.label} 선택값이 올바르지 않습니다.", ref.path)
+
+
+_LIST_TYPES = {"id_list": _id_list, "choice_list": _choice_list, "questions": _question_list}
+
+
 def validate_value(ref: FieldRef, value: Any, knowledge_state: str) -> Any:
     if knowledge_state not in KNOWLEDGE_STATES:
         raise _err("INVALID_KNOWLEDGE_STATE", "지식 상태가 올바르지 않습니다.", ref.path)
@@ -290,49 +343,14 @@ def validate_value(ref: FieldRef, value: Any, knowledge_state: str) -> Any:
             raise _err("VALUE_NOT_ALLOWED", "알 수 없음·해당 없음 상태에는 값을 넣지 않습니다.", ref.path)
         return None
     spec = ref.spec
-    if spec.type == "id_list":
-        if not isinstance(value, list) or len(value) > 50 or not all(isinstance(v, str) and is_uuid(v) for v in value):
-            raise _err("INVALID_LIST", f"{spec.label} 값이 올바르지 않습니다.", ref.path)
-        return sorted(set(value))
-    if spec.type == "choice_list":  # 빈 목록 = 모두 해당 없음(사용자가 확인한 값)
-        if not isinstance(value, list) or not all(isinstance(v, str) and v in spec.choices for v in value):
-            raise _err("INVALID_LIST", f"{spec.label} 값이 올바르지 않습니다.", ref.path)
-        return [c for c in spec.choices if c in value]
-    if spec.type == "questions":
-        if not isinstance(value, list) or len(value) > 30:
-            raise _err("INVALID_QUESTIONS", "질문 목록이 올바르지 않습니다.", ref.path)
-        out = []
-        for q in value:
-            if (not isinstance(q, dict) or not isinstance(q.get("text"), str) or not q["text"].strip()
-                    or len(q["text"]) > 300 or not isinstance(q.get("adopted"), bool) or q.get("source") not in ("basic", "edited", "user")):
-                raise _err("INVALID_QUESTIONS", "질문 항목 형식이 올바르지 않습니다.", ref.path)
-            out.append({"text": q["text"].strip(), "adopted": q["adopted"], "source": q["source"]})
-        return out
+    if spec.type in _LIST_TYPES:
+        return _LIST_TYPES[spec.type](ref, value)
     if not isinstance(value, str) or not value.strip():
         raise _err("VALUE_REQUIRED", f"{spec.label} 값을 입력해 주세요.", ref.path)
     value = value.strip()
     if len(value) > spec.max_length:
         raise _err("VALUE_TOO_LONG", f"{spec.label}은(는) {spec.max_length}자 이내로 입력해 주세요.", ref.path)
-    if spec.type == "date":
-        try:
-            date.fromisoformat(value)
-        except ValueError as exc:
-            raise _err("INVALID_DATE", f"{spec.label}은(는) YYYY-MM-DD 형식이어야 합니다.", ref.path) from exc
-        if len(value) != 10:
-            raise _err("INVALID_DATE", f"{spec.label}은(는) YYYY-MM-DD 형식이어야 합니다.", ref.path)
-    if spec.type == "datetime" and not re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", value):
-        raise _err("INVALID_DATETIME", f"{spec.label}은(는) YYYY-MM-DD HH:MM 형식이어야 합니다.", ref.path)
-    if spec.type == "datetime":
-        try:
-            date.fromisoformat(value[:10])
-            hh, mm = int(value[11:13]), int(value[14:16])
-            assert hh < 24 and mm < 60
-        except (ValueError, AssertionError) as exc:
-            raise _err("INVALID_DATETIME", f"{spec.label}의 날짜·시각이 올바르지 않습니다.", ref.path) from exc
-    if spec.type == "int" and not re.fullmatch(r"\d{1,3}", value):
-        raise _err("INVALID_NUMBER", f"{spec.label}은(는) 0~999 사이 숫자여야 합니다.", ref.path)
-    if spec.type == "enum" and value not in spec.choices:
-        raise _err("INVALID_CHOICE", f"{spec.label} 선택값이 올바르지 않습니다.", ref.path)
+    _text_shape(ref, value)
     return value
 
 

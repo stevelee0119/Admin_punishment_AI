@@ -10,7 +10,8 @@ from .engine_ctx import _CHANGER
 from .engine_interp import _ai_dissents, _member_resize, _shown_question
 from .read_common import _reads_nothing, _verbatim_items
 from .engine_public import ROUTE_FIELDS, _X_SPECS, _X_WHOLE, _drop_shadowed_date, _label, _label_items, _place_dt, _place_step, _route_fits
-from .engine_read import _ADD_NB, _ap, _find_value, _is_unknown, _nth, _unconfirmed_change, _undecided_all
+from .read_base import _ap, _is_unknown, _nth, _undecided_all
+from .read_change import _ADD_NB, _find_value, _unconfirmed_change
 from .engine_text import _bare, _it
 from .engine_text import clean
 from .turn_interpret import _turn_read
@@ -252,23 +253,34 @@ def _last_ai_check(tn: _Turn):
                 tn.cands = tn.extractor(tn.ftext, tn.case, spec)
 
 
+def _ask_as_answer(tn: _Turn) -> None:
+    """이 말을 지금 질문의 답으로 그대로 적을지 되묻는다."""
+    tn.st["pending"] = {"need": "confirm_answer", "text": tn.text}
+    tn.follow, tn.slot = C.ANSWER_CONFIRM.format(text=tn.ftext.strip()), "confirm_answer"
+
+
+def _confirm_doubtful(tn: _Turn) -> None:
+    """답인지 의심스러운 말은 넣기 전에 되묻는다: 자료 목록 칸의 묻는 꼴, AI가 답이 아니라고 읽은 말."""
+    asked_shape = tn.st.pop("asked_shape", False)
+    if tn.cands or tn.follow or tn.confirm is not None or tn.force_answer or (tn.extra and tn.extra[0]) or tn.st.get("pending"):
+        return
+    if not tn.items:
+        if asked_shape:  # '…넣으면 이름이 그대로 실리는 건 아니죠': 저장하지 않고 답으로 적을지 되묻는다(2026-12-10 D4)
+            _ask_as_answer(tn)
+    elif (not tn.fix_extra and not _label(tn.ftext) and not QS.of(tn.cur.slot).free and tn.cur.slot not in ("done", "confirm_snapshot")
+          and _ai_dissents(tn.read.get("raw"), tn.ftext) and _verbatim_items(tn.items, tn.ftext)):
+        # 규칙이 말을 그대로 값으로 넣으려는데 AI는 이 말에 지금 질문의 답이 없다고 읽었다: 넣기 전에 되묻는다(2026-12-09)
+        tn.st["flags"] = sorted(tn.flags_before)
+        tn.items = []
+        _ask_as_answer(tn)
+
+
 def _turn_settle(tn: _Turn):
     """되묻기 판단·다른 자리 조각 합치기·자리 고르기·마지막 AI 확인. 끝까지 처리했으면 보낼 메시지 목록을 돌려주고, 아니면 None(다음 단계로)."""
     tn.flagged = set(tn.st.get("flags", [])) - tn.flags_before  # 답으로 단계 상태가 바뀌었으면 못 알아들은 것이 아님
     tn.place_note = None
     tn.st.pop("as_answer", None)
-    if (tn.st.pop("asked_shape", False) and not tn.items and not tn.cands and not tn.follow and tn.confirm is None and not tn.force_answer
-            and not (tn.extra and tn.extra[0]) and not tn.st.get("pending")):
-        # 자료 목록 칸에서 묻는 꼴뿐인 말('…넣으면 이름이 그대로 실리는 건 아니죠'): 저장하지 않고 답으로 적을지 되묻는다(2026-12-10 D4)
-        tn.st["pending"] = {"need": "confirm_answer", "text": tn.text}
-        tn.follow, tn.slot = C.ANSWER_CONFIRM.format(text=tn.ftext.strip()), "confirm_answer"
-    if (tn.items and not tn.cands and not tn.follow and tn.confirm is None and not tn.force_answer and not tn.fix_extra and not (tn.extra and tn.extra[0])
-            and not _label(tn.ftext) and not QS.of(tn.cur.slot).free and tn.cur.slot not in ("done", "confirm_snapshot") and not tn.st.get("pending")
-            and _ai_dissents(tn.read.get("raw"), tn.ftext) and _verbatim_items(tn.items, tn.ftext)):
-        # 규칙이 말을 그대로 값으로 넣으려는데 AI는 이 말에 지금 질문의 답이 없다고 읽었다: 넣기 전에 되묻는다(2026-12-09)
-        tn.st["flags"] = sorted(tn.flags_before)
-        tn.st["pending"] = {"need": "confirm_answer", "text": tn.text}
-        tn.items, tn.follow, tn.slot = [], C.ANSWER_CONFIRM.format(text=tn.ftext.strip()), "confirm_answer"
+    _confirm_doubtful(tn)
     _merge_other_places(tn)
     if tn.step >= 5 and tn.ftext and not tn.qtext and tn.confirm is None and QS.of(tn.cur.slot).late and not (tn.st.get("pending") or {}).get("need") == "confirm_place":
         tn.place_note, tn.follow, tn.qtext, tn.items = _place_step(tn.case, tn.step, tn.cur, tn.ftext, tn.items, tn.misfit, tn.follow, tn.qtext, None if tn.settled else tn.placer,

@@ -12,7 +12,8 @@ from .engine_ctx import _CHANGER, _DB, _KINDER, _LOCATOR, _POLISHER, _POLISH_LAT
 from .engine_text import _QUOTED
 from .engine_interp import _defers_current, _last_question, _member_resize, facts_sections
 from .engine_public import _SAY_A, _SAY_Q
-from .engine_read import _AGREE_MAX, _AI_KIND_NO, _ap, _defers_all, _split_question, normalize_input
+from .read_act import _AGREE_MAX, _AI_KIND_NO
+from .read_base import _ap, _defers_all, _split_question, normalize_input
 from .engine_text import _AGREE, _bare, _it, _short_no
 from .engine_slots import authority_choice
 from .turn_edit import _cancel, _edit
@@ -128,47 +129,77 @@ def _wait_for_user(tn: _Turn):
         return tn.out
 
 
+def _heard_answer_confirm(tn: _Turn) -> bool:
+    """'AI는 답이 아니라고 읽은 말을 그대로 적을까요?' 되물음에 대한 대답(2026-12-09). 돌려줌: 버리기로 해 이 턴을 마쳤는가."""
+    if tn.pend0.get("need") != "confirm_answer":
+        return False
+    tn.st.pop("pending", None)
+    b0 = _bare(tn.text).strip(" .,!~")
+    if len(b0) <= _AGREE_MAX and _short_no(b0):
+        _notice(tn, C.ANSWER_DROPPED)
+        _ask_current(tn)
+        _save(tn.db, tn.case["id"], tn.step, tn.st)
+        return True
+    if len(b0) <= _AGREE_MAX and _AGREE.match(b0):
+        tn.text, tn.force_answer = tn.pend0["text"], True
+        tn.st["as_answer"] = True  # 사용자가 답이라고 확인했다: 묻는 꼴 검사 없이 읽는다(한 턴만)
+    return False
+
+
+def _heard_q_or_a(tn: _Turn) -> bool:
+    """'질문인가요, 답인가요?' 되물음에 대한 대답. 돌려줌: 질문이라고 했는가."""
+    if tn.pend0.get("need") != "q_or_a":
+        return False
+    tn.st.pop("pending", None)
+    b0 = _bare(tn.text).strip()
+    if _SAY_Q.match(b0):
+        tn.text = tn.pend0["text"]
+        return True
+    if _SAY_A.match(b0):
+        tn.text, tn.force_answer = tn.pend0["text"], True
+    return False
+
+
+def _widen_number(tn: _Turn) -> None:
+    """숫자만 한 답('14')은 물은 뜻(몇 시·몇 년도·몇 월 며칠·연도·날짜·시간)대로 읽고, 어떻게 읽었는지 알린다(2026-12-13 사용자 점검)."""
+    wide = when.expand_bare(tn.text, when.asked_kind(_last_question(tn.db, tn.case["id"], tn.step)))
+    if not wide:
+        return
+    if not re.fullmatch(r"\s*\d{4}\s*[.!]?\s*", tn.text):  # '2026'은 뜻이 하나라 알리지 않는다
+        ro = A_.josa(wide, "으로/로")[len(wide):]
+        _notice(tn, C.BARE_READ.format(said=tn.text.strip(), ro=f" → ‘{wide}’{ro}"))
+    tn.text = wide
+
+
+def _question_now(tn: _Turn) -> plan.Question:
+    """지금 질문. 단계가 끝난 뒤에도 고쳐 말하기·나중에 알려 준 결정·확정 요청은 받는다."""
+    cur = _current(tn.case, tn.step, tn.st) or plan.Question("done", C.AFTER_DONE)
+    text = tn.text or ""
+    if cur.slot != "done" or tn.step != 4:
+        return cur
+    if route.proposed_nonref(tn.case) and not plan.val(tn.case["case_fields"], "authority_referral") \
+            and re.search(r"징계권자|지휘관|대대장|연대장|사단장|결정", text) and authority_choice(tn.text) not in (None, "unknown"):
+        return plan.Question("authority_referral", C.ASK["authority_referral"])  # '아직' 뒤에 나중에 알려 준 징계권자 결정(2026-12-13)
+    if tn.case["acts"] and re.search(r"확정", text) and not re.search(r"확정\S*\s*(?:하지|말|않|안|전에|보류)|아직|나중", text):
+        # '혐의사실을 확정할까요?'는 묻지 않지만(2026-12-13), 말로 '확정해 주세요'라고 하면 예전처럼 바로 확정한다
+        return plan.Question("confirm_snapshot", "")
+    return cur
+
+
 def _turn_pending(tn: _Turn):
     """되물음의 대답·숫자만 한 답·질문 문장 떼기·기다려 달라는 말. 끝까지 처리했으면 보낼 메시지 목록을 돌려주고, 아니면 None(다음 단계로)."""
-    tn.force_answer = force_q = False
+    tn.force_answer = False
     tn.st.pop("asked_shape", None)
     tn.pend0 = tn.st.get("pending") or {}
     tn.confirm: bool | None = None  # '…인가요?' 되묻기의 답: True 넣는다 / False 넣지 않는다 / None 다른 말(새 말로 받는다)
     _heard_place_confirm(tn)
-    if tn.pend0.get("need") == "confirm_answer":  # 'AI는 답이 아니라고 읽은 말을 그대로 적을까요?' 되물음에 대한 대답(2026-12-09)
-        tn.st.pop("pending", None)
-        b0 = _bare(tn.text).strip(" .,!~")
-        if len(b0) <= _AGREE_MAX and _short_no(b0):
-            _notice(tn, C.ANSWER_DROPPED)
-            _ask_current(tn)
-            _save(tn.db, tn.case["id"], tn.step, tn.st)
-            return tn.out
-        if len(b0) <= _AGREE_MAX and _AGREE.match(b0):
-            tn.text, tn.force_answer = tn.pend0["text"], True
-            tn.st["as_answer"] = True  # 사용자가 답이라고 확인했다: 묻는 꼴 검사 없이 읽는다(한 턴만)
-    if tn.pend0.get("need") == "q_or_a":  # '질문인가요, 답인가요?' 되물음에 대한 대답
-        tn.st.pop("pending", None)
-        b0 = _bare(tn.text).strip()
-        if _SAY_Q.match(b0):
-            tn.text, force_q = tn.pend0["text"], True
-        elif _SAY_A.match(b0):
-            tn.text, tn.force_answer = tn.pend0["text"], True
-    # 숫자만 한 답('14')은 물은 뜻(몇 시·몇 년도·몇 월 며칠·연도·날짜·시간)대로 읽고, 어떻게 읽었는지 알린다(2026-12-13 사용자 점검)
-    wide = None if (force_q or tn.force_answer) else when.expand_bare(tn.text, when.asked_kind(_last_question(tn.db, tn.case["id"], tn.step)))
-    if wide and not re.fullmatch(r"\s*\d{4}\s*[.!]?\s*", tn.text):  # '2026'은 뜻이 하나라 알리지 않는다
-        ro = A_.josa(wide, "으로/로")[len(wide):]
-        _notice(tn, C.BARE_READ.format(said=tn.text.strip(), ro=f" → ‘{wide}’{ro}"))
-    if wide:
-        tn.text = wide
+    if _heard_answer_confirm(tn):
+        return tn.out
+    force_q = _heard_q_or_a(tn)
+    if not force_q and not tn.force_answer:
+        _widen_number(tn)
     tn.qtext, tn.ftext = (tn.text, "") if force_q else (None, tn.text) if tn.force_answer else _split_question(tn.text)
-    tn.cur = _current(tn.case, tn.step, tn.st) or plan.Question("done", C.AFTER_DONE)  # 단계가 끝난 뒤에도 고쳐 말하기는 받는다
-    if tn.cur.slot == "done" and tn.step == 4 and route.proposed_nonref(tn.case) and not plan.val(tn.case["case_fields"], "authority_referral") \
-            and re.search(r"징계권자|지휘관|대대장|연대장|사단장|결정", tn.text or "") and authority_choice(tn.text) not in (None, "unknown"):
-        tn.cur = plan.Question("authority_referral", C.ASK["authority_referral"])  # '아직' 뒤에 나중에 알려 준 징계권자 결정(2026-12-13)
-    elif tn.cur.slot == "done" and tn.step == 4 and tn.case["acts"] and re.search(r"확정", tn.text or "") \
-            and not re.search(r"확정\S*\s*(?:하지|말|않|안|전에|보류)|아직|나중", tn.text or ""):
-        # '혐의사실을 확정할까요?'는 묻지 않지만(2026-12-13), 말로 '확정해 주세요'라고 하면 예전처럼 바로 확정한다
-        tn.cur = plan.Question("confirm_snapshot", "")
+    tn.cur = _question_now(tn)
     done = _drop_ai_kind(tn)
     if done is not None:
         return done

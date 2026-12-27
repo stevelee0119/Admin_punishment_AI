@@ -10,7 +10,8 @@ from . import intent as I, interpret as R, late, morph as MO, place as P, plan, 
 from .engine_base import Extractor
 from .questions.step2 import _duty_statement
 from .engine_public import _label_items
-from .engine_read import _CORRECTS, _HEAD_JOSA, _STEM_JOSA, _WORD2, _ap, _nth, _question_words
+from .engine_read import _HEAD_JOSA, _STEM_JOSA, _question_words
+from .read_base import _CORRECTS, _WORD2, _ap, _nth
 from .engine_text import _bare, _it
 from .engine_slots import _CHANGE_REQ, _SERVICE_NO
 from .interpret import _FIX_CUE

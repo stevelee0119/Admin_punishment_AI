@@ -10,7 +10,8 @@ from . import copy as C, early as EY, intent as I, interpret as R, late, place a
 from .engine_base import Extractor, _LABEL_PATH
 from .engine_ctx import _act
 from .engine_public import _SHAPE_OF, _label, _label_items, _route_fits
-from .engine_read import _HEAD_JOSA, _STEM_JOSA, _WORD2, _ap, _nth, _question_words
+from .engine_read import _HEAD_JOSA, _STEM_JOSA, _question_words
+from .read_base import _WORD2, _ap, _nth
 from .engine_text import _bare, _it
 from .engine_slots import _CHANGE_REQ
 from .interpret import _FIX_CUE, _known_path, _slot_paths

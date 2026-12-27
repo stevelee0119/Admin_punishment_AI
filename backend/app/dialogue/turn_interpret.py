@@ -15,7 +15,8 @@ from .read_common import _reads_nothing, _rule_reads
 from .read_fix import _dt_part_fix, _fix_split, _inline_fixes, _value_fixes
 from .read_topic import _TOPIC_AHEAD, _act_parts, _cond_holds, _extra_items, _topic_parts
 from .engine_public import ROUTE_FIELDS, _FREE_MAX, _SUSPECT, _label, _route_fits
-from .engine_read import _NOT_BUT, _is_unknown, _nth
+from .read_base import _is_unknown, _nth
+from .read_change import _NOT_BUT
 from .engine_text import _bare, _it
 from .turn_send import _answer_msg, _msg
 from .turn_state import _Turn
@@ -90,40 +91,72 @@ def _turn_by_topic(tn) -> bool:
     return True
 
 
-def _take_corrections(tn: _Turn):
-    """답에 섞인 고쳐 말하기를 떼어 그 칸의 값으로 둔다(tn.fix_extra). 남은 말은 지금 질문의 답으로 읽는다."""
-    if (tn.ftext and tn.confirm is None and not tn.force_answer and not tn.st.get("pending")
-            and not QS.of(tn.cur.slot).free and not QS.of(tn.cur.slot).own_fix and tn.cur.slot != "done"):
-        fixed = SH.retract(tn.ftext)  # 같은 말 안의 즉시 정정('2번이요. 아 아니에요 1번으로 할게요'): 뒤 값을 쓴다(2026-12-25)
-        if fixed:
-            tn.ftext = fixed
-        part_fix = _dt_part_fix(tn.case, tn.step, tn.cur, tn.ftext)  # 앞서 답한 일시의 일부만 고쳐 말하기
-        if part_fix:
-            tn.ftext, tn.fix_extra = "", part_fix
-    if (tn.ftext and tn.confirm is None and not tn.force_answer and not tn.st.get("pending") and not QS.of(tn.cur.slot).read_skip
-            and not QS.of(tn.cur.slot).own_fix and _NOT_BUT.search(tn.ftext) and not _FIX.match(_bare(tn.ftext))
-            # '항목은 값' 한 문장은 항목 고치기 규칙이 읽는다. 문장이 더 있으면 뒤 문장의 고쳐 말하기를 떼어 읽는다
-            and (not _label(tn.ftext) or len([x for x in I._SENT.split(tn.ftext.strip()) if x.strip()]) > 1)):  # noqa: SLF001
+def _open_to_fix(tn: _Turn) -> bool:
+    """고쳐 말하기를 찾을 수 있는 말인가: 되물음의 답이 아니고 읽을 말이 남아 있다."""
+    return bool(tn.ftext) and tn.confirm is None and not tn.force_answer and not tn.st.get("pending")
+
+
+def _fix_same_breath(tn: _Turn) -> None:
+    """같은 말 안의 즉시 정정과 앞서 답한 일시의 일부만 고쳐 말하기."""
+    fixed = SH.retract(tn.ftext)  # '2번이요. 아 아니에요 1번으로 할게요': 뒤 값을 쓴다(2026-12-25)
+    if fixed:
+        tn.ftext = fixed
+    part_fix = _dt_part_fix(tn.case, tn.step, tn.cur, tn.ftext)
+    if part_fix:
+        tn.ftext, tn.fix_extra = "", part_fix
+
+
+def _fix_not_but(tn: _Turn) -> None:
+    """'A가 아니라 B'."""
+    if not _NOT_BUT.search(tn.ftext) or _FIX.match(_bare(tn.ftext)):
+        return
+    # '항목은 값' 한 문장은 항목 고치기 규칙이 읽는다. 문장이 더 있으면 뒤 문장의 고쳐 말하기를 떼어 읽는다
+    if not _label(tn.ftext) or len([x for x in I._SENT.split(tn.ftext.strip()) if x.strip()]) > 1:  # noqa: SLF001
         tn.ftext, tn.fix_extra = _inline_fixes(tn.case, tn.step, tn.st, tn.cur, tn.ftext)
-    if (tn.ftext and tn.confirm is None and not tn.force_answer and not tn.st.get("pending")
-            and (not QS.of(tn.cur.slot).read_skip or tn.cur.slot == "confirm_snapshot")  # 확정 전에 앞 답을 고쳐 말한 말도(2026-12-07)
-            and not QS.of(tn.cur.slot).own_fix and _FIX_CUE.search(_bare(tn.ftext)) and not _FIX.match(_bare(tn.ftext))):
-        # 답과 앞 답 고쳐 말하기가 섞인 말: 고쳐 말한 마디를 떼어 그 칸에(가릴 수 있을 때만, 2026-12-07).
-        # 한 마디뿐인 말도 앞 칸을 고친 말이면('아까 비위 유형 없다고 했는데 갑질로 넣어 주세요') 지금 질문의 답으로 읽지 않는다(2026-12-07 감사)
-        tn.ftext, more_fix = _value_fixes(tn.case, tn.step, tn.st, tn.cur, tn.ftext, prior=bool(tn.fix_extra), db=tn.db)
-        tn.fix_extra += [x for x in more_fix if x["path"] not in {y["path"] for y in tn.fix_extra}]
-        if more_fix and tn.ftext and (P.asks_wait(_bare(tn.ftext).strip(" ,")) or P.is_chatter(_bare(tn.ftext).strip(" ,"))):
-            tn.ftext = ""  # 고쳐 말한 값을 떼고 남은 말이 '잠깐만요'뿐이면 지금 질문의 답이 아니다('확정하기 전에 …' — 확정으로 받지 않음)
-    if (tn.step == 4 and not QS.of(tn.cur.slot).own_fix and any(x["path"].startswith("/acts/") for x in tn.fix_extra)
-            and plan.rec(tn.case["case_fields"], "allegation_change") and not any(x["path"] == "/case/allegation_change" for x in tn.fix_extra)):
-        # 4단계에서 혐의사실(행위 칸)을 고쳐 말했다: 조사 뒤 달라진 점이 있는 것이다(혐의사실 해석기 경로와 같은 규칙)
-        tn.fix_extra.append(_it("/case/allegation_change", "changed"))
-    elif (tn.ftext and tn.cur.slot == "change" and tn.confirm is None and not tn.st.get("pending") and _FIX_CUE.search(_bare(tn.ftext))
-          and len(_fix_split(tn.ftext)) > 1):
-        # 달라진 점 질문에 다른 칸 고쳐 말하기가 섞인 말('…달라진 건 없습니다. 다만 신청일을 12월 4일로 잘못 적었는데 12월 3일로'):
-        # 옛 값이 그대로 있는 행위 밖 칸만 뗀다. 행위 칸은 달라진 점 해석기가 읽는다.
+
+
+def _fix_prior(tn: _Turn) -> None:
+    """답과 앞 답 고쳐 말하기가 섞인 말: 고쳐 말한 마디를 떼어 그 칸에(가릴 수 있을 때만, 2026-12-07).
+    한 마디뿐인 말도 앞 칸을 고친 말이면('아까 비위 유형 없다고 했는데 갑질로 넣어 주세요') 지금 질문의 답으로 읽지 않는다(2026-12-07 감사)."""
+    if not _FIX_CUE.search(_bare(tn.ftext)) or _FIX.match(_bare(tn.ftext)):
+        return
+    tn.ftext, more_fix = _value_fixes(tn.case, tn.step, tn.st, tn.cur, tn.ftext, prior=bool(tn.fix_extra), db=tn.db)
+    tn.fix_extra += [x for x in more_fix if x["path"] not in {y["path"] for y in tn.fix_extra}]
+    if more_fix and tn.ftext and (P.asks_wait(_bare(tn.ftext).strip(" ,")) or P.is_chatter(_bare(tn.ftext).strip(" ,"))):
+        tn.ftext = ""  # 고쳐 말한 값을 떼고 남은 말이 '잠깐만요'뿐이면 지금 질문의 답이 아니다('확정하기 전에 …' — 확정으로 받지 않음)
+
+
+def _fix_beside_change(tn: _Turn) -> None:
+    """달라진 점 질문에 다른 칸 고쳐 말하기가 섞인 말('…달라진 건 없습니다. 다만 신청일을 12월 4일로 잘못 적었는데 12월 3일로'):
+    옛 값이 그대로 있는 행위 밖 칸만 뗀다. 행위 칸은 달라진 점 해석기가 읽는다."""
+    if (tn.ftext and tn.confirm is None and not tn.st.get("pending") and _FIX_CUE.search(_bare(tn.ftext))
+            and len(_fix_split(tn.ftext)) > 1):
         tn.ftext, more_fix = _value_fixes(tn.case, tn.step, tn.st, tn.cur, tn.ftext, fields_only=True, db=tn.db)
         tn.fix_extra += more_fix
+
+
+def _mark_changed(tn: _Turn) -> None:
+    """4단계에서 혐의사실(행위 칸)을 고쳐 말했다: 조사 뒤 달라진 점이 있는 것이다(혐의사실 해석기 경로와 같은 규칙)."""
+    paths = {x["path"] for x in tn.fix_extra}
+    if (tn.step == 4 and any(p.startswith("/acts/") for p in paths) and "/case/allegation_change" not in paths
+            and plan.rec(tn.case["case_fields"], "allegation_change")):
+        tn.fix_extra.append(_it("/case/allegation_change", "changed"))
+
+
+def _take_corrections(tn: _Turn):
+    """답에 섞인 고쳐 말하기를 떼어 그 칸의 값으로 둔다(tn.fix_extra). 남은 말은 지금 질문의 답으로 읽는다."""
+    spec = QS.of(tn.cur.slot)
+    if spec.own_fix:
+        if tn.cur.slot == "change":
+            _fix_beside_change(tn)
+        return
+    if _open_to_fix(tn) and not spec.free and tn.cur.slot != "done":
+        _fix_same_breath(tn)
+    if _open_to_fix(tn) and not spec.read_skip:
+        _fix_not_but(tn)
+    if _open_to_fix(tn) and (not spec.read_skip or tn.cur.slot == "confirm_snapshot"):  # 확정 전에 앞 답을 고쳐 말한 말도(2026-12-07)
+        _fix_prior(tn)
+    _mark_changed(tn)
 
 
 def _wait_or_ask_by_morph(tn: _Turn):
@@ -142,24 +175,61 @@ def _wait_or_ask_by_morph(tn: _Turn):
             tn.qtext, tn.ftext = " ".join(x for x in (tn.qtext, tn.ftext) if x), ""
 
 
+def _unknown_by_shape(tn: _Turn) -> bool:
+    """AI의 '아직 모름·미정' 표시가 꼴로도 확인되는가. 확인되면 '모름'으로 두거나(모른다는 마디) 저장하지 않고 기다린다(앞으로 정하겠다는 마디만).
+    규칙이 값을 읽는 말은, 모른다·정하겠다는 마디를 뺀 나머지에서 값이 읽히지 않을 때만
+    ('어떤 자료를 넣을지는 … 정할게요' → '어떤 자료'). 나머지에서 값이 읽히면('진술서는 넣을 건데 나머지는 …') 규칙에 맡긴다."""
+    unknown = _says_unknown(tn.ftext)
+    if QS.of(tn.cur.slot).free or not (unknown or _decides_later(tn.ftext)):
+        return False
+    if _rule_reads(tn.case, tn.st, tn.cur, tn.ftext) and _rule_reads(tn.case, tn.st, tn.cur, _decided_rest(tn.ftext)):
+        return False
+    tn.settled = True
+    if unknown:
+        tn.ai_unknown = True
+    else:
+        tn.hold, tn.ftext = True, ""
+    return True
+
+
+def _answer_only(tn: _Turn, rd) -> str:
+    """AI가 답으로 고른 부분만 읽으면 지금 질문의 규칙이 읽는 말('2번으로 할게요. (덧붙인 말)')의 그 부분."""
+    if not rd.answers or rd.others or rd.fixes or rd.asks or rd.chats or rd.unknowns:
+        return ""
+    mine = R.in_order([p.quote for p in rd.answers], tn.said)
+    ok = mine and mine != tn.said.strip() and _reads_nothing(tn.case, tn.st, tn.cur, tn.ftext) and not _reads_nothing(tn.case, tn.st, tn.cur, mine)
+    return mine if ok else ""
+
+
+def _share_out(tn: _Turn, rd, asks: list[str]) -> None:
+    """한 말에 여러 내용: 지금 질문의 답이 되는 부분만 지금 칸의 규칙으로 읽고, 나머지는 각자 자리로 보낸다.
+    다른 자리 조각은 근거(이름표 낱말·값 모양)가 있어야 넣는다. 근거 없는 조각이 있고 지금 질문의 답으로
+    표시된 부분이 없으면 말을 통째로 지금 칸의 규칙에 맡긴다(규칙이 읽으면 그 값, 못 읽으면 되묻는다)."""
+    tn.settled = True
+    tn.extra = _extra_items(tn.db, tn.case, tn.step, tn.st, tn.cur, rd.others + rd.fixes, tn.said, tn.extractor)
+    if asks:
+        if not tn.qtext:
+            tn.search_q = " ".join(rd.keywords)
+        tn.qtext = " ".join(x for x in (tn.qtext, *asks) if x)
+    mine = R.in_order([p.quote for p in rd.answers], tn.said)
+    if mine and not (tn.extra[0] or asks or rd.chats or rd.unknowns) and not _reads_nothing(tn.case, tn.st, tn.cur, tn.ftext):
+        # 답으로 표시한 부분 밖의 말을 어느 자리에도 넣지 못했다('피해자A 26.11.5 / 이가상 26.11.7'의 뒤쪽):
+        # 남은 말을 버리지 않고 통째로 지금 질문의 규칙이 읽는다(AI가 없을 때보다 덜 읽지 않게)
+        mine = tn.ftext
+    if mine or not (tn.extra[2] is not None or tn.extra[3]):
+        tn.ftext, tn.answered = mine, bool(mine)
+    elif asks:
+        tn.ftext = ""
+    else:
+        tn.answered = True  # 묻는 말로 표시된 조각이 없다: 값을 말한 것이므로 묻는 꼴만으로 빼지 않는다
+
+
 def _sort_parts(tn: _Turn, rd, blank):
     """해석기가 나눈 조각을 이 턴의 처리로 바꾼다: 모름·딴말·질문·지금 칸의 답·다른 자리. 돌려줌: AI가 읽지 못한 것과 같게 다룰지(blank)."""
     asks = [p.quote for p in rd.asks]
-    if R.only_unknown(rd) and not QS.of(tn.cur.slot).free and (
-            (known0 := _says_unknown(tn.ftext)) or _decides_later(tn.ftext)) and (
-            not _rule_reads(tn.case, tn.st, tn.cur, tn.ftext) or not _rule_reads(tn.case, tn.st, tn.cur, _decided_rest(tn.ftext))):
-        # AI의 '아직 모름·미정' 표시는 꼴로 확인될 때만 쓴다: 모른다는 마디가 있으면 그 칸을 '모름'으로,
-        # 앞으로 정하겠다는 마디만 있으면('…는 조사 끝나고 정할게요') 저장하지 않고 기다린다.
-        # 규칙이 값을 읽는 말은, 모른다·정하겠다는 마디를 뺀 나머지에서 값이 읽히지 않을 때만
-        # ('어떤 자료를 넣을지는 … 정할게요' → '어떤 자료'). 나머지에서 값이 읽히면('진술서는 넣을 건데 나머지는 …') 규칙에 맡긴다.
-        # 꼴로 확인되지 않는 표시는 쓰지 않는다(AI가 없을 때와 같게).
-        tn.settled = True
-        if known0:
-            tn.ai_unknown = True
-        else:
-            tn.hold, tn.ftext = True, ""
-    elif R.only_unknown(rd):
-        blank = True  # 꼴로 확인되지 않은 '모름' 표시: AI가 읽지 못한 것과 같게 다룬다(AI 판정으로 되묻지 않는다)
+    if R.only_unknown(rd):
+        if not _unknown_by_shape(tn):
+            blank = True  # 꼴로 확인되지 않은 '모름' 표시: AI가 읽지 못한 것과 같게 다룬다(AI 판정으로 되묻지 않는다)
     elif R.only_chat(rd) and _rule_reads(tn.case, tn.st, tn.cur, tn.ftext):
         pass  # 딴말로 표시됐지만 지금 질문의 규칙이 값을 읽는 답('요구로 갈게요'): 아래에서 그 규칙이 읽는다
     elif R.only_chat(rd):
@@ -169,32 +239,10 @@ def _sort_parts(tn: _Turn, rd, blank):
         tn.qtext, tn.ftext = " ".join(x for x in (tn.qtext, tn.ftext) if x), ""
     elif QS.of(tn.cur.slot).free and rd.answers and not asks:
         pass  # 행위 서술은 날짜·장소·상대방을 함께 말하는 답이다: 나누지 않고 그 질문의 규칙이 통째로 읽는다
-    elif (rd.answers and not (rd.others or rd.fixes or asks or rd.chats or rd.unknowns)
-          and (mine0 := R.in_order([p.quote for p in rd.answers], tn.said)) and mine0 != tn.said.strip()
-          and _reads_nothing(tn.case, tn.st, tn.cur, tn.ftext) and not _reads_nothing(tn.case, tn.st, tn.cur, mine0)):
-        # AI가 답으로 고른 부분만 읽으면 지금 질문의 규칙이 읽는 말('2번으로 할게요. (덧붙인 말)'): 그 부분으로 읽는다
-        tn.ftext, tn.answered = mine0, True
+    elif mine := _answer_only(tn, rd):
+        tn.ftext, tn.answered = mine, True
     elif rd.others or rd.fixes or asks or rd.chats:
-        # 한 말에 여러 내용: 지금 질문의 답이 되는 부분만 지금 칸의 규칙으로 읽고, 나머지는 각자 자리로 보낸다.
-        # 다른 자리 조각은 근거(이름표 낱말·값 모양)가 있어야 넣는다. 근거 없는 조각이 있고 지금 질문의 답으로
-        # 표시된 부분이 없으면 말을 통째로 지금 칸의 규칙에 맡긴다(규칙이 읽으면 그 값, 못 읽으면 되묻는다).
-        tn.settled = True
-        tn.extra = _extra_items(tn.db, tn.case, tn.step, tn.st, tn.cur, rd.others + rd.fixes, tn.said, tn.extractor)
-        if asks:
-            if not tn.qtext:
-                tn.search_q = " ".join(rd.keywords)
-            tn.qtext = " ".join(x for x in (tn.qtext, *asks) if x)
-        mine = R.in_order([p.quote for p in rd.answers], tn.said)
-        if mine and not (tn.extra[0] or asks or rd.chats or rd.unknowns) and not _reads_nothing(tn.case, tn.st, tn.cur, tn.ftext):
-            # 답으로 표시한 부분 밖의 말을 어느 자리에도 넣지 못했다('피해자A 26.11.5 / 이가상 26.11.7'의 뒤쪽):
-            # 남은 말을 버리지 않고 통째로 지금 질문의 규칙이 읽는다(AI가 없을 때보다 덜 읽지 않게)
-            mine = tn.ftext
-        if mine or not (tn.extra[2] is not None or tn.extra[3]):
-            tn.ftext, tn.answered = mine, bool(mine)
-        elif asks:
-            tn.ftext = ""
-        else:
-            tn.answered = True  # 묻는 말로 표시된 조각이 없다: 값을 말한 것이므로 묻는 꼴만으로 빼지 않는다
+        _share_out(tn, rd, asks)
     return blank
 
 

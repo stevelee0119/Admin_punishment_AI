@@ -123,61 +123,67 @@ def read_notice_special(c: AnswerCtx) -> Answer:
     return Answer(items, [], follow, flags)
 
 
+def _status_items(targets: list[str], status: str, at: str | None = None) -> list[dict]:
+    """문서(notice 고지서·attend 출석통지서)마다 전달 상태와 도달 일시."""
+    return [x for t in targets for x in [_it(f"/case/{t}_doc_status", status)] + ([_it(f"/case/{t}_received_at", at)] if at else [])]
+
+
+def _same_as_notice(case: dict, text: str) -> list[dict]:
+    """'같이 전달했어요'·'같은 날 줬어요'·'위와 같음': 앞의 고지서 전달을 이어 받는다(사용자 의견 2026-12-02).
+    '같은 날 14시에'처럼 시각만 새로 말하면 날짜만 이어 받는다."""
+    prev_at = _cf(case, "notice_received_at")
+    hm = _HHMM.search(when.parse("2000년 1월 1일 " + text).time_text or "")
+    at = f"{prev_at[:10]} {hm.group(1)}:{hm.group(2)}" if prev_at and hm else prev_at
+    return _status_items(["attend"], _cf(case, "notice_doc_status"), at)
+
+
+def _each_document(text: str) -> Answer:
+    """고지서와 출석통지서를 따로 말한 답: 마디별로 처리(연도는 다른 마디에서 빌려 쓸 수 있음)."""
+    items: list[dict] = []
+    parts = re.split(r"(?:줬고|주었고|했고|전했고|받았고)\s*|,\s*", text)
+    years = [y for y in (_YEAR.search(p_) for p_ in parts) if y]
+    for p_ in parts:
+        t_ = "notice" if "고지서" in p_ else "attend" if re.search(r"출석\s*통지", p_) else None
+        if not t_:
+            continue
+        w = when.parse(p_ if _YEAR.search(p_) or not years else f"{years[0].group(0)} {p_}")
+        hm = _HHMM.search(w.time_text or "")
+        if w.dates and hm:
+            items += _status_items([t_], "delivered", f"{w.dates[0]} {hm.group(1)}:{hm.group(2)}")
+        elif re.search(r"아직|예정", p_):
+            items += _status_items([t_], "not_yet")
+    return Answer(items, [], None if items else C.ASK["time" if years else "year"], [])
+
+
+def _documents_said(slot: str, text: str) -> list[str]:
+    """말한 문서: 둘 다·하나·말하지 않았으면 지금 묻는 문서."""
+    if re.search(r"둘\s*다|모두|같이|함께|두\s*(?:개|문서|서류)", text):
+        return ["notice", "attend"]
+    if re.search(r"출석\s*통지", text):
+        return ["attend"]
+    return ["notice"] if "고지서" in text else [slot.split("_")[0]]
+
+
 def read_doc_delivery(c: AnswerCtx) -> Answer:
     slot, case, text, st = c.slot, c.case, c.text, c.st
-    it = _it
-    items: list[dict] = []
-    follow = None
-    flags: list[str] = []
-    if slot == "attend_delivery" and not (st.get("pending") or {}).get("slot") and _SAME.search(text) and not when.parse(text).dates \
+    pend = st.get("pending") or {}
+    if slot == "attend_delivery" and not pend.get("slot") and _SAME.search(text) and not when.parse(text).dates \
             and _cf(case, "notice_doc_status"):
-        # '같이 전달했어요'·'같은 날 줬어요'·'위와 같음': 앞의 고지서 전달을 이어 받는다(사용자 의견 2026-12-02).
-        # '같은 날 14시에'처럼 시각만 새로 말하면 날짜만 이어 받는다.
-        prev_at = _cf(case, "notice_received_at")
-        hm = _HHMM.search(when.parse("2000년 1월 1일 " + text).time_text or "")
-        items.append(it("/case/attend_doc_status", _cf(case, "notice_doc_status")))
-        if prev_at:
-            items.append(it("/case/attend_received_at", f"{prev_at[:10]} {hm.group(1)}:{hm.group(2)}" if hm else prev_at))
-    elif slot in ("notice_delivery", "attend_delivery"):
-        pend = st.get("pending") or {}
-        extra = pend.get("extra") if pend.get("slot") == slot else None
-        names = {"notice": bool(re.search(r"고지서", text)), "attend": bool(re.search(r"출석\s*통지서|출석\s*통지", text))}
-        if not extra and names["notice"] and names["attend"] and not re.search(r"둘\s*다|모두|같이|함께", text):
-            # 문서마다 따로 말한 경우: 마디별로 처리(연도는 다른 마디에서 빌려 쓸 수 있음)
-            parts = re.split(r"(?:줬고|주었고|했고|전했고|받았고)\s*|,\s*", text)
-            years = [y for y in (_YEAR.search(p_) for p_ in parts) if y]
-            for p_ in parts:
-                t_ = "notice" if "고지서" in p_ else "attend" if re.search(r"출석\s*통지", p_) else None
-                if not t_:
-                    continue
-                w = when.parse(p_ if _YEAR.search(p_) or not years else f"{years[0].group(0)} {p_}")
-                hm = _HHMM.search(w.time_text or "")
-                if w.dates and hm:
-                    items += [it(f"/case/{t_}_doc_status", "delivered"), it(f"/case/{t_}_received_at", f"{w.dates[0]} {hm.group(1)}:{hm.group(2)}")]
-                elif re.search(r"아직|예정", p_):
-                    items.append(it(f"/case/{t_}_doc_status", "not_yet"))
-            if not items:
-                follow = C.ASK["year"] if not years else C.ASK["time"]
-            return Answer(items, [], follow, flags)
-        if extra:
-            targets = extra["targets"]
-        else:
-            both = re.search(r"둘\s*다|모두|같이|함께|두\s*(?:개|문서|서류)", text)
-            targets = ["notice", "attend"] if both else (["attend"] if names["attend"] else ["notice"] if names["notice"] else [slot.split("_")[0]])
-        if not extra and re.search(r"아직|예정", text):
-            items += [it(f"/case/{t}_doc_status", "not_yet") for t in targets]
-        elif not extra and re.search(r"거부|주소\s*불명|전하지\s*못|전달\s*(?:불가|못)|연락\s*(?:두절|안\s*돼)", text):
-            items += [it(f"/case/{t}_doc_status", "undeliverable") for t in targets]
-            prev = _cf(case, "notice_special")
-            items.append(it("/case/notice_special", ((prev + " / ") if prev else "") + formal(text)))
-        else:
-            st["_extra"] = {"targets": targets}
-            v, follow, _src = _resolve_dt(slot, text, st, need_time=True)
-            st.pop("_extra", None)
-            if v:
-                for t in targets:
-                    items += [it(f"/case/{t}_doc_status", "delivered"), it(f"/case/{t}_received_at", v)]
-    return Answer(items, [], follow, flags)
+        return Answer(_same_as_notice(case, text), [], None, [])
+    extra = pend.get("extra") if pend.get("slot") == slot else None
+    if not extra and "고지서" in text and re.search(r"출석\s*통지", text) and not re.search(r"둘\s*다|모두|같이|함께", text):
+        return _each_document(text)
+    targets = extra["targets"] if extra else _documents_said(slot, text)
+    if not extra and re.search(r"아직|예정", text):
+        return Answer(_status_items(targets, "not_yet"), [], None, [])
+    if not extra and re.search(r"거부|주소\s*불명|전하지\s*못|전달\s*(?:불가|못)|연락\s*(?:두절|안\s*돼)", text):
+        prev = _cf(case, "notice_special")
+        return Answer(_status_items(targets, "undeliverable")
+                      + [_it("/case/notice_special", ((prev + " / ") if prev else "") + formal(text))], [], None, [])
+    st["_extra"] = {"targets": targets}
+    v, follow, _src = _resolve_dt(slot, text, st, need_time=True)
+    st.pop("_extra", None)
+    return Answer(_status_items(targets, "delivered", v) if v else [], [], follow, [])
 
 
 def read_members(c: AnswerCtx) -> Answer:
@@ -227,37 +233,30 @@ def read_gender(c: AnswerCtx) -> Answer:
     return Answer(items, [], follow, flags)
 
 
-def read_recusal(c: AnswerCtx) -> Answer:
-    case, text, st = c.case, c.text, c.st
-    it = _it
-    items: list[dict] = []
-    follow = None
-    flags: list[str] = []
-    flags.append("recusal")
-    pend = st.get("pending") or {}
-    prior = ""
-    # 위원 수만 받은 사건: 말에 나온 사람을 위원 자리에 직위로 적어 아래에서 그 위원을 찾을 수 있게 한다(2026-12-05)
-    case, labeled = label_unnamed(case, ((pend.get("text") or "") + ", " if pend.get("need") == "recusal_check" else "") + text)
-    for mid, who in labeled:
-        if who != "위원장":
-            items.append(it(f"/members/{mid}/position", who))
-    if pend.get("need") == "recusal_check":  # 제30조 원문을 보여 주고 되물은 뒤의 답
-        st.pop("pending", None)
-        prior = pend.get("text") or ""
-        hos = [int(n) for n in re.findall(r"([1-4])\s*호", text)]
-        if hos and not _is_no(text):
-            spans = _member_spans(case, text) or _member_spans(case, prior)
-            mids = list(dict.fromkeys(mid for _a, _b, mid in spans))
-            if mids:  # 위원을 특정하지 못하면 짐작하지 않는다
-                by_ho = {ho: d for (_p, ho, d) in RECUSAL_GROUNDS}
-                hits0 = {mid: [(f"제{n}호", f"제{n}호", by_ho[f"제{n}호"]) for n in hos] for mid in mids}
-                for mb in case["members"]:
-                    items.append(it(f"/members/{mb['id']}/recusal", "제척" if mb["id"] in hits0 else "해당 없음"))
-                st["after"] = "recusal_advice"
-                st["recusal_note"] = recusal_note(case, hits0)
-                return Answer(items, [], follow, flags)
-        if not _is_no(text):
-            text = (prior + ", " + text) if prior else text
+def _recusal_items(case: dict, pick) -> list[dict]:
+    """위원마다 제척 여부 한 줄. pick(위원 id) → 값."""
+    return [_it(f"/members/{mb['id']}/recusal", pick(mb["id"])) for mb in case["members"]]
+
+
+def _excluded(case: dict, st: dict, hits: dict) -> list[dict]:
+    """제척 사유가 있는 위원은 '제척', 나머지는 '해당 없음'으로 적고 조문과 함께 제외를 안내한다."""
+    st["after"] = "recusal_advice"
+    st["recusal_note"] = recusal_note(case, hits)
+    return _recusal_items(case, lambda mid: "제척" if mid in hits else "해당 없음")
+
+
+def _by_ho(case: dict, text: str, prior: str) -> dict:
+    """제30조 원문을 보고 'N호'라고 답했으면 그 위원의 제척 사유. 위원을 특정하지 못하면 짐작하지 않는다."""
+    hos = [int(n) for n in re.findall(r"([1-4])\s*호", text)]
+    if not hos or _is_no(text):
+        return {}
+    spans = _member_spans(case, text) or _member_spans(case, prior)
+    by_ho = {ho: d for (_p, ho, d) in RECUSAL_GROUNDS}
+    return {mid: [(f"제{n}호", f"제{n}호", by_ho[f"제{n}호"]) for n in hos] for mid in dict.fromkeys(m for _a, _b, m in spans)}
+
+
+def _named_recusals(case: dict, text: str) -> tuple[bool, dict[str, str]]:
+    """'제척·기피·회피'라고 말한 위원. 돌려줌: (그 낱말을 말했는가, {위원 id: 갈래})."""
     kinds = list(re.finditer(r"제척|기피|회피", text))
     hit: dict[str, str] = {}
     for mb in case["members"]:
@@ -266,28 +265,37 @@ def read_recusal(c: AnswerCtx) -> Answer:
             before = re.split(r"[,.]", text[: k.start()])[-1]
             if pos and pos in before:
                 hit[mb["id"]] = k.group(0)
-    if kinds and not hit and _is_no(text) and not _member_spans(case, text):
-        kinds = []  # 위원을 짚지 않고 '기피 대상자는 없습니다': 제척·기피·회피는 주제어일 뿐이다(2026-12-25)
-    reason_hits = {} if kinds else recusal_reasons(case, text)
-    if reason_hits:  # '부소대장이 피해자야': 제척 사유(훈령 제30조①)에 해당하는 낱말 → 그 위원은 제척, 조문과 함께 제외 안내
-        for mb in case["members"]:
-            items.append(it(f"/members/{mb['id']}/recusal", "제척" if mb["id"] in reason_hits else "해당 없음"))
-        st["after"] = "recusal_advice"
-        st["recusal_note"] = recusal_note(case, reason_hits)
-        return Answer(items, [], follow, flags)
-    if not _is_no(text) and (not kinds or not hit) and not prior:
+    if not hit and _is_no(text) and not _member_spans(case, text):
+        return False, {}  # 위원을 짚지 않고 '기피 대상자는 없습니다': 제척·기피·회피는 주제어일 뿐이다(2026-12-25)
+    return bool(kinds), hit
+
+
+def read_recusal(c: AnswerCtx) -> Answer:
+    text, st, flags = c.text, c.st, ["recusal"]
+    pend = st.get("pending") or {}
+    again = pend.get("need") == "recusal_check"  # 제30조 원문을 보여 주고 되물은 뒤의 답
+    prior = (pend.get("text") or "") if again else ""
+    # 위원 수만 받은 사건: 말에 나온 사람을 위원 자리에 직위로 적어 아래에서 그 위원을 찾을 수 있게 한다(2026-12-05)
+    case, labeled = label_unnamed(c.case, (prior + ", " if again else "") + text)
+    items = [_it(f"/members/{mid}/position", who) for mid, who in labeled if who != "위원장"]
+    if again:
+        st.pop("pending", None)
+        hits = _by_ho(case, text, prior)
+        if hits:
+            return Answer(items + _excluded(case, st, hits), [], None, flags)
+        if not _is_no(text):
+            text = (prior + ", " + text) if prior else text
+    said, hit = _named_recusals(case, text)
+    reasons = {} if said else recusal_reasons(case, text)
+    if reasons:  # '부소대장이 피해자야': 제척 사유(훈령 제30조①)에 해당하는 낱말 → 그 위원은 제척, 조문과 함께 제외 안내
+        return Answer(items + _excluded(case, st, reasons), [], None, flags)
+    if not _is_no(text) and not hit and not prior:
         # '없다'가 아닌데 제척 사유·위원을 맞추지 못했으면 훈령 제30조 원문을 보여 주고 어느 호에 해당하는지 되묻는다(2026-12-05)
         st["pending"] = {"need": "recusal_check", "text": text}
         st["after"] = "recusal_check"
-    for mb in case["members"]:
-        if kinds and not hit:
-            v = "확인 필요"  # 누구인지 맞추지 못했으면 '해당 없음'으로 두지 않는다
-        elif kinds:
-            v = hit.get(mb["id"], "해당 없음")
-        else:
-            v = "해당 없음" if _is_no(text) else "확인 필요"
-        items.append(it(f"/members/{mb['id']}/recusal", v))
-    return Answer(items, [], follow, flags)
+    # 누구인지 맞추지 못했으면 '해당 없음'으로 두지 않는다
+    rest = "해당 없음" if hit or (not said and _is_no(text)) else "확인 필요"
+    return Answer(items + _recusal_items(case, lambda mid: hit.get(mid, rest)), [], None, flags)
 
 
 def read_opinion_office(c: AnswerCtx) -> Answer:

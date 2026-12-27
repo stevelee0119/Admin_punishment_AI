@@ -32,10 +32,11 @@ from .read_topic import _REASON_SENT, _act_mentions, _np_mods, _topic_clauses, _
 from .engine_msgs import _WORD, _ack, _example, _show, _spoken, sort_acts_by_date  # noqa: F401
 from .questions.step2 import _cites, _duty_statement, _picks  # noqa: F401
 from .engine_public import _left_out  # noqa: F401
-from .engine_read import (  # noqa: F401
-    _act_items, _amount_change, _at_act_items, _is_unknown, _loc, _place_change, _question_words, _reason_clause, _split_question, _strip_when,
-    _victim_request_items, normalize_input,
-)
+from .engine_read import _question_words, _victim_request_items  # noqa: F401
+from .read_act import _act_items, _at_act_items, _reason_clause, _strip_when  # noqa: F401
+from .read_base import _is_unknown, _split_question, normalize_input  # noqa: F401
+from .read_change import _amount_change, _place_change  # noqa: F401
+from .read_place import _loc  # noqa: F401
 from .engine_text import _bare, _it  # noqa: F401
 from .engine_slots import (  # noqa: F401
     _first_pick, _not_material_sentence, _tells_act, _violation_types, authority_choice, material_entries, strip_filler,

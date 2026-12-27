@@ -448,104 +448,116 @@ def _cand(text: str, path: str, value: str, quote: str) -> Candidate | None:
     return Candidate(path, value, quote, i, i + len(quote))
 
 
+def _find_name(text: str) -> str | None:
+    """'이름은 김가상', '성명: 김가상'."""
+    nm = re.search(r"(?:이름|성명)\s*(?:은|는|이|:)?\s*([가-힣]{2,4}?)(?=이에요|예요|이요|입니다|이고|이며|요|[\s,.]|$)", text)
+    return nm.group(1) if nm and not _ranks.is_rank(nm.group(1)) else None
+
+
+def _find_own_position(text: str, unit: str | None, name: str | None) -> str | None:
+    # '직책을·직책의·직책에'처럼 이름표 뒤에 다른 조사가 붙으면 이름표 꼴이 아니다(조사 '을'을 값으로 읽던 결함, 2026-12-14 세트 8 개발)
+    lab = re.search(r"직책(?![을를의에도만])\s*(?:은|는|이|:)?\s*([^\s,.]+?)(?:이에요|예요|이요|입니다|이고|이며|요)?(?=[\s,.]|$)", text)
+    # 직책은 계급·성명 앞에 올 수도 있다('군수과 보급병 상병 손희진', 2026-12-05). 문장 전체에서 찾되 소속·성명 자리는 뺀다.
+    skip = tuple((i, i + len(x)) for x in (unit, name) if x for i in [text.find(x)] if i >= 0)
+    pm = None if lab else find_position(text, 0, skip)
+    pos = lab.group(1) if lab else (pm.group(1) if pm else None)
+    return pos if pos and not _ranks.is_rank(pos) else None
+
+
+def _subject_rule(text: str) -> list:
+    """대상자 답: 계급·성명·소속·직책·군번."""
+    out = []
+    m = _RANK_NAME.search(text)
+    r = None if m else _ranks.search(text, r"이고|이며|입니다|이다|이에요|예요|이요|요|[\s,.)]|$")  # 성명 없이 계급만 말한 경우
+    if m or r:
+        said = (m or r).group(1)
+        out.append(_cand(text, "/subject/rank", _ranks.canonical(said), said))
+    name = m.group(2) if m else _find_name(text)
+    if name:
+        out.append(_cand(text, "/subject/name", name, name))
+    u = find_unit(text, exclude=tuple(x for x in (name,) if x))
+    if u:
+        out.append(_cand(text, "/subject/unit", u, u))
+    pos = _find_own_position(text, u, name)
+    if pos:
+        out.append(_cand(text, "/subject/position", pos, pos))
+    sn = re.search(r"(?<!\d)\d{2}-\d{5,8}(?!\d)", text)
+    if sn:  # 군번을 함께 말한 경우
+        out.append(_cand(text, "/subject/service_number", sn.group(0), sn.group(0)))
+    return out
+
+
+def _date_rule(text: str, spec: QuestionSpec, fd, context: dict) -> list:
+    """날짜 칸. 일시 칸이 함께 있으면 시각이 붙은 날짜는 일시 칸 몫이므로 쓰지 않는다."""
+    if any(f.kind == "datetime" for f in spec.fields):
+        if sum(1 for f in spec.fields if f.kind == "date") != 1:
+            return []
+        spans = [m.span() for m in _DT.finditer(text)]
+        plain = [h for h in find_dates(text) if not any(a <= h.start < b for a, b in spans)]
+        p = resolve_path(fd, "", context) if len(plain) == 1 else None
+        return [_cand(text, p, plain[0].value, plain[0].quote)] if p else []
+    if spec.id == "s01_acts" and act_range(text):
+        return []  # 기간('~부터 ~까지')은 _act_rule이 시작일·종료일로 처리한다
+    out = []
+    for k, h in enumerate(find_dates(text)[: None if spec.multi else 1]):
+        p = resolve_path(fd, str(k + 1) if spec.multi else "", context)
+        out.append(_cand(text, p, h.value, h.quote) if p else None)
+    return out
+
+
+def _datetime_rule(text: str, spec: QuestionSpec, fd, context: dict) -> list:
+    """일시 칸이 하나이고 말한 일시도 하나일 때만."""
+    dts = list(_DT.finditer(text))
+    if sum(1 for f in spec.fields if f.kind == "datetime") != 1 or len(dts) != 1:
+        return []
+    val, p = iso_dt(dts[0]), resolve_path(fd, "", context)
+    return [_cand(text, p, val, dts[0].group(0).strip())] if p and val else []
+
+
+def _enum_rule(text: str, spec: QuestionSpec, fd, context: dict) -> list:
+    """고르는 칸: 짧은 답(예: '없습니다', '예')이나 키워드가 분명한 문장만 규칙으로 처리한다."""
+    if spec.id in ("s01_subject", "s02_parties", "s06_members", "s06_vote") or not _enum_ok(spec, fd):
+        return []
+    for sentence in re.split(r"(?<=[.!?。])\s+|\n", text):
+        val = normalize(fd, sentence)
+        if val is None:
+            continue
+        if spec.id == "s03_prefs" and not any(w in sentence for w in fd.label.replace("·", " ").split()[:2]) and len(spec.fields) > 1:
+            continue  # 여러 의사 항목 중 어느 것인지 문장에 드러나지 않으면 LLM·사용자에게 맡긴다
+        p = resolve_path(fd, "1", context)
+        c = _cand(text, p, val, sentence.strip()) if p else None
+        if c:
+            return [c]
+    return []
+
+
+def _party_rule(text: str) -> list:
+    out = []
+    # '피해자 A', '목격자 B가', '참고인 갑은' 같은 비식별 표기(뒤에 붙는 조사는 표기에서 뺀다)
+    for k, m in enumerate(re.finditer(r"(피해자|목격자|참고인|관련자)\s?([A-Z]|갑|을|병|정)(?![A-Za-z])", text)):
+        rel = {"피해자": "피해자", "목격자": "목격자"}.get(m.group(1), "기타")
+        out += [_cand(text, f"/parties/+{k + 1}/alias", m.group(0), m.group(0)),
+                            _cand(text, f"/parties/+{k + 1}/relation", rel, m.group(0))]
+    return out
+
+
+_BY_KIND = {"datetime": _datetime_rule, "date": _date_rule, "enum": _enum_rule}
+
+
 def rule_extract(text: str, spec: QuestionSpec, context: dict) -> list[Candidate]:
     """1차 규칙 추출. 확실한 정형 값만 뽑는다."""
-    out: list[Candidate] = []
-    fds = {f.key: f for f in spec.fields}
     if spec.id in WHOLE_TEXT:
-        fd = fds[WHOLE_TEXT[spec.id]]
+        fd = next(f for f in spec.fields if f.key == WHOLE_TEXT[spec.id])
         p = resolve_path(fd, "", context)
-        if p and text.strip():
-            c = _cand(text, p, text.strip(), text.strip())
-            if c:
-                out.append(c)
-        return out
-    if spec.id == "s01_subject":
-        m = _RANK_NAME.search(text)
-        if m:
-            out += [c for c in (_cand(text, "/subject/rank", _ranks.canonical(m.group(1)), m.group(1)), _cand(text, "/subject/name", m.group(2), m.group(2))) if c]
-        else:
-            r = _ranks.search(text, r"이고|이며|입니다|이다|이에요|예요|이요|요|[\s,.)]|$")
-            if r:  # 성명 없이 계급만 말한 경우
-                c = _cand(text, "/subject/rank", _ranks.canonical(r.group(1)), r.group(1))
-                if c:
-                    out.append(c)
-        name = m.group(2) if m else None
-        if not name:  # '이름은 김가상', '성명: 김가상'
-            nm = re.search(r"(?:이름|성명)\s*(?:은|는|이|:)?\s*([가-힣]{2,4}?)(?=이에요|예요|이요|입니다|이고|이며|요|[\s,.]|$)", text)
-            if nm and not _ranks.is_rank(nm.group(1)):
-                name = nm.group(1)
-                c = _cand(text, "/subject/name", name, name)
-                if c:
-                    out.append(c)
-        u = find_unit(text, exclude=tuple(x for x in (name,) if x))
-        if u:
-            c = _cand(text, "/subject/unit", u, u)
-            if c:
-                out.append(c)
-        # '직책을·직책의·직책에'처럼 이름표 뒤에 다른 조사가 붙으면 이름표 꼴이 아니다(조사 '을'을 값으로 읽던 결함, 2026-12-14 세트 8 개발)
-        lab = re.search(r"직책(?![을를의에도만])\s*(?:은|는|이|:)?\s*([^\s,.]+?)(?:이에요|예요|이요|입니다|이고|이며|요)?(?=[\s,.]|$)", text)
-        # 직책은 계급·성명 앞에 올 수도 있다('군수과 보급병 상병 손희진', 2026-12-05). 문장 전체에서 찾되 소속·성명 자리는 뺀다.
-        skip = tuple((i, i + len(x)) for x in (u, name) if x for i in [text.find(x)] if i >= 0)
-        pm = None if lab else find_position(text, 0, skip)
-        pos = lab.group(1) if lab else (pm.group(1) if pm else None)
-        if pos and not _ranks.is_rank(pos):
-            c = _cand(text, "/subject/position", pos, pos)
-            if c:
-                out.append(c)
-        sn = re.search(r"(?<!\d)\d{2}-\d{5,8}(?!\d)", text)
-        if sn:  # 군번을 함께 말한 경우
-            c = _cand(text, "/subject/service_number", sn.group(0), sn.group(0))
-            if c:
-                out.append(c)
-    dts = list(_DT.finditer(text))
-    dt_spans = [m.span() for m in dts]
-    n_dt = sum(1 for f in spec.fields if f.kind == "datetime")
-    n_date = sum(1 for f in spec.fields if f.kind == "date")
+        c = _cand(text, p, text.strip(), text.strip()) if p and text.strip() else None
+        return [c] if c else []
+    found = _subject_rule(text) if spec.id == "s01_subject" else []
     for fd in spec.fields:
-        if fd.kind == "datetime" and n_dt == 1 and len(dts) == 1:
-            val = iso_dt(dts[0])
-            p = resolve_path(fd, "", context)
-            c = _cand(text, p, val, dts[0].group(0).strip()) if (p and val) else None
-            if c:
-                out.append(c)
-        elif fd.kind == "date" and n_date == 1 and n_dt >= 1:
-            # 시각이 붙은 날짜는 일시 항목 몫이므로 날짜 항목에 쓰지 않는다.
-            plain = [h for h in find_dates(text) if not any(a <= h.start < b for a, b in dt_spans)]
-            if len(plain) == 1:
-                p = resolve_path(fd, "", context)
-                c = _cand(text, p, plain[0].value, plain[0].quote) if p else None
-                if c:
-                    out.append(c)
-        elif fd.kind == "date" and n_dt == 0:
-            if spec.id == "s01_acts" and act_range(text):
-                continue  # 기간('~부터 ~까지')은 _act_rule이 시작일·종료일로 처리한다
-            for k, h in enumerate(find_dates(text)):
-                p = resolve_path(fd, str(k + 1) if spec.multi else "", context)
-                c = _cand(text, p, h.value, h.quote) if p else None
-                if c:
-                    out.append(c)
-                if not spec.multi:
-                    break
-        elif fd.kind == "enum" and spec.id not in ("s01_subject", "s02_parties", "s06_members", "s06_vote") and _enum_ok(spec, fd):
-            # 짧은 답(예: '없습니다', '예')이나 키워드가 분명한 문장만 규칙으로 처리한다.
-            for sentence in re.split(r"(?<=[.!?。])\s+|\n", text):
-                val = normalize(fd, sentence)
-                if val is None:
-                    continue
-                if spec.id == "s03_prefs" and not any(w in sentence for w in fd.label.replace("·", " ").split()[:2]) and len(spec.fields) > 1:
-                    continue  # 여러 의사 항목 중 어느 것인지 문장에 드러나지 않으면 LLM·사용자에게 맡긴다
-                p = resolve_path(fd, "1", context)
-                c = _cand(text, p, val, sentence.strip()) if p else None
-                if c:
-                    out.append(c)
-                    break
+        if fd.kind in _BY_KIND:
+            found += _BY_KIND[fd.kind](text, spec, fd, context)
     if spec.id == "s02_parties":
-        # '피해자 A', '목격자 B가', '참고인 갑은' 같은 비식별 표기(뒤에 붙는 조사는 표기에서 뺀다)
-        for k, m in enumerate(re.finditer(r"(피해자|목격자|참고인|관련자)\s?([A-Z]|갑|을|병|정)(?![A-Za-z])", text)):
-            rel = {"피해자": "피해자", "목격자": "목격자"}.get(m.group(1), "기타")
-            out += [c for c in (_cand(text, f"/parties/+{k + 1}/alias", m.group(0), m.group(0)),
-                                _cand(text, f"/parties/+{k + 1}/relation", rel, m.group(0))) if c]
+        found += _party_rule(text)
+    out: list[Candidate] = [c for c in found if c]
     if spec.id == "s01_acts":
         _act_rule(text, out)
     if spec.id in ("s06_vote", "s07_final"):

@@ -502,6 +502,40 @@ def _known_path(case: dict, path: str) -> bool:
     return False
 
 
+def _label_targets(case: dict, step: int, st: dict, cur) -> list[tuple[str, str, str]]:
+    """1~2단계에서 항목 이름으로 받는 칸: (이름, 경로, 지금 값 또는 빈 글). 지금 질문의 칸은 뺀다."""
+    acts = case.get("acts") or []
+    act = _act(case, cur.act_id) if cur.act_id else (acts[0] if len(acts) == 1 else None)  # noqa: SLF001
+    now_paths = {i["path"] for i in slot_items(cur, case, st)[0]} if cur.slot != "done" else set()
+    out = []
+    for lab in ROUTE_FIELDS:
+        path = _LABEL_PATH[lab]
+        if path.startswith("/"):
+            cell = (case["subject"] if path.startswith("/subject/") else case["case_fields"]).get(path.rsplit("/", 1)[1]) or {}
+        elif act:
+            cell, path = act["fields"].get(path) or {}, f"/acts/{act['id']}/{path}"
+        else:
+            continue
+        if path not in now_paths:
+            v = known(cell)
+            out.append((lab, path, f"현재 값: {_show(v)}" if v not in (None, "") else ""))
+    return out
+
+
+def _next_targets(case: dict, step: int, st: dict, cur, covered: set[str], shown: set[str]) -> list:
+    """곧 물을 질문(이미 칸으로 보인 것은 뺀다)."""
+    out = []
+    for q in upcoming(case, step, st, cur, NEXT_MAX + 3):
+        if getattr(q, "cond", None) is not None:  # 갈림길 너머 질문(지금 답에 달림)은 AI 자리로 보이지 않는다(예전 목록 그대로)
+            continue
+        paths = {i["path"] for i in slot_items(q, case, st)[0]}
+        if not ((paths and paths <= shown) or (P.asked(q.slot) & covered)):
+            out.append(q)
+        if len(out) >= NEXT_MAX:
+            break
+    return out
+
+
 def targets_for(case: dict, step: int, st: dict, cur, said: str | None = None) -> list[Target]:
     """이 턴에 조각을 보낼 수 있는 자리. 칸 이름·종류·질문 글은 모두 이미 있는 자료(place.FIELDS·plan·domain.fields)에서 읽는다."""
     out: list[Target] = []
@@ -522,38 +556,11 @@ def targets_for(case: dict, step: int, st: dict, cur, said: str | None = None) -
             add("asked" if k in mine else "open", lab, k, P._KIND_HINT.get(kind, ""))  # noqa: SLF001
             covered.add(k)
     elif step <= LABEL_STEP_MAX:
-        acts = case.get("acts") or []
-        act = _act(case, cur.act_id) if cur.act_id else (acts[0] if len(acts) == 1 else None)  # noqa: SLF001
-        now_paths = {i["path"] for i in slot_items(cur, case, st)[0]} if cur.slot != "done" else set()
-        for lab in ROUTE_FIELDS:
-            path = _LABEL_PATH[lab]
-            if path.startswith("/"):
-                cell = (case["subject"] if path.startswith("/subject/") else case["case_fields"]).get(path.rsplit("/", 1)[1]) or {}
-                full = path
-            elif act:
-                cell = act["fields"].get(path) or {}
-                full = f"/acts/{act['id']}/{path}"
-            else:
-                continue
-            if full in now_paths:
-                continue
-            shown.add(full)
-            v = known(cell)
-            if v not in (None, ""):
-                add("filled", lab, lab, f"현재 값: {_show(v)}")
-            else:
-                add("label", lab, lab)
-    n = 0
-    for q in upcoming(case, step, st, cur, NEXT_MAX + 3):
-        if getattr(q, "cond", None) is not None:  # 갈림길 너머 질문(지금 답에 달림)은 AI 자리로 보이지 않는다(예전 목록 그대로)
-            continue
-        paths = {i["path"] for i in slot_items(q, case, st)[0]}
-        if (paths and paths <= shown) or (P.asked(q.slot) & covered):
-            continue
+        for lab, path, now in _label_targets(case, step, st, cur):
+            shown.add(path)
+            add("filled" if now else "label", lab, lab, now)
+    for q in _next_targets(case, step, st, cur, covered, shown):
         add("next", first_sentence(q.text), q.slot, "", q.act_id, q.text)
-        n += 1
-        if n >= NEXT_MAX:
-            break
     # 이미 답한 자리는 고쳐 말하는 표지가 말에 있을 때만 보인다: 표지가 없으면 코드가 그 조각을 어차피 받지 않으므로
     # 목록만 길어져 작은 모델이 칸 이름을 베끼게 한다(2026-12-08 외부 검토·실측). said를 주지 않으면 예전처럼 모두 보인다.
     b = _bare(said) if said is not None else None  # noqa: SLF001

@@ -133,7 +133,8 @@ def test_questions_do_not_call_the_engine():
 # 함수 안 import로 서로를 부르는 대화 모듈 묶음(설계서 §2). 묶음 안에서 '누가 누구를 함수 안에서 부르는가'의 짝 수가 늘지 않아야 한다.
 _CYCLE = {"change", "engine", "engine_base", "engine_text", "engine_ctx", "engine_read", "engine_slots", "engine_msgs", "engine_public",
           "engine_interp", "interpret", "late", "place", "plan", "revise", "questions",
-          "turn_send", "turn_finish", "turn_state", "turn_edit", "turn_open", "turn_interpret", "turn_answer", "turn_apply", "read_common", "read_fix", "read_topic"}
+          "turn_send", "turn_finish", "turn_state", "turn_edit", "turn_open", "turn_interpret", "turn_answer", "turn_apply", "read_common", "read_fix", "read_topic",
+          "read_base", "read_place", "read_act", "read_change"}
 _LAZY_PAIRS_MAX = 0  # 시작할 때 12 → 과제 3·5에서 8 → 과제 8에서 0(change↔revise는 한자어 수 읽기를 revise로, interpret↔engine_interp는
 # 앞 질문 도우미를 interpret로, place·engine_read·interpret는 도우미가 정의된 아래 모듈을 맨 위에서 바로 부름). 허용 목록 없음
 
@@ -156,7 +157,7 @@ def test_lazy_imports_inside_the_cycle_do_not_grow():
 
 # 질문 정의가 가져다 쓰는 아래 층(읽기 도우미). 이 모듈들은 맨 위 import로 위 층(질문·순서·턴 흐름)에 닿지 않아야 한다 —
 # 닿으면 questions/가 이 모듈을 불러오는 순간 서로를 기다리다 실패한다.
-_LOWER = ("cells", "frames", "engine_text", "engine_base", "engine_ctx", "engine_read", "engine_slots", "late", "place", "early", "revise", "change")
+_LOWER = ("read_base", "read_place", "read_act", "read_change", "cells", "frames", "engine_text", "engine_base", "engine_ctx", "engine_read", "engine_slots", "late", "place", "early", "revise", "change")
 _UPPER = {"questions", "plan", "interpret", "engine_msgs", "engine_public", "engine_interp", "engine",
           "turn_send", "turn_finish", "turn_state", "turn_edit", "turn_open", "turn_interpret", "turn_answer", "turn_apply", "read_common", "read_fix", "read_topic"}
 
@@ -231,7 +232,7 @@ def test_no_new_question_tables_outside_definitions():
     assert found <= _TABLES_ALLOWED, sorted(found - _TABLES_ALLOWED)
 
 
-_ORDER_FUNCS = ("_act_question", "_frame_question", "_kind_question", "_order_warning")
+_ORDER_FUNCS = ("_act_question", "_frame_question", "_kind_question", "_forgery_question", "_order_warning", "_order_legality", "_order_approval")
 
 
 def ordered_names() -> set[str]:
@@ -281,7 +282,16 @@ _COMPARES_ALLOWED = {
     ("engine_interp._fully_read", "subject"): 1, ("engine_interp._fully_read", "position"): 1,  # 규칙이 남김없이 읽은 대상자·직책 답(AI 미호출, 12-09)
     ("interpret._slot_paths", "victim_prefs"): 2, ("interpret._slot_paths", "victim_request"): 1,  # 피해자 질문의 칸 전체(이미 답한 칸 포함)
     ("engine_interp._takes_date", "when"): 1,    # 일시 질문은 칸 이름에 날짜 낱말이 없어도 날짜를 받는다
+    ("read_topic._next_items", "duty"): 1, ("read_fix._prev_items", "duty"): 1,  # 의무 조항 칸으로 간 조각도 번호·조문으로만 읽는다
     ("engine_public._place_step", "record"): 1,  # 의결서 진술란 AI 나누기
+}
+
+
+# 질문 이름과 글자가 같은 낱말('when'·'amount'·'location' …)을 견주지만 질문이 아닌 식: 행위·사건 칸 이름, 값의 종류, 경로 첫 마디, 되묻기 종류
+_NOT_A_QUESTION = {
+    "k", "key", "keys", "spec.key", "cmd.key", "FIELDS[k][1]", "FIELDS[labs[l2]][1]", "kinds.get(lab)",    # 칸 이름과 그 종류
+    "kind", "c.kind", "cat", "scope", "s.scope", "cmd.scope", "parts[0]", "m['type']",
+    "pend.get('need')", "tn.pend0.get('need')", "(tn.st.get('pending') or {}).get('need')",
 }
 
 
@@ -298,12 +308,15 @@ def name_compares() -> dict[tuple[str, str], int]:
                 if not isinstance(n, ast.Compare):
                     continue
                 sides = [n.left, *n.comparators]
-                if not any(ast.unparse(x).endswith(("slot", '["slot"]')) for x in sides):
+                # 질문 이름과 견주는 식: 이름이 무엇이든(slot·q_name …) 질문 이름 글자와 견주면 센다. 질문이 아닌 것(칸·값 종류·범위)을
+                # 가리키는 식만 _NOT_A_QUESTION에 적어 뺀다
+                if any(ast.unparse(x) in _NOT_A_QUESTION for x in sides):
                     continue
                 for x in sides:
-                    for c in ast.walk(x):
-                        if isinstance(c, ast.Constant) and isinstance(c.value, str) and c.value in QS.QUESTIONS:
-                            k = (f"{p.stem}.{fn.name}", c.value)
+                    # 견주는 글자 값만 센다(a["position"]처럼 칸을 꺼내는 글자는 견주는 값이 아니다)
+                    for v in [r for e in x.elts for r in _results(e)] if isinstance(x, (ast.Tuple, ast.Set, ast.List)) else _results(x):
+                        if v in QS.QUESTIONS:
+                            k = (f"{p.stem}.{fn.name}", v)
                             out[k] = out.get(k, 0) + 1
     return out
 
@@ -323,7 +336,7 @@ def test_per_act_marks_match_the_order_functions():
     made: set[str] = set()
     for p, tree in _trees(DIALOGUE / "questions"):
         for fn in ast.walk(tree):
-            if isinstance(fn, ast.FunctionDef) and (fn.name in _ORDER_FUNCS[:3] or (p.stem == "step2" and fn.name == "order")):
+            if isinstance(fn, ast.FunctionDef) and (fn.name in _ORDER_FUNCS[:4] or (p.stem == "step2" and fn.name == "order")):
                 for n in ast.walk(fn):
                     if isinstance(n, ast.Call) and n.args and getattr(n.func, "id", "") == "_q":
                         made.update(c for c in _results(n.args[0]) if _NAME.fullmatch(c))

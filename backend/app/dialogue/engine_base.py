@@ -10,10 +10,6 @@ from ..domain import ranks as _ranks
 from ..inference.base import Candidate
 from ..repositories.db import Database
 from ..services import cases as case_svc
-from . import concrete, late, when  # noqa: F401
-from .engine_text import (  # noqa: F401
-    _NEG,
-)
 
 
 Extractor = Callable[[str, dict, str | None], list[Candidate]]

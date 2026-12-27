@@ -233,79 +233,107 @@ def _told_content(clause: str) -> tuple[str, str] | None:
     return None
 
 
-def victim_prefs(text: str) -> dict[str, str]:
-    """말에서 읽은 것만: {'rights'|'statement'|'schedule'|'result': 'yes'|'no'|'unknown'}."""
-    got: dict[str, str] = {}
-    carry: list[str] = []   # 앞 문장이 '확인만 했다'고 한 주제
-    firm: set[str] = set()  # '진술'을 말한 마디로 정한 진술 의사: 출석·참석만 말한 마디가 뒤집지 않는다
-    text = _ADV_RESULT.sub(lambda m: m.group(1) + "  ", text or "")
+def _told_split(sent: str) -> list[tuple[str, bool]]:
+    """문장을 마디로: (마디, 알려 준 권리의 내용인가)."""
+    cls: list[tuple[str, bool]] = []        # (마디, 알려 준 권리의 내용인가)
+    for c in SH.clauses(sent, commas=True):
+        tc = _told_content(c)
+        if tc is None:
+            cls.append((c, False))
+            continue
+        cls.append((tc[0], True))
+        if tc[1]:
+            cls.append((tc[1], False))      # 알렸다는 말 뒤에 이어진 말은 따로 읽는다('…알려 줬고 진술은 원한다고 했어요')
+    for i in range(len(cls) - 2, -1, -1):   # '진술할 수 있고 … 신청할 수 있다고 알려 줬는데': 나란히 이은 앞 마디도 내용이다
+        if cls[i + 1][1] and not cls[i][1] and _CAN_AND.search(SH.norm(cls[i][0])):
+            cls[i] = (cls[i][0], True)
+    return cls
 
-    def put(keys: list[str], p: str, seg: str | None) -> None:
+
+class _Prefs:
+    """피해자 의사를 마디마다 읽으며 모은다."""
+
+    def __init__(self):
+        self.got: dict[str, str] = {}
+        self.carry: list[str] = []   # 앞 문장이 '확인만 했다'고 한 주제
+        self.firm = False            # '진술'을 말한 마디로 진술 의사를 정했는가: 출석·참석만 말한 마디가 뒤집지 않는다
+        self.new_sentence()
+
+    def new_sentence(self) -> None:
+        self.pend: list[str] = []
+        self.soft: list[str] = []    # '어렵지만'으로 끝난 조각의 주제: 바로 뒤 마디가 서술어만 말하면 그 뜻으로 바꾼다
+        self.said_pred = self.seen = False
+
+    def put(self, keys: list[str], p: str, seg: str | None = None) -> None:
         for a in keys:
             if a == "statement" and seg is not None:
                 named = bool(_STATE_WORD.search(seg))
-                if "statement" in firm and not named:
+                if self.firm and not named:
                     continue   # '진술은 하고 싶은데 출석은 어렵대요': 진술할 뜻은 그대로다
-                if named:
-                    firm.add("statement")
-            got[a] = p
+                self.firm = self.firm or named
+            self.got[a] = p
 
-    for sent in SH.sentences(text):
-        pend: list[str] = []
-        soft: list[str] = []    # '어렵지만'으로 끝난 조각의 주제: 바로 뒤 마디가 서술어만 말하면 그 뜻으로 바꾼다
-        said_pred = False
-        seen = False
-        cls: list[tuple[str, bool]] = []        # (마디, 알려 준 권리의 내용인가)
-        for c in SH.clauses(sent, commas=True):
-            tc = _told_content(c)
-            if tc is None:
-                cls.append((c, False))
-                continue
-            cls.append((tc[0], True))
-            if tc[1]:
-                cls.append((tc[1], False))      # 알렸다는 말 뒤에 이어진 말은 따로 읽는다('…알려 줬고 진술은 원한다고 했어요')
-        for i in range(len(cls) - 2, -1, -1):   # '진술할 수 있고 … 신청할 수 있다고 알려 줬는데': 나란히 이은 앞 마디도 내용이다
-            if cls[i + 1][1] and not cls[i][1] and _CAN_AND.search(SH.norm(cls[i][0])):
-                cls[i] = (cls[i][0], True)
-        for cl, content in cls:
+    def told(self, cl: str) -> None:
+        """권리를 알렸다는 말."""
+        if _TOLD.search(SH.norm(cl)):
+            self.got["rights"] = "no" if neg(cl) else "yes"
+
+    def predicate_only(self, cl: str) -> None:
+        """주제 낱말이 없는 마디: 앞에서 말한 주제의 서술어일 수 있다."""
+        p = _pol(cl)
+        if (self.pend or self.carry or self.soft) and p in ("yes", "no", "unknown"):
+            self.put(self.soft, p)
+            self.put(self.pend + self.carry, p)
+            self.pend, self.carry, self.soft, self.said_pred = [], [], [], True
+        elif "rights" not in self.got:
+            self.told(cl)
+
+    def topic(self, k: str, seg: str) -> None:
+        """주제 낱말이 든 조각 하나."""
+        if k == "rights":
+            self.pend = []   # '개최일시 안내 신청 권리'의 앞말은 권리를 꾸미는 말이다
+        p = _statement_pol(seg) if k == "statement" else _pol(seg)
+        if p == "check":
+            self.carry += [a for a in self.pend + [k] if a not in self.carry]
+            self.pend = []
+        elif p is None:
+            self.pend.append(k)
+        else:
+            self.put(self.pend, p)
+            self.put([k], p, seg)
+            self.soft = [k] if p == "no" and _hard_but(seg) else []
+            self.pend, self.said_pred = [], True
+            self.carry = [a for a in self.carry if a != k]
+
+    def clause(self, cl: str) -> None:
+        segs = anchored(cl, V_ANCHORS)
+        if all(k is None for k, _ in segs):
+            self.predicate_only(cl)
+            return
+        self.seen, self.soft = True, []
+        for k, seg in segs:
+            if k is not None:
+                self.topic(k, seg)
+
+    def sentence(self, sent: str) -> None:
+        self.new_sentence()
+        for cl, content in _told_split(sent):
             if content:
-                if _TOLD.search(SH.norm(cl)):
-                    got["rights"] = "no" if neg(cl) else "yes"
-                pend = []
-                continue
-            segs = anchored(cl, V_ANCHORS)
-            if all(k is None for k, _ in segs):
-                p = _pol(cl)
-                if (pend or carry or soft) and p in ("yes", "no", "unknown"):
-                    for a in soft:
-                        got[a] = p
-                    put(pend + carry, p, None)
-                    pend, carry, soft, said_pred = [], [], [], True
-                elif "rights" not in got and _TOLD.search(SH.norm(cl)):
-                    got["rights"] = "no" if neg(cl) else "yes"
-                continue
-            seen = True
-            soft = []
-            for k, seg in segs:
-                if k is None:
-                    continue
-                if k == "rights":
-                    pend = []   # '개최일시 안내 신청 권리'의 앞말은 권리를 꾸미는 말이다
-                p = _statement_pol(seg) if k == "statement" else _pol(seg)
-                if p == "check":
-                    carry += [a for a in pend + [k] if a not in carry]
-                    pend = []
-                elif p is None:
-                    pend.append(k)
-                else:
-                    put(pend, p, None)
-                    put([k], p, seg)
-                    soft = [k] if p == "no" and _hard_but(seg) else []
-                    pend, said_pred = [], True
-                    carry = [a for a in carry if a != k]
-        if pend and seen and not said_pred and not carry:
-            for a in pend:      # 문장에 서술어가 없다: 바라는 것을 이름만 말한 답('결과 통보만요')
-                got[a] = "yes"
+                self.told(cl)
+                self.pend = []
+            else:
+                self.clause(cl)
+        if self.pend and self.seen and not self.said_pred and not self.carry:
+            self.put(self.pend, "yes")   # 문장에 서술어가 없다: 바라는 것을 이름만 말한 답('결과 통보만요')
+
+
+def victim_prefs(text: str) -> dict[str, str]:
+    """말에서 읽은 것만: {'rights'|'statement'|'schedule'|'result': 'yes'|'no'|'unknown'}."""
+    text = _ADV_RESULT.sub(lambda m: m.group(1) + "  ", text or "")
+    prefs = _Prefs()
+    for sent in SH.sentences(text):
+        prefs.sentence(sent)
+    got = prefs.got
     # 모두를 가리키는 말('아무것도·전부·둘 다')이 있을 때만 세 의사를 함께 적는다. 주제 낱말 없이 '원치 않는다'고만 한 말은
     # 무엇을 바라지 않는지 알 수 없어 적지 않고 다시 묻는다(2026-12-07 2차 점검)
     if not any(k in got for k in ("statement", "schedule", "result")) and _ALL_NO.search(SH.norm(text or "")):
@@ -598,60 +626,96 @@ def _attribute_lack(bare: str) -> str | None:
     return None
 
 
+class _Materials:
+    """자료 목록을 마디마다 읽으며 모으는 이름들."""
+
+    def __init__(self):
+        self.kept: list[str] = []
+        self.dropped = False    # 뺀 자료(없다·아직·거부)가 있었는가
+
+    def keep(self, said: str) -> None:
+        self.kept.append(_mat_name(said))
+
+    def keep_new(self, name: str) -> None:
+        if name and name not in self.kept:
+            self.kept.append(name)
+
+
+_NO_PAREN = re.compile(r"\([^()]*\)")
+
+
+def _mat_core(c: str) -> tuple[str, str]:
+    """(괄호 속 설명을 뺀 마디, 끝 문장부호까지 뗀 마디). 괄호 속 설명('(서명 없음)')은 마디의 끝맺음이 아니다."""
+    bare = _NO_PAREN.sub(" ", c).strip()
+    return bare, re.sub(r"[\s.!~,…]+$", "", bare)
+
+
+def _mat_contrast(m: _Materials, c: str, core: str) -> tuple[str | None, bool]:
+    """'A 말고 B'·'A 외에 B도'·'A뿐 아니라 B': A를 가려 두고 이어 읽을 말을 돌려준다(더 읽을 것이 없으면 None).
+    둘째 값: 견주어 말한 꼴이었는가."""
+    only = _MAT_ONLY.match(core)
+    if only:
+        rest = only.group("rest")
+        names = bool(_DEICTIC.sub(" ", only.group("x")).strip())
+        if not rest.strip(" 요") or _mneg(rest):
+            if names:
+                m.keep(only.group("x"))
+            else:
+                m.dropped = True    # '그 외에는 없어요': 가리키는 말뿐이면 더 없다는 말
+            return None, True
+        if _MAT_ALL.match(rest.strip()) and not _MAT_COUNT_ONLY.match(_MAT_COPULA.sub("", rest).strip()):
+            return None, True       # 'X 말고는 다 받았습니다': 받은 자료의 이름이 없다
+        if _also(only.group("mk"), rest):   # 'A 외에 B도 있다', 'A 말고도 B': A와 B 모두
+            if names:
+                m.keep(only.group("x"))
+            return rest.strip(), True
+    nb = _MAT_SWAP.match(core)
+    if nb and not _mneg(nb.group("y")):
+        a = re.sub(r"\s*뿐(?:만)?$", "", nb.group("a"))
+        if a != nb.group("a") and a.strip():   # 'A뿐 아니라 B': A와 B 모두
+            m.keep(a)
+        return nb.group("y"), True             # 'A 말고 B', 'A가 아니라 B': 자료는 B다
+    return c, nb is not None
+
+
+def _mat_clause(m: _Materials, c: str) -> None:
+    """마디 하나를 읽어 자료 이름을 모은다."""
+    bare, core = _mat_core(c)
+    if not core or _MAT_INTERJ.match(core) or _MAT_COUNT_ONLY.match(_MAT_COPULA.sub("", core).strip()):
+        return
+    said, contrast = _mat_contrast(m, c, core)
+    if said is None:
+        return
+    if contrast:
+        core = bare = _mat_core(said)[1]
+    lack = _attribute_lack(core)
+    if lack:
+        if _mat_name(lack) not in m.kept:
+            m.keep(lack)
+        return
+    if SH.undecided(bare) or neg_end(bare) or _not_yet(bare) or _refused(bare):
+        m.dropped = True
+        return
+    if _MAT_NOT_COP.search(core) or (m.kept and (_MAT_ITS.search(core) or _MAT_ANAPHOR.match(core))):
+        return                      # 앞 자료에 단 토·누구 것인지 풀이한 말·앞 자료를 가리켜 덧붙인 말
+    name, later = _mat_untimed(_mat_name(said))
+    if later and not name:
+        m.dropped = True            # '나머지는 내일 정리할게요': 때만 남았다 — 받은 자료가 아니라 나중에 하겠다는 말
+        return
+    words = name.split()
+    if _MAT_POINT.match(words[0] if words else "") and not any(_doc_word(w) for w in words):
+        return                      # '그 정도입니다': 가리키는 말뿐이다
+    m.keep_new(name)
+
+
 def _material_clauses(text: str) -> tuple[str, bool]:
     """자료 목록 답을 서술어 마디로 나눠 자료 이름만 남긴다(2026-12-07 점검·2차 점검). → (이름들(쉼표로 이음), 뺀 자료가 있었는가).
     마디의 꼴: 'X 말고는 없다' → X / 'X는 Y가 없다' → X / 아직·없다·못 받았다·거부했다 → 그 자료는 뺀다 / 그 밖 → 끝 서술어를 뗀 이름."""
-    kept, dropped = [], False
+    m = _Materials()
     for sent in SH.sentences(text):
         for c in _mat_clauses(_MAT_NOT_BUT.sub("", sent)):
-            c = ", ".join(_MAT_ENUM.sub("", _MAT_LEAD.sub("", p.strip())) for p in c.split(","))
-            bare = re.sub(r"\([^()]*\)", " ", c).strip()  # 괄호 속 설명('(서명 없음)')은 마디의 끝맺음이 아니다
-            core = re.sub(r"[\s.!~,…]+$", "", bare)
-            if not core or _MAT_INTERJ.match(core) or _MAT_COUNT_ONLY.match(_MAT_COPULA.sub("", core).strip()):
-                continue
-            only = _MAT_ONLY.match(core)
-            if only and (not only.group("rest").strip(" 요") or _mneg(only.group("rest"))):
-                if _DEICTIC.sub(" ", only.group("x")).strip():
-                    kept.append(_mat_name(only.group("x")))
-                else:
-                    dropped = True      # '그 외에는 없어요': 가리키는 말뿐이면 더 없다는 말
-                continue
-            nb = None
-            if only and _MAT_ALL.match(only.group("rest").strip()) and not _MAT_COUNT_ONLY.match(_MAT_COPULA.sub("", only.group("rest")).strip()):
-                continue                # 'X 말고는 다 받았습니다': 받은 자료의 이름이 없다
-            if only and _also(only.group("mk"), only.group("rest")):   # 'A 외에 B도 있다', 'A 말고도 B': A와 B 모두
-                if _DEICTIC.sub(" ", only.group("x")).strip():
-                    kept.append(_mat_name(only.group("x")))
-                c = only.group("rest").strip()
-            else:
-                nb = _MAT_SWAP.match(core)
-            if nb and not _mneg(nb.group("y")):
-                a = re.sub(r"\s*뿐(?:만)?$", "", nb.group("a"))
-                if a != nb.group("a") and a.strip():   # 'A뿐 아니라 B': A와 B 모두
-                    kept.append(_mat_name(a))
-                c = nb.group("y")                      # 'A 말고 B', 'A가 아니라 B': 자료는 B다
-            if c is not None and (nb or (only and c == only.group("rest").strip())):
-                bare = core = re.sub(r"[\s.!~,…]+$", "", re.sub(r"\([^()]*\)", " ", c).strip())
-            lack = _attribute_lack(core)
-            if lack:
-                if _mat_name(lack) not in kept:
-                    kept.append(_mat_name(lack))
-                continue
-            if SH.undecided(bare) or neg_end(bare) or _not_yet(bare) or _refused(bare):
-                dropped = True
-                continue
-            if _MAT_NOT_COP.search(core) or (kept and (_MAT_ITS.search(core) or _MAT_ANAPHOR.match(core))):
-                continue                # 앞 자료에 단 토·누구 것인지 풀이한 말·앞 자료를 가리켜 덧붙인 말
-            name, later = _mat_untimed(_mat_name(c))
-            if later and not name:
-                dropped = True          # '나머지는 내일 정리할게요': 때만 남았다 — 받은 자료가 아니라 나중에 하겠다는 말
-                continue
-            first = name.split()[0] if name.split() else ""
-            if _MAT_POINT.match(first) and not any(_doc_word(w) for w in name.split()):
-                continue                # '그 정도입니다': 가리키는 말뿐이다
-            if name and name not in kept:
-                kept.append(name)
-    return ", ".join(k for k in kept if k.strip()), dropped
+            _mat_clause(m, ", ".join(_MAT_ENUM.sub("", _MAT_LEAD.sub("", p.strip())) for p in c.split(",")))
+    return ", ".join(k for k in m.kept if k.strip()), m.dropped
 
 
 def material_tidy(text: str) -> str | None:

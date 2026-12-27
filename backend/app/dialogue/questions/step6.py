@@ -114,13 +114,8 @@ def read_record(c: AnswerCtx) -> Answer:
     return Answer(items, [], follow, flags)
 
 
-def read_vote(c: AnswerCtx) -> Answer:
-    case, text, st = c.case, c.text, c.st
-    it = _it
-    items: list[dict] = []
-    follow = None
-    flags: list[str] = []
-    t = re.sub(r"[()（）\[\]]", " ", text)
+def _vote_pairs(t: str) -> list[tuple]:
+    """말한 표결 → (처분, 기간, 표 수)."""
     # 표결을 사람 수로 말한 꼴('두 명은 근신 10일, 한 명은 견책'): 고유어 수와 '명'을 표 수로 읽는다(2026-12-14 감사).
     # 합계가 출석 인원과 맞는지는 아래 검사가 그대로 본다.
     # 표결을 읽을 글(tv)에서만 사람 수를 표 수로 본다. 출석 인원('출석 4명')·기권 인원은 원래 글(t)에서 읽는다.
@@ -133,63 +128,91 @@ def read_vote(c: AnswerCtx) -> Answer:
     if not pairs and each:  # '군기교육 1일, 감봉 1월, 근신 10일 각 1표'
         n_each = each.group(1) or each.group(2)
         pairs = [(m.group(1), m.group(2), n_each) for m in _DISP.finditer(tv[: each.start()])]
-    if not pairs and re.search(r"만장일치|전원\s*일치|모두\s*같", t):
-        m = re.search(_DISP_NAMED, t)
-        present = [x for x in case["members"] if (x["fields"].get("attendance") or {}).get("value") == "출석"]
-        if m and present:  # 출석한 위원 모두 같은 의견
-            pairs = [(m.group("d"), m.group("p"), str(len(present)))]
-        elif m:
-            follow = C.ASK["vote_count"]
-    # 표 수 합계가 출석위원 수와 다르면 저장하지 않고 다시 확인한다(2026-12-05 사용자 요청). 답의 출석 인원과 표결로 최종 확정.
-    pend = st.get("pending") or {}
+    return pairs
+
+
+def _attends(m: dict) -> bool:
+    return (m["fields"].get("attendance") or {}).get("value") == "출석"
+
+
+def _after_mismatch(t: str, pend: dict, pairs: list, abstain: int | None) -> tuple[list, int | None, int | None]:
+    """표 수가 맞지 않아 되물은 뒤의 답: (표결, 확인한 출석 인원, 기권)."""
     present_n = None
-    abstain = _abstain_n(t)
+    cm = _COUNT.search(_ABSTAIN.sub(" ", t))  # 기권 인원('한 명은 기권')은 출석 인원이 아니다
+    if cm:
+        present_n = int(cm.group(1)) if cm.group(1).isdigit() else _KNUM[cm.group(1)]
+    elif pend.get("present") is not None and abstain is not None:
+        present_n = pend["present"]  # 앞서 확인한 출석 인원 그대로, 모자란 표는 기권
+    if not pairs:  # '표결은 그대로' → 앞서 말한 표결을 쓴다
+        pairs = [tuple(x) for x in pend.get("pairs") or []]
+    if abstain is None and pend.get("abstain"):
+        abstain = pend["abstain"]
+    return pairs, present_n, abstain
+
+
+def _set_attendance(members: list[dict], present_n: int) -> list[dict]:
+    """최종 출석위원 수에 맞춘다: 앞에서부터 출석(위원장 먼저), 모자라면 위원을 더한다."""
+    items = []
+    for k, mb in enumerate(members):
+        a = "출석" if k < present_n else "불참"
+        if (mb["fields"].get("attendance") or {}).get("value") != a:
+            items.append(_it(f"/members/{mb['id']}/attendance", a))
+    for k in range(present_n - len(members)):
+        items += [_it(f"/members/+{k + 1}/role", "위원"), _it(f"/members/+{k + 1}/attendance", "출석")]
+    return items
+
+
+def _check_total(st: dict, members: list[dict], pairs: list, present_n: int | None, abstain: int | None) -> tuple[list, list[dict], str | None]:
+    """표 수 합계가 출석위원 수와 다르면 저장하지 않고 다시 확인한다(2026-12-05 사용자 요청). 답의 출석 인원과 표결로 최종 확정.
+    돌려줌: (저장할 표결, 출석을 맞춘 항목, 되물을 말)."""
+    attending = sum(map(_attends, members))
+    total = sum(int(n) for _d, _p, n in pairs)
+    want = present_n if present_n is not None else attending
+    if abstain == -1:
+        abstain = max(want - total, 0)
+    abstain = abstain or 0
+    if abstain:
+        st["abstain"] = abstain  # 반영 알림에 '기권 N표'로 보여 준다(기권은 처분 의견이 아니라 표결 행으로 저장하지 않음)
+    if total + abstain != want:
+        st["pending"] = {"slot": "vote", "need": "vote_mismatch", "pairs": [list(x) for x in pairs], "present": want,
+                         "abstain": abstain or None}
+        return [], [], C.ASK["vote_mismatch"].format(total=total + abstain, present=want)
+    if present_n is None or present_n == attending:
+        return pairs, [], None
+    if present_n > MEMBER_MAX:
+        st["pending"] = {"slot": "vote", "need": "vote_mismatch", "pairs": [list(x) for x in pairs]}
+        return [], [], C.ASK["members_range"].format(n=present_n)
+    return pairs, _set_attendance(members, present_n), None
+
+
+def read_vote(c: AnswerCtx) -> Answer:
+    case, st = c.case, c.st
+    items: list[dict] = []
+    follow = None
+    t = re.sub(r"[()（）\[\]]", " ", c.text)
+    pairs = _vote_pairs(t)
+    if not pairs and re.search(r"만장일치|전원\s*일치|모두\s*같", t) and (m := re.search(_DISP_NAMED, t)):
+        present = sum(map(_attends, case["members"]))
+        if present:  # 출석한 위원 모두 같은 의견
+            pairs = [(m.group("d"), m.group("p"), str(present))]
+        else:
+            follow = C.ASK["vote_count"]
+    present_n, abstain = None, _abstain_n(t)
+    pend = st.get("pending") or {}
     if pend.get("need") == "vote_mismatch":
         st.pop("pending", None)
-        cm = _COUNT.search(_ABSTAIN.sub(" ", t))  # 기권 인원('한 명은 기권')은 출석 인원이 아니다
-        if cm:
-            present_n = int(cm.group(1)) if cm.group(1).isdigit() else _KNUM[cm.group(1)]
-        elif pend.get("present") is not None and abstain is not None:
-            present_n = pend["present"]  # 앞서 확인한 출석 인원 그대로, 모자란 표는 기권
-        if not pairs:  # '표결은 그대로' → 앞서 말한 표결을 쓴다
-            pairs = [tuple(x) for x in pend.get("pairs") or []]
-        if abstain is None and pend.get("abstain"):
-            abstain = pend["abstain"]
-    ms_all = case["members"]
-    attending = [x for x in ms_all if (x["fields"].get("attendance") or {}).get("value") == "출석"]
-    if pairs and ms_all:
-        total = sum(int(n) for _d, _p, n in pairs)
-        want = present_n if present_n is not None else len(attending)
-        if abstain == -1:
-            abstain = max(want - total, 0)
-        abstain = abstain or 0
-        if abstain:
-            st["abstain"] = abstain  # 반영 알림에 '기권 N표'로 보여 준다(기권은 처분 의견이 아니라 표결 행으로 저장하지 않음)
-        if total + abstain != want:
-            st["pending"] = {"slot": "vote", "need": "vote_mismatch", "pairs": [list(x) for x in pairs], "present": want,
-                             "abstain": abstain or None}
-            follow = C.ASK["vote_mismatch"].format(total=total + abstain, present=want)
-            pairs = []
-        elif present_n is not None and present_n != len(attending):
-            if present_n > MEMBER_MAX:
-                st["pending"] = {"slot": "vote", "need": "vote_mismatch", "pairs": [list(x) for x in pairs]}
-                follow = C.ASK["members_range"].format(n=present_n)
-                pairs = []
-            else:  # 최종 출석위원 수에 맞춘다: 앞에서부터 출석(위원장 먼저), 모자라면 위원을 더한다
-                for k, mb in enumerate(ms_all):
-                    a = "출석" if k < present_n else "불참"
-                    if (mb["fields"].get("attendance") or {}).get("value") != a:
-                        items.append(it(f"/members/{mb['id']}/attendance", a))
-                for k in range(present_n - len(ms_all)):
-                    items += [it(f"/members/+{k + 1}/role", "위원"), it(f"/members/+{k + 1}/attendance", "출석")]
+        pairs, present_n, abstain = _after_mismatch(t, pend, pairs, abstain)
+    if pairs and case["members"]:
+        pairs, items, ask = _check_total(st, case["members"], pairs, present_n, abstain)
+        follow = ask or follow
     for i, (d, p_, n) in enumerate(pairs, start=1):
         disp = "징계하지 않음" if d.startswith("징계하지") else d
-        items += [it(f"/votes/+{i}/disposition", disp), it(f"/votes/+{i}/count", str(int(n)))]
+        items += [_it(f"/votes/+{i}/disposition", disp), _it(f"/votes/+{i}/count", str(int(n)))]
         if p_:
-            items.append(it(f"/votes/+{i}/period", re.sub(r"\s+", "", p_)))
+            items.append(_it(f"/votes/+{i}/period", re.sub(r"\s+", "", p_)))
     if pairs:
         st["after"] = "tally"  # 반영 뒤 참고 집계를 보여 준다(engine)
-    return Answer(items, [], follow, flags)
+    return Answer(items, [], follow, [])
 
 
 def read_decision_result(c: AnswerCtx) -> Answer:

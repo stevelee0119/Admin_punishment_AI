@@ -6,48 +6,10 @@ from __future__ import annotations
 
 import re
 from ..services import cases as case_svc
-from . import charges as CH
-from . import concrete, late, plan, when  # noqa: F401
+from . import plan
 from . import questions as QS
-from . import shape as SH
 from . import copy as C
 from ..services import allegation as A_
-from .engine_base import (  # noqa: F401
-    _ACCEPT,
-    _ORD,
-)
-from .engine_ctx import (  # noqa: F401
-    _RECOMMENDER,
-    _act,
-    _rec_keep,
-    _rec_shown,
-    _rec_sig,
-)
-from .engine_text import _bare  # noqa: F401
-from .questions.step2 import (  # noqa: F401
-    _DUTY_NORM,
-    _DUTY_REF,
-    _ITEM_PICK,
-    _PARTICLE_END,
-    _PICK,
-    _ai_option_pick,
-    _cite_duty_items,
-    _cites,
-    _duty_choices,
-    _duty_cite_any,
-    _duty_cited,
-    _duty_options,
-    _duty_pick,
-    _duty_pick_any,
-    _duty_statement,
-    _picks,
-)
-from .engine_slots import (  # noqa: F401
-    _KOR_NUM,
-    _PICK_ANY,
-    _first_pick,
-    _rejected_at,
-)
 from . import style as _st
 from ..services import allegation as AL
 from ..services import allegation as AL_

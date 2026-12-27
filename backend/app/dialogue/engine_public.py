@@ -7,7 +7,7 @@ from __future__ import annotations
 import re
 from ..domain import ranks as _ranks
 from ..inference import extract as X
-from . import concrete, late, plan, when  # noqa: F401
+from . import late, when
 from . import questions as QS
 from . import place as P
 from . import revise as RV
@@ -23,7 +23,7 @@ from .engine_text import (  # noqa: F401
 from .engine_ctx import (  # noqa: F401
     _act,
 )
-from .engine_read import _ap, _is_unknown, _nth  # noqa: F401
+from .read_base import _ap, _is_unknown, _nth  # noqa: F401
 from .engine_text import _it  # noqa: F401
 from .engine_slots import (  # noqa: F401
     _SERVICE_NO,
@@ -180,6 +180,43 @@ def _left_out(said: str, quotes: list[str]) -> bool:
     return len(rest) >= 6
 
 
+def _split_record(case, step, cur, ftext, items, pickers) -> list[dict]:
+    """의결서 진술란에 여러 문장을 말하면 AI가 주요 문답·최후 진술·위원회 논의로 나눈다(2026-12-14 감사: 한 칸에 몰림).
+    코드는 구절이 원문인지 확인하고(verify), 두 칸 이상으로 나뉘었거나 한 칸이라도 주요 문답이 아닌 칸(최후 진술·위원회 논의)을
+    골랐을 때만 규칙 값(말 전체를 주요 문답에)을 바꾼다('최후 진술로 … 했거든요' 한 문장, 2026-12-14 세트 8 개발).
+    답인지는 규칙·검사가 정한다: 규칙이 진술란 값으로 받은 말만 나눈다(묻는 말·기다려 달라는 말을 AI가 세 칸에 넣던 회귀,
+    봉인 세트 H027, 2026-12-14 릴리스 비교에서 찾음)."""
+    rec = P.RECORD_KEYS
+    for pick in pickers:
+        if not pick:
+            continue
+        pl = P.placements(pick, ftext, cur.text, case, step)
+        got = [(k, v) for k, v in pl.items if k in rec]
+        keys = {k for k, _v in got}
+        if _left_out(ftext, [q for _lab, q in pl.placed]):
+            continue  # 나눈 구절 밖에 남은 마디가 있으면 받지 않는다 — 규칙 값(말 전체)을 두어 진술이 빠지지 않게(2026-12-15 감사 P8c: 위원회 논의 유실)
+        if len(keys) >= 2 or (keys and "main_qa" not in keys):
+            return [i for i in items if not (i["path"].startswith("/case/") and i["path"][6:] in rec)] + [_it(f"/case/{k}", v) for k, v in got]
+    return items
+
+
+def _add_placed(items: list[dict], pl) -> list[dict]:
+    """AI가 고른 자리의 값을 더한다(이미 값이 있는 칸은 그대로)."""
+    have = {i["path"] for i in items}
+    return items + [_it(f"/case/{k}", v) for k, v in pl.items if f"/case/{k}" not in have]
+
+
+def _other_slots(items, follow, qtext, pl, others, rule_keys, mine):
+    """규칙이 지금 칸을 읽은 말에서 AI가 다른 칸도 가리켰다."""
+    if not others.items:
+        return None, follow, qtext, items  # AI가 다른 칸을 (근거 있게) 고르지 않으면 규칙 값을 그대로 쓴다
+    if pl.named & mine:  # AI도 지금 칸의 답으로 보았다(검증에서 빠진 구절 포함): 규칙 값은 두고 다른 칸 값만 더한다
+        return P.note(others), follow, qtext, _add_placed(items, others)
+    more = _add_placed(items, others)[len(items):]
+    kept = [i for i in items if not (i["path"].startswith("/case/") and i["path"][6:] in rule_keys)]
+    return P.note(others), None, qtext, kept + more
+
+
 def _place_step(case, step, cur, ftext, items, misfit, follow, qtext, placer, nothing: bool, st: dict | None = None,
                 fallback=None):
     """5~10단계 자리 고르기(place). 반환: (알림 문장, follow, qtext, items).
@@ -196,24 +233,7 @@ def _place_step(case, step, cur, ftext, items, misfit, follow, qtext, placer, no
         return None, None, ftext, items
     if cur.slot == "record" and (placer or fallback) and not misfit and any(
             i["path"].startswith("/case/") and i["path"][6:] in P.RECORD_KEYS for i in items):
-        # 의결서 진술란에 여러 문장을 말하면 AI가 주요 문답·최후 진술·위원회 논의로 나눈다(2026-12-14 감사: 한 칸에 몰림).
-        # 코드는 구절이 원문인지 확인하고(verify), 두 칸 이상으로 나뉘었거나 한 칸이라도 주요 문답이 아닌 칸(최후 진술·위원회 논의)을
-        # 골랐을 때만 규칙 값(말 전체를 주요 문답에)을 바꾼다('최후 진술로 … 했거든요' 한 문장, 2026-12-14 세트 8 개발).
-        # 답인지는 규칙·검사가 정한다: 규칙이 진술란 값으로 받은 말만 나눈다(묻는 말·기다려 달라는 말을 AI가 세 칸에 넣던 회귀,
-        # 봉인 세트 H027, 2026-12-14 릴리스 비교에서 찾음).
-        rec = P.RECORD_KEYS
-        for pick in (placer, fallback):
-            if not pick:
-                continue
-            pl = P.placements(pick, ftext, cur.text, case, step)
-            got = [(k, v) for k, v in pl.items if k in rec]
-            keys = {k for k, _v in got}
-            if _left_out(ftext, [q for _lab, q in pl.placed]):
-                continue  # 나눈 구절 밖에 남은 마디가 있으면 받지 않는다 — 규칙 값(말 전체)을 두어 진술이 빠지지 않게(2026-12-15 감사 P8c: 위원회 논의 유실)
-            if len(keys) >= 2 or (keys and "main_qa" not in keys):
-                items = [i for i in items if not (i["path"].startswith("/case/") and i["path"][6:] in rec)]
-                return None, follow, qtext, items + [_it(f"/case/{k}", v) for k, v in got]
-        return None, follow, qtext, items
+        return None, follow, qtext, _split_record(case, step, cur, ftext, items, (placer, fallback))
     own = QS.of(cur.slot).date_only
     suspect = bool(own and _HOUR.search(ftext) and any(i["path"] == f"/case/{own}" for i in items))
     rule_keys = {i["path"][6:] for i in items if i["path"].startswith("/case/")}
@@ -227,21 +247,11 @@ def _place_step(case, step, cur, ftext, items, misfit, follow, qtext, placer, no
         pl = P.placements(fallback, ftext, cur.text, case, step)
         keep, held = P.sift(pl, ftext, step, mine)
     if suspect or cued:
-        others = P.without(keep, mine)
-        if not others.items:
-            return None, follow, qtext, items  # AI가 다른 칸을 (근거 있게) 고르지 않으면 규칙 값을 그대로 쓴다
-        have = {i["path"] for i in items}
-        more = [_it(f"/case/{k}", v) for k, v in others.items if f"/case/{k}" not in have]
-        if pl.named & mine:  # AI도 지금 칸의 답으로 보았다(검증에서 빠진 구절 포함): 규칙 값은 두고 다른 칸 값만 더한다
-            return P.note(others), follow, qtext, items + more
-        items = [i for i in items if not (i["path"].startswith("/case/") and i["path"][6:] in rule_keys)]
-        return P.note(others), None, qtext, items + more
+        return _other_slots(items, follow, qtext, pl, P.without(keep, mine), rule_keys, mine)
     if held.items and st is not None:  # 값 종류가 겹치는 칸: 근거 없이 넣지 않고 되묻는다
         st["pending"] = P.pending_of(held)
     if keep.items:
-        have = {i["path"] for i in items}
-        items = items + [_it(f"/case/{k}", v) for k, v in keep.items if f"/case/{k}" not in have]
-        return P.note(keep), None, qtext, items
+        return P.note(keep), None, qtext, _add_placed(items, keep)
     if held.items and st is not None:
         return None, None, qtext, items
     if pl.need_year:

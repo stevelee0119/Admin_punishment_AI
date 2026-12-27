@@ -113,6 +113,48 @@ _INDIRECT = {"는지", "ᆫ지", "은지", "ᆯ지", "을지"}
 _ASK_PRED = {"궁금하", "알", "여쭈", "여쭙", "묻"}  # '-는지 궁금하다·알고 싶다·여쭤보다'
 
 
+def _asks_indirectly(tk: list) -> bool:
+    """간접 의문 + 궁금하다·알고 싶다·여쭤보다: 묻는 서술어가 간접 의문절 뒤(안은 문장의 서술어)에 있을 때만
+    ('권리는 알렸는데 … 진술할지 모르겠답니다'의 '알리다'는 앞 마디의 서술어다). '알다'는 '알고 싶다' 꼴만('알 수 없다'는 모른다는 진술)."""
+    ind = [i for i, t in enumerate(tk[:-1]) if t.tag in ("EC", "EF") and t.form in _INDIRECT]
+    rest = tk[ind[-1] + 1:] if ind else []
+    for i, t in enumerate(rest):
+        if t.tag not in ("VA", "VV", "VA-I", "VV-I", "XR", "NNG"):
+            continue
+        if t.form == "알":
+            if any(x.form == "싶" for x in rest[i + 1:i + 3]):
+                return True
+        elif t.form in _ASK_PRED or t.form == "궁금":
+            return True
+    return False
+
+
+def _by_ending(tk: list) -> str:
+    """종결어미로 끝난 말의 유형."""
+    f = tk[-1].form
+    forms = [t.form for t in tk]
+    past = any(t.tag == "EP" and t.form in ("었", "았", "였", "엇", "앗") for t in tk[-4:])
+    cop = any(t.tag in ("VCP", "VCN") for t in tk[-3:])
+    seem = "같" in forms[-3:] and "것" in forms[-4:] or "거" in forms[-4:] and "같" in forms[-3:]
+    if f in _Q_EF:
+        return "Q"
+    if any(t.tag in ("EC",) and t.form in _INDIRECT for t in tk[:-1]):
+        return "H"  # '-는지 모르겠어요': 미상 진술과 꼴이 같다
+    if seem:
+        return "H"
+    if f in _H_EF:
+        return "H"
+    if f in _S_EF:
+        return "S"
+    if f in ("어요", "아요", "여요", "에요", "예요", "어", "아", "야", "이야", "요"):
+        if past or cop:
+            return "S"
+        if len(tk) > 1 and tk[-2].tag in ("VA", "VA-I") and forms[-2] in ("없", "있", "아니", "같", "맞"):
+            return "S"  # '없어요·있어요·맞아요'
+        return "H"  # 현재형 '해요/돼요': 답일 수도 물음일 수도
+    return "H"
+
+
 def utype(text: str) -> str:
     """'S'(진술) | 'Q'(질문) | 'H'(판단 유보). 마지막 문장의 종결 표현으로 정한다."""
     s = last_sentence(text)
@@ -126,47 +168,12 @@ def utype(text: str) -> str:
     if not tk:
         return "H"
     last = tk[-1]
-    forms = [t.form for t in tk]
-    tags = [t.tag for t in tk]
-    # 간접 의문 + 궁금하다·알고 싶다·여쭤보다: 묻는 서술어가 간접 의문절 뒤(안은 문장의 서술어)에 있을 때만
-    # ('권리는 알렸는데 … 진술할지 모르겠답니다'의 '알리다'는 앞 마디의 서술어다). '알다'는 '알고 싶다' 꼴만('알 수 없다'는 모른다는 진술)
-    ind = [i for i, t in enumerate(tk[:-1]) if t.tag in ("EC", "EF") and t.form in _INDIRECT]
-    if ind:
-        rest = tk[ind[-1] + 1:]
-        for i, t in enumerate(rest):
-            if t.tag not in ("VA", "VV", "VA-I", "VV-I", "XR", "NNG"):
-                continue
-            if t.form == "알":
-                if any(x.form == "싶" for x in rest[i + 1:i + 3]):
-                    return "Q"
-            elif t.form in _ASK_PRED or t.form == "궁금":
-                return "Q"
+    if _asks_indirectly(tk):
+        return "Q"
     if last.tag in ("EF", "EC"):
-        f = last.form
-        past = any(t.tag == "EP" and t.form in ("었", "았", "였", "엇", "앗") for t in tk[-4:])
-        cop = any(t.tag in ("VCP", "VCN") for t in tk[-3:])
-        seem = "같" in forms[-3:] and "것" in forms[-4:] or "거" in forms[-4:] and "같" in forms[-3:]
-        if f in _Q_EF:
-            return "Q"
-        if any(t.tag in ("EC",) and t.form in _INDIRECT for t in tk[:-1]):
-            return "H"  # '-는지 모르겠어요': 미상 진술과 꼴이 같다
-        if seem:
-            return "H"
-        if f in _H_EF:
-            return "H"
-        if f in _S_EF:
-            return "S"
-        if f in ("어요", "아요", "여요", "에요", "예요", "어", "아", "야", "이야", "요"):
-            if past or cop:
-                return "S"
-            if tags[-2:-1] and tags[-2] in ("VA", "VA-I") and forms[-2] in ("없", "있", "아니", "같", "맞"):
-                return "S"  # '없어요·있어요·맞아요'
-            return "H"  # 현재형 '해요/돼요': 답일 수도 물음일 수도
-        return "H"
+        return _by_ending(tk)
     if last.tag.startswith("N") or last.tag in ("SN", "XSN", "JX", "NR", "SL", "ETN"):
         return "S"  # 명사·수로 끝난 말('15시', '인사과요')
-    if last.tag.startswith("J"):
-        return "H"
     return "H"
 
 

@@ -148,87 +148,99 @@ def _split_nth(anchor: str) -> tuple[str, int]:
     return (m.group(1), int(m.group(2))) if m else (anchor, 1)
 
 
+@dataclass(slots=True)
+class _CellFill:
+    """머리글 옆 칸 하나에 채울 것. 앵커가 짧게 적은 묶음을 이름으로 읽는다."""
+    header: str
+    where: str
+    value: str | None
+    guide: str | None = None            # 지우고 쓸 작성요령 글
+    guide_lines: list | None = None
+    same_char: bool = False             # 값 글자 크기를 머리글 칸과 같게
+    align: str | None = None
+    char_like: str | None = None        # 이 머리글의 값 칸과 같은 글자 모양
+    sign: bool = False                  # 자필 서명 칸(예: 의결기록 표지 '징계권자' 결재란): 비워 두는 것이 정상이므로 화면의 '빈 칸' 강조에서 뺀다(2026-12-05 사용자 점검)
+    para_shape: dict | None = None      # 값 칸 문단 모양(정렬·한글 줄나눔 기준·들여쓰기, 2026-12-06 사용자 요청: 별지 제1호 징계건명 칸)
+
+
+def _find_header(tables, header: str) -> tuple[int, dict, tuple[int, int], object]:
+    """머리글 칸: (표 번호, 그 표의 칸들, (열, 행), 칸). 'N번째'가 붙으면 그 차례의 칸."""
+    name, nth = _split_nth(header)
+    seen = 0
+    for ti, tbl in enumerate(tables):
+        cells = _cells(tbl)
+        for at, tc in cells.items():
+            if _norm(_text(tc)) == _norm(name):
+                seen += 1
+                if seen >= nth:
+                    return ti, cells, at, tc
+    raise FormMappingError(f"서식에서 '{header}' 칸을 찾지 못했습니다.")
+
+
+def _beside(cells: dict, at: tuple[int, int], where: str, header: str):
+    """병합 칸을 고려해 같은 행(오른쪽)·같은 열(아래)에서 가장 가까운 칸을 찾는다."""
+    col, row = at
+    if where == "below":
+        cand = sorted(((r, c), t) for (c, r), t in cells.items() if c == col and r > row)
+    else:
+        cand = sorted(((c, r), t) for (c, r), t in cells.items() if r == row and c > col)
+    if not cand:
+        raise FormMappingError(f"'{header}' 옆 칸이 없습니다(서식 구조 확인 필요).")
+    return cand[0][1]
+
+
+def _retag(target, ops: Ops, tag: str, shape) -> None:
+    """칸 문단의 모양을 바꾸도록 표시한다(실제 모양은 _apply_realign이 만든다)."""
+    for p in target.iter(HP + "p"):
+        name = f"{tag}_{p.get('paraPrIDRef', '0')}"
+        ops.realign[name] = shape
+        p.set("paraPrIDRef", name)
+
+
+def _shape_value(tables, target, header_cell, c: _CellFill, ops: Ops) -> None:
+    """채운 값의 문단·글자 모양."""
+    if c.align:  # 예: 별지 제6호 '징계사유'는 가운데가 아니라 왼쪽 정렬(2026-12-04 사용자 요청)
+        _retag(target, ops, f"__ALIGN_{c.align.upper()}", c.align.upper())
+    if c.para_shape:
+        _retag(target, ops, "__PARA_" + "_".join(f"{k}{c.para_shape[k]}" for k in sorted(c.para_shape)), dict(c.para_shape))
+    refs = []
+    if c.char_like:  # 다른 값 칸(예: '소 속' 옆 칸)과 같은 글자 모양(2026-12-04 사용자 요청: 고지서 징계사유)
+        refs.append(_value_cell_char(tables, c.char_like))
+    if c.same_char:  # 값 글자 크기를 머리글 칸과 같게(2026-12-03 사용자 요청, 별지 제1호 징계혐의자 표)
+        head_run = next(header_cell.iter(HP + "run"), None)
+        refs.append(None if head_run is None else head_run.get("charPrIDRef"))
+    for ref in refs:
+        if ref is not None:
+            for run in target.iter(HP + "run"):
+                run.set("charPrIDRef", ref)
+
+
 def _fill_cells(root, tables, ops: Ops) -> None:
     for entry in ops.cells:
-        header, where, value = entry[0], entry[1], entry[2]
-        guide = entry[3] if len(entry) > 3 else None
-        guide_lines = entry[4] if len(entry) > 4 else None
-        same_char = bool(entry[5]) if len(entry) > 5 else False
-        align = entry[6] if len(entry) > 6 else None
-        char_like = entry[7] if len(entry) > 7 else None
-        # 자필 서명 칸(예: 의결기록 표지 '징계권자' 결재란)은 비워 두는 것이 정상이므로 화면의 '빈 칸' 강조에서 뺀다(2026-12-05 사용자 점검)
-        sign = bool(entry[8]) if len(entry) > 8 else False
-        # 값 칸 문단 모양(정렬·한글 줄나눔 기준·들여쓰기) 바꾸기(앵커 "para_shape", 2026-12-06 사용자 요청: 별지 제1호 징계건명 칸)
-        para_shape = entry[9] if len(entry) > 9 else None
-        if where not in ("below", "right"):
-            raise FormMappingError(f"알 수 없는 칸 위치: {where}")
-        name, nth = _split_nth(header)
-        seen, done = 0, False
-        for ti, tbl in enumerate(tables):
-            cells = _cells(tbl)
-            for (col, row), tc in cells.items():
-                if _norm(_text(tc)) != _norm(name):
-                    continue
-                seen += 1
-                if seen < nth:
-                    continue
-                # 병합 칸을 고려해 같은 행(오른쪽)·같은 열(아래)에서 가장 가까운 칸을 찾는다.
-                if where == "below":
-                    cand = sorted(((r, c), t) for (c, r), t in cells.items() if c == col and r > row)
-                else:
-                    cand = sorted(((c, r), t) for (c, r), t in cells.items() if r == row and c > col)
-                if not cand:
-                    raise FormMappingError(f"'{header}' 옆 칸이 없습니다(서식 구조 확인 필요).")
-                target = cand[0][1]
-                a = target.find(HP + "cellAddr")
-                where_blank = (ti, int(a.get("colAddr")), int(a.get("rowAddr")))
-                if guide_lines:
-                    _fill_cell_lines(target, header, guide_lines, value)
-                    if not value:
-                        ops.blank_cells.append(where_blank)
-                    done = True
-                    break
-                orig = _norm(_text(target))
-                if not _PLACEHOLDER.match(orig) and not (guide and orig == _norm(guide)):
-                    raise FormMappingError(f"'{header}' 옆 칸이 비어 있지 않습니다(서식 구조 확인 필요).")
-                if value in (None, ""):
-                    if guide and orig == _norm(guide):
-                        _set_text(target, "")  # 작성요령 문구는 지운다(빈칸으로 둠)
-                    if not sign:
-                        ops.blank_cells.append(where_blank)
-                else:
-                    guide_paras = _guide_paras(target) if guide and orig == _norm(guide) else []
-                    _set_text(target, value)
-                    _drop_emptied(guide_paras)
-                    if align:  # 예: 별지 제6호 '징계사유'는 가운데가 아니라 왼쪽 정렬(2026-12-04 사용자 요청)
-                        for p in target.iter(HP + "p"):
-                            orig_id = p.get("paraPrIDRef", "0")
-                            tag = f"__ALIGN_{align.upper()}_{orig_id}"
-                            ops.realign[tag] = align.upper()
-                            p.set("paraPrIDRef", tag)
-                    if para_shape:
-                        key = "_".join(f"{k}{para_shape[k]}" for k in sorted(para_shape))
-                        for p in target.iter(HP + "p"):
-                            orig_id = p.get("paraPrIDRef", "0")
-                            tag = f"__PARA_{key}_{orig_id}"
-                            ops.realign[tag] = dict(para_shape)
-                            p.set("paraPrIDRef", tag)
-                    if char_like:  # 다른 값 칸(예: '소 속' 옆 칸)과 같은 글자 모양(2026-12-04 사용자 요청: 고지서 징계사유)
-                        ref = _value_cell_char(tables, char_like)
-                        if ref is not None:
-                            for run in target.iter(HP + "run"):
-                                run.set("charPrIDRef", ref)
-                    if same_char:  # 값 글자 크기를 머리글 칸과 같게(2026-12-03 사용자 요청, 별지 제1호 징계혐의자 표)
-                        head_run = next(tc.iter(HP + "run"), None)
-                        if head_run is not None:
-                            for run in target.iter(HP + "run"):
-                                run.set("charPrIDRef", head_run.get("charPrIDRef"))
-                done = True
-                break
-            if done:
-                break
-        if not done:
-            raise FormMappingError(f"서식에서 '{header}' 칸을 찾지 못했습니다.")
+        c = _CellFill(*entry)
+        if c.where not in ("below", "right"):
+            raise FormMappingError(f"알 수 없는 칸 위치: {c.where}")
+        ti, cells, at, head = _find_header(tables, c.header)
+        target = _beside(cells, at, c.where, c.header)
+        a = target.find(HP + "cellAddr")
+        blank = not c.value if c.guide_lines else c.value in (None, "") and not c.sign
+        if blank:
+            ops.blank_cells.append((ti, int(a.get("colAddr")), int(a.get("rowAddr"))))
+        if c.guide_lines:
+            _fill_cell_lines(target, c.header, c.guide_lines, c.value)
+            continue
+        orig = _norm(_text(target))
+        has_guide = bool(c.guide) and orig == _norm(c.guide)
+        if not _PLACEHOLDER.match(orig) and not has_guide:
+            raise FormMappingError(f"'{c.header}' 옆 칸이 비어 있지 않습니다(서식 구조 확인 필요).")
+        if c.value in (None, ""):
+            if has_guide:
+                _set_text(target, "")  # 작성요령 문구는 지운다(빈칸으로 둠)
+            continue
+        guide_paras = _guide_paras(target) if has_guide else []
+        _set_text(target, c.value)
+        _drop_emptied(guide_paras)
+        _shape_value(tables, target, head, c, ops)
 
 
 def _value_cell_char(tables, header: str) -> str | None:
@@ -467,18 +479,60 @@ def _single_line(tc, label) -> None:
     sub.set("vertAlign", "CENTER")
 
 
+def _find_cell(tables, text: str):
+    for tbl in tables:
+        for tc in _cells(tbl).values():
+            if _norm(_text(tc)) == _norm(text):
+                return tc
+    return None
+
+
+def _replace_cells(rows: list, old: list, new: list) -> None:
+    tr = next(tr for tr in rows if old[0] in list(tr))
+    at = list(tr).index(old[0])
+    for o in old:
+        tr.remove(o)
+    for i, x in enumerate(new):
+        tr.insert(at + i, x)
+
+
+def _title_cell(head, title: str, mark: str):
+    """결재칸 머리 하나: 표지 기호(첫 칸만)와 직책을 한 줄로(2026-12-04 사용자 요청)."""
+    tc = copy.deepcopy(head)
+    ts = [t for t in tc.iter(HP + "t") if "".join(t.itertext()).strip()]
+    for t in ts[:-1]:
+        t.text = ""
+    ts[-1].text = mark + title.lstrip("★")
+    _single_line(tc, ts[-1])
+    return tc
+
+
+def _merge_other_rows(rows: list, skip: tuple[int, int], c0: int, first_width: int, total: int, n: int) -> None:
+    """그 밖의 줄(예: '협 조'): 첫 칸은 첫 결재 칸 너비, 나머지는 한 칸으로 합친다."""
+    for tr in rows:
+        mine = sorted(((int(tc.find(HP + "cellAddr").get("colAddr")), tc) for tc in tr if tc.tag == HP + "tc"
+                       and int(tc.find(HP + "cellAddr").get("rowAddr")) not in skip
+                       and int(tc.find(HP + "cellAddr").get("colAddr")) >= c0), key=lambda x: x[0])
+        if not mine:
+            continue
+        if len(mine) == 1 or n == 1:
+            _set_cell_geom(mine[0][1], c0, total)
+            mine[0][1].find(HP + "cellSpan").set("colSpan", str(n))
+            continue
+        first, rest = mine[0][1], mine[-1][1]
+        for _, extra in mine[1:-1]:
+            tr.remove(extra)
+        _set_cell_geom(first, c0, first_width)
+        first.find(HP + "cellSpan").set("colSpan", "1")
+        _set_cell_geom(rest, c0 + 1, total - first_width)
+        rest.find(HP + "cellSpan").set("colSpan", str(n - 1))
+
+
 def _fill_approvals(root, tables, ops: Ops) -> None:
     """결재칸: 표지 칸(예: '★징계간사')부터 오른쪽 끝까지의 열을 결재자 수만큼 같은 너비로 다시 나눈다.
     머리 칸 위에는 직책, 서명 칸은 비운다. 첫 칸의 표지 기호(★)는 서식 그대로 둔다. 표 전체 너비는 바꾸지 않는다."""
     for anchor, titles in ops.approvals:
-        head = None
-        for tbl in tables:
-            for tc in _cells(tbl).values():
-                if _norm(_text(tc)) == _norm(anchor):
-                    head = tc
-                    break
-            if head is not None:
-                break
+        head = _find_cell(tables, anchor)
         if head is None:
             raise FormMappingError(f"서식에서 결재칸 '{anchor}'을 찾지 못했습니다.")
         titles = [t.strip() for t in (titles or []) if t and t.strip()]
@@ -498,53 +552,16 @@ def _fill_approvals(root, tables, ops: Ops) -> None:
         signs = sorted((c, tc) for (c, r), tc in cells.items() if r == r_sign and c >= c0)
         blank_sign = next((tc for _, tc in signs if not _norm(_text(tc))), signs[-1][1] if signs else None)
         mark = next((t for t in head.iter(HP + "t") if "".join(t.itertext()).strip() and _norm("".join(t.itertext())) != _norm(anchor).lstrip("★")), None)
-
-        def replace_row(old: list, new: list) -> None:
-            tr = next(tr for tr in rows if old[0] in list(tr))
-            at = list(tr).index(old[0])
-            for o in old:
-                tr.remove(o)
-            for i, x in enumerate(new):
-                tr.insert(at + i, x)
-
-        new_heads = []
-        for i, title in enumerate(titles):
-            tc = copy.deepcopy(head)
-            ts = [t for t in tc.iter(HP + "t") if "".join(t.itertext()).strip()]
-            label = ts[-1]
-            for t in ts[:-1]:
-                t.text = ""
-            sym = "".join(mark.itertext()).strip() if (i == 0 and mark is not None) else ""
-            label.text = sym + title.lstrip("★")  # 표지(★)는 첫 칸에만, 직책과 한 줄로(2026-12-04 사용자 요청)
-            _single_line(tc, label)
-            _set_cell_geom(tc, c0 + i, widths[i])
-            new_heads.append(tc)
-        replace_row([tc for _, tc in heads], new_heads)
-        if blank_sign is not None:
-            new_signs = []
-            for i in range(n):
-                tc = copy.deepcopy(blank_sign)
+        sym = "".join(mark.itertext()).strip() if mark is not None else ""
+        new_heads = [_title_cell(head, title, sym if i == 0 else "") for i, title in enumerate(titles)]
+        new_signs = [copy.deepcopy(blank_sign) for _ in range(n)] if blank_sign is not None else []
+        for made in (new_heads, new_signs):
+            for i, tc in enumerate(made):
                 _set_cell_geom(tc, c0 + i, widths[i])
-                new_signs.append(tc)
-            replace_row([tc for _, tc in signs], new_signs)
-        # 그 밖의 줄(예: '협 조'): 첫 칸은 첫 결재 칸 너비, 나머지는 한 칸으로 합친다.
-        for tr in rows:
-            mine = sorted(((int(tc.find(HP + "cellAddr").get("colAddr")), tc) for tc in tr if tc.tag == HP + "tc"
-                           and int(tc.find(HP + "cellAddr").get("rowAddr")) not in (r0, r_sign)
-                           and int(tc.find(HP + "cellAddr").get("colAddr")) >= c0), key=lambda x: x[0])
-            if not mine:
-                continue
-            if len(mine) == 1 or n == 1:
-                _set_cell_geom(mine[0][1], c0, total)
-                mine[0][1].find(HP + "cellSpan").set("colSpan", str(n))
-                continue
-            first, rest = mine[0][1], mine[-1][1]
-            for _, extra in mine[1:-1]:
-                tr.remove(extra)
-            _set_cell_geom(first, c0, widths[0])
-            first.find(HP + "cellSpan").set("colSpan", "1")
-            _set_cell_geom(rest, c0 + 1, total - widths[0])
-            rest.find(HP + "cellSpan").set("colSpan", str(n - 1))
+        _replace_cells(rows, [tc for _, tc in heads], new_heads)
+        if new_signs:
+            _replace_cells(rows, [tc for _, tc in signs], new_signs)
+        _merge_other_rows(rows, (r0, r_sign), c0, widths[0], total, n)
         tbl.set("colCnt", str(c0 + n))
 
 

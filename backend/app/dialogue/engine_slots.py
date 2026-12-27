@@ -9,32 +9,15 @@ from ..domain import ranks as _ranks
 from ..inference import extract as X
 from . import cells as CL
 from . import charges as CH
-from . import concrete, late, when  # noqa: F401
 from . import early as EY
 from . import shape as SH
 from . import copy as C
-from .engine_base import Extractor, _ALIAS, _NO, _NUMBER_FREE_MAX, _OFFICIAL_NO, _ORD, _RANK, _SNAP_NO, _YES  # noqa: F401
-from .engine_text import _NEG  # noqa: F401
-from .engine_text import (  # noqa: F401
-    _PAST_SYL,
-    clean,
-    formal,
-)
-from .engine_ctx import (  # noqa: F401
-    _DB,
-    _RECOMMENDER,
-    _act,
-    _act_clauses,
-    _rec_keep,
-    _rec_shown,
-    _rec_sig,
-)
-from .engine_read import (  # noqa: F401
-    _HEAD_JOSA, _V_KEYS, _WORD2, _act_items, _act_part, _act_place, _ai_kind_items, _ap, _at_act_items, _change_items, _count,
-    _facts_from_sentence, _is_unknown, _keep_other_clauses, _question_words, _reason_not_person, _victim_pref_items, _victim_request_items,
-    _when_items,
-)
-from .engine_text import _SHORT_YES, _bare, _is_no, _it, _short_no  # noqa: F401
+from .engine_base import _ORD
+from .engine_text import _PAST_SYL, clean
+from .engine_ctx import _DB, _RECOMMENDER, _rec_keep, _rec_shown, _rec_sig
+from .read_act import _count
+from .read_base import _ap
+from .engine_text import _it
 from . import recommend as RC
 
 
@@ -121,10 +104,6 @@ def _join_ok(syl: str, j: str) -> bool:
     return has if j in ("과", "이랑") else not has
 
 
-# 바꾸거나 고쳐 달라는(하겠다는) 끝맺음: 문장의 마지막 서술어가 바꾸다·고치다·수정하다 …
-_CHANGE_REQ = re.compile(r"(?:바꿔|바꾸어|바꿀|고쳐|고칠|수정해|수정할|변경해|변경할|정정해|정정할|교체해|교체할)\s*(?:주|줘|줄|달|드|놓|두|게|께|야|도)\S*[\s.!~…]*$")
-
-
 _PRED_END = re.compile(r"(?:[았었였했됐겠]|받았|드렸|왔|났)(?:어요?|어|습니다|다|네요?|죠|지요|대요|래요|고요?|답니다)\s*[.!~]?\s*$"
                        r"|(?:합니다|됩니다|입니다만|이었어요|였어요)\s*[.!~]?\s*$")
 
@@ -175,19 +154,8 @@ def _adnominal(word: str) -> bool:
     return c in "는던" or ("가" <= c <= "힣" and (ord(c) - 0xAC00) % 28 == 4)
 
 
-def material_entries(text: str, _count: bool = True) -> list[tuple[str, str | None]]:
-    """확보 자료 답 → [(자료 명칭, 작성일 ISO|None)].
-    '강한솔 소령, 한정훈 주무관의 진술서' → 사람마다 '… 진술서'로 나눈다(2026-12-03 사용자 점검).
-    작성일은 연도까지 있는 날짜만 받는다(연도를 추정하지 않음)."""
-    # 끝에 붙인 합계('A랑 B 두 개요', '… 총 2건입니다')는 자료 이름이 아니다. 합계인지는 나눈 자료 수와 맞는지로 본다
-    # ('진술서 3건'처럼 한 자료의 건수를 말한 것은 이름에 그대로 둔다, 2026-12-06).
-    tc = _TRAIL_COUNT.search(text.strip()) if _count else None
-    if tc:
-        n = int(tc.group(2)) if tc.group(2).isdigit() else _COUNT_WORD[tc.group(2)]
-        got = material_entries(text.strip()[:tc.start()], _count=False)
-        if got and (tc.group(1) or (n >= 2 and len(got) == n)):
-            return got
-    body = re.sub(r"\s*(?:이|가)?\s*(?:있어요|있습니다|있음|있고요|있어|이요|요)\s*[.!]?\s*$", "", text.strip())
+def _split_materials(body: str) -> list[str]:
+    """자료 목록을 자료마다 나눈다(번호 목록·이음말·쉼표)."""
     # 번호 목록('1. 피해자 A 진술서 2. 목격자 진술서'): 1부터 차례로 붙인 번호 표시는 자료를 나누는 말이다(날짜 '2026. 12. 1.'의
     # 점과 가르려고 1, 2, 3 … 차례이고 앞이 글 머리·빈칸일 때만, 2026-12-14 세트 8 개발)
     marks = list(re.finditer(r"(?:^|(?<=\s))(\d{1,2})[.)]\s+(?=[가-힣A-Za-z])", body))
@@ -206,52 +174,82 @@ def material_entries(text: str, _count: bool = True) -> list[tuple[str, str | No
                   lambda m: m.group(1) + (", " if _josa_ok(m.group(1)[-1], m.group(2)) else m.group(2) + " "), body)
     body = re.sub(r"([가-힣])(과|와|하고)\s+(?=" + _PERSON_TOKEN + r"\s?의?\s?" + _DOC + r")",
                   lambda m: m.group(1) + (", " if _josa_ok(m.group(1), m.group(2)) else m.group(2) + " "), body)
-    segs = [x for x in re.split(r",|·|\s그리고\s|\s및\s", body) if x.strip()]
+    return [x for x in re.split(r",|·|\s그리고\s|\s및\s", body) if x.strip()]
+
+
+def _take_date(seg: str) -> tuple[str, str | None]:
+    """자료 하나의 말에서 작성일과 그 둘레 말을 뗀다."""
+    date = None
+    seg0 = seg
+    last_end = None
+    for h in X.find_dates(seg, known_only=False):
+        if h.value:
+            date = h.value
+        seg = seg[:h.start] + " " * (h.end - h.start) + seg[h.end:]
+        last_end = h.end
+    if last_end is not None:
+        # 날짜 바로 뒤에서 서류를 꾸미는 말('2026. 12. 1. 작성한 진술서', '…에 발급받은 …')은 이름이 아니다: 낱말째 뗀다.
+        # 꾸미는 꼴(끝 글자 받침 ㄴ·'는·던')이고 뒤에 이름이 이어질 때만, 사람 이름 꼴('이서현')이면 남긴다(2026-12-14).
+        mm = re.match(r"(\s*(?:에\s+|에(?=[가-힣]))?)([가-힣]+)(?=\s+\S)", seg[last_end:])
+        if mm and _adnominal(mm.group(2)) and not re.fullmatch(_BARE_NAME, mm.group(2)):
+            a0 = last_end + mm.start(1)
+            seg = seg[:a0] + " " * (mm.end(2) - mm.start(1)) + seg[last_end + mm.end(2):]
+    seg = re.sub(r"(?<![가-힣])작성(?:일)?(?![가-힣])|에\s*(?:쓴|작성한|받은)", " ", seg)
+    seg = re.sub(r"\(\s*\)", " ", seg)  # 날짜·'작성'을 뗀 뒤 빈 괄호('진술서(2026. 12. 1. 작성)')
+    if date is not None or seg != seg0:
+        # 날짜를 떼고 남은 조사('진술서는 12월 2일에' → '진술서는  에')는 이름이 아니다
+        seg = re.sub(r"(?<=\s)(?:에|자|자로|부로)(?=\s|$)", " ", seg).rstrip()
+        if EY._josa_fits(seg.split()[-1] if seg.split() else ""):  # noqa: SLF001
+            seg = seg[:-1]
+    return seg, date
+
+
+def _material_name(seg: str) -> str:
+    """날짜를 뗀 말 → 자료 이름."""
+    name = clean(re.sub(r"\s+", " ", seg))
+    # 쉼표 앞에 남은 이음말('진술서하고요, 그리고 녹취 파일이요'의 '하고')은 이름이 아니다(받침에 맞는 이음 조사일 때만)
+    jm = re.search(r"([가-힣A-Za-z]" + _DOC_END + r")(이랑|랑|과|와|하고)(?:요)?$", name)
+    if jm and _join_ok(jm.group(1)[-1], jm.group(2)):
+        name = name[: jm.end(1)]
+    # '한정훈 주무관의 진술서' → '한정훈 주무관 진술서'. 직함 없는 이름은 '이서현의 진술서'로(2026-12-04 사용자 예시).
+    name = re.sub(r"\s*의\s*(" + _DOC + r")$", r" \1", name)
+    name = re.sub(r"^(" + _BARE_NAME + r") (" + _DOC + r")$", r"\1의 \2", name)
+    return name
+
+
+def _share_doc(out: list[tuple[str, str | None]]) -> list[tuple[str, str | None]]:
+    """마지막 자료의 서류 이름을 앞의 '사람만 적은' 자료에 나눠 붙인다."""
+    m = re.search(r"\s(" + _DOC + r")$", out[-1][0]) if out else None
+    if not m:
+        return out
+    doc = m.group(1)
+    # 서류 이름('경위서' — 성씨 글자로 시작해도)은 사람이 아니다: 뒤 서류 이름을 붙이지 않는다
+    return [((n + ("의 " if re.fullmatch(_BARE_NAME, n) else " ") + doc) if _PERSON_ONLY.match(n) and not re.fullmatch(_DOC, n) else n, d)
+            for n, d in out]
+
+
+def material_entries(text: str, _count: bool = True) -> list[tuple[str, str | None]]:
+    """확보 자료 답 → [(자료 명칭, 작성일 ISO|None)].
+    '강한솔 소령, 한정훈 주무관의 진술서' → 사람마다 '… 진술서'로 나눈다(2026-12-03 사용자 점검).
+    작성일은 연도까지 있는 날짜만 받는다(연도를 추정하지 않음)."""
+    # 끝에 붙인 합계('A랑 B 두 개요', '… 총 2건입니다')는 자료 이름이 아니다. 합계인지는 나눈 자료 수와 맞는지로 본다
+    # ('진술서 3건'처럼 한 자료의 건수를 말한 것은 이름에 그대로 둔다, 2026-12-06).
+    tc = _TRAIL_COUNT.search(text.strip()) if _count else None
+    if tc:
+        n = int(tc.group(2)) if tc.group(2).isdigit() else _COUNT_WORD[tc.group(2)]
+        got = material_entries(text.strip()[:tc.start()], _count=False)
+        if got and (tc.group(1) or (n >= 2 and len(got) == n)):
+            return got
+    body = re.sub(r"\s*(?:이|가)?\s*(?:있어요|있습니다|있음|있고요|있어|이요|요)\s*[.!]?\s*$", "", text.strip())
     out: list[tuple[str, str | None]] = []
-    for seg in segs:
-        date = None
-        seg0 = seg
-        last_end = None
-        for h in X.find_dates(seg, known_only=False):
-            if h.value:
-                date = h.value
-            seg = seg[:h.start] + " " * (h.end - h.start) + seg[h.end:]
-            last_end = h.end
-        if last_end is not None:
-            # 날짜 바로 뒤에서 서류를 꾸미는 말('2026. 12. 1. 작성한 진술서', '…에 발급받은 …')은 이름이 아니다: 낱말째 뗀다.
-            # 꾸미는 꼴(끝 글자 받침 ㄴ·'는·던')이고 뒤에 이름이 이어질 때만, 사람 이름 꼴('이서현')이면 남긴다(2026-12-14).
-            mm = re.match(r"(\s*(?:에\s+|에(?=[가-힣]))?)([가-힣]+)(?=\s+\S)", seg[last_end:])
-            if mm and _adnominal(mm.group(2)) and not re.fullmatch(_BARE_NAME, mm.group(2)):
-                a0 = last_end + mm.start(1)
-                seg = seg[:a0] + " " * (mm.end(2) - mm.start(1)) + seg[last_end + mm.end(2):]
-        seg = re.sub(r"(?<![가-힣])작성(?:일)?(?![가-힣])|에\s*(?:쓴|작성한|받은)", " ", seg)
-        seg = re.sub(r"\(\s*\)", " ", seg)  # 날짜·'작성'을 뗀 뒤 빈 괄호('진술서(2026. 12. 1. 작성)')
-        if date is not None or seg != seg0:
-            # 날짜를 떼고 남은 조사('진술서는 12월 2일에' → '진술서는  에')는 이름이 아니다
-            seg = re.sub(r"(?<=\s)(?:에|자|자로|부로)(?=\s|$)", " ", seg).rstrip()
-            if EY._josa_fits(seg.split()[-1] if seg.split() else ""):  # noqa: SLF001
-                seg = seg[:-1]
-        name = clean(re.sub(r"\s+", " ", seg))
-        # 쉼표 앞에 남은 이음말('진술서하고요, 그리고 녹취 파일이요'의 '하고')은 이름이 아니다(받침에 맞는 이음 조사일 때만)
-        jm = re.search(r"([가-힣A-Za-z]" + _DOC_END + r")(이랑|랑|과|와|하고)(?:요)?$", name)
-        if jm and _join_ok(jm.group(1)[-1], jm.group(2)):
-            name = name[: jm.end(1)]
-        # '한정훈 주무관의 진술서' → '한정훈 주무관 진술서'. 직함 없는 이름은 '이서현의 진술서'로(2026-12-04 사용자 예시).
-        name = re.sub(r"\s*의\s*(" + _DOC + r")$", r" \1", name)
-        name = re.sub(r"^(" + _BARE_NAME + r") (" + _DOC + r")$", r"\1의 \2", name)
+    for seg in _split_materials(body):
+        seg, date = _take_date(seg)
+        name = _material_name(seg)
         if name:
             out.append((name, date))
-    # 마지막 자료의 서류 이름을 앞의 '사람만 적은' 자료에 나눠 붙인다.
-    if out:
-        m = re.search(r"\s(" + _DOC + r")$", out[-1][0])
-        if m:
-            doc = m.group(1)
-            # 서류 이름('경위서' — 성씨 글자로 시작해도)은 사람이 아니다: 뒤 서류 이름을 붙이지 않는다
-            out = [((n + ("의 " if re.fullmatch(_BARE_NAME, n) else " ") + doc) if _PERSON_ONLY.match(n) and not re.fullmatch(_DOC, n) else n, d)
-                   for n, d in out]
     # 같은 이름을 두 번 말한 것('진술서랑 확인서인데 확인서는 서명이 없어요')은 한 자료다(날짜는 말한 쪽 것)
     seen: dict[str, str | None] = {}
-    for n, d in out:
+    for n, d in _share_doc(out):
         seen[n] = seen.get(n) or d
     return list(seen.items())
 

@@ -17,17 +17,14 @@ from .engine_base import _FIX, _QUESTION, _REQUEST
 from .engine_msgs import _show
 from .questions.step2 import _ITEM_PICK
 from .engine_public import ROUTE_FIELDS, _label
-from .engine_read import _AGREE_MAX, _CORRECTS, _HEAD_JOSA, _NOT_BUT, _WORD2, _is_unknown, _question_words
+from .engine_read import _HEAD_JOSA, _question_words
+from .read_act import _AGREE_MAX
+from .read_base import _CORRECTS, _WORD2, _is_unknown
+from .read_change import _NOT_BUT
 from .engine_text import _AGREE, _bare, _short_no
 from .read_common import _cued, _verbatim_items
 
 # 다른 모듈·시험이 이 모듈 이름으로 부르는 것(정의는 각 조각에 있다)
-from .interpret import _FIX_CUE  # noqa: F401
-from .read_common import _TOPIC, _reads_nothing, _rule_reads, _word_occurs  # noqa: F401
-from .read_fix import _compound_head, _dt_part_fix, _fix_split, _inline_fixes, _value_fixes, _without_old_side  # noqa: F401
-from .read_topic import (  # noqa: F401
-    _REASON_SENT, _TOPIC_AHEAD, _act_mentions, _act_parts, _cond_holds, _extra_items, _np_mods, _topic_clauses, _topic_parts, _topic_reading,
-)
 
 
 # ---------- 말 해석기(P3, 2026-12-06) 연결 ----------

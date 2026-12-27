@@ -192,12 +192,8 @@ def lexical_scores(question: str, rows: list) -> tuple[list[str], dict, list]:
     return kws, idf, scored
 
 
-def find_sources(db: Database, question: str, k: int = 3, on_date: str | None = None, semantic=None, reference: bool = True,
-                 rerank=None) -> list[dict]:
-    """근거 조문 상위 k개와 발췌. semantic(질문, 조문들) → {조문 id: 유사도}가 있으면 낱말 순위와 합친다(혼합 검색, 개선안 C).
-    rerank(질문, 순위) → 순위가 있으면 상위 후보 조문을 다시 줄 세운다(retrieval/rerank.py, 2026-12-20). 순서만 바뀌고 발췌는 그대로.
-    reference: 참고자료(교재·편람) 발췌를 맨 뒤에 덧붙인다(근거 조문 k개와 별도, 근거 조문이 없으면 참고자료만 — reference=True 표시)."""
-    rows = legal_rows(db, on_date)
+def _ranked(question: str, rows: list[dict], semantic, rerank) -> tuple[list[str], dict, list]:
+    """조문 순위: 낱말 → 의미 유사도 합치기 → 재정렬. 돌려줌: (검색 낱말, 낱말 무게, [(점수, 조문)])."""
     kws, idf, scored = lexical_scores(question, rows)
     if semantic is not None and rows and kws:  # 검색 낱말이 하나도 없는 말(음…?)은 의미 검색도 하지 않는다
         try:
@@ -210,53 +206,42 @@ def find_sources(db: Database, question: str, k: int = 3, on_date: str | None = 
             scored = rerank(question, scored)
         except Exception as exc:  # noqa: BLE001 — 재정렬이 실패해도 원래 순서로 답한다
             logs.once("근거 재정렬 실패(원래 순서로 답함)", exc)
-    if not scored:
-        return _references(db, question, semantic, alone=True) if reference else []
-    if not idf:
-        idf = {kw: 1.0 for kw in kws} or {"": 1.0}
-    out, used, seen, texts = [], 0, set(), {}
-    for s, r in scored:
-        if len(out) >= k:
-            break
-        if (r["doc_id"], r["article_locator"]) in seen:  # 같은 조문은 한 번만
-            continue
-        seen.add((r["doc_id"], r["article_locator"]))
-        # 별표(표를 글자로 바꾼 것, 개선안 A)는 한 줄이 표의 한 행이다. 행 단위로 발췌한다.
-        paras = ([x.strip() for x in (r["text"] or "").split("\n") if x.strip() and not re.search(r"[【\[]\s*별표|^■", x)]
-                 if r["chapter"] == "별표" else _paragraphs(r["text"]))  # 별표 제목 줄은 발췌하지 않는다(제목은 따로 보임)
-        top = max(idf.values()) if idf else 1.0
-        intents = [want for ask, want in _INTENT if ask.search(question or "")]
+    return kws, idf, scored
 
-        table = r["chapter"] == "별표"
-        # 별표: 표 제목에 든 낱말은 모든 행에 해당하므로 행 고르기에서 빼고, 값이 있는 행(— 뒤 처리기준)을 앞세운다
-        row_kws = [kw for kw in kws if kw not in (r["title"] or "")] or kws if table else kws
 
-        # 별표의 값 행(— 뒤 처리기준): 질문의 숫자가 행의 범위에 드는지(2026-12-06 사용자 결정). 드는 행을 앞에, 들지 않는 행은 발췌하지 않는다.
-        fit = {p: ranges.fits(p, question) for p in paras if " — " in p} if table else {}
+def _paras_of(r: dict) -> list[str]:
+    """발췌할 단위: 조문은 문단, 별표(표를 글자로 바꾼 것, 개선안 A)는 한 줄이 표의 한 행이다(제목 줄은 따로 보이므로 뺀다)."""
+    if r["chapter"] != "별표":
+        return _paragraphs(r["text"])
+    return [x.strip() for x in (r["text"] or "").split("\n") if x.strip() and not re.search(r"[【\[]\s*별표|^■", x)]
 
-        def pscore(p: str) -> float:
-            base = sum(idf[kw] * (1 if kw in p else _prefix_hit(kw, p) * 0.5) for kw in row_kws)
-            return base + (top * sum(1 for w in intents if w.search(p)) if base > 0 else 0) + (0.01 if table and " — " in p else 0)
-        # 점수가 같으면 앞쪽 항(대개 원칙 조항)을 고른다
-        ps = sorted(((bool(fit.get(p)), pscore(p), -i, p) for i, p in enumerate(paras) if fit.get(p) is not False), reverse=True)
-        first = ([(i, p) for i, p in enumerate(paras) if " — " in p and fit.get(p) is not False][:2] if table else []) or ([(0, paras[0])] if paras else [])
-        pick = sorted([(-ni, p) for hit, sc, ni, p in ps[:2] if hit or sc >= 0.05]) or first
-        quotes = []
-        for _i, p in pick:
-            q = _clip(p)
-            if used + len(q) > TOTAL_MAX:
-                break
-            quotes.append(q)
-            used += len(q)
-        if not quotes:
-            continue
-        if not table:
-            texts[r["id"]] = r["text"]
-        out.append({"id": r["id"], "doc_id": r["doc_id"], "document_name": r["document_name"], "document_kind": r["document_kind"],
-                    "article_locator": r["article_locator"], "title": r["title"], "chapter": r["chapter"], "review_state": r["review_state"],
-                    "quotes": quotes, "score": round(s, 3)})
-    # 함께 보는 제1항(2026-12-06): 고른 항이 같은 조 제1항을 가리키는데('제1항에 따라 …') 제1항이 발췌에 없으면 제1항 본문을 덧붙인다.
-    # 발췌를 모두 정한 뒤 남은 한도 안에서만 붙인다(고른 항·뒤 순위 조문이 밀리지 않게). 발췌(quotes)와 따로 두어 AI 입력에는 넣지 않는다.
+
+def _best_paras(r: dict, question: str, kws: list[str], idf: dict) -> list[str]:
+    """질문에 맞는 문단(별표는 행)을 두 개까지, 글의 순서대로."""
+    table = r["chapter"] == "별표"
+    paras = _paras_of(r)
+    top = max(idf.values()) if idf else 1.0
+    intents = [want for ask, want in _INTENT if ask.search(question or "")]
+
+    # 별표: 표 제목에 든 낱말은 모든 행에 해당하므로 행 고르기에서 빼고, 값이 있는 행(— 뒤 처리기준)을 앞세운다
+    row_kws = [kw for kw in kws if kw not in (r["title"] or "")] or kws if table else kws
+
+    # 별표의 값 행(— 뒤 처리기준): 질문의 숫자가 행의 범위에 드는지(2026-12-06 사용자 결정). 드는 행을 앞에, 들지 않는 행은 발췌하지 않는다.
+    fit = {p: ranges.fits(p, question) for p in paras if " — " in p} if table else {}
+
+    def pscore(p: str) -> float:
+        base = sum(idf[kw] * (1 if kw in p else _prefix_hit(kw, p) * 0.5) for kw in row_kws)
+        return base + (top * sum(1 for w in intents if w.search(p)) if base > 0 else 0) + (0.01 if table and " — " in p else 0)
+    # 점수가 같으면 앞쪽 항(대개 원칙 조항)을 고른다
+    ps = sorted(((bool(fit.get(p)), pscore(p), -i, p) for i, p in enumerate(paras) if fit.get(p) is not False), reverse=True)
+    first = ([(i, p) for i, p in enumerate(paras) if " — " in p and fit.get(p) is not False][:2] if table else []) or ([(0, paras[0])] if paras else [])
+    pick = sorted([(-ni, p) for hit, sc, ni, p in ps[:2] if hit or sc >= 0.05]) or first
+    return [p for _i, p in pick]
+
+
+def _add_leads(out: list[dict], texts: dict, used: int) -> None:
+    """함께 보는 제1항(2026-12-06): 고른 항이 같은 조 제1항을 가리키는데('제1항에 따라 …') 제1항이 발췌에 없으면 제1항 본문을 덧붙인다.
+    발췌를 모두 정한 뒤 남은 한도 안에서만 붙인다(고른 항·뒤 순위 조문이 밀리지 않게). 발췌(quotes)와 따로 두어 AI 입력에는 넣지 않는다."""
     for src in out:
         text = texts.get(src["id"])
         if text is None or not any(cites_first(q) for q in src["quotes"]):
@@ -268,6 +253,41 @@ def find_sources(db: Database, question: str, k: int = 3, on_date: str | None = 
         if used + len(lead) <= TOTAL_MAX:
             src["lead"] = lead
             used += len(lead)
+
+
+def find_sources(db: Database, question: str, k: int = 3, on_date: str | None = None, semantic=None, reference: bool = True,
+                 rerank=None) -> list[dict]:
+    """근거 조문 상위 k개와 발췌. semantic(질문, 조문들) → {조문 id: 유사도}가 있으면 낱말 순위와 합친다(혼합 검색, 개선안 C).
+    rerank(질문, 순위) → 순위가 있으면 상위 후보 조문을 다시 줄 세운다(retrieval/rerank.py, 2026-12-20). 순서만 바뀌고 발췌는 그대로.
+    reference: 참고자료(교재·편람) 발췌를 맨 뒤에 덧붙인다(근거 조문 k개와 별도, 근거 조문이 없으면 참고자료만 — reference=True 표시)."""
+    rows = legal_rows(db, on_date)
+    kws, idf, scored = _ranked(question, rows, semantic, rerank)
+    if not scored:
+        return _references(db, question, semantic, alone=True) if reference else []
+    if not idf:
+        idf = {kw: 1.0 for kw in kws} or {"": 1.0}
+    out, used, seen, texts = [], 0, set(), {}
+    for s, r in scored:
+        if len(out) >= k:
+            break
+        if (r["doc_id"], r["article_locator"]) in seen:  # 같은 조문은 한 번만
+            continue
+        seen.add((r["doc_id"], r["article_locator"]))
+        quotes = []
+        for p in _best_paras(r, question, kws, idf):
+            q = _clip(p)
+            if used + len(q) > TOTAL_MAX:
+                break
+            quotes.append(q)
+            used += len(q)
+        if not quotes:
+            continue
+        if r["chapter"] != "별표":
+            texts[r["id"]] = r["text"]
+        out.append({"id": r["id"], "doc_id": r["doc_id"], "document_name": r["document_name"], "document_kind": r["document_kind"],
+                    "article_locator": r["article_locator"], "title": r["title"], "chapter": r["chapter"], "review_state": r["review_state"],
+                    "quotes": quotes, "score": round(s, 3)})
+    _add_leads(out, texts, used)
     if reference:
         out.extend(_references(db, question, semantic, alone=not out))
     return out

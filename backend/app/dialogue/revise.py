@@ -114,57 +114,70 @@ class Tok:
     weak: bool = False  # 혼자서는 그 종류라고 확신할 수 없는 꼴('4일', '3번'): 칸 이름을 말했거나 지금 값과 견주어 말했을 때만 쓴다
 
 
+def _hour_text(hm: str) -> str:
+    """'23:00' → 기록 문체 '23시'(혐의사실 문장에 쓸 때)."""
+    return f"{int(hm[:2])}시" + (f" {int(hm[3:])}분" if hm[3:] != "00" else "")
+
+
+def _time_tokens(text: str) -> list[Tok]:
+    out: list[Tok] = []
+    for m in TIME.finditer(text):
+        c = time_of(m.group(0))
+        if c:
+            raw = m.group(0).strip()
+            if re.fullmatch(r"\d{1,2}\s*:\s*\d{2}", raw):  # '23:00' → 기록 문체 '23시'(혐의사실 문장에 쓸 때)
+                raw = _hour_text(c)
+            out.append(Tok("time", c, m.start(), m.end(), raw))
+    # 네 자리 시각('1440 아니고 1510'): 다른 수와 헷갈리므로 칸 이름을 말했거나 지금 값과 견줄 때만 쓴다
+    for m in _HHMM.finditer(text):
+        if not any(t.start <= m.start() < t.end for t in out):
+            out.append(Tok("time", f"{m.group(1)}:{m.group(2)}", m.start(), m.end(), m.group(0), True))
+    out.sort(key=lambda t: t.start)
+    # 견주어 말한 두 시각('저녁 7시가 아니고 6시 반쯤'): 앞 시각의 때 낱말(오후·저녁·밤)이 뒤 시각에도 걸린다
+    for a, b in zip(out, out[1:]):
+        if (re.match(r"(?:오후|저녁|밤)", a.raw) and not re.match(r"(?:오전|오후|새벽|아침|낮|저녁|밤)", b.raw)
+                and _CONTRAST_MID.search(text[a.end:b.start]) and isinstance(b.canon, str) and int(b.canon[:2]) < 12
+                and int(str(a.canon)[:2]) >= 12):
+            b.canon = f"{int(b.canon[:2]) + 12:02d}{b.canon[2:]}"
+            b.raw = _hour_text(b.canon)
+    return out
+
+
+def _count_tokens(text: str) -> list[Tok]:
+    adv = [(a.start(), a.end()) for a in _ONCE_ADV.finditer(text)]
+    return [Tok("count", count_of(m), m.start(), m.end(), m.group(0), m.group(1).isdigit() and m.group(2) == "번")
+            for m in COUNT.finditer(text) if not any(s <= m.start() < e for s, e in adv)]
+
+
+def _amount_tokens(text: str) -> list[Tok]:
+    # '받은 돈 중에 20만원은 …': 전체의 일부라 그 일의 금액이 아니다
+    return [Tok("amount", c, m.start(), m.end(), m.group(0).strip())
+            for m in MONEY.finditer(text) if (c := won_of(m.group(0))) and not _PART_OF.search(text[:m.start()])]
+
+
+def _date_tokens(text: str, base_date: str | None) -> list[Tok]:
+    out: list[Tok] = []
+    year = int(base_date[:4]) if base_date else None
+    hits = X.find_dates(text, known_only=False, default_year=year)
+    for h in hits:
+        if h.value:
+            out.append(Tok("date", h.value, h.start, h.end, h.quote))
+    if base_date:
+        for m in _DAY_ONLY.finditer(text):
+            if any(h.start <= m.start(1) < h.end for h in hits):
+                continue
+            d = int(m.group(1))
+            if 1 <= d <= 31:
+                out.append(Tok("date", f"{base_date[:8]}{d:02d}", m.start(1), m.end(), m.group(0).strip(), True))
+    out.sort(key=lambda t: t.start)
+    return out
+
+
 def tokens(text: str, kind: str, base_date: str | None = None) -> list[Tok]:
     """글 속의 값(종류별). 날짜는 연도를 짐작하지 않는다: 연도 없는 날짜·'N일'은 그 일의 지금 날짜(base_date)의 연·월을 쓴다."""
-    out: list[Tok] = []
-    if kind == "time":
-        for m in TIME.finditer(text):
-            c = time_of(m.group(0))
-            if c:
-                raw = m.group(0).strip()
-                if re.fullmatch(r"\d{1,2}\s*:\s*\d{2}", raw):  # '23:00' → 기록 문체 '23시'(혐의사실 문장에 쓸 때)
-                    raw = f"{int(c[:2])}시" + (f" {int(c[3:])}분" if c[3:] != "00" else "")
-                out.append(Tok("time", c, m.start(), m.end(), raw))
-        # 네 자리 시각('1440 아니고 1510'): 다른 수와 헷갈리므로 칸 이름을 말했거나 지금 값과 견줄 때만 쓴다
-        for m in _HHMM.finditer(text):
-            if not any(t.start <= m.start() < t.end for t in out):
-                out.append(Tok("time", f"{m.group(1)}:{m.group(2)}", m.start(), m.end(), m.group(0), True))
-        out.sort(key=lambda t: t.start)
-        # 견주어 말한 두 시각('저녁 7시가 아니고 6시 반쯤'): 앞 시각의 때 낱말(오후·저녁·밤)이 뒤 시각에도 걸린다
-        for a, b in zip(out, out[1:]):
-            if (re.match(r"(?:오후|저녁|밤)", a.raw) and not re.match(r"(?:오전|오후|새벽|아침|낮|저녁|밤)", b.raw)
-                    and _CONTRAST_MID.search(text[a.end:b.start]) and isinstance(b.canon, str) and int(b.canon[:2]) < 12
-                    and int(str(a.canon)[:2]) >= 12):
-                b.canon = f"{int(b.canon[:2]) + 12:02d}{b.canon[2:]}"
-                b.raw = f"{int(b.canon[:2])}시" + (f" {int(b.canon[3:])}분" if b.canon[3:] != "00" else "")
-    elif kind == "count":
-        adv = [(a.start(), a.end()) for a in _ONCE_ADV.finditer(text)]
-        for m in COUNT.finditer(text):
-            if any(s <= m.start() < e for s, e in adv):
-                continue
-            out.append(Tok("count", count_of(m), m.start(), m.end(), m.group(0), m.group(1).isdigit() and m.group(2) == "번"))
-    elif kind == "amount":
-        for m in MONEY.finditer(text):
-            c = won_of(m.group(0))
-            if c and _PART_OF.search(text[:m.start()]):  # '받은 돈 중에 20만원은 …': 전체의 일부라 그 일의 금액이 아니다
-                continue
-            if c:
-                out.append(Tok("amount", c, m.start(), m.end(), m.group(0).strip()))
-    elif kind == "date":
-        year = int(base_date[:4]) if base_date else None
-        hits = X.find_dates(text, known_only=False, default_year=year)
-        for h in hits:
-            if h.value:
-                out.append(Tok("date", h.value, h.start, h.end, h.quote))
-        if base_date:
-            for m in _DAY_ONLY.finditer(text):
-                if any(h.start <= m.start(1) < h.end for h in hits):
-                    continue
-                d = int(m.group(1))
-                if 1 <= d <= 31:
-                    out.append(Tok("date", f"{base_date[:8]}{d:02d}", m.start(1), m.end(), m.group(0).strip(), True))
-        out.sort(key=lambda t: t.start)
-    return out
+    if kind == "date":
+        return _date_tokens(text, base_date)
+    return {"time": _time_tokens, "count": _count_tokens, "amount": _amount_tokens}[kind](text)
 
 
 # ---------- 칸 ----------
@@ -939,51 +952,64 @@ def _cue_value(rest: str, key: str) -> str | None:
     return val if _np_like(val, key) else None
 
 
+def _swap_everywhere(work: dict[str, str], old: str, new: str) -> bool:
+    """옛 값이 적힌 모든 칸에서 그 글자를 새 값으로 바꾼다."""
+    changed = False
+    for k in list(work):
+        if k not in _NO_SWAP and old in work[k]:
+            o_k = _extend_left(work[k], old, new)
+            nv = swap(work[k], o_k, new if o_k != old else _lead_trim(new, old, work[k]))
+            changed = changed or nv != work[k]
+            work[k] = nv
+    return changed
+
+
+def _cause_claim(post: str, work: dict[str, str]) -> bool | None:
+    """이유를 고쳐 말한 꼴('말을 안 들어서가 아니라 청소를 안 해서')의 뒤쪽을 동기로."""
+    ws = post.split()
+    cut = next((i for i, w in enumerate(ws) if _CAUSE_END.search(w.strip(" .,!~"))), None)
+    if cut is not None:
+        reason = " ".join(ws[: cut + 1]).strip(" .,!~")
+        return _set_field(work, "circumstance", reason if reason.endswith(("니까", "려고")) else re.sub(r"(?:가|는|도|요)$", "", reason))
+    new = new_value(post, clause=True)
+    return _set_field(work, "circumstance", new) if _CAUSE_END.search(new) else None
+
+
+def _contrast_claim(sp, work: dict[str, str], key: str | None, cue_end: int, weak: bool) -> bool | None:
+    """'A가 아니라 B' 꼴의 글 값."""
+    pre, post, _pos = sp
+    whole_pre = pre
+    if key and cue_end <= len(pre):
+        pre = pre[cue_end:]
+    post = (SH.clauses(post) or [post])[0]
+    old = _find_old(pre.strip(), work)
+    wide = _find_old(whole_pre.strip(), work)   # 칸 이름이 옛 값의 일부일 때('피해자가 피해자 A가 아니라')
+    if wide and len(wide) > len(old or ""):
+        old = wide
+    if old:
+        new = _trim_overlap(new_value(post, _josa_after(old, work)), old, work)
+        if not new or len(new) > 60 or _sq(new) == _sq(old):
+            return False
+        if _NOT_A_VALUE.search(new):  # '…라고 돼 있는데 누가 줬는지는 특정이 안 돼요': 새 값이 아니라 확인되지 않았다는 말
+            return None
+        return _swap_everywhere(work, old, new)
+    if key and key not in _KIND_OF_KEY:
+        new = new_value(post, clause=key == "circumstance")
+        if any(tokens(new, k, "2000-01-01" if k == "date" else None) for k in ("date", "time")):
+            return None                         # 글 칸에 날짜·시각을 넣지 않는다
+        if weak and not (key == "target" and _person_like(new)):
+            return None
+        return _set_field(work, key, new) if _np_like(new, key) else None
+    return _cause_claim(post, work) if _CAUSE_END.search(pre.strip()) else None
+
+
 def _text_claim(sent: str, work: dict[str, str], cue: tuple[str, int, bool] | None) -> bool | None:
     """글로 된 값(장소·부위·수단·상대방·동기·낱말): 옛 값을 말했으면 그 글자를, 칸 이름을 말했으면 그 칸을 고친다.
     None: 고쳐 말한 꼴인데 어디를 고칠지 가릴 수 없다."""
     key, cue_end, weak = cue if cue else (None, 0, False)
     sp = _split_contrast(sent)
     if sp:
-        pre, post, _pos = sp
-        whole_pre = pre
-        if key and cue_end <= len(pre):
-            pre = pre[cue_end:]
-        post = (SH.clauses(post) or [post])[0]
-        old = _find_old(pre.strip(), work)
-        wide = _find_old(whole_pre.strip(), work)   # 칸 이름이 옛 값의 일부일 때('피해자가 피해자 A가 아니라')
-        if wide and len(wide) > len(old or ""):
-            old = wide
-        if old:
-            new = _trim_overlap(new_value(post, _josa_after(old, work)), old, work)
-            if not new or len(new) > 60 or _sq(new) == _sq(old):
-                return False
-            if _NOT_A_VALUE.search(new):  # '…라고 돼 있는데 누가 줬는지는 특정이 안 돼요': 새 값이 아니라 확인되지 않았다는 말
-                return None
-            changed = False
-            for k in list(work):
-                if k not in _NO_SWAP and old in work[k]:
-                    o_k = _extend_left(work[k], old, new)
-                    nv = swap(work[k], o_k, new if o_k != old else _lead_trim(new, old, work[k]))
-                    changed = changed or nv != work[k]
-                    work[k] = nv
-            return changed
-        if key and key not in _KIND_OF_KEY:
-            new = new_value(post, clause=key == "circumstance")
-            if any(tokens(new, k, "2000-01-01" if k == "date" else None) for k in ("date", "time")):
-                return None                         # 글 칸에 날짜·시각을 넣지 않는다
-            if weak and not (key == "target" and _person_like(new)):
-                return None
-            return _set_field(work, key, new) if _np_like(new, key) else None
-        if _CAUSE_END.search(pre.strip()):          # 이유를 고쳐 말한 꼴('말을 안 들어서가 아니라 청소를 안 해서')
-            ws = post.split()
-            cut = next((i for i, w in enumerate(ws) if _CAUSE_END.search(w.strip(" .,!~"))), None)
-            if cut is not None:
-                reason = " ".join(ws[: cut + 1]).strip(" .,!~")
-                return _set_field(work, "circumstance", reason if reason.endswith(("니까", "려고")) else re.sub(r"(?:가|는|도|요)$", "", reason))
-            new = new_value(post, clause=True)
-            return _set_field(work, "circumstance", new) if _CAUSE_END.search(new) else None
-        return None
+        return _contrast_claim(sp, work, key, cue_end, weak)
     if key and key not in _KIND_OF_KEY:
         new = _cue_value(sent[cue_end:], key)
         if new and weak and not (key == "target" and _person_like(new)):

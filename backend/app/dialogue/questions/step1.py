@@ -15,20 +15,11 @@ from .. import shape as SH
 from .. import when
 from ..engine_base import _ALIAS, _NUMBER_FREE_MAX, _OFFICIAL_NO, _RANK
 from ..engine_ctx import _act, _act_clauses
-from ..engine_read import (
-    _act_items,
-    _act_part,
-    _act_place,
-    _ai_kind_items,
-    _ap,
-    _at_act_items,
-    _count,
-    _facts_from_sentence,
-    _is_unknown,
-    _keep_other_clauses,
-    _reason_not_person,
-    _when_items,
+from ..read_act import (
+    _act_items, _act_part, _ai_kind_items, _at_act_items, _count, _facts_from_sentence, _keep_other_clauses, _reason_not_person, _when_items,
 )
+from ..read_base import _ap, _is_unknown
+from ..read_place import _act_place
 from ..engine_slots import _COUNTISH, _ONLY_COUNT, _SERVICE_NO, _tells_act
 from ..engine_text import _NEG, _SHORT_YES, _bare, _is_no, _it, _short_no, clean, formal
 from ..cells import Question, rec, val
@@ -632,6 +623,25 @@ def _frame_question(act: dict, pre: str) -> Question | None:
     return _kind_question(act, f, text, k, pre, contact=bool(_CONTACT.search(text)))
 
 
+def _forgery_question(act: dict, f: dict, text: str, pre: str) -> Question | None:
+    """위조: 작성권자·허락 부재·문서명·제출/사용처 / 변조: 문서·변조 전·후 내용·제출/사용처."""
+    if not rec(f, "document") and not _HAS_DOCUMENT.search(text):
+        return _q("document", None, act, pre)
+    if concrete.forgery_type(text) == "forgery":
+        if not rec(f, "doc_author"):
+            return _q("doc_author", None, act, pre)
+        if not rec(f, "doc_permission"):
+            return _q("doc_permission", None, act, pre)
+    else:
+        if not rec(f, "before_text"):
+            return _q("before_text", None, act, pre)
+        if not rec(f, "after_text"):
+            return _q("after_text", None, act, pre)
+    if not rec(f, "used_for"):
+        return _q("used_for", None, act, pre)
+    return None
+
+
 def _kind_question(act: dict, f: dict, text: str, k: str | None, pre: str, contact: bool) -> Question | None:
     if k == "violence":
         if not rec(f, "body_part") and not _HAS_BODY.search(text):
@@ -662,21 +672,8 @@ def _kind_question(act: dict, f: dict, text: str, k: str | None, pre: str, conta
             return _q("amount", None, act, pre)
         if not rec(f, "count_text"):
             return _q("count", None, act, pre)
-    if k == "forgery":  # 위조: 작성권자·허락 부재·문서명·제출/사용처 / 변조: 문서·변조 전·후 내용·제출/사용처
-        if not rec(f, "document") and not _HAS_DOCUMENT.search(text):
-            return _q("document", None, act, pre)
-        if concrete.forgery_type(text) == "forgery":
-            if not rec(f, "doc_author"):
-                return _q("doc_author", None, act, pre)
-            if not rec(f, "doc_permission"):
-                return _q("doc_permission", None, act, pre)
-        else:
-            if not rec(f, "before_text"):
-                return _q("before_text", None, act, pre)
-            if not rec(f, "after_text"):
-                return _q("after_text", None, act, pre)
-        if not rec(f, "used_for"):
-            return _q("used_for", None, act, pre)
+    if k == "forgery":
+        return _forgery_question(act, f, text, pre)
     return None
 
 

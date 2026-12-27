@@ -20,6 +20,7 @@ from ..domain.util import dumps, loads, now_utc
 from ..repositories.db import Database
 
 from ..resources import content_root
+from . import terms as old_terms
 from ..documents import hwpx, layout
 import base64
 
@@ -121,27 +122,31 @@ def search(db: Database, q: str, doc_id: str | None = None, on_date: str | None 
     return [r for r in _search_core(db, q, doc_id, on_date, 100000, expand=True) if r["doc_id"] not in exclude][:limit]
 
 
-def _search_core(db: Database, q: str, doc_id: str | None, on_date: str | None, limit: int, expand: bool) -> list[dict]:
-    """근거 검색(계획 4 Task 3). 순위: 번호 직행 > 띄어쓰기 무시 구문 일치 > 낱말 모두 포함.
-    결과를 미리 자르지 않는다(거른 뒤 limit). 2글자 이하 낱말은 instr로 정확히 거른다."""
-    if not q:
-        return []
-    ranked: list[tuple[tuple, dict]] = []
-    seen: set[str] = set()
+class _Hits:
+    """찾은 조문을 순위와 함께 모은다(같은 조문은 먼저 찾은 것만)."""
 
-    def keep(r, tier: int, score: float, snippet_term: str):
-        if r["id"] in seen or (doc_id and r["doc_id"] != doc_id):
+    def __init__(self, doc_id: str | None):
+        self.doc_id, self.seen = doc_id, set()
+        self.ranked: list[tuple[tuple, dict]] = []
+
+    def keep(self, r, tier: int, score: float, snippet_term: str) -> None:
+        if r["id"] in self.seen or (self.doc_id and r["doc_id"] != self.doc_id):
             return
-        seen.add(r["id"])
-        ranked.append(((tier, score, len(ranked)), _article_dto(r, _snippet(r["text"], snippet_term) if tier else r["text"][:160])))
+        self.seen.add(r["id"])
+        self.ranked.append(((tier, score, len(self.ranked)), _article_dto(r, _snippet(r["text"], snippet_term) if tier else r["text"][:160])))
 
-    # 1) 번호 직행: 조문(제9조의2), 별지·별표(별지 제1호서식 / 별지 1)
+    def results(self) -> list[dict]:
+        return [d for _k, d in sorted(self.ranked, key=lambda x: x[0])]
+
+
+def _by_number(db: Database, q: str, hits: _Hits) -> str:
+    """1) 번호 직행: 조문(제9조의2), 별지·별표(별지 제1호서식 / 별지 1). 돌려줌: 번호를 뗀 남은 말."""
     rest = q
     m = _LOCATOR.search(q)
     if m:
         loc = f"제{m.group(1)}조" + (f"의{m.group(2)}" if m.group(2) else "")
         for r in db.q("SELECT * FROM source_articles WHERE article_locator = ? ORDER BY doc_id", (loc,)):
-            keep(r, 0, 0, "")
+            hits.keep(r, 0, 0, "")
         rest = _LOCATOR.sub(" ", rest)
     a = _ATTACH.search(rest)
     if a:
@@ -149,45 +154,69 @@ def _search_core(db: Database, q: str, doc_id: str | None, on_date: str | None, 
         tail = f"의{sub}" if sub else ""
         for i, loc in enumerate((f"{kind} {n}{tail}", f"{kind} 제{n}호{tail}서식", f"{kind} 제{n}호{tail}")):
             for r in db.q("SELECT * FROM source_articles WHERE article_locator = ? ORDER BY doc_id", (loc,)):
-                keep(r, 0, i, "")
+                hits.keep(r, 0, i, "")
         rest = _ATTACH.sub(" ", rest)
-    terms = [t for t in re.split(r"\s+", rest) if t]
-    if terms:
-        # 2) 띄어쓰기 무시 구문: '징계 의결 요구'와 본문의 '징계의결 요구'를 같게 본다
-        whole = _compact(rest)
-        if len(whole) >= 3:
-            for r in db.q("SELECT a.*, bm25(source_articles_compact_fts) AS sc FROM source_articles_compact_fts f "
-                          "JOIN source_articles a ON a.id = f.article_id WHERE source_articles_compact_fts MATCH ? "
-                          "ORDER BY sc", (_phrase(whole),)):
-                keep(r, 1, r["sc"], terms[0])
-        # 3) 낱말 모두 포함: 3글자 이상은 FTS, 2글자 이하는 instr(거른 뒤에만 자름)
-        long_terms = [t for t in terms if len(t) >= 3]
-        short_terms = [t for t in terms if len(t) < 3]
-        cond = " AND ".join(["instr(a.title || char(10) || a.text, ?) > 0"] * len(short_terms))
-        if long_terms:
-            sql = ("SELECT a.*, bm25(source_articles_fts) AS sc FROM source_articles_fts f JOIN source_articles a ON a.id = f.article_id "
-                   "WHERE source_articles_fts MATCH ?" + (" AND " + cond if cond else "") + " ORDER BY sc")
-            rows = db.q(sql, (" AND ".join(_phrase(t) for t in long_terms), *short_terms))
-            for r in rows:
-                keep(r, 2, r["sc"], terms[0])
-        else:
-            rows = db.q("SELECT a.* FROM source_articles a WHERE " + cond, tuple(short_terms))
-            # 순위: 제목에 든 것 먼저, 그다음 본문 등장 횟수가 많은 순
-            def score(r):
-                return (0 if all(t in r["title"] for t in short_terms) else 1, -sum(r["text"].count(t) for t in short_terms))
-            for r in sorted(rows, key=lambda r: (score(r), r["doc_id"], r["article_locator"] or "")):
-                keep(r, 2, score(r)[0] * 1e6 + score(r)[1], terms[0])
-    results = [d for _k, d in sorted(ranked, key=lambda x: x[0])]
-    # 4) 검토를 마친 구법 용어 대응만 현행 용어 결과를 덧붙인다(검토 전에는 안내만, retrieval/terms.py)
-    from . import terms  # noqa: PLC0415 — 이 함수의 지역 변수 terms와 이름이 같아 여기서 묶는다
-    for old, cur in (terms.reviewed_expansions(q) if expand else []):
+    return rest
+
+
+def _by_phrase(db: Database, rest: str, terms: list[str], hits: _Hits) -> None:
+    """2) 띄어쓰기 무시 구문: '징계 의결 요구'와 본문의 '징계의결 요구'를 같게 본다."""
+    whole = _compact(rest)
+    if len(whole) >= 3:
+        for r in db.q("SELECT a.*, bm25(source_articles_compact_fts) AS sc FROM source_articles_compact_fts f "
+                      "JOIN source_articles a ON a.id = f.article_id WHERE source_articles_compact_fts MATCH ? "
+                      "ORDER BY sc", (_phrase(whole),)):
+            hits.keep(r, 1, r["sc"], terms[0])
+
+
+def _by_words(db: Database, terms: list[str], hits: _Hits) -> None:
+    """3) 낱말 모두 포함: 3글자 이상은 FTS, 2글자 이하는 instr(거른 뒤에만 자름)."""
+    long_terms = [t for t in terms if len(t) >= 3]
+    short_terms = [t for t in terms if len(t) < 3]
+    cond = " AND ".join(["instr(a.title || char(10) || a.text, ?) > 0"] * len(short_terms))
+    if long_terms:
+        sql = ("SELECT a.*, bm25(source_articles_fts) AS sc FROM source_articles_fts f JOIN source_articles a ON a.id = f.article_id "
+               "WHERE source_articles_fts MATCH ?" + (" AND " + cond if cond else "") + " ORDER BY sc")
+        rows = db.q(sql, (" AND ".join(_phrase(t) for t in long_terms), *short_terms))
+        for r in rows:
+            hits.keep(r, 2, r["sc"], terms[0])
+    else:
+        rows = db.q("SELECT a.* FROM source_articles a WHERE " + cond, tuple(short_terms))
+        # 순위: 제목에 든 것 먼저, 그다음 본문 등장 횟수가 많은 순
+        def score(r):
+            return (0 if all(t in r["title"] for t in short_terms) else 1, -sum(r["text"].count(t) for t in short_terms))
+        for r in sorted(rows, key=lambda r: (score(r), r["doc_id"], r["article_locator"] or "")):
+            hits.keep(r, 2, score(r)[0] * 1e6 + score(r)[1], terms[0])
+
+
+def _by_old_terms(db: Database, q: str, doc_id: str | None, seen: set) -> list[dict]:
+    """4) 검토를 마친 구법 용어 대응만 현행 용어 결과를 덧붙인다(검토 전에는 안내만, retrieval/terms.py)."""
+    more = []
+    for old, cur in old_terms.reviewed_expansions(q):
         q2 = re.sub(r"\s*".join(map(re.escape, old)), cur, q)  # 띄어 쓴 구법 용어('영 창')도 바꾼다
         if q2 == q:
             continue
         for d in _search_core(db, q2, doc_id, None, 100000, expand=False):  # 한 번만 확장, 길이 검사 없음
             if d["id"] not in seen:
                 seen.add(d["id"])
-                results.append({**d, "matched_via": "구법 용어 대응"})
+                more.append({**d, "matched_via": "구법 용어 대응"})
+    return more
+
+
+def _search_core(db: Database, q: str, doc_id: str | None, on_date: str | None, limit: int, expand: bool) -> list[dict]:
+    """근거 검색(계획 4 Task 3). 순위: 번호 직행 > 띄어쓰기 무시 구문 일치 > 낱말 모두 포함.
+    결과를 미리 자르지 않는다(거른 뒤 limit). 2글자 이하 낱말은 instr로 정확히 거른다."""
+    if not q:
+        return []
+    hits = _Hits(doc_id)
+    rest = _by_number(db, q, hits)
+    terms = [t for t in re.split(r"\s+", rest) if t]
+    if terms:
+        _by_phrase(db, rest, terms, hits)
+        _by_words(db, terms, hits)
+    results = hits.results()
+    if expand:
+        results += _by_old_terms(db, q, doc_id, hits.seen)
     if on_date:
         results = [r for r in results if (not r["effective_from"] or r["effective_from"] <= on_date)
                    and (not r["effective_to"] or r["effective_to"] >= on_date)]

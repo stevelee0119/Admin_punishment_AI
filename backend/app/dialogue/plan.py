@@ -12,38 +12,11 @@ from .cells import (  # noqa: F401
     rec,
     val,
 )
-from .frames import (  # noqa: F401
-    TARGET_KINDS,
-    _AI_FRAMED,
-    _COMMON_KEYS,
-    _CONTACT,
-    _HAS_AMOUNT,
-    _HAS_BAC,
-    _HAS_BODY,
-    _HAS_CLASSIFIED,
-    _HAS_DEVICE,
-    _HAS_DOCUMENT,
-    _HAS_FORCE,
-    _HAS_GAME,
-    _KIND_KEYS,
-    _MD_ONLY,
-    _RULE_FRAMED,
-    _rule_kind,
-    act_kind,
-    ai_kinds,
-    frame_keys,
-    needs_ai_kind,
-    needs_target,
-    needs_time,
-    yearless_md,
-)
+from .frames import _CONTACT, ai_kinds, frame_keys, needs_ai_kind
 
 
-from .questions.ask import A_josa, _act_prefix, _q, _why, short_title, when_where  # noqa: E402, F401
-from .questions.common_late import final_kind, sexual_charge  # noqa: E402, F401
-from .questions.step1 import _act_question, _frame_question, _kind_question  # noqa: E402, F401
+from .questions.ask import short_title
 from .questions.step2 import surcharge_guess  # noqa: E402, F401
-from .questions.step3 import material_dates_text  # noqa: E402, F401
 
 
 def next_question(case: dict, step: int, state: dict) -> Question | None:

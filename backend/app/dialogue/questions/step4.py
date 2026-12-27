@@ -11,7 +11,8 @@ from .. import shape as SH
 from .. import when
 from ..engine_base import _NO
 from ..engine_ctx import _act
-from ..engine_read import _ap, _change_items
+from ..read_base import _ap
+from ..read_change import _change_items
 from ..engine_slots import _OPEN_TYPE, _VIOLATION_FIX, _VT_WORD, _violation_types, authority_choice
 from ..engine_text import _is_no, _it, _short_no, formal
 from ...domain import route

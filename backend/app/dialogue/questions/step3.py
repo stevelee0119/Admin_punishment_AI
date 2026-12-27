@@ -9,7 +9,8 @@ from .. import cells as CL
 from .. import early as EY
 from .. import shape as SH
 from .. import when
-from ..engine_read import _V_KEYS, _is_unknown, _victim_pref_items, _victim_request_items
+from ..engine_read import _V_KEYS, _victim_pref_items, _victim_request_items
+from ..read_base import _is_unknown
 from ..engine_slots import _material_asks, _material_date_items, _not_material_sentence, _share_head, material_entries, undated_statements
 from ..engine_text import _bare, _it, _short_no
 from .. import copy as C

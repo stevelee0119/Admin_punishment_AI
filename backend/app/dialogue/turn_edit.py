@@ -11,7 +11,7 @@ from .engine_interp import _SWAP_SKIP
 from .read_fix import _without_old_side
 from .engine_msgs import _ack
 from .questions.step2 import _cite_duty_items
-from .engine_read import _ap
+from .read_base import _ap
 from .engine_text import _it
 from .engine_text import clean
 from .turn_send import _applied_msg, _current, _msg, _question_msg

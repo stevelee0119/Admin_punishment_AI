@@ -60,93 +60,112 @@ def read_reply(c: AnswerCtx) -> Answer:
     return Answer(items, [], follow, flags)
 
 
-def read_final(c: AnswerCtx) -> Answer:
-    slot, case, text, st = c.slot, c.case, c.text, c.st
-    it = _it
-    items: list[dict] = []
-    follow = None
-    flags: list[str] = []
+def _legality_said(case: dict, text: str, st: dict) -> Answer | None:
+    """조치 질문 차례에 말한 적법성심사 요청일·회신. 그런 말이 아니면 None."""
+    has_action = re.search(r"확인|감경|유예|심사\s*청구", text)
     if re.search(r"적법성\s*심사\S*\s*(?:\S+\s+){0,4}\S*(?:요청|신청|의뢰)", text) \
-            and not re.search(r"회신|의견|결과|확인|감경|유예|심사\s*청구", text):
-        # 조치 질문 차례에 말한 적법성심사 요청일(2026-12-13 실측: 조치 일자로 읽던 결함)
-        items.append(it("/case/legality_review", "applicable"))
+            and not re.search(r"회신|의견|결과", text) and not has_action:
+        # 적법성심사 요청일(2026-12-13 실측: 조치 일자로 읽던 결함)
         v, follow, _src = _resolve_dt("legality", text, st, need_time=False)
-        if v:
-            items.append(it("/case/legality_requested_date", v))
-    elif re.search(r"적법성\s*심사\S*\s*(?:회신|의견|결과)", text) and not re.search(r"확인|감경|유예|심사\s*청구", text):
-        # 조치 질문 차례에 말한 적법성심사 회신은 회신으로 적는다(날짜를 조치 일자로 읽지 않음, 2026-12-13 실측)
-        items.append(it("/case/legality_reply", formal(text)))
-        if _cf(case, "legality_review") != "applicable":
-            items.append(it("/case/legality_review", "applicable"))
-    else:
-        # 징계권자 조치 내용(확인·감경·유예·심사청구)과 조치 일자(2026-12-05 사용자 지정). 의결기록 '(1) 조치'는 자필이라 채우지 않고
-        # 징계(원심)사건기록 '조치 결과·일자'에 쓴다. 확인이면 의결 결과가 최종 처분, 감경이면 감경한 처분(처분서용)을 받는다.
-        dec, per = _cf(case, "decision_disposition"), _cf(case, "decision_period")
-        no_cut = re.search(r"감경\S*\s*(?:안|않|없)", text)
-        act = None
-        if re.search(r"심사\s*(?:\(재심사\)\s*)?청구|재심사", text):
-            act = "심사청구"
-        elif re.search(r"유예", text):
-            act = "유예"
-        elif re.search(r"감경|낮췄|줄였|가볍게", text) and not no_cut:
-            act = "감경"
-        elif re.search(r"확인|의결대로|의결한\s*대로|그대로|같아요|같습니다", text) or no_cut:
-            act = "확인"
-        cur_act = act or _cf(case, "authority_action")
-        if act and act != _cf(case, "authority_action"):
-            items.append(it("/case/authority_action", act))
-        # 일자: 처분 기간('근신 10일')을 날짜로 읽지 않도록 처분 표현을 떼고 읽는다
-        v, f_dt, _src = _resolve_dt(slot, _DISP.sub(" ", text), st, need_time=False)
-        if v:
-            items.append(it("/case/action_date", v))
-        elif f_dt:
-            follow = f_dt
-        elif re.search(r"아직|미정|안\s*했", text) and not _cf(case, "action_date"):
-            items.append(it("/case/action_date", None, "unknown"))
-        if cur_act == "확인" and not dec and not _cf(case, "final_disposition") and _DISP.search(text):
-            # 6단계 의결 결과가 비어 있으면(예외 진행 등) '확인' = 의결대로이므로 말한 의결 처분을 의결 결과·최종 조치로 함께 적는다(2026-12-06 사용자 점검)
-            m_ = list(_DISP.finditer(text))[-1]
-            dec, per = _disp(m_), (re.sub(r"\s+", "", m_.group(2)) if m_.group(2) else None)
-            items.append(it("/case/decision_disposition", dec))
-            if per:
-                items.append(it("/case/decision_period", per))
-        if cur_act == "확인" and dec and not _cf(case, "final_disposition"):
-            items.append(it("/case/final_disposition", dec))
-            if per:
-                items.append(it("/case/final_period", per))
-            items.append(it("/case/reduction", "none"))
-        elif cur_act == "심사청구":
-            if not _cf(case, "final_disposition"):
-                items.append(it("/case/final_disposition", None, "unknown"))
-            if act:
-                st["after"] = "review_guide"
-        elif cur_act == "유예" and not _cf(case, "final_disposition"):
-            items.append(it("/case/final_disposition", None, "unknown"))
-        if act == "유예" and act != _cf(case, "authority_action") and deferral_limit_note(case):
-            st["after"] = "deferral_limit"  # 유예 대상(장교·준사관·부사관의 근신·견책)이 아니면 조문과 함께 안내(막지 않음)
-        elif cur_act == "감경":
-            mm = re.search(_DISP_NAMED + r"\s*(?:에서|보다)\s*" + _DISP_NAMED.replace("?P<d>", "?P<d2>").replace("?P<p>", "?P<p2>"), text)
-            all_m = list(_DISP.finditer(text))
-            disp = period = None
-            if mm:
-                disp, period = mm.group("d2"), mm.group("p2")
-            elif all_m:
-                disp, period = _disp(all_m[-1]), all_m[-1].group(2)
-            if disp and disp.startswith("징계하지"):
-                disp = "징계하지 않음"
-            period = re.sub(r"\s+", "", period) if period else None
-            if not _cf(case, "reduction"):
-                items.append(it("/case/reduction", "reduced"))
-            if disp:
-                items.append(it("/case/final_disposition", disp))
-                if period:
-                    items.append(it("/case/final_period", period))
-                rest = _DISP.sub(" ", _without_dt(text))
-                if len(re.sub(r"[\s.,요이에로으]+|감경\S*", "", rest)) > 3 and not _cf(case, "reduction_reason"):
-                    items.append(it("/case/reduction_reason", formal(text)))  # '표창 공적이 있어 근신 10일로 감경했어요'
-        if not items and not follow:
-            follow = C.ASK["final_action"]
-    return Answer(items, [], follow, flags)
+        return Answer([_it("/case/legality_review", "applicable")] + ([_it("/case/legality_requested_date", v)] if v else []), [], follow, [])
+    if re.search(r"적법성\s*심사\S*\s*(?:회신|의견|결과)", text) and not has_action:
+        # 적법성심사 회신은 회신으로 적는다(날짜를 조치 일자로 읽지 않음, 2026-12-13 실측)
+        more = [] if _cf(case, "legality_review") == "applicable" else [_it("/case/legality_review", "applicable")]
+        return Answer([_it("/case/legality_reply", formal(text))] + more, [], None, [])
+    return None
+
+
+def _action_said(text: str) -> str | None:
+    """말한 징계권자 조치: 확인·감경·유예·심사청구."""
+    no_cut = re.search(r"감경\S*\s*(?:안|않|없)", text)
+    if re.search(r"심사\s*(?:\(재심사\)\s*)?청구|재심사", text):
+        return "심사청구"
+    if re.search(r"유예", text):
+        return "유예"
+    if re.search(r"감경|낮췄|줄였|가볍게", text) and not no_cut:
+        return "감경"
+    if re.search(r"확인|의결대로|의결한\s*대로|그대로|같아요|같습니다", text) or no_cut:
+        return "확인"
+    return None
+
+
+def _action_date_items(slot: str, case: dict, text: str, st: dict) -> tuple[list[dict], str | None]:
+    """조치 일자: 처분 기간('근신 10일')을 날짜로 읽지 않도록 처분 표현을 떼고 읽는다. 돌려줌: (항목, 되물을 말)."""
+    v, follow, _src = _resolve_dt(slot, _DISP.sub(" ", text), st, need_time=False)
+    if v:
+        return [_it("/case/action_date", v)], None
+    if not follow and re.search(r"아직|미정|안\s*했", text) and not _cf(case, "action_date"):
+        return [_it("/case/action_date", None, "unknown")], None
+    return [], follow or None
+
+
+def _confirmed_items(case: dict, text: str) -> list[dict]:
+    """확인: 의결 결과가 그대로 최종 처분이다."""
+    dec, per = _cf(case, "decision_disposition"), _cf(case, "decision_period")
+    items: list[dict] = []
+    if _cf(case, "final_disposition"):
+        return items
+    if not dec and _DISP.search(text):
+        # 6단계 의결 결과가 비어 있으면(예외 진행 등) '확인' = 의결대로이므로 말한 의결 처분을 의결 결과·최종 조치로 함께 적는다(2026-12-06 사용자 점검)
+        m = list(_DISP.finditer(text))[-1]
+        dec, per = _disp(m), (re.sub(r"\s+", "", m.group(2)) if m.group(2) else None)
+        items.append(_it("/case/decision_disposition", dec))
+        if per:
+            items.append(_it("/case/decision_period", per))
+    if dec:
+        items.append(_it("/case/final_disposition", dec))
+        if per:
+            items.append(_it("/case/final_period", per))
+        items.append(_it("/case/reduction", "none"))
+    return items
+
+
+def _reduced_items(case: dict, text: str) -> list[dict]:
+    """감경: 감경한 처분(처분서용)과 사유."""
+    mm = re.search(_DISP_NAMED + r"\s*(?:에서|보다)\s*" + _DISP_NAMED.replace("?P<d>", "?P<d2>").replace("?P<p>", "?P<p2>"), text)
+    all_m = list(_DISP.finditer(text))
+    disp = period = None
+    if mm:
+        disp, period = mm.group("d2"), mm.group("p2")
+    elif all_m:
+        disp, period = _disp(all_m[-1]), all_m[-1].group(2)
+    if disp and disp.startswith("징계하지"):
+        disp = "징계하지 않음"
+    period = re.sub(r"\s+", "", period) if period else None
+    items = [] if _cf(case, "reduction") else [_it("/case/reduction", "reduced")]
+    if disp:
+        items.append(_it("/case/final_disposition", disp))
+        if period:
+            items.append(_it("/case/final_period", period))
+        rest = _DISP.sub(" ", _without_dt(text))
+        if len(re.sub(r"[\s.,요이에로으]+|감경\S*", "", rest)) > 3 and not _cf(case, "reduction_reason"):
+            items.append(_it("/case/reduction_reason", formal(text)))  # '표창 공적이 있어 근신 10일로 감경했어요'
+    return items
+
+
+def read_final(c: AnswerCtx) -> Answer:
+    """징계권자 조치 내용(확인·감경·유예·심사청구)과 조치 일자(2026-12-05 사용자 지정). 의결기록 '(1) 조치'는 자필이라 채우지 않고
+    징계(원심)사건기록 '조치 결과·일자'에 쓴다. 확인이면 의결 결과가 최종 처분, 감경이면 감경한 처분(처분서용)을 받는다."""
+    case, text, st = c.case, c.text, c.st
+    legality = _legality_said(case, text, st)
+    if legality:
+        return legality
+    act, was = _action_said(text), _cf(case, "authority_action")
+    items = [_it("/case/authority_action", act)] if act and act != was else []
+    dated, follow = _action_date_items(c.slot, case, text, st)
+    items += dated
+    cur_act = act or was
+    if cur_act == "확인":
+        items += _confirmed_items(case, text)
+    elif cur_act in ("심사청구", "유예") and not _cf(case, "final_disposition"):
+        items.append(_it("/case/final_disposition", None, "unknown"))
+    elif cur_act == "감경":
+        items += _reduced_items(case, text)
+    if act == "심사청구":
+        st["after"] = "review_guide"
+    if act == "유예" and act != was and deferral_limit_note(case):
+        st["after"] = "deferral_limit"  # 유예 대상(장교·준사관·부사관의 근신·견책)이 아니면 조문과 함께 안내(막지 않음)
+    return Answer(items, [], follow or (None if items else C.ASK["final_action"]), [])
 
 
 def read_approval(c: AnswerCtx) -> Answer:
@@ -229,6 +248,34 @@ def _order_warning(cf: dict) -> Question | None:
     return None
 
 
+def _legality_lead(cf: dict) -> str:
+    """군기교육: 적법성심사 의견 회신 → 그에 따른 조치 순서를 안내하는 앞말(2026-12-13 사용자 요청)."""
+    lr = val(cf, "legality_review")
+    not_yet = rec(cf, "legality_requested_date") and not val(cf, "legality_requested_date")
+    if lr not in ("applicable", "not_applicable") or (lr == "applicable" and not_yet):
+        return C.LEGALITY_NOT_REQUESTED
+    return C.LEGALITY_BEFORE_ACTION if lr == "applicable" and not val(cf, "legality_reply") else ""
+
+
+def _order_legality(cf: dict) -> Question | None:
+    """적법성심사 요청·회신(군기교육으로 의결한 사건)."""
+    if not rec(cf, "legality_review"):
+        return _q("legality")
+    if val(cf, "legality_review") == "applicable" and not rec(cf, "legality_reply") \
+            and not (rec(cf, "legality_requested_date") and not val(cf, "legality_requested_date")):  # 요청 전('아직')이면 회신을 묻지 않음
+        return _q("legality_reply")
+    return None
+
+
+def _order_approval(cf: dict) -> Question | None:
+    """강등 승인. 승인 회신은 규칙 P07_APPROVAL이 확인하는 값이라 묻지 않으면 강등 사건은 늘 '회신 없음'으로 막혔다(2026-12-06 감사)."""
+    if not rec(cf, "approval_needed"):
+        return _q("approval")
+    if val(cf, "approval_needed") == "yes" and not rec(cf, "approval_reply"):
+        return _q("approval_reply")
+    return None
+
+
 def order(case: dict, state: dict) -> Question | None:
     """7단계: 적법성심사(군기교육) → 징계권자 조치·일자 → 감경·유예 사유 → 승인(강등). 빈 칸만, 한 번에 하나."""
     cf = case["case_fields"]
@@ -237,23 +284,15 @@ def order(case: dict, state: dict) -> Question | None:
     # 사용자 결정(2026-12-02): 적법성심사는 군기교육일 때만(훈령 제42조①, 군인사법 제59조의2③),
     # 승인은 강등일 때만(군인사법 제58조③). 기준은 최종 조치(감경 뒤 처분), 정하기 전이면 의결 결과.
     disp = final_kind(case)
-    if disp == "군기교육" and not rec(cf, "legality_review"):
-        return _q("legality")
-    if disp == "군기교육" and val(cf, "legality_review") == "applicable" and not rec(cf, "legality_reply") \
-            and not (rec(cf, "legality_requested_date") and not val(cf, "legality_requested_date")):  # 요청 전('아직')이면 회신을 묻지 않음
-        return _q("legality_reply")
+    if disp == "군기교육" and (q := _order_legality(cf)):
+        return q
     # 징계권자 조치 내용(확인·감경·유예·심사청구)과 일자를 한 질문으로 받는다(2026-12-05 사용자 지정).
     # 의결기록 '(1) 조치'는 징계권자 자필이라 채우지 않고, 징계(원심)사건기록 '조치 결과·일자'와 기한·확인사항 표에 쓴다.
     act, adate = rec(cf, "authority_action"), rec(cf, "action_date")
     if not act or not adate:
         text = C.ASK["final_date"] if act and not adate else (C.ASK["final_action"] if adate and not act else C.ASK["final"])
-        if disp == "군기교육" and not act:  # 적법성심사 의견 회신 → 그에 따른 조치 순서를 안내(2026-12-13 사용자 요청)
-            lr = val(cf, "legality_review")
-            not_yet = rec(cf, "legality_requested_date") and not val(cf, "legality_requested_date")
-            if (lr != "applicable" and lr != "not_applicable") or (lr == "applicable" and not_yet):
-                text = C.LEGALITY_NOT_REQUESTED + text
-            elif lr == "applicable" and not val(cf, "legality_reply"):
-                text = C.LEGALITY_BEFORE_ACTION + text
+        if disp == "군기교육" and not act:
+            text = _legality_lead(cf) + text
         return _q("final", text)
     if val(cf, "authority_action") == "확인" and not val(cf, "final_disposition"):
         return _q("final", C.ASK["final_confirmed"])  # 6단계 의결 결과가 비어 있으면 '확인'의 처분을 알 수 없다
@@ -261,12 +300,7 @@ def order(case: dict, state: dict) -> Question | None:
         return _q("final", C.ASK["final_reduced"])  # 처분서에 들어갈 감경한 처분
     if val(cf, "authority_action") == "유예" and not rec(cf, "deferral_reason"):
         return _q("deferral_reason")  # 별지 제14호 징계유예 통지서 '4. 유예사유'(훈령 제46조①, 2026-12-06 사용자 요청)
-    if final_kind(case) == "강등" and not rec(cf, "approval_needed"):
-        return _q("approval")
-    # 승인 회신(규칙 P07_APPROVAL이 확인하는 값). 묻지 않으면 강등 사건은 늘 '회신 없음'으로 막혔다(2026-12-06 감사)
-    if final_kind(case) == "강등" and val(cf, "approval_needed") == "yes" and not rec(cf, "approval_reply"):
-        return _q("approval_reply")
-    return None
+    return _order_approval(cf) if final_kind(case) == "강등" else None
 
 
 SPECS = (
