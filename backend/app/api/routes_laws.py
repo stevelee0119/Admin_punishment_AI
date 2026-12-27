@@ -9,7 +9,7 @@ from ..retrieval import knowledge
 from fastapi import Request
 from starlette.concurrency import run_in_threadpool
 import json
-from .app import _ok
+from .reply import _ok
 from ..retrieval import terms
 
 

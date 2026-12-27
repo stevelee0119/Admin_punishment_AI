@@ -4,7 +4,7 @@ from __future__ import annotations
 from ..retrieval import knowledge
 from ..rules import deadlines as DL
 from ..services import allegation as A_, cases as case_svc
-from ..services.conversation import _valid_candidate
+from ..services.evidence import _valid_candidate
 from . import apply as A, copy as C, late, plan, questions as QS
 from .engine_base import _fresh, _save
 from .engine_interp import _slot_label, _unread_ask

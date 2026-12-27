@@ -20,6 +20,8 @@ from pathlib import Path
 
 from .. import logs
 from ..resources import content_root
+from ..dialogue import trace as _TR
+from . import extract as X
 from .base import AdapterStatus, Candidate, Extraction, INTENTS
 from ..services.system import _avx, _avx2
 import time
@@ -429,7 +431,6 @@ class LlamaAdapter:
             used = time.monotonic() - asked - waited
             log.info("AI 호출 [%s] 대기 %.1f초, 사용 %.1f초", tag, waited, used)
             if system is not None:
-                from ..dialogue import trace as _TR  # noqa: PLC0415 — 결정 기록(꺼져 있으면 아무 일도 안 함)
                 _TR.ai_call(system, waited, used)
 
     def start_warmup(self, prompts: list[tuple[str, dict]] | None = None) -> None:
@@ -489,7 +490,6 @@ def _parse(raw: str, text: str) -> Extraction:
     for c in d["candidates"]:
         quote, value = str(c["source_quote"]), str(c["value"]).strip()
         if str(c["path"]).endswith("/unit") and quote and value == quote.strip():
-            from . import extract as X  # noqa: PLC0415 — 낱말 중간에서 끊긴 소속 구절을 낱말 끝까지(조사 '과' 오독, 2026-12-06)
             quote = value = X.widen_unit_quote(text, quote)
         start = text.find(quote) if quote else -1
         cands.append(Candidate(str(c["path"]), value, quote, start, start + len(quote) if start >= 0 else -1))

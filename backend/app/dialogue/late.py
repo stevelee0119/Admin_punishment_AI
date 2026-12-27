@@ -43,6 +43,8 @@ from ..services.allegation import josa  # noqa: E402
 from app.documents.catalog_b2 import command_unit  # noqa: E402
 from . import shape as SH  # noqa: E402
 from datetime import datetime  # noqa: E402
+from ..services.casefacts import _sexual_case  # noqa: E402
+from ..rules import deadlines as DL  # noqa: E402  기한 계산 하나(규칙·기한 표와 같은 기준)
 _RANKS = _ranks.ALL
 _RANK_ALT = _ranks.BARE
 # 계급 바로 뒤를 가리키는 앞보기 묶음('중령과'·'중령(진)과')
@@ -461,7 +463,6 @@ def victim_gender(case: dict) -> str | None:
 def gender_composition_note(case: dict) -> tuple[str, bool] | None:
     """성폭력범죄·성희롱 사건: 피해자와 같은 성별의 위원이 3분의 1 이상인지(군인 징계령 제5조제3항, 2026-12-06 사용자 요청).
     반환 (안내 문장, 위법 소지 여부). 위원 성별을 다 알지 못하거나 피해자 성별을 모르면 확인을 부탁한다(계산하지 않음)."""
-    from app.services.advice import _sexual_case  # noqa: PLC0415 — 맨 위에서 부르면 서로를 기다린다(순환)
     if not _sexual_case(case) or not case.get("members"):
         return None
     vg = victim_gender(case)
@@ -768,7 +769,6 @@ def notice_period_note(case: dict, changed_paths: set[str]) -> dict | None:
     """개최 일시·전달 일시가 새로 들어왔을 때 도달 기한 안내(또는 경고). 반환: {'level', 'text'} 또는 None."""
     if not changed_paths & set(_WATCH):
         return None
-    from ..rules import deadlines as DL  # noqa: PLC0415  기한 계산 하나(규칙·기한 표와 같은 기준)
     hearing, due = DL.hearing_at(case), DL.due(case)
     if not hearing:
         return None

@@ -38,6 +38,7 @@ from ..retrieval import knowledge
 from . import hwpimport
 from ..services import allegation as AL
 import zipfile
+from . import numbering, tablebreak
 
 BLOB_FORMAT = b"da-blob-v1"
 
@@ -214,7 +215,6 @@ def _template_bytes(t: TemplateDef) -> bytes:
 
 
 def _render(t: TemplateDef, values: dict) -> bytes:
-    from . import numbering, tablebreak  # noqa: PLC0415 — 항 간격·들여쓰기 통일, 표 쪽 나눔(모든 문서 공통, 2026-12-05)
     if t.origin == "official_public":
         tpl = textsize.bold_paras(_template_bytes(t), [a.get("para") or a.get("token") for a in t.anchors.values() if a.get("bold")])
         out = textsize.apply(official.render(tpl, values["__ops__"]), t.text_size)

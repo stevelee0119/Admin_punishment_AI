@@ -8,7 +8,7 @@ from __future__ import annotations
 from ..documents import opencopies
 from ..services import cases as case_svc
 from fastapi import Request
-from .app import _ok
+from .reply import _ok
 from . import schemas
 from ..services import reminders
 

@@ -15,6 +15,7 @@ from ..domain.util import dumps, loads, new_id, now_utc
 from ..inference.base import Candidate
 from ..repositories.db import Database
 from ..services import cases as case_svc
+from ..services.evidence import _valid_candidate  # 원문 근거 검증은 우회하지 않는다
 
 _NEW = re.compile(r"^/(acts|parties|materials|awards|members|votes)/\+(\d*)/")
 _KIND = {"acts": "act", "parties": "related_party", "materials": "material", "awards": "award", "members": "member", "votes": "vote"}
@@ -48,7 +49,6 @@ def _history(db: Database, case_id: str, path: str, old, old_state, new, new_sta
 
 
 def apply_now(db: Database, case: dict, candidates: list[Candidate], text: str, message_id: str) -> Applied:
-    from ..services.conversation import _valid_candidate  # noqa: PLC0415 — 원문 근거 검증은 우회하지 않는다
     seen: set[str] = set()
     valid = []
     for c in candidates:

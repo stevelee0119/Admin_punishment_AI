@@ -13,7 +13,7 @@ from fastapi import Request
 from pathlib import Path
 import logging
 import time
-from .app import _ok
+from .reply import _ok
 from . import schemas
 from ..dialogue import apply as A, engine as dlg
 from ..domain import route

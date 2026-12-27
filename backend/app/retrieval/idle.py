@@ -10,6 +10,7 @@ import threading
 import time
 import logging
 from .. import logs
+from ..services import system
 
 IDLE_SECONDS = 300.0
 KEEP_LOADED_RAM_GB = 24.0
@@ -18,8 +19,7 @@ KEEP_LOADED_RAM_GB = 24.0
 def roomy() -> bool:
     """메모리가 넉넉한 PC인가(모델을 올려 둔다). 알 수 없으면 아니라고 본다."""
     try:
-        from ..services.system import _ram_gb  # noqa: PLC0415 — 선택 기능: 실패해도 넘어가는 자리에서만 부른다
-        return (_ram_gb() or 0) >= KEEP_LOADED_RAM_GB
+        return (system._ram_gb() or 0) >= KEEP_LOADED_RAM_GB
     except Exception:  # noqa: BLE001
         return False
 

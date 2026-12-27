@@ -37,7 +37,6 @@ _LABEL_VERB = {"폭언": "폭언", "욕설": "욕설", "욕을": "욕설", "욕�
 
 def label_of(text: str | None) -> str | None:
     """사용자가 처음 말한 내용 속 평가 낱말(폭언·욕설·모욕 등). 없으면 None."""
-    from .concrete import has_word  # noqa: PLC0415  '목욕을'의 '욕을'은 평가 낱말이 아님(2026-12-13)
     for w, lab in _LABEL_VERB.items():
         if has_word(text or "", w):
             return lab
@@ -355,6 +354,7 @@ def duration(count: str, sentence: str) -> str | None:
 
 # ---------- 상대방·동기(2026-12-04 사용자 지적) ----------
 from ..domain.ranks import ALT as _RANKS, BARE as _RANKS_BARE  # noqa: E402  계급 목록 하나(domain/ranks, 진·임 표기 포함)
+from .concrete import has_word  # noqa: E402  '목욕을'의 '욕을'은 평가 낱말이 아님(2026-12-13)
 # '후임병 이서현을', '후임 일병 이서현에게', '일병 이서현의' — 관계나 계급에 이름까지 있어야 상대방으로 본다(장소·물건과 구별).
 # '후임을'처럼 이름이 없으면 누구인지 특정되지 않으므로 상대방 질문으로 묻는다.
 PERSON_OBJ = re.compile(

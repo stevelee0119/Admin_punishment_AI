@@ -8,96 +8,19 @@
 """
 from __future__ import annotations
 
-import copy
-import io
-import re
-import zipfile
 from xml.etree import ElementTree as ET
-
+import copy
 import defusedxml.ElementTree as DET
+import re
 
-from ..domain.util import clean_chars
+from .package import HP, HwpxError, _SECTION, _register_namespaces, read_package, to_xml, write_package
 
-HP = "http://www.hancom.co.kr/hwpml/2011/paragraph"
-MAX_ENTRY = 20 * 1024 * 1024
-MAX_TOTAL = 80 * 1024 * 1024
-MAX_ENTRIES = 500
-REQUIRED = ("mimetype", "META-INF/container.xml", "Contents/content.hpf", "Contents/header.xml")
+# 다른 모듈·시험이 이 모듈 이름으로 부르는 것(정의는 각 조각에 있다)
+from .package import check_xml  # noqa: F401
+from .devtemplate import BOLD_MARK, bold_char_id
+
+
 _PLACEHOLDER = re.compile(r"^\{\{([a-z0-9_]+)\}\}$")
-_SECTION = re.compile(r"^Contents/section\d+\.xml$")
-
-
-class HwpxError(Exception):
-    pass
-
-
-def _check_name(name: str) -> None:
-    if name.startswith("/") or "\\" in name or ".." in name.split("/") or name == "" or ":" in name:
-        raise HwpxError(f"unsafe zip entry: {name!r}")
-
-
-def read_package(data: bytes) -> dict[str, bytes]:
-    zf = zipfile.ZipFile(io.BytesIO(data))
-    infos = zf.infolist()
-    if len(infos) > MAX_ENTRIES:
-        raise HwpxError("too many entries")
-    names: dict[str, bytes] = {}
-    total = 0
-    for info in infos:
-        _check_name(info.filename)
-        if info.filename in names:
-            raise HwpxError("duplicate entry")
-        if info.file_size > MAX_ENTRY:
-            raise HwpxError("entry too large")
-        total += info.file_size
-        if total > MAX_TOTAL:
-            raise HwpxError("package too large")
-        names[info.filename] = zf.read(info)
-    if infos[0].filename != "mimetype" or names["mimetype"] != b"application/hwp+zip":
-        raise HwpxError("mimetype must be first and application/hwp+zip")
-    for req in REQUIRED:
-        if req not in names:
-            raise HwpxError(f"missing {req}")
-    if not any(_SECTION.match(n) for n in names):
-        raise HwpxError("no section")
-    return names
-
-
-def write_package(entries: dict[str, bytes]) -> bytes:
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w") as zf:
-        zf.writestr(zipfile.ZipInfo("mimetype"), entries["mimetype"], compress_type=zipfile.ZIP_STORED)
-        for name, data in entries.items():
-            if name == "mimetype":
-                continue
-            _check_name(name)
-            zf.writestr(name, data, compress_type=zipfile.ZIP_DEFLATED)
-    return buf.getvalue()
-
-
-def _register_namespaces(xml: bytes) -> None:
-    for _event, (prefix, uri) in DET.iterparse(io.BytesIO(xml), events=("start-ns",)):
-        ET.register_namespace(prefix, uri)
-
-
-def to_xml(root) -> bytes:
-    """문서 XML로 쓴다. 예전에 저장된 값에 남은 제어 문자도 여기서 빼, 열 수 없는 파일을 만들지 않는다(2026-12-17)."""
-    for el in root.iter():
-        if el.text:
-            el.text = clean_chars(el.text)
-        if el.tail:
-            el.tail = clean_chars(el.tail)
-    return ET.tostring(root, encoding="utf-8", xml_declaration=True)
-
-
-def check_xml(data: bytes) -> None:
-    """저장하기 전에 본문 XML을 다시 읽어 본다(깨진 파일을 문서로 저장하지 않음)."""
-    for name, xml in read_package(data).items():
-        if _SECTION.match(name):
-            try:
-                DET.fromstring(xml)
-            except ET.ParseError as exc:
-                raise HwpxError(f"broken xml: {name}") from exc
 
 
 def set_t(t, text: str) -> None:
@@ -111,7 +34,6 @@ def set_t(t, text: str) -> None:
         br.tail = ln
 
 
-BOLD_MARK = "\u0001"  # devtemplate.BOLD_MARK와 같은 값
 
 
 def fill_section(xml: bytes, values: dict, id_seed: list[int]) -> tuple[bytes, set[str]]:
@@ -149,7 +71,6 @@ def fill_section(xml: bytes, values: dict, id_seed: list[int]) -> tuple[bytes, s
                     if _PLACEHOLDER.match((ct.text or "").strip()):
                         ct.text = str(item)[1:] if bold else str(item)
                 if bold:
-                    from .devtemplate import bold_char_id  # noqa: PLC0415 - 붙임 문서 바탕 서식의 굵은 글자 모양
                     for run in clone.iter(f"{{{HP}}}run"):
                         run.set("charPrIDRef", str(bold_char_id()))
                 id_seed[0] += 1
@@ -171,5 +92,3 @@ def render(template: bytes, values: dict) -> bytes:
     out = write_package(entries)
     read_package(out)  # 생성 결과 자체 검증
     return out
-
-

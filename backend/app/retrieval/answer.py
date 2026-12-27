@@ -12,30 +12,24 @@
 """
 from __future__ import annotations
 
+from datetime import date
 import math
 import re
-from datetime import date
 
 from .. import logs
 from ..repositories.db import Database
 from . import ranges
+from .passages import QUOTE_MAX, _AMEND, _HANG, _HO, _MOK, _paragraphs, keywords
 from .synonyms import expand
+
+# 다른 모듈·시험이 이 모듈 이름으로 부르는 것(정의는 각 조각에 있다)
+from .passages import REFERENCE_DOC, REFERENCE_LABEL, _ref_paragraphs  # noqa: F401
+from . import guide
+
 
 LEGAL_DOCS = ("LAW_MPA", "DEC_MDD", "RUL_MDD", "ADM_3084", "LAW_MSB", "LAW_RTA")  # 군인복무기본법(의무)·도로교통법 제44조(2026-12-01 추가)
 EXCLUDED_CHAPTERS = ("제4장 군무원징계",)
-REFERENCE_DOC = "REF_MPM2022"  # 징계업무편람(참고자료)
-REFERENCE_LABEL = "참고자료 · 징계업무편람(국가공무원 대상, 근거 법령 아님)"
-QUOTE_MAX = 600  # 항 하나(각 호 목록 포함)까지. 목록을 자르면 '10년만 있는 것처럼' 읽힌다(계획 5 실측)
 TOTAL_MAX = 1800
-
-_STOP = {"언제", "어떻게", "얼마나", "몇", "무엇", "뭐", "뭘", "어디", "어디서", "왜", "누가", "누구", "있나요", "있어요", "없나요", "해야", "하면", "하는", "할", "한", "것",
-         "수", "등", "경우", "때", "며칠", "안", "안에", "이내", "정도", "보통", "그냥", "좀", "혹시", "지금", "이번", "제가", "저는", "우리", "알려", "주세요", "줘야", "줄",
-         "않고", "않으면", "있는", "되는", "좋을까요", "좋나요", "되나요", "하나요", "건가요", "인가요", "가요", "나요", "명", "명으로", "어느", "무슨", "어떤", "음", "네", "예",
-         "해요", "돼요", "누구예요", "뭐예요", "뭔가요", "오늘", "내일", "어제", "내용", "정리", "요약", "담당자", "사람", "날짜", "시간", "부분", "이거", "그거", "저거"}
-_ENDINGS = sorted(["이에요", "예요", "해요", "어요", "아요", "세요", "하나요", "되나요", "인가요", "할까요", "될까요", "습니까", "합니까", "하려면", "하려고", "에서는", "에게서", "으로는", "이라는", "이라고", "라는", "라고",
-                   "에서", "에게", "까지", "부터", "으로", "로는", "이나", "라도", "하지", "하여", "하고", "하는", "받은", "받는", "되는", "되어", "된", "할", "한", "해",
-                   "은", "는", "이", "가", "을", "를", "에", "의", "와", "과", "도", "만", "로", "요"], key=len, reverse=True)
-_VERBISH = re.compile(r"(?:야|면|려|줘|을까요|ㄹ까요|까요|지만|는데)$")
 # 질문 의도 → 그 의도에 답하는 항의 표현(발췌 고르기 가중치)
 _INTENT = ((re.compile(r"언제|기한|며칠|기간|까지|이내|얼마나"), re.compile(r"\d+\s*일|이내|전에|전까지|지체\s*없이|기간|년")),
            (re.compile(r"몇\s*명|인원|구성"), re.compile(r"\d+\s*명|명\s*이상|명\s*이하|위원")),
@@ -44,31 +38,6 @@ _INTENT = ((re.compile(r"언제|기한|며칠|기간|까지|이내|얼마나"), 
 _TITLE_INTENT = ((re.compile(r"언제|기한|며칠|기간|까지|이내|얼마나"), re.compile(r"기간|기한|시효")),
                  (re.compile(r"몇\s*명|인원"), re.compile(r"구성")),
                  (re.compile(r"어떻게|방법|절차"), re.compile(r"방법|절차|제기|집행|처리")))
-_AMEND = re.compile(r"\s*<(?:개정|신설|전문개정|본조신설|제목개정)[^>]*>")
-
-
-def _strip(tok: str) -> str:
-    changed = True
-    while changed and len(tok) > 2:
-        changed = False
-        for e in _ENDINGS:
-            if tok.endswith(e) and len(tok) - len(e) >= 2:
-                tok, changed = tok[: -len(e)], True
-                break
-    return tok
-
-
-def keywords(question: str) -> list[str]:
-    toks = re.findall(r"[가-힣A-Za-z0-9]+", question or "")
-    out: list[str] = []
-    for t in toks:
-        if t in _STOP or _VERBISH.search(t):
-            continue
-        s = _strip(t)
-        if len(s) < 2 or s in _STOP or s in out:
-            continue
-        out.append(s)
-    return out[:8]
 
 
 def _prefix_hit(kw: str, hay: str) -> float:
@@ -85,32 +54,6 @@ def _count(kw: str, hay: str) -> float:
         return min(c, 3)
     r = _prefix_hit(kw, hay)
     return r * min(hay.count(kw[: max(2, round(r * len(kw)))]), 3) if r else 0.0
-
-
-_HANG = re.compile(r"(?=[①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮])")
-_HO = re.compile(r"^\d+\.\s*")
-_MOK = re.compile(r"^[가-하]\.\s*")
-
-
-def _paragraphs(text: str) -> list[str]:
-    """항(①②…) 단위로 묶는다. 항에 딸린 각 호(1. 2. 3.)는 함께 두고(값·조건이 호에 나뉘어 있음), 목(가. 나.)은 길면 뺀다."""
-    out = []
-    for block in _HANG.split(_AMEND.sub("", text or "")):
-        lines = [x.strip() for x in block.split("\n") if x.strip()]
-        if not lines:
-            continue
-        full = " ".join(lines)
-        if len(full) <= QUOTE_MAX:
-            out.append(full)
-            continue
-        lead = [x for x in lines if not _HO.match(x) and not _MOK.match(x)]
-        hos = [x if len(x) <= 120 else x[:119] + "…" for x in lines if _HO.match(x)]
-        compact = " ".join(lead[:1] + hos)
-        if hos and len(compact) <= QUOTE_MAX:
-            out.append(compact)
-        else:  # 목록이 없는 긴 항은 문장 단위로
-            out += [x.strip() for x in re.split(r"(?<=다\.)\s+", full) if x.strip()]
-    return out
 
 
 def _clip(p: str) -> str:
@@ -295,25 +238,10 @@ def find_sources(db: Database, question: str, k: int = 3, on_date: str | None = 
 
 def _references(db: Database, question: str, semantic, alone: bool) -> list[dict]:
     """참고자료(교재·편람) 발췌 — retrieval/guide.py. 법령 근거가 없어도 찾는다(2026-12-09). 근거 조문 뒤에 따로 붙는다."""
-    from . import guide  # noqa: PLC0415 — guide가 이 모듈을 쓴다
     return guide.find(db, question, semantic, k=guide.K_ALONE if alone else guide.K_WITH_LAW, alone=alone)
 
 
-def _ref_paragraphs(text: str) -> list[str]:
-    """편람 본문: '(1)' 번호 단락·'판례' 머리로 나누고(● 목록은 단락 안에 둠), PDF 줄바꿈은 붙인다. 판례 단락은 쓰지 않는다."""
-    t = (text or "").replace("\x07", "")
-    parts = re.split(r"\n(?=\(\d+\)|판례\n|참고\n)", t)
-    out = []
-    for p in parts:
-        p = re.sub(r"\s*\n\s*", " ", p).strip()
-        if len(p) >= 15 and not p.startswith("판례"):
-            out.append(p)
-    return out
-
-
 _FOLLOW = re.compile(r"^\s*(?:그럼|그러면|그렇다면|그건|그거는?|그때는?|거기(?:서|는)?|또|그리고|만약|반대로|그\s*경우)")
-
-
 # 이어 묻기에서 '대상만 바꾸는' 말(사람·계급·징계 종류·신분). 이런 낱말만 있는 짧은 질문("병사는요?")은 앞 질문의 주제를 이어받는다.
 # 그 밖의 낱말(음주운전·출석통지서 등)이 있으면 스스로 주제가 있는 새 질문으로 본다(2026-12-02 점검: '징계위원회 몇 명' 뒤 '음주운전은?'을 합치던 문제).
 _SUBJECT_ONLY = re.compile(r"^(?:병사?|간부|장교|부사관|준사관|군무원|장성|장군|사관생도|후보생|이병|일병|상병|병장|하사|중사|상사|원사|준위|소위|중위|대위|"
@@ -337,7 +265,6 @@ def follow_up(prev_question: str | None, question: str) -> str | None:
         if any(not _SUBJECT_ONLY.match(k) for k in kws):
             return None
     return f"{prev_question.strip()} {_FOLLOW.sub('', q).strip()}"
-
 
 
 SEM_MIN = 0.80       # 의미 검색으로 근거를 더하는 최소 유사도(e5-base 실측: 업무 질문 최상위 최소 0.804, 무관한 질문 0.77~0.79)

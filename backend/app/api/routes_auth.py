@@ -6,7 +6,7 @@ ctx는 create_app이 만든 공용 상태(설정·잠금 해제 상태·지금 A
 from __future__ import annotations
 
 from fastapi import Request
-from .app import _ok
+from .reply import _ok
 from .schemas import QuestionsSet, Unlock, check
 
 

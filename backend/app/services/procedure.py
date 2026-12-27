@@ -8,16 +8,20 @@
 """
 from __future__ import annotations
 
-import re
-
 from dataclasses import dataclass, field
 from typing import Callable
+import re
 
-from ..domain.util import known as _known
-from .advice import _cf, _final_kind
 from ..domain import route
-from ..retrieval.answer import keywords
+from ..domain.util import known as _known
 from ..retrieval import answer
+from ..rules.engine import _p07_final
+from ..retrieval.passages import keywords
+from .casefacts import _cf, _final_kind
+
+# 다른 모듈·시험이 이 모듈 이름으로 부르는 것(정의는 각 조각에 있다)
+from .why import WHY  # noqa: F401
+from ..documents.service import CATALOG  # 공식 서식 목록에 있는 문서만 안내한다(임의 양식 금지)
 
 
 def _rec(c, k) -> bool:
@@ -40,7 +44,6 @@ def _subject_ok(c):
 
 def _acts_ok(c):
     return bool(c["acts"]) and all(_known(a["fields"].get("date_mode")) for a in c["acts"])
-
 
 
 PROCEDURE: dict[int, dict] = {
@@ -147,47 +150,10 @@ PROCEDURE: dict[int, dict] = {
          ]},
 }
 
+
 def _s07_final_done(c) -> bool:
-    from .guide import _s07_final_done as done  # noqa: PLC0415  (대화 안내와 같은 기준: 조치 일자 + 규칙 P07_FINAL)
-    return done(c)
-
-
-# 질문별 '이 답이 어디에 쓰이는지'
-WHY: dict[str, str] = {
-    "s01_subject": "사건 등록 정리표와 이후 모든 문서의 인적사항에 쓰여요.",
-    "s01_acts": "행위별로 시효·관할을 확인하고, 혐의사실 문안과 고지서·의결서·처분서의 사실에 그대로 쓰여요.",
-    "s01_notice": "수사·감사 통보가 있으면 징계 절차를 진행할지 먼저 결정해야 해요.",
-    "s02_narrative": "행위별로 조사할 때 확인할 점을 메모해 두는 곳이에요.",
-    "s02_parties": "누구를 조사할지, 피해자 의사를 확인해야 하는지 정하는 데 쓰여요.",
-    "s03_questions": "관련자를 조사할 때 쓸 질문 목록이에요. 조사 결과를 프로그램에 다시 입력하지는 않아요.",
-    "s03_prefs": "피해자에게 위원회 일정 안내·결과 통보를 해야 하는지 이후 단계에서 다시 묻지 않고 사용해요.",
-    "s03_materials": "조사결과보고의 증거요지에 자료 명칭으로 들어가요.",
-    "s03_awards": "상벌발췌확인서와 확인서의 포상 및 처벌 내역 확인에 쓰여요(조사결과보고의 정상자료는 ‘상벌발췌확인서’로 적어요).",
-    "s03_notes": "아직 확인하지 못한 점을 메모로 남겨 두는 곳이에요(선택).",
-    "s04_change": "조사로 사실이 바뀌었으면 고지서 등에 쓸 사실을 바로잡아야 해요.",
-    "s04_opinion": "징계혐의 사실조사결과 보고서의 조사 의견란에 들어가요.",
-    "s04_schedule": "집행 여건 정리표(선택)에만 쓰이며 처분 종류를 정하는 근거로 쓰지 않아요.",
-    "s04_allegation": "기재례 형식의 혐의사실 문안으로, 다음 단계로 이동할 때 확정되어 고지서·의결서·처분서에 그대로 들어가요.",
-    "s04_decision": "조사결과 보고의 ‘건의’란에 들어가요. ‘징계권자의 조치’란은 징계권자가 출력본에 직접 적어요.",
-    "s05_hearing": "의결요구서·고지서·출석통지서의 일시·장소에 들어가요.",
-    "s05_surcharge": "고지서의 징계부가금 부과 대상 여부란에 들어가요. 확인하지 않았으면 비워 둬요.",
-    "s05_delivery": "실제로 받은 일시가 있어야 출석통지 기간을 확인할 수 있어요.",
-    "s05_special": "통지 기간에 문제가 있을 때 그 사정을 기록으로 남겨요.",
-    "s05_ballot": "투표용지를 몇 장 준비할지 정해요.",
-    "s06_members": "위원 수만큼 징계등 의결기록의 위원 표를 만들어요. 불참 위원은 위원회 때 위원장이 직접 적어요.",
-    "s06_gender": "위원 성별은 의결서에 적지 않고 구성 확인에만 써요(선택).",
-    "s06_record": "의결서의 심의 기록란에 들어가요.",
-    "s06_qa": "의결서의 주요 문답·최후 진술란에 들어가요(선택).",
-    "s06_vote": "표결 결과를 집계해 의결서의 의결 주문에 들어가요.",
-    "s07_legality": "적법성심사 대상이면 요청·회신 내용을 기록해 둬요.",
-    "s07_final": "징계사건 기록상 징계권자 조치 내용 및 일자 내용에 들어가요.",
-    "s07_approval": "승인이 필요한 처분이면 건의일·수신처·회신을 기록해 둬요. 건의 공문은 프로그램이 만들지 않아요.",
-    "s08_delivery": "처분서·수령증의 처분일·교부 일시에 들어가요.",
-    "s08_victim": "피해자 결과 통보서(별지 제17호)를 준비할지 정해요.",
-    "s09_order": "인사명령을 어디로 통보했는지 기록해 둬요. 요청 공문은 프로그램이 만들지 않아요.",
-    "s09_edu": "군기교육 입소 예정일·기관·의뢰 수신처를 기록해 둬요. 의뢰 공문은 프로그램이 만들지 않아요.",
-    "s10_result": "결과보고에 쓸 요약과 남은 절차를 기록해 둬요. 결과보고 문서는 프로그램이 만들지 않아요.",
-}
+    """조치 내용·일자(2026-12-05 사용자 지정)와 최종 처분 규칙(P07_FINAL)이 모두 채워지면 끝(2026-12-06: '확인' 뒤 막힘 수정)."""
+    return _rec(c, "action_date") and _p07_final(c, {}).status == "pass"
 
 
 # 징계의결불요구(서면경고) 경로(2026-12-13 사용자 요청): 위원회를 열지 않으므로 5·7·8단계 할 일이 다르다(6·9단계 없음).
@@ -216,7 +182,6 @@ WARNING_PROCEDURE: dict[int, dict] = {
 def briefing(case: dict, step: int) -> dict:
     p = WARNING_PROCEDURE[step] if step in WARNING_PROCEDURE and route.warning_path(case) else PROCEDURE[step]
     tasks = []
-    from ..documents.service import CATALOG  # noqa: PLC0415 — 공식 서식 목록에 있는 문서만 안내한다(임의 양식 금지)
     for t in p["tasks"]:
         if not t.when(case):
             continue

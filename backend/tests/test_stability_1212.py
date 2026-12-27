@@ -19,7 +19,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import logs
-from app.api import app as app_mod
+from app.api import app as app_mod, models as models_mod
 from app.config import Settings
 from app.inference import llm as L
 from app.inference.base import AdapterStatus
@@ -158,7 +158,7 @@ def _ai(c: TestClient) -> dict:
 
 
 def test_background_model_load_does_not_delay_start(tmp_path, monkeypatch):
-    monkeypatch.setattr(app_mod, "LlamaAdapter", _SlowLlm)
+    monkeypatch.setattr(models_mod, "LlamaAdapter", _SlowLlm)
     s = Settings(profile="production", data_dir=tmp_path / "data", model_manifest=_manifest(tmp_path))
     t0 = time.monotonic()
     app = app_mod.create_app(s, TOKEN, kdf_overrides=FAST_KDF, background_model=True)
@@ -177,7 +177,7 @@ def test_background_load_failure_is_reported(tmp_path, monkeypatch):
     class Broken(_SlowLlm):
         def __init__(self, *a, **k):
             raise OSError("디스크 오류")
-    monkeypatch.setattr(app_mod, "LlamaAdapter", Broken)
+    monkeypatch.setattr(models_mod, "LlamaAdapter", Broken)
     s = Settings(profile="production", data_dir=tmp_path / "data", model_manifest=_manifest(tmp_path))
     c = TestClient(app_mod.create_app(s, TOKEN, kdf_overrides=FAST_KDF, background_model=True), base_url="http://127.0.0.1")
     end = time.time() + 5
@@ -190,7 +190,7 @@ def test_background_load_failure_is_reported(tmp_path, monkeypatch):
 
 def test_without_background_flag_model_is_loaded_before_start(tmp_path, monkeypatch):
     """평가 스크립트·시험(background_model 없음)은 예전처럼 앱을 만들 때 모델을 연다."""
-    monkeypatch.setattr(app_mod, "LlamaAdapter", _SlowLlm)
+    monkeypatch.setattr(models_mod, "LlamaAdapter", _SlowLlm)
     s = Settings(profile="production", data_dir=tmp_path / "data", model_manifest=_manifest(tmp_path))
     c = TestClient(app_mod.create_app(s, TOKEN, kdf_overrides=FAST_KDF), base_url="http://127.0.0.1")
     assert _ai(c)["available"] is True

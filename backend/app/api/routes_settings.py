@@ -15,9 +15,9 @@ from ..services import committee
 from fastapi import Request
 from pathlib import Path
 import time
-from .app import _ok
+from .reply import _ok
 from . import schemas
-from .app import save_ai_off
+from .context import save_ai_off
 from ..repositories import db as _db
 
 

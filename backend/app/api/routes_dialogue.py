@@ -19,7 +19,7 @@ from ..services import conversation as conv
 from fastapi import Request
 from starlette.concurrency import run_in_threadpool
 from typing import Any
-from .app import _ok
+from .reply import _ok
 from . import schemas
 from ..dialogue import intent
 from ..dialogue import place

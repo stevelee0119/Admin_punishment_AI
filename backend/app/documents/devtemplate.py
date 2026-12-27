@@ -10,10 +10,10 @@ from __future__ import annotations
 import functools
 from xml.sax.saxutils import escape
 
-from .hwpx import write_package
+from .package import write_package
 from .. import resources as _res
 import re
-from .hwpx import read_package
+from .package import read_package
 
 DEV_BANNER = "개발용 예시 / 공식 서식 아님"
 

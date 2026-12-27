@@ -20,6 +20,7 @@ from pathlib import Path
 from .. import logs
 from ..config import env_str, is_mock_mode
 from . import answer as A
+from .passages import _paragraphs
 from . import idle as _idle
 from .. import resources as _res
 from . import guide as G
@@ -38,7 +39,7 @@ def chunks(rows) -> list[tuple[str, str]]:
     out = []
     for r in rows:
         text = r["text"] or ""
-        paras = [x for x in text.split("\n") if x.strip()] if r["chapter"] == "별표" else A._paragraphs(text)
+        paras = [x for x in text.split("\n") if x.strip()] if r["chapter"] == "별표" else _paragraphs(text)
         head = f'{r["document_name"]} {r["article_locator"]} {r["title"] or ""}'.strip()
         # 별표(양정기준 표)는 행이 많아도 모두 넣는다(2026-12-02: 앞 40행만 넣어 뒤쪽 비위 유형을 의미 검색이 못 찾았음).
         for p in (paras or [""]) if r["chapter"] == "별표" else (paras or [""])[:40]:

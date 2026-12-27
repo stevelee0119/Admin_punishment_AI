@@ -5,7 +5,7 @@ import copy as _copy
 import re
 
 from ..domain import ranks as _ranks
-from ..services.conversation import _valid_candidate
+from ..services.evidence import _valid_candidate
 from . import intent as I, interpret as R, late, morph as MO, place as P, plan, questions as QS
 from .engine_base import Extractor
 from .questions.step2 import _duty_statement

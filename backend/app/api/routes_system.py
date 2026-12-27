@@ -16,7 +16,7 @@ from ..services import system
 from ..updates.service import APP_VERSION
 from fastapi import Request
 from starlette.concurrency import run_in_threadpool
-from .app import _ok
+from .reply import _ok
 from . import schemas
 from ..inference import explainer
 from ..retrieval import rerank, semantic
@@ -41,8 +41,8 @@ def register(app, ctx) -> None:
                      else None if ex is not None else "모델 묶음이 없거나 확인값이 맞지 않아요. 규정 질문에 원문과 강조만 보여요."},
             {"key": "semantic", "label": "의미 검색(e5)", "available": sem is not None,
              "note": ("낱말 검색만 써요." if sem is None else
-                      f"바뀐 자료의 검색 색인을 보충하고 있어요(남은 조각 {ctx._semantic.sync_state()['pending']}개). 끝날 때까지 새 내용은 낱말로만 찾아요."
-                      if ctx._semantic.sync_state()["running"] and ctx._semantic.sync_state()["pending"] else None)},
+                      f"바뀐 자료의 검색 색인을 보충하고 있어요(남은 조각 {semantic.sync_state()['pending']}개). 끝날 때까지 새 내용은 낱말로만 찾아요."
+                      if semantic.sync_state()["running"] and semantic.sync_state()["pending"] else None)},
             {"key": "rerank", "label": "근거 재정렬", "available": rr is not None,
              "note": None if rr is not None else "찾은 조문을 다시 줄 세우지 않고 검색 순서대로 보여요."},
             {"key": "morph", "label": "형태소 분석(Kiwi)", "available": mo,

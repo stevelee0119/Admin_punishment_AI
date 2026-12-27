@@ -6,14 +6,15 @@
 """
 from __future__ import annotations
 
-import re
-
-from ..domain.fields import VIOLATION_TYPES
-from .catalog_b2 import Missing, _cf, _fmt_date, _set, authority, unit_of, v
-from .catalog_c import _snapshot_rows
 import re as _re
-from ..services import allegation
+
 from ..domain import route
+from ..domain.fields import VIOLATION_TYPES
+from ..services import allegation
+from .attach import attachment_lines
+from .common import Missing, _cf, _fmt_date, _set, authority, unit_of
+from ..domain.util import known as v
+from .facts import _snapshot_rows
 from .devtemplate import BOLD_MARK
 
 
@@ -182,21 +183,6 @@ def fact_attachment(case):
     return {"facts_block": attachment_lines(rows)}, {}, m.items
 
 
-def attachment_lines(rows: list[str], lead: int = 2) -> list[str]:
-    """붙임 「징계혐의사실」 줄 배치(2026-12-03 사용자 요청): 제목 아래 두 줄, 직책 설명과 사실 사이 한 줄,
-    '1. 품위유지의무위반(기타)' 같은 건명 줄은 굵게, 항목마다 끝에 두 줄을 띄운다."""
-    out = [""] * lead  # 처분서 별지 ‘징계대상사실’은 제목 아래 세 줄(2026-12-04 사용자 요청)
-    for i, row in enumerate(r for r in rows if r):
-        lines = str(row).split("\n")
-        if i == 0 and not re.match(r"^\d+\.", lines[0]):
-            out += lines + [""]
-            continue
-        if re.match(r"^\d+\.\s*\S", lines[0]):
-            lines[0] = BOLD_MARK + lines[0]
-        out += lines + ["", ""]
-    return out
-
-
 def _draft_rows(case) -> list[str]:
     """혐의사실 확정 전: 저장한 문안이 있으면 그것을, 없으면 대화로 모인 사실 요소로 엮은 기재례 문장을 보여 준다(1단계부터)."""
     rows = [_cf(case, "allegation_position") or allegation.position_text(case)[0]]
@@ -204,8 +190,6 @@ def _draft_rows(case) -> list[str]:
     rows += allegation.group_rows([(v(a["fields"].get("charge_category")), v(a["fields"].get("allegation_text")) or allegation.compose_act(case, a),
                                     a["fields"]) for a in case["acts"]], merge=allegation.grouped(case))
     return rows
-
-
 
 
 def _awards(case) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:

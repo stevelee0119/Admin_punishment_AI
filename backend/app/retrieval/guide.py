@@ -15,7 +15,8 @@ import math
 import re
 
 from ..repositories.db import Database
-from . import answer as A
+from . import passages as A
+from .synonyms import expand
 
 PREFIX = "REF_GUIDE"  # scripts/build_guide_package.py가 만드는 교재의 문서 id 머리(여러 권이면 REF_GUIDE2 …)
 UNIT_MIN = 80        # 이보다 짧은 줄(목록 한 줄)은 다음 줄과 묶어 한 단위로 본다
@@ -116,7 +117,7 @@ def lexical(question: str, us: list) -> tuple[list[float], list[int]]:
     """단위마다 (질문 낱말을 담은 정도 0~1, 담은 낱말 수). 드문 낱말일수록 무겁고 목차 경로에만 있으면 절반."""
     q = (question or "")[:200]
     kws = A.keywords(q)
-    kws += [t for t in A.expand(q) if t not in kws]
+    kws += [t for t in expand(q) if t not in kws]
     n = len(us)
     if not kws or not n:
         return [], []

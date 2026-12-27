@@ -6,12 +6,7 @@
 from __future__ import annotations
 
 from . import questions as QS
-from .cells import (  # noqa: F401
-    Question,
-    _cell,
-    rec,
-    val,
-)
+from .cells import Question, rec, val
 from .frames import _CONTACT, ai_kinds, frame_keys, needs_ai_kind
 
 

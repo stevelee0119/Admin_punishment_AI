@@ -162,7 +162,7 @@ class Tape:
 
 
 def ai_adapter(mode: str, tape_path: Path | None, manifest: Path):
-    from app.api import app as _app  # noqa: PLC0415
+    from app.api import models as _app  # noqa: PLC0415
     from app.inference.llm import AdapterStatus, LlamaAdapter  # noqa: PLC0415
     _app._start_warmup = lambda _a: None  # noqa: SLF001 — 미리 읽기는 속도만 바꾼다. 되돌리기에서 테이프에 없는 입력으로 세지 않게 끈다
     from app.dialogue import ahead as _AH  # noqa: PLC0415

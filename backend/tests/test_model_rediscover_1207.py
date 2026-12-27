@@ -14,7 +14,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from app import config
-from app.api import app as app_mod
+from app.api import app as app_mod, models as models_mod
 from app.config import Settings
 from app.inference.base import AdapterStatus
 from tests.conftest import FAST_KDF, TOKEN
@@ -69,7 +69,7 @@ def _wait_available(c: TestClient, seconds: float = 5.0) -> dict:
 
 
 def test_model_installed_after_start_is_found_without_restart(tmp_path, monkeypatch):
-    monkeypatch.setattr(app_mod, "LlamaAdapter", _FakeLlm)
+    monkeypatch.setattr(models_mod, "LlamaAdapter", _FakeLlm)
     _FakeLlm.made = []
     pd = tmp_path / "ProgramData" / "DisciplineAssistant"
     cand = pd / "models" / "ax4" / "model-manifest.json"
@@ -88,7 +88,7 @@ def test_model_installed_after_start_is_found_without_restart(tmp_path, monkeypa
 
 def test_no_search_when_model_given_or_settings_built_directly(tmp_path, monkeypatch):
     """시험·개발에서 직접 만든 설정(찾을 곳 없음)은 다시 찾지 않는다 — 저장소의 실제 4.4GB 모델을 시험 중에 올리지 않게."""
-    monkeypatch.setattr(app_mod, "LlamaAdapter", _FakeLlm)
+    monkeypatch.setattr(models_mod, "LlamaAdapter", _FakeLlm)
     _FakeLlm.made = []
     c = _client(Settings(profile="production", data_dir=tmp_path / "data"))
     for _ in range(3):
@@ -106,7 +106,7 @@ def test_found_model_that_fails_check_is_not_rechecked_every_request(tmp_path, m
                 calls.append(manifest_path)
             self._st = AdapterStatus(False, "none", "llm", "모델 파일 해시가 manifest와 다릅니다.")
 
-    monkeypatch.setattr(app_mod, "LlamaAdapter", Bad)
+    monkeypatch.setattr(models_mod, "LlamaAdapter", Bad)
     pd = tmp_path / "pd"
     cand = pd / "models" / "ax4" / "model-manifest.json"
     c = _client(Settings(profile="production", data_dir=tmp_path / "data", model_search=(cand,)))
