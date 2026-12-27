@@ -108,18 +108,19 @@ def test_group_rows_merge_flag():
 
 
 def test_recommend_jobs_order_and_skip_decided():
+    from app.dialogue import turn_send  # noqa: PLC0415
     c = _case([None, "건명"])
     c["acts"][1]["fields"]["duty_basis"] = {"value": "의무 문장", "knowledge_state": "known"}
 
     class DB:
         pass
     calls = []
-    orig_d, orig_c = E._rec_prompt, None
-    E._rec_prompt = lambda db, case, a, kind: (calls.append((a["id"], kind)) or ("S", a["id"] + kind, {}, 60))
+    orig_d = turn_send._rec_prompt
+    turn_send._rec_prompt = lambda db, case, a, kind: (calls.append((a["id"], kind)) or ("S", a["id"] + kind, {}, 60))
     try:
         jobs = E.recommend_jobs(DB(), c)
     finally:
-        E._rec_prompt = orig_d
+        turn_send._rec_prompt = orig_d
     assert calls == [("a1", "duty"), ("a1", "charge")]  # 두 번째 일은 이미 정함
     assert [j[1] for j in jobs] == ["a1duty", "a1charge"]
 

@@ -67,13 +67,17 @@ def test_done_state_edit_routed_to_field(api):
     st["done"] = True
     E._save(_db(api), c["id"], 1, st)
     import app.dialogue.plan as P
+    from app.dialogue import turn_apply, turn_edit, turn_open, turn_state
+    users = (turn_open, turn_state, turn_edit, turn_apply)  # 지금 질문을 묻는 모듈
     orig = E._current
-    E._current = lambda case, step, st: None
+    for m in users:
+        m._current = lambda case, step, st: None
     try:
         router = _r("edit", "소속", "2중대")
         msgs = _say(api, c, "아 그리고 소속이 2중대였어요", router)
     finally:
-        E._current = orig
+        for m in users:
+            m._current = orig
     assert _case(api, c)["subject"]["unit"]["value"] == "2중대"
     assert any(m["type"] == "applied" for m in msgs)
 

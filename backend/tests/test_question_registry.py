@@ -123,7 +123,7 @@ def test_questions_do_not_call_the_engine():
         for n in ast.walk(tree):
             if isinstance(n, ast.ImportFrom):
                 mods = {(n.module or "").split(".")[0]} | ({a.name for a in n.names} if not n.module else set())
-                if n.level >= 2 and mods & {"engine", "engine_interp"}:
+                if n.level >= 2 and (mods & {"engine", "engine_interp"} or any(m.startswith("turn_") for m in mods)):
                     bad.append((p.name, n.lineno, "엔진을 부름"))
             if isinstance(n, ast.ExceptHandler) and (n.type is None or (isinstance(n.type, ast.Name) and n.type.id == "BaseException")):
                 bad.append((p.name, n.lineno, "모든 예외를 잡음"))
@@ -132,7 +132,8 @@ def test_questions_do_not_call_the_engine():
 
 # 함수 안 import로 서로를 부르는 대화 모듈 묶음(설계서 §2). 묶음 안에서 '누가 누구를 함수 안에서 부르는가'의 짝 수가 늘지 않아야 한다.
 _CYCLE = {"change", "engine", "engine_base", "engine_text", "engine_ctx", "engine_read", "engine_slots", "engine_msgs", "engine_public",
-          "engine_interp", "interpret", "late", "place", "plan", "revise", "questions"}
+          "engine_interp", "interpret", "late", "place", "plan", "revise", "questions",
+          "turn_send", "turn_finish", "turn_state", "turn_edit", "turn_open", "turn_interpret", "turn_answer", "turn_apply"}
 _LAZY_PAIRS_MAX = 0  # 시작할 때 12 → 과제 3·5에서 8 → 과제 8에서 0(change↔revise는 한자어 수 읽기를 revise로, interpret↔engine_interp는
 # 앞 질문 도우미를 interpret로, place·engine_read·interpret는 도우미가 정의된 아래 모듈을 맨 위에서 바로 부름). 허용 목록 없음
 
@@ -156,7 +157,8 @@ def test_lazy_imports_inside_the_cycle_do_not_grow():
 # 질문 정의가 가져다 쓰는 아래 층(읽기 도우미). 이 모듈들은 맨 위 import로 위 층(질문·순서·턴 흐름)에 닿지 않아야 한다 —
 # 닿으면 questions/가 이 모듈을 불러오는 순간 서로를 기다리다 실패한다.
 _LOWER = ("cells", "frames", "engine_text", "engine_base", "engine_ctx", "engine_read", "engine_slots", "late", "place", "early", "revise", "change")
-_UPPER = {"questions", "plan", "interpret", "engine_msgs", "engine_public", "engine_interp", "engine"}
+_UPPER = {"questions", "plan", "interpret", "engine_msgs", "engine_public", "engine_interp", "engine",
+          "turn_send", "turn_finish", "turn_state", "turn_edit", "turn_open", "turn_interpret", "turn_answer", "turn_apply"}
 
 
 def test_lower_layer_does_not_reach_the_question_layer():
@@ -268,12 +270,14 @@ _FLOW_NAMES = {"done", "which_act", "confirm_answer", "confirm_place", "confirm_
 _COMPARES_ALLOWED = {
     # '달라진 점': 턴의 여러 지점(읽기 전 거르기·AI 읽기·'변경 있음' 표시)에 걸친 그 질문만의 처리. 한 자리에서 부를 수 없고,
     # 쓰는 곳이 하나뿐인 훅을 만들지 않기로 해 엔진에 남긴다
-    ("engine._edit", "change"): 3, ("engine._swap_phrase", "change"): 1, ("engine._turn_interpret", "change"): 3, ("engine._turn_slot", "change"): 3,
-    # 추천 질문 꾸미기(후보 목록·기다림 예상): 시험이 바꿔 끼우는 _msg·_rec_prompt를 부르므로 engine.py에 둔다
-    ("engine._question_msg", "duty"): 1, ("engine._question_msg", "charge"): 1, ("engine._rec_wait", "duty"): 1,
+    ("turn_edit._edit", "change"): 3, ("turn_edit._swap_phrase", "change"): 1, ("turn_interpret._take_corrections", "change"): 1,
+    ("turn_interpret._judge_intent", "change"): 2, ("turn_answer._turn_slot", "change"): 1, ("turn_answer._take_fix", "change"): 1,
+    ("turn_answer._heard_unknown", "change"): 1,
+    # 추천 질문 꾸미기(후보 목록·기다림 예상): 질문 메시지를 만드는 곳(turn_send)의 일
+    ("turn_send._question_msg", "duty"): 1, ("turn_send._question_msg", "charge"): 1, ("turn_send._rec_wait", "duty"): 1,
     ("engine_interp._fix_reread", "duty"): 1,    # 앞 질문 다시 읽기: 의무 조항은 문장을 그대로 적지 않고 번호·조문으로만 읽는다
-    ("engine._turn_interpret", "acts"): 1,       # 행위 구조 해석(AI)은 행위 질문 전용 경로
-    ("engine._turn_slot", "subject"): 1,         # 대상자를 하나도 듣지 못했으면 '모름'으로 넘기지 않는다
+    ("turn_interpret._judge_intent", "acts"): 1,  # 행위 구조 해석(AI)은 행위 질문 전용 경로
+    ("turn_answer._heard_unknown", "subject"): 1,  # 대상자를 하나도 듣지 못했으면 '모름'으로 넘기지 않는다
     ("engine_interp._fully_read", "subject"): 1, ("engine_interp._fully_read", "position"): 1,  # 규칙이 남김없이 읽은 대상자·직책 답(AI 미호출, 12-09)
     ("interpret._slot_paths", "victim_prefs"): 2, ("interpret._slot_paths", "victim_request"): 1,  # 피해자 질문의 칸 전체(이미 답한 칸 포함)
     ("engine_interp._takes_date", "when"): 1,    # 일시 질문은 칸 이름에 날짜 낱말이 없어도 날짜를 받는다
@@ -343,8 +347,8 @@ def test_turn_state_is_a_fixed_set_of_named_fields():
     from app.dialogue import engine  # noqa: PLC0415
     names = [f.name for f in dataclasses.fields(engine._Turn)]  # noqa: SLF001
     assert hasattr(engine._Turn, "__slots__") and len(names) <= _TURN_FIELDS_MAX  # noqa: SLF001
-    tree = ast.parse((DIALOGUE / "engine.py").read_text("utf-8"))
-    used = {n.attr for fn in tree.body if isinstance(fn, ast.FunctionDef) for n in ast.walk(fn)
+    turn = [n for p in sorted(DIALOGUE.glob("turn_*.py")) for n in ast.parse(p.read_text("utf-8")).body]
+    used = {n.attr for fn in turn if isinstance(fn, ast.FunctionDef) for n in ast.walk(fn)
             if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == "tn"}
     assert used == set(names), (sorted(used - set(names)), sorted(set(names) - used))
     tn = engine._Turn(db=None, case={}, step=1, text="", extractor=None, rid=None)  # noqa: SLF001
