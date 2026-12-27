@@ -184,21 +184,33 @@ def _context_for(case: dict, text: str) -> dict:
     return ctx
 
 
+def _extract_without_question(text: str, case: dict, adapter: InferenceAdapter, st, asks: bool):
+    """질문 맥락이 없는 말: 일반 추출(어댑터)로 처리한다."""
+    if not st.available:
+        return Extraction("question" if asks else "ambiguous", question_text=text if asks else None), "none", "none", None, {
+            "level": "info", "code": "AI_UNAVAILABLE", "text": "AI 모델을 사용할 수 없어 자동 정리를 하지 않았습니다. 질문에 하나씩 짧게 답해 주시면 규칙으로 정리합니다."}
+    try:
+        return adapter.extract(text, _context(case)), st.kind, st.build_id, None, None
+    except Exception:  # noqa: BLE001
+        return Extraction("ambiguous"), st.kind, st.build_id, None, {
+            "level": "warning", "code": "AI_FAILED", "text": "자동 정리에 실패했습니다. 내용을 짧게 나눠 다시 말씀해 주세요."}
+
+
+def _add_date_mode(cands: list[Candidate]) -> None:
+    """행위 일자를 찾았으면 '단일일' 일자 모드도 같은 원문으로 후보에 넣는다."""
+    for c in list(cands):
+        mode_path = c.path.rsplit("/", 1)[0] + "/date_mode"
+        if c.path.endswith("/date_exact") and "/+" in c.path and not any(x.path == mode_path for x in cands):
+            cands.append(Candidate(mode_path, "exact", c.source_quote, c.source_start, c.source_end))
+
+
 def _run_extraction(text: str, case: dict, guide_item: str | None, adapter: InferenceAdapter, st):
     """질문별 추출: 1차 규칙 + 2차 AI. (Extraction, 표시용 종류, build_id, 후속 질문, 알림)"""
 
     spec = extract_fields.SPECS.get(guide_item or "")
     q = _QUESTION.search(text)
     if spec is None:
-        # 질문 맥락이 없으면 일반 추출(기존 어댑터)로 처리한다.
-        if not st.available:
-            return Extraction("question" if q else "ambiguous", question_text=text if q else None), "none", "none", None, {
-                "level": "info", "code": "AI_UNAVAILABLE", "text": "AI 모델을 사용할 수 없어 자동 정리를 하지 않았습니다. 질문에 하나씩 짧게 답해 주시면 규칙으로 정리합니다."}
-        try:
-            return adapter.extract(text, _context(case)), st.kind, st.build_id, None, None
-        except Exception:  # noqa: BLE001
-            return Extraction("ambiguous"), st.kind, st.build_id, None, {
-                "level": "warning", "code": "AI_FAILED", "text": "자동 정리에 실패했습니다. 내용을 짧게 나눠 다시 말씀해 주세요."}
+        return _extract_without_question(text, case, adapter, st, bool(q))
     ctx = _context_for(case, text)
     rule = X.rule_extract(text, spec, ctx)
     llm: list = []
@@ -215,12 +227,7 @@ def _run_extraction(text: str, case: dict, guide_item: str | None, adapter: Infe
         except Exception:  # noqa: BLE001 — 모델 실패 시 규칙 결과와 직접 입력으로 계속
             note = {"level": "warning", "code": "AI_FAILED", "text": "AI 정리에 실패해 규칙으로 찾은 값만 보여 드립니다. 빠진 내용은 다시 말씀해 주세요."}
     cands = X.merge(rule, llm)
-    # 행위 일자를 찾았으면 '단일일' 일자 모드도 같은 원문으로 후보에 넣는다.
-    for c in list(cands):
-        if c.path.endswith("/date_exact") and "/+" in c.path:
-            mode_path = c.path.rsplit("/", 1)[0] + "/date_mode"
-            if not any(x.path == mode_path for x in cands):
-                cands.append(Candidate(mode_path, "exact", c.source_quote, c.source_start, c.source_end))
+    _add_date_mode(cands)
     have = _known_leaves(case, spec.id)
     missing = X.missing_required(spec, cands, have)
     follow = spec.follow_up.format(missing="·".join(missing)) if (missing and spec.follow_up and cands) else None
@@ -228,8 +235,6 @@ def _run_extraction(text: str, case: dict, guide_item: str | None, adapter: Infe
     intent = "question" if is_question else ("mixed" if q else "facts")
     kind = ("llm" if used_llm else "rule") if cands else st.kind
     build = st.build_id if used_llm else "rules-1"
-    if not st.available and spec.id not in extract_fields.WHOLE_TEXT and not note:
-        note = None  # 규칙 추출만으로 계속(알림은 후보 카드의 표시로 대신)
     return Extraction(intent, cands, missing, None, text if q else None), kind, build, follow, note
 
 

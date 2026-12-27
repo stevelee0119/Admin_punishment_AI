@@ -110,6 +110,21 @@ def _reported_end(word: str) -> bool:
     return jong in (4, 8, 20) or prev in "하이되"
 
 
+def _has_argument(before: list[str], modified: bool) -> bool:
+    """마지막 낱말 앞에 그 서술에 걸리는 말('…에게', '…을', '…라고')이 있는가. modified: 바로 앞 낱말이 꾸미는 꼴."""
+    strict = modified and bool(_ADNOMINAL.search(before[-1]))
+    for k, w in enumerate(reversed(before)):
+        if k > (3 if modified else 2):
+            return False
+        if k == 0 and modified:
+            continue
+        if (_SAY_TO if strict else _ARG_END).search(w) or (k == 0 and _WITH_END.search(w)):
+            return True
+        if _ADNOMINAL.search(w):
+            return False
+    return False
+
+
 def bare_predicate(text: str, end: str) -> str:
     """맨 명사 서술어로 끝나면 end('함'·'하였다')를 붙인다. 아니면 그대로."""
     t = (text or "").rstrip()
@@ -133,18 +148,9 @@ def bare_predicate(text: str, end: str) -> str:
     # '…을/를 하였다'로 맺는다('부적절한 부탁하였다'는 틀린 말). 꾸미는 꼴이 동사일 수도 있어('행정반에서 근무한 후임')
     # 받는 사람·전하는 말('…에게', '…라고')이 앞에 있을 때만 서술어로 본다 — 곳·때만으로는 붙이지 않는다.
     modified = bool(_MODIFIER.search(words[-2]))
-    strict = modified and bool(_ADNOMINAL.search(words[-2]))
-    closed = t + (_josa(last, "을") + " " + end if modified else end)
-    for k, w in enumerate(reversed(words[:-1])):
-        if k > (3 if modified else 2):
-            break
-        if k == 0 and modified:
-            continue
-        if (_SAY_TO.search(w) if strict else _ARG_END.search(w)) or (k == 0 and _WITH_END.search(w)):
-            return closed
-        if _ADNOMINAL.search(w):
-            break
-    return text
+    if not _has_argument(words[:-1], modified):
+        return text
+    return t + (_josa(last, "을") + " " + end if modified else end)
 
 
 def past(text: str) -> str:
@@ -181,18 +187,31 @@ _CONN_PAST = {"때려": "때렸다", "밀쳐": "밀쳤다", "걷어차": "걷어
               "던져": "던졌다", "집어던져": "집어던졌다", "할퀴어": "할퀴었다"}
 
 
+def _past_connective(t: str) -> str:
+    """이음 꼴로 끝난 말의 마지막 낱말을 지난 일로('…때려서' → '…때렸다')."""
+    last = t.split()[-1] if t.split() else ""
+    past_of = next((pst for conn, pst in sorted(_CONN_PAST.items(), key=lambda x: -len(x[0])) if re.fullmatch(rf"{conn}(?:서|고)?", last)), None)
+    return t[: len(t) - len(last)] + past_of if past_of else t
+
+
+def _said_act(t: str, m: re.Match, label: str | None) -> str:
+    """말로 한 행위. 말한 동사는 그대로 두고(소리쳤다 등), 사용자가 쓴 평가 낱말이 있을 때만 성격을 붙인다."""
+    head = t[: m.start()] + m.group(1)
+    verb = t[m.end(1):].strip()
+    if verb == "하였다":
+        verb = "말하였다"
+    if label in ("폭언", "욕설", "모욕", "협박", "위협"):
+        return f"{head} {_SAY_CONN.get(verb.replace(' ', ''), '말하여')} {label}하였다."
+    return f"{head} {verb}."
+
+
 def written(text: str, label: str | None = None) -> str:
     t = _LEAD.sub("", (text or "").strip())
     injury = None
     m = _INJURY.search(t)
     if m:  # '때려서 전치 2주 진단이 나왔어요' → 상해(주 수만 옮김), 남은 '때려서'는 '때렸다'로
         injury = m.group(1)
-        t = t[: m.start()].rstrip(" ,.")
-        last = t.split()[-1] if t.split() else ""
-        for conn, pst in sorted(_CONN_PAST.items(), key=lambda x: -len(x[0])):
-            if re.fullmatch(rf"{conn}(?:서|고)?", last):
-                t = t[: len(t) - len(last)] + pst
-                break
+        t = _past_connective(t[: m.start()].rstrip(" ,."))
     t = _ACTOR.sub("징계혐의자", t)
     t = re.sub(r"(?<=[가-힣A-Z)])한테(?=\s|$)", "에게", t)  # 구어 조사 → 문어 조사
     for pat, rep in _LEX:
@@ -212,15 +231,8 @@ def written(text: str, label: str | None = None) -> str:
     if m:
         return t[: m.start()] + f"{m.group(1)} 부적절한 발언을 하였다."
     m = _SAY.search(t)
-    if m:  # 말한 동사는 그대로 두고(소리쳤다 등), 사용자가 쓴 평가 낱말이 있을 때만 성격을 붙인다
-        head = t[: m.start()] + m.group(1)
-        verb = t[m.end(1):].strip()
-        if verb == "하였다":
-            verb = "말하였다"
-        if label in ("폭언", "욕설", "모욕", "협박", "위협"):
-            conn = _SAY_CONN.get(verb.replace(" ", ""), "말하여")
-            return f"{head} {conn} {label}하였다."
-        return f"{head} {verb}."
+    if m:
+        return _said_act(t, m, label)
     for verb, conn in _VIOLENT.items():
         if t.endswith(verb) and (verb in ("때렸다", "밀쳤다", "걷어찼다", "꼬집었다", "할퀴었다", "집어던졌다", "내던졌다")
                                  or _VIOLENT_HINT.search(t) or re.search(r"(?:에게|한테|향해)", t) and "던" in verb or label in ("폭행",) or injury):
@@ -271,20 +283,36 @@ def _base(word: str) -> str:
     return re.sub(r"\([^)]*\)$", "", word).strip()
 
 
+def _drunk_driving(before: str, f: dict) -> str:
+    """음주운전 틀. before는 '…운전하였다'(탄 것·거리 포함) 앞의 글."""
+    veh, dist = f.get("means") or "차량", f.get("distance")
+    head = re.sub(r"\s*혈중\s*알코올\s*농도.*$", "", before).rstrip(" ,")
+    route = f"{dist} " if dist and "까지" in dist else ""
+    far = f"{dist} " if dist and "까지" not in dist else ""
+    return (head + " " if head else "") + f"{route}혈중알코올농도 {f['bac']}%의 술에 취한 상태로 {veh}{_eul(_base(veh))} {far}운전하였다."
+
+
+def _forgery(sentence: str, raw: str, f: dict) -> str:
+    """문서 위조·변조 틀."""
+    doc, before, after = f.get("document"), f.get("before_text"), f.get("after_text")
+    name = doc or _doc_in(raw)
+    if before and after and name:  # 변조: '휴가증에 기재된 ‘11월 3일’을 ‘11월 5일’로 고쳐 변조하였다'
+        return f"{name}에 기재된 ‘{before}’{_eul(before)} ‘{after}’{_ro(after)} 고쳐 변조하였다."
+    author = f.get("doc_author")
+    head = ""
+    if author:  # 위조: '작성권자인 중대장의 허락 없이 외출증을 …만들어 위조하였다'
+        head = f"작성권자인 {author}의 허락 없이 " if "없" in (f.get("doc_permission") or "") else f"작성권자가 {author}인 문서와 관련하여 "
+        sentence = re.sub(r"(만들었다|작성하였다)\.?$", lambda m: ("만들어" if m.group(1) == "만들었다" else "작성하여") + " 위조하였다.", sentence)
+    return head + (f"{doc}에 관하여 " if doc and doc not in sentence else "") + sentence
+
+
 def frame(sentence: str, raw: str, f: dict, kind: str | None = None) -> str:
     """비위 유형별 기재례 틀(사용자가 말한 값만 넣는다).
     음주운전: ‘혈중알코올농도 0.080%의 술에 취한 상태로 승용차량을 약 3km 운전하였다’
     보안위규: ‘개인 휴대폰으로 작전계획 문서(군사 3급 비밀)를 촬영하였다’ / 도박: ‘…, 그 금액은 합계 30만 원이다’"""
-    bac = f.get("bac")
-    if bac and "운전하였" in sentence:
-        veh = f.get("means") or "차량"
-        dist = f.get("distance")
-        m = _DRIVE.search(sentence)
-        if m:
-            head = re.sub(r"\s*혈중\s*알코올\s*농도.*$", "", sentence[: m.start()]).rstrip(" ,")
-            route = f"{dist} " if dist and "까지" in dist else ""
-            far = f"{dist} " if dist and "까지" not in dist else ""
-            return (head + " " if head else "") + f"{route}혈중알코올농도 {bac}%의 술에 취한 상태로 {veh}{_eul(_base(veh))} {far}운전하였다."
+    m = _DRIVE.search(sentence) if f.get("bac") and "운전하였" in sentence else None
+    if m:
+        return _drunk_driving(sentence[: m.start()], f)
     cl, means = f.get("classified"), f.get("means")
     if kind == "security" and cl and cl not in sentence:
         tool = f"{means}{'로' if not _closed(_base(means)) or _base(means).endswith('ㄹ') else '으로'} " if means and means not in sentence else ""
@@ -296,23 +324,7 @@ def frame(sentence: str, raw: str, f: dict, kind: str | None = None) -> str:
     if kind == "gambling" and amt and amt not in sentence:
         total = re.sub(r"^합계\s*", "", amt)
         return join_sentences([sentence, f"그 금액은 합계 {total}이다."])
-    doc = f.get("document")
-    if kind == "forgery":
-        before, after = f.get("before_text"), f.get("after_text")
-        name = doc or _doc_in(raw)
-        if before and after and name:  # 변조: '휴가증에 기재된 ‘11월 3일’을 ‘11월 5일’로 고쳐 변조하였다'
-            return f"{name}에 기재된 ‘{before}’{_eul(before)} ‘{after}’{_ro(after)} 고쳐 변조하였다."
-        author = f.get("doc_author")
-        if author:  # 위조: '작성권자인 중대장의 허락 없이 외출증을 …만들어 위조하였다'
-            perm = f.get("doc_permission") or ""
-            head = f"작성권자인 {author}의 허락 없이 " if "없" in perm else f"작성권자가 {author}인 문서와 관련하여 "
-            body = re.sub(r"(만들었다|작성하였다)\.?$", lambda m: ("만들어" if m.group(1) == "만들었다" else "작성하여") + " 위조하였다.", sentence)
-            if doc and doc not in body:
-                body = f"{doc}에 관하여 " + body
-            return head + body
-        if doc and doc not in sentence:
-            return f"{doc}에 관하여 " + sentence
-    return sentence
+    return _forgery(sentence, raw, f) if kind == "forgery" else sentence
 
 
 _DOCWORD = re.compile(r"(\S*(?:증|일지|문서|대장|보고서|명부|서류|기록|장부|확인서|신청서|일보))")

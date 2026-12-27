@@ -100,6 +100,18 @@ def render(template: bytes, ops: Ops) -> bytes:
 
 
 # ---- 서식 묶음 선언의 앵커 → 채움 작업 ----
+def _table_op(ops: Ops, a: dict, val) -> None:
+    """표의 칸·줄·문단 짜임을 바꾸는 앵커(합치기·줄 더하기·결재칸)."""
+    if "merge" in a:
+        ops.merges.append((a["merge"], a["until"], _str(val) or ""))
+    elif "cell_block" in a:
+        ops.blocks.append((a["cell_block"], int(a.get("rows", 1)), _str(val) or a.get("text", "")))
+    elif "add_rows" in a:
+        ops.rows.append((a["add_rows"], a["like"], int(val) if isinstance(val, int) else 0))
+    else:
+        ops.approvals.append((a["approval"], [str(x) for x in val] if isinstance(val, list) else ([val] if val else None)))
+
+
 def ops_from(anchors: dict, fields: dict) -> Ops:
     """앵커 선언({이름: {종류: 문구, ...}})과 채움 함수가 만든 값({이름: 값})으로 채움 작업을 만든다.
 
@@ -115,26 +127,20 @@ def ops_from(anchors: dict, fields: dict) -> Ops:
         if "cell" in a:
             v = (val or None) if a.get("guide_lines") else _str(val)
             ops.cells.append((a["cell"], a.get("dir", "below"), v, a.get("guide"), a.get("guide_lines"), a.get("same_char_as_header"), a.get("align"), a.get("char_like"), a.get("sign"), a.get("para_shape")))
+        elif "gap_before" in a:
+            ops.gaps.append((a["gap_before"], int(a.get("lines", 2))))
+        elif "merge" in a or "cell_block" in a or "add_rows" in a or "approval" in a:
+            _table_op(ops, a, val)
         elif "after" in a:
             ops.after.append((a["after"], _str(val), a.get("tail", "  "), a.get("para", ""), a.get("within", ""), bool(a.get("newline")), int(a.get("lead", 0))))
         elif "token" in a:
             empty = val in (None, "")
             ops.substr.append((a["token"], ("" if a.get("blank_if_empty") else None) if empty else _str(val) + a.get("suffix", ""),
                                a.get("para", ""), a.get("within", "")))
-        elif "merge" in a:
-            ops.merges.append((a["merge"], a["until"], _str(val) or ""))
-        elif "cell_block" in a:
-            ops.blocks.append((a["cell_block"], int(a.get("rows", 1)), _str(val) or a.get("text", "")))
-        elif "add_rows" in a:
-            ops.rows.append((a["add_rows"], a["like"], int(val) if isinstance(val, int) else 0))
-        elif "gap_before" in a:
-            ops.gaps.append((a["gap_before"], int(a.get("lines", 2))))
         elif "lines_after" in a:
             ops.paras.append((a["lines_after"], [str(x) for x in (val or []) if x not in (None, "")]))
         elif "box" in a:
             ops.boxes.append((a["box"], val if isinstance(val, int) else None))
-        elif "approval" in a:
-            ops.approvals.append((a["approval"], [str(x) for x in val] if isinstance(val, list) else ([val] if val else None)))
         else:
             raise FormMappingError(f"알 수 없는 앵커 종류: {name}")
     return ops

@@ -249,6 +249,11 @@ def _ask_year(pl, st: dict | None) -> str:
     return P.need_year_note(pl)
 
 
+def _has_record(items: list[dict]) -> bool:
+    """의결서 진술란(인정 여부·주요 문답 등)에 넣을 값이 있는가."""
+    return any(i["path"].startswith("/case/") and i["path"][6:] in P.RECORD_KEYS for i in items)
+
+
 def _place_step(case, step, cur, ftext, items, misfit, follow, qtext, placer, nothing: bool, st: dict | None = None,
                 fallback=None):
     """5~10단계 자리 고르기(place). 반환: (알림 문장, follow, qtext, items).
@@ -263,21 +268,20 @@ def _place_step(case, step, cur, ftext, items, misfit, follow, qtext, placer, no
         return None, C.HOLD + " " + cur.text, qtext, items
     if misfit and P.looks_like_question(ftext):
         return None, None, ftext, items
-    if cur.slot == "record" and (placer or fallback) and not misfit and any(
-            i["path"].startswith("/case/") and i["path"][6:] in P.RECORD_KEYS for i in items):
+    can_place = bool(placer or fallback)
+    if can_place and not misfit and cur.slot == "record" and _has_record(items):
         return None, follow, qtext, _split_record(case, step, cur, ftext, items, (placer, fallback))
-    rule_keys, mine, doubted = _slot_doubt(case, step, cur, ftext, items, misfit, bool(placer or fallback))
+    rule_keys, mine, doubted = _slot_doubt(case, step, cur, ftext, items, misfit, can_place)
     if not (misfit or nothing or doubted):
         return None, follow, qtext, items
     pl, keep, held = _sifted_places(case, step, cur, ftext, placer, fallback, mine)
     if doubted:
         return _other_slots(items, follow, qtext, pl, P.without(keep, mine), rule_keys, mine)
-    if held.items and st is not None:  # 값 종류가 겹치는 칸: 근거 없이 넣지 않고 되묻는다
+    asks_back = bool(held.items) and st is not None  # 값 종류가 겹치는 칸: 근거 없이 넣지 않고 되묻는다
+    if asks_back:
         st["pending"] = P.pending_of(held)
-    if keep.items:
-        return P.note(keep), None, qtext, _add_placed(items, keep)
-    if held.items and st is not None:
-        return None, None, qtext, items
+    if keep.items or asks_back:
+        return (P.note(keep), None, qtext, _add_placed(items, keep)) if keep.items else (None, None, qtext, items)
     if pl.need_year:
         return None, _ask_year(pl, st), qtext, items
     if misfit:

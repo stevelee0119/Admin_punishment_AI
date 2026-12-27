@@ -209,6 +209,21 @@ def _safety_net(case: dict, text: str, own: str, n: int | None, st: dict, flags:
     return old + _listed_date_items(case, own, text, n, st, flags, strict=False)
 
 
+def _own_dates(text: str) -> str:
+    """행위 날짜 규칙이 볼 말: 다른 칸의 날짜를 말한 문장('…신청일을 12월 3일로 고쳐 주세요')은 뺀다."""
+    own = " ".join(x for x in SH.sentences(text) if not revise_words.OTHER_DT.search(x))
+    return own or ("" if revise_words.OTHER_DT.search(text) else text)
+
+
+def _ask_which_act(case: dict, text: str, n: int | None, st: dict, ai_done: bool) -> tuple[list[dict], str | None]:
+    """규칙이 어느 일인지 못 정한 말: AI가 고칠 구절을 고르고, 코드가 그 구절이 그 일에만 있는지 확인한 때만 반영한다. 아니면 어느 일인지 묻는다."""
+    ai = None if ai_done else _change_by_ai(case, text, n, st)
+    if ai is not None and ai[0]:
+        return ai
+    st["change_text"] = text
+    return [], C.CHANGE_WHICH_ACT.format(acts=_acts_lines(case))
+
+
 def _change_items(case: dict, text: str, st: dict, flags: list[str]) -> tuple[list[dict], str | None]:
     """4단계 '달라진 점'(2026-12-06 사용자 요청): 달라진 내용을 혐의사실(행위 칸·문장)에서 찾아 고친다(`revise.read`).
     - 읽어서 고칠 것이 있으면 '변경 있음'과 함께 반영한다.
@@ -222,8 +237,7 @@ def _change_items(case: dict, text: str, st: dict, flags: list[str]) -> tuple[li
     if not ai_on and (wait := _change_on_hold(text, st)):
         return [], wait
     rv = RV.read(case, text, n)
-    # 다른 칸의 날짜를 말한 문장('…신청일을 12월 3일로 고쳐 주세요')은 행위 날짜 규칙에 쓰지 않는다
-    own = " ".join(x for x in SH.sentences(text) if not revise_words.OTHER_DT.search(x)) or ("" if revise_words.OTHER_DT.search(text) else text)
+    own = _own_dates(text)
     prev = st.get("change_text")
     if not rv.said and n is not None and prev:   # '두 번째 일이에요': 앞서 어느 일인지 물은 말을 그 번호로 다시 읽는다
         rv = RV.read(case, prev, n)
@@ -241,12 +255,7 @@ def _change_items(case: dict, text: str, st: dict, flags: list[str]) -> tuple[li
         return res
     ai_done = bool(st.pop("_change_ai_done", None))
     if rv.ask == "act":
-        # 규칙이 어느 일인지 못 정한 말: AI가 고칠 구절을 고르고, 코드가 그 구절이 그 일에만 있는지 확인한 때만 반영
-        ai = None if ai_done else _change_by_ai(case, text, n, st)
-        if ai is not None and ai[0]:
-            return ai
-        st["change_text"] = text
-        return [], C.CHANGE_WHICH_ACT.format(acts=_acts_lines(case))
+        return _ask_which_act(case, text, n, st, ai_done)
     # AI가 있으면 예전 안전망 규칙(장소·금액 짐작)보다 먼저 읽는다: AI가 고치거나(검증 통과) 새 행위·없음으로 본 말은 그대로,
     # AI가 고칠 곳을 확정하지 못한 말만 안전망 규칙이 본다(2026-12-13: '상품권 20만원도 같이'를 금액 규칙이 현금 50만원 → 20만원으로 바꾼 결함)
     ai = _change_by_ai(case, text, n, st) if not rv.ask and not ai_done else None
@@ -265,22 +274,30 @@ def _change_items(case: dict, text: str, st: dict, flags: list[str]) -> tuple[li
     return [], _unread_reply(case, text, n)
 
 
+def _said_acts(case: dict, n: int | None) -> list[dict]:
+    """번호로 가리킨 일. 가리키지 않았으면 모든 일."""
+    return [a for a in case["acts"] if a["position"] == n] or case["acts"]
+
+
+def _ask_changer(case: dict, text: str, n: int | None, st: dict):
+    """'달라진 점' AI에게 묻는다. 번호만 답한 말('두 번째 일이에요')은 앞서 어느 일인지 물은 말과 함께 보인다. AI나 일이 없으면 None."""
+    ask, prev = _CHANGER.get(), st.get("change_text")
+    if ask is None or not case["acts"]:
+        return None
+    return ask(_said_acts(case, n), f"{prev} ({_ORD_KO.get(n, '그')} 일 이야기예요)" if n is not None and prev and len(text) <= 15 else text)
+
+
 def _ai_disagrees(case: dict, text: str, n: int | None, st: dict, cand: list[dict]) -> bool:
     """AI가 '고침'으로 읽고 가리킨 구절(검증에 걸려도)이 든 칸과 규칙이 바꾼 칸이 하나도 겹치지 않는다
     ('동기한테 보고하지 마라고 시켰답니다': 규칙은 칸 이름 '동기'로 읽어 동기 칸을, AI는 행위 내용을 가리킴).
     AI가 읽은 결과는 그 말의 처리에 다시 쓴다(같은 말을 두 번 묻지 않음)."""
-    ask = _CHANGER.get()
-    acts = [a for a in case["acts"] if n is None or a["position"] == n] or case["acts"]
-    if not ask or not acts:
+    if _CHANGER.get() is None or not case["acts"]:
         return False
-    prev = st.get("change_text")
-    said = f"{prev} ({_ORD_KO.get(n, '그')} 일 이야기예요)" if (n is not None and prev and len(text) <= 15) else text
-    r = ask(acts, said)
-    st["_change_pre"] = r
+    r = st["_change_pre"] = _ask_changer(case, text, n, st)
     if r is None or r.kind != "고침" or r.edits or not r.refused:
         return False
     olds = [w.partition(":")[2] for w in r.refused if ":" in w]
-    ai_keys = {k for a in acts for o in olds for k in ("content", "location", "target", "means", "amount", "circumstance", "count_text")
+    ai_keys = {k for a in _said_acts(case, n) for o in olds for k in ("content", "location", "target", "means", "amount", "circumstance", "count_text")
                if o and util.squash(o) in util.squash(change_check._val(a["fields"], k))}  # noqa: SLF001
     rule_keys = {it["path"].rsplit("/", 1)[-1] for it in cand if it.get("path", "").startswith("/acts/")}
     rule_keys -= {"specific", "title", "act_sentence"}
@@ -290,12 +307,7 @@ def _ai_disagrees(case: dict, text: str, n: int | None, st: dict, cand: list[dic
 def _change_ai_first(case: dict, text: str, n: int | None, st: dict, covered: bool, partial: bool) -> tuple[list[dict], str | None] | None:
     """AI가 먼저 읽은 '달라진 점'의 처리. None이면 규칙 경로로(규칙 결과가 말 속 값을 모두 쓴 경우 포함).
     AI 판단 종류: 고침(검증 통과분 반영) · 없음 · 확인중(고치지 않음) · 보류(기다림) · 모름 · 새행위·불명(그 말에 맞는 물음)."""
-
-    ask = _CHANGER.get()
-    acts = [a for a in case["acts"] if n is None or a["position"] == n] or case["acts"]
-    prev = st.get("change_text")
-    said = f"{prev} ({_ORD_KO.get(n, '그')} 일 이야기예요)" if (n is not None and prev and len(text) <= 15) else text
-    r = st.pop("_change_pre", None) or (ask(acts, said) if ask and acts else None)
+    r = st.pop("_change_pre", None) or _ask_changer(case, text, n, st)
     if r is None:
         return None
     if r.kind == "질문":  # AI가 규정·절차를 묻는 말로 봤다: 저장하지 않고 그 말을 짚어 질문인지 답인지 확인한다
@@ -336,7 +348,7 @@ def _partial_reply(case: dict, text: str, items: list[dict], n: int | None) -> s
         name = dict(_VAL_NAMES).get(key)
         if name and it.get("value"):
             read.append(f"{name} ‘{it['value']}’")
-    acts = [a for a in case["acts"] if n is None or a["position"] == n] or case["acts"]
+    acts = _said_acts(case, n)
     rec = " ".join(str(CL.val(a["fields"], k) or "") for a in acts for k in a["fields"])
     got = " ".join(str(i.get("value") or "") for i in items)
     left = [t.raw for kind in ("time", "amount", "count") for t in revise_values.tokens(text, kind)
@@ -347,7 +359,7 @@ def _partial_reply(case: dict, text: str, items: list[dict], n: int | None) -> s
 
 def _left_values(case: dict, text: str, items: list[dict], n: int | None) -> list[str]:
     """말 속 값(시각·금액·횟수) 가운데 반영한 값에도, 지금 기록에도 없는 것(오후로 읽은 시각도 같은 값으로 본다)."""
-    acts = [a for a in case["acts"] if n is None or a["position"] == n] or case["acts"]
+    acts = _said_acts(case, n)
     blob = " ".join(str(CL.val(a["fields"], k) or "") for a in acts for k in a["fields"]) + " " + " ".join(
         str(i.get("value") or "") for i in items)
     out = []
@@ -362,7 +374,7 @@ def _left_values(case: dict, text: str, items: list[dict], n: int | None) -> lis
 
 def _rule_covers(case: dict, text: str, items: list[dict], n: int | None) -> bool:
     """규칙이 읽은 결과가 말 속 값(시각·금액·횟수)을 모두 썼는가. 쓰지 않은 값이 지금 기록에도 없으면(옛 값도 아님) False."""
-    acts = [a for a in case["acts"] if n is None or a["position"] == n] or case["acts"]
+    acts = _said_acts(case, n)
     rec = " ".join(str(CL.val(a["fields"], k) or "") for a in acts for k in a["fields"])
     got = " ".join(str(i.get("value") or "") for i in items)
     for kind in ("time", "amount", "count"):
@@ -382,7 +394,7 @@ _VAL_NAMES = (("location", "장소"), ("target", "상대방"), ("means", "수단
 
 def _unread_reply(case: dict, said: str, n: int | None) -> str:
     """읽지 못한 '달라진 점'에 대한 응답: 그 말을 되짚고 이 사건 기록의 실제 값을 보여 준다(같은 문구 되풀이 대신)."""
-    acts = [a for a in case["acts"] if n is None or a["position"] == n] or case["acts"]
+    acts = _said_acts(case, n)
     parts, example = [], ""
     for a in acts:
         vals = []
@@ -445,43 +457,35 @@ def _unconfirmed_change(text: str) -> bool:
                 and not _CORRECTS.search(text))
 
 
+# 검증이 AI의 고침을 받아들이지 않은 까닭 → 그 구절을 짚어 알리는 말
+_REFUSED = {"찾지못함": C.CHANGE_AI_NOT_FOUND, "근거없음": C.CHANGE_AI_UNSURE, "일시": C.CHANGE_AI_DATETIME,
+            "모호": C.CHANGE_AI_VAGUE, "여러일": C.CHANGE_AI_WHICH}
+
+
+def _nothing_changed(kind: str, text: str, st: dict) -> tuple[list[dict], str | None]:
+    """AI가 고칠 것이 없다고 읽은 말('경과': 조사가 진행된 이야기, '없음': 달라진 점 없음)."""
+    st.pop("change_text", None)
+    if kind == "경과":
+        return [], C.CHANGE_PROGRESS.format(said=_short(text))
+    if not _says_unchanged(text):  # '변경 없음'은 담당자가 없다·그대로다·같다고 말했을 때만 적는다(AI 판단의 검증)
+        return [], C.CHANGE_NONE_UNSURE.format(said=_short(text))
+    st.pop("change_retry", None)
+    return [_it("/case/allegation_change", "none")], None
+
+
 def _change_by_ai(case: dict, text: str, n: int | None, st: dict) -> tuple[list[dict], str | None] | None:
     """AI가 읽은 '달라진 점'(dialogue/change). AI가 없거나 호출이 실패하거나 질문이면 None(예전 규칙 응답).
     검증한 구절만 고치고, 고치지 못하면 그 말에 맞게 응답한다(같은 문구로 되묻지 않음)."""
-
-    ask = _CHANGER.get()
-    acts = [a for a in case["acts"] if n is None or a["position"] == n] or case["acts"]
-    if not ask or not acts:
+    if _CHANGER.get() is None or not case["acts"]:
         return None
-    prev = st.get("change_text")
-    said = f"{prev} ({_ORD_KO.get(n, '그')} 일 이야기예요)" if (n is not None and prev and len(text) <= 15) else text
-    r = st.pop("_change_reading", None) or ask(acts, said)
+    r = st.pop("_change_reading", None) or _ask_changer(case, text, n, st)
     if r is None or r.kind == "질문":
         return None
-    if r.kind == "경과" and not r.edits:
-        st.pop("change_text", None)
-        return [], C.CHANGE_PROGRESS.format(said=_short(text))
+    if r.kind in ("경과", "없음") and not r.edits:
+        return _nothing_changed(r.kind, text, st)
     acts_txt = _acts_lines(case)
-    if r.kind == "없음" and not r.edits:
-        st.pop("change_text", None)
-        if not _says_unchanged(text):  # '변경 없음'은 담당자가 없다·그대로다·같다고 말했을 때만 적는다(AI 판단의 검증)
-            return [], C.CHANGE_NONE_UNSURE.format(said=_short(text))
-        st.pop("change_retry", None)
-        return [_it("/case/allegation_change", "none")], None
     got = CG.items(r, _ap) if r.edits else []
-    notes = []
-    for why in dict.fromkeys(r.refused):
-        tag, _, old = why.partition(":")
-        if tag == "찾지못함":
-            notes.append(C.CHANGE_AI_NOT_FOUND.format(old=old))
-        elif tag == "근거없음":
-            notes.append(C.CHANGE_AI_UNSURE.format(old=old))
-        elif tag == "일시":
-            notes.append(C.CHANGE_AI_DATETIME)
-        elif tag == "모호":
-            notes.append(C.CHANGE_AI_VAGUE.format(old=old, iga=_iga(old)))
-        elif tag == "여러일":
-            notes.append(C.CHANGE_AI_WHICH.format(old=old))
+    notes = [_REFUSED[tag].format(old=old, iga=_iga(old)) for tag, _, old in (w.partition(":") for w in dict.fromkeys(r.refused)) if tag in _REFUSED]
     if got:
         left = _left_values(case, text, got, n)  # 말 속 값 가운데 반영하지 못한 것: 알리고 그 값만 다시 말해 달라고 한다
         if left:
@@ -490,7 +494,7 @@ def _change_by_ai(case: dict, text: str, n: int | None, st: dict) -> tuple[list[
         st.pop("change_retry", None)
         st["after"], st["change_note"] = "change_note", " ".join([C.CHANGE_AI_DONE] + notes)
         return [_it("/case/allegation_change", "changed")] + got, None
-    st["change_text"] = text if n is None else (prev or text)
+    st["change_text"] = text if n is None else (st.get("change_text") or text)
     if notes:
         return [], " ".join(notes) + "\n" + C.CHANGE_NOW.format(acts=acts_txt)
     if r.kind == "새행위":

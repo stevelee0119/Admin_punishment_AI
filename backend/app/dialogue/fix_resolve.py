@@ -209,6 +209,12 @@ def _new_whole(bare: str, v: str) -> str | None:
     return new if new and _sq(new) != _sq(v) and len(new) <= 40 else None
 
 
+def _one_fact(hits: list[tuple[str, str]]) -> bool:
+    """고칠 칸이 한 사실인가. 같은 사실을 두 칸에 적은 것(지금 소속과 비위 당시 소속이 같았던 경우)은 함께 고친다."""
+    paths = {p for p, _n in hits}
+    return len({re.sub(r"_at_act$", "", p) for p in paths}) == 1 and len({n for _p, n in hits}) == 1 and len(paths) == len(hits)
+
+
 def _fix_by_old_value(case: dict, unit: str) -> list[dict] | None:
     """① 옛 값이 마디에 그대로 있는 칸 하나 → 새 값."""
     nth = _nth(unit)
@@ -232,15 +238,12 @@ def _fix_by_old_value(case: dict, unit: str) -> list[dict] | None:
         else:
             # 견주어 말한 고침('소속을 보급과라고 했는데 정비과예요', '두 번째 자료는 진술서가 아니라 진술조서예요'):
             # 옛 값 A가 적힌 값의 낱말(전체 또는 일부)이면 그 낱말만 B로 바꾼다(2026-12-07 감사 — 값 전체를 다시 말하지 않아도 됨)
-            a = _old_part(sp[0], v) if sp and named(path) and not (pos is not None and nth is not None and pos != nth) else None
+            other = pos is not None and nth is not None and pos != nth  # 다른 번째를 가리켰다
+            a = _old_part(sp[0], v) if sp and not other and named(path) else None
             new = _new_words(case, path, v, a, sp) if a else _new_whole(bare, v)
         if new:
             hits.append((path, new))
-    # 같은 사실을 두 칸에 적은 것(지금 소속과 비위 당시 소속이 같았던 경우)은 함께 고친다
-    groups = {re.sub(r"_at_act$", "", p) for p, _n in hits}
-    if len(groups) == 1 and len({n for _p, n in hits}) == 1 and len({p for p, _n in hits}) == len(hits):
-        return [_it(p, n) for p, n in hits]
-    return None
+    return [_it(p, n) for p, n in hits] if _one_fact(hits) else None
 
 
 def _fix_halves(unit: str) -> tuple[str, str] | None:

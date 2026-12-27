@@ -67,13 +67,24 @@ def read_decision(c: AnswerCtx) -> Answer:
     return Answer(items, cands, follow, flags)
 
 
+def _criminal_items(cf: dict, text: str, status: str | None, fix: bool) -> list[dict]:
+    """형사처벌·변상 칸. status: 그 낱말이 나온 마디에서 읽은 것(early.crime_status). 앞 답이 있으면 새 사실만 덧붙인다."""
+    had = CL.rec(cf, "criminal_status") and not fix
+    if status == "<unknown>":
+        return [] if had else [_it("/case/criminal_status", None, "unknown")]
+    crim = (status if status == "없음" else formal(status)) if status else "없음" if _NO.search(text) and not had else None
+    if not had:
+        return [_it("/case/criminal_status", crim)] if crim else []
+    old = CL.val(cf, "criminal_status")
+    if not crim or crim in ("없음", old):
+        return []
+    return [_it("/case/criminal_status", crim if old == "없음" else f"{old} {crim}")]
+
+
 def read_violation(c: AnswerCtx) -> Answer:
     case, text = c.case, c.text
     cf = case["case_fields"]
     items: list[dict] = []
-    cands: list[Candidate] = []
-    follow = None
-    flags: list[str] = []
     # 한 번 받은 답은 '고쳐 달라'는 말이 없으면 지우지 않는다(2026-12-06 사용자 점검: '성폭력' 뒤 남은 질문에 '없어요' →
     # 비위 유형이 빈 값으로 돌아가던 오류). 뒤 답의 '없다'는 '앞 답 말고는 없다'로 읽고, 새 유형은 앞 답에 더한다.
     fix = bool(_VIOLATION_FIX.search(text))
@@ -85,25 +96,12 @@ def read_violation(c: AnswerCtx) -> Answer:
     status, type_part, type_unknown = EY.crime_status(text, _VT_WORD)
     # 유형을 '…로 볼지', '해당 여부'처럼 열린 물음으로 말하고 모른다고 하면 유형도 모름
     types_unknown = not had_types and ((type_unknown and not types) or (status == "<unknown>" and bool(_OPEN_TYPE.search(type_part))))
+    fresh = [t for t in types if t not in old_types]
     if types_unknown:
         items.append(_it("/case/violation_types", None, "unknown"))
-    elif not had_types:
-        items.append(_it("/case/violation_types", types))
-    elif [t for t in types if t not in old_types]:
-        items.append(_it("/case/violation_types", old_types + [t for t in types if t not in old_types]))
-    had_crim = CL.rec(cf, "criminal_status") and not fix
-    old_crim = CL.val(cf, "criminal_status") if had_crim else None
-    crim = None
-    if status == "<unknown>":
-        if not had_crim:
-            items.append(_it("/case/criminal_status", None, "unknown"))
-    elif status:
-        crim = "없음" if status == "없음" else formal(status)
-    elif _NO.search(text) and not had_crim:
-        crim = "없음"
-    if crim and not (had_crim and (crim == "없음" or crim == old_crim)):
-        items.append(_it("/case/criminal_status", crim if not had_crim or old_crim == "없음" else f"{old_crim} {crim}"))
-    return Answer(items, cands, follow, flags)
+    elif fresh or not had_types:
+        items.append(_it("/case/violation_types", old_types + fresh))
+    return Answer(items + _criminal_items(cf, text, status, fix), [], None, [])
 
 
 def read_execution(c: AnswerCtx) -> Answer:

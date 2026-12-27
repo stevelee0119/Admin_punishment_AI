@@ -6,7 +6,7 @@ from ..domain import fields as F
 from ..domain.errors import ApiError
 from ..domain.util import loads
 from ..retrieval import knowledge
-from ..services import allegation as AL, allegation as AL_, allegation as A_, committee, procedure
+from ..services import allegation as AL, committee, procedure
 from . import apply as A, copy as C, late, polish as PL
 from .engine_base import _fresh
 from .engine_ctx import _POLISHER, _POLISH_LATER, _RECOMMENDER, _RECOMMEND_LATER
@@ -44,7 +44,7 @@ def _step_done(db, case, step, rid) -> dict:
 def _group_acts(db, case, step, rid, group_for: str | None = None) -> tuple[list[dict], dict]:
     """같은 징계건명의 사실을 한 항으로 묶는다(사건 정보 allegation_grouped = yes, '취소해 주세요'로 되돌림).
     사실 문장은 바꾸지 않고 문서의 항 배치만 바꾼다(services/allegation.group_rows)."""
-    sh = AL_.shared_charges(case)
+    sh = AL.shared_charges(case)
     if not sh:
         return [], case
     lines = "\n".join(f"‘{cat}’: " + ", ".join(f"{n}항" for n in nums) + " → 한 항(" + ", ".join(
@@ -171,7 +171,7 @@ def _finish(db, case, step, rid, polish: bool = False) -> list[dict]:
         # 같은 징계건명의 사실 묶기(2026-12-14 사용자 요청): 1단계 문장 정리와 같은 두 단계 — 화면이 '정리하고 있어요' 팝업을 보이고
         # /group 요청으로 묶은 뒤 결과 알림 → 단계 정리. API가 두 단계를 켜지 않으면(시험·예전 경로) 한 번에 처리한다.
         if _POLISH_LATER.get():
-            sh = A_.shared_charges(case)
+            sh = AL.shared_charges(case)
             out.append(_msg(db, case, step, "assistant", "notice", {"text": C.GROUPING, "group": "pending",
                                                                      "count": sum(len(v) for v in sh.values())}, rid))
             return out

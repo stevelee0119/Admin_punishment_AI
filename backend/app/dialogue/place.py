@@ -120,6 +120,15 @@ def _question(v: str) -> bool:
                 or re.search(r"(?:으면|면)\s.*(?:되나|하나|인가|는가|나|니|냐|까|지)(?:요)?\s*$", v))
 
 
+def _wrong_name(kind: str, v: str) -> bool:
+    """이름 칸(위원회·징계권자·받는 곳)의 꼴이 아닌가."""
+    if kind == "committee":
+        return "징계위원회" not in v and bool(_PRED.search(v))
+    if kind == "authority":
+        return not re.search(r"(?:장|관|사령관)(?:\s*(?:직무\s*)?대리)?$", v)
+    return kind == "short" and not _ORG.search(v + " ")
+
+
 def why_not(key: str, value) -> str | None:
     """값이 그 칸의 모양에 맞지 않는 이유(맞으면 None). 날짜·일시 칸은 규칙이 이미 해석한 값이라 검사하지 않는다."""
     if key not in FIELDS or not isinstance(value, str) or not value.strip():
@@ -138,15 +147,10 @@ def why_not(key: str, value) -> str | None:
             return "datetime"
         if len(v) > 30:
             return "long"
-    if kind == "committee" and "징계위원회" not in v and _PRED.search(v):
-        return "other"
-    if kind == "authority" and not re.search(r"(?:장|관|사령관)(?:\s*(?:직무\s*)?대리)?$", v):
-        return "other"
-    if kind == "place" and re.fullmatch(r"(?:오전|오후|새벽|아침|낮|저녁|밤|쯤|경|중)\S{0,2}", v):
-        return "datetime"
-    if kind == "place" and _DIRECTION.search(v) and not _PLACE_NOUN.search(v):
-        return "directions"
-    if kind == "short" and not _ORG.search(v + " "):
+    if kind == "place":
+        return ("datetime" if re.fullmatch(r"(?:오전|오후|새벽|아침|낮|저녁|밤|쯤|경|중)\S{0,2}", v)
+                else "directions" if _DIRECTION.search(v) and not _PLACE_NOUN.search(v) else None)
+    if _wrong_name(kind, v):
         return "other"
     if kind == "text":
         if key == "hearing_directions" and has_dt(v):
@@ -323,6 +327,37 @@ def _hhmm(w) -> str | None:
 _SAME_DAY = re.compile(r"같은\s*날|당일|그\s*날")
 
 
+def _dated_value(kind: str, q: str, text: str) -> str | None:
+    """날짜·일시 칸의 값. 연도(일시 칸은 시각까지)를 알 수 없으면 None(부르는 쪽이 묻는다)."""
+    w = when.parse(q)
+    if not w.dates and kind != "date" and _SAME_DAY.search(q):
+        # '같은 날'·'당일': 같은 말에서 말한 날짜를 가리킨다. 말에 날짜가 하나뿐일 때만 그 날짜로 읽는다(짐작하지 않음)
+        said = when.parse(text)
+        if len(set(said.dates)) == 1 and "year" not in said.missing:
+            w = when.parse(f"{said.dates[0]} {q}")
+    if not w.dates or "year" in w.missing:
+        return None
+    if kind == "date":
+        return w.dates[0]
+    hm = _hhmm(w)
+    return f"{w.dates[0]} {hm}" if hm else None
+
+
+def _phrase_value(k: str, kind: str, q: str, text: str) -> str | None:
+    """글 칸의 값. 규칙 경로와 같은 모양(받는 곳만·기록 끝맺음·정해진 문장, 2026-12-15 감사). 그 칸의 값이 아니면 None."""
+    if not L.sent_to(k, q, text):  # 받는 곳 칸: 원문에서 그 구절이 받는 곳으로 쓰였는가('…입교시키는 거랑 상급부대 보고만' → 받는 곳 아님)
+        return None
+    val = record_sentence(q) if k in RECORD_KEYS else L.shape(k, q)  # 진술란은 규칙 경로와 같은 기록체로
+    if kind == "place":
+        val = late_when._place(val) or ""  # noqa: SLF001 — '…에서 열려요'의 끝맺음을 뗀다
+    if kind == "authority":
+        val = re.sub(r"\s*님$", "", val)  # 높임 '님'은 직위에 넣지 않는다('5대대장님' → '5대대장')
+    if len(val) < 2 or hard_why_not(k, val) or has_dt(val):
+        return None
+    # 값이 나온 마디가 묻는 말이면 AI가 골라도 넣지 않는다(규칙 경로 drop_misfits와 같게, 2026-12-08)
+    return None if _asked_about(q, text) else val
+
+
 def verify(raw, text: str, keys: list[str]) -> Placement:
     """AI 출력 검사(판정은 코드): 원문 구절·날짜 재해석·모양 검사를 통과한 값만."""
     out = Placement()
@@ -341,40 +376,17 @@ def verify(raw, text: str, keys: list[str]) -> Placement:
             continue
         kind = FIELDS[k][1]
         if kind in ("date", "datetime", "delivery"):
-            w = when.parse(q)
-            if not w.dates and kind != "date" and _SAME_DAY.search(q):
-                # '같은 날'·'당일': 같은 말에서 말한 날짜를 가리킨다. 말에 날짜가 하나뿐일 때만 그 날짜로 읽는다(짐작하지 않음)
-                said_days = set(when.parse(text).dates)
-                if len(said_days) == 1 and "year" not in when.parse(text).missing:
-                    w = when.parse(f"{next(iter(said_days))} {q}")
-            if not w.dates or "year" in w.missing:
+            val = _dated_value(kind, q, text)
+            if not val:
                 out.need_year.append((FIELDS[k][0], q))
                 continue
-            val = w.dates[0]
-            if kind != "date":
-                hm = _hhmm(w)
-                if not hm:
-                    out.need_year.append((FIELDS[k][0], q))
-                    continue
-                val = f"{val} {hm}"
             if not _doc_matches(k, text):
                 continue
             if k in _STATUS:
                 out.items.append((_STATUS[k], "delivered"))
         else:
-            # 규칙 경로와 같은 값 모양(받는 곳만·기록 끝맺음·정해진 문장, 2026-12-15 감사)
-            if not L.sent_to(k, q, text):  # 받는 곳 칸: 원문에서 그 구절이 받는 곳으로 쓰였는가('…입교시키는 거랑 상급부대 보고만' → 받는 곳 아님)
-                continue
-            val = L.shape(k, q)
-            if k in RECORD_KEYS:
-                val = record_sentence(q)  # 진술란은 규칙 경로와 같은 기록체로
-            if kind == "place":
-                val = late_when._place(val) or ""  # noqa: SLF001 — '…에서 열려요'의 끝맺음을 뗀다
-            if kind == "authority":
-                val = re.sub(r"\s*님$", "", val)  # 높임 '님'은 직위에 넣지 않는다('5대대장님' → '5대대장')
-            if len(val) < 2 or hard_why_not(k, val) or has_dt(val):
-                continue
-            if _asked_about(q, text):  # 값이 나온 마디가 묻는 말이면 AI가 골라도 넣지 않는다(규칙 경로 drop_misfits와 같게, 2026-12-08)
+            val = _phrase_value(k, kind, q, text)
+            if not val:
                 continue
         seen.add(k)
         out.items.append((k, val))

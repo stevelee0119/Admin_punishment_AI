@@ -139,6 +139,33 @@ _MAL = r"남성|남자|남군|(?<![가-힣])남(?=$|[\s,.]|이|예|요)"
 _SKIP = re.compile(r"넘어갈|넘어가|생략|건너뛰|안\s*적|적지\s*않|말하지\s*않|안\s*할래|패스")
 
 
+def _gender_word(t: str) -> str | None:
+    """말에 한쪽 성별만 나오면 그 성별."""
+    f, m = re.search(_FEM, t), re.search(_MAL, t)
+    return None if bool(f) == bool(m) else "여" if f else "남"
+
+
+def _genders_said(text: str, pos: dict[str, str]) -> dict[str, str]:
+    """마디마다 직위로 짚은 위원의 성별. '나머지'·'모두'는 짚지 않은 위원 전체. pos: 위원 id → 직위."""
+    got: dict[str, str] = {}
+    rest = None
+    for cl in re.split(r"\s*[,，.]\s*|(?<=고)\s+|(?<=며)\s+|(?<=고)(?=나머지|그\s*외|다른)", text):
+        g = _gender_word(cl)
+        if not g:
+            continue
+        named = [(i, p) for i, p in sorted(pos.items(), key=lambda x: -len(x[1])) if p and p in cl]
+        if re.search(r"나머지|그\s*외|다른\s*(?:분|위원)", cl) or (not named and re.search(r"모두|전원|전부|다\s", cl)):
+            rest = g
+            continue
+        for i, p in named:
+            if i not in got and not any(p in q and p != q and q in cl for q in pos.values()):  # '과장'이 든 '인사과장'은 인사과장만
+                got[i] = g
+    if rest:
+        for i in pos:
+            got.setdefault(i, rest)
+    return got
+
+
 def _genders(case: dict, text: str) -> tuple[list[dict], str | None, bool]:
     """위원 성별(선택): '모두 남성', '인사과장이 여성이고 나머지는 남성', '여성 위원은 없어요'.
     반환 (items, 되물을 질문, 건너뛰기). 이름·직위로 맞추지 못한 인원수만 있는 답은 되묻는다."""
@@ -147,43 +174,15 @@ def _genders(case: dict, text: str) -> tuple[list[dict], str | None, bool]:
     if _SKIP.search(text) or not ms:
         return [], None, True
     pos = {m["id"]: ((m["fields"].get("position") or {}).get("value") or "") for m in ms}
-
-    def g_of(t: str) -> str | None:
-        f, m_ = re.search(_FEM, t), re.search(_MAL, t)
-        if f and not m_:
-            return "여"
-        if m_ and not f:
-            return "남"
-        return None
-    if re.search(r"(?:" + _FEM + r")\S*\s*(?:위원\S*\s*)?(?:은|는|이)?\s*(?:없|한\s*명도\s*없)", text):
-        return [it(f"/members/{i}/gender", "남") for i in pos], None, False
-    if re.search(r"(?:" + _MAL + r")\S*\s*(?:위원\S*\s*)?(?:은|는|이)?\s*(?:없|한\s*명도\s*없)", text):
-        return [it(f"/members/{i}/gender", "여") for i in pos], None, False
-    got: dict[str, str] = {}
-    rest = None
-    for cl in re.split(r"\s*[,，.]\s*|(?<=고)\s+|(?<=며)\s+|(?<=고)(?=나머지|그\s*외|다른)", text):
-        g = g_of(cl)
-        if not g:
-            continue
-        if re.search(r"나머지|그\s*외|다른\s*(?:분|위원)", cl):
-            rest = g
-            continue
-        if re.search(r"모두|전원|전부|다\s", cl) and not any(p_ and p_ in cl for p_ in pos.values()):
-            rest = g
-            continue
-        for i, p_ in sorted(pos.items(), key=lambda x: -len(x[1])):
-            if p_ and p_ in cl and i not in got and not any(p_ in q_ and p_ != q_ and q_ in cl for q_ in pos.values()):
-                got[i] = g
-    if rest:
-        for i in pos:
-            got.setdefault(i, rest)
+    for none, other in ((_FEM, "남"), (_MAL, "여")):  # '여성 위원은 없어요' → 모두 남성
+        if re.search(rf"(?:{none})\S*\s*(?:위원\S*\s*)?(?:은|는|이)?\s*(?:없|한\s*명도\s*없)", text):
+            return [it(f"/members/{i}/gender", other) for i in pos], None, False
+    got = _genders_said(text, pos)
     if not got:
-        g = g_of(text)
-        n = re.search(r"(\d+)\s*명", text)
-        if g and not n and len(ms) == 1:
-            got = {next(iter(pos)): g}
-        else:
+        g = _gender_word(text)
+        if not g or re.search(r"\d+\s*명", text) or len(ms) != 1:
             return [], C.ASK["gender_who"], False
+        got = {next(iter(pos)): g}
     return [it(f"/members/{i}/gender", g) for i, g in got.items()], None, False
 
 

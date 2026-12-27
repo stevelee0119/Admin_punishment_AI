@@ -184,44 +184,58 @@ def _strip_when(text: str, times: bool = True) -> str:
     return re.sub(r"\s+", " ", out).strip(" ,")
 
 
+def _yearless_items(clause: str) -> tuple[list[dict], str | None]:
+    """연도 없이 말한 첫 날짜: (월·일과 시각 값, 연도를 물을 날짜 '12월 2일' 또는 None)."""
+    w = when.parse(clause)
+    yearless = [h for h in extract_dates.find_dates(clause, known_only=False) if h.value is None]
+    mm = re.match(r"\s*(\d{1,2})\D+(\d{1,2})", yearless[0].quote) if "year" in w.missing and yearless else None
+    if not mm:
+        return [], None
+    mo, day = int(mm.group(1)), int(mm.group(2))
+    items = [_it(_ap("@", "date_mode"), "free_text"), _it(_ap("@", "date_text"), f"{mo}. {day}.")]
+    return items + ([_it(_ap("@", "time_text"), w.time_text)] if w.time_text else []), f"{mo}월 {day}일"
+
+
+def _late_arrival_items(clause: str, late: re.Match) -> list[dict]:
+    """늦은 출근·복귀('8시까지인데 9시에 출근')의 시작·종료 시각과 동기."""
+    t1, t2 = when._times(late.group("t1")), when._times(late.group("t2"))  # noqa: SLF001
+    if not (t1 and t2):
+        return []
+    word = late.group("w")
+    items = [_it(_ap("@", "leave_from"), t1[0]), _it(_ap("@", "leave_to"), t2[0]), _it(_ap("@", "late_arrival"), word)]
+    motive = [m for m in _MOTIVE.finditer(_strip_when(clause[: late.start()])) if not _TIMEWORD.match(m.group(0))]
+    if motive:
+        items.append(_it(_ap("@", "circumstance"), motive[-1].group(0).strip()))
+    return [*items, _it(_ap("@", "specific"), f"{t1[0]}까지 {word}하여야 함에도 {t2[0]}경 {word}함")]
+
+
+def _said_motive(clause: str) -> str | None:
+    """행위 문장에 이미 말한 동기('똑바로 하라는 이유로')는 다시 묻지 않는다(2026-12-06)."""
+    whole = _reason_clause(clause)
+    if whole:  # '…때렸는데, 청소를 안 했다는 이유로': 행위 서술이 끝난 뒤의 마디는 통째로 동기(목적어를 떼지 않는다)
+        return whole
+    mr = _REASON_IN.search(clause)
+    if not mr:
+        return None
+    words = mr.group(0).split()
+    while len(words) > 2 and re.search(r"(?:에게|한테|을|를|에서|에|경|께|고|며)$", words[0]):
+        words.pop(0)
+    cut = max((k + 1 for k, w in enumerate(words[:-2]) if re.search(r"(?:에게|한테|을|를|에서|경|께)$", w)), default=0)
+    return " ".join(words[cut:])
+
+
 def _act_items(clause: str) -> tuple[list[dict], str | None]:
     """처음 말한 행위 한 건에서 읽을 수 있는 사실을 모두 읽는다(대본 4.7: 이미 말한 것은 다시 묻지 않음).
     일시·장소·근무·상대방(‘후임 일병 피해자 A’)·늦은 출근의 시작·종료 시각과 동기. (값들, 연도를 물을 날짜 '12월 2일' 또는 None)"""
-    items: list[dict] = []
-    need_year = None
-    w = when.parse(clause)
-    yearless = [h for h in extract_dates.find_dates(clause, known_only=False) if h.value is None]
-    if "year" in w.missing and yearless:
-        h = yearless[0]
-        mm = re.match(r"\s*(\d{1,2})\D+(\d{1,2})", h.quote)
-        if mm:
-            need_year = f"{int(mm.group(1))}월 {int(mm.group(2))}일"
-            items += [_it(_ap("@", "date_mode"), "free_text"), _it(_ap("@", "date_text"), f"{int(mm.group(1))}. {int(mm.group(2))}.")]
-            if w.time_text:
-                items.append(_it(_ap("@", "time_text"), w.time_text))
+    items, need_year = _yearless_items(clause)
     items += _facts_from_sentence("@", clause, include_specific=False)
     late = _LATE.search(clause)
     body = clause
     if late:
-        t1, t2 = when._times(late.group("t1")), when._times(late.group("t2"))  # noqa: SLF001
-        if t1 and t2:
-            word = late.group("w")
-            items += [_it(_ap("@", "leave_from"), t1[0]), _it(_ap("@", "leave_to"), t2[0]), _it(_ap("@", "late_arrival"), word)]
-            motive = [m for m in _MOTIVE.finditer(_strip_when(clause[: late.start()])) if not _TIMEWORD.match(m.group(0))]
-            if motive:
-                items.append(_it(_ap("@", "circumstance"), motive[-1].group(0).strip()))
-            items.append(_it(_ap("@", "specific"), f"{t1[0]}까지 {word}하여야 함에도 {t2[0]}경 {word}함"))
-    if not any(i["path"].endswith("/circumstance") for i in items):
-        mr = _REASON_IN.search(clause)  # '똑바로 하라는 이유로' — 행위 문장에 이미 말한 동기는 다시 묻지 않는다(2026-12-06)
-        whole = _reason_clause(clause)
-        if whole:  # '…때렸는데, 청소를 안 했다는 이유로': 행위 서술이 끝난 뒤의 마디는 통째로 동기(목적어를 떼지 않는다)
-            items.append(_it(_ap("@", "circumstance"), whole))
-        elif mr:
-            words = mr.group(0).split()
-            while len(words) > 2 and re.search(r"(?:에게|한테|을|를|에서|에|경|께|고|며)$", words[0]):
-                words.pop(0)
-            cut = max((k + 1 for k, w in enumerate(words[:-2]) if re.search(r"(?:에게|한테|을|를|에서|경|께)$", w)), default=0)
-            items.append(_it(_ap("@", "circumstance"), " ".join(words[cut:])))
+        items += _late_arrival_items(clause, late)
+    motive = None if any(i["path"].endswith("/circumstance") for i in items) else _said_motive(clause)
+    if motive:
+        items.append(_it(_ap("@", "circumstance"), motive))
     al = _ALIAS_CTX.search(clause)
     if al:
         who = re.sub(r"\s+", " ", al.group(1)).strip()

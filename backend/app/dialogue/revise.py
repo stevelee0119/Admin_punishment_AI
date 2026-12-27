@@ -184,6 +184,23 @@ def _only_target(c: _Claim, new: Tok, cue: str | None) -> tuple[list | None, boo
     return None, True
 
 
+def _old_spots(c: _Claim) -> list:
+    """말한 옛 값이 적힌 자리('2회가 아니라 3회'의 2회). '14시부터 15시까지였습니다'의 14시는 옛 값이 아니다."""
+    olds = [t for t in c.before if t.canon in c.have]
+    return [s for s in c.spots if olds and s[1] == olds[-1].canon]
+
+
+def _several_claims(kind: str, sent: str, work: dict[str, str], news: list) -> tuple[bool, bool, set[int]]:
+    """새 값이 둘 이상: 시각 두 개가 '부터'·'까지'로 갈리면 이탈 시작·종료를 함께 고친다. 그 밖에는 어느 값인지 묻는다
+    (날짜 여러 개는 기간·여러 날이라 엔진의 기존 규칙이 읽는다)."""
+    edges = {_edge(sent, t): t for t, _h, _c in news} if kind == "time" else {}
+    if len(edges) == len(news) and None not in edges and all(work.get(k) for k in edges):
+        for key, t in edges.items():
+            _retime(work, key, t)
+        return True, False, {t.start for t, _h, _c in news}
+    return False, kind != "date", set()
+
+
 def _typed_claim(kind: str, sent: str, work: dict[str, str], marker: int | None, case: dict, act: dict,
                  cues: list[tuple[int, int, str]], ok_time: set[int] | None = None) -> tuple[bool, bool, set[int]]:
     """한 문장에서 말한 한 종류의 값으로 그 일을 고친다. 반환: (고쳤는가, 가릴 수 없어 물어야 하는가, 새 값으로 본 자리).
@@ -203,31 +220,20 @@ def _typed_claim(kind: str, sent: str, work: dict[str, str], marker: int | None,
     if not news:
         return False, False, set()
     if len({t.canon for t, _h, _c in news}) > 1:
-        # 시각 두 개가 '부터'·'까지'로 갈리면 이탈 시작·종료를 함께 고친다
-        edges = {_edge(sent, t): t for t, _h, _c in news} if kind == "time" else {}
-        if len(edges) == len(news) and None not in edges and all(work.get(k) for k in edges):
-            for key, t in edges.items():
-                _retime(work, key, t)
-            return True, False, {t.start for t, _h, _c in news}
-        return False, kind != "date", set()         # 날짜 여러 개는 기간·여러 날(엔진의 기존 규칙이 읽는다)
+        return _several_claims(kind, sent, work, news)
     new, how, cue = news[-1]
     if kind == "date" and work.get("date_mode") not in ("exact", "range"):
         return False, False, set()
-    olds = [t for t in c.before if t.canon in c.have] if how == "contrast" else []   # '14시부터 15시까지였습니다'의 14시는 옛 값이 아니다
-    if how == "contrast" and not olds:
-        return False, True, set()                   # 말한 옛 값이 지금 값과 다르다: 어느 값을 고칠지 짐작하지 않는다
-    if olds:
-        targets = [s for s in c.spots if s[1] == olds[-1].canon]
+    if how == "contrast":
+        targets, ask = _old_spots(c), True          # 말한 옛 값이 지금 값과 다르면 짐작하지 않고 묻는다
     else:
         edge = _edge(sent, new) if kind == "time" else None
         if edge and work.get(edge):
             _retime(work, edge, new)                # 이탈 시작·종료를 가리켜 말했다
             return True, False, {new.start}
         targets, ask = _only_target(c, new, cue)
-        if targets is None:
-            return False, ask, set()
     if not targets:
-        return False, True, set()
+        return False, ask or targets is not None, set()
     # 뒤에서부터 바꿔야 같은 글 안의 위치가 어긋나지 않는다
     for key, _v, tok in sorted(targets, key=lambda s: (s[0], -(s[2].start if s[2] else 0))):
         _put(work, key, tok, _fmt(kind, key, tok.raw if tok else work.get(key), new))
@@ -313,16 +319,20 @@ def _read_values(pg: _Page, sent: str, sn: int | None, other: bool, cues: list, 
     return done, asked
 
 
+def _word_cue(sent: str, cues: list, sp) -> tuple[str, int, bool] | None:
+    """값을 말한 칸 이름 (칸, 이름이 끝난 자리, 약한 이름인가). 고쳐 말한 꼴이면 그 앞의 마지막 이름,
+    아니면 뒤에 값을 말한 꼴('…는 ○○였습니다')이 오는 첫 이름."""
+    named = [(key, e, any(sent[s_: e].startswith(w) for w in _WEAK_CUES)) for s_, e, key in cues if key not in _KIND_OF_KEY]
+    if sp:
+        return next((c for c in reversed(named) if c[1] <= len(sp[0])), None)
+    return next((c for c in named if _cue_value(sent[c[1]:], c[0])), None)
+
+
 def _read_words(pg: _Page, sent: str, sn: int | None, cues: list, sp) -> None:
     """마디 속 글로 된 값(장소·부위·수단·상대방·동기)으로 고친다."""
     acts, works, out = pg.acts, pg.works, pg.out
     # 글로 된 값: 칸 이름(첫 번째)과 고쳐 말한 꼴
-    # 칸 이름: 고쳐 말한 꼴이면 그 앞의 마지막 이름, 아니면 뒤에 값을 말한 꼴('…는 ○○였습니다')이 오는 첫 이름
-    named = [(key, e, any(sent[s_: e].startswith(w) for w in _WEAK_CUES)) for s_, e, key in cues if key not in _KIND_OF_KEY]
-    if sp:
-        cue = next((c for c in reversed(named) if c[1] <= len(sp[0])), None)
-    else:
-        cue = next((c for c in named if _cue_value(sent[c[1]:], c[0])), None)
+    cue = _word_cue(sent, cues, sp)
     holders = None
     if sp:
         pre = sp[0][cue[1]:] if cue and cue[1] <= len(sp[0]) else sp[0]

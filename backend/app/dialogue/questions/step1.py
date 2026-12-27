@@ -167,6 +167,24 @@ def read_target(c: AnswerCtx) -> Answer:
     return Answer(items, cands, follow, flags)
 
 
+def _with_year(text: str, pend: dict) -> "when.When | None":
+    """연도를 되물은 답과 앞서 들은 말(pend)을 합친 일시. 연도를 읽지 못하면 None."""
+    y = _YEAR.search(text)  # '10월 아니고 11월, 2025년' → 2025
+    year = (int(y.group(1)) if y.group(1) else 2000 + int(y.group(2))) if y else when.bare_year(text)  # '26' → 2026
+    if not year:
+        return None
+    said = when.parse(text, prev_year=year)  # 답에 날짜·시간까지 다시 말했으면 그 값을 쓴다('2026. 12. 1. 13:00경')
+    tok = when.ROLES.set(pend.get("roles"))  # 처음 말한 문장은 AI가 정한 날짜 역할대로 다시 읽는다
+    try:
+        first = when.parse(pend["text"], prev_year=year)
+    finally:
+        when.ROLES.reset(tok)
+    w = said if said.dates else first
+    if not w.time_text:  # 시간은 답 → 처음 말한 문장 → 먼저 들은 시간 순서로
+        w.time_text = said.time_text or first.time_text or pend.get("time")
+    return w
+
+
 def read_when(c: AnswerCtx) -> Answer:
     q, case, text, st = c.q, c.case, c.text, c.st
     act = _act(case, q.act_id)
@@ -182,18 +200,8 @@ def read_when(c: AnswerCtx) -> Answer:
     elif not pend.get("need") and act and FR.needs_time(act["fields"]):  # 날짜는 있고 시각만 묻는 중
         pend = st["pending"] = {"need": "time", "act_id": aid}
     if pend.get("need") == "year":
-        y = _YEAR.search(text)  # '10월 아니고 11월, 2025년' → 2025
-        year = (int(y.group(1)) if y.group(1) else 2000 + int(y.group(2))) if y else when.bare_year(text)  # '26' → 2026
-        if year:
-            said = when.parse(text, prev_year=year)  # 답에 날짜·시간까지 다시 말했으면 그 값을 쓴다('2026. 12. 1. 13:00경')
-            tok = when.ROLES.set(pend.get("roles"))  # 처음 말한 문장은 AI가 정한 날짜 역할대로 다시 읽는다
-            try:
-                first = when.parse(pend["text"], prev_year=year)
-            finally:
-                when.ROLES.reset(tok)
-            w = said if said.dates else first
-            if not w.time_text:  # 시간은 답 → 처음 말한 문장 → 먼저 들은 시간 순서로
-                w.time_text = said.time_text or first.time_text or pend.get("time")
+        w = _with_year(text, pend)
+        if w:
             items += _when_items(aid, w)
             st.pop("pending", None)
             if not w.time_text:
@@ -422,39 +430,31 @@ def _forgery_question(act: dict, f: dict, text: str, pre: str) -> Question | Non
     return None
 
 
+# 비위 유형 → 차례로 물을 요소 (칸, 질문, 질문 글(없으면 그 질문의 글), 행위 말에 이미 나왔는지 보는 꼴)
+_KIND_PARTS = {
+    "violence": (("body_part", "body_part", None, _HAS_BODY), ("means", "force", None, _HAS_FORCE)),
+    "absence": (("leave_from", "leave_time", None, None), ("circumstance", "circumstance", "absence_why", None)),
+    "drunk_driving": (("bac", "bac", None, _HAS_BAC), ("distance", "distance", None, None)),
+    "security": (("classified", "classified", None, _HAS_CLASSIFIED), ("means", "device", None, _HAS_DEVICE)),
+    "gambling": (("means", "gamble_kind", None, _HAS_GAME), ("amount", "amount", None, _HAS_AMOUNT), ("count_text", "count", None, None)),
+}
+_BEFORE_CONTACT = ("violence", "absence", "drunk_driving", "security")
+
+
 def _kind_question(act: dict, f: dict, text: str, k: str | None, pre: str, contact: bool) -> Question | None:
-    if k == "violence":
-        if not rec(f, "body_part") and not _HAS_BODY.search(text):
-            return _q("body_part", None, act, pre)
-        if not rec(f, "means") and not _HAS_FORCE.search(text):
-            return _q("force", None, act, pre)
-    if k == "absence":
-        if not rec(f, "leave_from"):
-            return _q("leave_time", None, act, pre)
-        if not rec(f, "circumstance"):
-            return _q("circumstance", C.ASK["absence_why"], act, pre)
-    if k == "drunk_driving":
-        if not rec(f, "bac") and not _HAS_BAC.search(text):
-            return _q("bac", None, act, pre)
-        if not rec(f, "distance"):
-            return _q("distance", None, act, pre)
-    if k == "security":
-        if not rec(f, "classified") and not _HAS_CLASSIFIED.search(text):
-            return _q("classified", None, act, pre)
-        if not rec(f, "means") and not _HAS_DEVICE.search(text):
-            return _q("device", None, act, pre)
+    """비위 유형의 요소 가운데 아직 모르는 첫 칸을 묻는다(_KIND_PARTS). 신체 접촉은 유형과 따로, 접촉 부위를 모르면 도박·위조 요소보다 먼저 묻는다."""
+    def missing(kind: str | None) -> Question | None:
+        for key, slot, ask, said in _KIND_PARTS.get(kind, ()):
+            if not rec(f, key) and not (said and said.search(text)):
+                return _q(slot, C.ASK[ask] if ask else None, act, pre)
+        return None
+    if k in _BEFORE_CONTACT and (q := missing(k)):
+        return q
     if contact and not rec(f, "body_part") and not _HAS_BODY.search(text.replace("몸을", "")):
         return _q("body_part", C.ASK["contact_part"], act, pre)
-    if k == "gambling":
-        if not rec(f, "means") and not _HAS_GAME.search(text):
-            return _q("gamble_kind", None, act, pre)
-        if not rec(f, "amount") and not _HAS_AMOUNT.search(text):
-            return _q("amount", None, act, pre)
-        if not rec(f, "count_text"):
-            return _q("count", None, act, pre)
     if k == "forgery":
         return _forgery_question(act, f, text, pre)
-    return None
+    return None if k in _BEFORE_CONTACT else missing(k)
 
 
 def order(case: dict, state: dict) -> Question | None:

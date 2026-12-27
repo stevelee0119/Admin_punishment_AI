@@ -100,6 +100,22 @@ def legal_rows(db: Database, on_date: str | None = None) -> list:
             and (not r["effective_from"] or r["effective_from"] <= day) and (not r["effective_to"] or r["effective_to"] >= day)]
 
 
+def _idf(kws: list[str], rows: list) -> dict[str, float]:
+    """낱말이 드물게 나올수록 큰 무게."""
+    n = len(rows)
+    return {kw: math.log((n + 1) / (sum(1 for r in rows if kw in r["title"] or kw in r["text"]) + 1)) + 0.1 for kw in kws}
+
+
+def _doc_weight(r, sizing: bool) -> float:
+    """조문이 실린 자리의 무게. sizing: 처분 수준을 묻는 질문인가."""
+    w = 1.0
+    if r["doc_id"] == "LAW_MPA" and not (r["chapter"] or "").startswith("제10장"):
+        w *= 0.5  # 군인사법의 징계 장(제10장) 밖(임용·진급·전역 등)은 징계 업무 질문에서 뒤로
+    if r["chapter"] == "별표" and not sizing:
+        w *= 0.4  # 별표(양정기준 표)는 처분 수준을 묻는 질문이 아니면 조문 뒤로(표에는 의무 이름이 두루 나온다)
+    return w
+
+
 def lexical_scores(question: str, rows: list) -> tuple[list[str], dict, list]:
     """낱말 점수(IDF·제목 가중·의도). 반환: (검색 낱말, 낱말별 IDF, [(점수, 조문)] 점수순). 관련성 문턱을 넘지 못한 조문은 뺀다."""
     q200 = (question or "")[:200]
@@ -108,10 +124,7 @@ def lexical_scores(question: str, rows: list) -> tuple[list[str], dict, list]:
     if not kws or not rows:
         return kws, {}, []
     n = len(rows)
-    idf = {}
-    for kw in kws:
-        df = sum(1 for r in rows if kw in r["title"] or kw in r["text"])
-        idf[kw] = math.log((n + 1) / (df + 1)) + 0.1
+    idf = _idf(kws, rows)
     scored = []
     t_intents = [want for ask, want in _TITLE_INTENT if ask.search(question or "")]
     sizing = "양정" in kws or bool(re.search(r"기준|처리기준|가중|감경|수위|얼마|퍼센트|금액", question or ""))
@@ -120,11 +133,7 @@ def lexical_scores(question: str, rows: list) -> tuple[list[str], dict, list]:
         # 관련성 문턱: 제목에 낱말(앞부분 2/3 이상)이 있거나, 드물게 쓰이는 낱말이 본문에 있어야 한다. 아니면 근거로 쓰지 않는다(보류).
         if not any(_prefix_hit(kw, r["title"]) >= 0.66 for kw in kws) and not any(kw in r["text"] for kw in specific):
             continue
-        s = sum(idf[kw] * (3 * _prefix_hit(kw, r["title"]) + _count(kw, r["text"])) for kw in kws)
-        if r["doc_id"] == "LAW_MPA" and not (r["chapter"] or "").startswith("제10장"):
-            s *= 0.5  # 군인사법의 징계 장(제10장) 밖(임용·진급·전역 등)은 징계 업무 질문에서 뒤로
-        if r["chapter"] == "별표" and not sizing:
-            s *= 0.4  # 별표(양정기준 표)는 처분 수준을 묻는 질문이 아니면 조문 뒤로(표에는 의무 이름이 두루 나온다)
+        s = sum(idf[kw] * (3 * _prefix_hit(kw, r["title"]) + _count(kw, r["text"])) for kw in kws) * _doc_weight(r, sizing)
         if s > 0 and any(w.search(r["title"]) for w in t_intents):
             s *= 1.5  # 낱말이 맞는 조문 중 질문 의도(기간·구성·절차)를 다루는 조문을 앞으로
         if s > 0:

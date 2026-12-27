@@ -5,13 +5,12 @@
 from __future__ import annotations
 
 import re
+from collections import Counter, defaultdict
 from ..services import cases as case_svc
 from . import questions as QS
 from . import copy as C
-from ..services import allegation as A_
 from . import style as _st
 from ..services import allegation as AL
-from ..services import allegation as AL_
 from ..domain.util import ISO_DAY, ISO_DAY_TIME
 from . import cells
 
@@ -39,7 +38,7 @@ def _example(case: dict, slot: str) -> str:
             if prior[0] == "decision_disposition":
                 per = cells.val(case.get("case_fields", {}), "decision_period")
                 val = f"{val} {per}" if per else val
-                return f"{val}{A_.josa(val, '이에요/예요')[len(val):]}"
+                return f"{val}{AL.josa(val, '이에요/예요')[len(val):]}"
             return prior[1].format(_spoken(str(val)))
     return C.EXAMPLE.get(slot, "")
 
@@ -54,10 +53,20 @@ _HIDE = ("/title", "/linked_act_ids", "/date_mode", "/late_arrival")
 
 
 def _with_ro(word: str) -> str:
-    return A_.josa(word, "으로/로")
+    return AL.josa(word, "으로/로")
 
 
 _ORD_WORD = ("첫 번째", "두 번째", "세 번째", "네 번째", "다섯 번째", "여섯 번째", "일곱 번째", "여덟 번째", "아홉 번째", "열 번째")
+
+
+def _ack_items(known: list[dict]) -> str:
+    """'소속은 …, 계급은 …으로'. 여러 일을 한 번에 말했으면 어느 일의 값인지 붙인다
+    ('첫 번째 일 날짜 원문은 12. 1., 두 번째 일 날짜 원문은 12. 3.', 2026-12-05)."""
+    act_of = [m.group(1) if (m := _ACT_PATH.match(c["path"])) else None for c in known]
+    keys = [k for k in dict.fromkeys(act_of) if k is not None]
+    nth = {k: f"{_ORD_WORD[i]} 일 " for i, k in enumerate(keys)} if len(keys) > 1 else {}
+    bits = [f"{nth.get(k, '')}{AL.josa(c['label'], '은/는')} {_show(_ack_value(c))}" for k, c in zip(act_of, known)]
+    return ", ".join([*bits[:-1], _with_ro(bits[-1])])
 
 
 def _ack(changes: list[dict], fixed: list[dict], st: dict) -> str:
@@ -73,21 +82,19 @@ def _ack(changes: list[dict], fixed: list[dict], st: dict) -> str:
     known = [c for c in vis if c["new"] != "모름"]
     parts = []
     if known:
-        # 여러 일을 한 번에 말했으면 어느 일의 값인지 붙인다('첫 번째 일 날짜 원문은 12. 1., 두 번째 일 날짜 원문은 12. 3.', 2026-12-05)
-        keys = list(dict.fromkeys(m.group(1) for c in known for m in [_ACT_PATH.match(c["path"])] if m))
-        nth = {k: f"{_ORD_WORD[i]} 일 " for i, k in enumerate(keys)} if len(keys) > 1 else {}
-        bits = [f"{nth.get((_ACT_PATH.match(c['path']) or [None, None])[1], '')}{A_.josa(c['label'], '은/는')} {_show(_ack_value(c))}"
-                for c in known]
-        bits[-1] = _with_ro(bits[-1])
         n = st.get("ack_n", 0)
         st["ack_n"] = n + 1
-        parts.append(C.ACKS[n % len(C.ACKS)].format(items=", ".join(bits)))
+        parts.append(C.ACKS[n % len(C.ACKS)].format(items=_ack_items(known)))
     if unknown:
         lab = "·".join(c["label"] for c in unknown)
-        parts.append(C.ACK_UNKNOWN.format(label=lab, eun=A_.josa(lab, "은/는")[len(lab):]))
+        parts.append(C.ACK_UNKNOWN.format(label=lab, eun=AL.josa(lab, "은/는")[len(lab):]))
     if grouped:  # 표결·위원은 사람(의견)별로 묶어 한 문장으로
         parts.insert(0, " ".join(grouped))
     return " ".join(([lead] if lead else []) + parts) or C.APPLIED.format(items="")
+
+
+def _words(v: dict[str, str], *keys: str) -> str:
+    return " ".join(v[k] for k in keys if v.get(k))
 
 
 def _group_ack(vis: list[dict]) -> tuple[list[str], list[dict]]:
@@ -103,22 +110,18 @@ def _group_ack(vis: list[dict]) -> tuple[list[str], list[dict]]:
         else:
             rest.append(c)
     votes, members = [], []
-    attrs: dict[str, dict[str, int]] = {}  # 위원 한 칸만 바뀐 경우(성별·제척 등): '위원 성별은 남 4명, 여 1명으로'
+    attrs: dict[str, Counter] = defaultdict(Counter)  # 위원 한 칸만 바뀐 경우(성별·제척 등): '위원 성별은 남 4명, 여 1명으로'
     for key, f in ents.items():
         v = {k: str(c["new"]) for k, c in f.items()}
         if key.startswith("members/") and not ({"role", "position", "rank"} & set(v)):
-            for k, c in f.items():
-                cnt = attrs.setdefault(c["label"], {})
-                cnt[str(c["new"])] = cnt.get(str(c["new"]), 0) + 1
+            for c in f.values():
+                attrs[c["label"]][str(c["new"])] += 1
             continue
         if key.startswith("votes/"):
-            votes.append(" ".join(x for x in (v.get("disposition"), v.get("period")) if x) + (f" {v['count']}표" if v.get("count") else ""))
+            votes.append(_words(v, "disposition", "period") + (f" {v['count']}표" if v.get("count") else ""))
         else:
-            who = " ".join(x for x in (v.get("role"), v.get("position"), v.get("rank")) if x)
-            if v.get("attendance") == "불참":
-                who += "(불참)"
-            if who:
-                members.append(who)
+            who = _words(v, "role", "position", "rank") + ("(불참)" if v.get("attendance") == "불참" else "")
+            members += [who] if who else []
     out = []
     if gone:
         out.append(C.ACK_MEMBERS_FEWER.format(k=len(gone), n=gone[0].get("total")))
@@ -128,7 +131,7 @@ def _group_ack(vis: list[dict]) -> tuple[list[str], list[dict]]:
         out.append(C.ACK_MEMBERS.format(n=len(members), items=", ".join(members)))
     for lab, cnt in attrs.items():
         items = f"모두 {next(iter(cnt))}" if len(cnt) == 1 else ", ".join(f"{v} {n}명" for v, n in cnt.items())
-        out.append(C.ACK_MEMBER_ATTR.format(label=A_.josa(lab, "은/는"), items=_with_ro(items)))
+        out.append(C.ACK_MEMBER_ATTR.format(label=AL.josa(lab, "은/는"), items=_with_ro(items)))
     return out, rest
 
 
@@ -138,7 +141,7 @@ def _preview(case: dict, changes: list[dict]) -> str | None:
     act = next((a for a in case["acts"] if a["id"] in ids), None)
     if not act:
         return None
-    lines = A_.compose_act(case, act).split("\n")
+    lines = AL.compose_act(case, act).split("\n")
     return next((x for x in lines if x.startswith(("징계혐의자는", "그럼에도"))), None)
 
 
@@ -151,9 +154,9 @@ def _ack_value(c: dict):
 
 def _show(v) -> str:
     if isinstance(v, str) and ISO_DAY.fullmatch(v):
-        return A_.fmt_date(v)  # 반영 확인에는 '2026. 11. 3.'처럼
+        return AL.fmt_date(v)  # 반영 확인에는 '2026. 11. 3.'처럼
     if isinstance(v, str) and ISO_DAY_TIME.fullmatch(v):
-        return f"{A_.fmt_date(v[:10])} {v[11:]}"
+        return f"{AL.fmt_date(v[:10])} {v[11:]}"
     if isinstance(v, list):
         return ", ".join(map(str, v)) or "해당 없음"
     return _WORD.get(str(v), str(v))
@@ -214,7 +217,7 @@ def _polish_targets(case) -> list[tuple[int, dict, str]]:
 
 
 def _group_needed(case) -> bool:
-    return bool(AL_.shared_charges(case)) and not AL_.grouped(case)
+    return bool(AL.shared_charges(case)) and not AL.grouped(case)
 
 
 def _show_disp(d: str, p: str | None) -> str:

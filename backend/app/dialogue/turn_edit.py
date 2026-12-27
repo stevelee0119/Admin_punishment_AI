@@ -79,23 +79,31 @@ def _values_to_set(db, case, step, st, act, cmd, extractor, rid) -> tuple[list[d
     return items, None
 
 
+def _asking_change(case: dict, step: int, st: dict) -> bool:
+    """지금 질문이 4단계 '달라진 점'인가."""
+    cq = _current(case, step, st)
+    return cq is not None and cq.slot == "change"
+
+
+def _paths_to_clear(cmd, act: dict | None) -> list[str]:
+    """지울 칸. '일시'는 날짜·시각 칸 모두."""
+    if cmd.key == "when":
+        return [_ap(act["id"], k) for k in ("date_mode", "date_exact", "date_start", "date_end", "date_text", "time_text")]
+    return [_ap(act["id"], cmd.key) if act else f"/{cmd.scope}/{cmd.key}"]
+
+
 def _edit(db, case, step, st, cmd, text, extractor, u, rid) -> list[dict] | None:
     """말로 고치기·지우기. 처리하지 못하면 None(보통 답으로 읽는다)."""
     out: list[dict] = []
     act = None
     if cmd.kind == "swap":
         return _swap_phrase(db, case, step, st, cmd, u, rid)
-    if cmd.scope == "act" and cmd.kind != "drop_act" and _CHANGER.get() is not None:
-        cq = _current(case, step, st)
-        if cq is not None and cq.slot == "change":
-            return None  # '달라진 점' 질문의 고치기 말은 그 질문의 처리기(AI가 읽고 코드가 검증, 문장·'변경 있음' 함께)가 맡는다
+    if cmd.scope == "act" and cmd.kind != "drop_act" and _CHANGER.get() is not None and _asking_change(case, step, st):
+        return None  # '달라진 점' 질문의 고치기 말은 그 질문의 처리기(AI가 읽고 코드가 검증, 문장·'변경 있음' 함께)가 맡는다
     if cmd.scope == "act" or cmd.kind == "drop_act":
         act = _edit_target_act(case, step, st, cmd)
         if not act:
-            if not case["acts"]:
-                return None
-            cq = _current(case, step, st)
-            if cq is not None and cq.slot == "change":  # '달라진 점' 질문에서는 그 질문의 읽기(규칙·AI, 어느 일인지 가림)에 맡긴다
+            if not case["acts"] or _asking_change(case, step, st):  # '달라진 점' 질문에서는 그 질문의 읽기(규칙·AI, 어느 일인지 가림)에 맡긴다
                 return None
             return [_msg(db, case, step, "assistant", "notice", {"text": C.EDIT_WHICH.format(label=cmd.label)}, rid)]
     if cmd.kind == "set":
@@ -106,9 +114,7 @@ def _edit(db, case, step, st, cmd, text, extractor, u, rid) -> list[dict] | None
         out.append(_msg(db, case, step, "assistant", "applied", {"text": C.DROPPED.format(nth=C.NTH.get(cmd.nth, f"{cmd.nth}번째")),
                                                                   "changes": [], "undo_message_id": u["id"]}, rid))
     elif cmd.kind == "clear":
-        paths = ([_ap(act["id"], k) for k in ("date_mode", "date_exact", "date_start", "date_end", "date_text", "time_text")]
-                 if cmd.key == "when" else [_ap(act["id"], cmd.key) if act else f"/{cmd.scope}/{cmd.key}"])
-        res = A.clear_values(db, case, paths, u["id"])
+        res = A.clear_values(db, case, _paths_to_clear(cmd, act), u["id"])
         if not res.changes:
             return [_msg(db, case, step, "assistant", "notice", {"text": C.EDIT_EMPTY.format(label=cmd.label)}, rid)]
         case = _fresh(db, case["id"])
@@ -120,8 +126,7 @@ def _edit(db, case, step, st, cmd, text, extractor, u, rid) -> list[dict] | None
             return stop
         if not items:
             return None
-        cq = _current(case, step, st) if step == 4 else None
-        if cq is not None and cq.slot == "change" and act is not None:
+        if step == 4 and act is not None and _asking_change(case, step, st):
             items = items + [_it("/case/allegation_change", "changed")]  # 달라진 점 질문에서 행위 내용을 고쳤다
         items = _cite_duty_items(db, case, items)
         res = A.apply_values(db, case, items, u["id"])

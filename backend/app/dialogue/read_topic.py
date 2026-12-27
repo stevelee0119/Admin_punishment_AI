@@ -126,15 +126,31 @@ def _narrow(named: list, cur: cells.Question) -> list:
     return named
 
 
+def _has_topic_shape(sents: list[str]) -> bool:
+    """주제어로 시작하거나(첫 문장이 아니면) 이유로 끝맺은 문장이 있는가."""
+    return any(_TOPIC.match(x) or (k and _REASON_SENT.search(x)) for k, x in enumerate(sents))
+
+
+def _reason_part(x: str, ahead: list) -> "tuple[str, R.Part | None]":
+    """주제어로 가리킨 질문이 없고 이유로 끝맺은 뒤 문장('…화해했고 선도를 원하고 있어서요'):
+    칸 이름에 '사유·이유'가 든 곧 물을 질문이 하나면 그 질문의 답(문장 전체)."""
+    named = [(nq, paths, labs) for nq, paths, labs, words, _qw in ahead if words & _REASON_WORDS]
+    return _next_part(x, x.strip(), named[0]) if len(named) == 1 else (x.strip(), None)
+
+
+def _points_at(out: list, slot: str) -> bool:
+    """바로 앞 마디가 이미 그 질문을 가리켰는가."""
+    last = out[-1][1] if out else None
+    return last is not None and last.target is not None and last.target.key == slot
+
+
 def _topic_parts(case: dict, step: int, st: dict, cur: cells.Question, ftext: str, _allow_ec: bool = True) -> "list[tuple[str, R.Part | None]]":
     """문장마다 (문장, 주제어가 가리킨 곧 물을 질문의 조각 | None). 가리킨 문장이 하나도 없으면 빈 목록."""
     if QS.of(cur.slot).free or cur.slot == "done" or not ftext:
         return []
     born: list[int] = []
     sents = _topic_clauses(ftext, born if _allow_ec else None)
-    if not born and not any(_TOPIC.match(x) or (k and _REASON_SENT.search(x)) for k, x in enumerate(sents)):
-        return []
-    ahead = _ahead_questions(case, step, st, cur)
+    ahead = _ahead_questions(case, step, st, cur) if born or _has_topic_shape(sents) else []
     if not ahead:
         return []
     out: list = []
@@ -145,19 +161,13 @@ def _topic_parts(case: dict, step: int, st: dict, cur: cells.Question, ftext: st
         if not named and k in born and m is None:
             named = _shape_named(case, step, cur, x, ahead)  # v8 4.1 나: 표지어가 없으면 값의 형태와 미입력 항목으로
             shaped = bool(named)
-        if not named and k in born:
-            # v8 적용 범위 축소: 연결어미에서 나눈 마디가 다른 질문을 가리키지 않으면 그 나눔은 쓰지 않는다(쉼표·문장 나눔만으로 다시 읽음)
-            return _topic_parts(case, step, st, cur, ftext, _allow_ec=False)
-        if not named and k and _REASON_SENT.search(x):
-            # 주제어로 가리킨 질문이 없고 이유로 끝맺은 뒤 문장('…화해했고 선도를 원하고 있어서요'):
-            # 칸 이름에 '사유·이유'가 든 곧 물을 질문이 하나면 그 질문의 답(문장 전체)
-            named = [(nq, paths, labs) for nq, paths, labs, words, _qw in ahead if words & _REASON_WORDS]
-            out.append(_next_part(x, x.strip(), named[0]) if len(named) == 1 else (x.strip(), None))
+        if not named and k and k not in born and _REASON_SENT.search(x):
+            out.append(_reason_part(x, ahead))
             continue
         named = _narrow(named, cur)
-        if k in born and (len(named) != 1 or (out and out[-1][1] is not None and out[-1][1].target is not None
-                                              and out[-1][1].target.key == named[0][0].slot)):
-            # 가리킨 질문이 하나가 아니거나 앞 마디와 같은 질문이면(한 질문의 두 칸을 이어 말함) 연결어미 나눔을 쓰지 않는다
+        if k in born and (len(named) != 1 or _points_at(out, named[0][0].slot)):
+            # v8 적용 범위 축소: 연결어미에서 나눈 마디가 다른 질문 하나를 가리키지 않거나 앞 마디와 같은 질문이면
+            # (한 질문의 두 칸을 이어 말함) 그 나눔은 쓰지 않는다(쉼표·문장 나눔만으로 다시 읽음)
             return _topic_parts(case, step, st, cur, ftext, _allow_ec=False)
         if len(named) == 1:  # 가리킨 질문이 하나일 때만(둘 이상이면 짐작하지 않는다)
             quote = x.strip() if shaped or m is None else m.group("rest").strip()

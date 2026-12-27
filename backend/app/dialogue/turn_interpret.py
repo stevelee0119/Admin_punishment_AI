@@ -46,6 +46,27 @@ def _take_part(tn, part, got: list[dict], placed: list[tuple[str, str]], flags: 
     return True
 
 
+def _branch_open(tn, cond, mine_text: str) -> bool:
+    """갈림길 너머 질문이면 지금 말·정한 값이 그 갈림길과 맞는가(갈림길이 없는 질문은 늘 참)."""
+    return cond is None or _cond_holds(tn.case, tn.st, tn.cur, mine_text, cond)
+
+
+def _take_other_acts(tn, acts: list, got: list[dict], placed0: list, flags: set) -> tuple[str, bool]:
+    """다른 일을 가리킨 마디를 그 일의 같은 질문으로 읽는다(남김없이 읽혀야). 읽지 못하면 넣지 않는다(지금 일에 넣지 않음).
+    돌려줌: (지금 일의 말, 넣지 않은 마디가 있는가)."""
+    mine: list[str] = []
+    dropped = False
+    for seg, part, other in acts:
+        if not other:
+            mine.append(seg)
+            continue
+        # '두 번째 일은 그 질문 나올 때 답할게요'는 그 일의 답이 아니다
+        later = all(SH.defers(x) or SH.undecided(x) for x in SH.sentences(_bare(seg)) or [""])
+        if part is None or later or not _take_part(tn, part, got, placed0, flags):
+            dropped = True
+    return " ".join(mine), dropped
+
+
 def _turn_by_topic(tn) -> bool:
     """주제어로 다른 질문을 가리킨 문장을 그 질문의 규칙으로 읽는다. 남김없이 읽힌 문장만 옮기고 나머지는 지금 질문의 답으로 둔다."""
     if tn.structural or tn.fix_extra or _label(tn.ftext) or _FIX.match(_bare(tn.ftext)):
@@ -57,33 +78,21 @@ def _turn_by_topic(tn) -> bool:
     dropped = False
     rest = tn.ftext
     acts = _act_parts(tn.case, tn.step, tn.st, tn.cur, tn.ftext)
-    if acts:  # 다른 일을 가리킨 마디는 그 일의 같은 질문으로(남김없이 읽혀야), 읽지 못하면 넣지 않는다(지금 일에 넣지 않음)
-        mine_segs: list[str] = []
-        for seg, part, other in acts:
-            if not other:
-                mine_segs.append(seg)
-                continue
-            later = all(SH.defers(x) or SH.undecided(x) for x in SH.sentences(_bare(seg)) or [""])
-            if part is not None and not later:  # '두 번째 일은 그 질문 나올 때 답할게요'는 그 일의 답이 아니다
-                if _take_part(tn, part, got, placed0, flags):
-                    continue
-            dropped = True
-        rest = " ".join(mine_segs)
+    if acts:
+        rest, dropped = _take_other_acts(tn, acts, got, placed0, flags)
     conds = {(q.slot, q.act_id): getattr(q, "cond", None) for q in targets.upcoming(tn.case, tn.step, tn.st, tn.cur, _TOPIC_AHEAD)}
     parts = _topic_parts(tn.case, tn.step, tn.st, tn.cur, rest) or [(rest, None)]
     mine_text = " ".join(x for x, p in parts if p is None)
     for sent, part in parts:
-        cond = conds.get((part.target.key, part.target.act_id)) if part is not None and part.target else None
-        if cond is not None and not _cond_holds(tn.case, tn.st, tn.cur, mine_text, cond):
+        if part is not None and part.target and not _branch_open(tn, conds.get((part.target.key, part.target.act_id)), mine_text):
             part = None  # 갈림길 뒤 질문(불요구 사유 등)인데 그 쪽으로 정해지지 않았다: 넣지 않고 지금 질문의 답으로 둔다
         if part is not None and any(SH.undecided(x) or SH.defers(x) for x in SH.clauses(_bare(sent)) or [""]):
             # 다른 질문의 주제어 뒤가 '아직 모른다·나중에'('집행 여건은 아직 확인 못 했어요'): 그 질문의 값('지장 없음')으로
             # 넣지 않고 지금 질문의 답으로도 읽지 않는다(그 질문은 차례가 오면 묻는다, 2026-12-07 감사)
             dropped = True
             continue
-        if part is not None:
-            if _take_part(tn, part, got, placed0, flags):
-                continue
+        if part is not None and _take_part(tn, part, got, placed0, flags):
+            continue
         keep.append(sent)  # 가리킨 질문이 없거나 그 질문의 규칙이 읽지 못한 문장: 예전처럼 지금 질문의 규칙에 맡긴다
     if not got and not dropped:
         return False
@@ -266,6 +275,14 @@ def _follow_intent(tn: _Turn, r, uncertain):
         return tn.out
 
 
+def _settled_statement(tn: _Turn) -> bool:
+    """v8 사전 판단: 진술로 끝나고 규칙이 값을 읽었고 다른 칸·정정 단서가 없으면 AI를 부르지 않는다.
+    이 말은 AI가 없을 때와 똑같이 처리한다(끝맺음이 모호하다는 이유로 뒤에서 AI 판정을 다시 부르지 않는다)."""
+    said = _bare(tn.ftext)
+    return (MO.on("g") and MO.utype(said) == "S" and not _FIX_CUE.search(said) and not _NOT_BUT.search(tn.ftext)
+            and _rule_settles(tn.case, tn.st, tn.cur, tn.ftext))
+
+
 def _read_by_ai(tn: _Turn, topical, blank):
     """말 해석기(AI)를 쓸지 정하고, 쓰면 읽은 조각을 자리로 보낸다. 돌려줌: AI가 읽지 못한 것과 같게 다룰지(blank)."""
     tn.router = lambda t, question, step_, fields: R.route_of(_turn_read(tn, t), fields)  # noqa: E731
@@ -274,22 +291,22 @@ def _read_by_ai(tn: _Turn, topical, blank):
     full = _fully_read(tn.cur, tn.ftext)
     wide = tn.read_wide and not QS.of(tn.cur.slot).free and tn.cur.slot != "done" and not _plain_answer(tn.ftext) and not full
     wanted = not tn.structural and not topical and (tn.read_all or _read_wanted(tn.case, tn.step, tn.st, tn.cur, tn.ftext))
-    if (MO.on("g") and wide and not wanted and not tn.structural and not topical
-            and MO.utype(_bare(tn.ftext)) == "S" and not _FIX_CUE.search(_bare(tn.ftext)) and not _NOT_BUT.search(tn.ftext)
-            and _rule_settles(tn.case, tn.st, tn.cur, tn.ftext)):
-        # v8 사전 판단: 진술 종결이고 규칙이 값을 읽었고 다른 칸·정정 단서가 없으면 AI를 부르지 않는다.
-        # 이 말은 AI가 없을 때와 똑같이 처리한다(끝맺음이 모호하다는 이유로 뒤에서 AI 판정을 다시 부르지 않는다)
-        wide, blank = False, True
-    if not tn.structural and not topical and (wanted or wide):
-        rd = _turn_read(tn)
-        blank = not wanted and (rd is None or not rd.parts)
-        if tn.read_all and (rd is None or not rd.parts):
-            topical = _turn_by_topic(tn)
-        if topical:
-            pass
-        elif rd is not None and rd.parts:
-            blank = _sort_parts(tn, rd, blank)
-    return blank
+    if tn.structural or topical or not (wanted or wide):
+        return blank
+    if not wanted and _settled_statement(tn):
+        return True
+    rd = _turn_read(tn)
+    if rd is not None and rd.parts:
+        return _sort_parts(tn, rd, False)
+    if tn.read_all:
+        _turn_by_topic(tn)
+    return not wanted
+
+
+def _change_reads(tn: _Turn) -> bool:
+    """'달라진 점' 질문이 그 말을 읽는가. 해석기가 고칠 곳을 읽은 말('…에서 11월 5일로 바꿔야 해요')은 답이고(2026-12-07 감사),
+    끝맺음이 모호하거나 묻는 꼴('…빼야 돼요')도 그 질문의 AI가 있으면(판단 종류에 '질문'이 있음) 그 AI가 읽는다."""
+    return _CHANGER.get() is not None or bool(RV.read(tn.case, tn.ftext, _nth(tn.ftext)).items)
 
 
 def _judge_intent(tn: _Turn, blank):
@@ -299,11 +316,8 @@ def _judge_intent(tn: _Turn, blank):
     if blank:
         tn.router = None
     uncertain = ((I.is_ambiguous if tn.router else I.likely_question)(_bare(tn.ftext))  # 인용한 말 속 물음·부탁은 보지 않는다
-                 and not _is_unknown(tn.ftext) and not QS.of(tn.cur.slot).indirect and not _fully_read(tn.cur, tn.ftext))
-    if uncertain and tn.cur.slot == "change" and RV.read(tn.case, tn.ftext, _nth(tn.ftext)).items:
-        uncertain = False  # 달라진 점: 해석기가 고칠 곳을 읽은 말('…에서 11월 5일로 바꿔야 해요')은 답이다(2026-12-07 감사)
-    if uncertain and tn.cur.slot == "change" and _CHANGER.get() is not None:
-        uncertain = False  # 달라진 점: 끝맺음이 모호하거나 묻는 꼴('…빼야 돼요')도 그 질문의 AI(판단 종류에 '질문'이 있음)가 읽는다
+                 and not _is_unknown(tn.ftext) and not QS.of(tn.cur.slot).indirect and not _fully_read(tn.cur, tn.ftext)
+                 and not (tn.cur.slot == "change" and _change_reads(tn)))
     # 행위(acts) 질문은 어떤 말이든 행위로 받으므로, 짧은 말은 AI에 한 번 확인한다(인적사항·질문이 행위로 저장되는 것 방지).
     free = tn.router is not None and ((QS.of(tn.cur.slot).free and len(_bare(tn.ftext).strip()) <= _FREE_MAX)
                                    or (QS.of(tn.cur.slot).verbatim and _SUSPECT.search(_bare(tn.ftext))))

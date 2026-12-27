@@ -15,7 +15,7 @@ APP = Path(__file__).resolve().parents[1] / "app"
 TREES = {p: ast.parse(p.read_text("utf-8")) for p in sorted(APP.rglob("*.py"))}
 FILE_MAX = 600       # 한 파일의 줄 수
 FUNC_MAX = 65        # 한 함수의 줄 수(설명 글 포함)
-BRANCH_MAX = 39      # 한 함수의 갈림(if·for·while·except·and/or·조건식·내포)
+BRANCH_MAX = 25      # 한 함수의 갈림(if·for·while·except·and/or·조건식·내포)
 _BRANCH = (ast.If, ast.For, ast.While, ast.ExceptHandler, ast.IfExp, ast.comprehension)
 
 

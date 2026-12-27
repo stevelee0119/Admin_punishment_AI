@@ -323,32 +323,30 @@ def _order_warning(cf: dict) -> Question | None:
     return None
 
 
+def _pair_left(cf: dict, slot: str, *keys: tuple[str, str]) -> Question | None:
+    """두 칸을 함께 묻는 질문: 둘 다 비었으면 그대로, 하나만 비었으면 그 칸만 묻는 글로. keys: (칸, 그 칸만 물을 때의 글)."""
+    left = [ask for key, ask in keys if not rec(cf, key)]
+    return None if not left else _q(slot) if len(left) == len(keys) else _q(slot, C.ASK[left[0]])
+
+
+def _first_left(cf: dict, *keys: tuple[str, str]) -> Question | None:
+    """차례대로 묻는 칸 가운데 비어 있는 첫 칸의 질문. keys: (칸, 질문)."""
+    return next((_q(slot) for key, slot in keys if not rec(cf, key)), None)
+
+
 def order(case: dict, state: dict) -> Question | None:
     """5단계: 위원회·징계권자 → 의결요구일 → 개최 일시·장소 → 찾아오는 방법 → 통지 전달 → 위원 수·성별·제척 → 특별 사정. 빈 칸만, 한 번에 하나."""
     cf = case["case_fields"]
     flags = set(state.get("flags", []))
     if route.warning_path(case):  # 징계의결불요구(서면경고) 경로: 위원회를 열지 않는다(2026-12-13, domain/route.py)
         return _order_warning(cf)
-    if not (rec(cf, "committee_name") or rec(cf, "authority_title")):
-        return _q("committee")
-    if not rec(cf, "authority_title"):  # 들은 것은 다시 묻지 않고 남은 것만(사용자 의견 2026-12-02)
-        return _q("committee", C.ASK["authority_only"])
-    if not rec(cf, "committee_name"):
-        return _q("committee", C.ASK["committee_only"])
-    if not rec(cf, "referral_date"):
-        return _q("referral_date")
-    if not (rec(cf, "hearing_datetime") or rec(cf, "hearing_place")):
-        return _q("hearing")
-    if not rec(cf, "hearing_place"):  # 일시는 들었으면 장소만 묻는다(2026-12-04 사용자 점검)
-        return _q("hearing", C.ASK["hearing_place_only"])
-    if not rec(cf, "hearing_datetime"):
-        return _q("hearing", C.ASK["hearing_time_only"])
-    if not rec(cf, "hearing_directions"):
-        return _q("directions")
-    if not rec(cf, "notice_doc_status"):
-        return _q("notice_delivery")
-    if not rec(cf, "attend_doc_status"):
-        return _q("attend_delivery")
+    # 들은 것은 다시 묻지 않고 남은 것만(사용자 의견 2026-12-02, 2026-12-04)
+    q = (_pair_left(cf, "committee", ("committee_name", "committee_only"), ("authority_title", "authority_only"))
+         or _first_left(cf, ("referral_date", "referral_date"))
+         or _pair_left(cf, "hearing", ("hearing_datetime", "hearing_time_only"), ("hearing_place", "hearing_place_only"))
+         or _first_left(cf, ("hearing_directions", "directions"), ("notice_doc_status", "notice_delivery"), ("attend_doc_status", "attend_delivery")))
+    if q:
+        return q
     if not rec(cf, "victim_notice_at") and any(val(p["fields"], "relation") == "피해자" and val(p["fields"], "schedule_notice") == "yes"
                                                for p in case["parties"]):
         return _q("victim_notice")  # 개최일시 안내를 신청한 피해자가 있을 때만(훈령 제27조제1항, 기한·확인사항 표)

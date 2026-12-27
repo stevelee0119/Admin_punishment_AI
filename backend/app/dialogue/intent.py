@@ -289,17 +289,22 @@ def _clean_quote(q) -> str:
     return str(q or "").strip().strip("'\"‘’“”")
 
 
+def _case_values(raw: dict, text: str) -> list[tuple[str, str]]:
+    """AI가 고른 사건 정보 (항목, 구절). 값은 원문에 있는 짧은 구절이어야 한다(문장 전체·대부분을 옮긴 것은 값이 아님). 항목 이름이 없으면 버린다."""
+    out = []
+    for v in raw.get("case_values") or []:
+        if isinstance(v, dict):
+            q, f = _clean_quote(v.get("quote")), str(v.get("field") or "").strip()
+            if f and q and q in text and len(_norm(q)) < 0.7 * max(1, len(_norm(text))):
+                out.append((f, q))
+    return out
+
+
 def parse(raw: dict, text: str, fields: list[str]) -> Route | None:
     """AI 출력 검사. 원문에 없는 구절은 버린다. 옛 형식({"intent","field","quote"})도 읽는다."""
     if not isinstance(raw, dict):
         return None
-    values: list[tuple[str, str]] = []
-    for v in raw.get("case_values") or []:
-        if isinstance(v, dict):
-            q, f = _clean_quote(v.get("quote")), str(v.get("field") or "").strip()
-            # 값은 원문에 있는 짧은 구절이어야 한다(문장 전체·대부분을 옮긴 것은 값이 아님). 항목 이름이 없으면 버린다.
-            if f and q and q in text and len(_norm(q)) < 0.7 * max(1, len(_norm(text))):
-                values.append((f, q))
+    values = _case_values(raw, text)
     keywords = [k for k in (_clean_quote(x) for x in (raw.get("keywords") or []) if isinstance(x, str)) if k and k in text][:3]
     if "reply" in raw or "case_values" in raw or "keywords" in raw:  # reply가 빠지면 답으로 보지 않는다(저장하지 않는 쪽)
         intent = "answer" if raw.get("reply") is True else ("edit" if values else "question")

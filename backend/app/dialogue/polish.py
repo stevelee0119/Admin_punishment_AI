@@ -194,6 +194,38 @@ def _without(rule: str, drops: list[str]) -> str:
             t = t[:i].rstrip(" ,")
     return t
 
+def _values_changed(a: str, b: str) -> str | None:
+    """숫자·날짜·시각·인용한 말이 바뀌었는가(바뀌었으면 사유)."""
+    if Counter(_NUM.findall(a)) != Counter(_NUM.findall(b)):
+        return "숫자"
+    for run in _NUMRUN.findall(a):
+        if run.strip() not in b:
+            return f"숫자 표기({run.strip()})"
+    for m in _QUOTED.finditer(a):
+        q = next(x for x in m.groups() if x)
+        if q not in b:
+            return f"인용({q})"
+    if len(_QUOTED.findall(a)) != len(_QUOTED.findall(b)):
+        return "인용 수"
+    if sum(map(a.count, _QCH)) != sum(map(b.count, _QCH)):
+        return "인용 부호"  # 짝 없는 따옴표를 지우면 어디까지가 한 말인지 사라짐('죽는다"라고' → '죽는다라고')
+    return None
+
+
+def _roles_changed(a: str, b: str) -> str | None:
+    """누가 누구에게가 바뀌었는가(바뀌었으면 사유)."""
+    ra, rb = _roles(a), _roles(b)
+    bare = set(re.findall(r"[가-힣]{2,}", _QUOTED.sub(" ", a))) - set(ra)
+    for stem, roles in rb.items():
+        if stem in ra and not roles <= ra[stem]:
+            return f"격 바뀜({stem})"
+        if stem not in ra and stem in bare and "S" in roles and stem != LEAD.strip()[:-1]:
+            return f"주어 생김({stem})"  # 조사 없던 사람·낱말을 주어로 세움('김가상 중위 소대원들에게' → '김가상 중위가 …') — 누가 했는지 바뀜
+    if _PASSIVE.search(_QUOTED.sub(" ", b)) and not _PASSIVE.search(a):
+        return "받음·당함"  # 행위를 뒤집음('강요.' → '강요받았다', '집합 지시' → '지시를 받았다')
+    return None
+
+
 def check(rule: str, cand: str, style: str = "") -> str | None:
     """다듬은 글(cand)이 규칙 문장(rule)의 사실을 그대로 담았는가. 문제가 있으면 사유, 통과하면 None."""
     a, b = rule.strip(), (cand or "").strip()
@@ -213,28 +245,9 @@ def check(rule: str, cand: str, style: str = "") -> str | None:
     # 원문 낱말이 빠지는 것·원문에 없는 동사로 끝맺는 것·길이 변화는 막지 않는다(AI가 적극적으로 고치도록).
     if not _past_end(b):
         return "끝맺음"  # 지난 일로 끝맺지 않음('…한다.', '…이다.', '…신고하면.')
-    if Counter(_NUM.findall(a)) != Counter(_NUM.findall(b)):
-        return "숫자"
-    for run in _NUMRUN.findall(a):
-        if run.strip() not in b:
-            return f"숫자 표기({run.strip()})"
-    for m in _QUOTED.finditer(a):
-        q = next(x for x in m.groups() if x)
-        if q not in b:
-            return f"인용({q})"
-    if len(_QUOTED.findall(a)) != len(_QUOTED.findall(b)):
-        return "인용 수"
-    if sum(map(a.count, _QCH)) != sum(map(b.count, _QCH)):
-        return "인용 부호"  # 짝 없는 따옴표를 지우면 어디까지가 한 말인지 사라짐('죽는다"라고' → '죽는다라고')
-    ra, rb = _roles(a), _roles(b)
-    bare = set(re.findall(r"[가-힣]{2,}", _QUOTED.sub(" ", a))) - set(ra)
-    for stem, roles in rb.items():
-        if stem in ra and not roles <= ra[stem]:
-            return f"격 바뀜({stem})"
-        if stem not in ra and stem in bare and "S" in roles and stem != LEAD.strip()[:-1]:
-            return f"주어 생김({stem})"  # 조사 없던 사람·낱말을 주어로 세움('김가상 중위 소대원들에게' → '김가상 중위가 …') — 누가 했는지 바뀜
-    if _PASSIVE.search(_QUOTED.sub(" ", b)) and not _PASSIVE.search(a):
-        return "받음·당함"  # 행위를 뒤집음('강요.' → '강요받았다', '집합 지시' → '지시를 받았다')
+    why = _values_changed(a, b) or _roles_changed(a, b)
+    if why:
+        return why
     if len(_NEG.findall(a)) != len(_NEG.findall(b)):
         return "부정 표현"
     fresh = _new_words(a, b, style)

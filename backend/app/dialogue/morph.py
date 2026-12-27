@@ -185,9 +185,21 @@ _SPLIT_EC = {"고", "며", "으며", "는데", "ᆫ데", "은데", "지만", "�
 PROHIBIT = re.compile(r"(?:여서는|어서는|아서는|해서는|면)\s*(?:아니|안)\s*(?:된다|됩니다|되며|되고|됨)")
 
 
+def _joins(sent: str, t, prev) -> bool:
+    """형태소 t가 마디를 잇는 연결어미인가. 분석기가 '2시고·5명이고'의 '고'를 다른 품사로 읽는 일이 있어, 체언 뒤 어절 끝의
+    '(이)고'와 '-는 데'도 연결어미로 본다. prev: 앞 형태소."""
+    if t.tag == "EC" and t.form in _SPLIT_EC:
+        return True
+    end = t.start + t.len
+    if prev is None or prev.start + prev.len != t.start or not (end >= len(sent) or sent[end] in " \t,"):
+        return False  # 앞 형태소와 떨어졌거나(다른 어절) 어절 끝이 아니다
+    if t.form == "고":
+        return prev.tag.startswith("N") or prev.tag == "SN" or prev.form == "이"
+    return t.form == "데" and t.tag == "NNB" and prev.tag == "ETM"
+
+
 def clause_cuts(sent: str) -> list[int]:
-    """문장에서 연결어미 '-고·-며·-는데·-지만' 바로 뒤의 글자 위치(그 뒤에 말이 더 있을 때만). 인용 구간은 자르지 않는다.
-    분석기가 '2시고·5명이고'의 '고'를 다른 품사로 읽는 일이 있어, 체언 뒤 어절 끝의 '(이)고'와 '-는 데'도 연결어미로 본다."""
+    """문장에서 연결어미 '-고·-며·-는데·-지만' 바로 뒤의 글자 위치(그 뒤에 말이 더 있을 때만). 인용 구간은 자르지 않는다."""
     out: list[int] = []
     if PROHIBIT.search(sent):
         return out
@@ -196,16 +208,7 @@ def clause_cuts(sent: str) -> list[int]:
     body = sent.rstrip()
     for i, t in enumerate(tk):
         end = t.start + t.len
-        prev = tk[i - 1] if i else None
-        glued = prev is not None and prev.start + prev.len == t.start  # 앞 형태소와 붙어 있다(같은 어절)
-        at_word_end = end >= len(sent) or sent[end] in " \t,"
-        hit = t.tag == "EC" and t.form in _SPLIT_EC
-        if not hit and t.form == "고" and glued and at_word_end and prev is not None and (
-                prev.tag.startswith("N") or prev.tag == "SN" or prev.form == "이"):
-            hit = True
-        if not hit and t.form == "데" and t.tag == "NNB" and glued and at_word_end and prev is not None and prev.tag == "ETM":
-            hit = True
-        if not hit:
+        if not _joins(sent, t, tk[i - 1] if i else None):
             continue
         if end >= len(body) - 1 or any(a <= t.start < b for a, b in spans):
             continue
@@ -343,6 +346,19 @@ def _eojeols(text: str) -> list[tuple[int, int, list]]:
     return [(m.start(), m.end(), [t for t in tk if t.start < m.end() and t.start + t.len > m.start()]) for m in re.finditer(r"\S+", text)]
 
 
+def _name_word(word: str, ms: list, start: int) -> bool:
+    """이 어절이 이름(장소 이름의 한 토막)인가. 때를 말한 어절('점심시간 생활관', '지난 주말 복도')과 서술·조사가 든 어절은 아니다."""
+    last = ms[-1]
+    if _TIME_HEAD.search(word) or (last.form == "경" and len(ms) > 1 and ms[-2].tag == "SN"):
+        return False
+    if last.tag not in _NOMINAL or any(t.tag[0] in "JEV" or (t.tag == "NNB" and t.form in _TIME_NOUN) for t in ms):
+        return False
+    if last.form in _TIME_NOUN and last.tag in ("NNG", "NNB"):
+        return False
+    # '이서현과' — 모르는 이름에 조사가 붙은 채 한 낱말로 읽힌 것
+    return not (last.tag == "NNP" and last.len >= 3 and word[-1] in "과와" and last.start == start)
+
+
 def place_start(text: str, end: int, limit: int = 8) -> int | None:
     """text[:end]가 '…에서'의 앞(장소 이름의 끝)일 때 장소 이름이 시작하는 위치. 경계를 확신하지 못하면 None(부르는 쪽이 예전 규칙을 쓴다).
     꾸미는 말('근무하던 초소', '그 과정')이 앞에 붙어 있으면 장소만 떼어 낼 수 없으므로 None."""
@@ -362,13 +378,8 @@ def place_start(text: str, end: int, limit: int = 8) -> int | None:
             return None
         if len(ms) > 1 and k and (last.tag == "JC" or last.form == "과" and last.tag == "JKB") and ms[-2].tag == "NNG":
             ms, last = ms[:-1], ms[-2]  # '생활관과 PX', '인사기획과 사무실'(부서 이름 끝 '과'는 조사와 꼴이 같다)
-        if _TIME_HEAD.search(word) or (last.form == "경" and len(ms) > 1 and ms[-2].tag == "SN"):
-            break  # '점심시간 생활관', '지난 주말 복도' — 때를 말한 어절에서 끊는다
-        nominal = last.tag in _NOMINAL and not any(t.tag[0] in "JEV" or (t.tag == "NNB" and t.form in _TIME_NOUN) for t in ms)
-        if not nominal or last.form in _TIME_NOUN and last.tag in ("NNG", "NNB"):
+        if not _name_word(word, ms, a):
             break
-        if last.tag == "NNP" and last.len >= 3 and word[-1] in "과와" and last.start == a:
-            break  # '이서현과' — 모르는 이름에 조사가 붙은 채 한 낱말로 읽힌 것
         start = a
     if start is not None and not any(t.tag.startswith("N") and t.start >= start and t.start < end for t in toks(text)):
         return None  # 수만 남은 말('30에서 45만 원으로')

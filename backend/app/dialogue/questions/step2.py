@@ -210,41 +210,43 @@ def _duty_read(db, case: dict, act_id: str, text: str) -> str | None:
             or (None if _DUTY_NORM.search(text) else _duty_pick_any(db, case, act_id, text) or _duty_cite_any(db, case, act_id, text)))
 
 
+def _ask_duty_item(db, case: dict, st: dict, aid: str, chs: list[dict]) -> dict:
+    """'제27조'처럼 호를 골라야 문장이 되는 조문은 짐작하지 않고 항·호를 번호로 묻는다(2026-12-05 사용자 요청)."""
+    st["duty_item"] = {"act_id": aid, "choices": [{"cite": x["cite"]} for x in chs]}
+    f = _act(case, aid)["fields"]
+    a0 = DU._article(db, chs[0]["loc"], val(f, "date_exact") or val(f, "date_start"))  # noqa: SLF001
+    listing = " / ".join(f"{i}. {x['cite']}({x['label']})" for i, x in enumerate(chs, start=1))
+    payload = {"slot": "duty", "act_id": aid,
+               "text": C.DUTY_ITEM.format(loc=chs[0]["loc"].split(":")[0], title=f"({a0['title']})" if a0 else "", options=listing)}
+    if a0:
+        payload["sources"] = knowledge.get_articles(db, [a0["id"]])
+    return payload
+
+
 def claim_duty(c: AnswerCtx) -> Claim | None:
     """의무 조항 질문의 고르는 답(추천 번호·조문 번호·항·호 번호): 말을 그대로 적는 일반 읽기보다 먼저 본다. 해당 없으면 None."""
     q, case, text, st, db = c.q, c.case, c.text, c.st, c.db
     aid = q.act_id
-    if aid and (st.get("duty_item") or {}).get("act_id") == aid and _ITEM_PICK.match(text):
+    if not aid:
+        return Claim([_it(_ap(aid, "duty_basis"), sent)]) if (sent := _duty_pick(db, case, aid, text)) else None
+    if (st.get("duty_item") or {}).get("act_id") == aid and _ITEM_PICK.match(text):
         # 조 번호만 말해 항·호를 되물은 뒤의 번호 답(2026-12-05): 고른 항·호의 원문으로 의무 문장을 만든다
         chs = st.pop("duty_item")["choices"]
         idx = int(_ITEM_PICK.match(text).group(1))
         sent = _duty_cited(db, case, aid, chs[idx - 1]["cite"]) if 1 <= idx <= len(chs) else None
         return Claim([_it(_ap(aid, "duty_basis"), sent)] if sent else [])
-    if aid and (chs := _duty_choices(db, case, aid, text)):
-        # '제27조'처럼 호를 골라야 문장이 되는 조문은 짐작하지 않고 항·호를 번호로 묻는다(2026-12-05 사용자 요청)
-        st["duty_item"] = {"act_id": aid, "choices": [{"cite": x["cite"]} for x in chs]}
-        a0 = DU._article(db, chs[0]["loc"], val(_act(case, aid)["fields"], "date_exact") or val(_act(case, aid)["fields"], "date_start"))  # noqa: SLF001
-        listing = " / ".join(f"{i}. {x['cite']}({x['label']})" for i, x in enumerate(chs, start=1))
-        payload = {"slot": "duty", "act_id": aid,
-                   "text": C.DUTY_ITEM.format(loc=chs[0]["loc"].split(":")[0], title=f"({a0['title']})" if a0 else "", options=listing)}
-        if a0:
-            payload["sources"] = knowledge.get_articles(db, [a0["id"]])
-        return Claim([], ("question", payload))
-    if (sent := _duty_pick(db, case, aid, text)):
-        return Claim([_it(_ap(aid, "duty_basis"), sent)])
-    if aid and (sent := _duty_cited(db, case, aid, text)):
-        # '군인복무기본법 제21조'처럼 조문 번호만 말하면 그 조문 원문으로 의무 문장을 만든다(2026-12-05 사용자 요청)
-        return Claim([_it(_ap(aid, "duty_basis"), sent)])
-    if aid and not _DUTY_NORM.search(text) and (sent := _duty_pick_any(db, case, aid, text)):
-        # 문장 속 번호('…사적 제재 금지인 1번으로 가야 한대요')로 고른 추천 조항(2026-12-06)
-        return Claim([_it(_ap(aid, "duty_basis"), sent)])
-    if aid and not _DUTY_NORM.search(text) and (sent := _duty_cite_any(db, case, aid, text)):
-        # 문장 속 조문 번호('…26조로 가라고 하시네요. 그걸로 해주세요')
-        return Claim([_it(_ap(aid, "duty_basis"), sent)])
-    if aid and not _DUTY_NORM.search(text) and (sent := _ai_option_pick(db, case, q, text)):
+    if (chs := _duty_choices(db, case, aid, text)):
+        return Claim([], ("question", _ask_duty_item(db, case, st, aid, chs)))
+    sent = _duty_pick(db, case, aid, text)
+    # '군인복무기본법 제21조'처럼 조문 번호만 말하면 그 조문 원문으로 의무 문장을 만든다(2026-12-05 사용자 요청)
+    sent = sent or _duty_cited(db, case, aid, text)
+    if not sent and not _DUTY_NORM.search(text):
+        # 문장 속 번호('…사적 제재 금지인 1번으로 가야 한대요')로 고른 추천 조항(2026-12-06) → 문장 속 조문 번호('…26조로 가라고 하시네요') →
         # 규칙이 번호를 읽지 못한 고르는 말('첫 번째 추천 문장 그대로 써 주세요'): AI가 목록 번호를 읽고 코드가 검증(2026-12-14)
+        sent = _duty_pick_any(db, case, aid, text) or _duty_cite_any(db, case, aid, text) or _ai_option_pick(db, case, q, text)
+    if sent:
         return Claim([_it(_ap(aid, "duty_basis"), sent)])
-    if aid and not re.search(r"[‘'“\"][^’'”\"]{6,}[’'”\"]", text) and not _duty_statement(text) and not _BARE_NUMBER.fullmatch(text):
+    if not re.search(r"[‘'“\"][^’'”\"]{6,}[’'”\"]", text) and not _duty_statement(text) and not _BARE_NUMBER.fullmatch(text):
         # 고르는 말·딴말인데 번호도 조문도 읽지 못했다: 그대로 적지 않고 다시 묻는다(번호만 말한 답은 일반 읽기가 '추천 조항 없음'을 안내한다)
         return Claim([])
     return None

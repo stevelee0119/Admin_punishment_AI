@@ -183,6 +183,18 @@ def _hit_len(word: str, hay: str) -> int:
     return 0
 
 
+def _best(scored: list[tuple]) -> list[tuple]:
+    """점수 (세부에 맞은 길이, 의무 이름에 맞은 길이, 차례, 건명) 가운데 가장 맞는 것들."""
+    top = max(s[0] for s in scored)
+    if top < 2:
+        return sorted((s for s in scored if s[1] >= 2), key=lambda s: (-s[1], s[2]))
+    keep = [s for s in scored if s[0] * 2 > top]
+    main_top = max(s[1] for s in keep)
+    if main_top >= 2:  # 의무 이름도 함께 말했으면('품위유지 쪽 기타') 그 의무의 건명만
+        keep = [s for s in keep if s[1] == main_top]
+    return sorted(keep, key=lambda s: (-s[0], s[2]))
+
+
 def search(text: str, cls: str | None = None, n: int = SEARCH_MAX) -> list[str]:
     """말 속 낱말에 가장 맞는 공식 건명(최대 n개). 맞는 것이 없으면 빈 목록."""
     if polarity.neg_end(text or ""):  # '해당하는 게 없어요'처럼 없다고 맺은 말은 찾는 낱말이 아니다
@@ -196,16 +208,7 @@ def search(text: str, cls: str | None = None, n: int = SEARCH_MAX) -> list[str]:
         main = _COMMON.sub("", _key(it[0]))
         detail = _key((it[1] or "") + (it[2] or ""))
         scored.append((sum(_hit_len(w, detail) for w in words), sum(_hit_len(w, main) for w in words), pos, it))
-    top = max(s[0] for s in scored)
-    if top >= 2:
-        keep = [s for s in scored if s[0] * 2 > top]
-        main_top = max(s[1] for s in keep)
-        if main_top >= 2:  # 의무 이름도 함께 말했으면('품위유지 쪽 기타') 그 의무의 건명만
-            keep = [s for s in keep if s[1] == main_top]
-        keep.sort(key=lambda s: (-s[0], s[2]))
-    else:
-        keep = sorted((s for s in scored if s[1] >= 2), key=lambda s: (-s[1], s[2]))
-    out = list(dict.fromkeys(name_of(s[3]) for s in keep))[:n]
+    out = list(dict.fromkeys(name_of(s[3]) for s in _best(scored)))[:n]
     if len(words) <= 3:  # 짧은 말(낱말을 말한 것)은 추천 규칙의 단서로도 찾아 보탠다('욕설'처럼 건명 글에 없는 낱말)
         for pat, officer, enlisted, _reason, _ex in RULES:
             if re.search(pat, text):

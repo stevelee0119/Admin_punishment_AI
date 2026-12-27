@@ -257,6 +257,16 @@ def material_entries(text: str, _count: bool = True) -> list[tuple[str, str | No
 _ALL_SAME = re.compile(r"모두|둘\s*다|셋\s*다|전부|다\s*같|같은\s*날|동일|각각|(?<![가-힣])다(?=\s|$)")
 
 
+def _materials_named(before: str, undated: list[dict], others: list[dict]) -> list[dict]:
+    """날짜 앞의 말에 이름이 나온 자료. 진술서는 사람 이름으로도 찾고, 다른 자료는 이름을 그대로 말했을 때 하나만."""
+    named = []
+    for m in undated:
+        who = re.sub(r"(?:의)?\s*" + _DOC + r"$", "", CL.val(m["fields"], "name") or "")
+        if who and (who in before or who.split()[0] in before):
+            named.append(m)
+    return named or [m for m in others if (CL.val(m["fields"], "name") or "\0") in before][:1]
+
+
 def _material_date_items(undated: list[dict], text: str, others: list[dict] | None = None) -> tuple[list[dict], bool]:
     """'강한솔 소령은 2026년 11월 5일, 한정훈 주무관은 2026년 11월 6일' → 이름이 앞에 나온 자료에, 없으면 순서대로.
     others: 묻지 않은 자료(진술서가 아닌 자료, 작성일 없음) — 날짜 바로 앞에 그 자료 이름을 그대로 말했을 때만 넣는다
@@ -270,19 +280,13 @@ def _material_date_items(undated: list[dict], text: str, others: list[dict] | No
             continue
         before = text[prev:h.start]
         prev = h.end
-        named = []
-        for m in undated:
-            who = re.sub(r"(?:의)?\s*" + _DOC + r"$", "", CL.val(m["fields"], "name") or "")
-            if m["id"] not in used and who and (who in before or who.split()[0] in before):
-                named.append(m)
-        if not named and others:
-            named = [m for m in others if m["id"] not in used and (CL.val(m["fields"], "name") or "\0") in before][:1]
+        left = [m for m in undated if m["id"] not in used]
+        named = _materials_named(before, left, [m for m in others or [] if m["id"] not in used])
         if len(hits) == 1 and _ALL_SAME.search(text):
             # '손희진, 정민영 모두 2026. 12. 2.'·'둘 다 같은 날' — 날짜 하나를 말한 모든 자료에(없으면 남은 진술서 모두에)(2026-12-05 사용자 점검)
-            named = named if len(named) >= 2 else [m for m in undated if m["id"] not in used]
+            named = named if len(named) >= 2 else left
         elif not named:
-            first = next((m for m in undated if m["id"] not in used), None)
-            named = [first] if first else []
+            named = left[:1]
         elif len(hits) > 1:
             named = named[:1]  # 날짜가 여럿이면 날짜마다 앞에 나온 이름 하나씩
         if not named:
@@ -340,9 +344,26 @@ def _violation_types(text: str) -> list[str]:
 _BARE_NUM = re.compile(r"\s*(?:추천\s*)?([①②③]|\d)\s*(?:번)?\s*(?:이요|요|으로|로)?\s*(?:해\s*줘|할게요|해\s*주세요)?[\s.!~]*")
 
 
+def _charges_by_number(case: dict, act: dict, text: str) -> list[dict]:
+    """추천 목록의 번호로 고른 건명('1번', '첫 번째는 2번이고 두 번째는 1번')."""
+    by_pos = {a["position"]: a for a in reversed(case["acts"])}
+    pairs = re.findall(r"(첫|두|세|네|다섯)\s*번째\S*\s*(?:는|도|은)?\s*([①②③]|\d)\s*번?", text)
+    targets = [(by_pos[_ORD[o]], _ORD[c]) for o, c in pairs if _ORD[o] in by_pos]
+    if not targets:
+        m = re.search(r"([①②③]|\d)\s*번", text) or _BARE_NUM.fullmatch(text)  # 숫자만 말해도('1') 고른다(2026-12-05 사용자 점검)
+        if m:
+            # 'A 말고 B'·'A가 아니라 B'의 A는 뺀 번호다: 빼지 않은 첫 번호(2026-12-07)
+            targets = [(act, _first_pick(text) or (_ORD[m.group(1)] if _BARE_NUM.fullmatch(text) else 0))]
+    out = []
+    for a, idx in targets:
+        recs = _charge_options(_DB.get(), case, a)  # 화면에 보인 순서와 같게(보인 목록을 그대로)
+        if 1 <= idx <= len(recs):
+            out.append(_it(_ap(a["id"], "charge_category"), recs[idx - 1]["category"]))
+    return out
+
+
 def _charge_items(case: dict, act: dict, text: str, st: dict | None = None) -> tuple[list[dict], str | None]:
     """번호로 고르거나 공식 건명을 말하면 넣는다. 별표 7·8에 없는 건명은 넣지 않고 가까운 공식 건명을 묻는다(2026-12-04)."""
-    out = []
     cls = CH.subject_class(case)
     near = (st or {}).get("charge_near") or {}
     m = re.search(r"^\s*([①②③]|\d)\s*번", text) or _BARE_NUM.fullmatch(text)
@@ -352,20 +373,9 @@ def _charge_items(case: dict, act: dict, text: str, st: dict | None = None) -> t
     if m and first and act and near.get("act") == act["id"] and 1 <= first <= len(near.get("names") or []):
         (st or {}).pop("charge_near", None)  # 방금 안내한 공식 건명 후보에서 고름
         return [_it(_ap(act["id"], "charge_category"), near["names"][first - 1])], None
-    pairs = re.findall(r"(첫|두|세|네|다섯)\s*번째\S*\s*(?:는|도|은)?\s*([①②③]|\d)\s*번?", text)
-    targets = [(next(a for a in case["acts"] if a["position"] == _ORD[o]), _ORD[c]) for o, c in pairs
-               if any(a["position"] == _ORD[o] for a in case["acts"])]
-    if not targets:
-        m = re.search(r"([①②③]|\d)\s*번", text) or _BARE_NUM.fullmatch(text)  # 숫자만 말해도('1') 고른다(2026-12-05 사용자 점검)
-        if m:
-            # 'A 말고 B'·'A가 아니라 B'의 A는 뺀 번호다: 빼지 않은 첫 번호(2026-12-07)
-            targets = [(act, _first_pick(text) or (_ORD[m.group(1)] if _BARE_NUM.fullmatch(text) else 0))]
-    for a, idx in targets:
-        recs = _charge_options(_DB.get(), case, a)  # 화면에 보인 순서와 같게(보인 목록을 그대로)
-        if 1 <= idx <= len(recs):
-            out.append(_it(_ap(a["id"], "charge_category"), recs[idx - 1]["category"]))
-    if out:
-        return out, None
+    picked = _charges_by_number(case, act, text)
+    if picked:
+        return picked, None
     hit, near = CH.check_said(text, cls)
     if hit:
         return [_it(_ap(act["id"], "charge_category"), hit)], None

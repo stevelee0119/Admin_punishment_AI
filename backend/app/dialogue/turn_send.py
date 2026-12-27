@@ -86,6 +86,46 @@ def _rec_wait(db, case, q: cells.Question) -> float:
     return ai.estimate(pr[0], pr[1], pr[3]) if pr else 0.0
 
 
+def _offer_duties(db, case, q: cells.Question, payload: dict, lead: str) -> None:
+    """의무 조항 질문에 군인복무기본법 의무 조문 원문으로 만든 후보를 싣는다(번호로 고름, 2026-12-03 사용자 요청)."""
+    recs = _duty_options(db, case, q.act_id, ask=True)
+    if recs:
+        # 후보마다 'AI 추천 · 확인 필요'를 붙이지 않는다 — 모든 후보가 추천이고 모두 확인이 필요하다(2026-12-12 사용자 지정)
+        listing = "\n".join(f"{i}. {r['label']}" for i, r in enumerate(recs, start=1))
+        # 여러 일이면 어느 일의 의무 조항인지 한 문장으로('첫 번째 일(12. 1. 오후 3시경 행정반에서 발생)에 대한 의무 조항을 추천해 볼게요.')
+        act = q.text.split("에 대해 여쭤볼게요. ")[0] if "에 대해 여쭤볼게요. " in q.text else ""
+        payload["text"] = lead + (C.DUTY_RECOMMEND_ACT.format(act=act, options=listing) if act
+                                  else C.DUTY_RECOMMEND.format(options=listing))
+        payload["suggestion"] = recs[0]["text"]
+        payload["duty_options"] = recs
+        payload["sources"] = knowledge.get_articles(db, list(dict.fromkeys(i for r in recs for i in r["articles"])))
+    a = _act(case, q.act_id)
+    day = (cells.val(a["fields"], "date_exact") or cells.val(a["fields"], "date_start")) if a else None
+    shown = {s["id"] for s in payload.get("sources") or []}
+    arts = [x for x in DU.reference_articles(db, day) if x["id"] not in shown]  # 추천 밖의 의무 규정도 눌러 볼 수 있게(2026-12-06)
+    if not arts:
+        return
+    payload["refs"] = arts
+    if recs:
+        locs = [x["article_locator"] for x in arts]
+        payload["text"] += "\n" + C.DUTY_MORE.format(example="제22조" if "제22조" in locs else locs[0])
+    else:  # 맞는 조문을 찾지 못하면 의무 규정 전체(제20조~전쟁법 준수의 의무)를 눌러 볼 수 있게 붙인다(2026-12-05 사용자 요청)
+        payload["text"] += " " + C.DUTY_REFERENCE.format(first=arts[0]["title"], last=arts[-1]["title"], last_loc=arts[-1]["article_locator"])
+
+
+def _offer_charges(db, case, q: cells.Question, payload: dict) -> None:
+    """징계건명 질문에 추천 건명을 싣는다."""
+    recs = _charge_options(db, case, _act(case, q.act_id), ask=True)
+    payload["recommendations"] = recs
+    # AI가 고른 후보에는 'AI 추천 · 확인 필요'를 붙이지 않는다 — 모든 추천이 확인이 필요한 추천이다(2026-12-14 사용자 지정,
+    # 의무 조항 12-12와 같음). 규칙이 밝힌 까닭은 그대로 보인다.
+    payload["text"] += " " + " / ".join(f"{i}. {r['category']}" + ("" if r.get("ai") else f" — {r['reason']}")
+                                       for i, r in enumerate(recs, start=1))
+    warn = next((r["warning"] for r in recs if r.get("warning")), None)  # 규칙 첫째 후보의 경고(AI 후보가 앞에 와도)
+    if warn:
+        payload["warning"] = warn
+
+
 def _question_msg(db, case, step, q: cells.Question, rid, lead: str = "", extra: dict | None = None) -> dict:
     if (_RECOMMEND_LATER.get() and q.slot in C.RECOMMENDING and q.act_id
             and _rec_wait(db, case, q) >= AH.SHOW_WAIT_AT):
@@ -94,44 +134,10 @@ def _question_msg(db, case, step, q: cells.Question, rid, lead: str = "", extra:
             "text": C.RECOMMENDING[q.slot], "recommend": "pending", "slot": q.slot, "act_id": q.act_id, "act_label": _act_label(case, q.act_id),
             "q_text": q.text, "q_why": q.why, "lead": lead, "expect_seconds": round(_rec_wait(db, case, q))}, rid)
     payload = {"slot": q.slot, "text": lead + q.text, "why": q.why, "act_id": q.act_id, "example": _example(case, q.slot), **(extra or {})}
-    if q.slot == "duty" and q.act_id:  # 군인복무기본법 의무 조문 원문으로 만든 후보(번호로 고름, 2026-12-03 사용자 요청)
-        recs = _duty_options(db, case, q.act_id, ask=True)
-        if recs:
-            # 후보마다 'AI 추천 · 확인 필요'를 붙이지 않는다 — 모든 후보가 추천이고 모두 확인이 필요하다(2026-12-12 사용자 지정)
-            listing = "\n".join(f"{i}. {r['label']}" for i, r in enumerate(recs, start=1))
-            # 여러 일이면 어느 일의 의무 조항인지 한 문장으로('첫 번째 일(12. 1. 오후 3시경 행정반에서 발생)에 대한 의무 조항을 추천해 볼게요.')
-            act = q.text.split("에 대해 여쭤볼게요. ")[0] if "에 대해 여쭤볼게요. " in q.text else ""
-            payload["text"] = lead + (C.DUTY_RECOMMEND_ACT.format(act=act, options=listing) if act
-                                      else C.DUTY_RECOMMEND.format(options=listing))
-            payload["suggestion"] = recs[0]["text"]
-            payload["duty_options"] = recs
-            payload["sources"] = knowledge.get_articles(db, list(dict.fromkeys(i for r in recs for i in r["articles"])))
-            a = _act(case, q.act_id)
-            day = (cells.val(a["fields"], "date_exact") or cells.val(a["fields"], "date_start")) if a else None
-            shown = {s_["id"] for s_ in payload["sources"]}
-            arts = [x for x in DU.reference_articles(db, day) if x["id"] not in shown]  # 추천 밖의 의무 규정도 눌러 볼 수 있게(2026-12-06)
-            if arts:
-                payload["refs"] = arts
-                locs = [x["article_locator"] for x in arts]
-                payload["text"] += "\n" + C.DUTY_MORE.format(example="제22조" if "제22조" in locs else locs[0])
-        else:  # 맞는 조문을 찾지 못하면 의무 규정 전체(제20조~전쟁법 준수의 의무)를 눌러 볼 수 있게 붙인다(2026-12-05 사용자 요청)
-            a = _act(case, q.act_id)
-            day = (cells.val(a["fields"], "date_exact") or cells.val(a["fields"], "date_start")) if a else None
-            arts = DU.reference_articles(db, day)
-            if arts:
-                payload["refs"] = arts
-                payload["text"] += " " + C.DUTY_REFERENCE.format(first=arts[0]["title"], last=arts[-1]["title"], last_loc=arts[-1]["article_locator"])
+    if q.slot == "duty" and q.act_id:
+        _offer_duties(db, case, q, payload, lead)
     if q.slot == "charge" and q.act_id:
-        a = _act(case, q.act_id)
-        recs = _charge_options(db, case, a, ask=True)
-        payload["recommendations"] = recs
-        # AI가 고른 후보에는 'AI 추천 · 확인 필요'를 붙이지 않는다 — 모든 추천이 확인이 필요한 추천이다(2026-12-14 사용자 지정,
-        # 의무 조항 12-12와 같음). 규칙이 밝힌 까닭은 그대로 보인다.
-        payload["text"] += " " + " / ".join(f"{i}. {r['category']}" + ("" if r.get("ai") else f" — {r['reason']}")
-                                           for i, r in enumerate(recs, start=1))
-        warn = next((r["warning"] for r in recs if r.get("warning")), None)  # 규칙 첫째 후보의 경고(AI 후보가 앞에 와도)
-        if warn:
-            payload["warning"] = warn
+        _offer_charges(db, case, q, payload)
     return _msg(db, case, step, "assistant", "question", payload, rid)
 
 

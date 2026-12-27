@@ -80,6 +80,19 @@ def _choices(items: list[dict]) -> tuple[str, tuple[str, ...]] | None:
     return None
 
 
+def _reach_cond(path: str, opts, pairs: list[tuple]) -> tuple | None:
+    """어떤 질문에 닿은 (선택지, 그 뒤의 조건)들 → 그 질문을 묻는 조건. 모든 선택지에서 조건 없이 닿으면 None."""
+    inner = [c for _o, c in pairs]
+    vals = {o for o, _c in pairs}
+    deeper = inner[0] if all(c == inner[0] for c in inner) else None
+    if deeper is None and None in inner:
+        # 갈래마다 조건이 다르면(예: 요구 → 바로 / 불요구 → 징계권자가 의결요구로 결정했을 때만, 2026-12-13)
+        # 조건 없이 닿는 선택지만 조건으로 둔다(좁게: 조건은 모두 맞을 때만 쓰므로 안전한 쪽)
+        vals = {o for o, c in pairs if c is None}
+    own = () if vals == set(opts) else ((path, tuple(v for v in opts if v in vals)),)
+    return (own + (deeper or ())) or None
+
+
 def _branches(before: tuple, items: list[dict], flags: list, ch: tuple, step: int, seen: set, out: list, limit: int,
               depth: int) -> None:
     """선택지마다 다음 질문들을 모은다. 모든 선택지에서 (더 깊은 조건 없이) 묻는 질문은 조건 없음(cond=None),
@@ -99,24 +112,12 @@ def _branches(before: tuple, items: list[dict], flags: list, ch: tuple, step: in
         for x in sub:
             k = (x.slot, x.act_id)
             if k not in reach:
-                reach[k] = [x, set(), []]
+                reach[k] = (x, [])
                 order.append(k)
-            reach[k][1].add(o)
-            reach[k][2].append((o, getattr(x, "cond", None)))
+            reach[k][1].append((o, getattr(x, "cond", None)))
     for k in order:
-        x, vals, pairs = reach[k]
-        inner = [c for _o, c in pairs]
-        deeper = inner[0] if all(c == inner[0] for c in inner) else None
-        if vals == set(opts) and all(c is None for c in inner):
-            x.cond = None
-        elif deeper is None and any(c is None for c in inner):
-            # 갈래마다 조건이 다르면(예: 요구 → 바로 / 불요구 → 징계권자가 의결요구로 결정했을 때만, 2026-12-13)
-            # 조건 없이 닿는 선택지만 조건으로 둔다(좁게: 조건은 모두 맞을 때만 쓰므로 안전한 쪽)
-            direct = {o for o, c in pairs if c is None}
-            x.cond = ((path, tuple(v for v in opts if v in direct)),)
-        else:
-            own = () if vals == set(opts) else ((path, tuple(v for v in opts if v in vals)),)
-            x.cond = (own + (deeper or ())) or None
+        x, pairs = reach[k]
+        x.cond = _reach_cond(path, opts, pairs)
         seen.add(k)
         out.append(x)
         if len(out) >= limit:

@@ -74,49 +74,47 @@ def _changed_span(old: str, new: str) -> tuple[str, str]:
     return " ".join(a[i:len(a) - j]), " ".join(b[i:len(b) - j])
 
 
+_SHORT_KEYS = ("location", "target", "means", "amount")
+_SENTENCE_KEYS = ("content", "specific", "act_sentence", "title")
+
+
+def _edited(k: str, cur: str, old: str, new: str) -> str | None:
+    """칸 값 cur에서 old를 new로 바꾼 값. 칸 값을 통째로 빼면 None(모름), 바꿀 것이 없으면 cur 그대로."""
+    if not new and _squash(_JOSA.sub("", old)) == _squash(cur):
+        return None
+    got = _replace(cur, old, new) if new else _drop(cur, old)
+    if not got and k not in _SENTENCE_KEYS and k != "circumstance":
+        # 짧은 칸(장소·대상·수단·금액)은 조사를 뗀 값끼리('2생활관에서' → '화장실에서'면 장소 '2생활관' → '화장실')
+        o2, n2 = _JOSA.sub("", old), _JOSA.sub("", new)
+        if o2 and n2 and o2 != n2:
+            got = _replace(cur, o2, n2)
+    return got or cur
+
+
 def items(r: Reading, path_of: Callable[[str, str], str]) -> list[dict]:
     """검증한 고칠 것 → 칸 값 바꾸기(그 구절이 든 사실 칸 모두)."""
-    out: dict[str, str] = {}
+    out: dict[str, str | None] = {}
+
+    def now(act: dict, k: str) -> tuple[str, str | None]:
+        path = path_of(act["id"], k)
+        return path, out[path] if path in out else _val(act["fields"], k)
     for e in r.edits:
-        a = e["act"]
         for k in TEXT_KEYS:
-            path = path_of(a["id"], k)
-            cur = out[path] if path in out else _val(a["fields"], k)
-            if not cur:
-                continue
-            if not e["new"] and _squash(_JOSA.sub("", e["old"])) == _squash(cur):  # 칸 값 통째로 빼기 → 모름
-                out[path] = None
-                continue
-            got = _replace(cur, e["old"], e["new"]) if e["new"] else _drop(cur, e["old"])
-            if not got and k not in ("content", "specific", "act_sentence", "title", "circumstance"):
-                # 짧은 칸(장소·대상·수단·금액)은 조사를 뗀 값끼리('2생활관에서' → '화장실에서'면 장소 '2생활관' → '화장실')
-                o2, n2 = _JOSA.sub("", e["old"]), _JOSA.sub("", e["new"])
-                if o2 and n2 and o2 != n2:
-                    got = _replace(cur, o2, n2)
-            if got and got != cur:
+            path, cur = now(e["act"], k)
+            if cur and (got := _edited(k, cur, e["old"], e["new"])) != cur:
                 out[path] = got
         removed, added = _changed_span(e["old"], e["new"])
         core = _squash(_JOSA.sub("", removed))
-        for k in ("location", "target", "means", "amount"):  # 바뀐 부분이 짧은 칸 값 그대로이면 그 칸도 맞춘다
-            path = path_of(a["id"], k)
-            if path in out or not core:
-                continue
-            cur = _val(a["fields"], k)
-            if cur and _squash(cur) == core:
+        for k in _SHORT_KEYS:  # 바뀐 부분이 짧은 칸 값 그대로이면 그 칸도 맞춘다
+            path, cur = now(e["act"], k)
+            if core and path not in out and _squash(cur or "") == core:
                 out[path] = _JOSA.sub("", added).strip() or None
         for a_t, b_t in e.get("times") or []:  # 검증된 시각 고침은 그 시각이 적힌 모든 자리에(시각 칸·문장 속 '14시경')
-            for k in TIME_KEYS:
-                path = path_of(a["id"], k)
-                cur = out[path] if path in out else _val(a["fields"], k)
-                if cur and a_t in cur:
-                    out[path] = cur.replace(a_t, b_t)
-            for k in ("content", "specific", "act_sentence", "title"):
-                path = path_of(a["id"], k)
-                cur = out[path] if path in out else _val(a["fields"], k)
-                if cur:
-                    got = _retime_text(cur, a_t, b_t)
-                    if got != cur:
-                        out[path] = got
+            for k in (*TIME_KEYS, *_SENTENCE_KEYS):
+                path, cur = now(e["act"], k)
+                got = cur and (cur.replace(a_t, b_t) if k in TIME_KEYS else _retime_text(cur, a_t, b_t))
+                if got != cur:
+                    out[path] = got
     return [{"path": p, "value": v, "knowledge_state": "known" if v else "unknown"} for p, v in out.items()]
 
 

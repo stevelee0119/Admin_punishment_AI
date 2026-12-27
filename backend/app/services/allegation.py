@@ -286,6 +286,18 @@ def _body(specific: str, count: str, end: str | None) -> str:
     return (f"{count}에 걸쳐 " if n and int(n.group(1)) > 1 else "") + specific
 
 
+def _motive_part(f: dict, raw: str | None) -> str | None:
+    """동기 마디('말을 안들어서 그랬대' → '말을 안들었다는 이유로', 2026-12-04). 행위 문장에 같은 동기가 있으면 다시 쓰지 않는다(2026-12-06)."""
+    circ = ST.motive(_v(f.get("circumstance"))) if _v(f.get("circumstance")) else None
+    return circ if circ and re.sub(r"\s+", "", circ) not in re.sub(r"\s+", "", raw or "") else None
+
+
+def _polished_or(sentence: str, f: dict, duty: str | None) -> str:
+    """AI가 다듬고 코드가 검사한 글(dialogue/polish)이 있으면 그 글. 다듬은 뒤 사실이 바뀌어 규칙 문장이 달라졌으면 쓰지 않는다."""
+    pol, src = _v(f.get("polished")), _v(f.get("polished_from"))
+    return (SOFT_LEAD if duty else "") + pol if pol and src and src == sentence.removeprefix(SOFT_LEAD) else sentence
+
+
 def _act_sentence_of(f: dict, duty: str | None, polished: bool) -> str:
     """의무위반행위 문장(의무 문장·결론은 뺀 것)."""
     lead = ("그럼에도 불구하고 " if duty else "") + "징계혐의자는 "
@@ -302,9 +314,7 @@ def _act_sentence_of(f: dict, duty: str | None, polished: bool) -> str:
     if absence and lf and lt and _v(f.get("date_mode")) == "exact" and _v(f.get("date_exact")):
         start = f"{fmt_date(_v(f.get('date_exact')))} {lf}경부터 {lt}경까지"  # 근무지 이탈: 이탈 시작·종료 시간
     parts = [start] + ([] if absence else _place_parts(f, kind, raw))  # 이탈한 근무 장소는 아래 '근무지인 …을 이탈하여'로 쓴다
-    circ = ST.motive(_v(f.get("circumstance"))) if _v(f.get("circumstance")) else None
-    if circ and re.sub(r"\s+", "", circ) not in re.sub(r"\s+", "", raw or ""):  # 행위 문장에 같은 동기가 있으면 다시 쓰지 않는다(2026-12-06)
-        parts.append(circ)  # '말을 안들어서 그랬대' → '말을 안들었다는 이유로'(2026-12-04)
+    parts.append(_motive_part(f, raw))
     if absence:
         parts.append(f"근무지인 {josa(loc, '을/를')} 이탈하여")
     specific, to_whom = _act_words(f, kind, raw, start)
@@ -313,11 +323,7 @@ def _act_sentence_of(f: dict, duty: str | None, polished: bool) -> str:
     sentence = lead + " ".join(p for p in parts if p) + " " + _body(specific, count, end)
     if _v(f.get("result")):
         sentence += f" 이로 인해 {to_past(_v(f.get('result')))}"
-    pol, src = _v(f.get("polished")), _v(f.get("polished_from"))
-    if polished and pol and src and src == sentence.removeprefix(SOFT_LEAD):
-        # AI가 다듬고 코드가 검사한 글(dialogue/polish): 다듬은 뒤 사실이 바뀌어 규칙 문장이 달라졌으면 쓰지 않는다
-        sentence = (SOFT_LEAD if duty else "") + pol
-    return sentence
+    return _polished_or(sentence, f, duty) if polished else sentence
 
 
 def compose_act(case: dict, act: dict, polished: bool = True) -> str:
