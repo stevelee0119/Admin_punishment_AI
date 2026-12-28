@@ -368,9 +368,9 @@ def test_per_act_marks_match_the_order_functions():
 
 
 def test_special_answers_live_in_the_definition():
-    """그 질문만의 답 받기(의무 조항 고르기)와 '모른다'는 답의 특례(일시·피해자 의사)는 정의에 있다."""
+    """그 질문만의 답 받기(의무 조항 고르기)와 '모른다'는 답의 특례(일시·피해자 의사·자료 작성일)는 정의에 있다."""
     assert [s.slot for s in QS.QUESTIONS.values() if s.claim] == ["duty"]
-    assert sorted(s.slot for s in QS.QUESTIONS.values() if s.unknown_said) == ["victim_prefs", "when"]
+    assert sorted(s.slot for s in QS.QUESTIONS.values() if s.unknown_said) == ["material_dates", "victim_prefs", "when"]
     assert sorted(s.slot for s in QS.QUESTIONS.values() if s.own_fix) == ["change", "changes"]
 
 

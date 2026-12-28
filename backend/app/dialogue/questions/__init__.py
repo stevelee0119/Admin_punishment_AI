@@ -133,6 +133,17 @@ def said_unknown(q, case: dict, st: dict, text: str, pend: dict) -> tuple[list[d
     return got if got is not None else unknown_items(q, case, st)
 
 
+def half_heard(slot: str, st: dict) -> str:
+    """그 질문에서 일부만 들어 아직 적지 못한 말(없으면 빈 글)."""
+    key = of(slot).half_key
+    return (st.get(key) or "").strip() if key else ""
+
+
+def late_question(case: dict, st: dict, text: str) -> "Question | None":
+    """'모름'으로 둔 칸의 값을 나중에 말했으면 그 값을 물었던 질문. 아니면 None."""
+    return next((Question(sp.slot, "") for sp in QUESTIONS.values() if sp.late_said and sp.late_said(case, st, text)), None)
+
+
 def labels(q, case: dict, st: dict) -> list[str]:
     """그 질문이 채우는 칸들의 이름(domain.fields). 새 항목을 만드는 질문은 그 항목 종류의 칸 이름."""
     try:

@@ -103,4 +103,7 @@ class QuestionSpec:
     unknown_flags: tuple[str, ...] = ()   # 칸에 적지 않고 대화 상태에만 남기는 '모름'(건너뛰기 표시)
     # 같은 질문의 되풀이로 넘어갈 때 알림에 쓸 이름. '모름'으로 둘 칸이 없거나 칸 이름이 화면 말로 어색한 질문에만 적는다
     topic: str | None = None
+    half_key: str | None = None   # 일부만 들어(월·일만) 아직 적지 못한 말을 두는 대화 상태 열쇠: 들은 것이 있으면 같은 질문의 되풀이로 세지 않는다
+    # '모름'으로 둔 칸의 값을 나중에 말했는가: (case, st, text) → 참이면 지금 질문 대신 이 질문의 답으로 읽는다
+    late_said: Callable[[dict, dict, str], bool] | None = None
     creates: str | None = None    # 답하면 새 항목이 생기는 질문('모름'으로 채울 칸이 없다): 그 항목 종류(칸 이름으로 가리킬 때 씀)

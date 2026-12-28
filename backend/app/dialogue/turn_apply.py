@@ -124,7 +124,7 @@ def _write_items(tn: _Turn) -> list[dict]:
         new = [a for a in tn.case["acts"] if a["id"] not in before_ids]
         if len(new) >= pend["act_pos"]:
             pend["act_id"] = new[pend["act_pos"] - 1]["id"]
-    tn.out.append(_applied_msg(tn.db, tn.case, tn.step, _ack(res.changes, fixed, tn.st), res.changes, tn.u, tn.rid))
+    tn.out.append(_applied_msg(tn.db, tn.case, tn.step, _ack(res.changes, fixed, tn.st, cells.material_date_names(tn.case)), res.changes, tn.u, tn.rid))
     return res.changes
 
 
@@ -194,12 +194,12 @@ def _turn_next(tn: _Turn):
     return tn.out
 
 
-def _asking_key(step: int, q, pend: dict) -> str:
+def _asking_key(step: int, q, pend: dict, part: str = "") -> str:
     """무엇을 묻고 있는지(단계·질문·일). 되묻는 중이면(빠진 연도·시각, '…인가요?', 다른 칸에 알아들은 값의 확인)
-    그 되묻기도 함께 본다 — 새로 들은 것이 있어 되묻는 말은 같은 질문의 되풀이가 아니다."""
+    그 되묻기와 일부만 들은 말(part)도 함께 본다 — 새로 들은 것이 있어 되묻는 말은 같은 질문의 되풀이가 아니다."""
     heard = {k: v for k, v in pend.items() if v and k not in ("need", "slot", "act_id", "act_pos", "ask")}  # 무엇이 빠졌는지만 적힌 되묻기는 들은 것이 없다
     half = json.dumps({"need": pend.get("need"), **heard}, ensure_ascii=False, sort_keys=True) if heard else ""
-    return f"{step}:{q.slot}:{q.act_id or ''}{half}"
+    return f"{step}:{q.slot}:{q.act_id or ''}{half}{part}"
 
 
 def _reask(tn: _Turn, q, changed: bool) -> tuple[list[dict], bool]:
@@ -210,7 +210,7 @@ def _reask(tn: _Turn, q, changed: bool) -> tuple[list[dict], bool]:
         return [], False
     if tn.hold:  # '잠깐만요': 못 알아들은 것이 아니므로 세지 않는다
         return [], False
-    key = _asking_key(tn.step, q, tn.st.get("pending") or {})
+    key = _asking_key(tn.step, q, tn.st.get("pending") or {}, QS.half_heard(q.slot, tn.st))
     prev = tn.st.get("reask") or {}
     # 단계를 열며 물은 첫 질문은 아직 세어 둔 것이 없다: 같은 글로 다시 물을 때만 되풀이로 본다(짚어서 되묻는 말은 새 질문)
     again = prev.get("key") == key or (key == _asking_key(tn.step, tn.cur, tn.pend0) and tn.cur.text and tn.cur.text in q.text)
@@ -262,5 +262,6 @@ def _skip_question(tn: _Turn, q) -> str | None:
     if not label:  # 적을 칸이 없는 질문(더 반영할 사실, 2026-12-15)
         return C.REASK_SKIP_MORE
     note = (C.REASK_SKIP if unknown else C.REASK_SKIP_BLANK).format(label=label, eun=_particle(label, "은/는"), how=_refill_how(unknown, tn.step))
-    half = pend.get("text") if pend.get("slot") == q.slot and str(pend.get("need")).startswith("dt_") else None
+    half = pend.get("text") if pend.get("slot") == q.slot and str(pend.get("need")).startswith("dt_") else QS.half_heard(q.slot, tn.st)
+    tn.st.pop(QS.of(q.slot).half_key, None)
     return note + (" " + C.REASK_SKIP_HALF.format(text=half) if half else "")

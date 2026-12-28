@@ -54,6 +54,12 @@ def undated_statements(case: dict) -> list[dict]:
     return [m for m in case["materials"] if _STATEMENT.search(CL.val(m["fields"], "name") or "") and not CL.rec(m["fields"], "made_date")]
 
 
+def unknown_statements(case: dict) -> list[dict]:
+    """작성일을 '모름'으로 둔 진술서류."""
+    return [m for m in case["materials"] if _STATEMENT.search(CL.val(m["fields"], "name") or "")
+            and CL.rec(m["fields"], "made_date") and not CL.val(m["fields"], "made_date")]
+
+
 _SUR = "[" + "".join(sorted(_SURNAMES)) + "]"
 
 
@@ -260,10 +266,15 @@ _ALL_SAME = re.compile(r"모두|둘\s*다|셋\s*다|전부|다\s*같|같은\s*�
 
 def _materials_named(before: str, undated: list[dict], others: list[dict]) -> list[dict]:
     """날짜 앞의 말에 이름이 나온 자료. 진술서는 사람 이름으로도 찾고, 다른 자료는 이름을 그대로 말했을 때 하나만."""
+    docs = undated + [m for m in others if _STATEMENT.search(CL.val(m["fields"], "name") or "")]  # 작성일을 '모름'으로 둔 진술서도 사람 이름으로 찾는다
+    whos = [re.sub(r"(?:의)?\s*" + _DOC + r"$", "", CL.val(m["fields"], "name") or "") for m in docs]
     named = []
-    for m in undated:
-        who = re.sub(r"(?:의)?\s*" + _DOC + r"$", "", CL.val(m["fields"], "name") or "")
-        if who and (who in before or who.split()[0] in before):
+    for m, who in zip(docs, whos):
+        if not who:
+            continue
+        last = who.split()[-1]  # '목격자 일병 이가상 진술서'를 '이가상'으로 말함: 다른 자료 이름에 없는 끝 낱말이면 그 자료다(계급·한 글자 별칭 제외)
+        alone = len(last) >= 2 and not _ranks.is_rank(last) and sum(last in w for w in whos) == 1
+        if who in before or who.split()[0] in before or (alone and last in before):
             named.append(m)
     return named or [m for m in others if (CL.val(m["fields"], "name") or "\0") in before][:1]
 

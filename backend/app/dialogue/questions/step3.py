@@ -9,11 +9,11 @@ from .. import shape as SH
 from .. import when
 from ..engine_read import _V_KEYS, _victim_pref_items, _victim_request_items
 from ..read_base import _is_unknown
-from ..engine_slots import _material_asks, _material_date_items, _not_material_sentence, _share_head, material_entries, undated_statements
+from ..engine_slots import _material_asks, _material_date_items, _materials_named, _not_material_sentence, _share_head, material_entries, undated_statements, unknown_statements
 from ..engine_text import _bare, _it, _short_no
 from .. import copy as C
 from ..cells import Question, rec, val
-from ..engine_slots import _STATEMENT
+from ..engine_slots import _ALL_SAME, _DOC, _STATEMENT
 from .ask import A_josa, _q
 from .spec import Answer, AnswerCtx, QuestionSpec as Q, ans
 from .. import early_material
@@ -74,27 +74,113 @@ def read_materials(c: AnswerCtx) -> Answer:
     return ans(items, flags=flags)
 
 
+_DATE_WORD = re.compile(r"작성\s*일|날짜|일자")
+_NOT_KNOWN = re.compile(r"미상|불상")  # 기록에 쓰는 '모름'
+_KNOW_JOIN = re.compile(r"(?<=모르고)\s+|(?<=모르겠고)\s+|(?<=모르며)\s+")  # 'A는 모르고 B는 …': 모른다는 마디가 끝난 자리
+
+
+def _tells_undated(clause: str) -> bool:
+    """작성일을 모른다는 마디인가('나머지는 몰라요', '날짜가 안 적혀 있어요', '작성일 미상'). 날짜를 말한 마디는 아니다."""
+    if extract_dates.find_dates(clause, known_only=False):
+        return False
+    return _is_unknown(clause) or SH.undecided(clause) or bool(_NOT_KNOWN.search(clause)) \
+        or bool(_DATE_WORD.search(clause) and polarity.neg(clause))
+
+
+def _split_undated(und: list[dict], text: str) -> tuple[list[dict], bool, str]:
+    """답에서 작성일을 모른다고 한 마디를 떼어 읽는다. 돌려줌: (이름을 짚어 모른다고 한 자료, 이름 없이 나머지를 모른다고 했는지, 남은 말)."""
+    named: list[dict] = []
+    rest = False
+    if SH.looks_up(text):  # '날짜가 잘 안 보이네… 원본 가져올게요': 모른다는 답이 아니라 찾아보겠다는 말
+        return named, rest, text
+    for clause in [p for x in SH.clauses(text, commas=True) for p in _KNOW_JOIN.split(x)]:
+        if not _tells_undated(clause):
+            continue
+        hit = _materials_named(clause, und, [])
+        named += [m for m in hit if m not in named]
+        rest = rest or not hit
+        text = text.replace(clause, " ", 1)
+    return named, rest, text
+
+
+def _unknown_dates(ms: list[dict]) -> list[dict]:
+    return [_it(f"/materials/{m['id']}/made_date", None, "unknown") for m in ms]
+
+
+def unknown_material_dates(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:
+    """작성일을 모르면 지금 물은 진술서의 작성일을 '모름'으로 남긴다(사용자 결정 2026-12-28). 증거요지에는 자료 이름만 적힌다."""
+    return _unknown_dates(undated_statements(case)), []
+
+
+def said_unknown_material_dates(c: AnswerCtx, pend: dict) -> tuple[list[dict], list[str]]:
+    """'이가상 진술서는 몰라요'·'A 진술서는 12월 2일이고 나머지는 몰라요': 모른다는 말이 섞인 답도 같은 읽기로 읽는다."""
+    a = read_material_dates(c)
+    return a.items, a.flags
+
+
+def _with_year(text: str, year: int) -> str:
+    """연도 없이 말한 날짜마다 연도를 붙인 글('이가상 진술서는 12월 3일' + 2026 → '이가상 진술서는 2026년 12월 3일')."""
+    for h in reversed(extract_dates.find_dates(text, known_only=False)):
+        if h.value is None:
+            text = f"{text[:h.start]}{year}년 {text[h.start:]}"
+    return text
+
+
 def read_material_dates(c: AnswerCtx) -> Answer:
     case, text, st = c.case, c.text, c.st
-    items: list[dict] = []
-    flags: list[str] = []
-    if _is_unknown(text) or _short_no(text):
-        flags.append("material_dates")
-    else:
-        und = undated_statements(case)
-        others = [m for m in case["materials"] if m not in und and not CL.rec(m["fields"], "made_date")]
-        prev = st.get("material_yearless")
-        year = when.bare_year(text) if prev and not extract_dates.find_dates(text, known_only=False) else None
-        if year:  # 연도를 되물은 뒤 연도만 답함('26'·'2026년이요') → 앞서 말한 월·일에 붙여 읽는다(2026-12-11 사용자 요청)
-            text = f"{year}년 {prev}"
-        got, yearless = _material_date_items(und, text, others)
-        items += got
-        if yearless and not got:
-            flags.append("material_year")
-            st["material_yearless"] = text  # 다음 답이 연도만이면 이 말의 월·일과 합친다
-        elif got:
-            st.pop("material_yearless", None)
-    return ans(items, flags=flags)
+    if (_is_unknown(text) or _short_no(text)) and not extract_dates.find_dates(text, known_only=False):
+        named, rest, _text = _split_undated(undated_statements(case), text)
+        return ans(_unknown_dates(named) if named and not rest else unknown_material_dates(c.q, case, st)[0])
+    und = undated_statements(case)
+    if not und:
+        return _read_late_date(c)
+    named, rest, text = _split_undated(und, text)
+    items = _unknown_dates(named)
+    und = [m for m in und if m not in named]
+    got, yearless = _read_dates(case, st, und, text)
+    items += got
+    if rest and not yearless:  # '나머지는 몰라요': 날짜를 말하지 않은 진술서
+        dated = {i["path"] for i in got}
+        items += _unknown_dates([m for m in und if f"/materials/{m['id']}/made_date" not in dated])
+    return ans(items, flags=["material_year"] if yearless else [])
+
+
+def _read_dates(case: dict, st: dict, und: list[dict], text: str) -> tuple[list[dict], bool]:
+    """날짜를 말한 자료의 작성일. 연도만 빠졌으면 그 말을 적어 두고(다음 답의 연도와 합친다) 둘째 값이 참."""
+    others = [m for m in case["materials"] if m not in und and not CL.val(m["fields"], "made_date")]
+    prev = st.get("material_yearless")
+    year = when.bare_year(text) if prev and not extract_dates.find_dates(text, known_only=False) else None
+    if year:  # 연도를 되물은 뒤 연도만 답함('26'·'2026년이요') → 앞서 말한 월·일에 붙여 읽는다(2026-12-11 사용자 요청)
+        text = _with_year(prev, year)
+    got, yearless = _material_date_items(und, text, others)
+    if got:
+        st.pop("material_yearless", None)
+    elif yearless:
+        st["material_yearless"] = text
+    return got, yearless and not got
+
+
+def _read_late_date(c: AnswerCtx) -> Answer:
+    """다 물은 뒤에 '모름'으로 둔 작성일을 알려 준 말. 어느 자료인지 모르면 짐작하지 않고 묻는다."""
+    ms = unknown_statements(c.case)
+    text = c.st.get("material_yearless") if when.bare_year(c.text) else c.text
+    named = _materials_named(text or "", ms, [])
+    if len(ms) > 1 and not named and not _ALL_SAME.search(text or ""):
+        c.st.pop("material_yearless", None)
+        return ans(follow=material_dates_text(ms, False))
+    got, yearless = _read_dates(c.case, c.st, named or ms, c.text)
+    return ans(got, follow=material_dates_text(named or ms, True) if yearless else None)
+
+
+def tells_made_date(case: dict, st: dict, text: str) -> bool:
+    """'모름'으로 둔 작성일을 나중에 알려 준 말인가('피해자 A 진술서는 2026년 12월 2일에 썼어요')."""
+    ms = unknown_statements(case)
+    if not ms or undated_statements(case):  # 작성일을 묻고 있는 중이면 그 질문이 읽는다
+        return False
+    if st.get("material_yearless") and when.bare_year(text):
+        return True
+    return bool(extract_dates.find_dates(text, known_only=False)
+                and (re.search(r"작성\s*일", text) or re.search(_DOC, text) and _materials_named(text, ms, [])))
 
 
 def unknown_victim_request(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:
@@ -166,5 +252,5 @@ SPECS = (
     Q("victim_prefs", one_field=True, steps=(3,), guide="s03_prefs", read=read_victim_prefs, unknown=unknown_victim_prefs, unknown_said=said_unknown_victim_prefs),
     Q("victim_request", one_field=True, steps=(3,), why_from="s03_prefs", read=read_victim_request, unknown=unknown_victim_request),
     Q("materials", one_field=True, steps=(3,), why_from="s03_materials", advice="s03_materials", read=read_materials, unknown_flags=("materials",), topic="핵심 자료", creates="material"),
-    Q("material_dates", one_field=True, steps=(3,), read=read_material_dates),
+    Q("material_dates", one_field=True, steps=(3,), read=read_material_dates, unknown=unknown_material_dates, unknown_said=said_unknown_material_dates, half_key="material_yearless", late_said=tells_made_date),
 )

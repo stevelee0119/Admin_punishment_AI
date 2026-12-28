@@ -289,6 +289,11 @@ _WAIT_TAIL = re.compile(r"(?:잠깐|잠시)(?:만)?(?:요|여)?(?:\s*기다려\s
 _SELF_LOOK = re.compile(r"(?:볼|올|찾을|확인할|갈|가져올|꺼낼|열어\s*볼|물어볼|다녀올)(?:게|께)(?:요|여)?" + _TAIL + r"|(?:보|오|찾아보|확인하|다녀오)겠(?:습니다|어요)" + _TAIL)
 
 
+def looks_up(text: str) -> bool:
+    """스스로 찾아보겠다는 끝맺음('원본 가져올게요', '확인해 볼게요', '물어보겠습니다'): 아직 답이 아니다."""
+    return bool(_SELF_LOOK.search(norm(text or "")))
+
+
 _MUSING = re.compile(r"(?:더라|더라고|었지|았지|였지|었나|았나|였나)" + _TAIL)
 
 

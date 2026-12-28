@@ -27,3 +27,8 @@ def rec(d: dict, k: str) -> bool:
 
 def val(d: dict, k: str):
     return known(_cell(d, k))
+
+
+def material_date_names(case: dict) -> dict[str, str]:
+    """자료마다의 작성일 칸 → 알림에 쓸 이름('피해자 A 진술서 작성일')."""
+    return {f"/materials/{m['id']}/made_date": f"{val(m['fields'], 'name')} 작성일" for m in case["materials"] if val(m["fields"], "name")}

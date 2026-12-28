@@ -176,6 +176,8 @@ def _question_now(tn: _Turn) -> cells.Question:
     """지금 질문. 단계가 끝난 뒤에도 고쳐 말하기·나중에 알려 준 결정·확정 요청은 받는다."""
     cur = _current(tn.case, tn.step, tn.st) or cells.Question("done", C.AFTER_DONE)
     text = tn.text or ""
+    if not tn.pend0 and not QS.of(cur.slot).free:
+        cur = QS.late_question(tn.case, tn.st, tn.ftext) or cur  # '모름'으로 둔 칸의 값을 나중에 알려 준 말(2026-12-28)
     if cur.slot != "done" or tn.step != 4:
         return cur
     if route.proposed_nonref(tn.case) and not cells.val(tn.case["case_fields"], "authority_referral") \

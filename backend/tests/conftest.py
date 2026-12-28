@@ -52,15 +52,22 @@ def make_api(tmp: Path, profile: str = "development") -> Api:
 _OPEN: list[TestClient] = []
 
 
+def close_client(client: TestClient) -> None:
+    """클라이언트의 루프와 열린 DB를 닫는다. SQLCipher는 메모리를 잠가 맵을 잘게 나누므로, 닫지 않으면 한 프로세스에서 시험이 늘수록
+    맵이 쌓여 Linux 한도(vm.max_map_count 65,530)에 닿고 새 스레드를 만들지 못한 채 멈춘다(2026-12-28 실측)."""
+    try:
+        client.app.state.da.lock()
+        client.__exit__(None, None, None)
+    except Exception:  # noqa: BLE001, S110 — 닫기 실패가 시험 결과를 바꾸지 않게
+        pass
+
+
 @pytest.fixture(autouse=True)
 def _close_clients():
-    """시험이 끝나면 그 시험이 연 클라이언트의 루프를 닫는다(스레드·소켓이 쌓이지 않게)."""
+    """시험이 끝나면 그 시험이 연 클라이언트의 루프와 DB를 닫는다(스레드·소켓·메모리 맵이 쌓이지 않게)."""
     yield
     while _OPEN:
-        try:
-            _OPEN.pop().__exit__(None, None, None)
-        except Exception:  # noqa: BLE001, S110 — 닫기 실패가 시험 결과를 바꾸지 않게
-            pass
+        close_client(_OPEN.pop())
 
 
 @pytest.fixture()

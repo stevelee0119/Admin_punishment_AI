@@ -59,18 +59,19 @@ def _with_ro(word: str) -> str:
 _ORD_WORD = ("첫 번째", "두 번째", "세 번째", "네 번째", "다섯 번째", "여섯 번째", "일곱 번째", "여덟 번째", "아홉 번째", "열 번째")
 
 
-def _ack_items(known: list[dict]) -> str:
+def _ack_items(known: list[dict], label=lambda c: c["label"]) -> str:
     """'소속은 …, 계급은 …으로'. 여러 일을 한 번에 말했으면 어느 일의 값인지 붙인다
     ('첫 번째 일 날짜 원문은 12. 1., 두 번째 일 날짜 원문은 12. 3.', 2026-12-05)."""
     act_of = [m.group(1) if (m := _ACT_PATH.match(c["path"])) else None for c in known]
     keys = [k for k in dict.fromkeys(act_of) if k is not None]
     nth = {k: f"{_ORD_WORD[i]} 일 " for i, k in enumerate(keys)} if len(keys) > 1 else {}
-    bits = [f"{nth.get(k, '')}{AL.josa(c['label'], '은/는')} {_show(_ack_value(c))}" for k, c in zip(act_of, known)]
+    bits = [f"{nth.get(k, '')}{AL.josa(label(c), '은/는')} {_show(_ack_value(c))}" for k, c in zip(act_of, known)]
     return ", ".join([*bits[:-1], _with_ro(bits[-1])])
 
 
-def _ack(changes: list[dict], fixed: list[dict], st: dict) -> str:
-    """값을 담은 자연스러운 맞장구. 고친 경우는 무엇이 무엇으로 바뀌었는지 말한다."""
+def _ack(changes: list[dict], fixed: list[dict], st: dict, names: dict[str, str] | None = None) -> str:
+    """값을 담은 자연스러운 맞장구. 고친 경우는 무엇이 무엇으로 바뀌었는지 말한다.
+    names: 같은 이름의 칸이 여럿일 때(자료마다의 작성일) '모름'으로 둔 것이 어느 것인지 밝힐 이름."""
     if fixed:
         return C.ACK_FIX.format(items=", ".join(f"{c['label']} {_show(c['old'])} → {_show(c['new'])}" for c in fixed))
     vis = [c for c in changes if not c["path"].endswith(_HIDE)]
@@ -81,12 +82,16 @@ def _ack(changes: list[dict], fixed: list[dict], st: dict) -> str:
     unknown = [c for c in vis if c["new"] == "모름"]
     known = [c for c in vis if c["new"] != "모름"]
     parts = []
+    names = names if names and any(c["path"] in names for c in unknown) else {}
+
+    def label(c: dict) -> str:
+        return names.get(c["path"], c["label"])
     if known:
         n = st.get("ack_n", 0)
         st["ack_n"] = n + 1
-        parts.append(C.ACKS[n % len(C.ACKS)].format(items=_ack_items(known)))
+        parts.append(C.ACKS[n % len(C.ACKS)].format(items=_ack_items(known, label)))
     if unknown:
-        lab = "·".join(c["label"] for c in unknown)
+        lab = "·".join(dict.fromkeys(map(label, unknown)))
         parts.append(C.ACK_UNKNOWN.format(label=lab, eun=AL.josa(lab, "은/는")[len(lab):]))
     if grouped:  # 표결·위원은 사람(의견)별로 묶어 한 문장으로
         parts.insert(0, " ".join(grouped))

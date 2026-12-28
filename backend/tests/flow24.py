@@ -16,6 +16,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.conftest import close_client
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -83,5 +85,7 @@ class Flow:
 
 
 @pytest.fixture(scope="module")
-def flow(tmp_path_factory) -> Flow:
-    return Flow(tmp_path_factory.mktemp("flow24"))
+def flow(tmp_path_factory):
+    f = Flow(tmp_path_factory.mktemp("flow24"))
+    yield f
+    close_client(f.api.c)
