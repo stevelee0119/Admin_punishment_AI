@@ -613,12 +613,10 @@ _CHECKING = re.compile(r"확인해\s*봐야|다시\s*확인|(?:맞|인|였|했)�
 
 def _unconfirmed_change(text: str) -> bool:
     """'달라진 점' 답이 아직 확인되지 않은 내용인가('A였는지 B였는지 확실치 않대요'·'…일지도 몰라요'·'확인 중'·'정확히는 모르겠어요').
-    고쳐 말하는 말('아니라·말고·빼')이 있으면 아니다. 달라진 점 자체를 모른다는 말('아직 모르겠어요')은 여기 들지 않는다(예전처럼 '모름')."""
+    고쳐 말하는 말(_CORRECTS: '아니라·말고·바꿔 …')이 있으면 아니다 — 여기 따로 있던 넓은 정의('빼·지워·대신·아니었' 포함)는 뒤 정의에 덮여
+    쓰인 적이 없어 지웠다(2026-12-31; 살리면 '…아니었을지도 모르겠네요' 같은 짐작을 고침으로 읽는다 — 골든 기록에서 확인). 달라진 점 자체를 모른다는 말('아직 모르겠어요')은 여기 들지 않는다(예전처럼 '모름')."""
     return bool((_UNCONFIRMED.search(text) or _CHECKING.search(text) or any(SH.conjecture(c) for c in SH.clauses(text) or [text]))
                 and not _CORRECTS.search(text))
-
-
-_CORRECTS = re.compile(r"아니(?:라|고|구|었)|말고|대신|정정|바뀌|바꿔|빼|지워|삭제")
 
 
 def _short(text: str) -> str:

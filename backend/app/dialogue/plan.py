@@ -385,232 +385,283 @@ def final_kind(case: dict) -> str | None:
     return val(cf, "final_disposition") or val(cf, "decision_disposition")
 
 
-def next_question(case: dict, step: int, state: dict) -> Question | None:
+def _ask_step1(case: dict, state: dict) -> Question | None:
+    """1단계(대상자·행위)에서 다음에 물을 질문."""
     s, cf, acts = case["subject"], case["case_fields"], case["acts"]
-    flags, asked = set(state.get("flags", [])), set(state.get("asked_acts", []))
-    if step == 1:
-        miss = [lab for k, lab in (("unit", "소속"), ("rank", "계급"), ("name", "성명")) if not rec(s, k)]
-        if len(miss) == 3:
-            return _q("subject")
-        if miss:  # 일부만 들었으면 남은 것만 묻는다(같은 질문 반복 방지)
-            return _q("subject", C.SUBJECT_MORE.format(items="·".join(miss)))
-        if not rec(s, "position"):
-            return _q("position")
-        if not rec(s, "service_number"):
-            return _q("service_number")
-        if not rec(s, "unit_at_act"):
-            return _q("at_act")
-        if not acts:
-            return _q("acts")
-        for a in acts:
-            q = _act_question(case, a, asked)
-            if q:
-                return q
-        if "more_acts_done" not in flags:
-            # 사실관계 확인이 끝나면 징계번호 전에 더 반영할 사실이 있는지 묻는다(2026-12-14 사용자 요청). 있다고 하면 새 일로 받아
-            # 앞과 같은 확인 질문을 거치고 다시 이 질문으로 돌아온다. 없다고 하면 징계번호로 넘어간다.
-            return _q("more_acts")
-        if not rec(cf, "official_number"):  # 2026-12-05 사용자 요청: 징계번호를 묻고 '아직 없음'을 고를 수 있게
-            return _q("number")
-        if not (rec(cf, "notice_kind") or rec(cf, "investigation_notice")):
-            return _q("notice")
-        if val(cf, "notice_kind") == "수사기관" and not rec(cf, "proceed_decision"):
-            return _q("proceed")
-        if val(cf, "proceed_decision") == "not_proceed" and not rec(cf, "stop_reason"):
-            return _q("stop_reason")
-        return None
-    if step == 2:
-        # 의무 조항 추천은 징계건명 선정 직전에 한다(2026-12-05 사용자 결정, 예전에는 4단계).
-        for a in acts:
-            if not rec(a["fields"], "duty_basis"):
-                return _q("duty", None, a, _act_prefix(case, a) if len(acts) > 1 and "duty_all" not in flags else "")
-        for a in acts:
-            if not rec(a["fields"], "charge_category"):
-                return _q("charge", None, a, _act_prefix(case, a))
-        # '조사로 확인할 점'·'현장 목격자' 질문은 묻지 않는다(2026-12-05 사용자 결정: 관련자별 조사 질문 추천 기능이 없음).
-        # 피해자·목격자는 행위 문장에 '피해자 A'처럼 나오면 그대로 등록된다(engine._act_items).
-        # 징계부가금 대상 여부도 묻지 않고 혐의사실·징계건명의 낱말로 정한다(surcharge_guess, engine._auto_surcharge).
-        return None
-    if step == 3:
-        victims = [p for p in case["parties"] if val(p["fields"], "relation") == "피해자"]
-        if victims and not rec(victims[0]["fields"], "result_notice") and "victim_prefs" not in flags:
-            return _q("victim_prefs")
-        vf = victims[0]["fields"] if victims else {}
-        if victims and val(vf, "schedule_notice") == "yes" and not (rec(vf, "schedule_request_date") and rec(vf, "schedule_request_method")) \
-                and "victim_request" not in flags:
-            return _q("victim_request")
-        # 포상·처벌 내역과 평소 근무 태도는 묻지 않는다(2026-12-05 사용자 결정: 의결요구 때 함께 작성하는 확인서와 중복).
-        # 정상 참작 사유는 묻지 않는다(사용자 결정 2026-12-02): 조사결과 보고의 정상자료는 '상벌발췌확인서'로 고정.
-        if "materials" not in flags and not case["materials"]:
-            return _q("materials")
-        undated = undated_statements(case)
-        if undated and "material_dates" not in flags:
-            return Question("material_dates", material_dates_text(undated, "material_year" in flags))
-        return None
-    if step == 4:
-        if not rec(cf, "allegation_change"):
-            return _q("change")
-        if "more_times" in flags and "more_times_done" not in flags:
-            return _q("more_times")
-        # 조사 의견은 묻지 않는다(2026-12-05 사용자 결정).
-        if not rec(cf, "referral_decision"):
-            return _q("decision")
-        if route.requested(case):  # 건의가 의결요구이거나, 불요구 건의에도 징계권자가 의결요구로 결정했을 때(2026-12-13)
-            if not (rec(cf, "violation_types") and rec(cf, "criminal_status")):
-                # 한쪽만 들었으면 남은 것만 묻고 앞 답을 알려 준다(2026-12-06 사용자 점검: 같은 질문 반복)
-                if rec(cf, "violation_types"):
-                    from .engine import VT_LABEL  # noqa: PLC0415
-                    got = "·".join(VT_LABEL.get(t, t) for t in (val(cf, "violation_types") or [])) or "해당 없음"
-                    return _q("violation", C.VIOLATION_CRIMINAL.format(types=got))
-                if rec(cf, "criminal_status"):
-                    return _q("violation", C.VIOLATION_TYPES_ONLY.format(crim=val(cf, "criminal_status")))
-                return _q("violation")
-            if not rec(cf, "execution_check"):  # 집행 여건 확인(2026-12-03 사용자 점검)
-                return _q("execution")
-            # '혐의사실을 확정할까요?'는 묻지 않는다(2026-12-13 사용자 의견): '다음 단계로 이동'할 때 그때까지의 혐의사실로 확정한다
-            # (workflow/transitions). 말로 '확정해 줘'라고 하면 예전처럼 바로 확정한다(engine confirm_snapshot 처리 유지).
-        if val(cf, "referral_decision") == "not_required" and not route.requested(case):
-            if not rec(cf, "not_required_reason"):
-                return _q("not_required_reason")
-            if not rec(cf, "warning_planned"):
-                return _q("warning")
-            # 단계를 정하는 것은 징계권자의 최종 결정(2026-12-13 사용자 결정): 건의만으로는 단계를 바꾸지 않는다.
-            if not rec(cf, "authority_referral"):
-                return _q("authority_referral")
-            # 경고장 칸(임무·앞으로의 근무자세)은 묻지 않는다: 처분사전통지서를 보내고 의견을 받은 뒤 경고장을 줄지 정하므로
-            # 8단계(경고장 수여)에서 묻는다(2026-12-13 사용자 지적).
-        return None
-    if route.warning_path(case) and step != 10:  # 10단계 결과 정리는 모든 경로가 같다(2026-12-14)
-        return _warning_step(case, step, cf)
-    if step == 5:
-        if not (rec(cf, "committee_name") or rec(cf, "authority_title")):
-            return _q("committee")
-        if not rec(cf, "authority_title"):  # 들은 것은 다시 묻지 않고 남은 것만(사용자 의견 2026-12-02)
-            return _q("committee", C.ASK["authority_only"])
-        if not rec(cf, "committee_name"):
-            return _q("committee", C.ASK["committee_only"])
-        if not rec(cf, "referral_date"):
-            return _q("referral_date")
-        if not (rec(cf, "hearing_datetime") or rec(cf, "hearing_place")):
-            return _q("hearing")
-        if not rec(cf, "hearing_place"):  # 일시는 들었으면 장소만 묻는다(2026-12-04 사용자 점검)
-            return _q("hearing", C.ASK["hearing_place_only"])
-        if not rec(cf, "hearing_datetime"):
-            return _q("hearing", C.ASK["hearing_time_only"])
-        if not rec(cf, "hearing_directions"):
-            return _q("directions")
-        if not rec(cf, "notice_doc_status"):
-            return _q("notice_delivery")
-        if not rec(cf, "attend_doc_status"):
-            return _q("attend_delivery")
-        if not rec(cf, "victim_notice_at") and any(val(p["fields"], "relation") == "피해자" and val(p["fields"], "schedule_notice") == "yes"
-                                                   for p in case["parties"]):
-            return _q("victim_notice")  # 개최일시 안내를 신청한 피해자가 있을 때만(훈령 제27조제1항, 기한·확인사항 표)
-        # 위원 수·성별·제척은 5단계 '징계등 의결기록'(별지 제9호 뒤쪽) 작성에 쓴다(2026-12-06 사용자 요청: 의결기록은 의결서보다 먼저 작성).
-        # 불참은 위원회 때 확정되므로 여기서는 처음 정한 위원 수대로 위원 표 칸을 만들고, 불참 칸은 위원장이 직접 적는다.
-        if not case.get("members") and "members_skip" not in flags:
-            return _q("members")
-        if "gender" not in flags and sexual_charge(case) and any(not rec(m["fields"], "gender") for m in case["members"]):
-            # 징계건명에 성폭력·성희롱이 있을 때만 묻는다(군인 징계령 제5조③ 같은 성별 위원 3분의 1, 사용자 결정 2026-12-05)
-            return _q("gender")
-        if "recusal" not in flags and any(not rec(m["fields"], "recusal") for m in case["members"]):
-            return _q("recusal")
-        if not rec(cf, "notice_special"):
-            return _q("notice_special")
-        return None
-    if step == 6:
-        # 5단계를 건너뛰어(예외 진행) 위원 정보가 없으면 표결 집계에 필요하므로 여기서 묻는다(5단계에서 받았으면 묻지 않음)
-        if not case.get("members") and "members_skip" not in flags:
-            return _q("members")
-        if "gender" not in flags and sexual_charge(case) and any(not rec(m["fields"], "gender") for m in case["members"]):
-            # 징계건명에 성폭력·성희롱이 있을 때만 묻는다(군인 징계령 제5조③ 같은 성별 위원 3분의 1, 사용자 결정 2026-12-05)
-            return _q("gender")
-        if "recusal" not in flags and any(not rec(m["fields"], "recusal") for m in case["members"]):
-            return _q("recusal")
-        if not rec(cf, "hearing_held_at"):
-            return _q("held_at")
-        if not rec(cf, "participation"):
-            return _q("participation")
-        if not rec(cf, "fact_admission"):
-            return _q("admission")
-        if "record" not in flags and not any(rec(cf, k) for k in ("main_qa", "final_statement", "deliberation")):
-            return _q("record")
-        if not case.get("votes") and "vote_skip" not in flags:
-            return _q("vote")
-        if not rec(cf, "decision_disposition"):
-            prop = state.get("proposal")
-            if prop and case.get("votes"):  # 제14조제3항 방식으로 계산한 제안을 확인받는다(쓰지 않고 묻기만)
-                r = prop["disposition"] + (f" {prop['period']}" if prop.get("period") else "")
-                ch = r[-1]
-                jong = (ord(ch) - 0xAC00) % 28 if "가" <= ch <= "힣" else 0
-                return _q("decision_result", C.ASK["decision_confirm"].format(result=r, ro="으로" if jong not in (0, 8) else "로"))
-            return _q("decision_result")
-        return None
-    if step == 7:
-        # 사용자 결정(2026-12-02): 적법성심사는 군기교육일 때만(훈령 제42조①, 군인사법 제59조의2③),
-        # 승인은 강등일 때만(군인사법 제58조③). 기준은 최종 조치(감경 뒤 처분), 정하기 전이면 의결 결과.
-        disp = final_kind(case)
-        if disp == "군기교육" and not rec(cf, "legality_review"):
-            return _q("legality")
-        if disp == "군기교육" and val(cf, "legality_review") == "applicable" and not rec(cf, "legality_reply") \
-                and not (rec(cf, "legality_requested_date") and not val(cf, "legality_requested_date")):  # 요청 전('아직')이면 회신을 묻지 않음
-            return _q("legality_reply")
-        # 징계권자 조치 내용(확인·감경·유예·심사청구)과 일자를 한 질문으로 받는다(2026-12-05 사용자 지정).
-        # 의결기록 '(1) 조치'는 징계권자 자필이라 채우지 않고, 징계(원심)사건기록 '조치 결과·일자'와 기한·확인사항 표에 쓴다.
-        act, adate = rec(cf, "authority_action"), rec(cf, "action_date")
-        if not act or not adate:
-            text = C.ASK["final_date"] if act and not adate else (C.ASK["final_action"] if adate and not act else C.ASK["final"])
-            if disp == "군기교육" and not act:  # 적법성심사 의견 회신 → 그에 따른 조치 순서를 안내(2026-12-13 사용자 요청)
-                lr = val(cf, "legality_review")
-                not_yet = rec(cf, "legality_requested_date") and not val(cf, "legality_requested_date")
-                if (lr != "applicable" and lr != "not_applicable") or (lr == "applicable" and not_yet):
-                    text = C.LEGALITY_NOT_REQUESTED + text
-                elif lr == "applicable" and not val(cf, "legality_reply"):
-                    text = C.LEGALITY_BEFORE_ACTION + text
-            return _q("final", text)
-        if val(cf, "authority_action") == "확인" and not val(cf, "final_disposition"):
-            return _q("final", C.ASK["final_confirmed"])  # 6단계 의결 결과가 비어 있으면 '확인'의 처분을 알 수 없다
-        if val(cf, "authority_action") == "감경" and not rec(cf, "final_disposition"):
-            return _q("final", C.ASK["final_reduced"])  # 처분서에 들어갈 감경한 처분
-        if val(cf, "authority_action") == "유예" and not rec(cf, "deferral_reason"):
-            return _q("deferral_reason")  # 별지 제14호 징계유예 통지서 '4. 유예사유'(훈령 제46조①, 2026-12-06 사용자 요청)
-        if final_kind(case) == "강등" and not rec(cf, "approval_needed"):
-            return _q("approval")
-        # 승인 회신(규칙 P07_APPROVAL이 확인하는 값). 묻지 않으면 강등 사건은 늘 '회신 없음'으로 막혔다(2026-12-06 감사)
-        if final_kind(case) == "강등" and val(cf, "approval_needed") == "yes" and not rec(cf, "approval_reply"):
-            return _q("approval_reply")
-        return None
-    if step == 8:
-        if not rec(cf, "disposition_date"):
-            return _q("disposition_date")
-        if not rec(cf, "delivery_status"):
-            return _q("delivery")
-        victims = [p for p in case["parties"] if val(p["fields"], "relation") == "피해자"]
-        if victims and "victim_result" not in flags:
-            if all(val(p["fields"], "result_notice") == "yes" for p in victims):  # 3단계에서 원했으면 확인만(대본 §5)
-                who = "·".join(val(p["fields"], "alias") or "피해자" for p in victims)
-                return _q("victim_result", C.ASK["victim_result_confirm"].format(who=who, ga=_ga(who)))
-            return _q("victim_result")  # 원하지 않았거나 모르면 다시 묻고 기록
-        return None
-    if step == 9:
-        if not rec(cf, "recipient_order"):
-            return _q("order")
-        if val(cf, "final_disposition") == "군기교육" and not rec(cf, "recipient_edu"):
-            return _q("edu_recipient" if "edu" in flags or rec(cf, "edu_planned_date") else "edu")
-        if not rec(cf, "order_date"):  # 입소 예정일 답이 발령일로 들어가지 않게 마지막에 묻는다
-            return _q("order_date")
-        return None
-    if step == 10:
-        if not rec(cf, "result_summary"):
-            return _q("result_summary")
-        if not rec(cf, "remaining_procedures"):
-            return _q("remaining")
-        if not rec(cf, "recipient_report"):
-            return _q("recipient_report")
-        if not rec(cf, "report_date"):
-            return _q("report_date")
-        return None
+    flags = set(state.get("flags", []))
+    asked = set(state.get("asked_acts", []))
+    miss = [lab for k, lab in (("unit", "소속"), ("rank", "계급"), ("name", "성명")) if not rec(s, k)]
+    if len(miss) == 3:
+        return _q("subject")
+    if miss:  # 일부만 들었으면 남은 것만 묻는다(같은 질문 반복 방지)
+        return _q("subject", C.SUBJECT_MORE.format(items="·".join(miss)))
+    if not rec(s, "position"):
+        return _q("position")
+    if not rec(s, "service_number"):
+        return _q("service_number")
+    if not rec(s, "unit_at_act"):
+        return _q("at_act")
+    if not acts:
+        return _q("acts")
+    for a in acts:
+        q = _act_question(case, a, asked)
+        if q:
+            return q
+    if "more_acts_done" not in flags:
+        # 사실관계 확인이 끝나면 징계번호 전에 더 반영할 사실이 있는지 묻는다(2026-12-14 사용자 요청). 있다고 하면 새 일로 받아
+        # 앞과 같은 확인 질문을 거치고 다시 이 질문으로 돌아온다. 없다고 하면 징계번호로 넘어간다.
+        return _q("more_acts")
+    if not rec(cf, "official_number"):  # 2026-12-05 사용자 요청: 징계번호를 묻고 '아직 없음'을 고를 수 있게
+        return _q("number")
+    if not (rec(cf, "notice_kind") or rec(cf, "investigation_notice")):
+        return _q("notice")
+    if val(cf, "notice_kind") == "수사기관" and not rec(cf, "proceed_decision"):
+        return _q("proceed")
+    if val(cf, "proceed_decision") == "not_proceed" and not rec(cf, "stop_reason"):
+        return _q("stop_reason")
     return None
+
+
+def _ask_step2(case: dict, state: dict) -> Question | None:
+    """2단계(의무 조항·징계건명)에서 다음에 물을 질문."""
+    acts = case["acts"]
+    flags = set(state.get("flags", []))
+    # 의무 조항 추천은 징계건명 선정 직전에 한다(2026-12-05 사용자 결정, 예전에는 4단계).
+    for a in acts:
+        if not rec(a["fields"], "duty_basis"):
+            return _q("duty", None, a, _act_prefix(case, a) if len(acts) > 1 and "duty_all" not in flags else "")
+    for a in acts:
+        if not rec(a["fields"], "charge_category"):
+            return _q("charge", None, a, _act_prefix(case, a))
+    # '조사로 확인할 점'·'현장 목격자' 질문은 묻지 않는다(2026-12-05 사용자 결정: 관련자별 조사 질문 추천 기능이 없음).
+    # 피해자·목격자는 행위 문장에 '피해자 A'처럼 나오면 그대로 등록된다(engine._act_items).
+    # 징계부가금 대상 여부도 묻지 않고 혐의사실·징계건명의 낱말로 정한다(surcharge_guess, engine._auto_surcharge).
+    return None
+
+
+def _ask_step3(case: dict, state: dict) -> Question | None:
+    """3단계(조사 자료·피해자)에서 다음에 물을 질문."""
+    flags = set(state.get("flags", []))
+    victims = [p for p in case["parties"] if val(p["fields"], "relation") == "피해자"]
+    if victims and not rec(victims[0]["fields"], "result_notice") and "victim_prefs" not in flags:
+        return _q("victim_prefs")
+    vf = victims[0]["fields"] if victims else {}
+    if victims and val(vf, "schedule_notice") == "yes" and not (rec(vf, "schedule_request_date") and rec(vf, "schedule_request_method")) \
+            and "victim_request" not in flags:
+        return _q("victim_request")
+    # 포상·처벌 내역과 평소 근무 태도는 묻지 않는다(2026-12-05 사용자 결정: 의결요구 때 함께 작성하는 확인서와 중복).
+    # 정상 참작 사유는 묻지 않는다(사용자 결정 2026-12-02): 조사결과 보고의 정상자료는 '상벌발췌확인서'로 고정.
+    if "materials" not in flags and not case["materials"]:
+        return _q("materials")
+    undated = undated_statements(case)
+    if undated and "material_dates" not in flags:
+        return Question("material_dates", material_dates_text(undated, "material_year" in flags))
+    return None
+
+
+def _ask_step4(case: dict, state: dict) -> Question | None:
+    """4단계(조사결과 보고)에서 다음에 물을 질문."""
+    cf = case["case_fields"]
+    flags = set(state.get("flags", []))
+    if not rec(cf, "allegation_change"):
+        return _q("change")
+    if "more_times" in flags and "more_times_done" not in flags:
+        return _q("more_times")
+    # 조사 의견은 묻지 않는다(2026-12-05 사용자 결정).
+    if not rec(cf, "referral_decision"):
+        return _q("decision")
+    if route.requested(case):  # 건의가 의결요구이거나, 불요구 건의에도 징계권자가 의결요구로 결정했을 때(2026-12-13)
+        if not (rec(cf, "violation_types") and rec(cf, "criminal_status")):
+            # 한쪽만 들었으면 남은 것만 묻고 앞 답을 알려 준다(2026-12-06 사용자 점검: 같은 질문 반복)
+            if rec(cf, "violation_types"):
+                from .engine import VT_LABEL  # noqa: PLC0415
+                got = "·".join(VT_LABEL.get(t, t) for t in (val(cf, "violation_types") or [])) or "해당 없음"
+                return _q("violation", C.VIOLATION_CRIMINAL.format(types=got))
+            if rec(cf, "criminal_status"):
+                return _q("violation", C.VIOLATION_TYPES_ONLY.format(crim=val(cf, "criminal_status")))
+            return _q("violation")
+        if not rec(cf, "execution_check"):  # 집행 여건 확인(2026-12-03 사용자 점검)
+            return _q("execution")
+        # '혐의사실을 확정할까요?'는 묻지 않는다(2026-12-13 사용자 의견): '다음 단계로 이동'할 때 그때까지의 혐의사실로 확정한다
+        # (workflow/transitions). 말로 '확정해 줘'라고 하면 예전처럼 바로 확정한다(engine confirm_snapshot 처리 유지).
+    if val(cf, "referral_decision") == "not_required" and not route.requested(case):
+        if not rec(cf, "not_required_reason"):
+            return _q("not_required_reason")
+        if not rec(cf, "warning_planned"):
+            return _q("warning")
+        # 단계를 정하는 것은 징계권자의 최종 결정(2026-12-13 사용자 결정): 건의만으로는 단계를 바꾸지 않는다.
+        if not rec(cf, "authority_referral"):
+            return _q("authority_referral")
+        # 경고장 칸(임무·앞으로의 근무자세)은 묻지 않는다: 처분사전통지서를 보내고 의견을 받은 뒤 경고장을 줄지 정하므로
+        # 8단계(경고장 수여)에서 묻는다(2026-12-13 사용자 지적).
+    return None
+
+
+def _ask_step5(case: dict, state: dict) -> Question | None:
+    """5단계(의결 요구·통지)에서 다음에 물을 질문."""
+    cf = case["case_fields"]
+    flags = set(state.get("flags", []))
+    if not (rec(cf, "committee_name") or rec(cf, "authority_title")):
+        return _q("committee")
+    if not rec(cf, "authority_title"):  # 들은 것은 다시 묻지 않고 남은 것만(사용자 의견 2026-12-02)
+        return _q("committee", C.ASK["authority_only"])
+    if not rec(cf, "committee_name"):
+        return _q("committee", C.ASK["committee_only"])
+    if not rec(cf, "referral_date"):
+        return _q("referral_date")
+    if not (rec(cf, "hearing_datetime") or rec(cf, "hearing_place")):
+        return _q("hearing")
+    if not rec(cf, "hearing_place"):  # 일시는 들었으면 장소만 묻는다(2026-12-04 사용자 점검)
+        return _q("hearing", C.ASK["hearing_place_only"])
+    if not rec(cf, "hearing_datetime"):
+        return _q("hearing", C.ASK["hearing_time_only"])
+    if not rec(cf, "hearing_directions"):
+        return _q("directions")
+    if not rec(cf, "notice_doc_status"):
+        return _q("notice_delivery")
+    if not rec(cf, "attend_doc_status"):
+        return _q("attend_delivery")
+    if not rec(cf, "victim_notice_at") and any(val(p["fields"], "relation") == "피해자" and val(p["fields"], "schedule_notice") == "yes"
+                                               for p in case["parties"]):
+        return _q("victim_notice")  # 개최일시 안내를 신청한 피해자가 있을 때만(훈령 제27조제1항, 기한·확인사항 표)
+    # 위원 수·성별·제척은 5단계 '징계등 의결기록'(별지 제9호 뒤쪽) 작성에 쓴다(2026-12-06 사용자 요청: 의결기록은 의결서보다 먼저 작성).
+    # 불참은 위원회 때 확정되므로 여기서는 처음 정한 위원 수대로 위원 표 칸을 만들고, 불참 칸은 위원장이 직접 적는다.
+    if not case.get("members") and "members_skip" not in flags:
+        return _q("members")
+    if "gender" not in flags and sexual_charge(case) and any(not rec(m["fields"], "gender") for m in case["members"]):
+        # 징계건명에 성폭력·성희롱이 있을 때만 묻는다(군인 징계령 제5조③ 같은 성별 위원 3분의 1, 사용자 결정 2026-12-05)
+        return _q("gender")
+    if "recusal" not in flags and any(not rec(m["fields"], "recusal") for m in case["members"]):
+        return _q("recusal")
+    if not rec(cf, "notice_special"):
+        return _q("notice_special")
+    return None
+
+
+def _ask_step6(case: dict, state: dict) -> Question | None:
+    """6단계(징계위원회 심의·의결)에서 다음에 물을 질문."""
+    cf = case["case_fields"]
+    flags = set(state.get("flags", []))
+    # 5단계를 건너뛰어(예외 진행) 위원 정보가 없으면 표결 집계에 필요하므로 여기서 묻는다(5단계에서 받았으면 묻지 않음)
+    if not case.get("members") and "members_skip" not in flags:
+        return _q("members")
+    if "gender" not in flags and sexual_charge(case) and any(not rec(m["fields"], "gender") for m in case["members"]):
+        # 징계건명에 성폭력·성희롱이 있을 때만 묻는다(군인 징계령 제5조③ 같은 성별 위원 3분의 1, 사용자 결정 2026-12-05)
+        return _q("gender")
+    if "recusal" not in flags and any(not rec(m["fields"], "recusal") for m in case["members"]):
+        return _q("recusal")
+    if not rec(cf, "hearing_held_at"):
+        return _q("held_at")
+    if not rec(cf, "participation"):
+        return _q("participation")
+    if not rec(cf, "fact_admission"):
+        return _q("admission")
+    if "record" not in flags and not any(rec(cf, k) for k in ("main_qa", "final_statement", "deliberation")):
+        return _q("record")
+    if not case.get("votes") and "vote_skip" not in flags:
+        return _q("vote")
+    if not rec(cf, "decision_disposition"):
+        prop = state.get("proposal")
+        if prop and case.get("votes"):  # 제14조제3항 방식으로 계산한 제안을 확인받는다(쓰지 않고 묻기만)
+            r = prop["disposition"] + (f" {prop['period']}" if prop.get("period") else "")
+            ch = r[-1]
+            jong = (ord(ch) - 0xAC00) % 28 if "가" <= ch <= "힣" else 0
+            return _q("decision_result", C.ASK["decision_confirm"].format(result=r, ro="으로" if jong not in (0, 8) else "로"))
+        return _q("decision_result")
+    return None
+
+
+def _ask_step7(case: dict, state: dict) -> Question | None:
+    """7단계(징계권자 조치)에서 다음에 물을 질문."""
+    cf = case["case_fields"]
+    # 사용자 결정(2026-12-02): 적법성심사는 군기교육일 때만(훈령 제42조①, 군인사법 제59조의2③),
+    # 승인은 강등일 때만(군인사법 제58조③). 기준은 최종 조치(감경 뒤 처분), 정하기 전이면 의결 결과.
+    disp = final_kind(case)
+    if disp == "군기교육" and not rec(cf, "legality_review"):
+        return _q("legality")
+    if disp == "군기교육" and val(cf, "legality_review") == "applicable" and not rec(cf, "legality_reply") \
+            and not (rec(cf, "legality_requested_date") and not val(cf, "legality_requested_date")):  # 요청 전('아직')이면 회신을 묻지 않음
+        return _q("legality_reply")
+    # 징계권자 조치 내용(확인·감경·유예·심사청구)과 일자를 한 질문으로 받는다(2026-12-05 사용자 지정).
+    # 의결기록 '(1) 조치'는 징계권자 자필이라 채우지 않고, 징계(원심)사건기록 '조치 결과·일자'와 기한·확인사항 표에 쓴다.
+    act, adate = rec(cf, "authority_action"), rec(cf, "action_date")
+    if not act or not adate:
+        text = C.ASK["final_date"] if act and not adate else (C.ASK["final_action"] if adate and not act else C.ASK["final"])
+        if disp == "군기교육" and not act:  # 적법성심사 의견 회신 → 그에 따른 조치 순서를 안내(2026-12-13 사용자 요청)
+            lr = val(cf, "legality_review")
+            not_yet = rec(cf, "legality_requested_date") and not val(cf, "legality_requested_date")
+            if (lr != "applicable" and lr != "not_applicable") or (lr == "applicable" and not_yet):
+                text = C.LEGALITY_NOT_REQUESTED + text
+            elif lr == "applicable" and not val(cf, "legality_reply"):
+                text = C.LEGALITY_BEFORE_ACTION + text
+        return _q("final", text)
+    if val(cf, "authority_action") == "확인" and not val(cf, "final_disposition"):
+        return _q("final", C.ASK["final_confirmed"])  # 6단계 의결 결과가 비어 있으면 '확인'의 처분을 알 수 없다
+    if val(cf, "authority_action") == "감경" and not rec(cf, "final_disposition"):
+        return _q("final", C.ASK["final_reduced"])  # 처분서에 들어갈 감경한 처분
+    if val(cf, "authority_action") == "유예" and not rec(cf, "deferral_reason"):
+        return _q("deferral_reason")  # 별지 제14호 징계유예 통지서 '4. 유예사유'(훈령 제46조①, 2026-12-06 사용자 요청)
+    if final_kind(case) == "강등" and not rec(cf, "approval_needed"):
+        return _q("approval")
+    # 승인 회신(규칙 P07_APPROVAL이 확인하는 값). 묻지 않으면 강등 사건은 늘 '회신 없음'으로 막혔다(2026-12-06 감사)
+    if final_kind(case) == "강등" and val(cf, "approval_needed") == "yes" and not rec(cf, "approval_reply"):
+        return _q("approval_reply")
+    return None
+
+
+def _ask_step8(case: dict, state: dict) -> Question | None:
+    """8단계(처분)에서 다음에 물을 질문."""
+    cf = case["case_fields"]
+    flags = set(state.get("flags", []))
+    if not rec(cf, "disposition_date"):
+        return _q("disposition_date")
+    if not rec(cf, "delivery_status"):
+        return _q("delivery")
+    victims = [p for p in case["parties"] if val(p["fields"], "relation") == "피해자"]
+    if victims and "victim_result" not in flags:
+        if all(val(p["fields"], "result_notice") == "yes" for p in victims):  # 3단계에서 원했으면 확인만(대본 §5)
+            who = "·".join(val(p["fields"], "alias") or "피해자" for p in victims)
+            return _q("victim_result", C.ASK["victim_result_confirm"].format(who=who, ga=_ga(who)))
+        return _q("victim_result")  # 원하지 않았거나 모르면 다시 묻고 기록
+    return None
+
+
+def _ask_step9(case: dict, state: dict) -> Question | None:
+    """9단계(집행)에서 다음에 물을 질문."""
+    cf = case["case_fields"]
+    flags = set(state.get("flags", []))
+    if not rec(cf, "recipient_order"):
+        return _q("order")
+    if val(cf, "final_disposition") == "군기교육" and not rec(cf, "recipient_edu"):
+        return _q("edu_recipient" if "edu" in flags or rec(cf, "edu_planned_date") else "edu")
+    if not rec(cf, "order_date"):  # 입소 예정일 답이 발령일로 들어가지 않게 마지막에 묻는다
+        return _q("order_date")
+    return None
+
+
+def _ask_step10(case: dict, state: dict) -> Question | None:
+    """10단계(결과 정리)에서 다음에 물을 질문."""
+    cf = case["case_fields"]
+    if not rec(cf, "result_summary"):
+        return _q("result_summary")
+    if not rec(cf, "remaining_procedures"):
+        return _q("remaining")
+    if not rec(cf, "recipient_report"):
+        return _q("recipient_report")
+    if not rec(cf, "report_date"):
+        return _q("report_date")
+    return None
+
+
+_STEP_QUESTIONS = {1: _ask_step1, 2: _ask_step2, 3: _ask_step3, 4: _ask_step4, 5: _ask_step5, 6: _ask_step6, 7: _ask_step7, 8: _ask_step8, 9: _ask_step9, 10: _ask_step10}
+
+
+def next_question(case: dict, step: int, state: dict) -> Question | None:
+    """이 단계에서 다음에 물을 질문(없으면 None). 단계마다 한 함수(_ask_stepN)에 차례를 둔다."""
+    if step not in (1, 2, 3, 4, 10) and route.warning_path(case):  # 1~4단계는 경로가 갈리기 전, 10단계 결과 정리는 모든 경로가 같다(2026-12-14)
+        return _warning_step(case, step, case["case_fields"])
+    ask = _STEP_QUESTIONS.get(step)
+    return ask(case, state) if ask else None
 
 
 def _warning_step(case: dict, step: int, cf: dict) -> Question | None:

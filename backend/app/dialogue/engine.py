@@ -334,7 +334,6 @@ from .engine_public import (  # noqa: F401
     ROUTE_FIELDS,
     _FREE_MAX,
     _HOUR,
-    _INDIRECT_SLOTS,
     _REQ_TAIL,
     _SAY_A,
     _SAY_Q,
@@ -1341,7 +1340,7 @@ def _turn_interpret(tn: _Turn):
         if blank:
             tn.router = None
         uncertain = ((I.is_ambiguous if tn.router else I.likely_question)(_bare(tn.ftext))  # 인용한 말 속 물음·부탁은 보지 않는다
-                     and not _is_unknown(tn.ftext) and tn.cur.slot not in _INDIRECT_SLOTS and not _fully_read(tn.cur, tn.ftext))
+                     and not _is_unknown(tn.ftext) and not _fully_read(tn.cur, tn.ftext))
         if uncertain and tn.cur.slot == "change" and RV.read(tn.case, tn.ftext, _nth(tn.ftext)).items:
             uncertain = False  # 달라진 점: 해석기가 고칠 곳을 읽은 말('…에서 11월 5일로 바꿔야 해요')은 답이다(2026-12-07 감사)
         if uncertain and tn.cur.slot == "change" and _CHANGER.get() is not None:
