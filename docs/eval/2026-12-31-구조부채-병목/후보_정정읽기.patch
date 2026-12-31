@@ -1,0 +1,621 @@
+diff --git a/backend/app/api/routes_dialogue.py b/backend/app/api/routes_dialogue.py
+index 517daa4..ae53830 100644
+--- a/backend/app/api/routes_dialogue.py
++++ b/backend/app/api/routes_dialogue.py
+@@ -131,6 +131,15 @@ def register(app, ctx) -> None:
+ 
+         return lambda acts, said: change.ask_with(ctx.adapter.complete_json, acts, said)
+ 
++    def _fixer():
++        """정정 전용 AI 읽기(dialogue/fixread, 후보 — 기본 꺼짐): 실제 AI 모델이 있을 때만. 검증은 fixread.check와 엔진(_fix_by_ai)."""
++        st = ctx.adapter.status()
++        if not ctx.settings.fix_ai or not (st.available and st.kind == "llm" and hasattr(ctx.adapter, "complete_json")):
++            return None
++        from ..dialogue import fixread  # noqa: PLC0415
++
++        return lambda targets, question, said: fixread.ask_with(ctx.adapter.complete_json, targets, question, said)
++
+     aheads: dict[int, Any] = {}
+ 
+     def _recommender():
+@@ -217,7 +226,7 @@ def register(app, ctx) -> None:
+                               router=_router(), placer=_placer(), reader=_reader(step),
+                               read_all=ctx.settings.interpret == "always", read_wide=ctx.settings.interpret == "wide",
+                               structurer=_structurer(), polisher=_polisher(), recommender=_recommender(), polish_later=True,
+-                              kinder=_kinder(), changer=_changer(), locator=_locator())
++                              kinder=_kinder(), changer=_changer(), locator=_locator(), fixer=_fixer())
+             _plan_ahead(ov.db, case_id, step, msgs)
+             return msgs, case_svc.get_case(ov.db, case_id)["revision"]
+         # 추출에 AI를 쓰면 다른 요청(문장 강조)이 모델을 쓰는 동안 기다릴 수 있다. 이벤트 루프를 막지 않게 작업 스레드에서 처리한다.
+diff --git a/backend/app/config.py b/backend/app/config.py
+index fb49a69..02edd3f 100644
+--- a/backend/app/config.py
++++ b/backend/app/config.py
+@@ -42,6 +42,8 @@ class Settings:
+     kinds: bool = True
+     # 행위 장소 고르기(dialogue/where, 2026-12-27): '…에서'가 행위한 곳인지 AI가 문맥으로 고른다. 끄기 DA_WHERE=0
+     where: bool = True
++    # 정정 전용 AI 읽기(dialogue/fixread, 2026-12-31 후보): 규칙이 가리지 못한 고쳐 말하기를 AI가 읽는다. 실측 전이라 기본 꺼짐, 켜기 DA_FIX_AI=1
++    fix_ai: bool = False
+     # 4단계 달라진 점 AI 해석(dialogue/change, 2026-12-13): 규칙이 못 읽은 말만, 검증한 구절만 반영. 끄기 DA_CHANGE=0
+     change: bool = True
+ 
+@@ -105,6 +107,7 @@ def load_settings() -> Settings:
+                     recommend=os.environ.get("DA_RECOMMEND", "1" if Settings.recommend else "0") == "1",
+                     kinds=os.environ.get("DA_KINDS", "1" if Settings.kinds else "0") == "1",
+                     where=os.environ.get("DA_WHERE", "1" if Settings.where else "0") == "1",
++                    fix_ai=os.environ.get("DA_FIX_AI", "1" if Settings.fix_ai else "0") == "1",
+                     change=os.environ.get("DA_CHANGE", "1" if Settings.change else "0") == "1")
+ 
+ 
+diff --git a/backend/app/dialogue/engine.py b/backend/app/dialogue/engine.py
+index a545b55..29ae631 100644
+--- a/backend/app/dialogue/engine.py
++++ b/backend/app/dialogue/engine.py
+@@ -243,7 +243,8 @@ from .engine_slots import (  # noqa: F401
+     _BARE_NAME,
+     _BARE_NUM,
+     _BARE_NUMBER,
+-    _CHANGE_REQ,
++    _CHANGE_REQ_END,
++    _CHANGE_TO,
+     _COMIT,
+     _COORD,
+     _COUNTISH,
+@@ -416,6 +417,7 @@ from .engine_interp import (  # noqa: F401
+     _extra_items,
+     _fact_words,
+     _field_named,
++    _fix_by_ai,
+     _fix_by_old_value,
+     _fix_fields,
+     _fix_items,
+@@ -948,13 +950,13 @@ def _handle(db: Database, case: dict, step: int, text: str, extractor: Extractor
+             router: "I.Router | None" = None, placer: "P.Placer | None" = None,
+             reader: "R.Reader | None" = None, read_all: bool = False, read_wide: bool = False,
+             structurer: "SU.Asker | None" = None, polisher=None, recommender=None, polish_later: bool = False,
+-            kinder=None, changer=None, locator=None) -> list[dict]:
++            kinder=None, changer=None, locator=None, fixer=None) -> list[dict]:
+     """reader(말 해석기, P3)가 있으면 의도 판별(router)·자리 고르기(placer) 대신 한 번의 해석을 함께 쓴다.
+     read_all: 규칙이 확신하는 말도 모두 AI에게 먼저 보인다('AI 먼저' 방식, 비교 측정용)."""
+     tn = _Turn(
+         db=db, case=case, step=step, text=text, extractor=extractor, rid=rid, can_summarize=can_summarize,
+         router=router, placer=placer, reader=reader, read_all=read_all, read_wide=read_wide, structurer=structurer,
+-        polisher=polisher, recommender=recommender, polish_later=polish_later, kinder=kinder, changer=changer, locator=locator)
++        polisher=polisher, recommender=recommender, polish_later=polish_later, kinder=kinder, changer=changer, locator=locator, fixer=fixer)
+     for stage in _TURN_STAGES:  # 단계마다: 이 턴을 끝냈으면 보낼 메시지, 아니면 None
+         sent = stage(tn)
+         if sent is not None:
+@@ -1216,6 +1218,11 @@ def _turn_interpret(tn: _Turn):
+         # 한 마디뿐인 말도 앞 칸을 고친 말이면('아까 비위 유형 없다고 했는데 갑질로 넣어 주세요') 지금 질문의 답으로 읽지 않는다(2026-12-07 감사)
+         tn.ftext, more_fix = _value_fixes(tn.case, tn.step, tn.st, tn.cur, tn.ftext, prior=bool(tn.fix_extra), db=tn.db)
+         tn.fix_extra += [x for x in more_fix if x["path"] not in {y["path"] for y in tn.fix_extra}]
++        if tn.fixer is not None and tn.ftext:
++            # 규칙이 가리지 못한 고쳐 말하기를 AI가 읽는다(후보 P1, 기본 꺼짐): AI는 항목과 구절만, 값은 그 항목 질문의 규칙이 읽는다
++            tn.ftext, ai_fix = _fix_by_ai(tn.db, tn.case, tn.step, tn.st, tn.cur, tn.ftext, tn.fixer, {x["path"] for x in tn.fix_extra})
++            tn.fix_extra += ai_fix
++            more_fix = more_fix + ai_fix
+         if more_fix and tn.ftext and (P.asks_wait(_bare(tn.ftext).strip(" ,")) or P.is_chatter(_bare(tn.ftext).strip(" ,"))):
+             tn.ftext = ""  # 고쳐 말한 값을 떼고 남은 말이 '잠깐만요'뿐이면 지금 질문의 답이 아니다('확정하기 전에 …' — 확정으로 받지 않음)
+     if (tn.step == 4 and tn.cur.slot not in ("changes", "change") and any(x["path"].startswith("/acts/") for x in tn.fix_extra)
+diff --git a/backend/app/dialogue/engine_interp.py b/backend/app/dialogue/engine_interp.py
+index 5ef98d6..477672e 100644
+--- a/backend/app/dialogue/engine_interp.py
++++ b/backend/app/dialogue/engine_interp.py
+@@ -8,6 +8,7 @@ import re
+ from ..domain import fields as F
+ from ..domain import ranks as _ranks
+ from ..inference import extract as X
++from . import fixread as FX
+ from . import concrete, late, plan, when  # noqa: F401
+ from . import morph as MO  # noqa: E402
+ from . import early as EY
+@@ -51,7 +52,9 @@ from .engine_read import (  # noqa: F401
+     _slot_labels,
+ )
+ from .engine_slots import (  # noqa: F401
+-    _CHANGE_REQ,
++    _READERS,
++    _CHANGE_REQ_END,
++    _CHANGE_TO,
+     _SERVICE_NO,
+     _answer,
+     _unknown_items,
+@@ -455,11 +458,11 @@ def _slot_paths(q: plan.Question, case: dict) -> list[str]:
+     return [i["path"] for i in _unknown_items(q, case)[0]]
+ 
+ 
+-def _prev_targets(case: dict, step: int, st: dict, cur: plan.Question) -> list[tuple]:
++def _prev_targets(case: dict, step: int, st: dict, cur: plan.Question, slots: tuple = (), limit: int = PREV_MAX) -> list[tuple]:
+     """말 해석기(AI)에 보일 '앞에서 이미 답한 질문'(이름표, 질문 칸, 현재 값, 일, 질문 글). 고쳐 말한 조각을 그 질문의 규칙으로 다시 읽는다."""
+     acts = case.get("acts") or []
+     out: list[tuple] = []
+-    for slot in reversed(_REREAD_SLOTS):
++    for slot in reversed(slots or _REREAD_SLOTS):
+         for act in (acts if slot in ("duty", "charge") else [None]):
+             if slot == cur.slot and (act["id"] if act else None) == cur.act_id:
+                 continue
+@@ -477,11 +480,59 @@ def _prev_targets(case: dict, step: int, st: dict, cur: plan.Question) -> list[t
+             v = _path_value(case, fields[0])
+             now_v = f"현재 값: {R._show(v)}" if v not in (None, "") else "이미 답함"  # noqa: SLF001
+             out.append((lab, slot, now_v, q.act_id, q.text))
+-            if len(out) >= PREV_MAX:
++            if len(out) >= limit:
+                 return out
+     return out
+ 
+ 
++def _answered_slots() -> tuple:
++    """고쳐 말할 수 있는 질문(정정 전용 AI 읽기의 후보): 칸 등록부의 질문 전부. 따로 목록을 적지 않는다 —
++    답한 칸이 없거나(_prev_targets) 그 질문의 규칙이 구절을 읽지 못하면(_prev_items) 걸러진다."""
++    return tuple(s for s in list(_READERS) + list(late.SPECS) if s not in _FREE_SLOTS and s not in ("done", "change", "changes"))
++
++
++def _fix_by_ai(db, case: dict, step: int, st: dict, cur: plan.Question, ftext: str, fixer, taken: set) -> tuple[str, list[dict]]:
++    """규칙이 가리지 못한 고쳐 말하기를 AI가 읽는다(dialogue/fixread). 반환: (지금 질문의 답으로 남은 말, 고칠 항목).
++    AI는 이미 답한 항목과 새 값 구절만 고른다. 구절은 고쳐 말한 마디(또는 바로 뒤 마디)에 있어야 하고,
++    값은 그 항목 질문의 규칙이 읽어 낸 것만(_prev_items), 지금 값과 다를 때만 받는다."""
++    clauses = _fix_split(ftext)
++    fixing = {k for k, c in enumerate(clauses) if _FIX_CUE.search(_bare(c)) and not _no_fix(c) and not _guessed_fix(c)}
++    if not fixing:
++        return ftext, []
++    targets = _prev_targets(case, step, st, cur, _answered_slots(), FX.MAX_TARGETS)
++    if not targets:
++        return ftext, []
++    try:
++        own = set(_slot_paths(cur, case))
++    except Exception:  # noqa: BLE001
++        own = set()
++    items: list[dict] = []
++    used: set[int] = set()
++    for n, quote in fixer(targets, cur.text, ftext) or []:
++        lab, slot, _hint, act_id, qtext = targets[n]
++        k = next((k for k, c in enumerate(clauses) if quote in c and (k in fixing or k - 1 in fixing)), None)
++        if k is None:
++            continue
++        # 근거: 고쳐 말한 마디(표지가 있는 마디와 구절이 있는 마디)에 그 항목의 이름 낱말이나 지금 값이 있어야 한다
++        near = " ".join(clauses[x] for x in sorted({k, k - 1} & (fixing | {k})))
++        q = plan.Question(slot, qtext, None, act_id)
++        words = {w for lb in _slot_labels(q, case, st) for w in _WORD2.findall(lb)} | _question_words(qtext)
++        now = [str(v) for v in (_path_value(case, pth) for pth in _slot_paths(q, case)) if v not in (None, "")]
++        if not (any(len(w) >= 2 and _word_occurs(w, near) for w in words)
++                or any(len(v) >= 2 and v in near.replace(quote, " ") for v in now)):
++            continue
++        its = [i for i in _prev_items(db, case, st, R.Target(0, "prev", lab, slot, "", act_id, qtext), quote)
++               if i["path"] not in own and i["path"] not in taken and str(_path_value(case, i["path"])) != str(i["value"])]
++        if not its:
++            continue
++        have = {x["path"] for x in items}
++        items += [i for i in its if i["path"] not in have]
++        used |= {k} | ({k - 1} if k not in fixing else set())
++    if not items:
++        return ftext, []
++    return " ".join(c for k, c in enumerate(clauses) if k not in used), items
++
++
+ def _path_value(case: dict, path: str):
+     parts = path.strip("/").split("/")
+     try:
+@@ -706,17 +757,21 @@ def _fix_reread(case: dict, step: int, st: dict, cur: plan.Question, unit: str,
+     """③ 고쳤다고 밝힌 뒤의 말을, 그 칸 이름이 든 앞 질문 하나의 규칙으로 다시 읽는다."""
+     import copy as _copy  # noqa: PLC0415
+     parts = _ADMIT.split(unit)
++    named = False  # 칸 이름을 주제어·목적어로 짚었다(중심어로 견준다)
+     if len(parts) >= 2 and parts[-1].strip():
+         tail, head = parts[-1].strip(), " ".join(parts[:-1])
+     else:  # '(앞에서 고른) 의무 조항은 제26조 말고 제27조로 바꿔 주세요': 주제어가 칸 이름, 나머지가 새 값
+-        m = _TOPIC.match(unit.strip())
+-        if not m or not (_CHANGE_REQ.search(m.group("rest")) or _FILL_CUE.search(m.group("topic"))):
++        # 고쳐 달라는 끝맺음('…로 다시 고쳐 주세요')이면 고칠 칸을 목적어로도 가리킨다('건의를 …로 바꿔 주세요', 2026-12-31)
++        m = _TOPIC.match(unit.strip()) or (_FIX_OBJ.match(unit.strip()) if _CHANGE_REQ_END.search(unit.strip()) else None)
++        if not m or not (_CHANGE_TO.search(m.group("rest")) or _CHANGE_REQ_END.search(m.group("rest").strip())
++                         or _FILL_CUE.search(m.group("topic"))):
+             return None
+         head, tail = m.group("topic"), m.group("rest").strip()
++        named = True
+         nb = _NB_SPLIT.match(tail)  # 'A 말고 B로' — 새 값은 B
+         moved = None if nb or RV.contrast_kind(tail) != "moved" else RV._split_contrast(tail)  # noqa: SLF001 — 'A에서 B로 바꿔' — 새 값은 B
+         tail = nb.group("post") if nb else (moved[1] if moved else tail)
+-        tail = tail[:_CHANGE_REQ.search(tail).start()].strip() if _CHANGE_REQ.search(tail) else tail
++        tail = _asked_value(tail)
+     acts = case.get("acts") or []
+     n = _nth(unit)
+     act = (next((a for a in acts if a["position"] == n), None) if n else
+@@ -738,6 +793,9 @@ def _fix_reread(case: dict, step: int, st: dict, cur: plan.Question, unit: str,
+         # 붙여 쓴 이름표 낱말은 띄어 말해도 같은 낱말이다('비위유형' ↔ '비위 유형'). 더 길게 맞은 이름이 더 구체적인 단서다
+         got = [w for w in words if len(w) >= 2 and (_word_occurs(w, head) or _compound_head(w, head)
+                                                     or (len(w) >= 4 and w in re.sub(r"\s+", "", head)))]
++        if not got and named:  # 짚은 이름의 중심어로 견준다('건명' ↔ '징계건명') — 주제어 길(_topic_parts)과 같은 방법
++            hn = _head_noun(head)
++            got = [w for w in words if len(hn) >= 2 and _same_head(hn, w)]
+         if got:
+             found.append(((len(got), sum(map(len, got))), q, fields))
+     # 칸 이름이 든 앞 질문 가운데 그 질문의 규칙이 뒤의 말을 읽어 내는 것만(여럿이면 칸 이름 낱말이 가장 많이 겹친 하나)
+@@ -762,7 +820,39 @@ def _fix_reread(case: dict, step: int, st: dict, cur: plan.Question, unit: str,
+         return None
+     best = max(h for h, _i in read)
+     top = [its for h, its in read if h == best]
+-    return top[0] if len(top) == 1 else None
++    if len(top) == 1:
++        return top[0]
++    # 가리킨 질문이 여럿이어도 실제로 바뀌는 칸과 값이 같으면 모호하지 않다('건의'와 '서면경고 건의' 질문이 같은 값을 읽음)
++    eff = [sorted((i["path"], str(i["value"])) for i in its if str(_path_value(case, i["path"])) != str(i["value"]))
++           for its in top]
++    return top[0] if eff[0] and all(e == eff[0] for e in eff) else None
++
++
++_FIX_OBJ = re.compile(r"^\s*(?:(?:아|참|음|그리고|근데|그런데|또)[,\s]+)*(?P<topic>[가-힣A-Za-z0-9·\s]{2,24}?)(?:을|를)[,\s]+(?P<rest>\S.*)$", re.S)
++
++
++_TO_BEFORE_REQ = re.compile(r"(?:으로|로)\s+(?:\S+\s+){0,2}?$")
++
++
++def _asked_value(tail: str) -> str:
++    """고쳐 달라는 말에서 새 값만: '…(으)로 [다시] 고쳐 주세요'의 '(으)로' 앞."""
++    mt = _CHANGE_TO.search(tail)
++    if mt:
++        return tail[:mt.start()].strip()
++    me = _CHANGE_REQ_END.search(tail.strip())
++    if me:
++        head = tail.strip()[:me.start()]
++        mm = _TO_BEFORE_REQ.search(head)
++        return (head[:mm.start()] if mm else head).strip()
++    return tail
++
++
++def _head_noun(np: str) -> str:
++    """명사구의 중심어(마지막 낱말, 조사 뗌). 가벼운 말('항목·쪽·부분')로 끝나면 그 앞 낱말."""
++    toks = np.split()
++    if len(toks) >= 2 and _HEAD_JOSA.sub("", toks[-1]) in _LIGHT_HEAD:
++        toks = toks[:-1]
++    return _HEAD_JOSA.sub("", _STEM_JOSA.sub("", toks[-1])) if toks else ""
+ 
+ 
+ def _compound_head(w: str, text: str) -> bool:
+@@ -1431,7 +1521,7 @@ def _extra_items(db, case: dict, step: int, st: dict, cur: plan.Question, parts:
+         elif t.kind == "prev":
+             # 앞 답 고치기는 고쳐 말하는 표지가 말에 있고, 같은 조각을 다른 자리에도 배정하지 않았을 때만(AI 표시를 꼴로 확인)
+             dup = any(o is not p and o.quote == p.quote for o in parts)
+-            cue = _FIX_CUE.search(_bare(said)) or _CHANGE_REQ.search(_bare(said))
++            cue = _FIX_CUE.search(_bare(said)) or _CHANGE_TO.search(_bare(said))
+             its = [] if dup or not cue else _prev_items(db, case, st, t, p.quote)
+             if not its:
+                 loose += 1
+diff --git a/backend/app/dialogue/engine_slots.py b/backend/app/dialogue/engine_slots.py
+index 0cb1b00..1c9b206 100644
+--- a/backend/app/dialogue/engine_slots.py
++++ b/backend/app/dialogue/engine_slots.py
+@@ -876,6 +876,10 @@ def _join_ok(syl: str, j: str) -> bool:
+     return has if j in ("과", "이랑") else not has
+ 
+ 
++# 바꾸거나 고쳐 달라는(하겠다는) 끝맺음: 문장의 마지막 서술어가 바꾸다·고치다·수정하다 …
++_CHANGE_REQ_END = re.compile(r"(?:바꿔|바꾸어|바꿀|고쳐|고칠|수정해|수정할|변경해|변경할|정정해|정정할|교체해|교체할)\s*(?:주|줘|줄|달|드|놓|두|게|께|야|도)\S*[\s.!~…]*$")
++
++
+ _PRED_END = re.compile(r"(?:[았었였했됐겠]|받았|드렸|왔|났)(?:어요?|어|습니다|다|네요?|죠|지요|대요|래요|고요?|답니다)\s*[.!~]?\s*$"
+                        r"|(?:합니다|됩니다|입니다만|이었어요|였어요)\s*[.!~]?\s*$")
+ 
+@@ -889,7 +893,7 @@ def _material_asks(sent: str) -> bool:
+ def _not_material_sentence(sent: str) -> bool:
+     """자료 목록 답 속 문장 가운데 자료를 말하지 않은 문장인가: 서류·증거 낱말이 없고(끝이 '…서·…록·…영상' 등인 낱말 없음)
+     정리한 뒤에도 서술어(지난 일·사정)로 끝난다('사건번호 2026-52로 부여받았어요'). 자료 이름은 명사구라 서술어로 끝나지 않는다."""
+-    if _CHANGE_REQ.search(SH.norm(sent)):
++    if _CHANGE_TO.search(SH.norm(sent)):
+         return True  # '피해자 A의 진술서는 진술조서로 바꿔 주세요': 고쳐 달라는 말이다(자료 이름이 아님, 2026-12-07 감사)
+     if _material_asks(sent):
+         return True  # 확인을 구하거나 묻는 끝맺음('…넣으면 실명이 나가는 건 아니죠', '…넣어야 하나요?'): 자료 이름이 아니다(2026-12-10 D4)
+@@ -1275,6 +1279,5 @@ _BARE_NUMBER = re.compile(r"\s*\d{1,2}\s*(?:번|번째)?\s*(?:이요|요|으로|
+ _SERVICE_NO = re.compile(r"\d{2,4}-\d{4,9}")
+ 
+ 
+-# 새 값을 짚어 바꿔 달라는 꼴('…(으)로 바꿔'). 같은 이름으로 앞에 있던 '고쳐 달라는 끝맺음' 정의는 이 정의에 덮여 한 번도 쓰이지 않아 지웠다
+-# (2026-12-31 — 덮인 정의를 살리면 동작이 바뀌므로 살리지 않았다. 후보 기록: docs/eval/2026-12-31-구조부채-병목)
+-_CHANGE_REQ = re.compile(r"(?:으로|로)\s*(?:바꿔|바꾸어|변경|수정|고쳐|정정)")
++# 새 값을 짚어 바꿔 달라는 꼴('…(으)로 바꿔'). 고쳐 달라는 끝맺음(_CHANGE_REQ_END)과 다른 꼴이다
++_CHANGE_TO = re.compile(r"(?:으로|로)\s*(?:바꿔|바꾸어|변경|수정|고쳐|정정)")
+diff --git a/backend/app/dialogue/fixread.py b/backend/app/dialogue/fixread.py
+new file mode 100644
+index 0000000..9266f61
+--- /dev/null
++++ b/backend/app/dialogue/fixread.py
+@@ -0,0 +1,87 @@
++"""앞에서 답한 항목을 고쳐 말한 것을 AI가 읽는다(2026-12-31 후보 P1, 기본 꺼짐 `DA_FIX_AI`).
++
++고쳐 말하는 표지('잘못·아니라·바꿔 …')가 있는데 규칙이 고칠 곳을 가리지 못한 말만 A.X에게 보인다(규칙이 먼저).
++AI가 하는 일은 한 가지다: 이미 답한 항목 목록에서 **어느 항목**(이름으로)을 고치는지와 **새 값 구절**(담당자 말 그대로)을 고른다.
++값은 AI가 만들지 않는다 — 코드가 그 구절을 그 항목 질문의 규칙으로 다시 읽는다(엔진 `_prev_items`). 반영 조건:
++- 항목 이름이 보인 목록의 이름과 같다(번호로는 받지 않는다 — 실측에서 한 줄 밀린 번호를 냄).
++- 새 값 구절이 담당자 말에 글자 그대로 있다(띄어쓰기 차이만 허용).
++- 고쳐 말한 마디에 그 항목의 이름 낱말이나 지금 값이 있다(근거), 그 항목 질문의 규칙이 구절을 읽어 내고, 지금 값과 다르다(엔진이 확인).
++걸리면 버리고 예전(규칙만) 결과로 처리한다. 달라진 점 AI(dialogue/change)와 같은 꼴이다: AI는 구절을 고르고 코드는 대조한다.
++"""
++from __future__ import annotations
++
++import re
++
++MAX_TARGETS = 14  # 지시문에 보일 '이미 답한 항목' 수
++
++SYSTEM = """너는 군 징계업무 담당자의 입력을 돕는다. 담당자가 앞에서 이미 답한 내용을 고쳐 말했을 때, 어느 항목을 무엇으로 고치는지 찾는다.
++"이미 답한 항목" 목록(이름과 현재 값), "지금 질문", "담당자 말"을 본다.
++
++할 일:
++- 담당자 말 가운데 이미 답한 항목을 고치는 부분을 찾아 "고칠것"에 {"항목": "목록의 이름 그대로", "새값": "..."}로 넣는다.
++- 새값은 담당자 말에 적힌 구절을 글자 그대로 옮긴다. 줄이거나 바꾸지 않고, 목록에 보인 현재 값의 꼴로 다시 쓰지도 않는다. '…로 바꿔 주세요', '…가 맞습니다' 같은 말과 조사는 빼고 값만 옮긴다.
++- 지금 질문에 답한 부분은 고칠것에 넣지 않는다.
++- 목록에 없는 것을 고치는 말이거나, 새 값을 말하지 않았거나, 확실하지 않으면 고칠것을 비운다. 짐작하지 않는다.
++
++보기(다른 사건):
++이미 답한 항목:
++- 소속 (현재 값: 1중대)
++- 계급 (현재 값: 일병)
++- 수사기관 통보 (현재 값: 없음)
++지금 질문: 이 일에 쓸 의무 조항을 골라 주세요.
++담당자 말: 2번으로 할게요. 참, 계급을 틀리게 말했네요. 상병이 맞습니다.
++답: {"고칠것": [{"항목": "계급", "새값": "상병"}]}
++담당자 말: 1번이요. 아까 뭔가 잘못 말한 것 같은데 기억이 안 나네요.
++답: {"고칠것": []}
++
++설명 없이 JSON 하나만 출력한다: {"고칠것": [...]}"""
++
++SHOW_MAX = 30  # 목록에 보일 현재 값 길이(긴 값은 줄인다)
++HINT = "새값은 담당자 말에 적힌 글자 그대로여야 해요. 담당자 말에 없는 낱말을 넣지 말고 그 구절만 옮기세요."
++
++_SPACE = re.compile(r"\s+")
++
++
++def _short(hint: str) -> str:
++    return hint if len(hint) <= SHOW_MAX else hint[:SHOW_MAX].rstrip() + "…"
++
++
++def user_text(targets: list[tuple], question: str, said: str) -> str:
++    lines = [f"- {t[0]} ({_short(t[2])})" for t in targets]
++    return "이미 답한 항목:\n" + "\n".join(lines) + f"\n지금 질문: {_SPACE.sub(' ', question or '').strip()[:160]}\n담당자 말: {said}\n답:"
++
++
++def _rows(raw) -> list[tuple[str, str]]:
++    rows = raw.get("고칠것") if isinstance(raw, dict) else None
++    out = []
++    for row in rows if isinstance(rows, list) else []:
++        if isinstance(row, dict) and isinstance(row.get("항목"), str):
++            out.append((_SPACE.sub(" ", row["항목"]).strip(), str(row.get("새값") or "").strip().strip("‘’'\"“”")))
++    return out
++
++
++def check(raw, targets: list[tuple], said: str) -> list[tuple[int, str]]:
++    """AI 답 → (항목 순번(0부터), 새 값 구절). 목록에 없는 이름·말에 없는 구절은 버린다. 구절은 말에 적힌 그대로(띄어쓰기는 말의 것)."""
++    names = {_SPACE.sub(" ", t[0]).strip(): i for i, t in enumerate(targets)}
++    out: list[tuple[int, str]] = []
++    for name, quote in _rows(raw):
++        n = names.get(name)
++        if n is None or not quote or any(n == k for k, _q in out):
++            continue
++        m = re.search(r"\s*".join(re.escape(w) for w in quote.split()), said)
++        if m:
++            out.append((n, m.group(0)))
++    return out
++
++
++def ask_with(complete_json, targets: list[tuple], question: str, said: str) -> list[tuple[int, str]]:
++    """AI에게 묻는다. 고른 구절이 말에 없으면 까닭을 알려 한 번 더 묻는다. 호출이 실패하면 빈 목록(규칙 결과로 처리)."""
++    user = user_text(targets, question, said)
++    try:
++        raw = complete_json(SYSTEM, user, {"required": ["고칠것"]}, 200)
++        got = check(raw, targets, said)
++        if not got and any(q for _n, q in _rows(raw)):
++            got = check(complete_json(SYSTEM, user + " (앞 답의 문제: " + HINT + ")\n답:", {"required": ["고칠것"]}, 200), targets, said)
++        return got
++    except Exception:  # noqa: BLE001 — 모델 오류·대기 상한 초과는 규칙 결과로
++        return []
+diff --git a/backend/app/dialogue/interpret.py b/backend/app/dialogue/interpret.py
+index 0f4b24a..c184d92 100644
+--- a/backend/app/dialogue/interpret.py
++++ b/backend/app/dialogue/interpret.py
+@@ -484,7 +484,7 @@ def targets_for(case: dict, step: int, st: dict, cur, said: str | None = None) -
+     # 이미 답한 자리는 고쳐 말하는 표지가 말에 있을 때만 보인다: 표지가 없으면 코드가 그 조각을 어차피 받지 않으므로
+     # 목록만 길어져 작은 모델이 칸 이름을 베끼게 한다(2026-12-08 외부 검토·실측). said를 주지 않으면 예전처럼 모두 보인다.
+     b = E._bare(said) if said is not None else None  # noqa: SLF001
+-    fixing = b is None or bool(E._FIX_CUE.search(b) or E._CHANGE_REQ.search(b))  # noqa: SLF001
++    fixing = b is None or bool(E._FIX_CUE.search(b) or E._CHANGE_TO.search(b))  # noqa: SLF001
+     if PREV_TARGETS and fixing and 2 <= step <= 4:  # 앞에서 이미 답한 질문(고쳐 말할 때만): 그 질문의 규칙으로 다시 읽는다
+         for lab, slot, hint, act_id, text in E._prev_targets(case, step, st, cur):  # noqa: SLF001
+             add("prev", lab, slot, hint, act_id, text)
+diff --git a/backend/tests/test_fix_ai_1231.py b/backend/tests/test_fix_ai_1231.py
+new file mode 100644
+index 0000000..bebf2b9
+--- /dev/null
++++ b/backend/tests/test_fix_ai_1231.py
+@@ -0,0 +1,118 @@
++"""정정 전용 AI 읽기(dialogue/fixread, 2026-12-31 후보 P1 — 기본 꺼짐 `DA_FIX_AI`).
++
++고쳐 말하는 표지가 있는데 규칙이 고칠 곳을 가리지 못한 말만 AI에게 보인다. AI는 '이미 답한 항목 번호'와 '새 값 구절'만 낸다.
++반영은 코드가 검증한 것만: 구절이 말에 글자 그대로 있고, 그 항목 질문의 규칙이 그 구절을 읽어 내고, 지금 값과 다를 때.
++AI는 가짜(정해 둔 답)로 대신한다 — 여기서 보는 것은 코드의 검증과 연결이다.
++"""
++from __future__ import annotations
++
++import pytest
++
++from app.dialogue import engine as E
++from app.dialogue import fixread as FX
++from tests.flow24 import EV, flow  # noqa: F401
++
++TARGETS = [("군번", "service_number", "현재 값: 25-71234567", None, ""), ("직책", "position", "현재 값: 소총수", None, "")]
++
++
++def test_check_matches_targets_by_name_and_keeps_only_verbatim_quotes():
++    said = "아까 군번을 잘못 알려 드렸네요. 25-71234599가 맞습니다."
++    raw = {"고칠것": [{"항목": "군번", "새값": "25-71234599"}, {"항목": "계급", "새값": "25-71234599"}, {"항목": "직책", "새값": "분대장"}]}
++    assert FX.check(raw, TARGETS, said) == [(0, "25-71234599")]
++
++
++def test_check_does_not_trust_item_numbers():
++    # 실측(실제 A.X): 번호로 답하게 하면 한 줄 밀린 번호를 낸다(군번 6번을 7번 직책으로) — 이름으로만 받는다
++    said = "직책은 소총수 아니고 유탄수였어요"
++    assert FX.check({"고칠것": [{"항목": 2, "새값": "유탄수"}]}, TARGETS, said) == []
++    assert FX.check({"고칠것": [{"항목": " 직책 ", "새값": "유탄수"}]}, TARGETS, said) == [(1, "유탄수")]
++    assert FX.check({"고칠것": "없음"}, TARGETS, said) == []
++    assert FX.check(None, TARGETS, said) == []
++    assert FX.check({"고칠것": [{"항목": "직책", "새값": ""}]}, TARGETS, said) == []
++
++
++def test_prompt_lists_targets_by_name_with_short_current_values():
++    long = [("의무 근거", "duty", "현재 값: " + "가" * 80, "a1", "")]
++    user = FX.user_text(TARGETS + long, "피해자에게 고지했나요?", "네 했습니다. 군번이 틀렸네요 25-71234599입니다")
++    assert "- 군번 (현재 값: 25-71234567)" in user and "- 직책" in user and "25-71234599입니다" in user
++    assert "가" * 40 not in user          # 긴 값은 줄여 보인다(모델이 보인 값의 꼴을 따라 쓰지 않게)
++
++
++def test_ask_retries_once_when_the_quote_is_not_in_what_was_said():
++    said = "조항은 아까 21조라고 했는데 제29조로 바꿔 주세요"
++    answers = [{"고칠것": [{"항목": "직책", "새값": "기본법 제29조에 따르면"}]}, {"고칠것": [{"항목": "직책", "새값": "제29조"}]}]
++    seen = []
++
++    def complete_json(system, user, schema, max_tokens):
++        seen.append(user)
++        return answers[len(seen) - 1]
++    assert FX.ask_with(complete_json, TARGETS, "", said) == [(1, "제29조")]
++    assert len(seen) == 2 and "글자 그대로" in seen[1]
++
++
++def _with_fixer(monkeypatch, answer):
++    """handle에 가짜 정정 읽기를 끼운다(AI가 낼 답을 정해 둠). 부른 기록을 돌려준다."""
++    calls: list = []
++
++    def ask(targets, question, said):
++        calls.append((targets, said))
++        return FX.check(answer(targets), targets, said)
++    orig = E.handle
++    monkeypatch.setattr(E, "handle", lambda *a, **k: orig(*a, **{**k, "fixer": ask}))
++    return calls
++
++
++def _pick(label_part, quote):
++    def answer(targets):
++        name = next(t[0] for t in targets if label_part in t[0])
++        return {"고칠것": [{"항목": name, "새값": quote}]}
++    return answer
++
++
++TEXT = "네 고지했고 신청은 2026년 12월 5일에 전화로 했습니다. 참 아까 군번 끝자리를 잘못 불렀네요, 25-71234599가 맞는 번호입니다."
++
++
++def test_without_ai_the_rules_cannot_place_this_fix(flow):  # noqa: F811
++    off = flow.turn("base", 3, "victim_request", TEXT, 1)
++    assert "subject/service_number" not in off.diff
++
++
++def test_ai_reading_fixes_an_earlier_answer_the_rules_could_not_place(flow, monkeypatch):  # noqa: F811
++    calls = _with_fixer(monkeypatch, _pick("군번", "25-71234599"))
++    on = flow.turn("base", 3, "victim_request", TEXT, 1)
++    assert calls, "고쳐 말하는 표지가 있고 규칙이 못 가린 말은 AI에게 보인다"
++    assert on.after.get("subject/service_number") == "25-71234599"
++    assert on.after.get("party1/schedule_request_date") == "2026-12-05"   # 지금 질문의 답은 그대로 읽힌다
++
++
++def test_ai_quote_the_slot_rule_cannot_read_is_dropped(flow, monkeypatch):  # noqa: F811
++    _with_fixer(monkeypatch, _pick("군번", "맞는 번호"))       # 말에는 있지만 군번 꼴이 아닌 구절
++    on = flow.turn("base", 3, "victim_request", TEXT, 1)
++    assert "subject/service_number" not in on.diff
++
++
++def test_rules_first_ai_is_not_called_when_rules_place_the_fix(flow, monkeypatch):  # noqa: F811
++    calls = _with_fixer(monkeypatch, _pick("군번", "09-123465"))
++    on = flow.turn("money", 2, "duty", "1번으로 하고, 군번을 잘못 불렀어요. 09-123456이 아니라 09-123465입니다.", 1)
++    assert not calls and on.after.get("subject/service_number") == "09-123465"
++
++
++def test_no_fix_cue_no_call(flow, monkeypatch):  # noqa: F811
++    calls = _with_fixer(monkeypatch, _pick("군번", "25-71234599"))
++    flow.turn("base", 3, "victim_request", "네 고지했고 신청은 2026년 12월 5일에 전화로 했습니다.", 1)
++    assert not calls
++
++
++def test_ai_pick_without_grounds_in_the_fixing_clause_is_dropped(flow, monkeypatch):  # noqa: F811
++    # 실측(실제 A.X)에서 나온 오답: 군번을 고친 말인데 직책을 골랐다. 고쳐 말한 마디에 그 항목의 이름도 지금 값도 없으면 받지 않는다
++    _with_fixer(monkeypatch, _pick("직책", "25-71234599"))
++    on = flow.turn("base", 3, "victim_request", TEXT, 1)
++    assert "subject/position" not in on.diff
++    assert on.after.get("party1/schedule_request_date") == "2026-12-05"
++
++
++def test_ai_pick_grounded_by_the_current_value_is_taken(flow, monkeypatch):  # noqa: F811
++    # 항목 이름 없이 지금 값을 짚어 고친 말('운전병이라고 잘못 …'): 지금 값이 근거다
++    _with_fixer(monkeypatch, _pick("직책", "정비병"))
++    on = flow.turn("base", 4, "execution", "지장 없습니다. 아 그런데 운전병이라고 잘못 말씀드렸습니다. 실제로는 정비병입니다.", 1)
++    assert on.after.get("subject/position") == "정비병" and on.after.get("case/execution_check") == "ok"
+diff --git a/backend/tests/test_fix_target_1231.py b/backend/tests/test_fix_target_1231.py
+new file mode 100644
+index 0000000..65b0ed7
+--- /dev/null
++++ b/backend/tests/test_fix_target_1231.py
+@@ -0,0 +1,47 @@
++"""앞 답을 고쳐 달라는 말에서 '어느 칸인가'를 한 가지 방법으로 가린다(2026-12-31 구조 정리).
++
++예전에는 고쳐 달라는 말을 다시 읽는 길(_fix_reread)이 주제어 길(_topic_parts)과 다른 방법으로 칸 이름을 견줬고,
++'…(으)로 바꿔' 한 꼴만 고쳐 달라는 말로 보았다(같은 이름의 두 꼴 규칙이 겹쳐 '고쳐 달라는 끝맺음' 정의가 쓰이지 않았음).
++- 고쳐 달라는 끝맺음이면 고쳐 달라는 말이다('…로 다시 고쳐 주세요' — '로'와 동사 사이에 다른 말이 있어도).
++- 칸 이름은 중심어로 견준다('건명' ↔ '징계건명' — 주제어 길과 같은 방법).
++- 고칠 칸은 목적어로도 가리킨다('건의를 …로 바꿔 주세요').
++- 가리킨 질문이 둘이어도 읽어 낸 결과가 같으면 모호하지 않다.
++가상 문장, AI 없음. 한 턴씩 사건 전체를 전후 비교한다.
++"""
++from __future__ import annotations
++
++import pytest
++
++from tests.flow24 import EV, flow  # noqa: F401
++
++_CASES = [
++    ("base", 2, "charge", 1, "1번으로 할게요. 의무 조항은 제26조 말고 제27조 제1항 제4호로 다시 고쳐 주세요.",
++     {"act1/charge_category": "품위유지의무위반(영내 폭행·가혹행위)", "case/surcharge_applicable": "no", "act1/duty_basis": "*제27조|제4호"}),
++    ("base", 3, "victim_prefs", 1, "피해자 A는 출석해서 진술하겠답니다. 그리고 2단계에서 고른 건명은 품위유지의무위반(그 밖의 비행사실)로 고쳐 주세요.",
++     {"party1/statement_intent": "yes", "party1/result_notice": ["<모름>", "unknown"], "party1/schedule_notice": ["<모름>", "unknown"],
++      "act1/charge_category": "품위유지의무위반(그 밖의 비행사실)"}),
++    ("notreq", 4, "not_required_reason", 1, "건의를 서면경고 포함으로 고쳐 주세요. 사유는 피해자와 합의한 점입니다.",
++     {"case/warning_planned": "yes", "case/not_required_reason": "*합의"}),
++]
++
++
++@pytest.mark.parametrize("variant,step,slot,nth,text,expect", _CASES, ids=[c[4][:20] for c in _CASES])
++def test_change_request_names_an_earlier_answer(flow, variant, step, slot, nth, text, expect):  # noqa: F811
++    t = flow.turn(variant, step, slot, text, nth)
++    verdict, why = EV.judge(t.before, t.after, expect, text, slot)
++    assert verdict == "ok", (text, why, t.diff)
++
++
++_KEEP = [
++    # 고쳐 달라는 말이 아니다: 지금 질문의 답 그대로
++    ("base", 3, "materials", 1, "피해자 A 진술서, 수정해서 다시 받은 진술조서입니다."),
++    # 가리킨 칸이 없다: 고치지 않는다
++    ("base", 2, "charge", 1, "1번이요. 그것은 나중에 다시 고쳐 주세요."),
++]
++
++
++@pytest.mark.parametrize("variant,step,slot,nth,text", _KEEP, ids=[c[4][:20] for c in _KEEP])
++def test_no_earlier_answer_is_changed_without_a_named_field(flow, variant, step, slot, nth, text):  # noqa: F811
++    t = flow.turn(variant, step, slot, text, nth)
++    touched = [k for k in t.diff if k.startswith(("act1/duty_basis", "subject/", "case/referral", "case/warning"))]
++    assert not touched, (text, t.diff)
+diff --git a/scripts/eval_dialogue.py b/scripts/eval_dialogue.py
+index 92cd1b0..90a5a71 100644
+--- a/scripts/eval_dialogue.py
++++ b/scripts/eval_dialogue.py
+@@ -12,6 +12,7 @@ from __future__ import annotations
+ 
+ import argparse
+ import json
++import os
+ import re
+ import statistics
+ import sys
+@@ -75,7 +76,8 @@ class Api:
+ 
+ 
+ def make(adapter, tmp: Path, interpret: str | None = None) -> Api:
+-    app = create_app(Settings(profile="development", data_dir=tmp, interpret=interpret or Settings.interpret), TOKEN,
++    app = create_app(Settings(profile="development", data_dir=tmp, interpret=interpret or Settings.interpret,
++                               fix_ai=os.environ.get("DA_FIX_AI") == "1"), TOKEN,
+                      kdf_overrides={"memory_kib": 8 * 1024, "time_cost": 1}, adapter=adapter)
+     a = Api(TestClient(app, base_url="http://127.0.0.1", raise_server_exceptions=False))  # 서버 오류는 그 사례의 결과로 기록
+     a.session = a.post("/v1/auth/setup", {"password": PASSWORD}, mutate=False)["session"]
