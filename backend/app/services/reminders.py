@@ -31,7 +31,7 @@ def _victim_requested(case: dict) -> bool:
 
 
 def _attend_late(case: dict) -> bool:
-    """출석통지서가 개최 일시 3일 전보다 늦게 도달했는지(징계령 제9조제1항). 계산은 rules/deadlines 하나."""
+    """출석통지서가 개최일 3일 전 기한보다 늦게 도달했는지(징계령 제9조제1항). 계산은 rules/deadlines 하나."""
     from ..rules import deadlines as DL  # noqa: PLC0415
     return DL.attend_late(case)
 

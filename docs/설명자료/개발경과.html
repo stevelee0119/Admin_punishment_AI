@@ -131,7 +131,7 @@ tr:nth-child(even) td { background: #F6F8FC; }
   <div class="layer"><div class="lb">문서·규칙·저장</div><div class="mods" style="grid-template-columns:1fr 1fr 1fr">
     <div class="mod gray"><b>documents/</b>서식 묶음 선언 <code>form-sets/&lt;묶음&gt;/formset.json</code>(역할·파일·sha256·앵커), 채움 엔진 <code>official.py</code>, 역할별 값 <code>catalog_*.py</code>, 후처리 textsize→page_breaks→part→numbering→tablebreak, 한글 저장 되가져오기 <code>hwpimport.py</code></div>
     <div class="mod gray"><b>rules/·workflow/</b>규칙 <code>rules/engine.py</code>(자동 판정은 <code>reviewed</code>만, 지금은 모두 <code>under_review</code>), 기한 계산 <code>rules/deadlines.py</code>, 단계 전이 <code>workflow/transitions.py</code>, 경로 <code>domain/route.py</code></div>
-    <div class="mod gray"><b>보안·데이터</b>SQLCipher(sqlcipher3), 본인 확인 질문 3개로 Argon2id KEK, 백업 하나 유지(<code>backup_and_prune</code>), 자료 업데이트 .daup(Ed25519 서명), 운영 로그(사건 내용 제외)</div>
+    <div class="mod gray"><b>보안·데이터</b>SQLCipher(sqlcipher3), 본인 확인 질문 3개로 Argon2id KEK, 백업 두 개 유지(가장 새 것 + 앞선 날의 것, <code>backup_and_prune</code>), 자료 업데이트 .daup(Ed25519 서명), 운영 로그(사건 내용 제외)</div>
   </div></div>
   <div class="foot">징계업무보조 AI 개발 경과 · 2</div>
 </section>

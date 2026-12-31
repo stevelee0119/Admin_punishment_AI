@@ -1,0 +1,140 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>시안: 직접 입력표 (2026-12-31)</title>
+<style>
+@font-face{font-family:NSR;src:url(../../apps/web/src/assets/fonts/nanum-square-round/NanumSquareRoundR.ttf)}
+@font-face{font-family:NSR;font-weight:700;src:url(../../apps/web/src/assets/fonts/nanum-square-round/NanumSquareRoundB.ttf)}
+@font-face{font-family:Roka;src:url(../../apps/web/src/assets/fonts/roka/RokaMedium.ttf)}
+@font-face{font-family:Roka;font-weight:700;src:url(../../apps/web/src/assets/fonts/roka/RokaB.ttf)}
+:root{--signal:#3559E0;--ink:#1B2A55;--tint:#ECEFFC;--bg:#F6F2EC;--line:#E8E1D6;--input:#D6CCBE;--text:#2A2520;--muted:#6B6358;--ok:#0F7A4D;--okbg:#DDF5EA;--warn:#8A5300;--warnbg:#FFF3D9;--err:#C0261C;--errbg:#FDE6E3}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.6 Roka,"Malgun Gothic","Noto Sans CJK KR",sans-serif;font-feature-settings:"tnum" 1}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--signal);outline-offset:1px}
+.note{max-width:1320px;margin:0 auto;padding:22px 20px 0}
+.note h1{margin:0;font-size:21px}
+.note p{margin:4px 0 0;color:var(--muted);max-width:78ch}
+.pick{display:flex;flex-wrap:wrap;gap:20px;margin-top:14px;align-items:center}
+.pick fieldset{border:0;padding:0;margin:0;display:flex;gap:6px;align-items:center}
+.pick legend{float:left;margin-right:8px;color:var(--muted);font-size:14px}
+.pick button{border:1px solid var(--input);background:#fff;border-radius:9px;padding:6px 13px;cursor:pointer}
+.pick button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff;font-weight:700}
+.ws{max-width:1320px;margin:16px auto 0;padding:0 20px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+.pane{background:#fff;border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;min-height:610px;min-width:0}
+.head{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.head b{font-size:16px}.head small{color:var(--muted);font-size:13.5px}
+.seg{margin-left:auto;display:inline-flex;background:#F2ECE3;border-radius:10px;padding:3px}
+.seg button{border:0;background:none;border-radius:8px;padding:5px 15px;cursor:pointer;color:var(--muted)}
+.seg button[aria-pressed=true]{background:#fff;color:var(--signal);font-weight:700;box-shadow:0 1px 2px #0002}
+.body{padding:14px 16px;flex:1;overflow:auto}
+/* 입력표 */
+.grp{margin:0 0 18px}.grp h2{margin:0 0 4px;font-size:15px}
+.grp table{width:100%;border-collapse:collapse}
+.grp th{font-weight:400;text-align:left;color:var(--muted);width:31%;padding:5px 10px 5px 0;vertical-align:top;line-height:1.35;padding-top:12px}
+.grp td{padding:4px 0;border:0}
+.in{width:100%;min-height:38px;border:1px solid var(--input);border-radius:8px;padding:5px 10px;background:#fff}
+.in:placeholder-shown{background:#FFFDF6}
+.in.new{border-color:var(--signal);background:var(--tint)}
+.hint{display:block;font-size:13.5px;color:var(--muted);padding:3px 2px 0;line-height:1.45}
+.hint.w{color:var(--warn)}.hint.e{color:var(--err)}
+.grid th{width:auto;padding:2px 8px 4px 0;font-size:13.5px}.grid td{padding:3px 6px 3px 0}.grid td:first-child{white-space:nowrap}
+.in.n{width:76px;text-align:right}
+.msg{border-radius:10px;padding:8px 12px;font-size:14px;line-height:1.5;margin-top:6px;background:var(--okbg);color:#0A5636}
+.msg.w{background:var(--warnbg);color:var(--warn)}.msg.e{background:var(--errbg);color:#8F1B13}
+.stay{background:#FAF7F2;border-radius:10px;padding:10px 12px;font-size:14px;color:var(--muted);line-height:1.55}
+.stay b{color:var(--text)}
+.foot{border-top:1px solid var(--line);padding:10px 16px;display:flex;gap:12px;align-items:center}
+.foot span{color:var(--muted);font-size:14px;flex:1}
+.save{border:0;background:var(--signal);color:#fff;border-radius:10px;padding:9px 20px;font-weight:700;cursor:pointer}
+.save:disabled{background:#D8DCE8;color:#6b7080;cursor:default}
+/* 대화 */
+.chat{font-family:NSR,"Malgun Gothic","Noto Sans CJK KR",sans-serif;display:flex;flex-direction:column;gap:12px}
+.b{border:1px solid var(--line);border-radius:4px 16px 16px 16px;padding:10px 14px;max-width:88%}
+.b.me{align-self:flex-end;background:var(--signal);color:#fff;border:0;border-radius:16px 4px 16px 16px}
+.chip{display:inline-block;background:var(--okbg);color:var(--ok);border-radius:20px;padding:1px 10px;font-size:13.5px;margin-right:8px}
+.ask{font-family:NSR,"Malgun Gothic","Noto Sans CJK KR",sans-serif;margin:0 16px 14px;border:1px solid var(--line);border-radius:14px;padding:12px 16px;color:#77736b}
+/* 오른쪽 */
+.tabs{display:flex;gap:6px;padding:12px 16px 0;flex-wrap:wrap}
+.tabs button{border:0;border-radius:11px;background:#F2ECE3;padding:7px 15px;cursor:pointer;color:var(--muted)}
+.tabs button[aria-pressed=true]{background:#fff;box-shadow:inset 0 0 0 1.5px var(--signal);color:var(--signal);font-weight:700}
+.paper{background:#fff;border:1px solid #cfc8bc;padding:30px 28px;margin:0 auto;max-width:560px;font-family:Batang,"Noto Serif CJK KR",serif;font-size:14px;line-height:1.75}
+.desk{background:#E6E0D6;padding:16px;flex:1;margin-top:12px;border-radius:0 0 13px 13px}
+.paper h3{text-align:center;font-size:20px;letter-spacing:.35em;margin:0 0 16px;padding-left:.35em}
+.paper table{border-collapse:collapse;width:100%}.paper td,.paper th{border:1px solid #222;padding:5px 8px;text-align:center;font-weight:400}
+.paper th{width:22%}
+.v{border-radius:2px;padding:0 1px}.v.fl{background:#FFE98A}.v:empty{display:inline-block;min-width:70px;height:1.2em;background:#FFF6CF;vertical-align:middle}
+.ends{max-width:1320px;margin:18px auto 34px;padding:0 20px;display:grid;grid-template-columns:1fr 1fr;gap:26px}
+.ends h2{font-size:16px;margin:0 0 4px}.ends ul{margin:0;padding-left:18px}.ends li{margin:3px 0}
+[hidden]{display:none!important}
+@media(max-width:860px){.ws,.ends{grid-template-columns:1fr}.pane{min-height:0}}
+</style></head><body>
+<div class="note">
+  <h1>직접 입력표 시안</h1>
+  <p>이미 아는 정보는 표에 바로 적고, 문장 정리와 추천은 대화로 합니다. 표는 AI를 부르지 않습니다. 칸에 값을 넣고 Tab으로 넘기면 오른쪽 서식이 바뀝니다. 이름과 부대는 가상입니다.</p>
+  <div class="pick">
+    <fieldset id="layout"><legend>배치</legend><button data-l="a">1안: 대화 자리에서 전환</button><button data-l="b">2안: 오른쪽 탭에 추가</button></fieldset>
+    <fieldset id="step"><legend>단계</legend><button data-s="1">1단계</button><button data-s="5">5단계</button><button data-s="6">6단계</button></fieldset>
+  </div>
+</div>
+<main class="ws">
+  <section class="pane" id="left"><div class="head"><div><b id="lt"></b><br><small id="ls"></small></div><div class="seg" id="seg"><button data-m="chat">대화</button><button data-m="form">표</button></div></div>
+    <div class="body" id="lbody"></div><div class="ask" id="ask">답을 입력하세요</div><div class="foot" id="lfoot"></div></section>
+  <section class="pane" id="right"><div class="tabs" id="tabs"><button data-t="doc">문서 초안</button><button data-t="form">표로 입력</button><button data-t="todo">할 일</button><button data-t="src">근거</button></div>
+    <div class="desk" id="desk"><div class="paper" id="paper"></div></div><div class="body" id="rbody"></div><div class="foot" id="rfoot"></div></section>
+</main>
+<div class="ends">
+  <div><h2>표에 넣는 것</h2><ul><li>1단계: 계급·성명·군번·소속·직책, 행위 일시·장소</li><li>5단계: 요구일, 개최 일시·장소, 고지서·통지서 받은 일시</li><li>6단계: 위원 출석, 표결 수</li><li>7~10단계: 조치일·처분일·발령일·보고일</li></ul></div>
+  <div><h2>대화에 그대로 두는 것</h2><ul><li>혐의사실 문장과 의무 조항·징계건명 추천</li><li>진술 정리, 불요구 사유처럼 글로 적는 내용</li><li>규정 질문</li></ul></div>
+</div>
+<script>
+const D={ // 저장된 값(대화에서 들은 것)과 표에서 고치는 값
+ 1:{rank:'병장',name:'김가상',sn:'',unit:'가상 제1대대 본부중대',pos:'행정병',d:'2026-12-10',t:'15:00',loc:'행정반'},
+ 5:{ref:'2026-12-14',hd:'2027-01-07',ht:'14:00',hp:'대대 본부 회의실',nr:'',ar:''},
+ 6:{m:[['위원장','출석'],['위원 1','출석'],['위원 2','출석'],['위원 3','불참']],v:[['군기교육 10일',1],['감봉 1월',1],['근신 10일',1]]}};
+const F={1:[['징계혐의자',[['rank','계급','text'],['name','성명','text'],['sn','군번','text','번호 꼴만 받아요'],['unit','소속','text'],['pos','직책','text']]],
+  ['첫 번째 일',[['d','날짜','date'],['t','시각','time','모르면 비워 두세요'],['loc','장소','text']]]],
+ 5:[['의결요구',[['ref','의결요구일','date']]],['위원회',[['hd','개최일','date'],['ht','개최 시각','time'],['hp','개최 장소','text']]],
+  ['심의대상자가 받은 때',[['nr','요구 고지서','datetime-local'],['ar','출석통지서','datetime-local']]]]};
+const T={1:['사건 등록·기초검토','징계사실조사결과보고'],5:['의결요구·통지','출석통지서'],6:['위원회 심의','징계등 의결서']};
+let L='a',S='5',M='form',R='form',dirty={},flash='';
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const kd=s=>{if(!s)return'';const[a,b,c]=s.slice(0,10).split('-');return`${a}. ${+b}. ${+c}.`};
+function lastDay(){const h=D[5].hd;if(!h)return'';const d=new Date(h+'T00:00Z');d.setUTCDate(d.getUTCDate()-4);return d.toISOString().slice(0,10)}
+function tally(){const p=D[6].m.filter(x=>x[1]==='출석').length,s=D[6].v.reduce((a,x)=>a+(+x[1]||0),0);let c=0,w='';if(p===s)for(const x of D[6].v){c+=+x[1];if(c*2>p){w=x[0];break}}return{p,s,w}}
+function form(){
+ if(S==='6'){const{p,s,w}=tally();
+  return`<div class="grp"><h2>위원 출석</h2><table class="grid"><tr><th>위원</th><th>출석</th></tr>${D[6].m.map((x,i)=>`<tr><td>${x[0]}</td><td><select class="in" data-k="m${i}" aria-label="${x[0]} 출석"><option${x[1]==='출석'?' selected':''}>출석</option><option${x[1]==='불참'?' selected':''}>불참</option></select></td></tr>`).join('')}</table></div>
+  <div class="grp"><h2>표결</h2><table class="grid"><tr><th>의견(불리한 순)</th><th>표</th></tr>${D[6].v.map((x,i)=>`<tr><td>${x[0]}</td><td><input class="in n" type="number" min="0" max="7" data-k="v${i}" value="${x[1]}" aria-label="${x[0]} 표 수"></td></tr>`).join('')}</table>
+  ${p!==s?`<div class="msg e">출석 ${p}명인데 표는 ${s}표예요. 수를 맞춰야 저장할 수 있어요.</div>`:`<div class="msg">출석 ${p}명, 표 ${s}표. 불리한 의견부터 더하면 ‘${w}’에서 과반수예요(군인 징계령 제14조제3항). 의결 결과는 저장한 뒤 확인받아요.</div>`}</div>
+  <div class="stay"><b>진술과 심의 내용은 대화에서 적어요.</b> 출석·표결을 저장하면 다음 질문이 이어집니다.</div>`}
+ let h=F[S].map(([g,rows])=>`<div class="grp"><h2>${g}</h2><table>${rows.map(([k,l,t,n])=>`<tr><th><label for="f-${k}">${l}</label></th><td><input id="f-${k}" class="in${dirty[S+k]?' new':''}" type="${t}" data-k="${k}" value="${esc(D[S][k])}" placeholder=" ">${hint(k,n)}</td></tr>`).join('')}</table></div>`).join('');
+ if(S==='1')h+=`<div class="stay"><b>무슨 일이 있었는지는 대화에서 말해 주세요.</b> 여기 적은 날짜와 장소는 그 문장에 들어갑니다.</div>`;
+ return h}
+function hint(k,n){const ld=lastDay();
+ if(k==='hd'&&ld)return`<span class="hint">출석통지서는 ${kd(ld)}까지 도달해야 해요(군인 징계령 제9조제1항)</span>`;
+ if(k==='ar'){const a=D[5].ar;if(!a)return`<span class="hint">아직이면 비워 두세요</span>`;return a.slice(0,10)>ld?`<span class="hint e">${kd(ld)}까지인 기한보다 늦어요. 부득이한 사정이 있었으면 대화에서 알려 주세요</span>`:`<span class="hint">기한 안에 받았어요</span>`}
+ return n?`<span class="hint">${n}</span>`:''}
+const v=(k,x)=>`<span class="v${flash===S+k?' fl':''}">${esc(x)}</span>`;
+function paper(){const x=D[S];
+ if(S==='1')return`<h3>징계혐의자</h3><table><tr><th>소속</th><td>${v('unit',x.unit)}</td><th>직책</th><td>${v('pos',x.pos)}</td></tr><tr><th>계급</th><td>${v('rank',x.rank)}</td><th>성명</th><td>${v('name',x.name)}</td></tr><tr><th>군번</th><td colspan="3">${v('sn',x.sn)}</td></tr></table><p>징계혐의자는 ${v('d',kd(x.d))} ${v('t',x.t)}${x.t?'경':''} ${v('loc',x.loc)}에서 …</p>`;
+ if(S==='5')return`<h3>출석통지서</h3><table><tr><th>성명</th><td>김가상</td><th>계급</th><td>병장</td></tr><tr><th>소속</th><td colspan="3">가상 제1대대 본부중대</td></tr><tr><th>출석일시</th><td colspan="3">${v('hd',kd(x.hd))} ${v('ht',x.ht)}</td></tr><tr><th>출석장소</th><td colspan="3">${v('hp',x.hp)}</td></tr></table><p style="text-align:center;margin-top:26px">가상 제1대대 징계위원회</p>`;
+ const{p,s,w}=tally();return`<h3>의결서</h3><p>바. 의결내용 및 결론</p><p style="padding-left:1em">${p===s?`<span class="v${flash?' fl':''}">${D[6].v.filter(a=>+a[1]).map(a=>`${a[0]} ${a[1]}표`).join(', ')}로 최종 ${w}로 의결함.</span>`:`<span class="v"></span>`}</p>`}
+function chat(){const m={1:['어떤 분에 대한 사건인가요?','가상 제1대대 본부중대 행정병 병장 김가상'],5:['징계위원회는 언제, 어디서 열리나요?','2027년 1월 7일 14시, 대대 본부 회의실'],6:['위원 중 불참한 분이 있나요?','위원 3이 못 왔어요']}[S];
+ const n=Object.keys(dirty).filter(k=>k[0]===S).length;
+ return`<div class="chat"><div class="b">${m[0]}</div><div class="b me">${m[1]}</div><div class="b"><span class="chip">반영</span>오른쪽 서식에 넣었어요.</div>${n?`<div class="b"><span class="chip">표에서 고침</span>${n}개 항목 <u>되돌리기</u></div>`:''}</div>`}
+function foot(){const n=Object.keys(dirty).filter(k=>k[0]===S).length,t=tally(),bad=S==='6'&&t.p!==t.s;return`<span>${n?`${n}개 항목을 고쳤어요`:'고친 항목이 없어요'}</span><button class="save"${n&&!bad?'':' disabled'}>저장</button>`}
+function draw(keep){
+ document.querySelectorAll('#layout button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===L));
+ document.querySelectorAll('#step button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===S));
+ const lf=L==='a'&&M==='form',rf=L==='b'&&R==='form';
+ $('#seg').hidden=L!=='a';document.querySelectorAll('#seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===M));
+ $('#lt').textContent=lf?`${S}단계 입력표`:'징계업무 도우미';$('#ls').textContent=T[S][0];
+ $('#lbody').innerHTML=lf?form():chat();$('#ask').hidden=lf;$('#lfoot').hidden=!lf;$('#lfoot').innerHTML=lf?foot():'';
+ document.querySelectorAll('#tabs button').forEach(b=>{b.hidden=b.dataset.t==='form'&&L!=='b';b.setAttribute('aria-pressed',b.dataset.t===(rf?'form':'doc'))});
+ $('#desk').hidden=rf;$('#rbody').hidden=!rf;$('#rfoot').hidden=!rf;$('#rbody').innerHTML=rf?form():'';$('#rfoot').innerHTML=rf?foot():'';$('#paper').innerHTML=paper();
+ if(keep){const e=document.querySelector(`[data-k="${keep}"]`);e&&e.focus()}}
+document.addEventListener('change',e=>{const k=e.target.dataset.k;if(!k)return;const x=e.target.value;
+ if(S==='6'){const i=+k.slice(1);D[6][k[0]][i][1]=k[0]==='v'?+x:x}else D[S][k]=x;dirty[S+k]=1;flash=S+k;
+ setTimeout(()=>{const a=document.activeElement;draw(a&&a.dataset?a.dataset.k:null)},0)});
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.l){L=d.l;M=R='form'}else if(d.s){S=d.s;flash=''}else if(d.m)M=d.m;else if(d.t)R=d.t==='form'?'form':'doc';else if(b.className==='save'){if(L==='a')M='chat';else R='doc'}else return;draw()});
+draw();
+</script></body></html>

@@ -19,7 +19,7 @@ function useIdem<T>(op: string) {
   });
 }
 
-/** 백업 목록·만들기·내보내기 (§12.3~12.4, 2026-12-04 사용자 결정: 30분 사용마다 자동 백업, 직전 백업은 지움). */
+/** 백업 목록·만들기·내보내기 (§12.3~12.4, 2026-12-04 사용자 결정: 30분 사용마다 자동 백업 / 2026-12-31: 가장 새 것 + 앞선 날의 것 하나). */
 export function BackupCard({ backups }: { backups: BackupRow[] }) {
   const qc = useQueryClient();
   const create = useIdem<{ file_name: string }>('backups.create');
@@ -29,7 +29,7 @@ export function BackupCard({ backups }: { backups: BackupRow[] }) {
       <b>백업</b>
       <p className="nt">사건 내용은 입력하는 즉시 암호화되어 저장돼요. 백업은 그 저장소를 통째로 복사해 두는 것이에요.
         잠금되지 않은 채 30분 넘게 쓰면 바뀐 내용이 있을 때 자동으로 백업하고, 프로그램을 끌 때 마지막 백업 뒤 바뀐 내용이 있으면 백업할지 물어요.
-        새 백업이 끝나면 직전 백업은 지워서 가장 새 백업 하나만 남겨요(업데이트 전·복원 전 안전 백업은 종류별로 하나씩 따로 남겨요).
+        새 백업은 다시 열어 확인한 뒤, 가장 새 백업과 앞선 날의 마지막 백업 하나만 남기고 지워요(업데이트 전·복원 전 안전 백업은 종류별로 하나씩 따로 남겨요).
         디스크 고장에 대비해 ‘내보내기’로 다른 저장장치에도 보관하세요. 내보낸 파일은 앱이 지우지 않아요.</p>
       <div className="tbl-wrap"><table className="tbl">
         <thead><tr><th>만든 때</th><th>종류</th><th>파일</th><th><span className="sr-only">작업</span></th></tr></thead>

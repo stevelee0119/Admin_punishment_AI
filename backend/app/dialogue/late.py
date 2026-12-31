@@ -1385,7 +1385,7 @@ def recusal_note(case, hits: dict) -> str:
 
 
 # ---- 출석통지서 도달 기한(군인 징계령 제9조①·훈령 제25조①: 개최일 3일 전 도달, 부득이하면 단축 가능) ----
-# 사용자 결정 2026-12-05: 개최 일시를 받으면 '개최 일시 − 3일'을 도달 기한으로 안내하고, 지금 시각이나 실제 받은 일시가
+# 사용자 결정 2026-12-05(계산 방식은 2026-12-31, rules/deadlines): 개최 일시를 받으면 도달 기한을 안내하고, 지금 시각이나 실제 받은 일시가
 # 기한을 넘으면 위반 소지를 알린다. 안내·경고만 하고 요건 충족 여부를 자동 판정하지 않는다(단서의 '부득이한 경우'는 담당자 판단).
 NOTICE_SOURCES = ["DEC_MDD:제9조", "ADM_3084:제25조"]
 _WATCH = ("/case/hearing_datetime", "/case/attend_received_at", "/case/notice_received_at")
@@ -1412,11 +1412,12 @@ def notice_period_note(case: dict, changed_paths: set[str]) -> dict | None:
     if not changed_paths & set(_WATCH):
         return None
     from ..rules import deadlines as DL  # noqa: PLC0415  기한 계산 하나(규칙·기한 표와 같은 기준)
-    hearing, due = DL.hearing_at(case), DL.due(case)
+    hearing, last = DL.hearing_at(case), DL.last_day(case)
     if not hearing:
         return None
-    base = (f"개최 일시 {_show(hearing)} 기준으로 출석통지서는 {_show(due)} 이전까지 심의대상자(또는 대리인)에게 도달되도록 해야 해요"
-            f"(군인 징계령 제9조제1항, 훈령 제25조제1항). 요구 고지서도 함께 전달한다면 같은 때까지 전달해 두세요.")
+    due = f"{last.year}. {last.month}. {last.day}."
+    base = (f"개최 일시 {_show(hearing)} 기준으로 출석통지서는 {due}까지 심의대상자(또는 대리인)에게 도달되도록 해야 해요"
+            f"(군인 징계령 제9조제1항, 훈령 제25조제1항). 개최일과 도달일을 빼고 그 사이에 온전한 3일을 두는 날짜예요(토요일·공휴일 포함). 요구 고지서도 함께 전달한다면 같은 때까지 전달해 두세요.")
     tail = " 부득이한 사정으로 기간을 줄였다면 그 사정을 ‘통지 관련 특별한 사정’에 적어 두세요(제9조제1항 단서)."
     got_at = None
     late_docs = [(label, got) for _k, label, got in DL.late_docs(case)]
@@ -1430,11 +1431,11 @@ def notice_period_note(case: dict, changed_paths: set[str]) -> dict | None:
                else "요구 고지서는 3일 기준 조문이 따로 없지만, 출석통지서와 함께 늦어지지 않았는지 확인해 주세요.")
         # highlight: 화면에서 형광 표시로 돋보이게 할 위반 소지 문장(2026-12-05 사용자 요청)
         return {"level": "warning", "procedural": True, "highlight": [law] if att else [],
-                "text": f"{labels}를 받은 일시{when_txt}가 개최 일시 {_show(hearing)} 기준 도달 기한({_show(due)})보다 늦어요. {law}{tail}"}
+                "text": f"{labels}를 받은 일시{when_txt}가 개최 일시 {_show(hearing)} 기준 도달 기한({due}까지)보다 늦어요. {law}{tail}"}
     now = _now()
-    if "/case/hearing_datetime" in changed_paths and now > due and not any(_cf(case, k) for k in ("attend_received_at",)):
+    if "/case/hearing_datetime" in changed_paths and now.date() > last and not any(_cf(case, k) for k in ("attend_received_at",)):
         return {"level": "warning", "procedural": True, "highlight": ["군인 징계령 제9조제1항 위반 소지가 있어요."],
-                "text": f"지금({_show(now)}) 기준으로 개최 일시 {_show(hearing)}까지 3일이 남지 않았어요. 출석통지서를 {_show(due)} 이전까지 "
+                "text": f"지금({_show(now)}) 기준으로 개최 일시 {_show(hearing)}까지 온전한 3일이 남지 않았어요. 출석통지서를 {due}까지 "
                         f"도달시킬 수 없어 군인 징계령 제9조제1항 위반 소지가 있어요. 개최 일시를 늦추는 것을 검토해 주세요." + tail}
     if "/case/hearing_datetime" in changed_paths:
         return {"level": "info", "text": base}
