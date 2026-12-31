@@ -17,7 +17,7 @@ SLOTS = {"committee", "referral_date", "hearing", "directions", "notice_delivery
          "disposition_date", "delivery", "victim_result", "order", "edu", "edu_recipient", "result_summary", "remaining", "recipient_report",
          "victim_notice", "action_date", "order_date", "report_date",
          # 징계의결불요구(서면경고) 경로(2026-12-13 사용자 요청)
-         "prenotice_date", "opinion_deadline", "opinion_office", "opinion", "warning_decision", "warning_date"}
+         "prenotice_date", "prenotice_received", "opinion_deadline", "opinion_office", "opinion", "warning_decision", "warning_date"}
 _DISP = re.compile(r"(파면|해임|강등|정직|군기교육|감봉|휴가단축|근신|견책|불문|징계하지\s*않(?:음|기로|는))\s*(\d+\s*(?:일|개월|월|계급))?")
 _DISP_NAMED = r"(?P<d>파면|해임|강등|정직|군기교육|감봉|휴가단축|근신|견책|불문|징계하지\s*않(?:음|기로|는))\s*(?P<p>\d+\s*(?:일|개월|월|계급))?"
 # 처분 기간을 고유어로 말한 것('근신 열흘', '감봉 한 달')을 숫자 기간으로 바꾼다. 처분 이름 바로 뒤에서만(다른 글은 그대로).
@@ -448,7 +448,8 @@ def _genders(case: dict, text: str) -> tuple[list[dict], str | None, bool]:
 # 기한·확인사항 표의 일자 질문: 질문 이름 → (사건 칸, 시각까지 받는지)
 _TRACK_DATES = {"victim_notice": ("victim_notice_at", True), "action_date": ("action_date", False),
                 "order_date": ("order_date", False), "report_date": ("report_date", False),
-                "prenotice_date": ("prenotice_date", False), "opinion_deadline": ("opinion_deadline", False)}
+                "prenotice_date": ("prenotice_date", False), "prenotice_received": ("prenotice_received_date", False),
+                "opinion_deadline": ("opinion_deadline", False)}
 
 
 _V_FEM = re.compile(r"여성|여자|여군|여직원|여주무관|여군무원|여하사|여중사|여소위|여중위|여대위")
@@ -514,7 +515,8 @@ def unknown(slot: str, case: dict, st: dict) -> tuple[list[dict], list[str]]:
            "order": ["recipient_order"], "edu": ["edu_planned_date"], "edu_recipient": ["recipient_edu"], "result_summary": ["result_summary"],
            "remaining": ["remaining_procedures"], "recipient_report": ["recipient_report"],
            "victim_notice": ["victim_notice_at"], "action_date": ["action_date"], "order_date": ["order_date"], "report_date": ["report_date"],
-           "prenotice_date": ["prenotice_date"], "opinion_deadline": ["opinion_deadline"], "opinion_office": ["opinion_office"],
+           "prenotice_date": ["prenotice_date"], "prenotice_received": ["prenotice_received_date"],
+           "opinion_deadline": ["opinion_deadline"], "opinion_office": ["opinion_office"],
            "opinion": ["opinion_summary"], "warning_decision": ["warning_decision", "warning_decision_date"], "warning_date": ["warning_date"]}
     if slot in one:
         return [it(f"/case/{k}", None, "unknown") for k in one[slot] if not _cf(case, k)] or [it(f"/case/{one[slot][0]}", None, "unknown")], []

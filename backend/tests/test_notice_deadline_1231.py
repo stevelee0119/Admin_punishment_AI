@@ -57,9 +57,10 @@ def test_no_hearing_no_deadline():
     assert DL.last_day(_case(None)) is None and DL.late_docs(_case(None, "2026-12-08 09:00")) == []
 
 
-def test_rule_shows_day_and_still_does_not_judge():
+def test_rule_shows_day_and_judges_after_legal_review():
+    """2026-12-31 법무 검토(Q4-1 맞음) 뒤: 기한 날짜를 보이고, 받은 일시가 있으면 기한 안인지 판정한다."""
     from app.rules import engine
     rule = next(r for r in engine.REGISTRY if r.rule_id == "R05_NOTICE_PERIOD")
-    for attend in (None, "2026-12-05 09:00", "2026-12-07 09:00"):
+    for attend, want in ((None, "needs_confirmation"), ("2026-12-05 09:00", "pass"), ("2026-12-07 09:00", "fail")):
         status, text = engine.shown(rule, rule.evaluate(_case("2026-12-10 14:00", attend), {}))
-        assert status == "needs_confirmation" and "2026. 12. 6." in text
+        assert status == want and "2026. 12. 6." in text

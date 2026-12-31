@@ -221,6 +221,7 @@ FIELDS: dict[str, FieldSpec] = {
         # 징계의결불요구(서면경고) 경로(2026-12-13 사용자 요청): 5단계 처분사전통지(행정절차법 제21조, 훈령 제21조④),
         # 7단계 의견 반영·철회(행정절차법 제27조·제27조의2), 8단계 경고장 수여(훈령 제21조③, 별지 제4호)
         _f("case", "prenotice_date", "처분사전통지일", "date", 5),
+        _f("case", "prenotice_received_date", "처분사전통지서 도달일", "date", 5),  # 의견제출 기간은 도달한 날부터(법무 검토 2026-12-31)
         _f("case", "opinion_deadline", "의견제출기한", "date", 5),
         _f("case", "opinion_office", "의견제출처(부서·연락처)", "text", 5, 500),
         _f("case", "opinion_summary", "제출 의견 요지", "text", 7, 2000),

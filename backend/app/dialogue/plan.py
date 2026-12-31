@@ -77,7 +77,8 @@ def _why(slot: str) -> str | None:
              "deferral_reason": "징계유예 통지서(별지 제14호) ‘4. 유예사유’에 들어가요.",
              "more_acts": "더 말씀하신 일은 징계혐의사실의 다음 항으로 들어가고, 앞의 일과 같은 확인 질문을 거쳐요.",
              "number": "사건 목록의 사건 이름과 조사결과 보고(별지 제1호) 등 서식의 징계번호 칸에 들어가요.",
-             "prenotice_date": "처분사전통지서(행정절차법 시행규칙 별지 제8호서식)의 시행일과 의견제출기한 계산에 써요.",
+             "prenotice_date": "처분사전통지서(행정절차법 시행규칙 별지 제8호서식)의 시행일에 써요.",
+             "prenotice_received": "의견제출 기간(10일 이상)은 통지서가 도달한 날부터 세요(행정절차법 제15조·제21조제3항).",
              "opinion_deadline": "처분사전통지서 ‘제출기한’에 들어가요. 의견제출에 필요한 기간을 10일 이상으로 고려해 정해요(행정절차법 제21조제3항).",
              "opinion_office": "처분사전통지서 ‘의견제출 - 제출처’에 들어가요.",
              "opinion": "징계권자가 경고장을 줄지 정할 때 고려해요(행정절차법 제27조의2제1항).",
@@ -619,6 +620,8 @@ def _warning_step(case: dict, step: int, cf: dict) -> Question | None:
     if step == 5:
         if not rec(cf, "prenotice_date"):
             return _q("prenotice_date")
+        if not rec(cf, "prenotice_received_date"):
+            return _q("prenotice_received")
         if not rec(cf, "opinion_deadline"):
             return _q("opinion_deadline")
         if not rec(cf, "opinion_office"):

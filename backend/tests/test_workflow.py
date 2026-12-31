@@ -101,8 +101,9 @@ def test_hypothetical_does_not_create_facts(api):
     assert all(m["type"] != "candidate_review" for m in msgs)
 
 
-def test_unreviewed_legal_rules_never_pass_or_fail(api):
-    """AT-31: 미검토 규칙은 확인 필요."""
+def test_legal_rules_do_not_judge_an_empty_case(api):
+    """AT-31: 법적 규칙은 판정할 자료가 없으면 확인 필요(2026-12-31 법무 검토 뒤 규칙은 reviewed — 자료가 있으면 판정한다,
+    test_legal_rules_1231). 근거 조문 원문의 검토 상태는 규칙과 별개로 under_review다."""
     c = new_case(api)
     ev = api.post(f"/v1/cases/{c['id']}/evaluate", {"purpose": "general"}, mutate=False).json()["data"]
     legal = [r for r in ev["results"] if r["category"] == "legal"]

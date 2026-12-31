@@ -1,6 +1,6 @@
-"""법적 규칙 8개의 판정 기준(2026-12-31 작성, 군 법무관 검토 대기 — 엔진은 검토 전에는 이 판정을 화면에 내지 않는다).
+"""법적 규칙 8개의 판정(2026-12-31 군 법무관 검토 답변 반영 — `docs/법무검토_답변_2026-12-31.md`).
 
-기대값은 조문 원문에서 손으로 계산했다(국가법령정보센터 시행 중 원문과 대조). 조문만으로 하나로 정해지지 않는 경우는 '확인 필요'여야 한다.
+기대값은 조문 원문과 법무 검토 답변에서 손으로 계산했다. 조문·답변만으로 하나로 정해지지 않는 경우는 '확인 필요'여야 한다.
 """
 from datetime import date
 
@@ -41,61 +41,55 @@ def _legal():
     return [r for r in engine.REGISTRY if r.category == "legal"]
 
 
-def test_all_eight_wait_for_legal_review():
+def test_all_eight_are_reviewed():
     assert {r.rule_id for r in _legal()} == NAMES
-    assert all(r.review_state == "under_review" and r.source_ids for r in _legal())
+    assert all(r.review_state == "reviewed" and r.source_ids for r in _legal())
 
 
-def test_unreviewed_rule_shows_its_calculation_but_never_judges():
+def test_unreviewed_rule_would_show_its_calculation_but_never_judge():
+    """검토 전 규칙을 다루는 길은 남아 있다(새 법적 규칙을 더할 때): 판정을 내지 않고 계산만 참고로 보인다."""
+    import dataclasses
     late = _case(hearing_datetime="2026-12-10 14:00", attend_received_at="2026-12-07 09:00")
     rule = next(r for r in _legal() if r.rule_id == "R05_NOTICE_PERIOD")
     out = rule.evaluate(late, {})
-    assert out.status == "fail"
-    status, text = engine.shown(rule, out)
+    assert out.status == "fail" and engine.shown(rule, out) == ("fail", out.message)
+    draft = dataclasses.replace(rule, review_state="under_review")
+    status, text = engine.shown(draft, out)
     assert status == "needs_confirmation" and text.startswith("법무 검토 전 계산(참고)") and "2026. 12. 6." in text
-    # 판정이 아닌 결과(확인 필요, 절차 갈래에 따른 해당 없음)는 그대로
-    out = rule.evaluate(_case(), {})
-    assert engine.shown(rule, out) == (out.status, out.message)
-    period = next(r for r in _legal() if r.rule_id == "R05W_PERIOD")
-    assert engine.shown(period, period.evaluate(_case(), {}))[0] == "not_applicable"
-    # '법에 따라 해당 없음'도 판정이다: 검토 전에는 내지 않는다
-    for rule_id, case in (("R07_LEGALITY", _case(decision_disposition="근신")),
-                          ("R02_SURCHARGE", _case([_act("2026-11-10", content="욕설하였다")], surcharge_applicable="no"))):
-        rule = next(r for r in _legal() if r.rule_id == rule_id)
-        out = rule.evaluate(case, {})
-        assert out.status == "not_applicable" and engine.shown(rule, out)[0] == "needs_confirmation"
+    surcharge = dataclasses.replace(next(r for r in _legal() if r.rule_id == "R02_SURCHARGE"), review_state="under_review")
+    out = surcharge.evaluate(_case([_act("2026-11-10", content="욕설하였다")], surcharge_applicable="no"), {})
+    assert out.status == "not_applicable" and engine.shown(surcharge, out)[0] == "needs_confirmation"
 
 
-def test_review_switch_turns_judging_on(api):
-    """법무관 검토 뒤 review_state만 바꾸면 판정이 켜진다(지금은 꺼져 있음)."""
-    import dataclasses
-
+def test_reviewed_rules_judge_through_the_api(api):
     from tests.conftest import new_case
     c = new_case(api)
-    r = api.patch(f"/v1/cases/{c['id']}/facts", {"expected_revision": c["revision"], "changes": [{"path": "/subject/rank", "value": "상등병"}]})
+    r = api.patch(f"/v1/cases/{c['id']}/facts", {"expected_revision": c["revision"], "changes": [{"path": "/subject/rank", "value": "중사"}]})
     assert r.status_code == 200, r.text
-    api.patch("/v1/settings", {"values": {"authority.title": "2중대장"}})
 
-    def status():
+    def row():
         ev = api.post(f"/v1/cases/{c['id']}/evaluate", {"purpose": "transition"}, mutate=False).json()["data"]
-        return next(x for x in ev["results"] if x["rule_id"] == "R01_JURISDICTION"), ev
-    row, ev = status()
-    assert row["status"] == "needs_confirmation" and row["review_state"] == "under_review" and "2중대장" in row["message"]
-    assert not [x for x in ev["results"] if x["category"] == "legal" and x["status"] in ("pass", "fail")]
-    old = engine.REGISTRY[:]
-    try:
-        engine.REGISTRY[:] = [dataclasses.replace(x, review_state="reviewed") if x.rule_id == "R01_JURISDICTION" else x for x in old]
-        row, _ev = status()
-        assert row["status"] == "pass" and not row["message"].startswith("법무 검토 전")
-    finally:
-        engine.REGISTRY[:] = old
+        return next(x for x in ev["results"] if x["rule_id"] == "R01_JURISDICTION")
+    api.patch("/v1/settings", {"values": {"authority.title": "제7연대장"}})
+    got = row()
+    assert got["status"] == "pass" and got["review_state"] == "reviewed" and "제7연대장" in got["message"]
+    api.patch("/v1/settings", {"values": {"authority.title": "2중대장"}})
+    assert row()["status"] == "fail"
+
+
+def test_failed_blocking_rule_is_an_open_item():
+    """미충족인 차단 규칙(시효·징계권자)은 지난 단계의 '확인 N' 표시에 나온다(단계 이동을 막지는 않는다)."""
+    case = {**_case(rank="중사"), "status": "active"}
+    assert "징계권자" in engine.open_items(case, 1, {"authority_title": "2중대장"})
+    assert "징계권자" not in engine.open_items(case, 1, {"authority_title": "제7연대장"})
 
 
 # ---- 시효(군인사법 제60조의3, 법률 제20538호 부칙 제3조, 민법 제160조) ----
 @pytest.mark.parametrize("day, years, last", [
     (date(2023, 3, 5), 3, date(2026, 3, 5)),
-    (date(2021, 2, 28), 3, date(2024, 2, 29)),  # 기산일 3. 1. → 3년 뒤 3. 1.의 전날
-    (date(2024, 2, 28), 3, date(2027, 2, 28)),  # 기산일 2. 29.에 해당하는 날이 없으면 그 달 말일
+    (date(2021, 2, 28), 3, date(2024, 2, 28)),  # 법무 검토 Q1-1: 발생일과 같은 날까지(윤년이어도 2. 29.가 아님)
+    (date(2024, 2, 28), 3, date(2027, 2, 28)),
+    (date(2022, 12, 31), 5, date(2027, 12, 31)),
     (date(2024, 2, 29), 3, date(2027, 2, 28)),
 ])
 def test_limitation_last_day(day, years, last):
@@ -127,6 +121,12 @@ def test_limitation(day, demand, charge, status, words):
     assert out.status == status, out.message
     for w in words:
         assert w in out.message, out.message
+
+
+def test_demand_day_is_the_day_the_authority_signed():
+    # 법무 검토 Q1-2: 요구한 날 = 징계사실조사결과보고서에 '징계의결요구'로 결재한 날(위원회 접수일이 아님)
+    out = _run("R01_LIMITATION", _case([_act("2026-11-10", charge_category=OTHER)]))
+    assert out.status == "pass" and "결재한 날" in out.message and "접수" not in out.message
 
 
 def test_limitation_of_a_period_is_judged_only_when_both_ends_agree():
@@ -169,7 +169,12 @@ def test_limitation_not_asked_when_no_demand():
     ("중령(진)", "제12보병사단장", "pass"),
     ("준장", "제12보병사단장", "fail"),
     ("준장", "육군참모총장", "pass"),
-    ("중사", "제1군단장", "needs_confirmation"),    # 조문에 이름이 없는 직위는 읽지 않는다
+    ("중사", "제1군단장", "needs_confirmation"),    # 조문·검토 답변에 이름이 없는 직위는 읽지 않는다
+    ("대위", "육군교육사령관", "pass"),             # 법무 검토 Q2-2: 사령관·학교장은 장성급 지휘관
+    ("대위", "육군보병학교장", "pass"),
+    ("준장", "특수전사령관", "fail"),               # 장성에 대한 징계권은 장관·합참의장·참모총장
+    ("대위", "부사령관", "needs_confirmation"),
+    ("대위", "군수지원단장", "needs_confirmation"),  # 단장·대장은 개별 판단
     ("중사", "제7보급대장", "needs_confirmation"),  # '이에 준하는 부대의 장'인지 모름
     ("중사", "부대대장", "needs_confirmation"),     # 지휘관이 아님
     (None, "제1대대장", "needs_confirmation"),
@@ -178,6 +183,11 @@ def test_limitation_not_asked_when_no_demand():
 def test_jurisdiction(rank, title, status):
     out = _run("R01_JURISDICTION", _case(rank=rank), authority_title=title)
     assert out.status == status, out.message
+
+
+def test_general_grade_reading_is_flagged():
+    out = _run("R01_JURISDICTION", _case(rank="대위"), authority_title="육군보병학교장")
+    assert "장성급" in out.message and "법무 검토" in out.message
 
 
 def test_minor_only_authority_cannot_impose_major():
@@ -215,17 +225,42 @@ def test_notice_period(cf, status):
     assert _run("R05_NOTICE_PERIOD", _case(**cf)).status == status
 
 
-# ---- 의견제출기한(행정절차법 제21조제3항) ----
-@pytest.mark.parametrize("deadline, status", [("2026-12-11", "pass"), ("2026-12-10", "fail"), (None, "needs_confirmation")])
-def test_opinion_period(deadline, status):
-    c = _case(referral_decision="not_required", authority_referral="warning", prenotice_date="2026-12-01", opinion_deadline=deadline)
-    assert _run("R05W_PERIOD", c).status == status
+def test_late_notice_may_be_cured_by_attending_without_objection():
+    # 법무 검토 Q4-3: 3일 미보장에 동의했거나 이의 없이 출석해 진술하면 통지 하자는 치유된 것으로 본다.
+    # '이의 없이'는 기록에 없으므로 출석 기록이 있으면 미충족이라 하지 않고 확인을 부탁한다.
+    late = {"hearing_datetime": "2026-12-10 14:00", "attend_received_at": "2026-12-08 09:00"}
+    out = _run("R05_NOTICE_PERIOD", _case(**late))
+    assert out.status == "fail" and "동의" in out.message and "치유" in out.message
+    out = _run("R05_NOTICE_PERIOD", _case(**late, participation="징계심의대상자 본인이 출석하였음."))
+    assert out.status == "needs_confirmation" and "치유" in out.message and "2015두54759" in out.message
+    out = _run("R05_NOTICE_PERIOD", _case(**late, participation="징계심의대상자는 출석하지 않았음."))
+    assert out.status == "fail"
+
+
+# ---- 의견제출기한(행정절차법 제21조제3항, 법무 검토 Q5-1: 도달한 날부터 센다) ----
+@pytest.mark.parametrize("received, deadline, status", [
+    ("2026-12-01", "2026-12-11", "pass"),
+    ("2026-12-01", "2026-12-10", "fail"),
+    ("2026-12-03", "2026-12-11", "fail"),                # 통지일(12. 1.)부터는 10일이지만 도달일부터는 8일
+    ("2026-12-03", "2026-12-13", "pass"),
+    (None, "2026-12-11", "needs_confirmation"),          # 도달일을 모름: 12. 1.까지 도달해야 충족
+    (None, "2026-12-10", "fail"),                        # 통지일부터 세어도 모자라면 도달일이 언제든 모자람
+    (None, None, "needs_confirmation"),
+    ("2026-11-30", "2026-12-11", "needs_confirmation"),  # 도달일이 통지일보다 앞: 날짜 확인
+])
+def test_opinion_period(received, deadline, status):
+    c = _case(referral_decision="not_required", authority_referral="warning", prenotice_date="2026-12-01",
+              prenotice_received_date=received, opinion_deadline=deadline)
+    out = _run("R05W_PERIOD", c)
+    assert out.status == status, out.message
+    if received is None and deadline == "2026-12-11":
+        assert "2026. 12. 1." in out.message and "도달" in out.message
 
 
 # ---- 위원회(징계령 제5조·제14조) ----
 def _m(spec):
-    """'장O 위O 부X': 첫 글자 = 위원장(장교)·위원(장교)·부사관·모름, 뒤 = 출석/불참/미정."""
-    kind = {"장": ("위원장", "장교"), "위": ("위원", "장교"), "부": ("위원", "부사관"), "모": ("위원", None)}
+    """'장O 위O 부X': 첫 글자 = 위원장(장교)·위원(장교)·부사관·준사관·모름, 뒤 = 출석/불참/미정, '제' = 제척."""
+    kind = {"장": ("위원장", "장교"), "위": ("위원", "장교"), "부": ("위원", "부사관"), "준": ("위원", "준사관"), "모": ("위원", None)}
     out = []
     for x in spec.split():
         role, typ = kind[x[0]]
@@ -249,6 +284,13 @@ def _m(spec):
     ("대위", "장O 위O 부O", "fail"),                     # 장교 사건 위원은 장교
     ("상등병", "장O 위O 부O 위O제", "needs_confirmation"),  # 제척된 위원이 출석으로 남음
     ("상등병", "장O 위O 위X제", "fail"),                 # 제척 뒤 2명
+    # 법무 검토 Q6-4: 제척·기피·회피 위원은 전체 위원 수에서 뺀다 — 6명 중 1명 제척이면 5명의 과반수(3명)
+    ("상등병", "장O 부O 위O 위X 위X 위X제", "pass"),
+    ("상등병", "장O 부O 위X 위X 위X제", "fail"),         # 4명 중 2명: 4명 이하 구성은 3명 이상
+    # 법무 검토 Q6-1: 준사관도 하급자 사건의 위원이 될 수 있다
+    ("중사", "장O 준O 부O", "pass"),
+    ("상등병", "장O 준O 부O", "pass"),
+    ("대위", "장O 위O 준O", "needs_confirmation"),       # 장교 사건의 준사관 위원: 선임인지 확인
 ])
 def test_quorum(rank, members, status):
     out = _run("R06_QUORUM", _case(rank=rank, members=_m(members)))
@@ -264,6 +306,16 @@ def test_quorum_shows_gender_shortfall_for_sexual_case():
     assert _run("R06_QUORUM", case).status == "pass"
 
 
+def test_same_gender_members_must_attend():
+    # 법무 검토 Q6-6: 피해자와 같은 성별의 위원은 임명만으로는 모자라고 의결에 참석해야 요건이 충족된다
+    act = _act("2026-11-10", charge_category=SEX, content="여성 하사 피해자 A를 추행하였다")
+    ms = [{**m, "gender": g} for m, g in zip(_m("장O 위O 위X 부O 위O"), "남여여남남")]
+    out = _run("R06_QUORUM", _case([act], rank="상등병", members=ms))    # 여성 2명 임명(5명의 1/3 충족), 1명 불참
+    assert out.status == "needs_confirmation" and "참석" in out.message
+    ms[2]["attendance"] = "출석"
+    assert _run("R06_QUORUM", _case([act], rank="상등병", members=ms)).status == "pass"
+
+
 # ---- 적법성심사(군인사법 제59조의2) ----
 @pytest.mark.parametrize("cf, status", [
     ({}, "needs_confirmation"),
@@ -272,12 +324,12 @@ def test_quorum_shows_gender_shortfall_for_sexual_case():
     ({"decision_disposition": "군기교육", "legality_requested_date": "2026-12-12"}, "needs_confirmation"),
     ({"decision_disposition": "군기교육", "legality_reply": "적법 의견"}, "pass"),
     ({"decision_disposition": "군기교육", "authority_action": "확인"}, "fail"),
-    # 의결은 군기교육인데 다른 처분으로 감경: 훈령 제42조는 '의결한 경우' 요청하게 하지만 법은 군기교육처분만 말한다
+    # 법무 검토 Q7-2: 군기교육 의결은 심사 대상이고, 회신을 받은 뒤 감경하는 데는 별도 심사가 필요 없다
+    ({"decision_disposition": "군기교육", "authority_action": "감경", "final_disposition": "근신", "legality_reply": "적법 의견"}, "pass"),
     ({"decision_disposition": "군기교육", "authority_action": "감경", "final_disposition": "근신"}, "needs_confirmation"),
     ({"decision_disposition": "군기교육", "legality_review": "not_applicable"}, "fail"),
-    # 강등을 한 단계 감경해 군기교육이 된 경우
-    ({"decision_disposition": "강등", "authority_action": "감경", "final_disposition": "군기교육"}, "needs_confirmation"),
-    ({"decision_disposition": "강등", "authority_action": "감경", "final_disposition": "군기교육", "legality_reply": "적법"}, "pass"),
+    # 법무 검토 Q7-3: 강등 의결을 감경해 군기교육이 된 경우는 심사 대상이 아니다(위원회가 군기교육을 의결한 경우만)
+    ({"decision_disposition": "강등", "authority_action": "감경", "final_disposition": "군기교육"}, "not_applicable"),
 ])
 def test_legality(cf, status):
     assert _run("R07_LEGALITY", _case(**cf)).status == status
@@ -306,9 +358,25 @@ def test_disposition_range(rank, kind, period, status):
     assert out.status == status, out.message
 
 
-def test_period_rule_says_when_it_starts_but_makes_no_dates():
-    out = _run("R09_EXECUTION", _case(rank="상등병", final_disposition="군기교육", final_period="5일", disposition_date="2026-12-20"))
-    assert out.status == "pass" and "시작일부터" in out.message and "2026" not in out.message
+@pytest.mark.parametrize("rank, kind, period, extra, words", [
+    # 법무 검토 Q8-4: 처분을 한 날 = 처분서를 교부한 날, 그날을 첫날로 센다
+    ("중사", "근신", "10일", {"delivered_at": "2026-12-20 10:00"}, ["2026. 12. 20.", "2026. 12. 29."]),
+    ("중사", "감봉", "2개월", {"delivered_at": "2026-12-20 10:00"}, ["2027. 2. 19."]),
+    ("중사", "정직", "2개월", {"delivered_at": "2026-12-31 10:00"}, ["2027. 2. 28."]),   # 해당일이 없으면 그 달 말일
+    ("상등병", "군기교육", "5일", {"delivered_at": "2026-12-20 10:00", "edu_planned_date": "2026-12-22"}, ["2026. 12. 26.", "입소 예정일"]),
+])
+def test_period_end_day(rank, kind, period, extra, words):
+    out = _run("R09_EXECUTION", _case(rank=rank, final_disposition=kind, final_period=period, legality_reply="적법", **extra))
+    assert out.status == "pass", out.message
+    for w in words:
+        assert w in out.message, out.message
+
+
+def test_period_end_day_needs_the_start_day():
+    out = _run("R09_EXECUTION", _case(rank="중사", final_disposition="근신", final_period="10일"))
+    assert out.status == "pass" and "교부한 날" in out.message and "2026" not in out.message
+    out = _run("R09_EXECUTION", _case(rank="상등병", final_disposition="군기교육", final_period="5일", delivered_at="2026-12-20 10:00"))
+    assert out.status == "pass" and "시작일부터" in out.message and "2026" not in out.message   # 군기교육은 교부일이 아니라 시작일
 
 
 @pytest.mark.parametrize("cf, status", [

@@ -3,8 +3,8 @@
 - 법적 규칙은 review_state == 'reviewed'일 때만 자동 평가한다. 그 전에는 needs_confirmation을 반환한다.
 - 미검토 규칙의 예상 실패를 fail로 반환하지 않는다.
 - 법정 기간 수치(3년·30일 등)를 임의로 넣지 않는다.
-- 법적 규칙 8개의 판정 기준은 rules/legal.py에 있다. 군 법무관 검토 전이라 legal.REVIEW_STATE가 'under_review'이고,
-  그동안은 계산한 내용을 글로만 보이고 상태는 needs_confirmation이다(2026-12-31 사용자 결정: 검토 뒤 승격).
+- 법적 규칙 8개의 판정 기준은 rules/legal.py에 있다. 2026-12-31 군 법무관 검토 답변을 반영해 legal.REVIEW_STATE가 'reviewed'다.
+  검토 전 법적 규칙(새로 더하는 규칙)은 계산한 내용을 글로만 보이고 상태는 needs_confirmation이다(shown).
 - 제품 규칙(product)은 앱의 데이터·필수값 점검이며 법적 판단이 아니다.
 """
 from __future__ import annotations
@@ -18,7 +18,7 @@ from ..repositories.db import Database
 from . import legal
 from .legal import Outcome, _focus
 
-RULESET_VERSION = "dev-0.2.0"
+RULESET_VERSION = "1.0.0"
 
 
 @dataclass
@@ -216,11 +216,11 @@ REGISTRY: list[RuleDef] = [
     RuleDef("P00_SCOPE", "1.0.0", "product", "reviewed", tuple(range(1, 11)), "지원 범위",
             "block_transition", False, _p_scope),
     # source_ids는 자료 패키지의 조문 ID다.
-    RuleDef("R01_LIMITATION", "0.2.0", "legal", legal.REVIEW_STATE, (1, 4), "행위별 시효",
+    RuleDef("R01_LIMITATION", "1.0.0", "legal", legal.REVIEW_STATE, (1, 4), "행위별 시효",
             "block_transition", True, legal.limitation, source_ids=("LAW_MPA:제60조의3", "ADM_3084:제22조")),
-    RuleDef("R01_JURISDICTION", "0.2.0", "legal", legal.REVIEW_STATE, (1, 6, 7), "징계권자",
+    RuleDef("R01_JURISDICTION", "1.0.0", "legal", legal.REVIEW_STATE, (1, 6, 7), "징계권자",
             "block_transition", True, legal.jurisdiction, source_ids=("LAW_MPA:제58조", "ADM_3084:제16조")),
-    RuleDef("R02_SURCHARGE", "0.2.0", "legal", legal.REVIEW_STATE, (2,), "징계부가금 적용",
+    RuleDef("R02_SURCHARGE", "1.0.0", "legal", legal.REVIEW_STATE, (2,), "징계부가금 적용",
             "block_transition", True, legal.surcharge, source_ids=("LAW_MPA:제56조의2", "DEC_MDD:제13조의2")),
     RuleDef("R04_LEAVE", "0.2.0", "product", "reviewed", (4,), "집행 여건(휴가 관련)",
             "warning", True, _r04_leave, source_ids=("LAW_MPA:제57조",)),
@@ -232,15 +232,15 @@ REGISTRY: list[RuleDef] = [
     # S05
     RuleDef("P05_HEARING", "1.0.0", "product", "reviewed", (5,), "개최 일시·장소", "block_transition", True, _hearing_only(_p05_hearing)),
     RuleDef("P05_DELIVERY", "1.0.0", "product", "reviewed", (5,), "고지·통지 교부", "block_transition", True, _hearing_only(_p05_delivery)),
-    RuleDef("R05_NOTICE_PERIOD", "0.2.0", "legal", legal.REVIEW_STATE, (5,), "통지 시점", "warning", True, _hearing_only(legal.notice_period),
+    RuleDef("R05_NOTICE_PERIOD", "1.0.0", "legal", legal.REVIEW_STATE, (5,), "통지 시점", "warning", True, _hearing_only(legal.notice_period),
             source_ids=("DEC_MDD:제9조", "ADM_3084:제25조")),
     # S06
-    RuleDef("R06_QUORUM", "0.2.0", "legal", legal.REVIEW_STATE, (6,), "위원회 구성·정족수", "warning", True, _hearing_only(legal.quorum),
+    RuleDef("R06_QUORUM", "1.0.0", "legal", legal.REVIEW_STATE, (6,), "위원회 구성·정족수", "warning", True, _hearing_only(legal.quorum),
             source_ids=("DEC_MDD:제14조", "DEC_MDD:제5조", "LAW_MPA:제58조의2", "LAW_MPA:제58조의3")),
     RuleDef("P06_RECORD", "1.0.0", "product", "reviewed", (6,), "의결서 기록", "block_transition", True, _hearing_only(_p06_record)),
     RuleDef("P06_DECISION", "1.0.0", "product", "reviewed", (6,), "의결 결과", "block_transition", False, _hearing_only(_p06_decision)),
     # S07
-    RuleDef("R07_LEGALITY", "0.2.0", "legal", legal.REVIEW_STATE, (7,), "적법성심사", "warning", True, _hearing_only(legal.legality),
+    RuleDef("R07_LEGALITY", "1.0.0", "legal", legal.REVIEW_STATE, (7,), "적법성심사", "warning", True, _hearing_only(legal.legality),
             source_ids=("LAW_MPA:제59조의2", "DEC_MDD:제18조", "ADM_3084:제42조")),
     RuleDef("P07_FINAL", "1.0.0", "product", "reviewed", (7,), "최종 조치", "block_transition", False, _hearing_only(_p07_final)),
     RuleDef("P07_APPROVAL", "1.0.0", "product", "reviewed", (7,), "승인 회신", "block_transition", True, _hearing_only(_p07_approval)),
@@ -249,14 +249,14 @@ REGISTRY: list[RuleDef] = [
     # 서면경고 경로(2026-12-13)
     RuleDef("W05_PRENOTICE", "1.0.0", "product", "reviewed", (5,), "처분사전통지", "block_transition", True, _w05_prenotice,
             source_ids=("ADM_3084:제21조", "LAW_APA:제21조")),
-    RuleDef("R05W_PERIOD", "0.2.0", "legal", legal.REVIEW_STATE, (5,), "의견제출 기간", "warning", True, legal.opinion_period,
+    RuleDef("R05W_PERIOD", "1.0.0", "legal", legal.REVIEW_STATE, (5,), "의견제출 기간", "warning", True, legal.opinion_period,
             source_ids=("LAW_APA:제21조",)),
     RuleDef("W07_DECISION", "1.0.0", "product", "reviewed", (7,), "서면경고 유지·철회", "block_transition", False, _w07_decision,
             source_ids=("LAW_APA:제27조의2",)),
     RuleDef("W08_WARNING", "1.0.0", "product", "reviewed", (8,), "경고장 수여", "block_transition", True, _w08_warning,
             source_ids=("ADM_3084:제21조",)),
     # S09
-    RuleDef("R09_EXECUTION", "0.2.0", "legal", legal.REVIEW_STATE, (6, 7, 9), "처분 종류·기간", "warning", True, _hearing_only(legal.execution),
+    RuleDef("R09_EXECUTION", "1.0.0", "legal", legal.REVIEW_STATE, (6, 7, 9), "처분 종류·기간", "warning", True, _hearing_only(legal.execution),
             source_ids=("LAW_MPA:제57조", "LAW_MPA:제58조", "DEC_MDD:제24조", "ADM_3084:제44조")),
     RuleDef("DEV_X01_DEMO_BLOCK", "0.0.1", "development", "draft", tuple(range(1, 11)), "개발용 시연 차단",
             "block_transition", True, _dev_demo_block, development_only=True),
