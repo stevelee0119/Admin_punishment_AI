@@ -141,7 +141,8 @@ def get_case(db: Database, case_id: str) -> dict:
     상단 단계 번호에 표시해 알린다(2026-12-03 사용자 요청). 저장하지 않는 계산이다."""
     from ..rules import engine as rules  # noqa: PLC0415
     c = _get_case_base(db, case_id)
-    c["steps"] = [{**s, "open_items": rules.open_items(c, s["step"]) if s["step"] < c["current_step"] else []} for s in c["steps"]]
+    ctx = rules.settings_ctx(db)
+    c["steps"] = [{**s, "open_items": rules.open_items(c, s["step"], ctx) if s["step"] < c["current_step"] else []} for s in c["steps"]]
     return c
 
 def acts_fingerprint(acts: list[dict]) -> str:

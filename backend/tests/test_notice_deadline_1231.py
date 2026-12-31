@@ -58,7 +58,8 @@ def test_no_hearing_no_deadline():
 
 
 def test_rule_shows_day_and_still_does_not_judge():
-    from app.rules.engine import _r05_notice_period
+    from app.rules import engine
+    rule = next(r for r in engine.REGISTRY if r.rule_id == "R05_NOTICE_PERIOD")
     for attend in (None, "2026-12-05 09:00", "2026-12-07 09:00"):
-        out = _r05_notice_period(_case("2026-12-10 14:00", attend), {})
-        assert out.status == "needs_confirmation" and "2026. 12. 6." in out.message
+        status, text = engine.shown(rule, rule.evaluate(_case("2026-12-10 14:00", attend), {}))
+        assert status == "needs_confirmation" and "2026. 12. 6." in text
