@@ -7,17 +7,12 @@ engine._answer가 5~10단계 슬롯을 여기로 넘긴다. 반환은 engine과 
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
+from dataclasses import dataclass
 
 from . import copy as C
 from . import when
 
-SLOTS = {"committee", "referral_date", "hearing", "directions", "notice_delivery", "attend_delivery", "notice_special",
-         "members", "gender", "recusal", "held_at", "participation", "admission", "record", "vote", "decision_result",
-         "legality", "legality_reply", "final", "approval", "approval_reply", "deferral_reason",
-         "disposition_date", "delivery", "victim_result", "order", "edu", "edu_recipient", "result_summary", "remaining", "recipient_report",
-         "victim_notice", "action_date", "order_date", "report_date",
-         # 징계의결불요구(서면경고) 경로(2026-12-13 사용자 요청)
-         "prenotice_date", "prenotice_received", "opinion_deadline", "opinion_office", "opinion", "warning_decision", "warning_date"}
 _DISP = re.compile(r"(파면|해임|강등|정직|군기교육|감봉|휴가단축|근신|견책|불문|징계하지\s*않(?:음|기로|는))\s*(\d+\s*(?:일|개월|월|계급))?")
 _DISP_NAMED = r"(?P<d>파면|해임|강등|정직|군기교육|감봉|휴가단축|근신|견책|불문|징계하지\s*않(?:음|기로|는))\s*(?P<p>\d+\s*(?:일|개월|월|계급))?"
 # 처분 기간을 고유어로 말한 것('근신 열흘', '감봉 한 달')을 숫자 기간으로 바꾼다. 처분 이름 바로 뒤에서만(다른 글은 그대로).
@@ -446,10 +441,6 @@ def _genders(case: dict, text: str) -> tuple[list[dict], str | None, bool]:
 
 
 # 기한·확인사항 표의 일자 질문: 질문 이름 → (사건 칸, 시각까지 받는지)
-_TRACK_DATES = {"victim_notice": ("victim_notice_at", True), "action_date": ("action_date", False),
-                "order_date": ("order_date", False), "report_date": ("report_date", False),
-                "prenotice_date": ("prenotice_date", False), "prenotice_received": ("prenotice_received_date", False),
-                "opinion_deadline": ("opinion_deadline", False)}
 
 
 _V_FEM = re.compile(r"여성|여자|여군|여직원|여주무관|여군무원|여하사|여중사|여소위|여중위|여대위")
@@ -508,18 +499,9 @@ def unknown(slot: str, case: dict, st: dict) -> tuple[list[dict], list[str]]:
     E = _e()
     it = E._it
     pend = st.get("pending") or {}
-    one = {"referral_date": ["referral_date"], "directions": ["hearing_directions"], "notice_special": ["notice_special"],
-           "committee": ["committee_name", "authority_title"], "held_at": ["hearing_held_at"], "participation": ["participation"],
-           "admission": ["fact_admission"], "decision_result": ["decision_disposition"], "legality_reply": ["legality_reply"], "approval_reply": ["approval_reply"],
-           "deferral_reason": ["deferral_reason"], "final": ["authority_action", "action_date", "final_disposition"], "disposition_date": ["disposition_date"],
-           "order": ["recipient_order"], "edu": ["edu_planned_date"], "edu_recipient": ["recipient_edu"], "result_summary": ["result_summary"],
-           "remaining": ["remaining_procedures"], "recipient_report": ["recipient_report"],
-           "victim_notice": ["victim_notice_at"], "action_date": ["action_date"], "order_date": ["order_date"], "report_date": ["report_date"],
-           "prenotice_date": ["prenotice_date"], "prenotice_received": ["prenotice_received_date"],
-           "opinion_deadline": ["opinion_deadline"], "opinion_office": ["opinion_office"],
-           "opinion": ["opinion_summary"], "warning_decision": ["warning_decision", "warning_decision_date"], "warning_date": ["warning_date"]}
-    if slot in one:
-        return [it(f"/case/{k}", None, "unknown") for k in one[slot] if not _cf(case, k)] or [it(f"/case/{one[slot][0]}", None, "unknown")], []
+    one = SPECS[slot].unknown if slot in SPECS else ()
+    if one:
+        return [it(f"/case/{k}", None, "unknown") for k in one if not _cf(case, k)] or [it(f"/case/{one[0]}", None, "unknown")], []
     if slot == "hearing":
         out = [it("/case/hearing_datetime", None, "unknown")]
         if not _cf(case, "hearing_place"):
@@ -668,77 +650,85 @@ def shape(key: str, text: str, case: dict | None = None) -> str:
     return E.clean(t)
 
 
-def answer(slot: str, q, case: dict, text: str, st: dict):
-    from . import place as P  # noqa: PLC0415 — place가 이 모듈을 쓰므로 여기서 불러온다
+def _read_committee(slot, q, case, text, st):
     E = _e()
     it = E._it
-    if slot in ("vote", "decision_result", "final"):
-        text = spoken_period(text)
+    items: list[dict] = []
+    # 원인(사용자 의견 2026-12-02): '본부근무대장이 징계권자입니다'처럼 직위를 앞에 말하면 징계권자를 못 읽어,
+    # 두 칸이 다 차야 넘어가는 질문이 그대로 다시 나왔다. 앞뒤 어순을 모두 읽고, 징계권자에서 위원회 이름을 만든다.
+    com, auth = committee_parts(text)
+    if not com and not auth and not _cf(case, "committee_name") and not re.search(r"징계권자", text) and "위원회" in text:
+        # 읽지 못한 말은 위원회 이름이라는 표시('위원회')가 있을 때만 그대로 받는다. 없으면 AI가 자리를 고르고 코드가 검증한다
+        # (2026-12-14 감사: '5대대장님이세요'가 위원회 이름 '5대대장님이세'로 저장됨)
+        com = E.clean(text) or None
+    if not auth and not _cf(case, "authority_title") and _cf(case, "committee_name") and not com:
+        auth = E.clean(text) or None  # 위원회만 들은 뒤 '징계권자 직위도…'에 대한 짧은 답('3대대장이요')
+    if com and com != _cf(case, "committee_name"):
+        items.append(it("/case/committee_name", com))
+    if auth:
+        items.append(it("/case/authority_title", auth))
+        unit = (case.get("settings") or {}).get("unit.name")
+        derived = committee_of(auth, unit)
+        cur = _cf(case, "committee_name")
+        if not com and derived and (not cur or (cur != derived and auto_committee(cur, _cf(case, "authority_title") or auth, unit))):
+            items.append(it("/case/committee_name", derived))
+    return items, [], None, []
+
+
+def _read_referral_date(slot, q, case, text, st):
+    it = _e()._it
+    items: list[dict] = []
+    follow = None
+    v, follow, _src = _resolve_dt(slot, text, st, need_time=False)
+    if v:
+        items.append(it("/case/referral_date", v))
+    return items, [], follow, []
+
+
+def _read_hearing(slot, q, case, text, st):
+    it = _e()._it
+    items: list[dict] = []
+    follow = None
+    pend = st.get("pending") or {}
+    continuing = pend.get("slot") == slot
+    if not continuing and not any(dt_parts(text).values()):
+        place = _place(text)  # 장소만 말한 경우
+        if place:
+            items.append(it("/case/hearing_place", place))
+    else:
+        v, follow, src = _resolve_dt(slot, text, st, need_time=True)
+        if v:
+            items.append(it("/case/hearing_datetime", v))
+        if not continuing and not _cf(case, "hearing_place"):
+            place = _place(_after_dt(text))
+            if place:
+                items.append(it("/case/hearing_place", place))
+    return items, [], follow, []
+
+
+def _read_directions(slot, q, case, text, st):
+    E = _e()
+    it = E._it
+    items: list[dict] = []
+    items.append(it("/case/hearing_directions", None, "explicitly_none") if E._short_no(text) else it("/case/hearing_directions", shape("hearing_directions", text)))
+    return items, [], None, []
+
+
+def _read_notice_special(slot, q, case, text, st):
+    E = _e()
+    it = E._it
+    items: list[dict] = []
+    items.append(it("/case/notice_special", None, "explicitly_none") if E._short_no(text) else it("/case/notice_special", E.formal(text)))
+    return items, [], None, []
+
+
+def _read_notice_delivery(slot, q, case, text, st):
+    E = _e()
+    it = E._it
     items: list[dict] = []
     follow = None
     flags: list[str] = []
-    n = resize_count(text)
-    if n is not None and slot in _STEP6_LATER and case.get("members"):
-        # 위원 수 질문 뒤에 위원 수를 다시 말함('위원 수는 4명' — 제척 등으로 추가 임명, '위원을 3명으로 바꿔 줘' — 잘못 말한 수를 고침):
-        # 위원을 더하거나 빼 의결기록 위원 표도 맞춘다(2026-12-05 더하기, 2026-12-07 빼기)
-        have = len(case["members"])
-        if not MEMBER_MIN <= n <= MEMBER_MAX:
-            return [], [], C.ASK["members_range"].format(n=n), flags
-        if n == have:
-            return [], [], C.ASK["members_same"].format(n=n), flags
-        if n < have:
-            # 뒤에서부터, 자리만 있는 위원을 뺀다. 그 사람에 대해 적은 것(직위·성별·제척)이 있는 위원은 짐작해서 빼지 않는다
-            plain = [mb for mb in reversed(case["members"]) if _plain_member(mb)][: have - n]
-            if len(plain) < have - n:
-                return [], [], C.ASK["members_fewer"].format(n=n, have=have), flags
-            return [{"path": f"/members/{mb['id']}", "archive": True, "total": n} for mb in plain], [], None, flags
-        for k in range(n - have):
-            items += [it(f"/members/+{k + 1}/role", "위원"), it(f"/members/+{k + 1}/attendance", "출석"),
-                      it(f"/members/+{k + 1}/recusal", "해당 없음")]
-        return items, [], None, flags
-    if slot == "committee":
-        # 원인(사용자 의견 2026-12-02): '본부근무대장이 징계권자입니다'처럼 직위를 앞에 말하면 징계권자를 못 읽어,
-        # 두 칸이 다 차야 넘어가는 질문이 그대로 다시 나왔다. 앞뒤 어순을 모두 읽고, 징계권자에서 위원회 이름을 만든다.
-        com, auth = committee_parts(text)
-        if not com and not auth and not _cf(case, "committee_name") and not re.search(r"징계권자", text) and "위원회" in text:
-            # 읽지 못한 말은 위원회 이름이라는 표시('위원회')가 있을 때만 그대로 받는다. 없으면 AI가 자리를 고르고 코드가 검증한다
-            # (2026-12-14 감사: '5대대장님이세요'가 위원회 이름 '5대대장님이세'로 저장됨)
-            com = E.clean(text) or None
-        if not auth and not _cf(case, "authority_title") and _cf(case, "committee_name") and not com:
-            auth = E.clean(text) or None  # 위원회만 들은 뒤 '징계권자 직위도…'에 대한 짧은 답('3대대장이요')
-        if com and com != _cf(case, "committee_name"):
-            items.append(it("/case/committee_name", com))
-        if auth:
-            items.append(it("/case/authority_title", auth))
-            unit = (case.get("settings") or {}).get("unit.name")
-            derived = committee_of(auth, unit)
-            cur = _cf(case, "committee_name")
-            if not com and derived and (not cur or (cur != derived and auto_committee(cur, _cf(case, "authority_title") or auth, unit))):
-                items.append(it("/case/committee_name", derived))
-    elif slot == "referral_date":
-        v, follow, _src = _resolve_dt(slot, text, st, need_time=False)
-        if v:
-            items.append(it("/case/referral_date", v))
-    elif slot == "hearing":
-        pend = st.get("pending") or {}
-        continuing = pend.get("slot") == slot
-        if not continuing and not any(dt_parts(text).values()):
-            place = _place(text)  # 장소만 말한 경우
-            if place:
-                items.append(it("/case/hearing_place", place))
-        else:
-            v, follow, src = _resolve_dt(slot, text, st, need_time=True)
-            if v:
-                items.append(it("/case/hearing_datetime", v))
-            if not continuing and not _cf(case, "hearing_place"):
-                place = _place(_after_dt(text))
-                if place:
-                    items.append(it("/case/hearing_place", place))
-    elif slot == "directions":
-        items.append(it("/case/hearing_directions", None, "explicitly_none") if E._short_no(text) else it("/case/hearing_directions", shape("hearing_directions", text)))
-    elif slot == "notice_special":
-        items.append(it("/case/notice_special", None, "explicitly_none") if E._short_no(text) else it("/case/notice_special", E.formal(text)))
-    elif slot == "attend_delivery" and not (st.get("pending") or {}).get("slot") and _SAME.search(text) and not when.parse(text).dates \
+    if slot == "attend_delivery" and not (st.get("pending") or {}).get("slot") and _SAME.search(text) and not when.parse(text).dates \
             and _cf(case, "notice_doc_status"):
         # '같이 전달했어요'·'같은 날 줬어요'·'위와 같음': 앞의 고지서 전달을 이어 받는다(사용자 의견 2026-12-02).
         # '같은 날 14시에'처럼 시각만 새로 말하면 날짜만 이어 받는다.
@@ -786,260 +776,346 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
             if v:
                 for t in targets:
                     items += [it(f"/case/{t}_doc_status", "delivered"), it(f"/case/{t}_received_at", v)]
-    elif slot == "members":
-        cnt = member_count(text)
-        ms, problem = ([], None) if cnt else _members(text)
-        if cnt:
-            total, absent, chair_absent = cnt
-            if not MEMBER_MIN <= total <= MEMBER_MAX:
-                follow = C.ASK["members_range"].format(n=total)
-            elif absent >= total:
-                follow = C.ASK["members_count"]
-            else:
-                # 위원 수만 듣는다: 위원장 1 + 위원(나머지). 불참한 분이 누구인지 말하지 않았으면 위원 칸에 둔다.
-                chair_off = bool(chair_absent and absent)
-                off = absent - (1 if chair_off else 0)  # 위원 칸에 둘 불참 수
-                ms = [{"role": "위원장", "position": None, "rank": None, "attendance": "불참" if chair_off else "출석"}]
-                ms += [{"role": "위원", "position": None, "rank": None, "attendance": "불참" if i < off else "출석"}
-                       for i in range(total - 1)]
-        elif problem == "name":
-            follow = C.ASK["members_no_name"]
-        elif problem == "unclear" or not ms:
+    return items, [], follow, flags
+
+
+def _read_members(slot, q, case, text, st):
+    it = _e()._it
+    items: list[dict] = []
+    follow = None
+    cnt = member_count(text)
+    ms, problem = ([], None) if cnt else _members(text)
+    if cnt:
+        total, absent, chair_absent = cnt
+        if not MEMBER_MIN <= total <= MEMBER_MAX:
+            follow = C.ASK["members_range"].format(n=total)
+        elif absent >= total:
             follow = C.ASK["members_count"]
-        for i, m in enumerate(ms, start=1):
-            items += [it(f"/members/+{i}/role", m["role"]), it(f"/members/+{i}/attendance", m["attendance"])]
-            if m["position"]:
-                items.append(it(f"/members/+{i}/position", m["position"]))
-            if m["rank"]:
-                items.append(it(f"/members/+{i}/rank", m["rank"]))
-    elif slot == "gender":
-        items, follow, skip = _genders(case, text)
-        if skip or items:  # 일부만 말해도 다시 묻지 않는다(선택 질문)
-            flags.append("gender")
-        if items:
-            st["after"] = "gender_check"  # 피해자와 같은 성별 위원 3분의 1 이상(징계령 제5조③) 확인(2026-12-06)
-    elif slot == "recusal":
-        flags.append("recusal")
-        pend = st.get("pending") or {}
-        prior = ""
-        # 위원 수만 받은 사건: 말에 나온 사람을 위원 자리에 직위로 적어 아래에서 그 위원을 찾을 수 있게 한다(2026-12-05)
-        case, labeled = label_unnamed(case, ((pend.get("text") or "") + ", " if pend.get("need") == "recusal_check" else "") + text)
-        for mid, who in labeled:
-            if who != "위원장":
-                items.append(it(f"/members/{mid}/position", who))
-        if pend.get("need") == "recusal_check":  # 제30조 원문을 보여 주고 되물은 뒤의 답
-            st.pop("pending", None)
-            prior = pend.get("text") or ""
-            hos = [int(n) for n in re.findall(r"([1-4])\s*호", text)]
-            if hos and not E._is_no(text):
-                spans = _member_spans(case, text) or _member_spans(case, prior)
-                mids = list(dict.fromkeys(mid for _a, _b, mid in spans))
-                if mids:  # 위원을 특정하지 못하면 짐작하지 않는다
-                    by_ho = {ho: d for (_p, ho, d) in RECUSAL_GROUNDS}
-                    hits0 = {mid: [(f"제{n}호", f"제{n}호", by_ho[f"제{n}호"]) for n in hos] for mid in mids}
-                    for mb in case["members"]:
-                        items.append(it(f"/members/{mb['id']}/recusal", "제척" if mb["id"] in hits0 else "해당 없음"))
-                    st["after"] = "recusal_advice"
-                    st["recusal_note"] = recusal_note(case, hits0)
-                    return items, [], follow, flags
-            if not E._is_no(text):
-                text = (prior + ", " + text) if prior else text
-        kinds = list(re.finditer(r"제척|기피|회피", text))
-        hit: dict[str, str] = {}
-        for mb in case["members"]:
-            pos = (mb["fields"].get("position") or {}).get("value") or ""
-            for k in kinds:
-                before = re.split(r"[,.]", text[: k.start()])[-1]
-                if pos and pos in before:
-                    hit[mb["id"]] = k.group(0)
-        if kinds and not hit and E._is_no(text) and not _member_spans(case, text):
-            kinds = []  # 위원을 짚지 않고 '기피 대상자는 없습니다': 제척·기피·회피는 주제어일 뿐이다(2026-12-25)
-        reason_hits = {} if kinds else recusal_reasons(case, text)
-        if reason_hits:  # '부소대장이 피해자야': 제척 사유(훈령 제30조①)에 해당하는 낱말 → 그 위원은 제척, 조문과 함께 제외 안내
-            for mb in case["members"]:
-                items.append(it(f"/members/{mb['id']}/recusal", "제척" if mb["id"] in reason_hits else "해당 없음"))
-            st["after"] = "recusal_advice"
-            st["recusal_note"] = recusal_note(case, reason_hits)
-            return items, [], follow, flags
-        if not E._is_no(text) and (not kinds or not hit) and not prior:
-            # '없다'가 아닌데 제척 사유·위원을 맞추지 못했으면 훈령 제30조 원문을 보여 주고 어느 호에 해당하는지 되묻는다(2026-12-05)
-            st["pending"] = {"need": "recusal_check", "text": text}
-            st["after"] = "recusal_check"
-        for mb in case["members"]:
-            if kinds and not hit:
-                v = "확인 필요"  # 누구인지 맞추지 못했으면 '해당 없음'으로 두지 않는다
-            elif kinds:
-                v = hit.get(mb["id"], "해당 없음")
-            else:
-                v = "해당 없음" if E._is_no(text) else "확인 필요"
-            items.append(it(f"/members/{mb['id']}/recusal", v))
-    elif slot == "held_at":
-        v, follow, _src = _resolve_dt(slot, text, st, need_time=True)
-        if v:
-            items.append(it("/case/hearing_held_at", v))
-    elif slot == "participation":
-        pend = st.get("pending") or {}
-        if pend.get("need") == "counsel_name":  # 변호인이 있었다고 했고 이름을 되물은 뒤의 답
-            st.pop("pending", None)
-            name = counsel_name("변호인 " + text.strip())
-            if name:
-                items.append(it("/case/participation", participation_text(True, name)))
-            else:
-                items.append(it("/case/participation", E.formal(pend.get("text") or text)))
         else:
-            attended, counsel, name = participation_parts(text)
-            if attended and counsel and not name:
-                st["pending"] = {"slot": slot, "need": "counsel_name", "text": text}
-                follow = C.ASK["counsel_name"]
-            else:
-                items.append(it("/case/participation", participation_text(attended, name)
-                                if attended is not None and not (counsel and not attended) and not participation_other(text)
-                                else E.formal(text)))
-    elif slot == "admission":
-        items.append(it("/case/fact_admission", shape("fact_admission", text, case)))
-    elif slot == "record":
-        flags.append("record")
-        if not E._short_no(text):
-            # 말에 진술란 칸 이름표('최후 진술'·'위원회 논의') 하나만 있으면 그 칸에(칸 이름표는 place.FIELDS에서 읽음, 낱말 목록 없음).
-            # 여러 칸이 섞인 말은 AI가 나누고(engine._place_step) 코드가 원문 구절을 검증한다(2026-12-14 세트 8 개발).
-            # 이름표가 나온 자리에서 말을 나눈다(앞부분은 주요 문답): '…답했고, 최후 진술에서는 …'(Antigravity 91b21f2의 나누기를
-            # 낱말 목록 없이 칸 이름표로만 일반화).
-            from . import place as P  # noqa: PLC0415
-            marks = []
-            for k in ("main_qa", "final_statement", "deliberation"):
-                lab = r"\s*".join(map(re.escape, re.sub(r"\s+", "", P.FIELDS[k][0])))
-                m = re.search(lab, text)
-                if m:
-                    marks.append((m.start(), k))
-            marks.sort()
-            parts = []
-            if marks and text[: marks[0][0]].strip(" ,."):
-                parts.append(("main_qa", text[: marks[0][0]]))
-            for i, (pos, k) in enumerate(marks):
-                parts.append((k, text[pos: marks[i + 1][0] if i + 1 < len(marks) else len(text)]))
-            done = set()
-            for k, seg in (parts or [("main_qa", text)]):
-                seg = seg.strip(" ,.")
-                if seg and k not in done:
-                    done.add(k)
-                    items.append(it(f"/case/{k}", E.record_sentence(seg)))
-    elif slot == "vote":
-        t = re.sub(r"[()（）\[\]]", " ", text)
-        # 표결을 사람 수로 말한 꼴('두 명은 근신 10일, 한 명은 견책'): 고유어 수와 '명'을 표 수로 읽는다(2026-12-14 감사).
-        # 합계가 출석 인원과 맞는지는 아래 검사가 그대로 본다.
-        # 표결을 읽을 글(tv)에서만 사람 수를 표 수로 본다. 출석 인원('출석 4명')·기권 인원은 원래 글(t)에서 읽는다.
-        tv = re.sub(r"(?<![가-힣])(한|두|세|네|다섯|여섯|일곱)\s*(명|표)", lambda m: f"{_KOR_COUNT[m.group(1)]}{m.group(2)}", t)
-        # 'N명 중에·가운데'는 전체 인원, '출석·참석·재적·위원 N명'은 출석 인원이라 표 수가 아니다('5명 중에 3명이 …')
-        tv = re.sub(r"(?<!출석)(?<!참석)(?<!재적)(?<!위원)(\s?)(\d+)\s*명(?!\s*(?:중|가운데))", r"\1\2표", tv)
-        pairs = [(m.group("d"), m.group("p"), m.group("n")) for m in _VOTE.finditer(tv)] or \
-                [(m.group("d"), m.group("p"), m.group("n")) for m in _VOTE_REV.finditer(tv)]
-        each = re.search(r"각\s*(\d+)\s*표|(\d+)\s*표\s*씩", tv)
-        if not pairs and each:  # '군기교육 1일, 감봉 1월, 근신 10일 각 1표'
-            n_each = each.group(1) or each.group(2)
-            pairs = [(m.group(1), m.group(2), n_each) for m in _DISP.finditer(tv[: each.start()])]
-        if not pairs and re.search(r"만장일치|전원\s*일치|모두\s*같", t):
-            m = re.search(_DISP_NAMED, t)
-            present = [x for x in case["members"] if (x["fields"].get("attendance") or {}).get("value") == "출석"]
-            if m and present:  # 출석한 위원 모두 같은 의견
-                pairs = [(m.group("d"), m.group("p"), str(len(present)))]
-            elif m:
-                follow = C.ASK["vote_count"]
-        # 표 수 합계가 출석위원 수와 다르면 저장하지 않고 다시 확인한다(2026-12-05 사용자 요청). 답의 출석 인원과 표결로 최종 확정.
-        pend = st.get("pending") or {}
-        present_n = None
-        abstain = _abstain_n(t)
-        if pend.get("need") == "vote_mismatch":
-            st.pop("pending", None)
-            cm = _COUNT.search(_ABSTAIN.sub(" ", t))  # 기권 인원('한 명은 기권')은 출석 인원이 아니다
-            if cm:
-                present_n = int(cm.group(1)) if cm.group(1).isdigit() else _KNUM[cm.group(1)]
-            elif pend.get("present") is not None and abstain is not None:
-                present_n = pend["present"]  # 앞서 확인한 출석 인원 그대로, 모자란 표는 기권
-            if not pairs:  # '표결은 그대로' → 앞서 말한 표결을 쓴다
-                pairs = [tuple(x) for x in pend.get("pairs") or []]
-            if abstain is None and pend.get("abstain"):
-                abstain = pend["abstain"]
-        ms_all = case["members"]
-        attending = [x for x in ms_all if (x["fields"].get("attendance") or {}).get("value") == "출석"]
-        if pairs and ms_all:
-            total = sum(int(n) for _d, _p, n in pairs)
-            want = present_n if present_n is not None else len(attending)
-            if abstain == -1:
-                abstain = max(want - total, 0)
-            abstain = abstain or 0
-            if abstain:
-                st["abstain"] = abstain  # 반영 알림에 '기권 N표'로 보여 준다(기권은 처분 의견이 아니라 표결 행으로 저장하지 않음)
-            if total + abstain != want:
-                st["pending"] = {"slot": "vote", "need": "vote_mismatch", "pairs": [list(x) for x in pairs], "present": want,
-                                 "abstain": abstain or None}
-                follow = C.ASK["vote_mismatch"].format(total=total + abstain, present=want)
-                pairs = []
-            elif present_n is not None and present_n != len(attending):
-                if present_n > MEMBER_MAX:
-                    st["pending"] = {"slot": "vote", "need": "vote_mismatch", "pairs": [list(x) for x in pairs]}
-                    follow = C.ASK["members_range"].format(n=present_n)
-                    pairs = []
-                else:  # 최종 출석위원 수에 맞춘다: 앞에서부터 출석(위원장 먼저), 모자라면 위원을 더한다
-                    for k, mb in enumerate(ms_all):
-                        a = "출석" if k < present_n else "불참"
-                        if (mb["fields"].get("attendance") or {}).get("value") != a:
-                            items.append(it(f"/members/{mb['id']}/attendance", a))
-                    for k in range(present_n - len(ms_all)):
-                        items += [it(f"/members/+{k + 1}/role", "위원"), it(f"/members/+{k + 1}/attendance", "출석")]
-        for i, (d, p_, n) in enumerate(pairs, start=1):
-            disp = "징계하지 않음" if d.startswith("징계하지") else d
-            items += [it(f"/votes/+{i}/disposition", disp), it(f"/votes/+{i}/count", str(int(n)))]
-            if p_:
-                items.append(it(f"/votes/+{i}/period", re.sub(r"\s+", "", p_)))
-        if pairs:
-            st["after"] = "tally"  # 반영 뒤 참고 집계를 보여 준다(engine)
-    elif slot == "decision_result":
-        m = _DISP.search(text)
-        prop = st.get("proposal")
-        if prop and not m:
-            # 제14조제3항 방식으로 계산한 제안을 확인받는다(사용자 결정 2026-12-02). '네/맞아요'면 그 값, 아니면 다시 묻는다.
-            if (re.search(r"^\s*(?:네|예|응|맞아|맞습니다|맞아요|그래요|그렇습니다|맞게|그대로)", text)
-                    or E._AGREE.match(E._bare(text).strip())) and not E._is_no(text):  # 'ㅇㅇ 맞음'·'넵'도 같은 동의 규칙(engine._AGREE)으로
-                items.append(it("/case/decision_disposition", prop["disposition"]))
-                if prop.get("period"):
-                    items.append(it("/case/decision_period", prop["period"]))
-                elif _cf(case, "decision_period"):
-                    items.append(it("/case/decision_period", None, "not_applicable"))
-                st.pop("proposal", None)
-            else:
-                st.pop("proposal", None)
-                follow = C.ASK["decision_result"]
+            # 위원 수만 듣는다: 위원장 1 + 위원(나머지). 불참한 분이 누구인지 말하지 않았으면 위원 칸에 둔다.
+            chair_off = bool(chair_absent and absent)
+            off = absent - (1 if chair_off else 0)  # 위원 칸에 둘 불참 수
+            ms = [{"role": "위원장", "position": None, "rank": None, "attendance": "불참" if chair_off else "출석"}]
+            ms += [{"role": "위원", "position": None, "rank": None, "attendance": "불참" if i < off else "출석"}
+                   for i in range(total - 1)]
+    elif problem == "name":
+        follow = C.ASK["members_no_name"]
+    elif problem == "unclear" or not ms:
+        follow = C.ASK["members_count"]
+    for i, m in enumerate(ms, start=1):
+        items += [it(f"/members/+{i}/role", m["role"]), it(f"/members/+{i}/attendance", m["attendance"])]
+        if m["position"]:
+            items.append(it(f"/members/+{i}/position", m["position"]))
+        if m["rank"]:
+            items.append(it(f"/members/+{i}/rank", m["rank"]))
+    return items, [], follow, []
+
+
+def _read_gender(slot, q, case, text, st):
+    items: list[dict] = []
+    follow = None
+    flags: list[str] = []
+    items, follow, skip = _genders(case, text)
+    if skip or items:  # 일부만 말해도 다시 묻지 않는다(선택 질문)
+        flags.append("gender")
+    if items:
+        st["after"] = "gender_check"  # 피해자와 같은 성별 위원 3분의 1 이상(징계령 제5조③) 확인(2026-12-06)
+    return items, [], follow, flags
+
+
+def _read_recusal(slot, q, case, text, st):
+    E = _e()
+    it = E._it
+    items: list[dict] = []
+    follow = None
+    flags: list[str] = []
+    flags.append("recusal")
+    pend = st.get("pending") or {}
+    prior = ""
+    # 위원 수만 받은 사건: 말에 나온 사람을 위원 자리에 직위로 적어 아래에서 그 위원을 찾을 수 있게 한다(2026-12-05)
+    case, labeled = label_unnamed(case, ((pend.get("text") or "") + ", " if pend.get("need") == "recusal_check" else "") + text)
+    for mid, who in labeled:
+        if who != "위원장":
+            items.append(it(f"/members/{mid}/position", who))
+    if pend.get("need") == "recusal_check":  # 제30조 원문을 보여 주고 되물은 뒤의 답
+        st.pop("pending", None)
+        prior = pend.get("text") or ""
+        hos = [int(n) for n in re.findall(r"([1-4])\s*호", text)]
+        if hos and not E._is_no(text):
+            spans = _member_spans(case, text) or _member_spans(case, prior)
+            mids = list(dict.fromkeys(mid for _a, _b, mid in spans))
+            if mids:  # 위원을 특정하지 못하면 짐작하지 않는다
+                by_ho = {ho: d for (_p, ho, d) in RECUSAL_GROUNDS}
+                hits0 = {mid: [(f"제{n}호", f"제{n}호", by_ho[f"제{n}호"]) for n in hos] for mid in mids}
+                for mb in case["members"]:
+                    items.append(it(f"/members/{mb['id']}/recusal", "제척" if mb["id"] in hits0 else "해당 없음"))
+                st["after"] = "recusal_advice"
+                st["recusal_note"] = recusal_note(case, hits0)
+                return items, [], follow, flags
+        if not E._is_no(text):
+            text = (prior + ", " + text) if prior else text
+    kinds = list(re.finditer(r"제척|기피|회피", text))
+    hit: dict[str, str] = {}
+    for mb in case["members"]:
+        pos = (mb["fields"].get("position") or {}).get("value") or ""
+        for k in kinds:
+            before = re.split(r"[,.]", text[: k.start()])[-1]
+            if pos and pos in before:
+                hit[mb["id"]] = k.group(0)
+    if kinds and not hit and E._is_no(text) and not _member_spans(case, text):
+        kinds = []  # 위원을 짚지 않고 '기피 대상자는 없습니다': 제척·기피·회피는 주제어일 뿐이다(2026-12-25)
+    reason_hits = {} if kinds else recusal_reasons(case, text)
+    if reason_hits:  # '부소대장이 피해자야': 제척 사유(훈령 제30조①)에 해당하는 낱말 → 그 위원은 제척, 조문과 함께 제외 안내
+        for mb in case["members"]:
+            items.append(it(f"/members/{mb['id']}/recusal", "제척" if mb["id"] in reason_hits else "해당 없음"))
+        st["after"] = "recusal_advice"
+        st["recusal_note"] = recusal_note(case, reason_hits)
+        return items, [], follow, flags
+    if not E._is_no(text) and (not kinds or not hit) and not prior:
+        # '없다'가 아닌데 제척 사유·위원을 맞추지 못했으면 훈령 제30조 원문을 보여 주고 어느 호에 해당하는지 되묻는다(2026-12-05)
+        st["pending"] = {"need": "recusal_check", "text": text}
+        st["after"] = "recusal_check"
+    for mb in case["members"]:
+        if kinds and not hit:
+            v = "확인 필요"  # 누구인지 맞추지 못했으면 '해당 없음'으로 두지 않는다
+        elif kinds:
+            v = hit.get(mb["id"], "해당 없음")
+        else:
+            v = "해당 없음" if E._is_no(text) else "확인 필요"
+        items.append(it(f"/members/{mb['id']}/recusal", v))
+    return items, [], follow, flags
+
+
+def _read_held_at(slot, q, case, text, st):
+    it = _e()._it
+    items: list[dict] = []
+    follow = None
+    v, follow, _src = _resolve_dt(slot, text, st, need_time=True)
+    if v:
+        items.append(it("/case/hearing_held_at", v))
+    return items, [], follow, []
+
+
+def _read_participation(slot, q, case, text, st):
+    E = _e()
+    it = E._it
+    items: list[dict] = []
+    follow = None
+    pend = st.get("pending") or {}
+    if pend.get("need") == "counsel_name":  # 변호인이 있었다고 했고 이름을 되물은 뒤의 답
+        st.pop("pending", None)
+        name = counsel_name("변호인 " + text.strip())
+        if name:
+            items.append(it("/case/participation", participation_text(True, name)))
+        else:
+            items.append(it("/case/participation", E.formal(pend.get("text") or text)))
+    else:
+        attended, counsel, name = participation_parts(text)
+        if attended and counsel and not name:
+            st["pending"] = {"slot": slot, "need": "counsel_name", "text": text}
+            follow = C.ASK["counsel_name"]
+        else:
+            items.append(it("/case/participation", participation_text(attended, name)
+                            if attended is not None and not (counsel and not attended) and not participation_other(text)
+                            else E.formal(text)))
+    return items, [], follow, []
+
+
+def _read_admission(slot, q, case, text, st):
+    it = _e()._it
+    items: list[dict] = []
+    items.append(it("/case/fact_admission", shape("fact_admission", text, case)))
+    return items, [], None, []
+
+
+def _read_record(slot, q, case, text, st):
+    from . import place as P  # noqa: PLC0415 — place가 이 모듈을 쓰므로 여기서 불러온다
+    E = _e()
+    it = E._it
+    items: list[dict] = []
+    flags: list[str] = []
+    flags.append("record")
+    if not E._short_no(text):
+        # 말에 진술란 칸 이름표('최후 진술'·'위원회 논의') 하나만 있으면 그 칸에(칸 이름표는 place.FIELDS에서 읽음, 낱말 목록 없음).
+        # 여러 칸이 섞인 말은 AI가 나누고(engine._place_step) 코드가 원문 구절을 검증한다(2026-12-14 세트 8 개발).
+        # 이름표가 나온 자리에서 말을 나눈다(앞부분은 주요 문답): '…답했고, 최후 진술에서는 …'(Antigravity 91b21f2의 나누기를
+        # 낱말 목록 없이 칸 이름표로만 일반화).
+        from . import place as P  # noqa: PLC0415
+        marks = []
+        for k in ("main_qa", "final_statement", "deliberation"):
+            lab = r"\s*".join(map(re.escape, re.sub(r"\s+", "", P.FIELDS[k][0])))
+            m = re.search(lab, text)
+            if m:
+                marks.append((m.start(), k))
+        marks.sort()
+        parts = []
+        if marks and text[: marks[0][0]].strip(" ,."):
+            parts.append(("main_qa", text[: marks[0][0]]))
+        for i, (pos, k) in enumerate(marks):
+            parts.append((k, text[pos: marks[i + 1][0] if i + 1 < len(marks) else len(text)]))
+        done = set()
+        for k, seg in (parts or [("main_qa", text)]):
+            seg = seg.strip(" ,.")
+            if seg and k not in done:
+                done.add(k)
+                items.append(it(f"/case/{k}", E.record_sentence(seg)))
+    return items, [], None, flags
+
+
+def _read_vote(slot, q, case, text, st):
+    it = _e()._it
+    items: list[dict] = []
+    follow = None
+    t = re.sub(r"[()（）\[\]]", " ", text)
+    # 표결을 사람 수로 말한 꼴('두 명은 근신 10일, 한 명은 견책'): 고유어 수와 '명'을 표 수로 읽는다(2026-12-14 감사).
+    # 합계가 출석 인원과 맞는지는 아래 검사가 그대로 본다.
+    # 표결을 읽을 글(tv)에서만 사람 수를 표 수로 본다. 출석 인원('출석 4명')·기권 인원은 원래 글(t)에서 읽는다.
+    tv = re.sub(r"(?<![가-힣])(한|두|세|네|다섯|여섯|일곱)\s*(명|표)", lambda m: f"{_KOR_COUNT[m.group(1)]}{m.group(2)}", t)
+    # 'N명 중에·가운데'는 전체 인원, '출석·참석·재적·위원 N명'은 출석 인원이라 표 수가 아니다('5명 중에 3명이 …')
+    tv = re.sub(r"(?<!출석)(?<!참석)(?<!재적)(?<!위원)(\s?)(\d+)\s*명(?!\s*(?:중|가운데))", r"\1\2표", tv)
+    pairs = [(m.group("d"), m.group("p"), m.group("n")) for m in _VOTE.finditer(tv)] or \
+            [(m.group("d"), m.group("p"), m.group("n")) for m in _VOTE_REV.finditer(tv)]
+    each = re.search(r"각\s*(\d+)\s*표|(\d+)\s*표\s*씩", tv)
+    if not pairs and each:  # '군기교육 1일, 감봉 1월, 근신 10일 각 1표'
+        n_each = each.group(1) or each.group(2)
+        pairs = [(m.group(1), m.group(2), n_each) for m in _DISP.finditer(tv[: each.start()])]
+    if not pairs and re.search(r"만장일치|전원\s*일치|모두\s*같", t):
+        m = re.search(_DISP_NAMED, t)
+        present = [x for x in case["members"] if (x["fields"].get("attendance") or {}).get("value") == "출석"]
+        if m and present:  # 출석한 위원 모두 같은 의견
+            pairs = [(m.group("d"), m.group("p"), str(len(present)))]
         elif m:
-            st.pop("proposal", None)
-            items.append(it("/case/decision_disposition", _disp(m)))
-            if m.group(2):
-                items.append(it("/case/decision_period", re.sub(r"\s+", "", m.group(2))))
-            elif _cf(case, "decision_period"):  # 기간 없는 처분으로 고쳐 말하면 이전 기간을 지운다
+            follow = C.ASK["vote_count"]
+    # 표 수 합계가 출석위원 수와 다르면 저장하지 않고 다시 확인한다(2026-12-05 사용자 요청). 답의 출석 인원과 표결로 최종 확정.
+    pend = st.get("pending") or {}
+    present_n = None
+    abstain = _abstain_n(t)
+    if pend.get("need") == "vote_mismatch":
+        st.pop("pending", None)
+        cm = _COUNT.search(_ABSTAIN.sub(" ", t))  # 기권 인원('한 명은 기권')은 출석 인원이 아니다
+        if cm:
+            present_n = int(cm.group(1)) if cm.group(1).isdigit() else _KNUM[cm.group(1)]
+        elif pend.get("present") is not None and abstain is not None:
+            present_n = pend["present"]  # 앞서 확인한 출석 인원 그대로, 모자란 표는 기권
+        if not pairs:  # '표결은 그대로' → 앞서 말한 표결을 쓴다
+            pairs = [tuple(x) for x in pend.get("pairs") or []]
+        if abstain is None and pend.get("abstain"):
+            abstain = pend["abstain"]
+    ms_all = case["members"]
+    attending = [x for x in ms_all if (x["fields"].get("attendance") or {}).get("value") == "출석"]
+    if pairs and ms_all:
+        total = sum(int(n) for _d, _p, n in pairs)
+        want = present_n if present_n is not None else len(attending)
+        if abstain == -1:
+            abstain = max(want - total, 0)
+        abstain = abstain or 0
+        if abstain:
+            st["abstain"] = abstain  # 반영 알림에 '기권 N표'로 보여 준다(기권은 처분 의견이 아니라 표결 행으로 저장하지 않음)
+        if total + abstain != want:
+            st["pending"] = {"slot": "vote", "need": "vote_mismatch", "pairs": [list(x) for x in pairs], "present": want,
+                             "abstain": abstain or None}
+            follow = C.ASK["vote_mismatch"].format(total=total + abstain, present=want)
+            pairs = []
+        elif present_n is not None and present_n != len(attending):
+            if present_n > MEMBER_MAX:
+                st["pending"] = {"slot": "vote", "need": "vote_mismatch", "pairs": [list(x) for x in pairs]}
+                follow = C.ASK["members_range"].format(n=present_n)
+                pairs = []
+            else:  # 최종 출석위원 수에 맞춘다: 앞에서부터 출석(위원장 먼저), 모자라면 위원을 더한다
+                for k, mb in enumerate(ms_all):
+                    a = "출석" if k < present_n else "불참"
+                    if (mb["fields"].get("attendance") or {}).get("value") != a:
+                        items.append(it(f"/members/{mb['id']}/attendance", a))
+                for k in range(present_n - len(ms_all)):
+                    items += [it(f"/members/+{k + 1}/role", "위원"), it(f"/members/+{k + 1}/attendance", "출석")]
+    for i, (d, p_, n) in enumerate(pairs, start=1):
+        disp = "징계하지 않음" if d.startswith("징계하지") else d
+        items += [it(f"/votes/+{i}/disposition", disp), it(f"/votes/+{i}/count", str(int(n)))]
+        if p_:
+            items.append(it(f"/votes/+{i}/period", re.sub(r"\s+", "", p_)))
+    if pairs:
+        st["after"] = "tally"  # 반영 뒤 참고 집계를 보여 준다(engine)
+    return items, [], follow, []
+
+
+def _read_decision_result(slot, q, case, text, st):
+    E = _e()
+    it = E._it
+    items: list[dict] = []
+    follow = None
+    m = _DISP.search(text)
+    prop = st.get("proposal")
+    if prop and not m:
+        # 제14조제3항 방식으로 계산한 제안을 확인받는다(사용자 결정 2026-12-02). '네/맞아요'면 그 값, 아니면 다시 묻는다.
+        if (re.search(r"^\s*(?:네|예|응|맞아|맞습니다|맞아요|그래요|그렇습니다|맞게|그대로)", text)
+                or E._AGREE.match(E._bare(text).strip())) and not E._is_no(text):  # 'ㅇㅇ 맞음'·'넵'도 같은 동의 규칙(engine._AGREE)으로
+            items.append(it("/case/decision_disposition", prop["disposition"]))
+            if prop.get("period"):
+                items.append(it("/case/decision_period", prop["period"]))
+            elif _cf(case, "decision_period"):
                 items.append(it("/case/decision_period", None, "not_applicable"))
-            if case.get("votes"):
-                st["after"] = "tally_cmp"  # 반영 뒤 참고 집계와 다르면 알려 준다(값은 바꾸지 않음, engine)
-    elif slot == "legality":
-        pend = st.get("pending") or {}
-        if pend.get("slot") != slot and re.search(r"아직|안\s*했|못\s*했|하지\s*않|요청\s*전|준비\s*중", text) and not _SAYS_DATE.search(text):
-            # '아직이요': 군기교육이라 심사 대상이지만 요청 전 — 요청일은 모름, 회신은 묻지 않는다(2026-12-13 실측)
-            items += [it("/case/legality_review", "applicable"), it("/case/legality_requested_date", None, "unknown")]
-        elif pend.get("slot") != slot and E._is_no(text) and not re.search(r"요청|신청", text):
-            items.append(it("/case/legality_review", "not_applicable"))
-        elif pend.get("slot") == slot or _SAYS_DATE.search(text) or _REQUESTED.search(text) or E._SHORT_YES.fullmatch(E._bare(text).strip()):
-            items.append(it("/case/legality_review", "applicable"))
-            if pend.get("slot") == slot or _SAYS_DATE.search(text):
-                v, follow, _src = _resolve_dt(slot, text, st, need_time=False)
-                if v:
-                    items.append(it("/case/legality_requested_date", v))
-    elif slot == "deferral_reason":  # 별지 제14호 '4. 유예사유'(2026-12-06 사용자 요청)
-        items.append(it("/case/deferral_reason", E.formal(text)))
-    elif slot in ("legality_reply", "approval_reply"):
-        # '아직'은 회신 내용이 아니다(모름으로 두어 되풀이하지 않음, 2026-12-06 감사)
-        if re.search(r"아직|안\s*왔|못\s*받|안\s*받|없(?:어|습니다|음)", text) and not re.search(r"승인|불승인|적법|부적법|\d", text):
-            items.append(it(f"/case/{slot}", None, "unknown"))
+            st.pop("proposal", None)
         else:
-            items.append(it(f"/case/{slot}", E.formal(text)))
-    elif slot == "final" and re.search(r"적법성\s*심사\S*\s*(?:\S+\s+){0,4}\S*(?:요청|신청|의뢰)", text) \
+            st.pop("proposal", None)
+            follow = C.ASK["decision_result"]
+    elif m:
+        st.pop("proposal", None)
+        items.append(it("/case/decision_disposition", _disp(m)))
+        if m.group(2):
+            items.append(it("/case/decision_period", re.sub(r"\s+", "", m.group(2))))
+        elif _cf(case, "decision_period"):  # 기간 없는 처분으로 고쳐 말하면 이전 기간을 지운다
+            items.append(it("/case/decision_period", None, "not_applicable"))
+        if case.get("votes"):
+            st["after"] = "tally_cmp"  # 반영 뒤 참고 집계와 다르면 알려 준다(값은 바꾸지 않음, engine)
+    return items, [], follow, []
+
+
+def _read_legality(slot, q, case, text, st):
+    E = _e()
+    it = E._it
+    items: list[dict] = []
+    follow = None
+    pend = st.get("pending") or {}
+    if pend.get("slot") != slot and re.search(r"아직|안\s*했|못\s*했|하지\s*않|요청\s*전|준비\s*중", text) and not _SAYS_DATE.search(text):
+        # '아직이요': 군기교육이라 심사 대상이지만 요청 전 — 요청일은 모름, 회신은 묻지 않는다(2026-12-13 실측)
+        items += [it("/case/legality_review", "applicable"), it("/case/legality_requested_date", None, "unknown")]
+    elif pend.get("slot") != slot and E._is_no(text) and not re.search(r"요청|신청", text):
+        items.append(it("/case/legality_review", "not_applicable"))
+    elif pend.get("slot") == slot or _SAYS_DATE.search(text) or _REQUESTED.search(text) or E._SHORT_YES.fullmatch(E._bare(text).strip()):
+        items.append(it("/case/legality_review", "applicable"))
+        if pend.get("slot") == slot or _SAYS_DATE.search(text):
+            v, follow, _src = _resolve_dt(slot, text, st, need_time=False)
+            if v:
+                items.append(it("/case/legality_requested_date", v))
+    return items, [], follow, []
+
+
+def _read_deferral_reason(slot, q, case, text, st):
+    E = _e()
+    it = E._it
+    items: list[dict] = []
+    items.append(it("/case/deferral_reason", E.formal(text)))
+    return items, [], None, []
+
+
+def _read_legality_reply(slot, q, case, text, st):
+    E = _e()
+    it = E._it
+    items: list[dict] = []
+    # '아직'은 회신 내용이 아니다(모름으로 두어 되풀이하지 않음, 2026-12-06 감사)
+    if re.search(r"아직|안\s*왔|못\s*받|안\s*받|없(?:어|습니다|음)", text) and not re.search(r"승인|불승인|적법|부적법|\d", text):
+        items.append(it(f"/case/{slot}", None, "unknown"))
+    else:
+        items.append(it(f"/case/{slot}", E.formal(text)))
+    return items, [], None, []
+
+
+def _read_final(slot, q, case, text, st):
+    E = _e()
+    it = E._it
+    items: list[dict] = []
+    follow = None
+    if slot == "final" and re.search(r"적법성\s*심사\S*\s*(?:\S+\s+){0,4}\S*(?:요청|신청|의뢰)", text) \
             and not re.search(r"회신|의견|결과|확인|감경|유예|심사\s*청구", text):
         # 조치 질문 차례에 말한 적법성심사 요청일(2026-12-13 실측: 조치 일자로 읽던 결함)
         items.append(it("/case/legality_review", "applicable"))
@@ -1119,142 +1195,326 @@ def answer(slot: str, q, case: dict, text: str, st: dict):
                     items.append(it("/case/reduction_reason", E.formal(text)))  # '표창 공적이 있어 근신 10일로 감경했어요'
         if not items and not follow:
             follow = C.ASK["final_action"]
-    elif slot == "approval":
-        pend = st.get("pending") or {}
-        if pend.get("slot") != slot and E._is_no(text) and not re.search(r"건의|보냈|요청", text):
-            items.append(it("/case/approval_needed", "no"))
-        else:
-            items.append(it("/case/approval_needed", "yes"))
-            if pend.get("slot") == slot or _SAYS_DATE.search(text):
-                v, follow, _src = _resolve_dt(slot, text, st, need_time=False)
-                if v:
-                    items.append(it("/case/approval_request_date", v))
-            r = re.search(r"(\S+?)(?:으로|로|에|에게)\s*(?:건의|보냈|요청)", text)
-            if r:
-                items.append(it("/case/recipient_approval", r.group(1)))
-    elif slot == "opinion_office":  # 처분사전통지서 '제출처'(부서·연락처) — 말 그대로(끝맺음만 뗌)
-        items.append(it("/case/opinion_office", re.sub(r"\s*(?:이에요|예요|입니다|이요|요)\.?$", "", text.strip())))
-    elif slot == "opinion":  # 처분사전통지에 대한 제출 의견(행정절차법 제27조) — 없으면 '의견 없음'(제27조④: 의견이 없는 것으로 봄)
-        if re.search(r"(?:의견|아무\s*것|아무것)\S*\s*(?:없|안\s*냈|안\s*냄|내지\s*않|제출하지\s*않|미제출)", text) or E._is_no(text):
-            items.append(it("/case/opinion_summary", "의견 없음"))
-        else:
-            items.append(it("/case/opinion_summary", E.formal(text)))
-    elif slot == "warning_decision":  # 서면경고 유지·철회와 결정일(행정절차법 제27조의2①)
-        dec = None
-        if re.search(r"철회|취소|안\s*하기로|하지\s*않기로|주지\s*않|안\s*주|없던\s*일", text):
-            dec = "withdraw"
-        elif re.search(r"유지|그대로|하기로|주기로|수여|진행|경고(?:장)?\s*(?:한|할|해)", text):
-            dec = "keep"
-        if dec and dec != _cf(case, "warning_decision"):
-            items.append(it("/case/warning_decision", dec))
-        v, f_dt, _src = _resolve_dt(slot, text, st, need_time=False)
-        if v:
-            items.append(it("/case/warning_decision_date", v))
-        elif f_dt and (dec or _cf(case, "warning_decision")):
-            follow = f_dt
-        elif re.search(r"아직|미정", text) and not _cf(case, "warning_decision_date"):
-            items.append(it("/case/warning_decision_date", None, "unknown"))
-        if dec == "withdraw":
-            st["after"] = "warning_withdrawn"
-        if not items and not follow:
-            follow = C.ASK["warning_decision"]
-    elif slot == "warning_date":  # 경고장 날짜와 ①란 일련번호(훈령 제21조③: 수여일 순서). 번호('제3호')는 날짜로 읽지 않게 떼고 읽는다
-        num = re.search(r"(?:제\s*)?(\d{1,4})\s*호", text)
-        if num and not _cf(case, "warning_serial"):
-            items.append(it("/case/warning_serial", num.group(1)))
-        rest = text[:num.start()] + " " + text[num.end():] if num else text
-        v, follow, _src = _resolve_dt(slot, rest, st, need_time=False)
-        if v:
-            items.append(it("/case/warning_date", v))
-    elif slot == "disposition_date":
-        v, follow, _src = _resolve_dt(slot, text, st, need_time=False)
-        if v:
-            items.append(it("/case/disposition_date", v))
-    elif slot in _TRACK_DATES:
-        # 기한·확인사항 표에 쓰는 일자(2026-12-05 사용자 요청). '아직'이면 모름으로 두어 같은 질문을 되풀이하지 않는다.
-        key, need_time = _TRACK_DATES[slot]
-        if (st.get("pending") or {}).get("slot") != slot and re.search(r"아직|안\s*했|하지\s*않았|없(?:어|습니다|음)", text) and not re.search(r"\d", text):
-            items.append(it(f"/case/{key}", None, "unknown"))
-        else:
-            v, follow, _src = _resolve_dt(slot, text, st, need_time=need_time)
-            if v:
-                items.append(it(f"/case/{key}", v))
-    elif slot == "delivery":
-        pend = st.get("pending") or {}
-        if pend.get("slot") != slot and re.search(r"아직|예정", text):
-            items.append(it("/case/delivery_status", "not_yet"))
-        elif pend.get("slot") != slot and re.search(r"거부|주소\s*불명|전하지\s*못|전달\s*(?:불가|못)|연락\s*(?:두절|안\s*돼)", text):
-            items += [it("/case/delivery_status", "undeliverable"), it("/case/undeliverable_reason", E.formal(text))]
-        else:
-            v, follow, _src = _resolve_dt(slot, text, st, need_time=True)
-            if v:
-                items += [it("/case/delivery_status", "delivered"), it("/case/delivered_at", v)]
-    elif slot == "victim_result":
-        flags.append("victim_result")
-        victims = [p_ for p_ in case["parties"] if (p_["fields"].get("relation") or {}).get("value") == "피해자"]
-        cls = _clauses(text)
+    return items, [], follow, []
 
-        def wants(t_: str) -> str:
-            return "no" if re.search(r"원하지\s*않|안\s*원|싫|거부|필요\s*없", t_) or (E._short_no(t_) and not re.search(r"원했|원한|요청", t_)) else "yes"
-        for p_ in victims:
-            al = (p_["fields"].get("alias") or {}).get("value") or ""
-            mine = [c_ for c_ in cls if al and al in c_]
-            v = wants(mine[0] if mine else text)
-            if (p_["fields"].get("result_notice") or {}).get("value") != v:  # 3단계 값과 같으면 다시 적지 않는다
-                items.append(it(f"/parties/{p_['id']}/result_notice", v))
-        if victims and not items:
-            st["after"] = "victim_kept"
-    elif slot == "order":
-        r = re.search(_TO_ORDER, text)
-        items.append(it("/case/recipient_order", shape("recipient_order", text)))
-        # 통보처 뒤에 남은 말: 서술어의 나머지('통보하고'의 '하고')는 떼고, 날짜를 말한 마디는 메모가 아니다.
-        # 명령·발령을 말한 날짜(이름표 낱말)는 명령 발령일로 읽는다(2026-12-06, 메모에 '하고 명령은 …'이 들어가던 결함).
-        rest = re.sub(r"^\S*", "", text[r.end():]).strip(" ,.") if r else ""
-        if P.has_dt(rest):
-            w = when.parse(rest)
-            if re.search(r"명령|발령", rest) and len(set(w.dates)) == 1 and "year" not in w.missing:
-                items.append(it("/case/order_date", w.dates[0]))
-        elif len(rest) > 4:
-            items.append(it("/case/order_request_note", E.formal(rest)))
-    elif slot == "edu":
-        flags.append("edu")
-        pend = st.get("pending") or {}
+
+def _read_approval(slot, q, case, text, st):
+    E = _e()
+    it = E._it
+    items: list[dict] = []
+    follow = None
+    pend = st.get("pending") or {}
+    if pend.get("slot") != slot and E._is_no(text) and not re.search(r"건의|보냈|요청", text):
+        items.append(it("/case/approval_needed", "no"))
+    else:
+        items.append(it("/case/approval_needed", "yes"))
         if pend.get("slot") == slot or _SAYS_DATE.search(text):
             v, follow, _src = _resolve_dt(slot, text, st, need_time=False)
             if v:
-                items.append(it("/case/edu_planned_date", v))
-            if pend.get("slot") == slot:
-                text = pend["text"]
-        # '(의뢰) 공문은 ○○로 보낼게요': 공문을 보내는 곳(의뢰 수신처)을 말한 마디다. 그 마디의 ○○는 기관(입소 장소)으로 읽지 않는다(2026-12-06).
-        doc = re.search(rf"공문(?:은|는|을|를)?\s+(\S+?(?:\s\S+?)?)(?:으로|로|에게|에)\s*(?:의뢰|{_V_SEND}|요청)", text)
-        if doc:
-            items.append(it("/case/recipient_edu", doc.group(1)))
-            text = text[:doc.start()]
-        else:
-            r = re.search(rf"(\S+(?:\s\S+)?)(?:으로|로|에|에게)\s*(?:의뢰|{_V_SEND}|요청)", text)
-            if r and not re.search(r"교육대|부대|기관", r.group(1)):
-                items.append(it("/case/recipient_edu", r.group(1)))
-        place = _edu_place(_without_dt(text))
-        if place:
-            items.append(it("/case/edu_place", place))
-    elif slot == "edu_recipient":  # '교육대로 통보해요' → '교육대'(인사명령 통보처와 같은 서술어 꼴, 2026-12-13 실측)
-        items.append(it("/case/recipient_edu", shape("recipient_edu", text)))
-    elif slot == "result_summary":
-        items.append(it("/case/result_summary", shape("result_summary", text)))
-    elif slot == "remaining":
-        items.append(it("/case/remaining_procedures", None, "explicitly_none") if E._short_no(text) else it("/case/remaining_procedures", shape("remaining_procedures", text)))
-    elif slot == "recipient_report":
-        pat = _TO_REPORT  # '직근 상급부대 법무실로 보내요'(여러 낱말)
-        r = re.search(pat, text)
-        if r and P.has_dt(r.group(1)):
-            # 받는 곳과 서술어 사이에 날짜를 말한 꼴('연대 법무실로 2026년 12월 22일에 보고할 예정'): 날짜를 떼고 받는 곳을 읽고,
-            # 그 날짜는 보고한(할) 날이므로 최종 결과보고일로 읽는다(2026-12-06, 받는 곳에 날짜가 붙어 버려지던 결함)
-            r = re.search(pat, _without_dt(text))
-            w = when.parse(text)
-            if r and len(set(w.dates)) == 1 and "year" not in w.missing:
-                items.append(it("/case/report_date", w.dates[0]))
-        items.append(it("/case/recipient_report", r.group(1) if r else E.clean(text)))
+                items.append(it("/case/approval_request_date", v))
+        r = re.search(r"(\S+?)(?:으로|로|에|에게)\s*(?:건의|보냈|요청)", text)
+        if r:
+            items.append(it("/case/recipient_approval", r.group(1)))
+    return items, [], follow, []
+
+
+def _read_opinion_office(slot, q, case, text, st):
+    it = _e()._it
+    items: list[dict] = []
+    items.append(it("/case/opinion_office", re.sub(r"\s*(?:이에요|예요|입니다|이요|요)\.?$", "", text.strip())))
+    return items, [], None, []
+
+
+def _read_opinion(slot, q, case, text, st):
+    E = _e()
+    it = E._it
+    items: list[dict] = []
+    if re.search(r"(?:의견|아무\s*것|아무것)\S*\s*(?:없|안\s*냈|안\s*냄|내지\s*않|제출하지\s*않|미제출)", text) or E._is_no(text):
+        items.append(it("/case/opinion_summary", "의견 없음"))
+    else:
+        items.append(it("/case/opinion_summary", E.formal(text)))
+    return items, [], None, []
+
+
+def _read_warning_decision(slot, q, case, text, st):
+    it = _e()._it
+    items: list[dict] = []
+    follow = None
+    dec = None
+    if re.search(r"철회|취소|안\s*하기로|하지\s*않기로|주지\s*않|안\s*주|없던\s*일", text):
+        dec = "withdraw"
+    elif re.search(r"유지|그대로|하기로|주기로|수여|진행|경고(?:장)?\s*(?:한|할|해)", text):
+        dec = "keep"
+    if dec and dec != _cf(case, "warning_decision"):
+        items.append(it("/case/warning_decision", dec))
+    v, f_dt, _src = _resolve_dt(slot, text, st, need_time=False)
+    if v:
+        items.append(it("/case/warning_decision_date", v))
+    elif f_dt and (dec or _cf(case, "warning_decision")):
+        follow = f_dt
+    elif re.search(r"아직|미정", text) and not _cf(case, "warning_decision_date"):
+        items.append(it("/case/warning_decision_date", None, "unknown"))
+    if dec == "withdraw":
+        st["after"] = "warning_withdrawn"
+    if not items and not follow:
+        follow = C.ASK["warning_decision"]
+    return items, [], follow, []
+
+
+def _read_warning_date(slot, q, case, text, st):
+    it = _e()._it
+    items: list[dict] = []
+    follow = None
+    num = re.search(r"(?:제\s*)?(\d{1,4})\s*호", text)
+    if num and not _cf(case, "warning_serial"):
+        items.append(it("/case/warning_serial", num.group(1)))
+    rest = text[:num.start()] + " " + text[num.end():] if num else text
+    v, follow, _src = _resolve_dt(slot, rest, st, need_time=False)
+    if v:
+        items.append(it("/case/warning_date", v))
+    return items, [], follow, []
+
+
+def _read_disposition_date(slot, q, case, text, st):
+    it = _e()._it
+    items: list[dict] = []
+    follow = None
+    v, follow, _src = _resolve_dt(slot, text, st, need_time=False)
+    if v:
+        items.append(it("/case/disposition_date", v))
+    return items, [], follow, []
+
+
+def _read_tracked_date(slot, q, case, text, st):
+    it = _e()._it
+    items: list[dict] = []
+    follow = None
+    # 기한·확인사항 표에 쓰는 일자(2026-12-05 사용자 요청). '아직'이면 모름으로 두어 같은 질문을 되풀이하지 않는다.
+    key, need_time = SPECS[slot].date
+    if (st.get("pending") or {}).get("slot") != slot and re.search(r"아직|안\s*했|하지\s*않았|없(?:어|습니다|음)", text) and not re.search(r"\d", text):
+        items.append(it(f"/case/{key}", None, "unknown"))
+    else:
+        v, follow, _src = _resolve_dt(slot, text, st, need_time=need_time)
+        if v:
+            items.append(it(f"/case/{key}", v))
+    return items, [], follow, []
+
+
+def _read_delivery(slot, q, case, text, st):
+    E = _e()
+    it = E._it
+    items: list[dict] = []
+    follow = None
+    pend = st.get("pending") or {}
+    if pend.get("slot") != slot and re.search(r"아직|예정", text):
+        items.append(it("/case/delivery_status", "not_yet"))
+    elif pend.get("slot") != slot and re.search(r"거부|주소\s*불명|전하지\s*못|전달\s*(?:불가|못)|연락\s*(?:두절|안\s*돼)", text):
+        items += [it("/case/delivery_status", "undeliverable"), it("/case/undeliverable_reason", E.formal(text))]
+    else:
+        v, follow, _src = _resolve_dt(slot, text, st, need_time=True)
+        if v:
+            items += [it("/case/delivery_status", "delivered"), it("/case/delivered_at", v)]
+    return items, [], follow, []
+
+
+def _read_victim_result(slot, q, case, text, st):
+    E = _e()
+    it = E._it
+    items: list[dict] = []
+    flags: list[str] = []
+    flags.append("victim_result")
+    victims = [p_ for p_ in case["parties"] if (p_["fields"].get("relation") or {}).get("value") == "피해자"]
+    cls = _clauses(text)
+
+    def wants(t_: str) -> str:
+        return "no" if re.search(r"원하지\s*않|안\s*원|싫|거부|필요\s*없", t_) or (E._short_no(t_) and not re.search(r"원했|원한|요청", t_)) else "yes"
+    for p_ in victims:
+        al = (p_["fields"].get("alias") or {}).get("value") or ""
+        mine = [c_ for c_ in cls if al and al in c_]
+        v = wants(mine[0] if mine else text)
+        if (p_["fields"].get("result_notice") or {}).get("value") != v:  # 3단계 값과 같으면 다시 적지 않는다
+            items.append(it(f"/parties/{p_['id']}/result_notice", v))
+    if victims and not items:
+        st["after"] = "victim_kept"
+    return items, [], None, flags
+
+
+def _read_order(slot, q, case, text, st):
+    from . import place as P  # noqa: PLC0415 — place가 이 모듈을 쓰므로 여기서 불러온다
+    E = _e()
+    it = E._it
+    items: list[dict] = []
+    r = re.search(_TO_ORDER, text)
+    items.append(it("/case/recipient_order", shape("recipient_order", text)))
+    # 통보처 뒤에 남은 말: 서술어의 나머지('통보하고'의 '하고')는 떼고, 날짜를 말한 마디는 메모가 아니다.
+    # 명령·발령을 말한 날짜(이름표 낱말)는 명령 발령일로 읽는다(2026-12-06, 메모에 '하고 명령은 …'이 들어가던 결함).
+    rest = re.sub(r"^\S*", "", text[r.end():]).strip(" ,.") if r else ""
+    if P.has_dt(rest):
+        w = when.parse(rest)
+        if re.search(r"명령|발령", rest) and len(set(w.dates)) == 1 and "year" not in w.missing:
+            items.append(it("/case/order_date", w.dates[0]))
+    elif len(rest) > 4:
+        items.append(it("/case/order_request_note", E.formal(rest)))
+    return items, [], None, []
+
+
+def _read_edu(slot, q, case, text, st):
+    it = _e()._it
+    items: list[dict] = []
+    follow = None
+    flags: list[str] = []
+    flags.append("edu")
+    pend = st.get("pending") or {}
+    if pend.get("slot") == slot or _SAYS_DATE.search(text):
+        v, follow, _src = _resolve_dt(slot, text, st, need_time=False)
+        if v:
+            items.append(it("/case/edu_planned_date", v))
+        if pend.get("slot") == slot:
+            text = pend["text"]
+    # '(의뢰) 공문은 ○○로 보낼게요': 공문을 보내는 곳(의뢰 수신처)을 말한 마디다. 그 마디의 ○○는 기관(입소 장소)으로 읽지 않는다(2026-12-06).
+    doc = re.search(rf"공문(?:은|는|을|를)?\s+(\S+?(?:\s\S+?)?)(?:으로|로|에게|에)\s*(?:의뢰|{_V_SEND}|요청)", text)
+    if doc:
+        items.append(it("/case/recipient_edu", doc.group(1)))
+        text = text[:doc.start()]
+    else:
+        r = re.search(rf"(\S+(?:\s\S+)?)(?:으로|로|에|에게)\s*(?:의뢰|{_V_SEND}|요청)", text)
+        if r and not re.search(r"교육대|부대|기관", r.group(1)):
+            items.append(it("/case/recipient_edu", r.group(1)))
+    place = _edu_place(_without_dt(text))
+    if place:
+        items.append(it("/case/edu_place", place))
     return items, [], follow, flags
+
+
+def _read_edu_recipient(slot, q, case, text, st):
+    it = _e()._it
+    items: list[dict] = []
+    items.append(it("/case/recipient_edu", shape("recipient_edu", text)))
+    return items, [], None, []
+
+
+def _read_result_summary(slot, q, case, text, st):
+    it = _e()._it
+    items: list[dict] = []
+    items.append(it("/case/result_summary", shape("result_summary", text)))
+    return items, [], None, []
+
+
+def _read_remaining(slot, q, case, text, st):
+    E = _e()
+    it = E._it
+    items: list[dict] = []
+    items.append(it("/case/remaining_procedures", None, "explicitly_none") if E._short_no(text) else it("/case/remaining_procedures", shape("remaining_procedures", text)))
+    return items, [], None, []
+
+
+def _read_recipient_report(slot, q, case, text, st):
+    from . import place as P  # noqa: PLC0415 — place가 이 모듈을 쓰므로 여기서 불러온다
+    E = _e()
+    it = E._it
+    items: list[dict] = []
+    pat = _TO_REPORT  # '직근 상급부대 법무실로 보내요'(여러 낱말)
+    r = re.search(pat, text)
+    if r and P.has_dt(r.group(1)):
+        # 받는 곳과 서술어 사이에 날짜를 말한 꼴('연대 법무실로 2026년 12월 22일에 보고할 예정'): 날짜를 떼고 받는 곳을 읽고,
+        # 그 날짜는 보고한(할) 날이므로 최종 결과보고일로 읽는다(2026-12-06, 받는 곳에 날짜가 붙어 버려지던 결함)
+        r = re.search(pat, _without_dt(text))
+        w = when.parse(text)
+        if r and len(set(w.dates)) == 1 and "year" not in w.missing:
+            items.append(it("/case/report_date", w.dates[0]))
+    items.append(it("/case/recipient_report", r.group(1) if r else E.clean(text)))
+    return items, [], None, []
+
+
+def _resized(n: int, case: dict):
+    """위원 수 질문 뒤에 위원 수를 다시 말함 → 위원을 더하거나 뺀다."""
+    it = _e()._it
+    items: list[dict] = []
+    flags: list[str] = []
+    # 위원 수 질문 뒤에 위원 수를 다시 말함('위원 수는 4명' — 제척 등으로 추가 임명, '위원을 3명으로 바꿔 줘' — 잘못 말한 수를 고침):
+    # 위원을 더하거나 빼 의결기록 위원 표도 맞춘다(2026-12-05 더하기, 2026-12-07 빼기)
+    have = len(case["members"])
+    if not MEMBER_MIN <= n <= MEMBER_MAX:
+        return [], [], C.ASK["members_range"].format(n=n), flags
+    if n == have:
+        return [], [], C.ASK["members_same"].format(n=n), flags
+    if n < have:
+        # 뒤에서부터, 자리만 있는 위원을 뺀다. 그 사람에 대해 적은 것(직위·성별·제척)이 있는 위원은 짐작해서 빼지 않는다
+        plain = [mb for mb in reversed(case["members"]) if _plain_member(mb)][: have - n]
+        if len(plain) < have - n:
+            return [], [], C.ASK["members_fewer"].format(n=n, have=have), flags
+        return [{"path": f"/members/{mb['id']}", "archive": True, "total": n} for mb in plain], [], None, flags
+    for k in range(n - have):
+        items += [it(f"/members/+{k + 1}/role", "위원"), it(f"/members/+{k + 1}/attendance", "출석"),
+                  it(f"/members/+{k + 1}/recusal", "해당 없음")]
+    return items, [], None, flags
+
+
+@dataclass(frozen=True)
+class Slot:
+    """5~10단계 질문 하나에 딸린 것을 한 줄에 둔다(예전에는 읽기 분기·SLOTS·모름 표·날짜 표가 따로 있어 질문을 더할 때 빠뜨리기 쉬웠다)."""
+    read: Callable  # 답을 읽는 함수
+    unknown: tuple[str, ...] = ()  # '모르겠어요'라고 하면 '모름'으로 둘 사건 칸(비어 있으면 unknown()이 따로 다룬다)
+    date: tuple[str, bool] | None = None  # 날짜만 받아 그대로 적는 질문: (사건 칸, 시각도 필요한가)
+    date_only: bool = False  # 날짜만 받는 칸: 같은 날짜를 시각과 함께 다른 일시 칸에 넣었으면 그쪽만 남긴다(engine._drop_shadowed_date)
+
+
+# 질문을 더하면 읽기 함수를 만들고 여기에 한 줄을 넣는다.
+SPECS: dict[str, Slot] = {
+    "committee": Slot(_read_committee, ("committee_name", "authority_title")),
+    "referral_date": Slot(_read_referral_date, ("referral_date",), date_only=True),
+    "hearing": Slot(_read_hearing),
+    "directions": Slot(_read_directions, ("hearing_directions",)),
+    "notice_special": Slot(_read_notice_special, ("notice_special",)),
+    "notice_delivery": Slot(_read_notice_delivery),
+    "attend_delivery": Slot(_read_notice_delivery),
+    "members": Slot(_read_members),
+    "gender": Slot(_read_gender),
+    "recusal": Slot(_read_recusal),
+    "held_at": Slot(_read_held_at, ("hearing_held_at",)),
+    "participation": Slot(_read_participation, ("participation",)),
+    "admission": Slot(_read_admission, ("fact_admission",)),
+    "record": Slot(_read_record),
+    "vote": Slot(_read_vote),
+    "decision_result": Slot(_read_decision_result, ("decision_disposition",)),
+    "legality": Slot(_read_legality),
+    "deferral_reason": Slot(_read_deferral_reason, ("deferral_reason",)),
+    "legality_reply": Slot(_read_legality_reply, ("legality_reply",)),
+    "approval_reply": Slot(_read_legality_reply, ("approval_reply",)),
+    "final": Slot(_read_final, ("authority_action", "action_date", "final_disposition")),
+    "approval": Slot(_read_approval),
+    "opinion_office": Slot(_read_opinion_office, ("opinion_office",)),
+    "opinion": Slot(_read_opinion, ("opinion_summary",)),
+    "warning_decision": Slot(_read_warning_decision, ("warning_decision", "warning_decision_date")),
+    "warning_date": Slot(_read_warning_date, ("warning_date",)),
+    "disposition_date": Slot(_read_disposition_date, ("disposition_date",), date_only=True),
+    "delivery": Slot(_read_delivery),
+    "victim_result": Slot(_read_victim_result),
+    "order": Slot(_read_order, ("recipient_order",)),
+    "edu": Slot(_read_edu, ("edu_planned_date",)),
+    "edu_recipient": Slot(_read_edu_recipient, ("recipient_edu",)),
+    "result_summary": Slot(_read_result_summary, ("result_summary",)),
+    "remaining": Slot(_read_remaining, ("remaining_procedures",)),
+    "recipient_report": Slot(_read_recipient_report, ("recipient_report",)),
+    "victim_notice": Slot(_read_tracked_date, ("victim_notice_at",), date=("victim_notice_at", True)),
+    "action_date": Slot(_read_tracked_date, ("action_date",), date=("action_date", False), date_only=True),
+    "order_date": Slot(_read_tracked_date, ("order_date",), date=("order_date", False), date_only=True),
+    "report_date": Slot(_read_tracked_date, ("report_date",), date=("report_date", False), date_only=True),
+    "prenotice_date": Slot(_read_tracked_date, ("prenotice_date",), date=("prenotice_date", False)),
+    "prenotice_received": Slot(_read_tracked_date, ("prenotice_received_date",), date=("prenotice_received_date", False)),
+    "opinion_deadline": Slot(_read_tracked_date, ("opinion_deadline",), date=("opinion_deadline", False)),
+}
+SLOTS = frozenset(SPECS)
+
+
+def answer(slot: str, q, case: dict, text: str, st: dict):
+    if slot in ("vote", "decision_result", "final"):
+        text = spoken_period(text)
+    n = resize_count(text)
+    if n is not None and slot in _STEP6_LATER and case.get("members"):
+        return _resized(n, case)
+    spec = SPECS.get(slot)
+    return spec.read(slot, q, case, text, st) if spec else ([], [], None, [])
 
 
 # ---- 제척 사유 찾기(2026-12-05 사용자 요청: '부소대장이 피해자야' → 조문의 제척 사유에 맞춰 제외 안내) ----

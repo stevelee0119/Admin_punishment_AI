@@ -332,7 +332,6 @@ from .engine_msgs import (  # noqa: F401
 )
 from .engine_public import (  # noqa: F401
     ROUTE_FIELDS,
-    _DATE_ONLY_SLOTS,
     _FREE_MAX,
     _HOUR,
     _INDIRECT_SLOTS,
