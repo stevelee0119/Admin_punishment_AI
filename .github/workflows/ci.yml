@@ -42,7 +42,17 @@ jobs:
         run: |
           python -m venv .venv
           .venv/bin/pip install -r requirements.lock.txt
-          .venv/bin/python -m pytest -q
+          # 한 줄로 돌리면 배정된 러너에 따라 30분 제한을 넘는다(2027-01-02, 시험 3,480건): 파일을 세 묶음으로 나눠 함께 돌린다
+          pids=()
+          for i in 0 1 2; do
+            .venv/bin/python -m pytest -q -p no:cacheprovider --basetemp="$RUNNER_TEMP/bt$i" $(ls tests/test_*.py | awk -v i=$i 'NR % 3 == i') > "$RUNNER_TEMP/tests$i.log" 2>&1 &
+            pids+=($!)
+          done
+          rc=0
+          for i in 0 1 2; do
+            if wait "${pids[$i]}"; then tail -n 1 "$RUNNER_TEMP/tests$i.log"; else rc=1; tail -n 200 "$RUNNER_TEMP/tests$i.log"; fi
+          done
+          exit $rc
       - name: bridge tests
         run: node --test tests/unit/*.test.mjs
       - name: web typecheck + unit tests + build
@@ -86,7 +96,7 @@ jobs:
     runs-on: windows-latest
     # 설치본 빌드는 요청할 때만(2026-12-02 사용자 결정): 수동 실행(workflow_dispatch), 버전 태그, 커밋 메시지에 [build] 또는 [release]
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[build]') || contains(github.event.head_commit.message, '[release]')
-    timeout-minutes: 60  # 백엔드 시험만 약 32~40분(2026-12-10)
+    timeout-minutes: 90  # 2,901건에 47분(2026-12-28), 통합 뒤 3,480건. Windows에서는 백엔드 시험을 함께 돌리면 멈춘 기록이 있어 나누지 않는다
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7
