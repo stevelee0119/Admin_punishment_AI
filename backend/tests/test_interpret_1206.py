@@ -402,3 +402,14 @@ def test_words_the_reader_left_unmarked_are_not_dropped(api, marked):
     sub = _case(api, c)["subject"]
     assert [plan.val(sub, k) for k in ("unit", "rank", "name", "position", "service_number")] == [
         "제3보병대대 1중대", "하사", "김가상", "통신반장", "22-12345"]
+
+
+def test_a_clause_whose_value_moved_leaves_no_fragment(api):
+    """'명령은 …에 냈어요'의 날짜를 명령 발령일로 보냈으면 남은 '명령은 에 냈어요'는 값이 아니다(2027-01-01 Windows 실측 D149: 통보 메모로 저장됨)."""
+    from tests.test_dialogue_s5_10 import new_case  # noqa: PLC0415
+    c = new_case(api)
+    assert E._current(_case(api, c), 9, E._state(_db(api), c["id"], 9)).slot == "order"  # noqa: SLF001
+    E.handle(_db(api), _case(api, c), 9, "인사과로 통보하고 명령은 2026년 12월 19일에 냈어요", None, None,
+             reader=fake_reader([("명령 통보처", "인사과로 통보하고"), ("명령 발령일", "2026년 12월 19일")]))
+    assert cf(api, c, "recipient_order")["value"] == "인사과" and cf(api, c, "order_date")["value"] == "2026-12-19"
+    assert not cf(api, c, "order_request_note")

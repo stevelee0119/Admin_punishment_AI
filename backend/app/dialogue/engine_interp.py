@@ -1320,9 +1320,6 @@ def _rule_values(case: dict, st: dict, cur: plan.Question, text: str) -> dict:
     return {} if fol else {**{c.path: (c.value, "known") for c in cands}, **{i["path"]: (i.get("value"), i.get("knowledge_state", "known")) for i in its}}
 
 
-_BARE_LABEL = re.compile(r"^[\s\d.)·\-]*[가-힣 ]{1,12}[:：]\s*$")
-
-
 def _with_unmarked(case: dict, st: dict, cur: plan.Question, rd: "R.Reading", extra: tuple, said: str) -> str:
     """지금 질문의 답으로 읽을 말: AI가 답으로 고른 부분. 어느 자리에도 가지 못한 말(AI가 표시하지 않았거나 다른 자리로 표시했지만 근거가 없어 넣지 않은 말)이
     있으면 그것까지 더한다(2027-01-01 Windows 실측: '소속: …/계급: …/성명: …/군번: …'에서 소속·군번 줄만 표시해 계급·성명·직책이 버려짐).
@@ -1332,10 +1329,17 @@ def _with_unmarked(case: dict, st: dict, cur: plan.Question, rd: "R.Reading", ex
         return mine
     _items, placed, held, _loose = extra
     gone = [p.quote for p in rd.asks + rd.chats + rd.unknowns] + [q for _n, q in placed] + ([p.quote for p in rd.others + rd.fixes] if held is not None else [])
-    rest = said
-    for q in sorted(gone, key=len, reverse=True):
-        rest = rest.replace(q, " ", 1)
-    rest = "\n".join(x for x in rest.split("\n") if x.strip() and not _BARE_LABEL.match(x))  # 값을 떼어 낸 줄의 이름표('군번:')
+    # 값을 떼어 낸 마디는 통째로 뺀다: 남은 이름표·조사('군번:'·'명령은 에 냈어요')는 값이 아니다(2027-01-01 Windows 실측)
+    taken = [(said.find(q), said.find(q) + len(q)) for q in gone if q in said]
+    lines, pos = [], 0
+    for ln in said.split("\n"):
+        left = []
+        for c in (c for p in re.split(r"(?<=,)\s+", ln) for c in MO.split_clauses(p)):
+            a = said.find(c, pos)
+            pos = a + len(c)
+            left += [c] if not any(x < pos and a < y for x, y in taken) else []
+        lines.append(" ".join(left))
+    rest = "\n".join(x for x in lines if x.strip())
     less, more = _rule_values(case, st, cur, mine), _rule_values(case, st, cur, rest)
     return rest.strip() if len(more) > len(less) and all(more.get(k) == v for k, v in less.items()) else mine
 
