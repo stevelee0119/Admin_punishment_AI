@@ -595,7 +595,7 @@ def _ask_step7(case: dict, state: dict) -> Question | None:
             elif lr == "applicable" and not val(cf, "legality_reply"):
                 text = C.LEGALITY_BEFORE_ACTION + text
         return _q("final", text)
-    if val(cf, "authority_action") == "확인" and not val(cf, "final_disposition"):
+    if val(cf, "authority_action") == "확인" and not rec(cf, "final_disposition"):
         return _q("final", C.ASK["final_confirmed"])  # 6단계 의결 결과가 비어 있으면 '확인'의 처분을 알 수 없다
     if val(cf, "authority_action") == "감경" and not rec(cf, "final_disposition"):
         return _q("final", C.ASK["final_reduced"])  # 처분서에 들어갈 감경한 처분

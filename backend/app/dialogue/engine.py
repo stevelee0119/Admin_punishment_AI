@@ -1094,11 +1094,49 @@ def _turn_commands(tn: _Turn):
         return tn.out
 
 
+def _label_elsewhere(ftext: str, cur: plan.Question, case: dict, st: dict):
+    """'항목은 값' 꼴(_label). 다만 5~10단계에서 지금 묻는 칸과 이름이 같은 행위 항목이면 아니다 — 위원회 장소를 묻는 질문의
+    '장소는 …'은 비위 장소가 아니라 지금 묻는 장소다(2027-01-01, 혐의사실이 바뀌던 결함)."""
+    lab = _label(ftext)
+    if lab and cur.slot in late.SLOTS and not _LABEL_PATH[lab.group(1)].startswith("/") \
+            and any(lab.group(1) in x for x in _slot_labels(cur, case, st)):
+        return None
+    return lab
+
+
+def _heard_part(before: str, st: dict) -> bool:
+    """답의 일부를 알아듣고 남은 것을 되묻는 중인가(되묻기에 적어 둔 값이 이번 말로 달라짐: 월·일 → 연도 → 시각, 표결 합계).
+    못 알아들은 것이 아니므로 같은 질문의 되풀이로 세지 않는다. 답인지 확인하는 되묻기는 알아들은 것이 아니다."""
+    pend = st.get("pending") or {}
+    return bool(pend) and pend.get("need") not in ("confirm_answer", "confirm_place", "q_or_a") and repr(pend) != before
+
+
+def _note_skipped(st: dict, q: plan.Question) -> None:
+    """'모름'으로 두고 넘어간 5~10단계 질문을 적어 둔다 — 나중에 '표결은 …'처럼 말하면 그 질문의 답으로 읽는다."""
+    if q.slot in late.SLOTS:
+        st["skipped"] = [*(s for s in st.get("skipped", []) if s != q.slot), q.slot]
+
+
+def _back_to_skipped(tn: _Turn) -> None:
+    """넘어간 질문을 주제어로 가리킨 말('표결은 근신 10일 3표, 견책 2표예요')이면 지금 질문을 그 질문으로 바꾼다(2027-01-01).
+    주제어의 낱말이 그 질문의 칸 이름에 있고 지금 질문에는 없으며, 가리킨 질문이 하나일 때만."""
+    m = _TOPIC.match(tn.ftext or "") if tn.st.get("skipped") else None
+    if not m or tn.st.get("pending"):
+        return
+    own = "" if tn.cur.slot == "done" else tn.cur.text + " " + " ".join(_slot_labels(tn.cur, tn.case, tn.st))
+    hit = [s for s in tn.st["skipped"] if s != tn.cur.slot and _cued(
+        [C.SLOT_NAME[s]] if s in C.SLOT_NAME else _slot_labels(plan.Question(s, ""), tn.case, tn.st), m.group("topic"), own)]
+    if len(hit) == 1:
+        tn.cur, tn.ftext = plan.Question(hit[0], C.ASK[hit[0]]), m.group("rest")
+        tn.st["skipped"] = [s for s in tn.st["skipped"] if s != hit[0]]
+
+
 def _turn_pending(tn: _Turn):
     """되물음의 대답·숫자만 한 답·질문 문장 떼기·기다려 달라는 말. 끝까지 처리했으면 보낼 메시지 목록을 돌려주고, 아니면 None(다음 단계로)."""
     tn.force_answer = force_q = False
     tn.st.pop("asked_shape", None)
     tn.pend0 = tn.st.get("pending") or {}
+    tn.pend_was = repr(tn.pend0)  # 이 턴에 되묻기 값이 달라졌는지 견줄 글(_heard_part)
     tn.confirm: bool | None = None  # '…인가요?' 되묻기의 답: True 넣는다 / False 넣지 않는다 / None 다른 말(새 말로 받는다)
     if tn.pend0.get("need") == "confirm_place":
         tn.st.pop("pending", None)
@@ -1134,6 +1172,7 @@ def _turn_pending(tn: _Turn):
         tn.text = tn.wide
     tn.qtext, tn.ftext = (tn.text, "") if force_q else (None, tn.text) if tn.force_answer else _split_question(tn.text)
     tn.cur = _current(tn.case, tn.step, tn.st) or plan.Question("done", C.AFTER_DONE)  # 단계가 끝난 뒤에도 고쳐 말하기는 받는다
+    _back_to_skipped(tn)
     if tn.cur.slot == "done" and tn.step == 4 and route.proposed_nonref(tn.case) and not plan.val(tn.case["case_fields"], "authority_referral") \
             and re.search(r"징계권자|지휘관|대대장|연대장|사단장|결정", tn.text or "") and authority_choice(tn.text) not in (None, "unknown"):
         tn.cur = plan.Question("authority_referral", C.ASK["authority_referral"])  # '아직' 뒤에 나중에 알려 준 징계권자 결정(2026-12-13)
@@ -1395,7 +1434,7 @@ def _turn_slot(tn: _Turn):
                 sur_aside = _it("/case/surcharge_applicable", "no" if sm.group(1) else "yes")
                 tn.ftext, bare, sm = rest0, _bare(rest0), None
         fx = _FIX.match(bare)
-        lab = _label(tn.ftext)
+        lab = _label_elsewhere(tn.ftext, tn.cur, tn.case, tn.st)
         # 달라진 점 질문: 행위 내용을 고쳐 말한 것은 혐의사실 해석기가 읽는다(값을 통째로 바꾸지 않고 문장 속 낱말을 고침)
         chg = tn.cur.slot == "change" and tn.confirm is None and not tn.pend.get("need")
         if chg and fx and (fx.group(1) in ("장소", "상대방") or RV.read(tn.case, tn.ftext, _nth(tn.ftext)).said
@@ -1497,6 +1536,7 @@ def _turn_slot(tn: _Turn):
                         unk = [_it(vpath, told)] + unk
             tn.items += unk
             tn.st["flags"] = sorted(set(tn.st.get("flags", [])) | set(fl))
+            _note_skipped(tn.st, tn.cur)
             tn.st.pop("pending", None)
             if not unk and not tn.items and not fl:
                 tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "notice", {"text": C.SKIPPED}, tn.rid))
@@ -1730,7 +1770,7 @@ def _turn_next(tn: _Turn):
         tn.out.append(_answer_msg(tn.db, tn.case, tn.step, tn.qtext, tn.rid, tn.can_summarize, tn.search_q))
     # 같은 질문의 되풀이(2026-12-13 사용자 요청): 두 번째는 다른 방법을 함께 안내하고, 세 번째는 묻지 않고 '모름'으로 두고 넘어간다
     # 규정 질문을 하거나 무언가 반영됐으면 못 알아들은 것이 아니다
-    changed = bool(tn.qtext) or _fresh(tn.db, tn.case["id"])["revision"] != tn.rev0
+    changed = bool(tn.qtext) or _fresh(tn.db, tn.case["id"])["revision"] != tn.rev0 or _heard_part(tn.pend_was, tn.st)
     if tn.follow:
         guard = _reask(tn.db, tn.case, tn.step, tn.st, plan.Question(tn.slot or tn.cur.slot, tn.follow, act_id=tn.cur.act_id), changed, tn.rid, tn.u["id"])
         tn.out += guard[0]
@@ -1782,17 +1822,25 @@ def _reask(db, case, step, st, q, changed: bool, rid, uid=None) -> tuple[list[di
         ex = _example(case, q.slot)
         return [_msg(db, case, step, "assistant", "notice", {"text": C.REASK_HELP.format(ex=f"(예: {ex})" if ex else "")}, rid)], False
     if n >= 2:
-        items, fl = _unknown_items(q, case)
-        if not items and fl:  # 적을 칸이 없는 질문(더 반영할 사실): 넘어간다는 표시만 두고 다음으로(끝없는 되풀이 방지, 2026-12-15)
-            st["flags"] = sorted(set(st.get("flags", [])) | set(fl))
-            st.pop("reask", None)
-            return [_msg(db, case, step, "assistant", "notice", {"text": C.REASK_SKIP_MORE}, rid)], True
-        if not items:
+        items, fl = R.slot_items(q, case, st)  # '모르겠어요'라고 답했을 때와 같은 칸(모든 단계, 2027-01-01 사용자 결정)
+        if not items and not fl:  # 비워 둘 수 없는 질문(무슨 일이 있었는지): 안내만 한다
             return [], False
-        A.apply_values(db, case, items, uid)
+        st["flags"] = sorted(set(st.get("flags", [])) | set(fl))
         st.pop("reask", None)
+        dropped = st.pop("pending", None)  # 되묻던 일부 값(합계가 맞지 않는 표결 등)은 저장하지 않고 넘어간다
+        _note_skipped(st, q)
+        if items:
+            A.apply_values(db, case, items, uid)
         label = _slot_label(q.slot, items)
-        return [_msg(db, case, step, "assistant", "notice", {"text": C.REASK_SKIP.format(label=label, eun=A_.josa(label, "은/는")[len(label):])}, rid)], True
+        if not label:  # 적을 칸이 없는 질문(더 반영할 사실): 넘어간다는 표시만 둔다(끝없는 되풀이 방지, 2026-12-15)
+            return [_msg(db, case, step, "assistant", "notice", {"text": C.REASK_SKIP_MORE}, rid)], True
+        first = label.split("·")[0]
+
+        def eun(w: str) -> str:
+            w = re.sub(r"\([^)]*\)$", "", w)  # '징계권자(직위)'의 조사는 괄호 앞 낱말에 맞춘다
+            return A_.josa(w, "은/는")[len(w):]
+        text = C.REASK_SKIP.format(label=label, eun=eun(label), first=first, eun1=eun(first), kept=C.REASK_DROPPED if dropped else C.REASK_KEPT)
+        return [_msg(db, case, step, "assistant", "notice", {"text": text}, rid)], True
     return [], False
 
 

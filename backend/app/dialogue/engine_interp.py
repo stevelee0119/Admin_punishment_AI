@@ -1478,13 +1478,8 @@ _REASK_FREE = {"done", "which_act", "confirm_answer", "confirm_place", "confirm_
 
 
 def _slot_label(slot: str, items: list[dict]) -> str:
-    from ..domain.fields import FIELDS as SPEC  # noqa: PLC0415
-    parts = items[0]["path"].strip("/").split("/") if items else []
-    key = f"{parts[0]}/{parts[-1]}" if len(parts) >= 2 else ""
-    if parts and parts[0] == "acts":
-        key = f"act/{parts[-1]}"
-    spec = SPEC.get(key)
-    return spec.label if spec else "이 항목"
+    """넘어간 질문을 부르는 이름: 채우려던 칸 이름들, 칸이 없는 질문은 C.SLOT_NAME. 이름이 없으면 빈 글."""
+    return "·".join(R.field_labels([i["path"] for i in items])) or C.SLOT_NAME.get(slot, "")
 
 
 _FROM_OLD = re.compile(r"^(?P<a>.+?)에서\s+(?P<b>\S.*)$")

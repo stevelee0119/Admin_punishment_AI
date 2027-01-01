@@ -1206,7 +1206,7 @@ def _unknown_items(q: plan.Question, case: dict) -> tuple[list[dict], list[str]]
         v = next((p for p in case["parties"] if plan.val(p["fields"], "relation") == "피해자"), None)
         if v:
             return [_it(f"/parties/{v['id']}/{k}", None, "unknown") for k in _V_KEYS.values() if not plan.rec(v["fields"], k)], ["victim_prefs"]
-    return [], {"victim_prefs": ["victim_prefs"], "materials": ["materials"], "more_times": ["more_times_done"],
+    return [], {"victim_prefs": ["victim_prefs"], "materials": ["materials"], "material_dates": ["material_dates"], "more_times": ["more_times_done"],
                 "confirm_snapshot": ["confirm_snapshot"]}.get(q.slot, [])
 
 
