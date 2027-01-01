@@ -296,6 +296,13 @@ def _hhmm(w) -> str | None:
 _SAME_DAY = re.compile(r"같은\s*날|당일|그\s*날")
 
 
+def _says_when(q: str) -> bool:
+    """날짜·시각의 일부나 때를 가리키는 낱말('어제')이 있는 구절인가."""
+    from . import shape as SH  # noqa: PLC0415
+    from .late import dt_parts  # noqa: PLC0415
+    return any(dt_parts(q).values()) or any(SH.when_word(x) for x in q.split())
+
+
 def verify(raw, text: str, keys: list[str]) -> Placement:
     """AI 출력 검사(판정은 코드): 원문 구절·날짜 재해석·모양 검사를 통과한 값만."""
     out = Placement()
@@ -320,6 +327,8 @@ def verify(raw, text: str, keys: list[str]) -> Placement:
                 said_days = set(when.parse(text).dates)
                 if len(said_days) == 1 and "year" not in when.parse(text).missing:
                     w = when.parse(f"{next(iter(said_days))} {q}")
+            if not w.dates and not _says_when(q):  # 때를 말하지 않은 구절은 날짜 칸의 값이 아니다(되물을 나머지도 없다, 2027-01-01)
+                continue
             if not w.dates or "year" in w.missing:
                 out.need_year.append((FIELDS[k][0], q))
                 continue

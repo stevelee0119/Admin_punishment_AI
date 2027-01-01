@@ -1104,6 +1104,12 @@ def _label_elsewhere(ftext: str, cur: plan.Question, case: dict, st: dict):
     return lab
 
 
+def _answers_anyway(case: dict, st: dict, cur: plan.Question, text: str) -> bool:
+    """AI가 딴말로 표시했지만 답인 말: 규칙이 값을 읽는 답, 또는 '모름'으로 두고 넘어가는 답('나중에 알려 드릴게요' —
+    AI가 없을 때와 같게, 2027-01-01)."""
+    return _is_unknown(text) or _rule_reads(case, st, cur, text)
+
+
 def _heard_part(before: str, st: dict) -> bool:
     """답의 일부를 알아듣고 남은 것을 되묻는 중인가(되묻기에 적어 둔 값이 이번 말로 달라짐: 월·일 → 연도 → 시각, 표결 합계).
     못 알아들은 것이 아니므로 같은 질문의 되풀이로 세지 않는다. 답인지 확인하는 되묻기는 알아들은 것이 아니다."""
@@ -1327,7 +1333,7 @@ def _turn_interpret(tn: _Turn):
                         tn.hold, tn.ftext = True, ""
                 elif R.only_unknown(tn.rd):
                     blank = True  # 꼴로 확인되지 않은 '모름' 표시: AI가 읽지 못한 것과 같게 다룬다(AI 판정으로 되묻지 않는다)
-                elif R.only_chat(tn.rd) and _rule_reads(tn.case, tn.st, tn.cur, tn.ftext):
+                elif R.only_chat(tn.rd) and _answers_anyway(tn.case, tn.st, tn.cur, tn.ftext):
                     pass  # 딴말로 표시됐지만 지금 질문의 규칙이 값을 읽는 답('요구로 갈게요'): 아래에서 그 규칙이 읽는다
                 elif R.only_chat(tn.rd):
                     tn.settled, tn.hold, tn.ftext = True, True, ""
