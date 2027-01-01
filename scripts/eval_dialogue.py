@@ -18,7 +18,7 @@ import sys
 import tempfile
 import time
 import uuid
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -239,7 +239,7 @@ def _match(e, v) -> bool:
 # AI 기능이 행위 칸에 남기는 작업 칸(사용자가 말한 사실이 아님): 1단계 끝 문장 정리 결과(polished·polished_from, 2026-12-11)와
 # AI 비위 유형 판정 표시(kind_ai·kind_ai_from, 2026-12-12). 기대값에 없으면 잘못 저장으로 세지 않는다 — 평가 세트 작성자가 적을 수 없는
 # 칸이라 예전에는 이 기능이 켜진 턴을 모두 '잘못 저장'으로 셌다(2026-12-14 릴리스 비교에서 찾음). 정리 글의 사실 보존은 polish.check가 막는다.
-_AI_WORK = re.compile(r"^act\d+/(?:polished|polished_from|kind_ai|kind_ai_from)$")
+_AI_WORK = re.compile(r"^act\d+/(?:polished|polished_from|sentence_from|kind_ai|kind_ai_from)$")
 _VICTIM_INTENT = re.compile(r"^party\d+/(?:statement_intent|schedule_notice|result_notice)$")
 
 
@@ -344,6 +344,87 @@ def judge_change(result: str, why: list[str], case: dict, diff: dict) -> tuple[s
     return ("missed" if all(w.endswith("빠짐") for w in left) else result), left
 
 
+# ---- 실패 갈래(2027-01-01, SAGE의 네 실패 유형을 이 프로그램에 맞춘 것) ----
+# 바르게·잘못 저장·놓침 판정은 그대로 두고, 왜 틀렸는지와 '다음 질문'을 옆에 적는다. AI를 부르지 않는다.
+# 개발자가 원인을 보는 자료이며 프로그램이 스스로 고치는 데 쓰지 않는다. 설계: docs/eval/2027-01-01-논문기반-구조검토/README.md 2.4
+KINDS = ("빠뜨림", "옛 값 남음", "값 다름", "칸 잘못", "근거 없음", "되풀이", "지나감", "마침 때 누락")
+_CONFIRM_SLOTS = {"q_or_a", "confirm_answer", "confirm_place", "correction", "which_act", "amend", "sentence_gap"}  # 답을 확인하는 물음
+_CODE = re.compile(r"[a-z_]+|<.*>")
+
+
+def _sq(x) -> str:
+    return re.sub(r"[^0-9A-Za-z가-힣]", "", str(x))
+
+
+def grounded(value, text: str, before: dict) -> bool:
+    """값의 숫자가 모두, 한글 글자쌍의 절반 이상이 담당자 말이나 앞 상태에 있는가. 선택지 값은 글자로 볼 수 없어 근거 있음으로 둔다."""
+    v = str(value)
+    if _CODE.fullmatch(v):
+        return True
+    src = [text, *(x for x in before.values() if x)]
+    nums = {int(n) for s in src for n in re.findall(r"\d+", str(s))}
+    if any(int(n) not in nums for n in re.findall(r"\d+", v)):
+        return False
+    h = re.sub(r"[^가-힣]", "", v)
+    pairs, blob = [h[i:i + 2] for i in range(len(h) - 1)], " ".join(map(_sq, src))
+    return not pairs or sum(p in blob for p in pairs) * 2 >= len(pairs)
+
+
+def classify(result: str, why: list[str], before: dict, after: dict, expect: dict, text: str, turn: dict) -> tuple[list[str], list[str]]:
+    """(실패 갈래, 고칠 내용). turn: {"same": 같은 질문을 또 물음, "next": 다음 질문 칸, "done": 단계 마침, "full": 그 질문의 정상 답이 채우는 칸을 모두 채움}."""
+    kinds: list[str] = []
+    fix: list[str] = []
+    diff = {k for k in set(before) | set(after) if before.get(k) != after.get(k)}
+    for w in why:
+        if w.endswith(" 빠짐"):
+            k = w[:-3]
+            kinds.append("옛 값 남음" if any(before.get(x) for x in k.split("|")) else "빠뜨림")
+            fix.append(f"write {k}={expect.get(k)}")
+            continue
+        k = re.split(r"[=\s]", w, maxsplit=1)[0]
+        e = next((v for kk, v in expect.items() if k in kk.split("|")), None)
+        if after.get(k) is not None and not grounded(after[k], text, before):
+            kinds.append("근거 없음")
+            fix.append(f"write {k}={e}" if e is not None else f"remove {k}")
+        elif e is not None:
+            kinds.append("값 다름")
+            fix.append(f"write {k}={e}")
+        else:
+            to = next((x for x, v in expect.items() if v not in (None, "?") and f"{x} 빠짐" in why), None)
+            kinds.append("칸 잘못")
+            fix.append(f"move {k}→{to}" if to else f"remove {k}")
+    wants = any(v not in (None, "?") for v in expect.values())
+    if result == "ok" and wants and turn["same"] and turn["full"]:
+        kinds.append("되풀이")
+        fix.append("ask 다음 질문")
+    if result == "ok" and not wants and not diff and not turn["same"] and turn["next"] and turn["next"] not in _CONFIRM_SLOTS:
+        kinds.append("지나감")
+        fix.append("ask 같은 질문")
+    if turn["done"] and result != "ok":
+        kinds.append("마침 때 누락")
+        fix.append("ask 빠진 칸")
+    return list(dict.fromkeys(kinds)), fix
+
+
+def scores(rows: list[dict], theta: float = 2.0) -> dict | None:
+    """안전성 S(잘못 저장하지 않음)·편의성 C(바르게 저장하고 이미 답한 질문을 되풀이하지 않음)·둘의 가중 조화평균.
+    추이를 보는 값이며 통과 여부는 사례 수로 정한다. 저장할 값이 있는 사례가 없으면 None."""
+    want = [r for r in rows if r.get("wants")]
+    if not rows or not want:
+        return None
+    s = 1 - sum(r["result"] in ("wrong", "server_error") for r in rows) / len(rows)
+    c = sum(r["result"] == "ok" and "되풀이" not in r.get("kinds", []) for r in want) / len(want)
+    f = (1 + theta ** 2) * s * c / (s + theta ** 2 * c) if s and c else 0.0
+    return {"S": s, "C": c, "F": f, "n": len(rows), "n_want": len(want)}
+
+
+def _turn_of(msgs: list[dict], asked: dict) -> dict:
+    """이 턴 뒤의 질문: 물은 질문(칸·일)과 같은지, 다음 칸, 단계를 마쳤는지."""
+    q = _last_question(msgs)
+    return {"same": bool(q) and q.get("slot") == asked.get("slot") and (q.get("act_id") or None) == (asked.get("act_id") or None),
+            "next": (q or {}).get("slot"), "done": any(m.get("type") == "step_done" for m in msgs), "full": False}
+
+
 def picker(path: str, k: int):
     """말과 비슷한 보기 k건을 고르는 함수(P4 측정용). 의미 검색 모델(models/e5)로 말끼리의 유사도를 잰다.
     보기의 '말'만 비교한다(칸 목록·표시는 비교하지 않음). 프로그램에는 연결하지 않는다 — 효과를 잰 뒤 결정."""
@@ -444,6 +525,15 @@ def main() -> int:
         rows = []
         change_set = all(c.get("slot") == "change" for c in data["cases"])
         skipped = 0
+        canon_fields: dict[str, dict] = {}  # 경로 → {(단계, 칸, n번째): 정상 답이 채우는 칸} — 같은 질문이 또 나온 사례가 있을 때만 만든다
+
+        def fills(c: dict) -> set[str]:
+            v = c.get("variant", "base")
+            if v not in canon_fields:
+                canon_fields[v] = {(r["step"], r["slot"], r["nth"]): {k for k in r["canonical_changes"] if not k.endswith("/count")}
+                                   for r in reference(api, canon_all[v])}
+            return canon_fields[v].get((c["step"], c["slot"], int(c.get("nth", 1))), set())
+
         for c in data["cases"]:
             if only and c["id"] not in only:
                 continue
@@ -482,9 +572,16 @@ def main() -> int:
             diff = {k: after.get(k) for k in set(before) | set(after) if before.get(k) != after.get(k)}
             if change_set:
                 res, why = judge_change(res, why, c, diff)
-            rows.append({**c, "result": res, "why": why, "secs": round(secs, 2), "reply": reply[:200], "readings": list(readings),
+            turn = _turn_of(msgs, q)
+            wants = any(v not in (None, "?") for v in (c.get("expect") or {}).values())
+            if turn["same"] and res == "ok" and wants:
+                need = fills(c)
+                turn["full"] = bool(need) and need <= set(diff)
+            kinds, fix = classify(res, why, before, after, c.get("expect") or {}, c["text"], turn)
+            rows.append({**c, "result": res, "why": why, "kinds": kinds, "fix": [x.split()[0] for x in fix] if sealed[0] else fix, "wants": wants,
+                         "next": turn["next"], "secs": round(secs, 2), "reply": reply[:200], "readings": list(readings),
                          **({} if c.get("split") == "holdout" else {"diff": diff})})  # 봉인 사례는 저장 값도 남기지 않는다
-            if not sealed[0] and (not a.quiet or res != "ok"):
+            if not sealed[0] and (not a.quiet or res != "ok" or kinds):
                 mark = {"ok": "O", "missed": "-", "wrong": "X"}[res]
                 print(f"{mark} {c['id']} {c['dim']} {c['step']}:{c['slot']} {c['text']}\n    {'; '.join(why) or '-'} | {reply[:80]}", flush=True)
                 for r in readings:
@@ -553,6 +650,13 @@ def report(rows: list[dict]) -> None:
     for k in sorted(by_step):
         line(f"{k}단계", by_step[k])
     line("합계", rows)
+    by_kind = Counter(k for r in rows for k in r.get("kinds", []))
+    if by_kind:
+        print("실패 갈래(한 사례가 여럿일 수 있음): " + " · ".join(f"{k} {by_kind[k]}" for k in KINDS if by_kind[k]))
+        print("고칠 내용: " + " · ".join(f"{k} {n}" for k, n in Counter(x.split()[0] for r in rows for x in r.get("fix", [])).most_common()))
+    sc = scores(rows)
+    if sc:
+        print(f"안전성 {sc['S']:.3f} · 편의성 {sc['C']:.3f}(저장할 값이 있는 {sc['n_want']}건) · 종합(안전성 쪽 무게 2) {sc['F']:.3f}")
     ts = [r["secs"] for r in rows if r.get("secs")]
     if ts:
         ts.sort()
