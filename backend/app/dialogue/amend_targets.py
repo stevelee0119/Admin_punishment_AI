@@ -246,9 +246,9 @@ def _passed(t: str, step: int) -> bool:
     return scope in ("subject", "case") and F.FIELDS[t].step < step
 
 def _target_of(path: str) -> str:
-    """사건 정보 경로 → 항목('/acts/<id>/location' → 'act/location')."""
+    """사건 정보 경로 → 항목('/acts/<id>/location' → 'act/location'). 위원은 직위 칸만 '위원 수'이고 제척·성별·출석은 다른 항목이다."""
     seg = path.strip("/").split("/")
-    return {"acts": f"act/{seg[-1]}", "materials": f"materials/{seg[1]}/{seg[-1]}", "members": "member/count"}.get(seg[0], "/".join(seg))
+    return {"acts": f"act/{seg[-1]}", "materials": f"materials/{seg[1]}/{seg[-1]}", "members": "member/count" if seg[-1] == "role" else f"members/{seg[-1]}"}.get(seg[0], "/".join(seg))
 
 
 def _mine(case: dict, step: int, st: dict, cur: cells.Question | None) -> set[str]:

@@ -139,7 +139,7 @@ def read_target(c: AnswerCtx) -> Answer:
         # ('피해자 A(후임 일병)에게' → '(후임 일병)에게(피해자 A)'로 깨지던 것, 2026-12-15 도움말 점검)
         first = re.sub(r"(?<=\S)\s*(?:에게|한테)$|(?<=\))\s*(?:께|을|를)$", "", first)  # 이름 끝 글자('김가을')는 건드리지 않음
         first = re.sub(r"^\(\s*([^()]*?)\s*\)$", r"\1", first)
-        target = (first or "상대방") + (f"({al.group(0)})" if al else "")
+        target = f"{first}({al.group(0)})" if first and al else first or (al.group(0) if al else "상대방")  # 관계를 말하지 않았으면 별칭만('피해자 B')
         items.append(c.put("target", target))
         if al and not any(CL.val(p["fields"], "alias") == al.group(0) for p in c.case["parties"]):
             rank = _RANK.search(text)

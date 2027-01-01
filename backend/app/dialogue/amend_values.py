@@ -153,7 +153,7 @@ def _person_value(t: str, said: str) -> list[dict] | None:
     key = t.split("/")[1]
     if key in ("rank", "rank_at_act"):
         r = ranks.find(said, r"$")
-        return [_it(f"/{t}", r)] if r and _sq(r) == _sq(said) else None
+        return [_it(f"/{t}", r)] if r and _sq(r) == _sq(ranks.canonical(said.strip())) else None
     if key == "name":
         return [_it(f"/{t}", said)] if re.fullmatch(r"[가-힣]{2,5}(?<!니다)(?<!어요)(?<!아요)(?<!없음)(?<!모름)", said) else None  # 이름은 형태소 분석이 자주 틀린다('김가람')
     m = _SERVICE_NO.search(said)

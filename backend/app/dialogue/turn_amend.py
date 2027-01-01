@@ -65,7 +65,7 @@ def _turn_amend(tn: _Turn):
     cur = _current(tn.case, tn.step, tn.st)
     if cur is not None and QS.of(cur.slot).new_act:
         tn.text = prose(tn.text) or tn.text  # 개조식('일시: … 장소: …')으로 적은 비위사실은 한 문장으로 이어 읽는다
-    told_which = AM.answer(tn.case, tn.step, tn.st, tn.text, tn.extractor)  # 어느 것을 고칠지 되물은 것의 답
+    told_which = AM.answer(tn.case, tn.step, tn.st, tn.text, tn.extractor, cur)  # 어느 것을 고칠지 되물은 것의 답
     am = told_which or AM.take(tn.case, tn.step, tn.st, cur, tn.text, tn.extractor, tn.fixer)
     if not am:
         tn.text = am.rest or tn.text

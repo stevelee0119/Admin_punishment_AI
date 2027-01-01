@@ -9,19 +9,21 @@
 """
 from __future__ import annotations
 
+import copy
 import re
 
 from ..domain import fields as F
-from . import cells, copy as C, questions as QS, shape as SH
+from . import cells, copy as C, place as P, questions as QS, shape as SH
 from .amend_ai import read_rest
 from .amend_reasons import _reasons
 from .amend_targets import (
-    AI_FROM, _acts, _contradicts, _described, _mine, _narrow, _nouns, _now, _passed, _pick_act, _targets, _typed, _which, label, words,
+    AI_FROM, _acts, _contradicts, _described, _kind, _mine, _narrow, _nouns, _now, _passed, _pick_act, _targets, _typed, _which, label, words,
 )
 from .amend_values import Amend, _fix_one, _set
 from .amend_words import _ANNOUNCE, _ONLY, _as_typed, _asks, _clauses, _heads, _join, _memo_ok, _sq, _value
 from .engine_base import _ORD
 from .engine_msgs import _show
+from .engine_slots import _FILLER
 from .engine_text import _SHORT_YES, _bare
 
 
@@ -161,7 +163,25 @@ def _picked(a: dict, bare: str, case: dict) -> str | None:
     return named[0] if len(named) == 1 else None
 
 
-def answer(case: dict, step: int, st: dict, text: str, extractor) -> Amend | None:
+def _no_value(a: dict, text: str, case: dict) -> Amend | None:
+    """'무엇으로 고칠까요?'에 값이 아닌 말로 답함: 기다려 달라는 말·군말·맞장구면 되물은 것을 그대로 두고, 모른다·아니라고 하면 고치지 않는다."""
+    said, name = text.strip(), label(a["target"], case)
+    if _SHORT_YES.fullmatch(_bare(said).strip()) or _FILLER.match(said) or P.asks_wait(said) or SH.defers(said) or SH.waits(said) or SH.looks_up(said):
+        return Amend("", ask={**a, "text": C.HOLD + " " + C.AMEND_VALUE.format(label=name)})
+    return Amend("", notes=[C.AMEND_KEPT.format(label=name)]) if SH.undecided(said) or _NO.fullmatch(_sq(_bare(said)).rstrip(".!")) else None
+
+
+_NUMBER = re.compile(r"\d[\d.:\s]*(?:년도?|월|일|시|분|경|명|인)?")
+
+
+def _for_current(t: str, text: str, case: dict, st: dict, cur: cells.Question | None, extractor) -> bool:
+    """날짜·위원 수를 되물었는데 지금 질문의 답을 말했는가('근신 10일 3표, 견책 2표'): 날짜와 그 항목 이름 말고 다른 내용이 있고, 지금 질문이 읽는다."""
+    if cur is None or (_kind(t) != "dated" and t != "member/count") or not _nouns(_NUMBER.sub(" ", text)) - words(t, case):
+        return False
+    return bool(QS.answer(cur.slot, cur, case, text, copy.deepcopy(st), extractor)[0])
+
+
+def answer(case: dict, step: int, st: dict, text: str, extractor, cur: cells.Question | None = None) -> Amend | None:
     """되물은 것에 대한 답: 번호·이름으로 고르거나 새 값만 말함. 답이 아니면 None(되묻기는 한 번만 유지)."""
     a = st.pop("amend", None)
     if not a:
@@ -179,8 +199,10 @@ def answer(case: dict, step: int, st: dict, text: str, extractor) -> Amend | Non
     elif a.get("sure") is False:  # '…로 고칠까요?'
         if not _SHORT_YES.fullmatch(_bare(text).strip()):
             return Amend("", notes=[C.AMEND_KEPT.format(label=label(t, case))]) if _NO.fullmatch(bare) else None
+    elif none := _no_value(a, text, case):
+        return none
     else:
-        said = "" if _asks(text) else _value(text)[0]
+        said = "" if _asks(text) or _for_current(t, text, case, st, cur, extractor) else _value(text)[0]
         t = t if said else None
     if not t:
         return None

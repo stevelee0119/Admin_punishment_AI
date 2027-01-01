@@ -122,7 +122,7 @@ def _source(tn: _Turn) -> str:
 def _write_items(tn: _Turn) -> list[dict]:
     """읽은 값을 사건 정보에 넣고 반영 알림을 붙인다. 돌려줌: 바뀐 칸."""
     before_ids = [a["id"] for a in tn.case["acts"]]
-    tn.items = _cite_duty_items(tn.db, tn.case, named_only(tn.items, tn.text, tn.case, tn.step))
+    tn.items = _cite_duty_items(tn.db, tn.case, tn.items)
     res = A.apply_values(tn.db, tn.case, tn.items, tn.u["id"], source=_source(tn))
     fixed = [c for c in res.changes if c["old"] not in (None, "") and c["old"] != c["new"] and not c["path"].endswith(_HIDE + ("/date_text",))]
     tn.case = _fresh(tn.db, tn.case["id"])
@@ -143,6 +143,7 @@ def _turn_apply(tn: _Turn):
         tn.items += [_it(c.path, c.value) for c in tn.cands if c.path not in have and _valid_candidate(tn.ftext, c)]
     was_current = bool(tn.case.get("allegation_snapshot") and tn.case["allegation_snapshot"]["is_current"])
     after = tn.st.pop("after", None)  # 5~10단계 반영 뒤 덧붙일 안내(late가 정함)
+    tn.items = named_only(tn.items, tn.text, tn.case, tn.step)  # 거른 뒤에 본다: 남은 것이 없으면 '반영했어요'가 아니라 못 읽은 말이다
     if tn.items:
         changes = _write_items(tn)
         _after_values(tn, after, changes, was_current)
