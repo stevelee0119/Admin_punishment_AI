@@ -484,6 +484,18 @@ def complete(db: Database, version_id: str, case: dict, body: dict, confirms_all
                        + (" 징계권자 직위는 설정 › 부대 정보에서 입력할 수 있어요." if any("징계권자" in str(x) for x in missing) else ""))
     if reasons:
         raise ApiError(422, "COMPLETION_BLOCKED", " ".join(reasons), details={"reasons": reasons, "missing": missing})
+    if body.get("accept_mismatch") is not True:
+        # 직접 고친 글과 사건 정보의 남은 불일치·지금 계급에 없는 건명은 반드시 알린다(2027-01-01 사용자 결정).
+        # 담당자가 확인하고 '그대로 작성 완료'를 누르면 완료한다(2026-12-03 '작성 완료를 막지 않는다'와 함께 지킴).
+        from ..services import consistency  # noqa: PLC0415
+        blob = v["snapshot_json"] or ""
+        if HANGUL_MARK in blob:  # 한글에서 저장한 판은 값 묶음이 없어 지금 값으로 본다
+            blob = dumps({k: x for k, x in _template_of(v["type_id"]).build_values(_with_context(db, case))[0].items() if k != "__ops__"})
+        left = consistency.in_document(case, None if confirms_allegation else blob)
+        if left:
+            texts = [m["text"] for m in left]
+            raise ApiError(422, "MISMATCH_UNRESOLVED", " ".join(texts) + " 대화나 한글에서 고치거나, 확인한 내용이면 ‘그대로 작성 완료’를 눌러 주세요.",
+                           details={"mismatches": texts})
     db.x("UPDATE document_versions SET status = 'completed' WHERE id = ?", (version_id,))
     return _version_dto(db.q1("SELECT * FROM document_versions WHERE id = ?", (version_id,)))
 

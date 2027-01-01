@@ -24,6 +24,17 @@ export function focusPath(path: string, label?: string) {
   void path;
 }
 
+export function MismatchNotice({ items, pending, onAccept }: { items: string[]; pending: boolean; onAccept: () => void }) {
+  return (
+    <div className="proc-warn" role="alert">
+      <b>작성 완료 전에 확인해 주세요</b>
+      <ul style={{ margin: '4px 0', paddingLeft: 18 }}>{items.map((t) => <li key={t}>{t}</li>)}</ul>
+      <p style={{ margin: '0 0 6px' }}>대화나 한글에서 고친 뒤 다시 ‘작성 완료’를 누르거나, 확인한 내용이면 그대로 완료하세요.</p>
+      <button type="button" className="btn sm" disabled={pending} onClick={onAccept}>그대로 작성 완료</button>
+    </div>
+  );
+}
+
 function DocumentCard({ c, d, plain = false }: { c: Case; d: DocEntry; plain?: boolean }) {
   const qc = useQueryClient();
   const v = d.latest_version;
@@ -34,7 +45,7 @@ function DocumentCard({ c, d, plain = false }: { c: Case; d: DocEntry; plain?: b
   const create = useIdemMutation<void, any>('documents.create', () => ({ params: { caseId: c.id }, body: { type_id: d.type_id, expected_revision: c.revision } }), done);
   const exp = useIdemMutation<string, any>('documents.export', (id) => ({ params: { versionId: id }, body: {} }),
     (r) => setNote(`저장했습니다: ${r.file_name}. ${r.notice}`));
-  const complete = useIdemMutation<string, any>('documents.complete', (id) => ({ params: { versionId: id }, body: { expected_revision: c.revision, acknowledged: true } }),
+  const complete = useIdemMutation<{ id: string; accept?: boolean }, any>('documents.complete', ({ id, accept }) => ({ params: { versionId: id }, body: { expected_revision: c.revision, acknowledged: true, ...(accept ? { accept_mismatch: true } : {}) } }),
     (r) => { if (r?.allegation_snapshot_version) setNote(`작성 완료했습니다. 이 내용으로 혐의사실 v${r.allegation_snapshot_version}을 확정했어요.`); return done(); });
   // 한글에서 수정(옛 이름 '한글로 열기'): 저장 위치를 묻지 않고 현재 초안을 열기용 사본(새 이름)으로 만들어 설치된 한컴 한글로 연다(main이 OS 기본 연결 프로그램 사용).
   const openHangul = useIdemMutation<string, any>('documents.openInHangul', (id) => ({ params: { versionId: id }, body: {} }),
@@ -50,6 +61,8 @@ function DocumentCard({ c, d, plain = false }: { c: Case; d: DocEntry; plain?: b
     } catch { /* 오류는 create.error로 보인다 */ }
   };
   const openErr = openHangul.error instanceof ApiError && openHangul.error.code === 'OPEN_UNAVAILABLE' ? null : openHangul.error;
+  const mismatch = complete.error instanceof ApiError && complete.error.code === 'MISMATCH_UNRESOLVED' ? (complete.error.details.mismatches as string[] ?? [complete.error.message]) : null;
+  const completeErr = mismatch ? null : complete.error;
   const publicForm = useIdemMutation<void, any>('publicForms.export', () => ({ params: { caseId: c.id, formId: d.public_form! }, body: {} }),
     (r) => setNote(`${r.file_name} 저장. ${r.notice}`));
   if (!d.available) {
@@ -74,7 +87,9 @@ function DocumentCard({ c, d, plain = false }: { c: Case; d: DocEntry; plain?: b
       {/* 공식 서식이 아닌 문서는 그 사실만 짧게 남긴다(지침: 공식 서식이 없으면 '공식 서식 아님' 표시) */}
       {(d.origin === 'development_sample' || d.origin === 'pending_form') && <p className="nt">{d.origin === 'development_sample' ? '개발용 예시 · 공식 서식 아님' : '공식 서식 아님'}</p>}
       {v?.review_required && <p className="nt"><span className="w-t">현재 정보와 달라 재검토 필요</span></p>}
-      {(create.error || exp.error || complete.error || openErr) ? <ErrorBanner error={create.error || exp.error || complete.error || openErr} /> : null}
+      {(create.error || exp.error || completeErr || openErr) ? <ErrorBanner error={create.error || exp.error || completeErr || openErr} /> : null}
+      {/* 직접 고친 글과 사건 정보가 다르면 작성 완료 때 반드시 알린다(2027-01-01 사용자 결정). 확인했으면 그대로 완료할 수 있다 */}
+      {mismatch && <MismatchNotice items={mismatch} pending={complete.isPending || create.isPending} onAccept={() => withVersion((id) => complete.mutate({ id, accept: true }))} />}
       {note && <p className="nt">{note}</p>}
       {openHangul.error instanceof ApiError && openHangul.error.code === 'OPEN_UNAVAILABLE' ? <p className="nt">{openHangul.error.message}</p> : null}
       {publicForm.error ? <ErrorBanner error={publicForm.error} /> : null}
@@ -87,7 +102,7 @@ function DocumentCard({ c, d, plain = false }: { c: Case; d: DocEntry; plain?: b
           {v && v.status === 'completed' && !v.review_required ? (
             <span className="btn sm done-b" role="status" aria-label="작성 완료됨"><Check /> 작성 완료됨</span>
           ) : (
-            <button className="btn pri sm" disabled={complete.isPending || create.isPending} onClick={() => withVersion((id) => complete.mutate(id))} title="빈 내용·최신 여부를 확인한 뒤 작성 완료로 표시합니다">작성 완료</button>
+            <button className="btn pri sm" disabled={complete.isPending || create.isPending} onClick={() => withVersion((id) => complete.mutate({ id }))} title="빈 내용·최신 여부를 확인한 뒤 작성 완료로 표시합니다">작성 완료</button>
           )}
           {/* 2026-12-05: 육군규정 서식 대기 문서(진술서·진술조서 등)도 빈 문서를 저장할 수 있게(공식 서식 아님 표시 포함) */}
           {d.public_form && (d.origin === 'pending_form'
