@@ -88,9 +88,13 @@ def _undecided_all(step: int, slot: str, text: str, reads=None) -> bool:
 
 
 def _defers_all(step: int, slot: str, text: str) -> bool:
-    """모든 문장이 나중에 답하겠다는 말('좀 더 볼게요'): 저장하지 않고 기다린다."""
+    """모든 문장이 나중에 답하겠다는 말('좀 더 볼게요', '담당자한테 물어보고 적을게요'): 저장하지 않고 기다린다.
+    5~10단계도 같다(2027-01-01: 이 단계만 빠져 '…적을게요함'이 문서 값으로 저장됨). 다만 '나중에 알려 드릴게요'처럼
+    '모름'으로 읽는 말은 1·5~10단계에서 예전 결정대로 '모름'으로 두고 넘어간다(2026-12-14)."""
+    if step < 2 or slot in _FREE_SLOTS or (step > 4 and _is_unknown(text)):
+        return False
     ss = SH.sentences(_bare(text))
-    return 2 <= step <= 4 and slot not in _FREE_SLOTS and bool(ss) and all(SH.defers(x) for x in ss)
+    return bool(ss) and all(SH.defers(x) for x in ss)
 
 
 def _defers_current(case: dict, st: dict, cur: plan.Question, text: str) -> bool:

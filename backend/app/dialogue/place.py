@@ -19,36 +19,10 @@ import re
 from dataclasses import dataclass, field as dc_field
 from typing import Callable
 
+from ..domain.fields import FIELDS as _SPEC
 from . import trace as TR
 from . import when
 
-# key: (칸 이름, 종류, 단계). 종류: committee·authority·place·short(통보처)·text·date·datetime·delivery(전달 일시)
-FIELDS: dict[str, tuple[str, str, int]] = {
-    "committee_name": ("위원회 이름", "committee", 5),
-    "authority_title": ("징계권자 직위", "authority", 5),
-    "referral_date": ("의결요구일", "date", 5),
-    "hearing_datetime": ("위원회 개최 일시", "datetime", 5),
-    "hearing_place": ("위원회 장소", "place", 5),
-    "hearing_directions": ("찾아오는 방법", "text", 5),
-    "notice_received_at": ("고지서 전달 일시", "delivery", 5),
-    "attend_received_at": ("출석통지서 전달 일시", "delivery", 5),
-    "victim_notice_at": ("피해자 개최일시 안내 일시", "datetime", 5),
-    "hearing_held_at": ("위원회를 연 일시", "datetime", 6),
-    "participation": ("출석·진술 상황", "text", 6),
-    "fact_admission": ("혐의사실 인정 여부", "text", 6),
-    "main_qa": ("주요 문답", "text", 6),
-    "final_statement": ("최후 진술", "text", 6),  # 의결서 진술란: 한 말에 문답·최후 진술·논의를 함께 말하면 AI가 나눈다(2026-12-14)
-    "deliberation": ("위원회 논의", "text", 6),
-    "action_date": ("징계권자 조치일", "date", 7),
-    "disposition_date": ("처분일", "date", 8),
-    "delivered_at": ("처분서 전달 일시", "delivery", 8),
-    "recipient_order": ("명령 통보처", "short", 9),
-    "order_date": ("명령 발령일", "date", 9),
-    "result_summary": ("결과 요약", "text", 10),
-    "remaining_procedures": ("남은 절차", "text", 10),
-    "recipient_report": ("결과보고 받는 곳", "short", 10),
-    "report_date": ("최종 결과보고일", "date", 10),
-}
 # 칸 → 그 칸을 묻는 질문(slot). 같은 질문이 함께 묻는 칸(일시·장소 등)과 '지금 묻는 칸'을 가릴 때 쓴다.
 SLOT_OF: dict[str, tuple[str, ...]] = {
     "committee_name": ("committee",), "authority_title": ("committee",), "referral_date": ("referral_date",),
@@ -59,6 +33,8 @@ SLOT_OF: dict[str, tuple[str, ...]] = {
     "recipient_order": ("order",), "order_date": ("order_date",), "result_summary": ("result_summary",),
     "remaining_procedures": ("remaining",), "recipient_report": ("recipient_report",), "report_date": ("report_date",),
 }
+# key: (칸 이름, 종류, 단계) — 칸마다의 약속(domain.fields)에서 읽는다. 순서는 AI에게 보이는 칸 순서라 SLOT_OF를 따른다.
+FIELDS: dict[str, tuple[str, str, int]] = {k: (_SPEC[f"case/{k}"].talk, _SPEC[f"case/{k}"].kind, _SPEC[f"case/{k}"].step) for k in SLOT_OF}
 RECORD_KEYS = {"main_qa", "final_statement", "deliberation"}
 _STATUS = {"notice_received_at": "notice_doc_status", "attend_received_at": "attend_doc_status", "delivered_at": "delivery_status"}
 _KIND_HINT = {"date": "날짜", "datetime": "날짜와 시간", "delivery": "날짜와 시간"}
@@ -412,8 +388,7 @@ def asked(slot: str) -> set[str]:
 
 
 def _spec(k: str):
-    from ..domain.fields import FIELDS as SPEC  # noqa: PLC0415
-    return SPEC.get(f"case/{k}")
+    return _SPEC.get(f"case/{k}")
 
 
 def _grams(label: str) -> set[str]:
@@ -437,9 +412,8 @@ def _vtype(k: str) -> str:
 
 def rivals(k: str, step: int) -> list[str]:
     """그 단계에서 같은 종류 값(날짜·일시·글)을 받는 다른 칸. 자리 고르기 대상이 아닌 칸(입소 예정일 등)도 센다."""
-    from ..domain.fields import FIELDS as SPEC  # noqa: PLC0415
     t = _vtype(k)
-    return [sp.key for sp in SPEC.values()
+    return [sp.key for sp in _SPEC.values()
             if sp.scope == "case" and sp.step == step and sp.key != k and (sp.type if sp.type in ("date", "datetime") else "text") == t
             and sp.type in ("date", "datetime", "text")]
 

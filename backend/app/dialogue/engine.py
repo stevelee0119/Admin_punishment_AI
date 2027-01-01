@@ -1163,7 +1163,7 @@ def _turn_pending(tn: _Turn):
         # 스스로 묻고('…뭐가 맞는지 모르겠습니다') 나중에 답하겠다는 말: 프로그램에 묻는 말이 아니라 '아직 모름'(2026-12-06)
         tn.qtext, tn.ftext = None, tn.text
     if tn.ftext and not tn.force_answer and tn.confirm is None and (
-            P.asks_wait(_bare(tn.ftext)) or (tn.cur.slot not in _FREE_SLOTS and tn.cur.slot != "done"  # 기다려 달라는 꼴(SH.waits)은 모든 단계(2026-12-14 감사: 1·7단계에서 '잠깐만요 … 확인해 볼게요'가 저장됨). '나중에'는 1단계에선 '모름' 답이라 2~4단계만
+            P.asks_wait(_bare(tn.ftext)) or (tn.cur.slot not in _FREE_SLOTS and tn.cur.slot != "done"  # 기다려 달라는 꼴(SH.waits)은 모든 단계(2026-12-14 감사: 1·7단계에서 '잠깐만요 … 확인해 볼게요'가 저장됨). '나중에'가 '모름' 답인 단계는 _defers_all이 가린다
                                           and (SH.waits(_bare(tn.ftext)) or _defers_all(tn.step, tn.cur.slot, tn.ftext)
                                                or (2 <= tn.step <= 4 and _defers_current(tn.case, tn.st, tn.cur, tn.ftext))
                                                or (2 <= tn.step <= 4 and (SH.trails_off(_bare(tn.ftext)) or SH.muses(_bare(tn.ftext))))))):
