@@ -73,8 +73,8 @@ def _act_label(case, act_id: str) -> str:
     if not a:
         return "이 일"
     f = a["fields"]
-    when, _end = AL_._when_phrase(f)  # noqa: SLF001
-    bits = " ".join(x for x in ("" if when.startswith("일시불상") else when, CL.val(f, "location") or "") if x)
+    said_when, _end = AL_._when_phrase(f)  # noqa: SLF001
+    bits = " ".join(x for x in ("" if said_when.startswith("일시불상") else said_when, CL.val(f, "location") or "") if x)
     if len(acts) == 1:
         return f"이 일({bits})" if bits else "이 일"
     n = next((i for i, x in enumerate(acts, 1) if x["id"] == act_id), 1)

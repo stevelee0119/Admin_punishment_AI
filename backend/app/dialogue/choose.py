@@ -6,6 +6,8 @@ from __future__ import annotations
 import re
 from typing import Callable
 
+from . import trace as TR
+
 SYSTEM = (
     "당신은 징계업무 보조 프로그램의 입력 정리기입니다. 프로그램이 번호 목록을 보이고 하나를 고르라고 물었습니다.\n"
     "담당자의 말이 목록의 몇 번을 고른 것인지 판단합니다.\n"
@@ -25,6 +27,7 @@ def ask_with(complete_json: Callable[..., dict], question: str, options: list[st
     try:
         return complete_json(SYSTEM, _user(question, options, text), {"required": []}, 80)
     except Exception:  # noqa: BLE001 — 실패하면 고르지 않음
+        TR.dropped("choose", "호출 실패")
         return None
 
 
@@ -37,10 +40,13 @@ def check(raw, options: list[str], text: str, rejected_after: Callable[[str, int
     except (TypeError, ValueError):
         return None
     q = str(raw.get("quote") or "").strip().strip("'\"‘’“”").strip(" ,.")
-    if not (1 <= n <= len(options)) or len(q) < 2:
+    if not (1 <= n <= len(options)):
+        if n:  # 0은 '고르지 않았다'는 답
+            TR.dropped("choose", "목록 밖")
         return None
-    i = text.find(q)
+    i = text.find(q) if len(q) >= 2 else -1
     if i < 0:
+        TR.dropped("choose", "원문에 없음")
         return None
     if rejected_after and rejected_after(text, i + len(q)):
         return None

@@ -34,6 +34,11 @@ DISPOSITIONS = ("파면", "해임", "강등", "정직", "군기교육", "감봉"
 DELIVERY = ("delivered", "not_yet", "undeliverable")
 
 
+# 값의 종류(대화에서 받는 값의 모양). 모양 검사(dialogue/place.why_not)와 AI 자리 고르기가 이 표를 읽는다.
+# 'free'는 모양 검사를 하지 않는 글 칸 — 빠뜨린 것이 아니라 검사하지 않는다는 뜻이다(5~10단계 사건 글 칸은 반드시 밝힘, 시험이 확인).
+KINDS = ("committee", "authority", "place", "short", "text", "date", "datetime", "delivery", "free")
+
+
 @dataclass(frozen=True)
 class FieldSpec:
     scope: str  # subject | case | act | related_party | material | award
@@ -43,6 +48,8 @@ class FieldSpec:
     step: int
     max_length: int = 200
     choices: tuple[str, ...] = ()
+    kind: str = ""  # 값의 종류(KINDS)
+    talk: str = ""  # 대화·AI 지시문에 쓰는 칸 이름(label은 화면·문서의 항목 이름 — 둘이 달라도 그대로 둔다)
 
 
 def _f(*a, **k) -> FieldSpec:
@@ -92,6 +99,7 @@ FIELDS: dict[str, FieldSpec] = {
         _f("act", "body_part", "신체 부위", "text", 1, 100),          # 폭행 기재례: '피해자의 왼쪽 뺨을'
         _f("act", "bac", "혈중알코올농도", "text", 1, 20),            # 음주운전 기재례: '혈중알코올농도 0.080%의'
         _f("act", "act_sentence", "의무위반행위 문장", "text", 1, 2000),
+        _f("act", "sentence_from", "직접 고친 문장의 기준", "text", 1, 2000),     # act_sentence가 사건 정보와 맞았던 때의 프로그램 문장(dialogue/directedit)
         _f("act", "polished", "AI가 다듬은 행위 문장", "text", 1, 2000),          # dialogue/polish: 검사를 통과한 글만(2026-12-09)
         _f("act", "polished_from", "다듬기 전 행위 문장", "text", 1, 2000),       # 이 문장이 지금 규칙 문장과 같을 때만 다듬은 글을 쓴다
         _f("act", "kind_ai", "AI가 본 비위 유형", "text", 1, 100),       # dialogue/kinds: 규칙이 유형을 못 찾을 때만, 질문 고르기에만 씀('-'는 '해당 없음')
@@ -141,7 +149,7 @@ FIELDS: dict[str, FieldSpec] = {
         # 2026-12-03 사용자 점검: '집행 여건(휴가 관련)'을 확인해 이상 유무를 표시할 항목(ok: 지장 없음, issue: 확인할 사정 있음)
         _f("case", "execution_check", "집행 여건 확인", "enum", 4, choices=("ok", "issue")),
         _f("case", "referral_decision", "건의", "enum", 4, choices=("request", "not_required")),
-        _f("case", "not_required_reason", "의결불요구 사유", "text", 4, 2000),
+        _f("case", "not_required_reason", "의결불요구 사유", "text", 4, 2000, kind="text"),
         # 재설계(2026-11-30): 공식 서식 칸을 채우기 위한 항목 — 별지 제2호 확인서·제4호 경고장·제5호 중지결정서
         _f("subject", "unit_at_act", "비위 당시 소속", "text", 1, 100),
         _f("subject", "rank_at_act", "비위 당시 계급", "text", 1, 20),
@@ -154,8 +162,8 @@ FIELDS: dict[str, FieldSpec] = {
         _f("case", "warning_planned", "서면경고(경고장) 건의", "enum", 4, choices=("yes", "no")),
         # 징계권자의 최종 결정(2026-12-13 사용자 결정): 이 값이 있을 때만 단계가 바뀐다(domain/route.py). 불요구를 건의했을 때만 묻는다.
         _f("case", "authority_referral", "징계권자 결정(의결요구 여부)", "enum", 4, choices=("request", "not_required", "warning")),
-        _f("case", "subject_duty", "징계혐의자의 임무", "text", 8, 1000),
-        _f("case", "future_attitude", "앞으로의 근무자세", "text", 8, 1000),
+        _f("case", "subject_duty", "징계혐의자의 임무", "text", 8, 1000, kind="free"),
+        _f("case", "future_attitude", "앞으로의 근무자세", "text", 8, 1000, kind="free"),
         _f("case", "writer_override", "작성자(소속|직책|계급|성명)", "text", 4, 200),
         # 우측 문서 초안에서 사용자가 직접 고친 칸 값(2026-12-03 사용자 요청): {"문서 번호": {"칸 키": "값"}} JSON 문자열
         _f("case", "doc_overrides", "문서 초안에서 직접 고친 내용", "text", 1, 20000),
@@ -168,19 +176,19 @@ FIELDS: dict[str, FieldSpec] = {
         _f("case", "allegation_grouped", "같은 징계건명 사실 묶기", "enum", 2, choices=("yes", "no")),
         _f("act", "allegation_text", "징계혐의사실 문안", "text", 4, 6000),
         # S05 — 의결요구·통지 (PRD §4.6). 실제 받은 일시는 사용자 입력이며 증빙 업로드 없음.
-        _f("case", "authority_title", "징계권자(직위)", "text", 5, 100),
-        _f("case", "committee_name", "관할 징계위원회", "text", 5, 100),
-        _f("case", "referral_date", "의결요구일", "date", 5),
-        _f("case", "hearing_datetime", "위원회 개최 예정 일시", "datetime", 5),
-        _f("case", "hearing_place", "개최 장소", "text", 5, 200),
-        _f("case", "hearing_directions", "찾아오는 방법", "text", 5, 1000),
+        _f("case", "authority_title", "징계권자(직위)", "text", 5, 100, kind="authority", talk="징계권자 직위"),
+        _f("case", "committee_name", "관할 징계위원회", "text", 5, 100, kind="committee", talk="위원회 이름"),
+        _f("case", "referral_date", "의결요구일", "date", 5, kind="date", talk="의결요구일"),
+        _f("case", "hearing_datetime", "위원회 개최 예정 일시", "datetime", 5, kind="datetime", talk="위원회 개최 일시"),
+        _f("case", "hearing_place", "개최 장소", "text", 5, 200, kind="place", talk="위원회 장소"),
+        _f("case", "hearing_directions", "찾아오는 방법", "text", 5, 1000, kind="text", talk="찾아오는 방법"),
         _f("case", "surcharge_applicable", "징계부가금 부과 대상 여부", "enum", 2, choices=YES_NO),  # 2단계 건명을 정한 뒤 자동 판단(engine._auto_surcharge)
         _f("case", "notice_doc_status", "고지서 교부 상태", "enum", 5, choices=DELIVERY),
-        _f("case", "notice_received_at", "고지서 실제 받은 일시", "datetime", 5),
+        _f("case", "notice_received_at", "고지서 실제 받은 일시", "datetime", 5, kind="delivery", talk="고지서 전달 일시"),
         _f("case", "attend_doc_status", "출석통지서 교부 상태", "enum", 5, choices=DELIVERY),
-        _f("case", "attend_received_at", "출석통지서 실제 받은 일시", "datetime", 5),
-        _f("case", "victim_notice_at", "피해자 개최일시 안내 일시", "datetime", 5),  # 기한·확인사항 표(2026-12-05 사용자 요청)
-        _f("case", "notice_special", "통지 관련 특별한 사정", "text", 5, 2000),
+        _f("case", "attend_received_at", "출석통지서 실제 받은 일시", "datetime", 5, kind="delivery", talk="출석통지서 전달 일시"),
+        _f("case", "victim_notice_at", "피해자 개최일시 안내 일시", "datetime", 5, kind="datetime", talk="피해자 개최일시 안내 일시"),  # 기한·확인사항 표(2026-12-05 사용자 요청)
+        _f("case", "notice_special", "통지 관련 특별한 사정", "text", 5, 2000, kind="free"),
         _f("case", "ballot_members", "투표용지 위원 수", "int", 5),
         _f("case", "ballot_spare", "투표용지 여분", "int", 5),
         # 위원(5단계): 위원 수·성별·제척·기피·회피는 5단계 '징계등 의결기록' 작성 때 묻는다(2026-12-06). 불참은 위원회 때 위원장이 적는다.
@@ -192,63 +200,63 @@ FIELDS: dict[str, FieldSpec] = {
         _f("member", "attendance", "출석", "enum", 6, choices=("출석", "불참")),  # 출석은 위원회 당일 확정(6단계 표결 인원 확인)
         _f("member", "recusal", "제척·기피·회피", "enum", 5, choices=("해당 없음", "제척", "기피", "회피", "확인 필요")),
         # S06 — 위원회 심의 (§4.7). 위원회 기록은 사용자 입력이며 프로그램이 도출하지 않는다.
-        _f("case", "hearing_held_at", "실제 개최 일시", "datetime", 6),
-        _f("case", "participation", "당사자 및 본인 참여여부", "text", 6, 1000),
-        _f("case", "fact_admission", "심의대상사실 인정여부", "text", 6, 1000),
-        _f("case", "main_qa", "주요 문답", "text", 6, 4000),
-        _f("case", "final_statement", "최후 진술", "text", 6, 2000),
-        _f("case", "deliberation", "위원회 논의", "text", 6, 2000),
+        _f("case", "hearing_held_at", "실제 개최 일시", "datetime", 6, kind="datetime", talk="위원회를 연 일시"),
+        _f("case", "participation", "당사자 및 본인 참여여부", "text", 6, 1000, kind="text", talk="출석·진술 상황"),
+        _f("case", "fact_admission", "심의대상사실 인정여부", "text", 6, 1000, kind="text", talk="혐의사실 인정 여부"),
+        _f("case", "main_qa", "주요 문답", "text", 6, 4000, kind="text", talk="주요 문답"),
+        _f("case", "final_statement", "최후 진술", "text", 6, 2000, kind="text", talk="최후 진술"),
+        _f("case", "deliberation", "위원회 논의", "text", 6, 2000, kind="text", talk="위원회 논의"),
         _f("vote", "disposition", "의견(처분 종류)", "enum", 6, choices=DISPOSITIONS),
         _f("vote", "period", "기간", "text", 6, 20),
         _f("vote", "count", "표 수", "int", 6),
         _f("case", "decision_disposition", "의결 결과", "enum", 6, choices=DISPOSITIONS),
-        _f("case", "decision_period", "의결 기간", "text", 6, 20),
+        _f("case", "decision_period", "의결 기간", "text", 6, 20, kind="free"),
         # S07 — 징계권자 조치 (§4.8). 승인·적법성심사 회신은 사용자 입력만 받는다.
         _f("case", "legality_review", "적법성심사 적용", "enum", 7, choices=("applicable", "not_applicable", "unknown")),
         _f("case", "legality_requested_date", "군인권지키미 요청일", "date", 7),
-        _f("case", "legality_reply", "적법성심사 회신 내용", "text", 7, 2000),
+        _f("case", "legality_reply", "적법성심사 회신 내용", "text", 7, 2000, kind="free"),
         _f("case", "authority_action", "징계권자 조치", "enum", 7, choices=("확인", "감경", "유예", "심사청구")),  # 유예: 징계령 제21조(2026-12-05 사용자 지정). 별지 제9호 이면 '2. 징계권자 조치'
         _f("case", "final_disposition", "징계권자 최종 조치", "enum", 7, choices=DISPOSITIONS),
-        _f("case", "final_period", "최종 조치 기간", "text", 7, 20),
+        _f("case", "final_period", "최종 조치 기간", "text", 7, 20, kind="free"),
         _f("case", "reduction", "감경 여부", "enum", 7, choices=("none", "reduced")),
-        _f("case", "reduction_reason", "감경 사유", "text", 7, 2000),
+        _f("case", "reduction_reason", "감경 사유", "text", 7, 2000, kind="free"),
         _f("case", "approval_needed", "승인 필요 여부", "enum", 7, choices=YES_NO),
         _f("case", "approval_request_date", "승인 건의일", "date", 7),
-        _f("case", "approval_reply", "승인권자 회신 내용", "text", 7, 2000),
-        _f("case", "action_date", "징계권자 조치일", "date", 7),
+        _f("case", "approval_reply", "승인권자 회신 내용", "text", 7, 2000, kind="free"),
+        _f("case", "action_date", "징계권자 조치일", "date", 7, kind="date", talk="징계권자 조치일"),
         # 징계유예(2026-12-06 사용자 요청): 별지 제14호 '4. 유예사유', 별지 제15호 '3. 징계유예취소 사유'(훈령 제46조①②)
-        _f("case", "deferral_reason", "유예 사유", "text", 7, 2000),
-        _f("case", "deferral_cancel_reason", "징계유예 취소 사유", "text", 7, 2000),
+        _f("case", "deferral_reason", "유예 사유", "text", 7, 2000, kind="free"),
+        _f("case", "deferral_cancel_reason", "징계유예 취소 사유", "text", 7, 2000, kind="free"),
         # 징계의결불요구(서면경고) 경로(2026-12-13 사용자 요청): 5단계 처분사전통지(행정절차법 제21조, 훈령 제21조④),
         # 7단계 의견 반영·철회(행정절차법 제27조·제27조의2), 8단계 경고장 수여(훈령 제21조③, 별지 제4호)
         _f("case", "prenotice_date", "처분사전통지일", "date", 5),
         _f("case", "prenotice_received_date", "처분사전통지서 도달일", "date", 5),  # 의견제출 기간은 도달한 날부터(법무 검토 2026-12-31)
         _f("case", "opinion_deadline", "의견제출기한", "date", 5),
-        _f("case", "opinion_office", "의견제출처(부서·연락처)", "text", 5, 500),
-        _f("case", "opinion_summary", "제출 의견 요지", "text", 7, 2000),
+        _f("case", "opinion_office", "의견제출처(부서·연락처)", "text", 5, 500, kind="free"),
+        _f("case", "opinion_summary", "제출 의견 요지", "text", 7, 2000, kind="free"),
         _f("case", "warning_decision", "서면경고 유지·철회", "enum", 7, choices=("keep", "withdraw")),
         _f("case", "warning_decision_date", "서면경고 유지·철회 결정일", "date", 7),
         _f("case", "warning_date", "경고장 수여일", "date", 8),
-        _f("case", "warning_serial", "경고장 일련번호", "text", 8, 50),
+        _f("case", "warning_serial", "경고장 일련번호", "text", 8, 50, kind="free"),
         # S08 — 처분서 교부 (§4.9)
-        _f("case", "disposition_date", "처분일", "date", 8),
+        _f("case", "disposition_date", "처분일", "date", 8, kind="date", talk="처분일"),
         _f("case", "delivery_status", "처분서 교부 상태", "enum", 8, choices=DELIVERY),
-        _f("case", "delivered_at", "실제 교부(수령) 일시", "datetime", 8),
-        _f("case", "undeliverable_reason", "교부불능 사유", "text", 8, 1000),
+        _f("case", "delivered_at", "실제 교부(수령) 일시", "datetime", 8, kind="delivery", talk="처분서 전달 일시"),
+        _f("case", "undeliverable_reason", "교부불능 사유", "text", 8, 1000, kind="free"),
         # S09 — 집행 관련 문서 (§4.10). 공문용 '예정' 값이며 실제 집행 추적이 아니다.
-        _f("case", "order_request_note", "인사명령 요청 메모", "text", 9, 1000),
-        _f("case", "order_date", "명령 발령일", "date", 9),
+        _f("case", "order_request_note", "인사명령 요청 메모", "text", 9, 1000, kind="free"),
+        _f("case", "order_date", "명령 발령일", "date", 9, kind="date", talk="명령 발령일"),
         _f("case", "edu_planned_date", "군기교육 입소 예정일(공문용)", "date", 9),
-        _f("case", "edu_place", "입소 기관(공문용)", "text", 9, 100),
+        _f("case", "edu_place", "입소 기관(공문용)", "text", 9, 100, kind="free"),
         # S10 — 결과 정리 (§4.11)
-        _f("case", "result_summary", "결과 요약", "text", 10, 2000),
-        _f("case", "remaining_procedures", "남은 절차", "text", 10, 1000),
-        _f("case", "report_date", "최종 결과보고일", "date", 10),
+        _f("case", "result_summary", "결과 요약", "text", 10, 2000, kind="text", talk="결과 요약"),
+        _f("case", "remaining_procedures", "남은 절차", "text", 10, 1000, kind="text", talk="남은 절차"),
+        _f("case", "report_date", "최종 결과보고일", "date", 10, kind="date", talk="최종 결과보고일"),
         # 수신처(§4.12): 사건별 사용자 확정값
-        _f("case", "recipient_approval", "승인 건의 수신처", "text", 7, 200),
-        _f("case", "recipient_order", "인사명령 통보 수신처", "text", 9, 200),
-        _f("case", "recipient_edu", "입소 의뢰 수신처", "text", 9, 200),
-        _f("case", "recipient_report", "결과보고 수신처", "text", 10, 200),
+        _f("case", "recipient_approval", "승인 건의 수신처", "text", 7, 200, kind="free"),
+        _f("case", "recipient_order", "인사명령 통보 수신처", "text", 9, 200, kind="short", talk="명령 통보처"),
+        _f("case", "recipient_edu", "입소 의뢰 수신처", "text", 9, 200, kind="free"),
+        _f("case", "recipient_report", "결과보고 수신처", "text", 10, 200, kind="short", talk="결과보고 받는 곳"),
     ]
 }
 

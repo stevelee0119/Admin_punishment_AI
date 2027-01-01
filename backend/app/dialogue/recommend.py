@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 
 from . import charges as CH, duty as DU
+from . import trace as TR
 
 _ART_NO = re.compile(r"제\d+조(?:의\d+)?")
 
@@ -44,28 +45,6 @@ def duty_catalog(db, act_date: str | None) -> list[tuple[str, str]]:
     return out
 
 
-def _picks(raw, n: int, limit: int) -> list[int]:
-    v = raw.get("번호") if isinstance(raw, dict) else None
-    if isinstance(v, (int, str)):
-        v = [v]
-    out = []
-    for x in v if isinstance(v, list) else []:
-        try:
-            i = int(str(x).strip())
-        except ValueError:
-            continue
-        if 1 <= i <= n and i not in out:
-            out.append(i)
-    return out[:limit]
-
-
-def _ask(ai, system: str, user: str):
-    try:
-        return ai.complete_json(system, user, {"required": ["번호"]}, 60)
-    except Exception:  # noqa: BLE001 — 실패하면 규칙 결과를 쓴다
-        return None
-
-
 def duty_prompt(db, act_text: str, act_date: str | None) -> tuple[str, str, dict, int]:
     """의무 조항 추천 호출의 입력(지시문, 입력 글, 형식, 출력 한도). 미리 계산(dialogue/ahead)도 같은 입력을 쓴다."""
     cat = duty_catalog(db, act_date)
@@ -80,6 +59,7 @@ def ai_duty(db, act_text: str, act_date: str | None, ai) -> list[str] | None:
     try:
         raw = ai.complete_json(system, user, schema, mt)
     except Exception:  # noqa: BLE001 — 실패하면 규칙 결과를 쓴다
+        TR.dropped("recommend", "호출 실패")
         return None
     v = raw.get("조문") if isinstance(raw, dict) else None
     v = [v] if isinstance(v, str) else v if isinstance(v, list) else []
@@ -90,6 +70,8 @@ def ai_duty(db, act_text: str, act_date: str | None, ai) -> list[str] | None:
         k = RTA if "도로교통법" in t else next((k for k in keys if re.match(re.escape(k) + r"(?!\d|의)", t)), None)
         if k and k not in out:
             out.append(k)
+    if v and not out:
+        TR.dropped("recommend", "목록 밖")
     return out[:MAX_DUTY]
 
 
@@ -118,6 +100,7 @@ def ai_charges(act_text: str, cls: str | None, duty_label: str | None, ai) -> li
     try:
         raw = ai.complete_json(system, user, schema, mt)
     except Exception:  # noqa: BLE001 — 실패하면 규칙 결과를 쓴다
+        TR.dropped("recommend", "호출 실패")
         return None
     v = raw.get("건명") if isinstance(raw, dict) else None
     v = [v] if isinstance(v, str) else v if isinstance(v, list) else []
@@ -126,6 +109,8 @@ def ai_charges(act_text: str, cls: str | None, duty_label: str | None, ai) -> li
         k = CH.match_official(str(x), cls)
         if k and k in names and k not in out:
             out.append(k)
+    if v and not out:
+        TR.dropped("recommend", "목록 밖")
     return out[:MAX_CHARGES]
 
 

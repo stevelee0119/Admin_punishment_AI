@@ -114,11 +114,11 @@ FIXED: list[tuple[str, str, str]] = [
 _CIRCLED = "①②③④⑤⑥⑦⑧⑨"
 
 
-def _article(db, locator: str, on: str | None) -> dict | None:
+def _article(db, where: str, on: str | None) -> dict | None:
     """행위일(없으면 오늘)에 시행 중인 조문."""
     day = on or _dt.date.today().isoformat()
-    locator, _, title = locator.partition(":")  # '제34조:헌법' — 같은 번호의 다른 조문(시행일 전후)을 제목으로 구분
-    for r in db.q("SELECT * FROM source_articles WHERE doc_id = ? AND article_locator = ?", (LAW, locator)):
+    article, _, title = where.partition(":")  # '제34조:헌법' — 같은 번호의 다른 조문(시행일 전후)을 제목으로 구분
+    for r in db.q("SELECT * FROM source_articles WHERE doc_id = ? AND article_locator = ?", (LAW, article)):
         if title and title not in r["title"]:
             continue
         if not in_force(r, day):

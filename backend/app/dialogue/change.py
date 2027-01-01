@@ -18,6 +18,7 @@ from ..domain.util import squash as _squash
 from .change_check import Reading, TEXT_KEYS, _drop, _replace, _retime_text, _val, check, record_lines
 from .change_words import TIME_KEYS, _JOSA, _NUM_KO, _sino_said
 from . import revise_values
+from . import trace as TR
 
 
 SYSTEM = """너는 군 징계 사건의 혐의사실 기록을 조사 결과에 맞게 고치는 일을 돕는다.
@@ -157,5 +158,8 @@ def ask_with(complete_json, acts: list[dict], said: str) -> Reading | None:
                 if r2.edits and len(unused_values(acts, r2, said)) < len(left):
                     r = r2
     except Exception:  # noqa: BLE001 — 모델 오류·대기 상한 초과는 규칙 결과로
+        TR.dropped("change", "호출 실패")
         return None
+    if r.hint and not r.edits:
+        TR.dropped("change", "검사에 걸림")
     return r

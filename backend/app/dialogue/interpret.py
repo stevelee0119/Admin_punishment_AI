@@ -22,6 +22,7 @@ from typing import Callable
 import re
 
 from . import morph as MO
+from . import trace as TR
 from .intent import Route
 from .targets import Target, first_sentence
 
@@ -269,8 +270,12 @@ def read_with(complete_json: Callable[..., dict], text: str, targets: list[Targe
     try:
         raw = complete_json(SYSTEM_N if MO.on("n") else SYSTEM, build_user(text, targets, turns, examples), {"required": []}, MAX_TOKENS)
     except Exception:  # noqa: BLE001 — 실패하면 읽지 못한 것으로(저장하지 않는 쪽)
+        TR.dropped("interpret", "호출 실패")
         return None
-    return parse(raw, text, targets)
+    out = parse(raw, text, targets)
+    if out is None:
+        TR.dropped("interpret", "형식 오류")
+    return out
 
 
 # ---- 엔진 연결: 옛 의도 판별·자리 고르기와 같은 꼴로 바꾼다(판정·검증 코드는 그대로 쓴다) ----

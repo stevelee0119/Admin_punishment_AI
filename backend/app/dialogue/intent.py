@@ -19,6 +19,7 @@ import re
 from dataclasses import dataclass, field as dc_field
 from typing import Callable
 from ..domain.hangul import jamo, jong
+from . import trace as TR
 
 INTENTS = ("question", "answer", "edit", "unclear")
 
@@ -330,6 +331,7 @@ def route_with(complete_json: Callable[..., dict], text: str, question: str, fie
     try:
         raw = complete_json(SYSTEM, _user(text, question, fields), {"required": []}, 160)
     except Exception:  # noqa: BLE001 — 실패하면 되묻기
+        TR.dropped("intent", "호출 실패")
         return None
     return parse(raw, text, fields)
 

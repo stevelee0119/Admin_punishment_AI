@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import re
 
+from . import trace as TR
+
 NOTICE = "AI가 고른 문장 · 원문 그대로"
 MAX_PICKS = 3
 TOKEN_MARGIN = 96  # 채팅 틀(템플릿) 등 여유
@@ -137,6 +139,7 @@ def select(adapter, question: str, sources: list[dict], redact: list[str] | None
     try:
         out = adapter.complete_json(system, user, SCHEMA, max_tokens=SELECT_TOKENS)
     except Exception:  # noqa: BLE001 — 잘림·형식 오류·모델 없음: 강조 없이 원문만(사건 내용은 로그에 남기지 않음)
+        TR.dropped("qa", "호출 실패")
         return {"state": "failed", "picks": [], "reason": "AI 응답을 받지 못함"}
     if not isinstance(out, dict) or not out.get("found"):
         return {"state": "not_found", "picks": []}
@@ -149,5 +152,6 @@ def select(adapter, question: str, sources: list[dict], redact: list[str] | None
         if len(picks) >= MAX_PICKS:
             break
     if not picks:
+        TR.dropped("qa", "목록 밖")
         return {"state": "failed", "picks": [], "reason": "없는 문장 번호"}
     return {"state": "ok", "picks": sorted(picks, key=lambda x: (x["source"], int(x["label"].split("-")[1])))}

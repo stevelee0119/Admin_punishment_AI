@@ -111,7 +111,12 @@ def _after_dt(text: str) -> str:
     return _PLACE_TOPIC.sub("", _LEAD_JOIN.sub("", _without_dt(text)))
 
 
+# 문장이 끝난 뒤 남은 한 글자('대대 회의실이요. 아' — 뒤의 시각을 뗀 나머지)는 장소 이름이 아니다(2027-01-01)
+_LEFT_SYLLABLE = re.compile(r"(?<=[요다])[.!?~]+\s+[가-힣]?[\s.,!?~]*$")
+
+
 def _place(t: str) -> str | None:
+    t = _LEFT_SYLLABLE.sub("", t or "")
     t = clean((t or "").strip(" ,."))
     t = re.sub(r"(?:에서|에)\s*(?:열려|열립니다|열렸어|열릴|해요|합니다|예정)\S*$", "", t).strip(" ,")
     if len(t) < 2 or re.fullmatch(r"(?:열려|열립니다|열렸어|열릴\s*예정|예정|해요|합니다|없어|몰라|모름)\S*", t):

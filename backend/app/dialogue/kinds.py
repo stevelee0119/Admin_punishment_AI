@@ -13,6 +13,7 @@ from __future__ import annotations
 from typing import Callable
 from ..domain.util import squash as _squash
 from .frames import AI_FRAMED as FRAMED
+from . import trace as TR
 
 NAMES = {
     "폭행": "violence", "근무지이탈": "absence", "음주운전": "drunk_driving", "보안위반": "security", "신체접촉": "contact",
@@ -64,5 +65,6 @@ def ask_with(complete_json, text: str) -> list[str] | None:
     try:
         raw = complete_json(SYSTEM, "행위: " + text + "\n답:", {"required": ["갈래"]}, 200)
     except Exception:  # noqa: BLE001 — 모델 오류·대기 상한 초과는 규칙 결과로
+        TR.dropped("kinds", "호출 실패")
         return None
     return pick(raw, text)
