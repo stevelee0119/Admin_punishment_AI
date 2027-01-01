@@ -70,7 +70,19 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
         if: failure()
         with: { name: e2e-screens, path: e2e-out, retention-days: 7 }
+  release-source:
+    # 릴리스는 main에 병합한 커밋으로만(2027-01-02 사용자 지시): 긴 빌드를 시작하기 전에 확인해 막는다. 게시하지 않는 빌드는 그대로 지나간다.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with: { fetch-depth: 0 }  # main과 견주려면 이력 전체가 필요하다
+      - name: released commit is on main
+        if: startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[release]') || (github.event_name == 'workflow_dispatch' && (inputs.release || inputs.model_bundle))
+        run: |
+          if out=$(python3 -I scripts/check_release_source.py "$GITHUB_SHA"); then echo "$out"; else echo "::error title=릴리스 중단::$out"; exit 1; fi
   windows:
+    needs: [release-source]
     runs-on: windows-latest
     # 설치본 빌드는 요청할 때만(2026-12-02 사용자 결정): 수동 실행(workflow_dispatch), 버전 태그, 커밋 메시지에 [build] 또는 [release]
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[build]') || contains(github.event.head_commit.message, '[release]')
@@ -94,6 +106,7 @@ jobs:
         working-directory: apps/web
         run: npm ci && npx tsc -b --noEmit && npx vite build
   explain-model:
+    needs: [release-source]
     # 설치본 빌드는 요청할 때만(2026-12-02 사용자 결정): 수동 실행(workflow_dispatch), 버전 태그, 커밋 메시지에 [build] 또는 [release]
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[build]') || contains(github.event.head_commit.message, '[release]')
     # AI 모델 skt/A.X-4.0-Light(Apache-2.0, 2026-12-01 하나로 통합: 추출·문장 고르기·AI 설명) 공식 리비전 → GGUF Q4_K_M(scripts/build_ax4_gguf.sh). 결과(약 4.4GB)는 캐시에만 둔다.
@@ -157,6 +170,7 @@ jobs:
           path: models/ax4
           retention-days: 14
   embed-model:
+    needs: [release-source]
     # 설치본 빌드는 요청할 때만(2026-12-02 사용자 결정): 수동 실행(workflow_dispatch), 버전 태그, 커밋 메시지에 [build] 또는 [release]
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[build]') || contains(github.event.head_commit.message, '[release]')
     # 의미 검색 모델 multilingual-e5-base(MIT) 공식 리비전 → GGUF Q8_0(scripts/build_e5_gguf.sh). 결과는 캐시에만 둔다.
@@ -192,6 +206,7 @@ jobs:
         # 낱말 표를 줄인 파일의 확인값이 앱 고정값과 같은지 여기서 먼저 본다(Windows 작업까지 기다리지 않게)
         run: python3 -I scripts/check_model_pins.py embed=models/e5/model-manifest.json
   rerank-model:
+    needs: [release-source]
     # 설치본 빌드는 요청할 때만(2026-12-02 사용자 결정): 수동 실행(workflow_dispatch), 버전 태그, 커밋 메시지에 [build] 또는 [release]
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[build]') || contains(github.event.head_commit.message, '[release]')
     # 근거 재정렬 모델(bge-reranker-v2-m3 → Q5_K_M, Apache-2.0; 12-21 거르기 모델 mmarco는 뺌) 공식 리비전 → GGUF(scripts/build_rerank_gguf.sh). 결과는 캐시에만 둔다.
@@ -231,7 +246,7 @@ jobs:
     # Windows 설치본 빌드와 설치본 백엔드 실행 점검(A.X 포함). 모델은 model 작업의 캐시에서 받는다.
     runs-on: windows-latest
     timeout-minutes: 60
-    needs: [windows, embed-model, rerank-model, explain-model]
+    needs: [release-source, windows, embed-model, rerank-model, explain-model]
     permissions:
       contents: write
     steps:
