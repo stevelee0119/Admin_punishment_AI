@@ -599,6 +599,36 @@ HANGUL_MARK = "__hangul__"  # 판(version) 값 묶음에 이 표지가 있으면
 SUBJECT_KEYS = {"rank": "rank", "name": "name", "unit": "unit", "position": "position", "service_number": "service_number"}
 
 
+def _subject_parts(shown: str, typed: str, subj: dict) -> dict[str, str] | None:
+    """인적사항이 둘 이상 합쳐진 칸('상등병(25-71234567)', '상등병 김가상')을 고친 글에서 바뀐 항목만(2027-01-01, 2026-12-12 결정
+    '여러 문서에 쓰이는 징계혐의자 정보는 사건 정보를 고친다'). 칸 이름이 아니라 보이던 글이 사건 정보 값들과 기호로만 이루어졌는지로 본다.
+    고친 글이 같은 꼴이 아니거나 계급·군번으로 읽히지 않으면 None(이 문서에만)."""
+    from ..domain import ranks  # noqa: PLC0415
+    spans: list[tuple[int, int, str]] = []
+    for k in sorted(SUBJECT_KEYS, key=lambda k: -len(str((subj.get(k) or {}).get("value") or ""))):
+        val = str((subj.get(k) or {}).get("value") or "")
+        i = shown.find(val) if val else -1
+        if i >= 0 and not any(i < e and s < i + len(val) for s, e, _k in spans):
+            spans.append((i, i + len(val), k))
+    spans.sort()
+    gaps = [shown[a:b] for a, b in zip([0] + [e for _s, e, _k in spans], [s for s, _e, _k in spans] + [len(shown)])]
+    if len(spans) < 2 or any(re.search(r"[0-9A-Za-z가-힣]", g) for g in gaps) or not all(g for g in gaps[1:-1]):
+        return None
+    lit = [r"\s*".join(map(re.escape, g.split())) or r"\s+" for g in gaps[1:-1]]
+    rx = r"\s*".join(map(re.escape, gaps[0].split())) + "".join(
+        rf"\s*(?P<{k}>\S.*?)\s*" + (lit[n] if n < len(lit) else "") for n, (_s, _e, k) in enumerate(spans)) + r"\s*".join(map(re.escape, gaps[-1].split()))
+    m = re.fullmatch(rx, typed.strip())
+    if not m or ("rank" in m.groupdict() and not ranks.is_rank(m["rank"])) or ("service_number" in m.groupdict() and not re.fullmatch(r"[\d-]{4,20}", m["service_number"])):
+        return None
+    return {k: v for k, v in m.groupdict().items() if _stored(k, v) != str(subj[k]["value"])}
+
+
+def _stored(key: str, v: str) -> str:
+    """사건 정보에 저장되는 꼴('상병'은 '상등병'으로 저장되어 바뀐 것이 아니다)."""
+    from ..domain import ranks  # noqa: PLC0415
+    return ranks.canonical(v) if key == "rank" else v
+
+
 def _fields_of(t: TemplateDef, case: dict) -> dict:
     fill = ROLES.get(t.role)
     if fill is None:
@@ -674,11 +704,15 @@ def import_hangul(db: Database, blobs_dir: Path, blob_key: bytes, case: dict, ve
     subj = case.get("subject") or {}
     for k, new in rb.values.items():
         cur = (subj.get(SUBJECT_KEYS[k]) or {}).get("value") if k in SUBJECT_KEYS else None
-        if k in SUBJECT_KEYS and cur is not None and str(cur) == vals.get(k):
+        if k in SUBJECT_KEYS and cur is not None and str(cur) == vals.get(k) and _stored(SUBJECT_KEYS[k], new) != str(cur):
             items.append({"path": f"/subject/{SUBJECT_KEYS[k]}", "value": new})  # 사건 정보 값 그대로 채운 칸 → 사건 정보를 고침
+            labels.append(keys.get(k) or k)
+        elif parts := _subject_parts(vals.get(k) or "", new, subj):
+            items += [{"path": f"/subject/{x}", "value": v_} for x, v_ in parts.items()]
+            labels.append(keys.get(k) or k)
         else:
-            mine[k] = new  # 이 문서에만
-        labels.append(keys.get(k) or k)
+            mine[k] = new
+            labels.append(f"{keys.get(k) or k}(이 문서에만)")
     if mine != (ov.get(t.type_id) or {}):
         ov[t.type_id] = mine
         items.append({"path": "/case/doc_overrides", "value": json.dumps(ov, ensure_ascii=False)})

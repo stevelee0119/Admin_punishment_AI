@@ -15,6 +15,7 @@ from ..domain.errors import ApiError
 from ..inference.base import Candidate
 from ..repositories.db import Database
 from ..services import cases as case_svc
+from ..services import consistency as CONS
 from . import apply as A
 from . import morph as MO  # noqa: E402
 from . import charges as CH
@@ -1126,12 +1127,20 @@ def _gap_text(case: dict, gap: dict, text: str) -> str:
                        sentence=plan.val(a["fields"], "act_sentence") or "", rule=rule)
 
 
+def charge_note(db, case: dict, step: int, rid) -> list[dict]:
+    """징계건명이 지금 계급의 표에 없으면 알린다(바꾸지 않는다)."""
+    got = CONS.charge_mismatches(case)
+    return [_msg(db, case, step, "assistant", "notice", {"level": "warning", "text": C.CHARGE_TABLE.format(items=" ".join(m["text"] for m in got))}, rid)] if got else []
+
+
 def _sentence_gap(tn_db, case, step, st, res, rid, ask: bool) -> list[dict]:
-    """직접 고친 문장에서 고칠 자리를 정하지 못했으면 다음 질문으로 묻는다(다른 되묻기가 있으면 알림만)."""
+    """반영한 뒤 함께 확인할 것. 직접 고친 문장에서 고칠 자리를 정하지 못했으면 다음 질문으로 묻고(다른 되묻기가 있으면 알림만),
+    계급이 바뀌어 징계건명이 그 계급의 표(별표 7·8)에 없으면 알린다."""
+    charge = charge_note(tn_db, case, step, rid) if any(c["path"] == "/subject/rank" for c in res.changes) else []
     if res.gaps and ask and not st.get("pending"):
         st["pending"] = {"need": "sentence_gap", "gaps": res.gaps}
-        return []
-    return [_msg(tn_db, case, step, "assistant", "notice", {"level": "warning", "text": _gap_text(case, g, C.SENTENCE_GAP_NOTE)}, rid) for g in res.gaps]
+        return charge
+    return charge + [_msg(tn_db, case, step, "assistant", "notice", {"level": "warning", "text": _gap_text(case, g, C.SENTENCE_GAP_NOTE)}, rid) for g in res.gaps]
 
 
 def _turn_gap(tn: _Turn):

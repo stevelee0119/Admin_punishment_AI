@@ -241,6 +241,8 @@ def _spoken(v: str) -> str:
 def _act_items(key: str, act: dict, said: str, case: dict, st: dict, extractor, why: list) -> list[dict] | None:
     """행위 칸은 그 칸을 처음 묻는 질문의 규칙으로 다시 읽는다."""
     E = _e()
+    if key == "charge_category":
+        return _charge(act, said, case, why)
     slot = {"when": "when", "location": "location", "target": "target", "circumstance": "circumstance"}[key]
     if key == "when":
         f = act["fields"]
@@ -262,6 +264,22 @@ def _act_items(key: str, act: dict, said: str, case: dict, st: dict, extractor, 
     if key in ("location", "circumstance"):
         items = items + _in_text(key, items, act)
     return _same_person(items, act, case) if key == "target" else items
+
+
+def _charge(act: dict, said: str, case: dict, why: list) -> list[dict] | None:
+    """이미 정한 징계건명 고치기: 지금 계급의 표(별표 7·8)에 있는 공식 건명만 넣고, 아니면 가까운 건명을 알려 묻는다(2027-01-01)."""
+    from . import charges as CH  # noqa: PLC0415
+    if not known(act["fields"].get("charge_category")):
+        return None
+    cls = CH.subject_class(case)
+    hit, near = CH.check_said(said, cls)
+    if hit:
+        return [_e()._it(f"/acts/{act['id']}/charge_category", hit)]  # noqa: SLF001
+    near = near or CH.search(said, cls)
+    if near:
+        why.append(C.CHARGE_AMEND.format(said=said, table={"officer": "별표 7", "enlisted": "별표 8"}.get(cls or "", "별표 7·8"),
+                                         near=", ".join(f"‘{x}’" for x in near), one=near[0]))
+    return None
 
 
 def _in_text(key: str, items: list[dict], act: dict) -> list[dict]:

@@ -366,6 +366,7 @@ _CALLED: dict[str, tuple[str, ...]] = {
     "act/location": _mix(("비위", "행위", "사건", "혐의", "위반", "발생", "비위행위"), ("장소",)),
     "act/target": ("상대방",),
     "act/circumstance": ("경위", "동기", "비위동기", "비위경위"),
+    "act/charge_category": ("징계건명", "건명"),
     "case/official_number": ("징계번호",),
     "case/committee_name": ("징계위원회", "관할위원회", "관할징계위원회", "위원회이름", "징계위원회이름", "위원회명", "징계위원회명"),
     "case/authority_title": ("징계권자",),

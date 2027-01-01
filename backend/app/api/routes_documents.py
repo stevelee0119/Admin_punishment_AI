@@ -9,6 +9,7 @@ from ..documents import service as doc_svc
 from ..domain.errors import ApiError
 from ..domain.errors import not_found
 from ..services import cases as case_svc
+from ..services import consistency
 from fastapi import Request
 from pathlib import Path
 import logging
@@ -18,6 +19,25 @@ from . import schemas
 
 
 log = logging.getLogger("da")
+
+
+def _check_stored(was: dict, now: dict, items: list[dict]) -> None:
+    """고친 값이 사건 정보에 실제로 저장됐는지 다시 읽어 확인한다. 하나라도 아니면 오류(부르는 쪽 트랜잭션이 모두 되돌린다)."""
+    def val(case: dict, path: str):
+        return (case_svc.get_value(case, path) or {}).get("value")
+    if any(val(now, it["path"]) == val(was, it["path"]) != it["value"] for it in items):
+        raise ApiError(500, "HANGUL_NOT_STORED", "사건 정보에 저장되지 않음")
+
+
+def _tell_mismatch(db, case: dict, items: list[dict], step: int, rid) -> None:
+    """한글에서 고친 글이 사건 정보와 어긋나면 바로 알린다: 계급과 징계건명 표, 문장의 일자·시각."""
+    from ..dialogue import engine as dlg  # noqa: PLC0415
+    paths = {it["path"] for it in items}
+    if "/subject/rank" in paths:
+        dlg.charge_note(db, case, step, rid)
+    for m in consistency.act_mismatches(case):
+        if f"/acts/{m['act_id']}/act_sentence" in paths:
+            dlg._msg(db, case, step, "assistant", "notice", {"level": "warning", "text": m["text"] + " 맞는 쪽을 알려 주시면 고칠게요."}, rid)  # noqa: SLF001
 
 
 def register(app, ctx) -> None:
@@ -139,11 +159,15 @@ def register(app, ctx) -> None:
                 text = (f"한글에서 저장한 「{got['title']}」의 고친 내용을 반영했어요: {', '.join(dict.fromkeys(got['labels']))}. "
                         "잘못 반영되었으면 ‘취소해 주세요’라고 말씀해 주세요.")
                 note = dlg._msg(ov.db, c, step, "assistant", "applied", {"text": text, "changes": []}, rid)  # noqa: SLF001
+                was = c
                 A.apply_values(ov.db, c, got["items"], note["id"])
                 c = case_svc.get_case(ov.db, case_id)
+                # 저장된 사건 정보를 다시 읽어 실제로 바뀐 것을 확인한 뒤에만 '반영했어요'가 남는다. 아니면 모두 되돌리고 '반영하지 못했어요'(2027-01-01)
+                _check_stored(was, c, got["items"])
                 if any(it["path"].startswith("/acts/") for it in got["items"]) and c.get("allegation_snapshot"):
                     case_svc.create_allegation_snapshot(ov.db, case_id, c["revision"])  # 이후 단계 문서가 고친 혐의사실을 쓰게
                     c = case_svc.get_case(ov.db, case_id)
+                _tell_mismatch(ov.db, c, got["items"], step, rid)
             if got["free"] or got["items"]:
                 version_id = doc_svc.store_hangul_version(ov.db, ctx.settings.blobs_dir, ov.keys["blob"], case_id, got["type_id"], data)["id"]
             if got["free"]:
