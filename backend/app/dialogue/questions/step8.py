@@ -47,23 +47,31 @@ def read_delivery(c: AnswerCtx) -> Answer:
     return ans(items, follow)
 
 
+# 결과 통보를 원한다·했다는 말(짧은 '네' 포함)
+_WANTS = re.compile(r"^\s*(?:네|예|응|넵|옙)(?![가-힣])|원[하한해했함]|희망|바[라란랍]|요청|신청|통보|통지|알[려렸]|받|보[내냈]|전달|그대로|맞")
+
+
 def read_victim_result(c: AnswerCtx) -> Answer:
     case, text, st = c.case, c.text, c.st
     items: list[dict] = []
     flags: list[str] = []
     flags.append("victim_result")
     hurt = victims(case)
+    read = False
     cls = _clauses(text)
 
-    def wants(t_: str) -> str:
-        return "no" if re.search(r"원하지\s*않|안\s*원|싫|거부|필요\s*없", t_) or (_short_no(t_) and not re.search(r"원했|원한|요청", t_)) else "yes"
+    def wants(t_: str) -> str | None:
+        if re.search(r"원하지\s*않|안\s*원|싫|거부|필요\s*없", t_) or (_short_no(t_) and not re.search(r"원했|원한|요청", t_)):
+            return "no"
+        return "yes" if _WANTS.search(t_) else None  # 원한다·통보했다는 말이 없으면 적지 않는다(2027-01-01)
     for p_ in hurt:
         al = (p_["fields"].get("alias") or {}).get("value") or ""
         mine = [c_ for c_ in cls if al and al in c_]
         v = wants(mine[0] if mine else text)
-        if (p_["fields"].get("result_notice") or {}).get("value") != v:  # 3단계 값과 같으면 다시 적지 않는다
+        read = read or v is not None
+        if v and (p_["fields"].get("result_notice") or {}).get("value") != v:  # 3단계 값과 같으면 다시 적지 않는다
             items.append(_it(f"/parties/{p_['id']}/result_notice", v))
-    if hurt and not items:
+    if read and not items:
         st["after"] = "victim_kept"
     return ans(items, flags=flags)
 

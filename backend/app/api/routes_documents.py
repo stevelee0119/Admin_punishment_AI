@@ -140,7 +140,7 @@ def _register_hangul(app, ctx) -> None:
                 text = (f"한글에서 저장한 「{got['title']}」의 고친 내용을 반영했어요: {', '.join(dict.fromkeys(got['labels']))}. "
                         "잘못 반영되었으면 ‘취소해 주세요’라고 말씀해 주세요.")
                 note = turn_send._msg(ov.db, c, step, "assistant", "applied", {"text": text, "changes": []}, rid)  # noqa: SLF001
-                A.apply_values(ov.db, c, got["items"], note["id"])
+                A.apply_values(ov.db, c, got["items"], note["id"], source="hangul")
                 c = case_svc.get_case(ov.db, case_id)
                 if any(it["path"].startswith("/acts/") for it in got["items"]) and c.get("allegation_snapshot"):
                     case_svc.create_allegation_snapshot(ov.db, case_id, c["revision"])  # 이후 단계 문서가 고친 혐의사실을 쓰게

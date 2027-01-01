@@ -16,7 +16,7 @@ from .engine_ctx import _DB, _RECOMMENDER, _RECOMMEND_LATER
 from .turn_answer import _turn_settle, _turn_slot
 from .turn_apply import _turn_apply, _turn_next
 from .turn_finish import _auto_surcharge, _finish, _prefill_from_settings
-from .turn_interpret import _turn_interpret
+from .turn_interpret import _turn_interpret, _turn_other
 from .turn_open import _turn_begin, _turn_commands, _turn_pending
 from .turn_send import _advice_msgs, _msg, _question_msg
 from .turn_state import _Turn
@@ -89,4 +89,4 @@ def _handle(db: Database, case: dict, step: int, text: str, extractor: Extractor
     raise AssertionError("턴 처리 단계가 끝맺지 않았어요")
 
 
-_TURN_STAGES = (_turn_begin, _turn_commands, _turn_pending, _turn_interpret, _turn_slot, _turn_settle, _turn_apply, _turn_next)
+_TURN_STAGES = (_turn_begin, _turn_commands, _turn_pending, _turn_other, _turn_interpret, _turn_slot, _turn_settle, _turn_apply, _turn_next)

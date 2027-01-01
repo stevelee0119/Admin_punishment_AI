@@ -16,12 +16,14 @@ from .read_act import _AGREE_MAX, _AI_KIND_NO
 from .read_base import _ap, _defers_all, _split_question, normalize_input
 from .engine_text import _AGREE, _bare, _it, _short_no
 from .engine_slots import authority_choice
+from .read_common import _TOPIC, _cued
 from .turn_edit import _cancel, _edit
 from .turn_finish import _finish
 from .turn_send import _current, _msg, _question_msg
 from .turn_state import _Turn, _ask_current, _notice, _answer_question
 from . import cells
 from . import frames
+from . import trace as TR
 
 
 def _turn_begin(tn: _Turn):
@@ -30,6 +32,7 @@ def _turn_begin(tn: _Turn):
         raise ApiError(422, "EMPTY_MESSAGE", "내용을 입력해 주세요.")
     if len(tn.text) > MAX_TEXT:
         raise ApiError(422, "MESSAGE_TOO_LONG", f"한 번에 {MAX_TEXT:,}자까지 입력할 수 있어요. 나누어 입력해 주세요.")
+    TR.turn_began()
     _POLISHER.set(tn.polisher)
     _KINDER.set(tn.kinder)
     _LOCATOR.set(tn.locator)
@@ -99,7 +102,7 @@ def _drop_ai_kind(tn: _Turn):
         a0 = _act(tn.case, tn.cur.act_id)
         label = "·".join(C.AI_KIND_LABEL[k] for k in frames.ai_kinds(a0)) if a0 else ""
         note = _msg(tn.db, tn.case, tn.step, "assistant", "applied", {"text": C.AI_KIND_DROPPED.format(label=label), "changes": []}, tn.rid)
-        A.apply_values(tn.db, tn.case, [_it(_ap(tn.cur.act_id, "kind_ai"), "-")], note["id"])
+        A.apply_values(tn.db, tn.case, [_it(_ap(tn.cur.act_id, "kind_ai"), "-")], note["id"], source="confirm")
         tn.case = _fresh(tn.db, tn.case["id"])
         tn.out.append(note)
         nq = _current(tn.case, tn.step, tn.st)
@@ -172,6 +175,19 @@ def _widen_number(tn: _Turn) -> None:
     tn.text = wide
 
 
+def _back_to_skipped(tn: _Turn) -> None:
+    """'모름'으로 두고 넘어간 질문을 주제어로 가리킨 말('표결은 근신 10일 3표, 견책 2표예요')이면 지금 질문을 그 질문으로 바꾼다(2027-01-01).
+    주제어의 낱말이 그 질문의 이름에 있고 지금 질문에는 없으며, 가리킨 질문이 하나일 때만."""
+    m = _TOPIC.match(tn.ftext or "") if tn.st.get("skipped") else None
+    if not m or tn.st.get("pending"):
+        return
+    own = "" if tn.cur.slot == "done" else tn.cur.text + " " + " ".join(QS.labels(tn.cur, tn.case, tn.st))
+    hit = [s for s in tn.st["skipped"] if s != tn.cur.slot and _cued(QS.names(cells.Question(s, ""), tn.case, tn.st), m.group("topic"), own)]
+    if len(hit) == 1:
+        tn.cur, tn.ftext = cells.Question(hit[0], C.ASK[hit[0]]), m.group("rest")
+        tn.st["skipped"] = [s for s in tn.st["skipped"] if s != hit[0]]
+
+
 def _question_now(tn: _Turn) -> cells.Question:
     """지금 질문. 단계가 끝난 뒤에도 고쳐 말하기·나중에 알려 준 결정·확정 요청은 받는다."""
     cur = _current(tn.case, tn.step, tn.st) or cells.Question("done", C.AFTER_DONE)
@@ -203,6 +219,7 @@ def _turn_pending(tn: _Turn):
         _widen_number(tn)
     tn.qtext, tn.ftext = (tn.text, "") if force_q else (None, tn.text) if tn.force_answer else _split_question(tn.text)
     tn.cur = _question_now(tn)
+    _back_to_skipped(tn)
     done = _drop_ai_kind(tn)
     if done is not None:
         return done

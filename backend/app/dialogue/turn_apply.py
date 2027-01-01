@@ -112,11 +112,16 @@ def _after_values(tn: _Turn, after: "str | None", changes: list[dict], was_curre
         tn.out += _advice_msgs(tn.db, tn.case, tn.step, tn.slot, tn.st, tn.rid)
 
 
+def _source(tn: _Turn) -> str:
+    """이 턴에 저장하는 값의 출처(apply.SOURCES): 되물은 것에 '네'라고 확인한 값이면 confirm."""
+    return "confirm" if tn.confirm or tn.force_answer else A.said()
+
+
 def _write_items(tn: _Turn) -> list[dict]:
     """읽은 값을 사건 정보에 넣고 반영 알림을 붙인다. 돌려줌: 바뀐 칸."""
     before_ids = [a["id"] for a in tn.case["acts"]]
     tn.items = _cite_duty_items(tn.db, tn.case, tn.items)
-    res = A.apply_values(tn.db, tn.case, tn.items, tn.u["id"])
+    res = A.apply_values(tn.db, tn.case, tn.items, tn.u["id"], source=_source(tn))
     fixed = [c for c in res.changes if c["old"] not in (None, "") and c["old"] != c["new"] and not c["path"].endswith(_HIDE + ("/date_text",))]
     tn.case = _fresh(tn.db, tn.case["id"])
     pend = tn.st.get("pending") or {}
@@ -235,15 +240,16 @@ def _particle(label: str, pair: str) -> str:
     return A_.josa(word, pair)[len(word):]
 
 
-def _refill_how(paths: list[str], step: int) -> str:
-    """넘어간 칸을 나중에 채우는 방법. 말로 고치기가 실제로 그 칸으로 읽는 이름만 예로 든다(그런 칸이 없으면 문서에서 고치기)."""
+def _refill_how(paths: list[str], step: int, name: str | None) -> str:
+    """넘어간 칸을 나중에 채우는 방법. 말로 고치기가 실제로 그 칸으로 읽는 이름만 예로 든다. 그런 칸이 없으면 그 질문의 이름(name)으로
+    말하기 — 이름이 없으면 문서에서 고치기."""
     for path in paths:
         parts, label = path.strip("/").split("/"), F.field_labels([path])[0]
         eul = _particle(label, "을/를")
         cmd = ED.parse(f"{label}{eul} 새 값으로 바꿔 줘", step)
         if cmd and cmd.kind == "set" and cmd.value == "새 값" and cmd.key == parts[-1] and cmd.label == label:
             return C.REFILL_SAY.format(label=label, eul=eul)
-    return C.REFILL_DOC
+    return C.REFILL_TOPIC.format(label=name, eun=_particle(name, "은/는")) if name else C.REFILL_DOC
 
 
 def _skip_question(tn: _Turn, q) -> str | None:
@@ -253,15 +259,16 @@ def _skip_question(tn: _Turn, q) -> str | None:
     if not items and not flags and not pend:
         return None
     if items:
-        A.apply_values(tn.db, tn.case, items, tn.u["id"])
+        A.apply_values(tn.db, tn.case, items, tn.u["id"], source="skip")
     tn.st["flags"] = sorted(set(tn.st.get("flags", [])) | set(flags))
     tn.st.pop("reask", None)
     tn.st.pop("pending", None)
+    QS.note_skipped(tn.st, q.slot)
     unknown = [i["path"] for i in items if i.get("knowledge_state") == "unknown"]
     label = QS.of(q.slot).topic or "·".join(F.field_labels(unknown or [i["path"] for i in items]))
     if not label:  # 적을 칸이 없는 질문(더 반영할 사실, 2026-12-15)
         return C.REASK_SKIP_MORE
-    note = (C.REASK_SKIP if unknown else C.REASK_SKIP_BLANK).format(label=label, eun=_particle(label, "은/는"), how=_refill_how(unknown, tn.step))
+    note = (C.REASK_SKIP if unknown else C.REASK_SKIP_BLANK).format(label=label, eun=_particle(label, "은/는"), how=_refill_how(unknown, tn.step, label if QS.of(q.slot).late else None))
     half = pend.get("text") if pend.get("slot") == q.slot and str(pend.get("need")).startswith("dt_") else QS.half_heard(q.slot, tn.st)
     tn.st.pop(QS.of(q.slot).half_key, None)
-    return note + (" " + C.REASK_SKIP_HALF.format(text=half) if half else "")
+    return note + (" " + C.REASK_SKIP_HALF.format(text=half) if half else " " + C.REASK_DROPPED if pend else "")

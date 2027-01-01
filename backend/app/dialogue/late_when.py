@@ -103,12 +103,13 @@ def _without_dt(text: str) -> str:
 
 # 일시를 뗀 자리에 남는 이음 끝('2시고 장소는 …'의 '고')과 칸 이름('장소는')은 장소 값이 아니다(2026-12-25)
 _LEAD_JOIN = re.compile(r"^\s*(?:이고요?|고요?|이며|며|인데요?|이구요|구요)[,\s]+")
+_TRAIL_JOIN = re.compile(r"(?<=[가-힣])(?:이고요?|이며|인데요?|이구요)[,\s]*$")  # '본관 소회의실이고 (12월 15일 14시)'
 _PLACE_TOPIC = re.compile(r"^\s*(?:장소|곳)(?:은|는|이|가|도)?[,\s]+(?=\S)")
 
 
 def _after_dt(text: str) -> str:
     """일시를 뗀 나머지에서 이음 끝 찌꺼기와 '장소는'을 뗀 글."""
-    return _PLACE_TOPIC.sub("", _LEAD_JOIN.sub("", _without_dt(text)))
+    return _TRAIL_JOIN.sub("", _PLACE_TOPIC.sub("", _LEAD_JOIN.sub("", _without_dt(text))))
 
 
 # 문장이 끝난 뒤 남은 한 글자('대대 회의실이요. 아' — 뒤의 시각을 뗀 나머지)는 장소 이름이 아니다(2027-01-01)
@@ -119,6 +120,8 @@ def _place(t: str) -> str | None:
     t = _LEFT_SYLLABLE.sub("", t or "")
     t = clean((t or "").strip(" ,."))
     t = re.sub(r"(?:에서|에)\s*(?:열려|열립니다|열렸어|열릴|해요|합니다|예정)\S*$", "", t).strip(" ,")
+    if re.search(r"장소(?:은|는)\s", t):  # '비위 장소는 3생활관': 다른 장소를 가리킨 말이다(장소 이름에는 '장소는'이 없다)
+        return None
     if len(t) < 2 or re.fullmatch(r"(?:열려|열립니다|열렸어|열릴\s*예정|예정|해요|합니다|없어|몰라|모름)\S*", t):
         return None
     return t

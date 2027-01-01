@@ -241,8 +241,8 @@ def _sort_parts(tn: _Turn, rd, blank):
     if R.only_unknown(rd):
         if not _unknown_by_shape(tn):
             blank = True  # 꼴로 확인되지 않은 '모름' 표시: AI가 읽지 못한 것과 같게 다룬다(AI 판정으로 되묻지 않는다)
-    elif R.only_chat(rd) and _rule_reads(tn.case, tn.st, tn.cur, tn.ftext):
-        pass  # 딴말로 표시됐지만 지금 질문의 규칙이 값을 읽는 답('요구로 갈게요'): 아래에서 그 규칙이 읽는다
+    elif R.only_chat(rd) and (_is_unknown(tn.ftext) or _rule_reads(tn.case, tn.st, tn.cur, tn.ftext)):
+        pass  # 딴말로 표시됐지만 답인 말: 지금 질문의 규칙이 값을 읽거나('요구로 갈게요') '모름'으로 두고 넘어가는 말('나중에 알려 드릴게요', 2027-01-01)
     elif R.only_chat(rd):
         tn.settled, tn.hold, tn.ftext = True, True, ""
     elif R.only_asks(rd):
@@ -334,11 +334,32 @@ def _judge_intent(tn: _Turn, blank):
         return _follow_intent(tn, r, uncertain)
 
 
+def _turn_other(tn: _Turn):
+    """모른다고 한 것이 지금 물은 것이 아닌 말('위원 최소 인원이 몇 명인지 모르겠네'): '모름'으로 적고 넘어가지 않는다(2027-01-01).
+    AI가 질문으로 읽으면 답을 찾아 보이고, 아니면(또는 AI가 없으면) 질문인지 답인지 묻는다."""
+    tn.search_q = ""
+    spec = QS.of(tn.cur.slot)
+    if (not tn.ftext or tn.qtext or tn.force_answer or tn.confirm is not None or tn.st.get("pending")
+            or spec.free or spec.own_fix or spec.reask_free):
+        return None
+    asked = _shown_question(tn.db, tn.case["id"], tn.cur) + " " + " ".join(QS.labels(tn.cur, tn.case, tn.st)) + (spec.topic or "")
+    if not I.unknown_of_other(_bare(tn.ftext), asked):
+        return None
+    r = tn.router(tn.ftext, tn.cur.text, tn.step, ROUTE_FIELDS) if tn.router else None
+    d = I.decide(r, I.known_values(tn.case), tn.ftext, ROUTE_FIELDS, asked, _route_fits)
+    if d.kind == "question":
+        tn.qtext, tn.ftext, tn.search_q = tn.ftext, "", d.query
+        return None
+    tn.st["pending"] = {"need": "q_or_a", "text": tn.ftext}
+    tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "question", {"slot": "q_or_a", "text": C.Q_OR_A.format(text=tn.ftext)}, tn.rid))
+    _save(tn.db, tn.case["id"], tn.step, tn.st)
+    return tn.out
+
+
 def _turn_interpret(tn: _Turn):
     """고쳐 말하기 떼기·주제어·AI 말 해석기·의도 판별. 끝까지 처리했으면 보낼 메시지 목록을 돌려주고, 아니면 None(다음 단계로)."""
     tn.routed: tuple[str, str] | None = None
     tn.used_router = False
-    tn.search_q = ""  # AI가 고른 핵심어(질문으로 판정된 말의 법령·규정 검색어)
     # ---- 말 해석기(P3): 이 턴의 말을 한 번만 읽어 의도 판별·자리 고르기에 함께 쓴다 ----
     tn.read: dict = {}
     # 답에 섞인 고쳐 말하기('…이요. 아 장소는 A가 아니라 B예요'): 이름표 낱말과 지금 값이 모두 맞는 문장만 떼어 고친다(AI 없이 규칙으로).

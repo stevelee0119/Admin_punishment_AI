@@ -54,7 +54,7 @@ def read_hearing(c: AnswerCtx) -> Answer:
     pend = st.get("pending") or {}
     continuing = pend.get("slot") == slot
     if not continuing and not any(dt_parts(text).values()):
-        place = _place(text)  # 장소만 말한 경우
+        place = _place(_after_dt(text))  # 장소만 말한 경우('장소는 …' 포함)
         if place:
             items.append(_it("/case/hearing_place", place))
     else:

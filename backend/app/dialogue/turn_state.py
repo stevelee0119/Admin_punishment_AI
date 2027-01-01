@@ -20,7 +20,7 @@ def _later():
 class _Turn:
     """대화 한 턴의 상태: 단계 함수(_turn_*)가 차례로 읽고 고친다. 단계 사이에 건네는 값만 담는다 — 한 단계 안에서만 쓰는 값은 그 함수의
     지역 변수로 둔다. 여기에 없는 이름은 담을 수 없다(slots). 단계가 값을 넣기 전에 읽으면 AttributeError(넣는 단계는 이름 옆에 적었다).
-    차례: begin → commands → pending → interpret → slot → settle → apply → next (_TURN_STAGES)."""
+    차례: begin → commands → pending → other → interpret → slot → settle → apply → next (_TURN_STAGES)."""
 
     # ---- 입력: 호출한 쪽이 준 것. 고쳐 쓰는 것은 넷(text·case·router·placer)뿐이다
     db: Database
@@ -70,7 +70,7 @@ class _Turn:
     lost: bool = _later()              # 다른 자리 조각만 있었는데 넣을 수 있는 것이 없었다. settle도 정한다
     routed: "tuple[str, str] | None" = _later()  # 의도 판별이 다른 항목의 정보로 본 (항목, 구절)
     used_router: bool = _later()       # 의도 판별(AI)을 이미 불렀다. settle: 자리 고르기로 처리했으면 다시 부르지 않게 켠다
-    search_q: str = _later()           # AI가 고른 핵심어(질문으로 판정된 말의 법령·규정 검색어). settle도 넣는다
+    search_q: str = _later()           # AI가 고른 핵심어(질문으로 판정된 말의 법령·규정 검색어). other가 먼저, settle도 넣는다
     placer_fb: Any = _later()          # 넓게 읽기: 해석기가 다른 칸 값을 얻지 못했을 때 쓸 예전 자리 고르기
 
     # ---- 저장할 값(slot이 넣고 settle·apply가 고친다)

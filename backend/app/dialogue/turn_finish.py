@@ -60,7 +60,7 @@ def _group_acts(db, case, step, rid, group_for: str | None = None) -> tuple[list
         "가나다라마바사아자차카타파하"[i] for i in range(len(nums))) + ")" for cat, nums in sh.items())
     note = _msg(db, case, step, "assistant", "applied", {"text": C.GROUPED.format(lines=lines), "changes": [],
                                                           **({"group_for": group_for, "group_result": "grouped"} if group_for else {})}, rid)
-    A.apply_values(db, case, [_it("/case/allegation_grouped", "yes")], note["id"])
+    A.apply_values(db, case, [_it("/case/allegation_grouped", "yes")], note["id"], source="auto")
     return [note], _fresh(db, case["id"])
 
 
@@ -139,7 +139,7 @@ def _polish_acts(db, case, step, rid, polish_for: str | None = None, reasons: li
         return [], case
     note = _msg(db, case, step, "assistant", "applied", {"text": C.POLISHED.format(lines="\n".join(lines)), "changes": [],
                                                           **({"polish_for": polish_for, "ai_marked": True, "polish_result": "changed"} if polish_for else {})}, rid)
-    A.apply_values(db, case, items, note["id"])
+    A.apply_values(db, case, items, note["id"], source="polish")
     return [note], _fresh(db, case["id"])
 
 
@@ -232,7 +232,7 @@ def _auto_surcharge(db, case: dict, step: int, rid, mid: str | None) -> tuple[li
     if step == 2 and not all(cells.rec(a["fields"], "charge_category") for a in case["acts"]):
         return [], case
     value, word = casefacts.surcharge_guess(case)
-    res = A.apply_values(db, case, [_it("/case/surcharge_applicable", value)], mid)
+    res = A.apply_values(db, case, [_it("/case/surcharge_applicable", value)], mid, source="auto")
     case = _fresh(db, case["id"])
     text = C.SURCHARGE_YES.format(word=word) if value == "yes" else C.SURCHARGE_NO
     return [_msg(db, case, step, "assistant", "applied", {"text": text, "changes": res.changes}, rid)], case
@@ -250,7 +250,7 @@ def _prefill_from_settings(db, case: dict, step: int, mid: str, rid) -> dict | N
         com = late.committee_of(auth, unit)
         # 예전 규칙으로 자동으로 만든 이름('참모총 징계위원회'·'참모차 징계위원회')은 부대 정보 기준 이름으로 바꾼다(2026-12-06 사용자 요청)
         if com and cur != com and late.auto_committee(cur, auth, unit):
-            res = A.apply_values(db, case, [_it("/case/committee_name", com)], mid)
+            res = A.apply_values(db, case, [_it("/case/committee_name", com)], mid, source="settings")
             if res.changes:
                 return _msg(db, _fresh(db, case["id"]), step, "assistant", "applied",
                             {"text": f"징계위원회 이름을 부대 정보에 맞춰 '{com}'(으)로 고쳤어요.", "changes": res.changes}, rid)
@@ -267,7 +267,7 @@ def _prefill_from_settings(db, case: dict, step: int, mid: str, rid) -> dict | N
         items.append(_it("/case/committee_name", com))
     if not items:
         return None
-    res = A.apply_values(db, case, items, mid)
+    res = A.apply_values(db, case, items, mid, source="settings")
     st = {}
     return _msg(db, _fresh(db, case["id"]), step, "assistant", "applied",
                 {"text": C.FROM_SETTINGS + " " + _ack(res.changes, [], st), "changes": res.changes}, rid)

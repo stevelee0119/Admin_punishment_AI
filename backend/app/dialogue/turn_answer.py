@@ -5,15 +5,14 @@ from dataclasses import dataclass, field as _dc_field
 
 from ..inference.base import Candidate
 from . import apply as A, copy as C, intent as I, place as P, plan, questions as QS, revise as RV, shape as SH
-from .engine_base import _CLOSE_REQ, _FIX, _SURCHARGE_SAY, _save
+from .engine_base import _CLOSE_REQ, _FIX, _LABEL_PATH, _NO, _SURCHARGE_SAY, _save
 from .engine_ctx import _CHANGER
 from .engine_interp import _ai_dissents, _member_resize, _shown_question
 from .read_common import _reads_nothing, _verbatim_items
 from .engine_public import ROUTE_FIELDS, _X_SPECS, _X_WHOLE, _drop_shadowed_date, _label, _label_items, _place_dt, _place_step, _route_fits
 from .read_base import _ap, _is_unknown, _nth, _undecided_all
 from .read_change import _ADD_NB, _find_value, _unconfirmed_change
-from .engine_text import _bare, _it
-from .engine_text import clean
+from .engine_text import _bare, _is_no, _it, clean
 from .turn_interpret import _turn_read
 from .turn_send import _msg
 from .turn_state import _Turn, _notice
@@ -21,6 +20,16 @@ from . import cells
 from . import frames as FR
 from . import revise_words
 from . import targets
+
+
+def _label_elsewhere(tn: _Turn):
+    """'항목은 값' 꼴(_label). 다만 5~10단계에서 지금 묻는 칸과 이름이 같은 행위 항목이면 아니다 — 위원회 장소를 묻는 질문의
+    '장소는 …'은 비위 장소가 아니라 지금 묻는 장소다(2027-01-01, 혐의사실이 바뀌던 결함)."""
+    lab = _label(tn.ftext)
+    if lab and QS.of(tn.cur.slot).late and not _LABEL_PATH[lab.group(1)].startswith("/") \
+            and any(lab.group(1) in x for x in QS.labels(tn.cur, tn.case, tn.st)):
+        return None
+    return lab
 
 
 def _split_surcharge(tn: _Turn, sm, bare, sur_aside):
@@ -80,7 +89,7 @@ def _read_fix(tn: _Turn, bare: str, chg: bool) -> _Fix:
     if sm and "?" not in bare and tn.confirm is None:
         sur_aside, bare, sm = _split_surcharge(tn, sm, bare, sur_aside)
     fx = _FIX.match(bare)
-    lab = _label(tn.ftext)
+    lab = _label_elsewhere(tn)
     if chg and fx and (fx.group(1) in ("장소", "상대방") or RV.read(tn.case, tn.ftext, _nth(tn.ftext)).said
                        or _ADD_NB.search(revise_words._LEAD.sub("", tn.ftext.strip()))):  # 'A 말고 B도 …'는 더한 말(2026-12-13 실측)
         fx = None
@@ -145,6 +154,7 @@ def _take_unknown(tn: _Turn, pend: dict) -> None:
     unk, fl = QS.said_unknown(tn.cur, tn.case, tn.st, tn.ftext, pend)
     tn.items += unk
     tn.st["flags"] = sorted(set(tn.st.get("flags", [])) | set(fl))
+    QS.note_skipped(tn.st, tn.cur.slot)
     tn.st.pop("pending", None)
     if not unk and not tn.items and all(x.startswith(FR.YEAR_UNKNOWN) for x in fl):  # 적은 것도 접은 질문도 없으면 들었다고 답한다
         _notice(tn, C.SKIPPED)
@@ -164,6 +174,10 @@ def _take_answer(tn: _Turn) -> None:
             rd = _turn_read(tn)
             if rd is not None and rd.answers and not rd.asks and not rd.chats:
                 tn.items, tn.misfit = P.drop_misfits(items0, True, tn.ftext)
+        b = _bare(tn.ftext)
+        if not (tn.items or tn.cands or tn.follow or tn.st.get("after") or _NO.search(b) or _is_unknown(b) or _is_no(b)):
+            # 읽은 것이 없는데 '물었음' 표시만 남으면 지운다 — 답도 저장도 없이 다음 질문으로 지나가지 않게(2027-01-01)
+            tn.st["flags"] = sorted(tn.flags_before)
 
 
 def _turn_slot(tn: _Turn):

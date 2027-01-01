@@ -144,6 +144,17 @@ def late_question(case: dict, st: dict, text: str) -> "Question | None":
     return next((Question(sp.slot, "") for sp in QUESTIONS.values() if sp.late_said and sp.late_said(case, st, text)), None)
 
 
+def note_skipped(st: dict, slot: str) -> None:
+    """'모름'으로 두고 넘어간 5~10단계 질문을 적어 둔다 — 나중에 '표결은 …'처럼 말하면 그 질문의 답으로 읽는다(turn_open._back_to_skipped)."""
+    if of(slot).late:
+        st["skipped"] = [*(s for s in st.get("skipped", []) if s != slot), slot]
+
+
+def names(q, case: dict, st: dict) -> list[str]:
+    """그 질문을 부르는 이름: 정의에 적은 이름(topic), 없으면 채우는 칸들의 이름."""
+    return [of(q.slot).topic] if of(q.slot).topic else labels(q, case, st)
+
+
 def labels(q, case: dict, st: dict) -> list[str]:
     """그 질문이 채우는 칸들의 이름(domain.fields). 새 항목을 만드는 질문은 그 항목 종류의 칸 이름."""
     try:

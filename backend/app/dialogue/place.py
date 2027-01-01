@@ -336,6 +336,11 @@ def _phrase_value(k: str, kind: str, q: str, text: str) -> str | None:
     return None if _asked_about(q, text) else val
 
 
+def _says_when(q: str) -> bool:
+    """날짜·시각의 일부나 때를 가리키는 낱말('어제')이 있는 구절인가."""
+    return any(late_when.dt_parts(q).values()) or any(SH.when_word(x) for x in q.split())
+
+
 def verify(raw, text: str, keys: list[str]) -> Placement:
     """AI 출력 검사(판정은 코드): 원문 구절·날짜 재해석·모양 검사를 통과한 값만."""
     out = Placement()
@@ -356,7 +361,8 @@ def verify(raw, text: str, keys: list[str]) -> Placement:
         if kind in ("date", "datetime", "delivery"):
             val = _dated_value(kind, q, text)
             if not val:
-                out.need_year.append((FIELDS[k][0], q))
+                if _says_when(q):  # 때를 말하지 않은 구절은 날짜 칸의 값이 아니다(되물을 나머지도 없다, 2027-01-01)
+                    out.need_year.append((FIELDS[k][0], q))
                 continue
             if not _doc_matches(k, text):
                 continue
@@ -369,6 +375,8 @@ def verify(raw, text: str, keys: list[str]) -> Placement:
         seen.add(k)
         out.items.append((k, val))
         out.placed.append((FIELDS[k][0], q))
+    if (raw.get("values") or []) and not (out.items or out.need_year):
+        TR.dropped("place", "검사에 걸림")
     return _drop_shadowed(out)
 
 

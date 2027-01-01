@@ -158,6 +158,10 @@ def read_final(c: AnswerCtx) -> Answer:
     return ans(items, follow or (None if items else C.ASK["final_action"]))
 
 
+# 승인이 필요하다·요청했다는 말(짧은 '네' 포함)
+_APPROVAL = re.compile(r"^\s*(?:네|예|응|넵|옙)(?![가-힣])|승인|건의|요청|신청|상신|올[려렸리]|보[내냈]|필요|했|맞")
+
+
 def read_approval(c: AnswerCtx) -> Answer:
     slot, text, st = c.slot, c.text, c.st
     items: list[dict] = []
@@ -165,7 +169,7 @@ def read_approval(c: AnswerCtx) -> Answer:
     pend = st.get("pending") or {}
     if pend.get("slot") != slot and _is_no(text) and not re.search(r"건의|보냈|요청", text):
         items.append(_it("/case/approval_needed", "no"))
-    else:
+    elif pend.get("slot") == slot or _SAYS_DATE.search(text) or _APPROVAL.search(_bare(text)):  # 승인과 무관한 말은 적지 않는다(2027-01-01)
         items.append(_it("/case/approval_needed", "yes"))
         if pend.get("slot") == slot or _SAYS_DATE.search(text):
             v, follow, _src = _resolve_dt(slot, text, st, need_time=False)

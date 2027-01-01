@@ -41,7 +41,7 @@ def _edit_target_act(case: dict, step: int, st: dict, cmd) -> dict | None:
 
 def _apply(db, case, step, items, u, rid, say) -> tuple[dict, dict]:
     """값을 반영하고 (새 사건 정보, 알림)을 돌려준다. say(반영 결과) → 알림 글."""
-    res = A.apply_values(db, case, items, u["id"])
+    res = A.apply_values(db, case, items, u["id"], source=A.said())
     case = _fresh(db, case["id"])
     return case, _applied_msg(db, case, step, say(res), res.changes, u, rid)
 
@@ -119,12 +119,12 @@ def _edit(db, case, step, st, cmd, text, extractor, u, rid) -> list[dict] | None
     if cmd.kind == "set":
         cmd = _without_old_side(case, act, cmd)
     if cmd.kind == "drop_act":
-        A.archive_act(db, case, act["id"], u["id"])
+        A.archive_act(db, case, act["id"], u["id"], source=A.said())
         case = _fresh(db, case["id"])
         out.append(_msg(db, case, step, "assistant", "applied", {"text": C.DROPPED.format(nth=C.NTH.get(cmd.nth, f"{cmd.nth}번째")),
                                                                   "changes": [], "undo_message_id": u["id"]}, rid))
     elif cmd.kind == "clear":
-        res = A.clear_values(db, case, _paths_to_clear(cmd, act), u["id"])
+        res = A.clear_values(db, case, _paths_to_clear(cmd, act), u["id"], source=A.said())
         if not res.changes:
             return [_msg(db, case, step, "assistant", "notice", {"text": C.EDIT_EMPTY.format(label=cmd.label)}, rid)]
         case = _fresh(db, case["id"])
