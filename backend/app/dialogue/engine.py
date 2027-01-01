@@ -642,7 +642,7 @@ def _group_acts(db, case, step, rid, group_for: str | None = None) -> tuple[list
         "가나다라마바사아자차카타파하"[i] for i in range(len(nums))) + ")" for cat, nums in sh.items())
     note = _msg(db, case, step, "assistant", "applied", {"text": C.GROUPED.format(lines=lines), "changes": [],
                                                           **({"group_for": group_for, "group_result": "grouped"} if group_for else {})}, rid)
-    A.apply_values(db, case, [_it("/case/allegation_grouped", "yes")], note["id"])
+    A.apply_values(db, case, [_it("/case/allegation_grouped", "yes")], note["id"], source="auto")
     return [note], _fresh(db, case["id"])
 
 
@@ -736,7 +736,7 @@ def _polish_acts(db, case, step, rid, polish_for: str | None = None, reasons: li
         return [], case
     note = _msg(db, case, step, "assistant", "applied", {"text": C.POLISHED.format(lines="\n".join(lines)), "changes": [],
                                                           **({"polish_for": polish_for, "ai_marked": True, "polish_result": "changed"} if polish_for else {})}, rid)
-    A.apply_values(db, case, items, note["id"])
+    A.apply_values(db, case, items, note["id"], source="polish")
     return [note], _fresh(db, case["id"])
 
 
@@ -869,7 +869,7 @@ def _auto_surcharge(db, case: dict, step: int, rid, mid: str | None) -> tuple[li
     if step == 2 and not all(plan.rec(a["fields"], "charge_category") for a in case["acts"]):
         return [], case
     value, word = plan.surcharge_guess(case)
-    res = A.apply_values(db, case, [_it("/case/surcharge_applicable", value)], mid)
+    res = A.apply_values(db, case, [_it("/case/surcharge_applicable", value)], mid, source="auto")
     case = _fresh(db, case["id"])
     text = C.SURCHARGE_YES.format(word=word) if value == "yes" else C.SURCHARGE_NO
     return [_msg(db, case, step, "assistant", "applied", {"text": text, "changes": res.changes}, rid)], case
@@ -888,7 +888,7 @@ def _prefill_from_settings(db, case: dict, step: int, mid: str, rid) -> dict | N
         com = late.committee_of(auth, unit)
         # 예전 규칙으로 자동으로 만든 이름('참모총 징계위원회'·'참모차 징계위원회')은 부대 정보 기준 이름으로 바꾼다(2026-12-06 사용자 요청)
         if com and cur != com and late.auto_committee(cur, auth, unit):
-            res = A.apply_values(db, case, [_it("/case/committee_name", com)], mid)
+            res = A.apply_values(db, case, [_it("/case/committee_name", com)], mid, source="settings")
             if res.changes:
                 return _msg(db, _fresh(db, case["id"]), step, "assistant", "applied",
                             {"text": f"징계위원회 이름을 부대 정보에 맞춰 '{com}'(으)로 고쳤어요.", "changes": res.changes}, rid)
@@ -906,7 +906,7 @@ def _prefill_from_settings(db, case: dict, step: int, mid: str, rid) -> dict | N
         items.append(_it("/case/committee_name", com))
     if not items:
         return None
-    res = A.apply_values(db, case, items, mid)
+    res = A.apply_values(db, case, items, mid, source="settings")
     st = {}
     return _msg(db, _fresh(db, case["id"]), step, "assistant", "applied",
                 {"text": C.FROM_SETTINGS + " " + _ack(res.changes, [], st), "changes": res.changes}, rid)
@@ -1051,6 +1051,7 @@ def _turn_begin(tn: _Turn):
     _RECOMMENDER.set(tn.recommender)
     _RECOMMEND_LATER.set(tn.polish_later)  # 화면이 두 단계 요청을 지원하면(polish_later와 같은 경로) 추천 기다림도 두 단계
     _DB.set(tn.db)
+    TR.turn_began()
     tn.rev0 = tn.case["revision"]
     if tn.structurer is not None:  # 한 턴에 같은 말을 여러 번 읽어도(미리 보기 등) AI는 한 번만 부른다
         seen: dict[str, dict | None] = {}
@@ -1073,7 +1074,8 @@ def _turn_amend(tn: _Turn):
     cur = _current(tn.case, tn.step, tn.st)
     if cur is not None and cur.slot in ("acts", "more_acts"):
         tn.text = AM.prose(tn.text) or tn.text  # 개조식('일시: … 장소: …')으로 적은 비위사실은 한 문장으로 이어 읽는다
-    am = AM.answer(tn.case, tn.step, tn.st, tn.text, tn.extractor) or AM.take(tn.case, tn.step, tn.st, cur, tn.text, tn.extractor, tn.fixer)
+    told_which = AM.answer(tn.case, tn.step, tn.st, tn.text, tn.extractor)  # 어느 것을 고칠지 되물은 것의 답
+    am = told_which or AM.take(tn.case, tn.step, tn.st, cur, tn.text, tn.extractor, tn.fixer)
     if not am:
         tn.text = am.rest or tn.text
         return None
@@ -1081,7 +1083,7 @@ def _turn_amend(tn: _Turn):
         fresh_snap = bool(tn.case.get("allegation_snapshot") and tn.case["allegation_snapshot"]["is_current"])
         if tn.step == 4 and plan.rec(tn.case["case_fields"], "allegation_change") and any(i["path"].startswith("/acts/") for i in am.items):
             am.items.append(_it("/case/allegation_change", "changed"))  # 4단계에서 혐의사실을 고쳐 말함: 달라진 점이 있는 것이다
-        res = A.apply_values(tn.db, tn.case, am.items, tn.u["id"])
+        res = A.apply_values(tn.db, tn.case, am.items, tn.u["id"], source="confirm" if told_which else A.said())
         tn.case = _fresh(tn.db, tn.case["id"])
         fixed = [c for c in res.changes if c["old"] not in (None, "") and c["old"] != c["new"] and not c["path"].endswith(_HIDE + ("/date_text",))]
         payload = {"text": _ack(res.changes, fixed, tn.st), "changes": _shown_changes(res.changes, tn.step), "undo_message_id": tn.u["id"]}
@@ -1152,14 +1154,14 @@ def _turn_gap(tn: _Turn):
     path, src = _ap(act_id, "act_sentence"), _ap(act_id, "sentence_from")
     if re.fullmatch(r"1(?:번|번이요|번으로\s*\S+)?|(?:지금\s*(?:문장|글)\s*)?그대로(?:\s*\S+){0,2}", b):
         a = _act(tn.case, act_id)
-        A.apply_values(tn.db, tn.case, [_it(src, DE.rule(tn.case, a, a["fields"]))], tn.u["id"])  # 확인한 것으로 적는다(작성 완료 때 다시 묻지 않게)
+        A.apply_values(tn.db, tn.case, [_it(src, DE.rule(tn.case, a, a["fields"]))], tn.u["id"], source="confirm")  # 확인한 것으로 적는다(작성 완료 때 다시 묻지 않게)
         tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "notice", {"text": C.SENTENCE_KEPT}, tn.rid))
     elif re.fullmatch(r"2(?:번|번이요|번으로\s*\S+)?|(?:사건\s*정보로\s*)?다시\s*만든\s*(?:문장|글)\S*(?:\s*\S+){0,2}", b):
-        res = A.clear_values(tn.db, tn.case, [path, src], tn.u["id"])
+        res = A.clear_values(tn.db, tn.case, [path, src], tn.u["id"], source="confirm")
         tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "applied", {"text": C.SENTENCE_RULE, "changes": res.changes[:1], "undo_message_id": tn.u["id"]}, tn.rid))
     elif re.match(r"(?:그럼에도\s*불구하고\s*)?징계혐의자는\s", tn.text.strip()):
         a = _act(tn.case, act_id)
-        res = A.apply_values(tn.db, tn.case, [_it(path, tn.text.strip()), _it(src, DE.rule(tn.case, a, a["fields"]))], tn.u["id"])
+        res = A.apply_values(tn.db, tn.case, [_it(path, tn.text.strip()), _it(src, DE.rule(tn.case, a, a["fields"]))], tn.u["id"], source="confirm")
         tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "applied", {"text": _ack(res.changes, [], tn.st), "changes": _shown_changes(res.changes, tn.step),
                                                                              "undo_message_id": tn.u["id"]}, tn.rid))
     else:
@@ -1345,7 +1347,7 @@ def _turn_pending(tn: _Turn):
         tn.a0 = _act(tn.case, tn.cur.act_id)
         label = "·".join(C.AI_KIND_LABEL[k] for k in plan.ai_kinds(tn.a0)) if tn.a0 else ""
         tn.note = _msg(tn.db, tn.case, tn.step, "assistant", "applied", {"text": C.AI_KIND_DROPPED.format(label=label), "changes": []}, tn.rid)
-        A.apply_values(tn.db, tn.case, [_it(_ap(tn.cur.act_id, "kind_ai"), "-")], tn.note["id"])
+        A.apply_values(tn.db, tn.case, [_it(_ap(tn.cur.act_id, "kind_ai"), "-")], tn.note["id"], source="confirm")
         tn.case = _fresh(tn.db, tn.case["id"])
         tn.out.append(tn.note)
         tn.nq = _current(tn.case, tn.step, tn.st)
@@ -1820,6 +1822,11 @@ def _turn_settle(tn: _Turn):
                 tn.cands = tn.extractor(tn.ftext, tn.case, spec)
 
 
+def _source(tn: _Turn) -> str:
+    """이 턴에 저장하는 값의 출처(apply.SOURCES): 되물은 것에 '네'라고 확인한 값이면 confirm."""
+    return "confirm" if tn.confirm or tn.force_answer else A.said()
+
+
 def _turn_apply(tn: _Turn):
     """반영과 반영 뒤 안내. 끝까지 처리했으면 보낼 메시지 목록을 돌려주고, 아니면 None(다음 단계로)."""
     # 반영
@@ -1833,7 +1840,7 @@ def _turn_apply(tn: _Turn):
     if tn.items:
         before_ids = [a["id"] for a in tn.case["acts"]]
         tn.items = _cite_duty_items(tn.db, tn.case, tn.items)
-        tn.res = A.apply_values(tn.db, tn.case, tn.items, tn.u["id"])
+        tn.res = A.apply_values(tn.db, tn.case, tn.items, tn.u["id"], source=_source(tn))
         fixed = [c for c in tn.res.changes if c["old"] not in (None, "") and c["old"] != c["new"] and not c["path"].endswith(_HIDE + ("/date_text",))]
         tn.case = _fresh(tn.db, tn.case["id"])
         tn.pend = tn.st.get("pending") or {}
@@ -1991,7 +1998,7 @@ def _reask(db, case, step, st, q, changed: bool, rid, uid=None) -> tuple[list[di
         dropped = st.pop("pending", None)  # 되묻던 일부 값(합계가 맞지 않는 표결 등)은 저장하지 않고 넘어간다
         _note_skipped(st, q)
         if items:
-            A.apply_values(db, case, items, uid)
+            A.apply_values(db, case, items, uid, source="skip")
         label = _slot_label(q.slot, items)
         if not label:  # 적을 칸이 없는 질문(더 반영할 사실): 넘어간다는 표시만 둔다(끝없는 되풀이 방지, 2026-12-15)
             return [_msg(db, case, step, "assistant", "notice", {"text": C.REASK_SKIP_MORE}, rid)], True
@@ -2031,7 +2038,7 @@ def _swap_phrase(db, case, step, st, cmd, u, rid) -> list[dict] | None:
     cq = _current(case, step, st) if step == 4 else None
     if cq is not None and cq.slot == "change":
         items.append(_it("/case/allegation_change", "changed"))  # 달라진 점 질문에서 행위 내용을 고쳤다
-    res = A.apply_values(db, case, items, u["id"])
+    res = A.apply_values(db, case, items, u["id"], source=A.said())
     case = _fresh(db, case["id"])
     payload = {"text": C.SWAPPED.format(old=cmd.label, new=cmd.value, ro=A_.josa(cmd.value, "으로/로")[len(cmd.value):]), "changes": _shown_changes(res.changes, step), "undo_message_id": u["id"]}
     pv = _preview(case, res.changes) if step <= 4 else None
@@ -2068,14 +2075,14 @@ def _edit(db, case, step, st, cmd, text, extractor, u, rid) -> list[dict] | None
     if cmd.kind == "set":
         cmd = _without_old_side(case, act, cmd)
     if cmd.kind == "drop_act":
-        A.archive_act(db, case, act["id"], u["id"])
+        A.archive_act(db, case, act["id"], u["id"], source=A.said())
         case = _fresh(db, case["id"])
         out.append(_msg(db, case, step, "assistant", "applied", {"text": C.DROPPED.format(nth=C.NTH.get(cmd.nth, f"{cmd.nth}번째")),
                                                                   "changes": [], "undo_message_id": u["id"]}, rid))
     elif cmd.kind == "clear":
         paths = ([_ap(act["id"], k) for k in ("date_mode", "date_exact", "date_start", "date_end", "date_text", "time_text")]
                  if cmd.key == "when" else [_ap(act["id"], cmd.key) if act else f"/{cmd.scope}/{cmd.key}"])
-        res = A.clear_values(db, case, paths, u["id"])
+        res = A.clear_values(db, case, paths, u["id"], source=A.said())
         if not res.changes:
             return [_msg(db, case, step, "assistant", "notice", {"text": C.EDIT_EMPTY.format(label=cmd.label)}, rid)]
         case = _fresh(db, case["id"])
@@ -2107,7 +2114,7 @@ def _edit(db, case, step, st, cmd, text, extractor, u, rid) -> list[dict] | None
         if cq is not None and cq.slot == "change" and act is not None:
             items = items + [_it("/case/allegation_change", "changed")]  # 달라진 점 질문에서 행위 내용을 고쳤다
         items = _cite_duty_items(db, case, items)
-        res = A.apply_values(db, case, items, u["id"])
+        res = A.apply_values(db, case, items, u["id"], source=A.said())
         case = _fresh(db, case["id"])
         fixed = [c for c in res.changes if c["old"] not in (None, "") and c["old"] != c["new"]]
         payload = {"text": _ack(res.changes, fixed, st), "changes": _shown_changes(res.changes, step), "undo_message_id": u["id"]}

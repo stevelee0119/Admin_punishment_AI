@@ -160,7 +160,7 @@ def register(app, ctx) -> None:
                         "잘못 반영되었으면 ‘취소해 주세요’라고 말씀해 주세요.")
                 note = dlg._msg(ov.db, c, step, "assistant", "applied", {"text": text, "changes": []}, rid)  # noqa: SLF001
                 was = c
-                A.apply_values(ov.db, c, got["items"], note["id"])
+                A.apply_values(ov.db, c, got["items"], note["id"], source="hangul")
                 c = case_svc.get_case(ov.db, case_id)
                 # 저장된 사건 정보를 다시 읽어 실제로 바뀐 것을 확인한 뒤에만 '반영했어요'가 남는다. 아니면 모두 되돌리고 '반영하지 못했어요'(2027-01-01)
                 _check_stored(was, c, got["items"])

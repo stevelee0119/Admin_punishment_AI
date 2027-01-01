@@ -79,7 +79,28 @@ def dropped(task: str, why: str) -> None:
     mark(f"drop:{task}:{why}")
 
 
+_AI_TURN: contextvars.ContextVar[list | None] = contextvars.ContextVar("da_ai_turn", default=None)  # 이 턴에서 모델을 부른 횟수
+
+
+def turn_began() -> None:
+    _AI_TURN.set([])
+
+
+def ai_used() -> bool:
+    """이 턴에서 지금까지 모델을 불렀는가."""
+    return bool(_AI_TURN.get())
+
+
+def saved(source: str, n: int) -> None:
+    """사건 정보를 저장한 길과 칸 수를 로그에 남긴다(2027-01-01). 값·칸 이름은 적지 않는다."""
+    logging.getLogger("da").info("사건 정보 저장 [%s] %d칸", source, n)
+    mark(f"save:{source}")
+
+
 def ai_call(system: str, waited: float, used: float) -> None:
+    seen = _AI_TURN.get()
+    if seen is not None:
+        seen.append(1)
     t = _CUR.get()
     if t is not None:
         t.ai.append((prompt_name(system), round(waited, 2), round(used, 2)))

@@ -51,7 +51,7 @@ def test_hangul_edit_is_not_reported_as_done_unless_it_is_stored(flow, monkeypat
     cid, _q = flow.at("base", 4, "change")
     o = _open(flow, cid, "D09")
     _rewrite(o["path"], ">상등병(25-71234567)<", ">병장(25-71234567)<")
-    monkeypatch.setattr(A, "apply_values", lambda db, case, items, mid: A.Applied(revision=case["revision"]))
+    monkeypatch.setattr(A, "apply_values", lambda db, case, items, mid, source: A.Applied(revision=case["revision"]))
     for _ in range(5):
         r = _sync(flow, cid)
         assert not r["applied"]
