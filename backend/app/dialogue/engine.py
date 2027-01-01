@@ -1114,6 +1114,34 @@ def _turn_amend(tn: _Turn):
     return tn.out
 
 
+def _turn_other(tn: _Turn):
+    """모른다고 한 것이 지금 물은 것이 아닌 말('위원 최소 인원이 몇 명인지 모르겠네'): '모름'으로 적고 넘어가지 않는다(2027-01-01).
+    AI가 질문으로 읽으면 답을 찾아 보이고, 아니면(또는 AI가 없으면) 질문인지 답인지 묻는다."""
+    if (not tn.ftext or tn.qtext or tn.force_answer or tn.confirm is not None or tn.st.get("pending")
+            or tn.cur.slot in _FREE_SLOTS or tn.cur.slot in ("done", "change", "changes", "confirm_snapshot")):
+        return None
+    asked = _shown_question(tn.db, tn.case["id"], tn.cur) + " " + " ".join(_slot_labels(tn.cur, tn.case, tn.st)) + C.SLOT_NAME.get(tn.cur.slot, "")
+    if not I.unknown_of_other(_bare(tn.ftext), asked):
+        return None
+    r = tn.router(tn.ftext, tn.cur.text, tn.step, ROUTE_FIELDS) if tn.router else None
+    d = I.decide(r, I.known_values(tn.case), tn.ftext, ROUTE_FIELDS, asked, _route_fits)
+    if d.kind == "question":
+        tn.qtext, tn.ftext, tn.asked_q = tn.ftext, "", d.query
+        return None
+    tn.st["pending"] = {"need": "q_or_a", "text": tn.ftext}
+    tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "question", {"slot": "q_or_a", "text": C.Q_OR_A.format(text=tn.ftext)}, tn.rid))
+    _save(tn.db, tn.case["id"], tn.step, tn.st)
+    return tn.out
+
+
+def _unpass_unread(tn: _Turn) -> None:
+    """5~10단계 읽기가 아무것도 얻지 못했는데 '물었음' 표시만 남겼으면 지운다 — 답도 저장도 없이 다음 질문으로 지나가지 않게(2027-01-01)."""
+    b = _bare(tn.ftext or "")
+    if (tn.by_rule and tn.cur.slot in late.SLOTS and not (tn.items or tn.cands or tn.follow or tn.st.get("after"))
+            and not (_NO.search(b) or _is_unknown(b) or _is_no(b))):
+        tn.st["flags"] = sorted(tn.flags_before)
+
+
 def _topic_josa(text: str) -> str:
     """안내 글의 '은(는)·을(를)'을 앞 낱말에 맞춘다."""
     text = re.sub(r"(\S+?)을\(를\)", lambda m: A_.josa(m.group(1), "을/를"), text)
@@ -1204,6 +1232,7 @@ def _back_to_skipped(tn: _Turn) -> None:
 def _turn_pending(tn: _Turn):
     """되물음의 대답·숫자만 한 답·질문 문장 떼기·기다려 달라는 말. 끝까지 처리했으면 보낼 메시지 목록을 돌려주고, 아니면 None(다음 단계로)."""
     tn.force_answer = force_q = False
+    tn.asked_q = ""  # 질문으로 읽은 말의 검색 핵심어(_turn_other)
     tn.st.pop("asked_shape", None)
     tn.pend0 = tn.st.get("pending") or {}
     tn.pend_was = repr(tn.pend0)  # 이 턴에 되묻기 값이 달라졌는지 견줄 글(_heard_part)
@@ -1293,7 +1322,7 @@ def _turn_interpret(tn: _Turn):
     """고쳐 말하기 떼기·주제어·AI 말 해석기·의도 판별. 끝까지 처리했으면 보낼 메시지 목록을 돌려주고, 아니면 None(다음 단계로)."""
     tn.routed: tuple[str, str] | None = None
     tn.used_router = False
-    tn.search_q = ""  # AI가 고른 핵심어(질문으로 판정된 말의 법령·규정 검색어)
+    tn.search_q = tn.asked_q  # AI가 고른 핵심어(질문으로 판정된 말의 법령·규정 검색어)
     # ---- 말 해석기(P3): 이 턴의 말을 한 번만 읽어 의도 판별·자리 고르기에 함께 쓴다 ----
     tn.read: dict = {}
     # 답에 섞인 고쳐 말하기('…이요. 아 장소는 A가 아니라 B예요'): 이름표 낱말과 지금 값이 모두 맞는 문장만 떼어 고친다(AI 없이 규칙으로).
@@ -1482,6 +1511,7 @@ def _turn_slot(tn: _Turn):
     tn.slot = tn.cur.slot
     tn.flags_before = set(tn.st.get("flags", []))
     tn.misfit: list[tuple[str, str, str]] = []  # 모양 검사(place.fits)에 걸려 넣지 않은 값
+    tn.by_rule = False  # 지금 질문의 읽기 규칙이 이 말을 읽었다
     tn.pre_note = None  # 앞서 연도·시각이 빠졌던 다른 칸 일시를 이번 답으로 채웠다는 알림
     if tn.hold:
         tn.follow = C.HOLD + ("" if tn.cur.slot == "done" else " " + tn.cur.text)
@@ -1648,6 +1678,7 @@ def _turn_slot(tn: _Turn):
         else:
             from ..documents.service import settings_values, with_settings  # noqa: PLC0415
             ctx = with_settings(tn.case, settings_values(tn.db)) if tn.cur.slot == "committee" else tn.case  # 위원회 이름은 부대 정보 기준(2026-12-06)
+            tn.by_rule = True
             tn.items, tn.cands, tn.follow, fl = _answer(tn.cur.slot, tn.cur, ctx, tn.ftext, tn.st, tn.extractor)
             tn.st["flags"] = sorted(set(tn.st.get("flags", [])) | set(fl))
             tn.st.pop("correcting", None)
@@ -1664,6 +1695,7 @@ def _turn_slot(tn: _Turn):
 
 def _turn_settle(tn: _Turn):
     """되묻기 판단·다른 자리 조각 합치기·자리 고르기·마지막 AI 확인. 끝까지 처리했으면 보낼 메시지 목록을 돌려주고, 아니면 None(다음 단계로)."""
+    _unpass_unread(tn)
     tn.flagged = set(tn.st.get("flags", [])) - tn.flags_before  # 답으로 단계 상태가 바뀌었으면 못 알아들은 것이 아님
     tn.place_note = None
     tn.st.pop("as_answer", None)
@@ -1873,7 +1905,7 @@ def _turn_next(tn: _Turn):
     return tn.out
 
 
-_TURN_STAGES = (_turn_begin, _turn_commands, _turn_pending, _turn_interpret, _turn_slot, _turn_settle, _turn_apply, _turn_next)
+_TURN_STAGES = (_turn_begin, _turn_commands, _turn_pending, _turn_other, _turn_interpret, _turn_slot, _turn_settle, _turn_apply, _turn_next)
 
 
 def _reask(db, case, step, st, q, changed: bool, rid, uid=None) -> tuple[list[dict], bool]:

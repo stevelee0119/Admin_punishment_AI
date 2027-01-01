@@ -139,6 +139,35 @@ def wonders(text: str) -> bool:
     return bool(_WONDER_MODAL.search(clause) or _COND.search(clause) or _WONDER_CHOICE.search(clause))
 
 
+# 물음말을 풀어 쓴 이름('인원이 몇 명인지', '날짜가 언제인지'): 물은 것과 다른 것을 가리키는 낱말이 아니다
+_WH_NAMES = frozenset({"인원", "숫자", "날짜", "일자", "일시", "시간", "시각", "장소", "위치", "사람", "이름", "이유", "내용", "방법"})
+
+
+# 물음말이 묻는 것: 수·때·곳·사람·까닭('무엇·어떻게'는 무엇이든 물을 수 있어 가르지 않는다)
+_WH_KIND = (("when", re.compile(r"언제|며칠|몇\s*(?:년|월|일|시|분)")), ("count", re.compile(r"몇(?!\s*(?:년|월|일|시|분))|얼마")),
+            ("where", re.compile(r"어디")), ("who", re.compile(r"누구|누가")), ("why", re.compile(r"(?<![가-힣])왜")))
+
+
+def _wh_kinds(text: str) -> set[str]:
+    return {k for k, rx in _WH_KIND if rx.search(text or "")}
+
+
+def unknown_of_other(text: str, asked: str) -> bool:
+    """'위원 최소 인원이 몇 명인지 모르겠네'처럼, 모른다고 한 것이 지금 물은 것(asked: 질문 글·칸 이름)이 아닌가(2027-01-01).
+    물음말이 든 물음절 한 문장만 본다. 묻는 것(몇 명·누구)이 질문과 다르거나, 물음절의 이름 낱말 가운데 질문에 없는 것이 있으면 다른 것을 모른다는 말이다 —
+    '모름'으로 적고 넘어가지 않고, 질문인지 답인지 AI가 보거나 되묻는다."""
+    from . import morph as MO, shape as SH  # noqa: PLC0415
+    t = (text or "").strip()
+    m = _WONDER.match(t) if t and len(t) <= _MAX_CHARS and last_sentence(t) == t else None
+    if not m or not m.group("clause").endswith("지") or not _WH.search(m.group("clause")) or _past_before(m.group("clause")):
+        return False
+    mine, theirs = _wh_kinds(m.group("clause")), _wh_kinds(asked)
+    if mine and theirs and not mine & theirs:
+        return True
+    said = [k.form for k in MO.toks(m.group("clause")) if k.tag in ("NNG", "NNP") and len(k.form) >= 2 and not _WH.search(k.form)]
+    return any(w not in asked and w not in _WH_NAMES and not SH.when_word(w) for w in said)
+
+
 # ---- 의문사로 묻는 말(2026-12-06): '장소는 어디에 적는 거예요', '징계 종류는 뭐가 있어요', '시효는 언제까지예요' ----
 # 물음표·물음 어미 없이 의문사와 현재형 끝맺음으로 묻는 말. 끝맺음이 계사·존재 서술('예요', '있어요')이라 답으로 확신해
 # AI 없이 그대로 값으로 저장되던 꼴이다. 문장 목록이 아니라 꼴로 가른다:
@@ -148,7 +177,7 @@ def wonders(text: str) -> bool:
 # 지난 일을 말하는 꼴('누가 때렸어요')은 사실 답일 수 있어 넣지 않는다. 꼴이 뚜렷하지 않으면 예전 규칙대로 둔다.
 _WHQ = re.compile(
     r"누가|(?<!누구)누구(?!나|든|라도|도|누구)|언제(?!나|든|라도)|어디(?!나|든|라도|도)"
-    r"|(?:뭐|무엇)(?=[가를에의로랑와]|예요|에요|죠|지요|야|냐|니|라고|부터|까지|입니까|인가|요$)|뭘"
+    r"|(?:뭐|무엇)(?=[가를에의로랑와]|예요|에요|죠|지요|야|냐|니|라고|부터|까지|입니까|인가|임|요$)|뭘"
     r"|무슨|어느(?!\s*(?:정도|새|덧|날))|(?<![가-힣])왜(?=요|[^가-힣]|$)"
     r"|얼마나|얼마(?!\s*(?:전|후|뒤|안|간|동안|되지|지나|못))|어떻게(?!든|나)"
 )
@@ -156,7 +185,7 @@ _WH_DET = ("무슨", "어느")  # 뒤 낱말을 꾸미는 의문사('무슨 뜻�
 _WH_TRAIL = re.compile(r"[\s.!~…]+$")
 # 의문사에 붙은 말이 안긴 물음('누군지' 꼴의 '…인지')·전하는 말('…냐는')·부정칭('…까지나')·맞세움('누구는')이면 묻는 말이 아니다
 _WH_ATT_BLOCK = re.compile(r"(?<!까)지|냐|(?:나|든|든지|라도|는|은)$")
-_WH_COP_NOW = re.compile(r"(?:예요|에요|이에요|이야|야|이죠|죠|지요|요|입니까|인가요?|인데요)$")
+_WH_COP_NOW = re.compile(r"(?:예요|에요|이에요|이야|야|이죠|죠|지요|요|입니까|인가요?|인데요|임)$")  # 명사형 계사 '기준이 뭐임'(2027-01-01)
 _WH_PAST = re.compile(r"[었았였했됐]")
 _WH_NMZ_END = re.compile(r"^(?:거(?:예요|에요|야|죠|지요|지|냐|니|임)|것(?:이에요|입니까|이죠|이야)|겁니까|건데요?|건가)$")
 _WH_ADN_NOW = re.compile(r"(?<![다라냐자대])는$")  # '적는', '하는'. 전하는 말('…다는', '…자는')은 아니다

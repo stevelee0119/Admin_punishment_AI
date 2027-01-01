@@ -540,6 +540,11 @@ _SAYS_DATE = re.compile(r"\d+\s*월|\d+\s*일|(?<!\d)\d{2,4}\s*[.\-/]\s*\d{1,2}\
 _REQUESTED = re.compile(r"해당\s*(?:돼|됩|되|됨|함|해|이|맞)|(?:요청|신청|접수|의뢰|상신|제출)\s*(?:했|하였|함|됐|되었|완료)|(?:올렸|보냈|냈)")
 
 
+# 결과 통보를 원한다·했다는 말 / 승인이 필요하다·요청했다는 말(짧은 '네' 포함)
+_WANTS = re.compile(r"^\s*(?:네|예|응|넵|옙)(?![가-힣])|원[하한해했함]|희망|바[라란랍]|요청|신청|통보|통지|알[려렸]|받|보[내냈]|전달|그대로|맞")
+_APPROVAL = re.compile(r"^\s*(?:네|예|응|넵|옙)(?![가-힣])|승인|건의|요청|신청|상신|올[려렸리]|보[내냈]|필요|했|맞")
+
+
 _EDU_ORG = re.compile(r"(?:(\S+)\s)?(\S*(?:교육대|부대|기관))")
 _NOT_NAME_END = re.compile(r"(?:은|는|이|가|을|를|고|며|에|로|서)$")
 
@@ -1211,7 +1216,7 @@ def _read_approval(slot, q, case, text, st):
     pend = st.get("pending") or {}
     if pend.get("slot") != slot and E._is_no(text) and not re.search(r"건의|보냈|요청", text):
         items.append(it("/case/approval_needed", "no"))
-    else:
+    elif pend.get("slot") == slot or _SAYS_DATE.search(text) or _APPROVAL.search(E._bare(text)):  # 승인과 무관한 말은 적지 않는다(2027-01-01)
         items.append(it("/case/approval_needed", "yes"))
         if pend.get("slot") == slot or _SAYS_DATE.search(text):
             v, follow, _src = _resolve_dt(slot, text, st, need_time=False)
@@ -1330,16 +1335,20 @@ def _read_victim_result(slot, q, case, text, st):
     flags.append("victim_result")
     victims = [p_ for p_ in case["parties"] if (p_["fields"].get("relation") or {}).get("value") == "피해자"]
     cls = _clauses(text)
+    read = False
 
-    def wants(t_: str) -> str:
-        return "no" if re.search(r"원하지\s*않|안\s*원|싫|거부|필요\s*없", t_) or (E._short_no(t_) and not re.search(r"원했|원한|요청", t_)) else "yes"
+    def wants(t_: str) -> str | None:
+        if re.search(r"원하지\s*않|안\s*원|싫|거부|필요\s*없", t_) or (E._short_no(t_) and not re.search(r"원했|원한|요청", t_)):
+            return "no"
+        return "yes" if _WANTS.search(t_) else None  # 원한다·통보했다는 말이 없으면 적지 않는다(2027-01-01)
     for p_ in victims:
         al = (p_["fields"].get("alias") or {}).get("value") or ""
         mine = [c_ for c_ in cls if al and al in c_]
         v = wants(mine[0] if mine else text)
-        if (p_["fields"].get("result_notice") or {}).get("value") != v:  # 3단계 값과 같으면 다시 적지 않는다
+        read = read or v is not None
+        if v and (p_["fields"].get("result_notice") or {}).get("value") != v:  # 3단계 값과 같으면 다시 적지 않는다
             items.append(it(f"/parties/{p_['id']}/result_notice", v))
-    if victims and not items:
+    if read and not items:
         st["after"] = "victim_kept"
     return items, [], None, flags
 
