@@ -1,0 +1,131 @@
+{
+ "_읽는 법": "AI 지시문의 확인값과 마지막 평가. 지시문을 고치면 backend/tests/test_code_health_0101.py가 실패한다: eval의 평가를 실제 모델로 다시 돌리고 sha·measured·score를 함께 고친다. 2027-01-01에 만들었고, 그 전 평가일·점수는 평가 기록 문서에서 옮겼다.",
+ "prompts": {
+  "change.SYSTEM": {
+   "sha": "b05b65b2537e6984",
+   "eval": "scripts/eval_dialogue.py --cases tests/eval/change5_dev.json · change5_holdout.json --interpret wide",
+   "measured": "2026-12-14",
+   "score": "세트 5 봉인 30건 25/0/5(바르게/잘못 저장/놓침)",
+   "record": "docs/eval/2026-12-13-규칙AI-예외처리"
+  },
+  "choose.SYSTEM": {
+   "sha": "3933c70a3c0edc03",
+   "eval": "scripts/eval_dialogue.py --cases tests/eval/fields8_dev.json · fields8_holdout.json --interpret wide",
+   "measured": "2026-12-14",
+   "score": "봉인 42건 35/3/4",
+   "record": "docs/eval/2026-12-13-규칙AI-예외처리"
+  },
+  "intent.SYSTEM": {
+   "sha": "4af304d4f0a782c5",
+   "eval": "scripts/eval_intent.py",
+   "measured": "2026-12-12",
+   "score": "22/25(Windows)",
+   "record": "docs/eval/2026-12-12-Windows실측"
+  },
+  "interpret.SYSTEM": {
+   "sha": "94f4cbabb3d7c217",
+   "eval": "DA_MORPH=k,q,g,c scripts/measure_suite.py run",
+   "measured": "2026-12-26",
+   "score": "명칭 지시문을 뺄 때의 대체 지시문: 개발 G 110 대 111",
+   "record": "docs/eval/2026-12-26-엔진개선재개"
+  },
+  "interpret.SYSTEM_N": {
+   "sha": "14663bb716afa1a7",
+   "eval": "scripts/measure_suite.py run",
+   "measured": "2026-12-26",
+   "score": "새 봉인 399건 314/35/50, 봉인 4종 628건 488/57/83",
+   "record": "docs/eval/2026-12-25-v8-실측"
+  },
+  "kinds.SYSTEM": {
+   "sha": "10dbe24bfd99a103",
+   "eval": "scripts/eval_kinds.py",
+   "measured": "2026-12-12",
+   "score": "3회차 봉인 120건 재현율 0.806·정밀도 0.714",
+   "record": "docs/eval/2026-12-12-AI역할확대-실측"
+  },
+  "place.SYSTEM": {
+   "sha": "d0f7441fce53f0d7",
+   "eval": "scripts/eval_unexpected.py --interpret wide",
+   "measured": "2026-12-08",
+   "score": "개발 66건 64·0, 봉인 18·0",
+   "record": "docs/eval/2026-12-08-넓게읽기"
+  },
+  "polish.SYSTEM": {
+   "sha": "55dcd534fedecfa9",
+   "eval": "scripts/eval_polish.py --structure · scripts/eval_investigation.py",
+   "measured": "2026-12-12",
+   "score": "조사 정보 남음 봉인 4 → 2·3회차 25 → 15, 새 행위 빠짐 0",
+   "record": "docs/eval/2026-12-12-AI역할확대-실측"
+  },
+  "qa.SYSTEM": {
+   "sha": "6c479d9cf83ba9d5",
+   "eval": "scripts/eval_answer.py",
+   "measured": "2026-12-02",
+   "score": "39문항 화면에 보이는 뜻 오류 0(사람이 읽음)",
+   "record": "docs/eval/2026-12-02-AI설명_오류_대안검토.md"
+  },
+  "qa.SELECT_SYSTEM": {
+   "sha": "64c42fdba1bcfded",
+   "eval": "scripts/eval_qa.py --llm",
+   "measured": "2026-12-12",
+   "score": "문장 고르기 15/15(Windows)",
+   "record": "docs/eval/2026-12-12-Windows실측"
+  },
+  "recommend.DUTY_SYSTEM": {
+   "sha": "68ef7c1b16da2b6a",
+   "eval": "scripts/eval_recommend.py --mode program",
+   "measured": "2026-12-12",
+   "score": "개발 116건 적중 87(Windows), 봉인 34건 23(2026-12-11)",
+   "record": "docs/eval/2026-12-12-Windows실측"
+  },
+  "recommend.CHARGE_SYSTEM": {
+   "sha": "ef9fad87eb107ed8",
+   "eval": "scripts/eval_recommend.py --mode program",
+   "measured": "2026-12-11",
+   "score": "봉인 34건 첫째 17·3개 안 25",
+   "record": "docs/eval/2026-12-11-추천2순위-문장정리"
+  },
+  "structure.SYSTEM": {
+   "sha": "d283a294d9da738f",
+   "eval": "scripts/eval_acts.py",
+   "measured": "2026-12-18",
+   "score": "개발 50/54·봉인 16/18",
+   "record": "docs/eval/채택하지_않은_방안.md"
+  },
+  "where.SYSTEM": {
+   "sha": "9c0f4c8c78311138",
+   "eval": "scripts/eval_where.py",
+   "measured": "2026-12-27",
+   "score": "2차 봉인 160건 137",
+   "record": "docs/eval/2026-12-27-장소고르기"
+  },
+  "llm.SYSTEM_PROMPT": {
+   "sha": "1ab024309e9ae0bd",
+   "eval": "scripts/eval_extraction.py",
+   "measured": "2026-12-12",
+   "score": "재현율 0.974(Windows)",
+   "record": "docs/eval/2026-12-12-Windows실측"
+  },
+  "llm.FIX_JSON": {
+   "sha": "8952a115844fd565",
+   "eval": "모든 과업 공용(형식이 틀릴 때 한 번 더): scripts/measure_suite.py run",
+   "measured": "2026-12-26",
+   "score": "따로 잰 값 없음 — 대화 평가 안에서 함께 잼",
+   "record": "docs/eval/2026-12-25-v8-실측"
+  },
+  "explainer.SYSTEM": {
+   "sha": "6c479d9cf83ba9d5",
+   "eval": "scripts/eval_answer.py",
+   "measured": "2026-12-02",
+   "score": "qa.SYSTEM과 같은 글",
+   "record": "docs/eval/2026-12-02-AI설명_오류_대안검토.md"
+  },
+  "explainer.REF_RULE": {
+   "sha": "1818c07719492be8",
+   "eval": "scripts/eval_guide_explain.py",
+   "measured": "2026-12-09",
+   "score": "점수 기록 없음 — 교재를 넣을 때 다시 잰다",
+   "record": "docs/eval/2026-12-09-교재검색"
+  }
+ }
+}

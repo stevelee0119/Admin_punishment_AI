@@ -8,20 +8,17 @@
 from __future__ import annotations
 
 import re
-from typing import Callable
 
 from ..domain import fields as F
-from ..domain import ranks as _ranks
 from ..domain import route
 from ..domain.errors import ApiError
-from ..inference import extract as X
 from ..inference.base import Candidate
 from ..repositories.db import Database
 from ..services import cases as case_svc
 from . import apply as A
 from . import morph as MO  # noqa: E402
 from . import charges as CH
-from . import concrete, late, plan, when
+from . import late, plan, when
 from . import early as EY
 from . import edit as ED
 from . import intent as I
@@ -31,7 +28,6 @@ from . import interpret as R
 from . import shape as SH
 from . import ahead as AH
 from . import copy as C
-from . import style as ST
 from . import structure as SU
 from . import trace as TR
 from ..services import allegation as A_
@@ -478,9 +474,6 @@ def _msg(db: Database, case: dict, step: int, role: str, mtype: str, payload: di
     return _add_message(db, case["id"], step, role, mtype, payload, rid)
 
 
-import contextvars as _cv  # noqa: E402
-
-
 def _rec_prompt(db, case, a: dict, kind: str):
     """이 일의 추천 AI 호출 입력(지시문·입력 글·형식·출력 한도). 입력 글이 없으면 None(AI를 부르지 않는 경우)."""
     from . import recommend as RC  # noqa: PLC0415
@@ -557,7 +550,7 @@ def _question_msg(db, case, step, q: plan.Question, rid, lead: str = "", extra: 
             payload["suggestion"] = recs[0]["text"]
             payload["duty_options"] = recs
             from ..retrieval import knowledge  # noqa: PLC0415
-            payload["sources"] = knowledge.get_articles(db, list(dict.fromkeys(i for r in recs for i in r["articles"])))
+            payload["sources"] = knowledge.get_articles(db, list(dict.fromkeys(i for r in recs for i in r["articles"])), exact=True)
             from . import duty as DU  # noqa: PLC0415
             a = _act(case, q.act_id)
             day = (plan.val(a["fields"], "date_exact") or plan.val(a["fields"], "date_start")) if a else None
@@ -1525,7 +1518,7 @@ def _turn_slot(tn: _Turn):
             tn.payload = {"slot": "duty", "act_id": tn.cur.act_id, "text": tn.text}
             if tn.a0:
                 from ..retrieval import knowledge  # noqa: PLC0415
-                tn.payload["sources"] = knowledge.get_articles(tn.db, [tn.a0["id"]])
+                tn.payload["sources"] = knowledge.get_articles(tn.db, [tn.a0["id"]], exact=True)
             tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "question", tn.payload, tn.rid))
             return tn.out
         elif tn.cur.slot == "duty" and _duty_pick(tn.db, tn.case, tn.cur.act_id, tn.ftext):

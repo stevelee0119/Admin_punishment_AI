@@ -71,8 +71,8 @@ def _act_label(case, act_id: str) -> str:
         return "이 일"
     f = a["fields"]
     from ..services import allegation as AL_  # noqa: PLC0415
-    when, _end = AL_._when_phrase(f)  # noqa: SLF001
-    bits = " ".join(x for x in ("" if when.startswith("일시불상") else when, plan.val(f, "location") or "") if x)
+    said, _end = AL_._when_phrase(f)  # noqa: SLF001
+    bits = " ".join(x for x in ("" if said.startswith("일시불상") else said, plan.val(f, "location") or "") if x)
     if len(acts) == 1:
         return f"이 일({bits})" if bits else "이 일"
     n = next((i for i, x in enumerate(acts, 1) if x["id"] == act_id), 1)

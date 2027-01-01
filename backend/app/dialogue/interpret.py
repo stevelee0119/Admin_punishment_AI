@@ -27,6 +27,7 @@ from ..domain.util import known
 
 PREV_TARGETS = os.environ.get("DA_INTERPRET_PREV", "1") != "0"  # 평가용: 0이면 '앞서 답한 질문' 자리를 칸 목록에서 뺀다(작은 모델 비교)
 from . import morph as MO  # noqa: E402
+from . import trace as TR  # noqa: E402
 
 ASK, CHAT, UNK = "Q", "X", "U"
 QUOTE_MIN = 2
@@ -268,8 +269,12 @@ def read_with(complete_json: Callable[..., dict], text: str, targets: list[Targe
     try:
         raw = complete_json(SYSTEM_N if MO.on("n") else SYSTEM, build_user(text, targets, turns, examples), {"required": []}, MAX_TOKENS)
     except Exception:  # noqa: BLE001 — 실패하면 읽지 못한 것으로(저장하지 않는 쪽)
+        TR.dropped("interpret", "호출 실패")
         return None
-    return parse(raw, text, targets)
+    out = parse(raw, text, targets)
+    if out is None:
+        TR.dropped("interpret", "형식 오류")
+    return out
 
 
 # ---- 미리 보기: 이 단계에서 곧 물을 질문 ----

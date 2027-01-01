@@ -815,7 +815,6 @@ def _answer(slot: str, q: plan.Question, case: dict, text: str, st: dict, extrac
         text = when.spoken_to_digits(text)  # '오후 두시에' → '오후 2시에'(시각으로 읽고 행위 문장에서는 뺀다, 2026-12-05)
     act = _act(case, q.act_id)
     aid = act["id"] if act else None
-    cf = case["case_fields"]
     if slot in _NOT_A_COUNT and aid and _ONLY_COUNT.fullmatch(text.strip()):
         return _read_count_only(slot, q, case, text, st, extractor, said)
     read = _READERS.get(slot)

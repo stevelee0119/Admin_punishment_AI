@@ -261,12 +261,12 @@ def parse(text: str, prev_year: int | None = None) -> When:
     text = text[: head_end(text)]   # 문장 속 일시(끝나지 않은 마디 뒤의 날짜·시각)는 행위 일시가 아니다
     hits = X.find_dates(text, known_only=False, default_year=prev_year)
     yearless = any(h.value is None for h in hits)
-    last_end, last = None, None
+    last = None
     for h in hits:
         if h.value is None:
             continue
         w.dates.append(h.value)
-        last_end, last = h.end, h.value
+        last = h.value
         # 뒤따르는 '7일, 10일'은 같은 연·월
         rest = text[h.end:]
         while True:

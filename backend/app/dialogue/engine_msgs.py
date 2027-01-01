@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import re
 from ..services import cases as case_svc
-from . import charges as CH
 from . import concrete, late, plan, when  # noqa: F401
 from . import shape as SH
 from . import copy as C
@@ -108,13 +107,13 @@ def _duty_pick_any(db, case, act_id, text: str) -> str | None:
 
 def _ai_option_pick(db, case, cur, text: str) -> str | None:
     """보인 의무 조항 목록에서 고른 번호를 AI가 읽는다(dialogue/choose). 코드가 번호 범위·원문 구절·빼는 말을 검증한다."""
-    from . import choose as CH  # noqa: PLC0415
+    from . import choose as CO  # noqa: PLC0415
     adapter = _RECOMMENDER.get()
     recs = _duty_options(db, case, cur.act_id) if cur.act_id else []
     if adapter is None or not hasattr(adapter, "complete_json") or not recs:
         return None
     labels = [r.get("label") or r.get("cite") or r["text"][:60] for r in recs]
-    n = CH.check(CH.ask_with(adapter.complete_json, cur.text, labels, text), labels, text, _rejected_at)
+    n = CO.check(CO.ask_with(adapter.complete_json, cur.text, labels, text), labels, text, _rejected_at)
     return recs[n - 1]["text"] if n else None
 
 

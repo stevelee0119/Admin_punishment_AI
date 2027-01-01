@@ -16,6 +16,7 @@ from typing import Callable
 from ..inference import extract as X
 from . import when as W
 from . import shape as SH
+from . import trace as TR
 
 Asker = Callable[[str], "dict | None"]
 
@@ -99,6 +100,7 @@ def ask_with(complete_json: Callable[..., dict], text: str, review: str | None =
     try:
         return complete_json(SYSTEM, "입력: " + marked(text)[0] + ("\n" + review if review else "") + "\n답:", {"required": ["비위"]}, 200)
     except Exception:  # noqa: BLE001 — 실패하면 규칙 결과를 쓴다
+        TR.dropped("structure", "호출 실패")
         return None
 
 
@@ -228,6 +230,13 @@ def hint(text: str, raw: dict | None) -> str | None:
 
 def apply(text: str, raw: dict | None) -> list[Part] | None:
     """AI 답을 검사해 원문을 행위 조각으로 나눈다. 꼴이 틀리면 None(부른 쪽이 규칙 결과를 쓴다)."""
+    parts = _apply(text, raw)
+    if parts is None and is_act(raw) is True:
+        TR.dropped("structure", "검사에 걸림")
+    return parts
+
+
+def _apply(text: str, raw: dict | None) -> list[Part] | None:
     if is_act(raw) is not True:
         return None
     hits = X.find_dates(text, known_only=False)

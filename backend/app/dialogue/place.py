@@ -19,6 +19,7 @@ import re
 from dataclasses import dataclass, field as dc_field
 from typing import Callable
 
+from . import trace as TR
 from . import when
 
 # key: (칸 이름, 종류, 단계). 종류: committee·authority·place·short(통보처)·text·date·datetime·delivery(전달 일시)
@@ -286,6 +287,7 @@ def ask_with(complete_json: Callable[..., dict], text: str, question: str, keys:
     try:
         return complete_json(SYSTEM, _user(text, question, keys), {"required": []}, 200)
     except Exception:  # noqa: BLE001 — 실패하면 고르지 않음
+        TR.dropped("place", "호출 실패")
         return None
 
 
@@ -376,6 +378,8 @@ def verify(raw, text: str, keys: list[str]) -> Placement:
         seen.add(k)
         out.items.append((k, val))
         out.placed.append((FIELDS[k][0], q))
+    if (raw.get("values") or []) and not (out.items or out.need_year):
+        TR.dropped("place", "검사에 걸림")
     return _drop_shadowed(out)
 
 

@@ -16,6 +16,7 @@ from __future__ import annotations
 import contextlib
 import contextvars
 import hashlib
+import logging
 import sys
 import threading
 from dataclasses import dataclass, field
@@ -68,6 +69,16 @@ def mark(tag: str) -> None:
         t.marks.append(tag)
 
 
+DROPS = frozenset({"호출 실패", "형식 오류", "검사에 걸림", "원문에 없음", "목록 밖"})
+
+
+def dropped(task: str, why: str) -> None:
+    """AI 결과를 쓰지 않은 까닭을 로그에 남긴다(2027-01-01). 정해진 종류만 적는다 — 까닭 글에는 담당자 말이 섞일 수 있다."""
+    why = why if why in DROPS else "기타"
+    logging.getLogger("da").info("AI 결과 버림 [%s] %s", task, why)
+    mark(f"drop:{task}:{why}")
+
+
 def ai_call(system: str, waited: float, used: float) -> None:
     t = _CUR.get()
     if t is not None:
@@ -86,7 +97,7 @@ def prompt_name(system: str) -> str:
 def _known() -> dict[str, str]:
     import importlib  # noqa: PLC0415
     out = {}
-    for mod in ("interpret", "structure", "recommend", "polish", "change", "kinds", "choose", "intent", "place"):
+    for mod in ("interpret", "structure", "recommend", "polish", "change", "kinds", "choose", "intent", "place", "where", "qa"):
         try:
             m = importlib.import_module(f"app.dialogue.{mod}")
         except Exception:  # noqa: BLE001

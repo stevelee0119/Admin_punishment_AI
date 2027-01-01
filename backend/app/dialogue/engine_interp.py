@@ -1136,7 +1136,7 @@ def _dt_part_fix(case: dict, step: int, cur: plan.Question, text: str) -> list[d
     timed = m.group("what") in ("시간", "시각")
     mine = P.asked(cur.slot)
     cands = []
-    for k, (_label, _kind, st_) in P.FIELDS.items():
+    for k, (_name, _kind, st_) in P.FIELDS.items():
         v = plan.val(case.get("case_fields") or {}, k)
         if st_ != step or k in mine or P._vtype(k) == "text" or not isinstance(v, str) or len(v) < 10:  # noqa: SLF001
             continue

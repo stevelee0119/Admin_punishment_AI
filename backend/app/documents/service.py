@@ -355,7 +355,7 @@ def _view(db: Database, t: TemplateDef, step: int) -> dict | None:
     from ..retrieval import knowledge  # noqa: PLC0415
     arts = []
     for i in v.get("articles", []):  # 조문 전문(원문 그대로, 줄이지 않음)
-        r = db.q1("SELECT * FROM source_articles WHERE id = ?", (i,))
+        r = db.q1("SELECT * FROM source_articles WHERE id = ?", (knowledge.in_force(db, i),))
         if r:
             arts.append(knowledge._article_dto(r))
     return {"from": v.get("from"), "mark": list(v.get("mark", [])), "caption": v.get("caption", ""),

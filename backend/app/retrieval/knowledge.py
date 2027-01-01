@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from datetime import date
 from pathlib import Path
 
 from ..domain.errors import ApiError, not_found
@@ -301,9 +302,25 @@ def list_attachments(db: Database, kind: str | None = None) -> list[dict]:
             for r in rows if not kind or r["kind"] == kind]
 
 
-def get_articles(db: Database, ids: list[str]) -> list[dict]:
+def _today() -> str:
+    return date.today().isoformat()
+
+
+def in_force(db: Database, article_id: str, day: str | None = None) -> str:
+    """조문 이름(id)이 가리키는 조의 그날(기본: 오늘) 시행 중인 판. 개정으로 같은 조가 두 판 있을 때만 바뀌고, 없으면 그대로."""
+    r = db.q1("SELECT doc_id, article_locator, effective_from, effective_to FROM source_articles WHERE id = ?", (article_id,))
+    day = day or _today()
+    ok = lambda x: (not x["effective_from"] or x["effective_from"] <= day) and (not x["effective_to"] or day <= x["effective_to"])  # noqa: E731
+    if r is None or ok(r):
+        return article_id
+    return next((x["id"] for x in db.q("SELECT id, effective_from, effective_to FROM source_articles WHERE doc_id = ? AND article_locator = ?",
+                                       (r["doc_id"], r["article_locator"])) if ok(x)), article_id)
+
+
+def get_articles(db: Database, ids: list[str], exact: bool = False) -> list[dict]:
+    """조문 목록. 안내·규칙이 이름으로 부른 조문은 지금 시행 중인 판을, exact면 그 판 그대로(행위일에 맞춰 고른 의무 조항)."""
     out = []
-    for i in ids:
+    for i in ids if exact else dict.fromkeys(in_force(db, x) for x in ids):
         r = db.q1("SELECT * FROM source_articles WHERE id = ?", (i,))
         if r:
             out.append(_article_dto(r, r["text"][:200]))

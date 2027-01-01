@@ -19,6 +19,7 @@ import re
 from collections import Counter
 from typing import Callable
 from . import shape as SH
+from . import trace as TR
 
 Polisher = Callable[[str], "str | None"]
 
@@ -248,6 +249,7 @@ def ask_with(complete_json: Callable[..., dict], sentence: str) -> str | None:
     try:
         raw = complete_json(SYSTEM, "글: " + masked + "\n답:", {"required": ["text"]}, MAX_TOKENS)
     except Exception:  # noqa: BLE001 — 실패하면 규칙 문장을 쓴다
+        TR.dropped("polish", "호출 실패")
         return None
     t = raw.get("text") if isinstance(raw, dict) else None
     if not (isinstance(t, str) and t.strip()):
@@ -273,6 +275,8 @@ def polish(sentence: str, asker: Polisher | None, style: str = "") -> tuple[str,
     if cand.strip() == sentence.strip():
         return sentence, "그대로"
     why = check(sentence, cand, style)
+    if why:
+        TR.dropped("polish", "검사에 걸림")  # 까닭 글에는 담당자 말이 섞여 있어 적지 않는다
     return (sentence, why) if why else (cand.strip(), None)
 
 

@@ -35,7 +35,7 @@ SOURCES = [
     {"file": "행정절차법_제21조_제27조.md", "doc_id": "LAW_APA", "name": "행정절차법", "kind": "법률",
      "issuer": "행정안전부", "url": "https://www.law.go.kr/법령/행정절차법", "retrieved_at": "2026-12-13"},
     {"file": "군인징계령.md", "doc_id": "DEC_MDD", "name": "군인 징계령", "kind": "대통령령",
-     "issuer": "국방부", "url": "https://www.law.go.kr/법령/군인징계령"},
+     "issuer": "국방부", "url": "https://www.law.go.kr/법령/군인징계령", "retrieved_at": "2027-01-01"},
     {"file": "군인징계령시행규칙.md", "doc_id": "RUL_MDD", "name": "군인 징계령 시행규칙", "kind": "국방부령",
      "issuer": "국방부", "url": "https://www.law.go.kr/법령/군인징계령시행규칙"},
     {"file": "징계업무처리훈령.md", "doc_id": "ADM_3084", "name": "국방부 군인·군무원 징계업무처리 훈령", "kind": "국방부훈령(행정규칙)",

@@ -42,7 +42,7 @@ def main() -> int:
     ap.add_argument("--lex-alone", type=float)
     a = ap.parse_args()
     from tests.conftest import PASSWORD, make_api  # noqa: PLC0415
-    from app.retrieval import answer as A, guide as G, semantic as S  # noqa: PLC0415
+    from app.retrieval import guide as G, semantic as S  # noqa: PLC0415
     api = make_api(Path(tempfile.mkdtemp(prefix="da-guide-eval-")))
     api.session = api.post("/v1/auth/setup", {"password": PASSWORD}, mutate=False).json()["data"]["session"]
     db = api.c.app.state.da.require(api.session).db

@@ -1100,14 +1100,14 @@ def _act_items(clause: str) -> tuple[list[dict], str | None]:
             if w.time_text:
                 items.append(_it(_ap("@", "time_text"), w.time_text))
     items += _facts_from_sentence("@", clause, include_specific=False)
-    late = _LATE.search(clause)
+    tardy = _LATE.search(clause)
     body = clause
-    if late:
-        t1, t2 = when._times(late.group("t1")), when._times(late.group("t2"))  # noqa: SLF001
+    if tardy:
+        t1, t2 = when._times(tardy.group("t1")), when._times(tardy.group("t2"))  # noqa: SLF001
         if t1 and t2:
-            word = late.group("w")
+            word = tardy.group("w")
             items += [_it(_ap("@", "leave_from"), t1[0]), _it(_ap("@", "leave_to"), t2[0]), _it(_ap("@", "late_arrival"), word)]
-            motive = [m for m in _MOTIVE.finditer(_strip_when(clause[: late.start()])) if not _TIMEWORD.match(m.group(0))]
+            motive = [m for m in _MOTIVE.finditer(_strip_when(clause[: tardy.start()])) if not _TIMEWORD.match(m.group(0))]
             if motive:
                 items.append(_it(_ap("@", "circumstance"), motive[-1].group(0).strip()))
             items.append(_it(_ap("@", "specific"), f"{t1[0]}까지 {word}하여야 함에도 {t2[0]}경 {word}함"))
@@ -1136,7 +1136,7 @@ def _act_items(clause: str) -> tuple[list[dict], str | None]:
             body = re.sub(re.escape(loc) + r"에서\s", " ", body, count=1).strip()
     content = _content_of(_strip_when(clause, times=False)) or _content_of(clause)
     items += [_it(_ap("@", "content"), content), _it(_ap("@", "title"), content[:40])]
-    if not late and body and not concrete.category(body):
+    if not tardy and body and not concrete.category(body):
         items.append(_it(_ap("@", "specific"), formal(_close_verb_go(body.strip().rstrip(",. ")))))
     return items, need_year
 

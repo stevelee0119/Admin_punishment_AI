@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 from . import shape as SH
+from . import trace as TR
 
 # 고칠 수 있는 행위 칸(사실 서술 칸). 날짜·시각·건명·의무 근거·AI 표시 칸은 건드리지 않는다.
 TEXT_KEYS = ("content", "specific", "act_sentence", "location", "target", "count_text", "means", "amount",
@@ -712,5 +713,8 @@ def ask_with(complete_json, acts: list[dict], said: str) -> Reading | None:
                 if r2.edits and len(unused_values(acts, r2, said)) < len(left):
                     r = r2
     except Exception:  # noqa: BLE001 — 모델 오류·대기 상한 초과는 규칙 결과로
+        TR.dropped("change", "호출 실패")
         return None
+    if r.hint and not r.edits:
+        TR.dropped("change", "검사에 걸림")
     return r
