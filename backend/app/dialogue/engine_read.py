@@ -353,7 +353,7 @@ def _change_items(case: dict, text: str, st: dict, flags: list[str]) -> tuple[li
             covered = False  # 규칙이 읽은 칸과 AI가 가리킨 구절의 칸이 다르다: 규칙 결과를 그대로 쓰지 않고 AI 경로로 그 말에 맞게 응답
         res = _change_ai_first(case, text, n, st, covered, partial=bool(cand) and not covered)
         if res is not None:
-            return res
+            return _with_record(case, res[0], rv.items), res[1]
         st["_change_ai_done"] = 1
     if listed:
         st.pop("change_text", None)
@@ -443,6 +443,13 @@ def _ai_disagrees(case: dict, text: str, n: int | None, st: dict, cand: list[dic
     rule_keys = {it["path"].rsplit("/", 1)[-1] for it in cand if it.get("path", "").startswith("/acts/")}
     rule_keys -= {"specific", "title", "act_sentence"}
     return bool(ai_keys) and bool(rule_keys) and not (ai_keys & rule_keys)
+
+
+def _with_record(case: dict, items: list[dict], by_rule: list[dict]) -> list[dict]:
+    """AI가 직접 고친 혐의사실 문장의 구절을 바꿨으면, 그 일의 기록에서 규칙이 읽은 같은 고침도 함께 넣는다(문장과 기록이 어긋나지 않게, 2027-01-01)."""
+    have = {it["path"] for it in items}
+    edited = {a["id"] for a in case["acts"] if plan.val(a["fields"], "act_sentence") and _ap(a["id"], "act_sentence") in have}
+    return items + [it for it in by_rule if it["path"] not in have and it["path"].split("/")[2] in edited]
 
 
 def _change_ai_first(case: dict, text: str, n: int | None, st: dict, covered: bool, partial: bool) -> tuple[list[dict], str | None] | None:

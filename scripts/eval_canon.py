@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT / "backend"))
 _sp = importlib.util.spec_from_file_location("eval_dialogue", ROOT / "scripts" / "eval_dialogue.py")
 EV = importlib.util.module_from_spec(_sp)
 _sp.loader.exec_module(EV)
-SKIP = re.compile(r"/(?:polished|polished_from|kind_ai|kind_ai_from|linked_act_ids)$")
+SKIP = re.compile(r"/(?:polished|polished_from|sentence_from|kind_ai|kind_ai_from|linked_act_ids)$")
 
 
 # 정상 답 파일의 '해당돼요.'는 예전 질문('해당되나요?')의 답이다. 지금 질문은 언제 요청했는지를 묻는다(2026-12-13).

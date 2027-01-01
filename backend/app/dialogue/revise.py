@@ -338,7 +338,7 @@ def new_value(post: str, after_old: str | None = None, clause: bool = False) -> 
 # ---------- 행위 보기 ----------
 def _vals(act: dict) -> dict[str, str]:
     return {k: c["value"] for k, c in act["fields"].items()
-            if isinstance(c, dict) and c.get("knowledge_state") == "known" and isinstance(c.get("value"), str) and c["value"]}
+            if k != "sentence_from" and isinstance(c, dict) and c.get("knowledge_state") == "known" and isinstance(c.get("value"), str) and c["value"]}
 
 
 def _as_act(act: dict, work: dict[str, str]) -> dict:

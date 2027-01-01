@@ -18,6 +18,7 @@ from ..services import cases as case_svc
 from . import apply as A
 from . import morph as MO  # noqa: E402
 from . import charges as CH
+from . import directedit as DE
 from . import late, plan, when
 from . import amend as AM
 from . import early as EY
@@ -920,6 +921,8 @@ def _current(case: dict, step: int, st: dict) -> plan.Question | None:
         return plan.Question("recusal", C.ASK["recusal_check"])
     if pend.get("need") == "which_act":
         return plan.Question("which_act", C.ASK["which_act"])
+    if pend.get("need") == "sentence_gap":  # 직접 고친 문장에서 옛 값을 찾지 못해 묻는 중(2027-01-01)
+        return plan.Question("sentence_gap", _gap_text(case, pend["gaps"][0], C.SENTENCE_GAP), None, pend["gaps"][0]["act_id"])
     if pend.get("need") == "confirm_place":  # 근거 없이 고른 다른 칸을 넣기 전에 되묻는 중(2026-12-06 P2)
         return plan.Question("confirm_place", P.confirm_text(pend.get("placed") or []))
     if st.get("correcting"):
@@ -1085,6 +1088,7 @@ def _turn_amend(tn: _Turn):
         if pv:
             payload.update(preview=pv, preview_head=C.PREVIEW)
         tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "applied", payload, tn.rid))
+        tn.out += _sentence_gap(tn.db, tn.case, tn.step, tn.st, res, tn.rid, ask=not (am.rest.strip() or am.ask))
         npn = late.notice_period_note(tn.case, {c["path"] for c in res.changes})
         if npn:
             from ..retrieval import knowledge  # noqa: PLC0415
@@ -1110,6 +1114,53 @@ def _turn_amend(tn: _Turn):
         nq = _current(tn.case, tn.step, tn.st)
         if nq:
             tn.out.append(_question_msg(tn.db, tn.case, tn.step, nq, tn.rid, lead=C.BACK_TO))
+    _save(tn.db, tn.case["id"], tn.step, tn.st)
+    return tn.out
+
+
+def _gap_text(case: dict, gap: dict, text: str) -> str:
+    """직접 고친 문장에서 찾지 못한 값 안내·물음."""
+    a = _act(case, gap["act_id"]) or case["acts"][0]
+    values, rule = DE.shown(gap["left"]), DE.rule(case, a, a["fields"])
+    return text.format(nth=f"{a['position']}항", values=values, eul=A_.josa(values.rstrip("’"), "을/를")[-1],
+                       sentence=plan.val(a["fields"], "act_sentence") or "", rule=rule)
+
+
+def _sentence_gap(tn_db, case, step, st, res, rid, ask: bool) -> list[dict]:
+    """직접 고친 문장에서 고칠 자리를 정하지 못했으면 다음 질문으로 묻는다(다른 되묻기가 있으면 알림만)."""
+    if res.gaps and ask and not st.get("pending"):
+        st["pending"] = {"need": "sentence_gap", "gaps": res.gaps}
+        return []
+    return [_msg(tn_db, case, step, "assistant", "notice", {"level": "warning", "text": _gap_text(case, g, C.SENTENCE_GAP_NOTE)}, rid) for g in res.gaps]
+
+
+def _turn_gap(tn: _Turn):
+    """'직접 고친 문장을 어떻게 할까요'의 답: 그대로 / 프로그램 문장 / 새 문장. 다른 말이면 문장은 두고 보통 말로 읽는다."""
+    if (tn.st.get("pending") or {}).get("need") != "sentence_gap":
+        return None
+    gaps = tn.st.pop("pending")["gaps"]
+    b, act_id = _bare(tn.text).strip(" .,!~"), gaps[0]["act_id"]
+    path, src = _ap(act_id, "act_sentence"), _ap(act_id, "sentence_from")
+    if re.fullmatch(r"1(?:번|번이요|번으로\s*\S+)?|(?:지금\s*(?:문장|글)\s*)?그대로(?:\s*\S+){0,2}", b):
+        a = _act(tn.case, act_id)
+        A.apply_values(tn.db, tn.case, [_it(src, DE.rule(tn.case, a, a["fields"]))], tn.u["id"])  # 확인한 것으로 적는다(작성 완료 때 다시 묻지 않게)
+        tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "notice", {"text": C.SENTENCE_KEPT}, tn.rid))
+    elif re.fullmatch(r"2(?:번|번이요|번으로\s*\S+)?|(?:사건\s*정보로\s*)?다시\s*만든\s*(?:문장|글)\S*(?:\s*\S+){0,2}", b):
+        res = A.clear_values(tn.db, tn.case, [path, src], tn.u["id"])
+        tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "applied", {"text": C.SENTENCE_RULE, "changes": res.changes[:1], "undo_message_id": tn.u["id"]}, tn.rid))
+    elif re.match(r"(?:그럼에도\s*불구하고\s*)?징계혐의자는\s", tn.text.strip()):
+        a = _act(tn.case, act_id)
+        res = A.apply_values(tn.db, tn.case, [_it(path, tn.text.strip()), _it(src, DE.rule(tn.case, a, a["fields"]))], tn.u["id"])
+        tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "applied", {"text": _ack(res.changes, [], tn.st), "changes": _shown_changes(res.changes, tn.step),
+                                                                             "undo_message_id": tn.u["id"]}, tn.rid))
+    else:
+        return None
+    tn.case = _fresh(tn.db, tn.case["id"])
+    if gaps[1:]:
+        tn.st["pending"] = {"need": "sentence_gap", "gaps": gaps[1:]}
+    nq = _current(tn.case, tn.step, tn.st)
+    if nq:
+        tn.out.append(_question_msg(tn.db, tn.case, tn.step, nq, tn.rid, lead=C.BACK_TO))
     _save(tn.db, tn.case["id"], tn.step, tn.st)
     return tn.out
 
@@ -1786,6 +1837,7 @@ def _turn_apply(tn: _Turn):
         if pv:
             tn.payload.update(preview=pv, preview_head=C.PREVIEW)
         tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "applied", tn.payload, tn.rid))
+        tn.out += _sentence_gap(tn.db, tn.case, tn.step, tn.st, tn.res, tn.rid, ask=not tn.follow)
         if tn.place_note:  # AI가 고른 다른 빈 칸에 넣었음을 알린다(되돌리기: '취소해 주세요')
             tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "notice", {"text": tn.place_note}, tn.rid))
         npn = late.notice_period_note(tn.case, {c["path"] for c in tn.res.changes}) if tn.step >= 5 else None
@@ -1905,7 +1957,7 @@ def _turn_next(tn: _Turn):
     return tn.out
 
 
-_TURN_STAGES = (_turn_begin, _turn_commands, _turn_pending, _turn_other, _turn_interpret, _turn_slot, _turn_settle, _turn_apply, _turn_next)
+_TURN_STAGES = (_turn_begin, _turn_gap, _turn_commands, _turn_pending, _turn_other, _turn_interpret, _turn_slot, _turn_settle, _turn_apply, _turn_next)
 
 
 def _reask(db, case, step, st, q, changed: bool, rid, uid=None) -> tuple[list[dict], bool]:
@@ -1976,7 +2028,7 @@ def _swap_phrase(db, case, step, st, cmd, u, rid) -> list[dict] | None:
     pv = _preview(case, res.changes) if step <= 4 else None
     if pv:
         payload.update(preview=pv, preview_head=C.PREVIEW)
-    out = [_msg(db, case, step, "assistant", "applied", payload, rid)]
+    out = [_msg(db, case, step, "assistant", "applied", payload, rid)] + _sentence_gap(db, case, step, st, res, rid, ask=True)
     nq = _current(case, step, st)
     if nq:
         out.append(_question_msg(db, case, step, nq, rid, lead=C.BACK_TO))
@@ -2029,6 +2081,8 @@ def _edit(db, case, step, st, cmd, text, extractor, u, rid) -> list[dict] | None
             if follow and not items:
                 _save(db, case["id"], step, st)
                 return [_msg(db, case, step, "assistant", "question", {"slot": slot, "text": follow, "act_id": act["id"]}, rid)]
+            if cmd.key == "count_text" and plan.val(act["fields"], "count_text") is None:  # 행위 글에 적힌 횟수가 하나면 그것을 고친다(2027-01-01)
+                items = RV.read(case, f"횟수는 {cmd.value}", act["position"]).items or items
         elif cmd.ftype in ("date", "datetime"):
             v, follow, _src = late._resolve_dt("edit", cmd.value, st, need_time=cmd.ftype == "datetime")
             st.pop("pending", None)
@@ -2052,6 +2106,7 @@ def _edit(db, case, step, st, cmd, text, extractor, u, rid) -> list[dict] | None
         if pv:
             payload.update(preview=pv, preview_head=C.PREVIEW)
         out.append(_msg(db, case, step, "assistant", "applied", payload, rid))
+        out += _sentence_gap(db, case, step, st, res, rid, ask=True)
     case = _fresh(db, case["id"])
     nq = _current(case, step, st)
     if nq:

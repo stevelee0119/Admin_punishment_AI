@@ -15,7 +15,7 @@
  "api/app.py:create_app": 63,
  "retrieval/answer.py:find_sources": 60,
  "dialogue/engine_interp.py:_fix_by_old_value": 56,
- "dialogue/engine_interp.py:_inline_fixes": 55,
+ "dialogue/engine_interp.py:_inline_fixes": 52,
  "dialogue/late.py:_read_final": 54,
  "dialogue/engine_interp.py:_fix_reread": 52,
  "dialogue/engine_interp.py:_extra_items": 51,

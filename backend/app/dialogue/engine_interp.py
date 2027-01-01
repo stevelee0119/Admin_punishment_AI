@@ -77,7 +77,7 @@ from .engine_public import (  # noqa: F401
 
 # ---------- 말 해석기(P3, 2026-12-06) 연결 ----------
 # 되묻기의 답은 그 되묻기 규칙으로 받는다(해석기를 부르지 않는다)
-_READ_SKIP = {"q_or_a", "confirm_answer", "confirm_place", "place_dt", "which_act", "year", "time", "dt_year", "dt_time", "recusal_check"}
+_READ_SKIP = {"q_or_a", "confirm_answer", "confirm_place", "place_dt", "which_act", "year", "time", "dt_year", "dt_time", "recusal_check", "sentence_gap"}
 
 
 _READ_SKIP_SLOTS = {"which_act", "correction", "confirm_place", "confirm_snapshot"}
@@ -381,8 +381,7 @@ def _inline_fixes(case: dict, step: int, st: dict, cur: plan.Question, ftext: st
                     got = [] if fol else more
                 elif kind == "location":
                     a = _act(case, key)
-                    got = [_it(_ap(key, k), c["value"].replace(str(v), new)) for k, c in a["fields"].items()
-                           if isinstance(c, dict) and c.get("knowledge_state") == "known" and isinstance(c.get("value"), str) and str(v) in c["value"]]
+                    got = [_it(_ap(key, k), x.replace(str(v), new)) for k, x in RV._vals(a).items() if str(v) in x]  # noqa: SLF001
                 elif kind in _TEXT_KINDS:
                     pl = P.verify({"values": [{"field": P.FIELDS[key][0], "quote": new}]}, new, [key])
                     got = [_it(f"/case/{k}", x) for k, x in pl.items]
@@ -1468,7 +1467,7 @@ def _member_resize(case: dict, step: int, text: str) -> bool:
     return step in (5, 6) and bool(case.get("members")) and late.resize_count(text) is not None
 
 
-_REASK_FREE = {"done", "which_act", "confirm_answer", "confirm_place", "confirm_snapshot", "correction"}
+_REASK_FREE = {"done", "sentence_gap", "which_act", "confirm_answer", "confirm_place", "confirm_snapshot", "correction"}
 
 
 def _slot_label(slot: str, items: list[dict]) -> str:
