@@ -111,7 +111,7 @@ def main() -> int:
         from app.inference.llm import LlamaAdapter  # noqa: PLC0415
         test = LlamaAdapter(Path(a.manifest))
         st = test.status()
-        if not st.get("available", True):
+        if not st.available:
             sys.exit(f"AI 모델을 쓸 수 없습니다: {st}")
         from app.inference import llm as K  # noqa: PLC0415
         _chat0 = K._chat  # noqa: SLF001
