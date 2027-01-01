@@ -42,33 +42,64 @@ def _sexual_case(c) -> bool:
 
 
 # 피해자 권리 안내 대상(2026-12-06 사용자 요청). 판단은 건명·행위 낱말로만 하고, 안내 여부는 담당자가 정한다.
-# - 결과 통보 요청권: 징계처분 사유가 징계령 제20조제2항제6호(성폭력범죄)·제8호(성희롱)이면 징계권자가 안내(징계령 제22조의3제1항)
+# - 결과 통보 요청권: 징계처분 사유가 징계령 제20조제2항제6호(성폭력범죄)·제8호(성희롱)이면 징계권자가 안내(징계령 제22조의3제2항, 2026. 12. 10. 시행 판)
 # - 개최일시 안내·진술권: 훈령 제2장 주요사건 중 피해자가 있는 성 관련(제9조)·영내 폭행·가혹행위(제10조) 사건(훈령 제27조)
 _RESULT_WORDS = re.compile(r"성폭력|성희롱|성추행|성폭행|강제추행|성범죄|불법\s*촬영")
+# 지위나 관계의 우위를 이용한 행위(2027-01-01 사용자 결정): 군인사법 제59조제8항제3호(2026. 12. 10. 시행) → 징계령 제22조의3제1항 →
+# 제20조제2항제13호(「공무원 행동강령」 제13조의3의 부당한 행위, 피해자가 개인일 때)·제19호(직장 내 괴롭힘). 부칙(법률 제21765호) 제2조: 시행 뒤 하는 처분부터.
+# 영내 폭행·가혹행위는 대상에 넣지 않는다(사용자 결정): 상대가 아랫사람일 때 우위를 이용한 행위인지 '확인'만 권한다.
+_POWER_WORDS = re.compile(r"갑질|직권\s*남용|괴롭[힘히혔]|따돌[림리렸]|부당한\s*지시|(?<![가-힣])강요")
+_POWER_FROM = "2026-12-10"
+_BELOW = re.compile(r"후임|부하|하급자|후배")
+_VIOLENCE_WORDS = re.compile(r"영내\s*폭행|가혹\s*행위")
 _SCHEDULE_WORDS = re.compile(_RESULT_WORDS.pattern + r"|영내\s*폭행|가혹\s*행위")
 
 
+def _words_of(act) -> str:
+    f = act["fields"]
+    return " ".join(str((f.get(k) or {}).get("value") or "") for k in ("charge_category", "content", "specific", "title", "target"))
+
+
 def _act_words(c) -> str:
-    out = []
-    for a in c.get("acts", []):
-        f = a["fields"]
-        out += [str((f.get(k) or {}).get("value") or "") for k in ("charge_category", "content", "specific", "title")]
-    return " ".join(out)
+    return " ".join(_words_of(a) for a in c.get("acts", []))
+
+
+def _power_words(c) -> bool:
+    """영내 폭행·가혹행위 건명의 행위는 글에 '강요' 같은 낱말이 있어도 보지 않는다(2027-01-01 사용자 결정: 미포함)."""
+    return any(_POWER_WORDS.search(_words_of(a)) for a in c.get("acts", [])
+               if not _VIOLENCE_WORDS.search(str((a["fields"].get("charge_category") or {}).get("value") or "")))
+
+
+def _power(c) -> bool:
+    """제59조제8항제3호(지위·관계의 우위를 이용한 행위)로 보이는 사건인가. 시행 전에 한 처분에는 적용되지 않는다."""
+    if str(_cf(c, "disposition_date") or _POWER_FROM)[:10] < _POWER_FROM:
+        return False
+    return _power_words(c) or "abuse_of_power" in (_cf(c, "violation_types") or [])
+
+
+def victim_power_check(c) -> bool:
+    """영내 폭행·가혹행위의 상대가 아랫사람이라, 지위·관계의 우위를 이용한 행위인지 담당자가 확인해야 하는 사건인가."""
+    words = _act_words(c)
+    return not victim_rights(c)["result"] and bool(_VIOLENCE_WORDS.search(words) and _BELOW.search(words))
 
 
 def victim_rights(c) -> dict:
     """{'result': 결과 통보 요청권 안내 대상, 'schedule': 개최일시 안내·진술권 대상}."""
     words = _act_words(c)
     sexual = bool(_RESULT_WORDS.search(words)) or "sexual_violence" in (_cf(c, "violation_types") or [])
-    return {"result": sexual, "schedule": sexual or bool(_SCHEDULE_WORDS.search(words))}
+    return {"result": sexual or _power(c), "schedule": sexual or bool(_SCHEDULE_WORDS.search(words))}
 
 
 def _victim_rights_text(c) -> str:
     r = victim_rights(c)
     parts = []
     if r["result"]:
-        parts.append("성폭력·성희롱 사건이면 피해자는 징계처분등의 결과를 통보해 달라고 요청할 수 있고, 징계권자는 이 사실을 피해자에게 "
-                     "안내해야 합니다(군인 징계령 제22조의3제1항).")
+        parts.append("성폭력·성희롱이나 지위·관계의 우위를 이용한 행위(갑질·직장 내 괴롭힘 등) 사건이면 피해자는 징계처분등의 결과를 통보해 달라고 "
+                     "요청할 수 있고, 징계권자는 이 사실을 피해자에게 안내해야 합니다(군인사법 제59조제8항 각 호, 군인 징계령 "
+                     "제22조의3제1항·제2항). 지위·관계의 우위를 이용한 행위는 피해자가 개인인 경우이며 2026. 12. 10. 이후의 처분부터 해당합니다.")
+    elif victim_power_check(c):
+        parts.append("상대가 후임·부하이므로 지위나 관계의 우위를 이용한 행위인지 확인해 주세요. 해당하면 피해자에게 징계처분등의 결과 통보를 "
+                     "요청할 수 있다는 사실을 안내해야 합니다(군인사법 제59조제8항제3호, 군인 징계령 제22조의3제1항·제2항).")
     if r["schedule"]:
         parts.append("성폭력·성희롱·영내 폭행·가혹행위 사건(훈령 제2장 주요사건)의 피해자는 신청하면 징계위원회 개최일 3일 전에 개최일시를 "
                      "안내받아 징계위원회에 출석해 진술할 수 있습니다(훈령 제27조, 부득이하면 기간 단축 가능).")
@@ -114,8 +145,8 @@ ADVICE: list[Advice] = [
            ("DEC_MDD:제8조", "ADM_3084:제23조"), "s01_notice", "caution", lambda c: _cf(c, "notice_kind") == "수사기관"),
     # S02
     Advice("a02_victim_rights", 2, "피해자 권리 안내 대상 사건", _victim_rights_text,
-           ("DEC_MDD:제22조의3", "ADM_3084:제27조", "ADM_3084:제9조", "ADM_3084:제10조"), "*", "caution",
-           lambda c: victim_rights(c)["schedule"]),
+           ("DEC_MDD:제22조의3", "LAW_MPA:제59조", "ADM_3084:제27조", "ADM_3084:제9조", "ADM_3084:제10조"), "*", "caution",
+           lambda c: any(victim_rights(c).values())),
     Advice("a02_double", 2, "이중징계 금지",
            "같은 비행 사실에 대해 두 번 징계하거나 두 종류 이상의 징계처분을 함께 할 수 없습니다. 같은 행위로 이미 처분받은 사실이 있는지 확인해 주세요.",
            ("DEC_MDD:제3조",), "s02_narrative"),
@@ -162,6 +193,9 @@ ADVICE: list[Advice] = [
            "징계권자는 별지 제4호서식 경고장을 수여합니다. 일련번호는 징계권자의 경고장 수여일자 순서로 매기고 새 연도마다 다시 시작합니다(훈령 제21조제3항, 서식 작성요령 ①). "
            "④란은 혐의사실을 적고 ‘엄중 문책하여야 할 것이나’로 끝내며, ⑥란에 경고에 그치는 참작사항을 적습니다.",
            ("ADM_3084:제21조",), "w08_warning", "info", lambda c: _warn(c)),
+    # 2단계에서는 드러나지 않고 4단계 비위 유형('갑질')으로 처음 해당하게 된 사건
+    Advice("a04_victim_rights", 4, "피해자 권리 안내 대상 사건", _victim_rights_text, ("DEC_MDD:제22조의3", "LAW_MPA:제59조"), "*", "caution",
+           lambda c: victim_rights(c)["result"] and not (_RESULT_WORDS.search(_act_words(c)) or _power_words(c))),
     # S05 — 조문 문구를 옮긴 것이며 기간 계산은 하지 않는다(법무 검토 전).
     Advice("a05_attend", 5, "출석통지서 도달 시점",
            "징계위원회가 심의 일시 등을 고지할 때에는 출석통지서를 교부하되, 개최일 3일 전에 심의대상자에게 도달되도록 해야 합니다. 부득이한 경우에는 그 기간을 단축할 수 있습니다. 실제 받은 일시를 기록해 두세요.",
