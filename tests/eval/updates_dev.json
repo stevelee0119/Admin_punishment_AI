@@ -1,0 +1,383 @@
+{
+ "note": "2027-01-01 독립 작성자(코드·저장소 미열람, docs/eval/2027-01-01-수정-여러정보입력/작성_지시문.md만 봄) 60건을 문장을 보기 전에 갈래마다 id 해시 순 3건 중 1건 봉인. 작성자 자체 검수만 거침.",
+ "split": "dev",
+ "cases": [
+  {
+   "id": "U01",
+   "type": "A",
+   "slot": "s5",
+   "text": "회의 장소가 바뀌었습니다. 대대 본부 회의실 말고 연대 소회의실에서 엽니다.",
+   "change": {
+    "hearing_place": "연대 소회의실"
+   },
+   "answer": false
+  },
+  {
+   "id": "U02",
+   "type": "A",
+   "slot": "s5",
+   "text": "위원회 개최 예정 시각 14시 → 15시 30분",
+   "change": {
+    "hearing_at": "2026-12-15 15:30"
+   },
+   "answer": false
+  },
+  {
+   "id": "U05",
+   "type": "A",
+   "slot": "s5",
+   "text": "성명에 오타가 있네요. 김가성으로 적어야 합니다",
+   "change": {
+    "name": "김가성"
+   },
+   "answer": false
+  },
+  {
+   "id": "U06",
+   "type": "A",
+   "slot": "s5b",
+   "text": "출석통지서 전달일은 12월 9일로 수정 부탁드립니다",
+   "change": {
+    "attend_at": "2026-12-09 10:00"
+   },
+   "answer": false
+  },
+  {
+   "id": "U07",
+   "type": "A",
+   "slot": "s5b",
+   "text": "의결요구일을 12. 4.로 바꿔 주십시오.",
+   "change": {
+    "referral_date": "2026-12-04"
+   },
+   "answer": false
+  },
+  {
+   "id": "U09",
+   "type": "A",
+   "slot": "s5b",
+   "text": "찾아오는 방법에 적은 층수가 틀렸습니다. 2층이 아니라 3층 회의실이에요",
+   "change": {
+    "directions": "본관 3층 회의실"
+   },
+   "answer": false
+  },
+  {
+   "id": "U10",
+   "type": "A",
+   "slot": "s5b",
+   "text": "징계의결요구 고지서를 12. 8. 10:00에 전달했다고 적었는데 대장을 보니 같은 날 16:20입니다.",
+   "change": {
+    "notice_at": "2026-12-08 16:20"
+   },
+   "answer": false
+  },
+  {
+   "id": "U12",
+   "type": "A",
+   "slot": "s7",
+   "text": "위원회가 실제로 열린 날은 12월 17일이에요. 15일은 잘못 넣은 겁니다",
+   "change": {
+    "held_at": "2026-12-17 14:00"
+   },
+   "answer": false
+  },
+  {
+   "id": "U14",
+   "type": "A",
+   "slot": "s7",
+   "text": "징계권자를 대대장에서 여단장으로 변경하고 관할 위원회도 여단 징계위원회로 변경",
+   "change": {
+    "authority": "여단장",
+    "committee": "여단 징계위원회"
+   },
+   "answer": false
+  },
+  {
+   "id": "U15",
+   "type": "A",
+   "slot": "s7",
+   "text": "출석통지서랑 고지서 모두 12월 9일 11시에 전달했으니 두 개 다 고쳐 주세요",
+   "change": {
+    "attend_at": "2026-12-09 11:00",
+    "notice_at": "2026-12-09 11:00"
+   },
+   "answer": false
+  },
+  {
+   "id": "U16",
+   "type": "A",
+   "slot": "s8",
+   "text": "처분일자 12. 17.로 수정 요망",
+   "change": {
+    "disposition_date": "2026-12-17"
+   },
+   "answer": false
+  },
+  {
+   "id": "U18",
+   "type": "A",
+   "slot": "s8",
+   "text": "계급: 일등병 (상병은 오기임)",
+   "change": {
+    "rank": "일등병"
+   },
+   "answer": false
+  },
+  {
+   "id": "U19",
+   "type": "A",
+   "slot": "s8",
+   "text": "위원회를 실제로는 14시 30분에 시작했습니다. 개최 일시 기록을 여기에 맞춰 주세요.",
+   "change": {
+    "held_at": "2026-12-15 14:30"
+   },
+   "answer": false
+  },
+  {
+   "id": "U20",
+   "type": "A",
+   "slot": "s8",
+   "text": "조치일하고 처분일을 각각 12. 17., 12. 21.로 바꿔주세요",
+   "change": {
+    "action_date": "2026-12-17",
+    "disposition_date": "2026-12-21"
+   },
+   "answer": false
+  },
+  {
+   "id": "U23",
+   "type": "A",
+   "slot": "s9",
+   "text": "처분서 교부 시각 09:00은 잘못 적은 것이고 수령증에는 13:40으로 되어 있습니다.",
+   "change": {
+    "delivered_at": "2026-12-18 13:40"
+   },
+   "answer": false
+  },
+  {
+   "id": "U24",
+   "type": "A",
+   "slot": "s9",
+   "text": "사건 발생 시각이 21:30으로 들어가 있던데 진술서상 20:50이 맞습니다",
+   "change": {
+    "act_time": "20:50"
+   },
+   "answer": false
+  },
+  {
+   "id": "U25",
+   "type": "B",
+   "slot": "s5",
+   "text": "본관 2층 회의실로 적어 주세요. 그리고 위원회 일시는 12월 16일 14시로 변경됐습니다.",
+   "change": {
+    "hearing_at": "2026-12-16 14:00"
+   },
+   "answer": true
+  },
+  {
+   "id": "U26",
+   "type": "B",
+   "slot": "s5",
+   "text": "징계의결 요구일은 12. 8.로 정정합니다. 찾아오는 방법은 위병소 통과 후 우측 첫 번째 건물 2층입니다.",
+   "change": {
+    "referral_date": "2026-12-08"
+   },
+   "answer": true
+  },
+  {
+   "id": "U27",
+   "type": "B",
+   "slot": "s5",
+   "text": "찾아오는 방법: 본관 정문에서 좌측 계단 이용, 2층\n위원회 장소: 대대 본부 회의실 → 본관 소회의실",
+   "change": {
+    "hearing_place": "본관 소회의실"
+   },
+   "answer": true
+  },
+  {
+   "id": "U30",
+   "type": "B",
+   "slot": "s5b",
+   "text": "고지서 전달일을 12월 7일로 바꿔 주시고요, 통지 관련 특이사항은 없습니다",
+   "change": {
+    "notice_at": "2026-12-07 10:00"
+   },
+   "answer": true
+  },
+  {
+   "id": "U31",
+   "type": "B",
+   "slot": "s5b",
+   "text": "대상자가 휴가 중이라 등기우편으로 보냈습니다. 위원회 개최 예정일은 12. 17.로 연기됨",
+   "change": {
+    "hearing_at": "2026-12-17 14:00"
+   },
+   "answer": true
+  },
+  {
+   "id": "U32",
+   "type": "B",
+   "slot": "s5b",
+   "text": "특별한사정 없음\n군번 25-71234567 → 25-71243567",
+   "change": {
+    "service_number": "25-71243567"
+   },
+   "answer": true
+  },
+  {
+   "id": "U34",
+   "type": "B",
+   "slot": "s7",
+   "text": "위원회를 실제로 연 시각이 15시라 이것부터 고쳐 주세요. 조치는 2026. 12. 16. 확인입니다.",
+   "change": {
+    "held_at": "2026-12-15 15:00"
+   },
+   "answer": true
+  },
+  {
+   "id": "U36",
+   "type": "B",
+   "slot": "s7",
+   "text": "비위 날짜는 11. 3.이 아닌 11. 4.로 정정하고, 조치는 2026. 12. 17. 유예입니다.",
+   "change": {
+    "act_date": "2026-11-04"
+   },
+   "answer": true
+  },
+  {
+   "id": "U39",
+   "type": "B",
+   "slot": "s8",
+   "text": "2026. 12. 21. 10:00 중대장실에서 교부함. 소속은 1중대가 아니라 본부중대임",
+   "change": {
+    "unit": "제3보병대대 본부중대"
+   },
+   "answer": true
+  },
+  {
+   "id": "U40",
+   "type": "B",
+   "slot": "s8",
+   "text": "2026. 12. 18. 14:00 본인에게 직접 전달. 의결 결과는 견책으로 정정 바람",
+   "change": {
+    "decision": "견책"
+   },
+   "answer": true
+  },
+  {
+   "id": "U41",
+   "type": "B",
+   "slot": "s9",
+   "text": "명령은 2026년 12월 21일에 발령했습니다. 처분서 전달 일시는 12월 19일 09시로 수정해 주세요.",
+   "change": {
+    "delivered_at": "2026-12-19 09:00"
+   },
+   "answer": true
+  },
+  {
+   "id": "U42",
+   "type": "B",
+   "slot": "s9",
+   "text": "군기교육 입소일을 12월 23일로 늦췄습니다. 명령 발령일은 2026. 12. 19.입니다.",
+   "change": {
+    "edu_date": "2026-12-23"
+   },
+   "answer": true
+  },
+  {
+   "id": "U43",
+   "type": "B",
+   "slot": "s9",
+   "text": "2026. 12. 18. 발령. 인사명령 통보처에 인사과라고 썼는데 인사행정과로 바꿔야 합니다",
+   "change": {
+    "order_to": "인사행정과"
+   },
+   "answer": true
+  },
+  {
+   "id": "U45",
+   "type": "C",
+   "slot": "s5",
+   "text": "위원회 장소를 나중에 바꾸면 출석통지서를 다시 보내야 하나요?",
+   "change": {},
+   "answer": false
+  },
+  {
+   "id": "U47",
+   "type": "C",
+   "slot": "s5b",
+   "text": "출석통지서를 전달한 날 대상자가 외래진료 중이어서 중대장이 대신 수령했습니다.",
+   "change": {},
+   "answer": true
+  },
+  {
+   "id": "U48",
+   "type": "C",
+   "slot": "s5b",
+   "text": "출석통지서는 위원회 개최일 며칠 전까지 전달해야 하나요?",
+   "change": {},
+   "answer": false
+  },
+  {
+   "id": "U51",
+   "type": "C",
+   "slot": "s8",
+   "text": "처분일 당일인 2026. 12. 18. 16:00에 중대장이 직접 전달했습니다.",
+   "change": {},
+   "answer": true
+  },
+  {
+   "id": "U52",
+   "type": "C",
+   "slot": "s8",
+   "text": "처분일이 징계권자 조치일보다 이틀 늦어도 문제 없는지 궁금합니다",
+   "change": {},
+   "answer": false
+  },
+  {
+   "id": "U54",
+   "type": "C",
+   "slot": "s9",
+   "text": "처분서를 전달한 다음 날인 2026. 12. 19.에 발령했습니다",
+   "change": {},
+   "answer": true
+  },
+  {
+   "id": "U55",
+   "type": "D",
+   "slot": "s5",
+   "text": "날짜가 하나 잘못 들어갔네요. 12월 9일로 고쳐 주세요",
+   "change": {},
+   "answer": false,
+   "ask": true
+  },
+  {
+   "id": "U58",
+   "type": "D",
+   "slot": "s8",
+   "text": "앞에 입력한 일자를 12월 17일로 정정해 주세요.",
+   "change": {},
+   "answer": false,
+   "ask": true
+  },
+  {
+   "id": "U59",
+   "type": "D",
+   "slot": "s9",
+   "text": "10시로 되어 있는 것을 10시 30분으로 고쳐주세요",
+   "change": {},
+   "answer": false,
+   "ask": true
+  },
+  {
+   "id": "U60",
+   "type": "D",
+   "slot": "s9",
+   "text": "장소가 잘못됐습니다. 본관 1층으로 바꿔 주세요",
+   "change": {},
+   "answer": false,
+   "ask": true
+  }
+ ]
+}

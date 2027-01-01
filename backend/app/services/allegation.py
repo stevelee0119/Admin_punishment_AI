@@ -214,6 +214,7 @@ def to_past(s: str) -> str:
 
 
 DAYPART = r"(?:오전|오후|새벽|아침|낮|저녁|밤|심야|야간)"
+CLOCK_HEAD = re.compile(r"^\s*(?:오전|오후|새벽|아침|저녁|밤)?\s*(?:\d{1,2}시(?:\s*\d{1,2}분|\s*반)?|\d{1,2}:\d{2})\s*(?:경|쯤|즈음)?(?:에)?\s+(?!부터|까지)")
 DAYPART_HEAD = re.compile(rf"^{DAYPART}(?:에|중에|시간에)?\s+")
 
 
@@ -274,6 +275,15 @@ def join_decimal(text: str) -> str:
     return _DECIMAL.sub(r"\1.\2", text or "")
 
 
+def _no_second_time(start: str, specific: str, fresh: bool) -> str:
+    """일시에 시각·때를 썼으면 행위 문장 맨 앞의 시각('오후에')은 다시 쓰지 않는다. fresh: 처음 말을 그대로 쓰는 중('21시 30분경 …', 2027-01-01)."""
+    if not re.search(r"\d{2}:\d{2}경|시간불상경", start):
+        return specific
+    if fresh:
+        specific = CLOCK_HEAD.sub("", specific, count=1)
+    return DAYPART_HEAD.sub("", specific, count=1)
+
+
 def compose_act(case: dict, act: dict, polished: bool = True) -> str:
     """기재례 순서(일시 → 장소 → 경위 → 상대방 → 실제 말·행동 → 횟수)로 의무위반행위 문장을 엮고, 의무 문장·결론을 붙인다.
     사용자가 말한 사실만 쓴다(새 사실을 만들지 않음)."""
@@ -320,8 +330,7 @@ def compose_act(case: dict, act: dict, polished: bool = True) -> str:
         parts.append(f"근무지인 {josa(loc, '을/를')} 이탈하여")
     specific = ST.written(to_past(raw), ST.label_of(_v(f.get("content")))) if raw else "[확인 필요: 실제 말·행동]"  # 구어 → 기재례 문체
     specific = join_decimal(specific)
-    if re.search(r"\d{2}:\d{2}경|시간불상경", start):
-        specific = DAYPART_HEAD.sub("", specific, count=1)  # 일시에 시각·때를 썼으면 행위 문장 앞의 '오후에'는 다시 쓰지 않는다
+    specific = _no_second_time(start, specific, fresh=not _v(f.get("specific")))
     specific = ST.frame(specific, raw or "", {k: _v(f.get(k)) for k in ("bac", "means", "body_part", "distance", "classified",
                                                                      "amount", "document", "doc_author", "doc_permission",
                                                                      "before_text", "after_text")}, kind)

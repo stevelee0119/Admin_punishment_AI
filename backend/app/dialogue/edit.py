@@ -49,6 +49,12 @@ def _nth(g: str | None) -> int | None:
     return int(g) if g.isdigit() else _ORD.get(g)
 
 
+def _elsewhere(w: str) -> bool:
+    """제 이름이 따로 있는 항목인가: '위원회 장소'는 '장소'(비위 장소)가 아니다(2027-01-01). '2생활관이라는 장소'는 '장소'다."""
+    sq = re.sub(r"\s+", "", w)
+    return any(sq.endswith(n) for n in F.called() if len(n) > 2)
+
+
 def find_field(word: str, step: int) -> tuple[str, str, str, str] | None:
     """(scope, key, label, type) — 같은 단계의 칸을 먼저 찾는다."""
     w = re.sub(r"\s+", " ", word.strip())
@@ -59,7 +65,7 @@ def find_field(word: str, step: int) -> tuple[str, str, str, str] | None:
         spec = F.FIELDS.get(f"{scope}/{key}")
         return scope, key, spec.label if spec else w, spec.type if spec else "text"
     cands = [s for s in F.FIELDS.values() if s.scope in ("subject", "case", "act") and s.type in ("text", "date", "datetime")
-             and (s.label == w or w in s.label or s.label in w)]
+             and (s.label == w or w in s.label or (not _elsewhere(w) and s.label in w))]
     if not cands:
         return None
     cands.sort(key=lambda s: (s.label != w, s.step != step, len(s.label)))

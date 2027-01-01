@@ -85,7 +85,8 @@ def test_confirmed_without_decision_does_not_loop(flow):  # noqa: F811
 def test_hearing_place_value_is_only_the_place(flow, said, place):  # noqa: F811
     t = flow.turn("base", 5, "hearing", said)
     assert t.diff.get("case/hearing_place") == place, t.diff
-    assert "act1/location" not in t.diff
+    # '비위 장소는 …'이라고 밝혀 말하면 그 장소를 고치고(2027-01-01 사용자 지시), 이름 없이 말한 장소는 비위 장소를 건드리지 않는다
+    assert t.diff.get("act1/location") == ("3생활관" if said.startswith("비위 장소") else None)
 
 
 def test_skip_notice_wording(flow):  # noqa: F811

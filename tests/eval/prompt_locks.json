@@ -126,6 +126,13 @@
    "measured": "2026-12-09",
    "score": "점수 기록 없음 — 교재를 넣을 때 다시 잰다",
    "record": "docs/eval/2026-12-09-교재검색"
+  },
+  "fixread.SYSTEM": {
+   "sha": "8d52cd44fb7fceb2",
+   "eval": "scripts/eval_updates_set.py tests/eval/updates_dev.json · updates_holdout.json",
+   "measured": "2027-01-01",
+   "score": "개발 39/39 · 봉인 18/21(잘못 저장 1), Linux",
+   "record": "docs/eval/2027-01-01-수정-여러정보입력"
   }
  }
 }

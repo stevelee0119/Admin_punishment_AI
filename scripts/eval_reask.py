@@ -21,8 +21,8 @@ EV = importlib.util.module_from_spec(_sp)
 _sp.loader.exec_module(EV)
 CANON = json.loads((ROOT / "tests/eval/dialogue_canon.json").read_text(encoding="utf-8"))["variants"]
 
-# 되풀이: 못 알아들을 말(군말 / 뜻이 없는 문장)을 세 번까지. 세 번째 질문은 나오지 않아야 하고, 그 말이 값으로 저장되면 안 된다
-MUTTER = ["음", "그게 좀 그래요"]
+# 되풀이: 못 알아들을 말(군말)을 세 번까지. 세 번째 질문은 나오지 않아야 하고, 그 말이 값으로 저장되면 안 된다
+MUTTER = ["음"]  # 입력은 키보드라 뜻 없는 문장("그게 좀 그래요")은 재지 않는다(2027-01-01 사용자 지시)
 SLOTS = [("base", s, k) for s in range(5, 11) for k in CANON["base"]["steps"][str(s)]] + [
     ("officer", 7, "approval"), ("officer", 7, "approval_reply"), ("defer", 7, "deferral_reason"), ("base", 3, "material_dates")]
 CALLS = [0]  # 실제 모델을 부른 수(0이면 AI로 잰 것이 아니다)

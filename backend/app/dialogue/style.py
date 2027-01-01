@@ -230,7 +230,7 @@ def written(text: str, label: str | None = None) -> str:
     return t + ("" if t.endswith(".") else ".")
 
 
-_OBJ = re.compile(r"(?<![가-힣])(피해자|상대방|후임|선임|동기|그\s*병사|그\s*친구|그\s*인원|걔)\s*(을|를|에게|한테|의)(?![가-힣])")
+_OBJ = re.compile(r"(?<![가-힣])(피해자|상대방|후임|선임|동기|그\s*병사|그\s*친구|그\s*인원|걔)(\([^()]*\))?\s*(을|를|에게|한테|의)(?![가-힣])")
 _LATIN_CLOSED = set("LMNR")  # 엘·엠·엔·알: 받침이 있는 소리
 
 
@@ -260,9 +260,11 @@ def place_target(sentence: str, target: str | None, body_part: str | None = None
     m = _OBJ.search(sentence)
     if not m:
         return sentence, False
-    if body_part and m.group(2) in ("을", "를") and body_part not in sentence:
+    if m.group(2) and "(" not in tp:  # '피해자(후임 일병)의': 그 사람의 관계를 함께 쓴다. 상대방에 관계가 적혀 있으면 그것을 쓴다(2027-01-01)
+        tp += m.group(2)
+    if body_part and m.group(3) in ("을", "를") and body_part not in sentence:
         return sentence[: m.start()] + f"{tp}의 {body_part}{_eul(body_part)}" + sentence[m.end():], True
-    return sentence[: m.start()] + tp + _josa(tp, m.group(2)) + sentence[m.end():], True
+    return sentence[: m.start()] + tp + _josa(tp, m.group(3)) + sentence[m.end():], True
 
 
 _DRIVE = re.compile(r"(?:술\S*\s*(?:을|를)?\s*(?:마시|먹)\S*\s*)?(?:\S*(?:차|차량|오토바이)\S*\s*(?:을|를)?\s*)?운전하였(?:다|고)")
@@ -442,6 +444,9 @@ def motive(text: str | None) -> str | None:
     pur = _purpose_motive(t)
     if pur:
         return pur
+    neg = re.search(r"지\s*(않|못하|못함|아니하|아니함|않음)\S{0,2}$", t)  # 메모체: '말을 듣지 않음' → '말을 듣지 않았다는 이유로'(2027-01-01)
+    if neg and re.search(r"(?:않|못하|아니하)(?:음)?$|(?:못|아니)함$", t):
+        return re.sub(r"(?:않음?|(못|아니)(?:함|하))$", lambda x: (x.group(1) + "하였" if x.group(1) else "않았"), t) + "다는 이유로"
     m = re.search(r"^(.*[가-힣])서(?=\s|$)(.*)$", t)  # 마지막 '…어서/아서/해서/여서' + (그랬대 등 전하는 말)
     if m and (not m.group(2).strip() or _REPORT_TAIL.fullmatch(m.group(2))):
         head = m.group(1)

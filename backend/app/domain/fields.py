@@ -342,3 +342,77 @@ def validate_value(ref: FieldRef, value: Any, knowledge_state: str) -> Any:
     if spec.type == "enum" and value not in spec.choices:
         raise _err("INVALID_CHOICE", f"{spec.label} 선택값이 올바르지 않습니다.", ref.path)
     return value
+
+
+# ---- 항목을 부르는 이름(2027-01-01): 말로 고치기(dialogue/amend)가 글자 그대로 견주어 칸을 찾는다 ----
+# 이름표(label)와 대화 이름(talk)은 저절로 들어간다. 여기에는 문서·실무에서 같은 칸을 달리 부르는 이름만 적는다.
+GENERIC_PLACE = frozenset({"장소"})                      # 어느 장소·일시인지 이름만으로는 가릴 수 없는 말
+GENERIC_WHEN = frozenset({"일시", "일자", "날짜", "시간", "시각"})
+_WHEN_WORDS = ("일시", "일자", "날짜", "시간", "시각")
+
+
+def _mix(heads: tuple[str, ...], tails: tuple[str, ...]) -> tuple[str, ...]:
+    return tuple(h + t for h in heads for t in tails)
+
+
+_GIVEN = _mix(("전달", "교부", "수령", "도달"), ("일", *_WHEN_WORDS))
+_CALLED: dict[str, tuple[str, ...]] = {
+    "subject/name": ("이름", "성명"),
+    "subject/rank": ("계급",), "subject/unit": ("소속", "소속부대"), "subject/position": ("직책",), "subject/service_number": ("군번",),
+    "subject/unit_at_act": ("당시소속", "혐의당시소속"), "subject/rank_at_act": ("당시계급", "혐의당시계급"),
+    "subject/position_at_act": ("당시직책", "혐의당시직책"),
+    "act/when": (*_mix(("비위", "행위", "사건", "혐의", "위반", "발생", "비위행위"), _WHEN_WORDS), "비위일", "행위일"),
+    "act/location": _mix(("비위", "행위", "사건", "혐의", "위반", "발생", "비위행위"), ("장소",)),
+    "act/target": ("상대방",),
+    "act/circumstance": ("경위", "동기", "비위동기", "비위경위"),
+    "case/official_number": ("징계번호",),
+    "case/committee_name": ("징계위원회", "관할위원회", "관할징계위원회", "위원회이름", "징계위원회이름", "위원회명", "징계위원회명"),
+    "case/authority_title": ("징계권자",),
+    "case/referral_date": ("의결요구일자", "의결요구날짜", "징계의결요구일", "요구일"),
+    "case/hearing_datetime": (*_mix(("위원회", "징계위원회", "개최", "위원회개최", "징계위원회개최", "개최예정", "위원회개최예정", "심의"), _WHEN_WORDS),
+                              "개최일", "위원회개최일", "징계위원회개최일", "개최예정일", "위원회개최예정일", "심의일"),
+    "case/hearing_place": _mix(("위원회", "징계위원회", "개최", "위원회개최", "징계위원회개최", "출석", "심의", "회의"), ("장소",)),
+    "case/hearing_directions": ("찾아오는길", "오시는길"),
+    "case/notice_received_at": _mix(("고지서", "징계의결요구고지서"), _GIVEN),
+    "case/attend_received_at": _mix(("출석통지서",), _GIVEN),
+    "case/hearing_held_at": (*_mix(("실제개최", "실제위원회개최"), ("일", *_WHEN_WORDS)),),
+    "case/decision_disposition": ("의결결과", "의결처분"),
+    "case/final_disposition": ("최종처분",),
+    "case/action_date": ("조치일", "조치일자", "징계권자조치일자"),
+    "case/disposition_date": ("처분일자", "처분날짜", "징계처분일"),
+    "case/delivered_at": _mix(("처분서", "징계처분서"), _GIVEN),
+    "case/recipient_order": ("인사명령통보처", "통보처", "인사명령통보수신처"),
+    "case/order_date": ("발령일", "명령발령일자", "인사명령발령일"),
+    "case/edu_planned_date": ("입소예정일", "입소일", "입교일", "군기교육입소일", "군기교육입소예정일"),
+    "case/edu_place": ("입소기관",),
+    "case/recipient_report": ("결과보고처", "결과보고받는곳", "보고처"),
+    "case/report_date": ("결과보고일", "최종결과보고일자"),
+    "member/count": ("위원수", "위원회위원수", "징계위원수", "위원인원"),
+}
+_AUTO_STEPS = 5  # 이 단계부터의 사건 칸은 이름표를 그대로 쓴다(앞 단계 칸은 위 표에 적은 것만 — 대화가 따로 읽는 칸이 많다)
+_CALLED_INDEX: dict[str, tuple[str, ...]] = {}
+
+
+def called() -> dict[str, tuple[str, ...]]:
+    """붙여 쓴 이름 → 칸('case/hearing_place')들. 같은 이름이 둘 이상의 칸을 가리키면 함께 적는다(짐작하지 않고 묻게)."""
+    if not _CALLED_INDEX:
+        idx: dict[str, list[str]] = {}
+        autos = [f"{s.scope}/{s.key}" for s in FIELDS.values()
+                 if s.scope == "case" and s.step >= _AUTO_STEPS and s.type in ("text", "date", "datetime") and s.key != "doc_overrides"]
+        for t in dict.fromkeys([*_CALLED, *autos]):
+            s = FIELDS.get(t)
+            own = (re.sub(r"\(.*?\)", "", x) for x in ((s.label, s.talk) if s and s.scope == "case" else ()) if x)
+            for n in {re.sub(r"\s+", "", x) for x in (*own, *_CALLED.get(t, ()))} - GENERIC_PLACE - GENERIC_WHEN:
+                idx.setdefault(n, []).append(t)
+        _CALLED_INDEX.update({n: tuple(ts) for n, ts in idx.items()})
+    return _CALLED_INDEX
+
+
+def names_of(t: str) -> list[str]:
+    """그 칸을 부르는 이름들."""
+    return [n for n, ts in called().items() if t in ts]
+
+
+def named() -> set[str]:
+    """이름으로 부를 수 있는 칸들."""
+    return {t for ts in called().values() for t in ts}

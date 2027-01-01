@@ -19,6 +19,7 @@ from . import apply as A
 from . import morph as MO  # noqa: E402
 from . import charges as CH
 from . import late, plan, when
+from . import amend as AM
 from . import early as EY
 from . import edit as ED
 from . import intent as I
@@ -350,7 +351,6 @@ from .engine_public import (  # noqa: F401
 from .engine_interp import (  # noqa: F401
     _rule_settles,
     PREV_MAX,
-    _dt_part_fix,
     _ADMIT,
     _ADMIT_ONLY,
     _AFTER_STEM,
@@ -941,13 +941,13 @@ def _handle(db: Database, case: dict, step: int, text: str, extractor: Extractor
             router: "I.Router | None" = None, placer: "P.Placer | None" = None,
             reader: "R.Reader | None" = None, read_all: bool = False, read_wide: bool = False,
             structurer: "SU.Asker | None" = None, polisher=None, recommender=None, polish_later: bool = False,
-            kinder=None, changer=None, locator=None) -> list[dict]:
+            kinder=None, changer=None, locator=None, fixer=None) -> list[dict]:
     """reader(말 해석기, P3)가 있으면 의도 판별(router)·자리 고르기(placer) 대신 한 번의 해석을 함께 쓴다.
     read_all: 규칙이 확신하는 말도 모두 AI에게 먼저 보인다('AI 먼저' 방식, 비교 측정용)."""
     tn = _Turn(
         db=db, case=case, step=step, text=text, extractor=extractor, rid=rid, can_summarize=can_summarize,
         router=router, placer=placer, reader=reader, read_all=read_all, read_wide=read_wide, structurer=structurer,
-        polisher=polisher, recommender=recommender, polish_later=polish_later, kinder=kinder, changer=changer, locator=locator)
+        polisher=polisher, recommender=recommender, polish_later=polish_later, kinder=kinder, changer=changer, locator=locator, fixer=fixer)
     for stage in _TURN_STAGES:  # 단계마다: 이 턴을 끝냈으면 보낼 메시지, 아니면 None
         sent = stage(tn)
         if sent is not None:
@@ -1063,10 +1063,71 @@ def _turn_begin(tn: _Turn):
     tn.out = [tn.u]
 
 
+def _turn_amend(tn: _Turn):
+    """이미 답한 항목을 항목 이름으로 다시 말한 마디를 먼저 떼어 고친다(dialogue/amend, 모든 단계 공통). 남은 말이 없으면 이 턴을 끝낸다."""
+    cur = _current(tn.case, tn.step, tn.st)
+    if cur is not None and cur.slot in ("acts", "more_acts"):
+        tn.text = AM.prose(tn.text) or tn.text  # 개조식('일시: … 장소: …')으로 적은 비위사실은 한 문장으로 이어 읽는다
+    am = AM.answer(tn.case, tn.step, tn.st, tn.text, tn.extractor) or AM.take(tn.case, tn.step, tn.st, cur, tn.text, tn.extractor, tn.fixer)
+    if not am:
+        tn.text = am.rest or tn.text
+        return None
+    if am.items:
+        fresh_snap = bool(tn.case.get("allegation_snapshot") and tn.case["allegation_snapshot"]["is_current"])
+        if tn.step == 4 and plan.rec(tn.case["case_fields"], "allegation_change") and any(i["path"].startswith("/acts/") for i in am.items):
+            am.items.append(_it("/case/allegation_change", "changed"))  # 4단계에서 혐의사실을 고쳐 말함: 달라진 점이 있는 것이다
+        res = A.apply_values(tn.db, tn.case, am.items, tn.u["id"])
+        tn.case = _fresh(tn.db, tn.case["id"])
+        fixed = [c for c in res.changes if c["old"] not in (None, "") and c["old"] != c["new"] and not c["path"].endswith(_HIDE + ("/date_text",))]
+        payload = {"text": _ack(res.changes, fixed, tn.st), "changes": _shown_changes(res.changes, tn.step), "undo_message_id": tn.u["id"]}
+        pv = _preview(tn.case, res.changes) if tn.step <= 4 else None
+        if pv:
+            payload.update(preview=pv, preview_head=C.PREVIEW)
+        tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "applied", payload, tn.rid))
+        npn = late.notice_period_note(tn.case, {c["path"] for c in res.changes})
+        if npn:
+            from ..retrieval import knowledge  # noqa: PLC0415
+            tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "notice", {**npn, "sources": knowledge.get_articles(tn.db, late.NOTICE_SOURCES)}, tn.rid))
+        if fresh_snap and not tn.case["allegation_snapshot"]["is_current"]:
+            tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "notice", {"level": "warning", "text": C.SNAPSHOT_STALE}, tn.rid))
+    if am.placed:
+        tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "notice", {"text": P.note(P.Placement(placed=am.placed))}, tn.rid))
+    told = [C.AMEND_SAME.format(label=x) for x in am.same] + am.notes
+    if told:
+        tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "notice", {"text": _topic_josa(" ".join(told))}, tn.rid))
+    if am.ask and not (am.rest.strip() and "cands" not in am.ask):  # 새 값을 묻는 말 뒤에 다른 질문이 이어지면 그 답을 새 값으로 받지 않는다(번호 고르기만 이어 받음)
+        # 남은 말이 있으면 그 답까지 받고 나서 묻는 것이 아니라, 고칠 것부터 묻는다(남은 말은 다시 말하지 않게 먼저 처리)
+        tn.st["amend"] = {k: v for k, v in am.ask.items() if k != "text"}  # 비었으면 다음 말은 항목 이름으로 다시 읽는다
+    if am.rest.strip():
+        tn.text = am.rest
+        if am.ask:
+            tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "notice", {"text": _topic_josa(am.ask["text"]) + ("" if "cands" in am.ask or "target" not in am.ask else C.AMEND_BY_NAME)}, tn.rid))
+        return None
+    if am.ask:
+        tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "question", {"slot": "amend", "text": _topic_josa(am.ask["text"])}, tn.rid))
+    else:
+        nq = _current(tn.case, tn.step, tn.st)
+        if nq:
+            tn.out.append(_question_msg(tn.db, tn.case, tn.step, nq, tn.rid, lead=C.BACK_TO))
+    _save(tn.db, tn.case["id"], tn.step, tn.st)
+    return tn.out
+
+
+def _topic_josa(text: str) -> str:
+    """안내 글의 '은(는)·을(를)'을 앞 낱말에 맞춘다."""
+    text = re.sub(r"(\S+?)을\(를\)", lambda m: A_.josa(m.group(1), "을/를"), text)
+    text = re.sub(r"(\S)’\(이\)라고", lambda m: m.group(1) + "’" + ("이라고" if A_.josa(m.group(1), "이/가").endswith("이") else "라고"), text)
+    text = re.sub(r"(\S)’\(으\)로", lambda m: m.group(1) + "’" + A_.josa(m.group(1), "으로/로")[1:], text)
+    return re.sub(r"(\S+?)([’\"]?)은\(는\)", lambda m: m.group(1) + m.group(2) + A_.josa(m.group(1), "은/는")[len(m.group(1)):], text)
+
+
 def _turn_commands(tn: _Turn):
     """명령: 취소·말로 고치기·정리 보기·종결 요청. 끝까지 처리했으면 보낼 메시지 목록을 돌려주고, 아니면 None(다음 단계로)."""
     if _CANCEL.match(_bare(tn.text)):
         return tn.out + _cancel(tn.db, tn.case, tn.step, tn.rid)
+    done = _turn_amend(tn)
+    if done is not None:
+        return done
     cmd = ED.parse(_bare(tn.text), tn.step)
     if cmd is None or cmd.kind == "swap":
         cmd = ED.parse(tn.text, tn.step) if (cmd is None and _QUOTED.search(tn.text)) else cmd  # 따옴표로 묶은 구절 바꾸기
@@ -1076,6 +1137,8 @@ def _turn_commands(tn: _Turn):
         cmd = None
     if cmd and _member_resize(tn.case, tn.step, tn.text):
         cmd = None  # '위원을 3명으로 바꿔 줘'는 칸 고치기가 아니라 위원 수를 다시 말한 것(late.answer가 더하거나 뺀다, 2026-12-07)
+    if cmd and tn.step >= 5 and cmd.scope == "act" and not AM.names_act(tn.text, tn.case):
+        cmd = None  # 행위를 가리키지 않은 '시각·장소를 …로'는 비위사실을 바꾸지 않는다
     if cmd:
         tn.res = _edit(tn.db, tn.case, tn.step, tn.st, cmd, tn.text, tn.extractor, tn.u, tn.rid)
         if tn.res is not None:
@@ -1239,9 +1302,6 @@ def _turn_interpret(tn: _Turn):
         fixed = SH.retract(tn.ftext)  # 같은 말 안의 즉시 정정('2번이요. 아 아니에요 1번으로 할게요'): 뒤 값을 쓴다(2026-12-25)
         if fixed:
             tn.ftext = fixed
-        part_fix = _dt_part_fix(tn.case, tn.step, tn.cur, tn.ftext)  # 앞서 답한 일시의 일부만 고쳐 말하기
-        if part_fix:
-            tn.ftext, tn.fix_extra = "", part_fix
     if (tn.ftext and tn.confirm is None and not tn.force_answer and not tn.st.get("pending") and tn.cur.slot not in _READ_SKIP_SLOTS
             and tn.cur.slot not in ("changes", "change") and _NOT_BUT.search(tn.ftext) and not _FIX.match(_bare(tn.ftext))
             # '항목은 값' 한 문장은 항목 고치기 규칙이 읽는다. 문장이 더 있으면 뒤 문장의 고쳐 말하기를 떼어 읽는다
@@ -1676,6 +1736,7 @@ def _turn_apply(tn: _Turn):
         tn.items += [_it(c.path, c.value) for c in tn.cands if c.path not in tn.have and _valid_candidate(tn.ftext, c)]
     was_current = bool(tn.case.get("allegation_snapshot") and tn.case["allegation_snapshot"]["is_current"])
     after = tn.st.pop("after", None)  # 5~10단계 반영 뒤 덧붙일 안내(late가 정함)
+    tn.items = AM.named_only(tn.items, tn.text, tn.case, tn.step)
     if tn.items:
         before_ids = [a["id"] for a in tn.case["acts"]]
         tn.items = _cite_duty_items(tn.db, tn.case, tn.items)

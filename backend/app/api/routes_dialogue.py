@@ -14,6 +14,7 @@ from ..domain.util import loads
 from ..domain.util import now_utc
 from ..services import cases as case_svc
 from ..inference import llm
+from ..dialogue import fixread
 from ..services import conversation as conv
 from fastapi import Request
 from starlette.concurrency import run_in_threadpool
@@ -217,7 +218,7 @@ def register(app, ctx) -> None:
                               router=_router(), placer=_placer(), reader=_reader(step),
                               read_all=ctx.settings.interpret == "always", read_wide=ctx.settings.interpret == "wide",
                               structurer=_structurer(), polisher=_polisher(), recommender=_recommender(), polish_later=True,
-                              kinder=_kinder(), changer=_changer(), locator=_locator())
+                              kinder=_kinder(), changer=_changer(), locator=_locator(), fixer=fixread.reader(ctx.adapter))
             _plan_ahead(ov.db, case_id, step, msgs)
             return msgs, case_svc.get_case(ov.db, case_id)["revision"]
         # 추출에 AI를 쓰면 다른 요청(문장 강조)이 모델을 쓰는 동안 기다릴 수 있다. 이벤트 루프를 막지 않게 작업 스레드에서 처리한다.
