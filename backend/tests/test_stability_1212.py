@@ -158,15 +158,23 @@ def _ai(c: TestClient) -> dict:
 
 
 def test_background_model_load_does_not_delay_start(tmp_path, monkeypatch):
-    monkeypatch.setattr(models_mod, "LlamaAdapter", _SlowLlm)
+    """모델을 여는 일이 끝나지 않았는데 앱이 켜져 있어야 한다(걸린 시간으로 재면 바쁜 서버에서 틀린다 — 2027-01-02 CI)."""
+    gate, loaded = threading.Event(), threading.Event()
+
+    class Held(_SlowLlm):
+        def __init__(self, *a, **k):
+            gate.wait(30)  # 시험이 열어 줄 때까지 로딩이 끝나지 않는다
+            super().__init__(*a, **k)
+            loaded.set()
+    monkeypatch.setattr(models_mod, "LlamaAdapter", Held)
     s = Settings(profile="production", data_dir=tmp_path / "data", model_manifest=_manifest(tmp_path))
-    t0 = time.monotonic()
     app = app_mod.create_app(s, TOKEN, kdf_overrides=FAST_KDF, background_model=True)
-    assert time.monotonic() - t0 < 0.5  # 로딩(0.6초)을 기다리지 않는다
+    assert not loaded.is_set()  # 로딩을 기다리지 않고 켜졌다
     c = TestClient(app, base_url="http://127.0.0.1")
     ai = _ai(c)
     assert ai["available"] is False and "불러오는 중" in ai["reason"]
-    end = time.time() + 5
+    gate.set()
+    end = time.time() + 30
     while not ai["available"] and time.time() < end:
         time.sleep(0.05)
         ai = _ai(c)
