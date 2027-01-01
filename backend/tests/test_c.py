@@ -61,7 +61,7 @@ def test_step5_blocks_until_delivery_and_allows_exception(api):
     ev = api.post(f"/v1/cases/{c['id']}/evaluate", {"purpose": "transition"}, mutate=False).json()["data"]
     st = {r["rule_id"]: r["status"] for r in ev["results"]}
     assert st["P05_HEARING"] == "fail" and st["P05_DELIVERY"] == "fail"
-    assert st["R05_NOTICE_PERIOD"] == "needs_confirmation"  # 법무 검토 전: 계산·판정하지 않음
+    assert st["R05_NOTICE_PERIOD"] == "needs_confirmation"  # 개최 일시를 아직 모름: 계산할 수 없음
     # 사유 없는 예외 진행 거절
     body = {"target_step": 6, "expected_revision": c["revision"], "evaluation_id": ev["evaluation_id"],
             "exception": {"result_ids": ev["blockers"], "reason": "   "}}
@@ -153,7 +153,8 @@ def test_vote_calculation_follows_article14(api):
     assert c["case_fields"]["decision_disposition"]["value"] == "근신" and c["case_fields"]["decision_period"]["value"] == "7일"
     ev = api.post(f"/v1/cases/{c['id']}/evaluate", {"purpose": "transition"}, mutate=False).json()["data"]
     st = {r["rule_id"]: r for r in ev["results"]}
-    assert st["R06_QUORUM"]["status"] == "needs_confirmation" and "출석 5명" in st["R06_QUORUM"]["message"]
+    # 2026-12-31 법무 검토 반영: 구성·출석이 조문에 맞으면 '확인됨'(예전에는 검토 전이라 늘 확인 필요)
+    assert st["R06_QUORUM"]["status"] == "pass" and "출석 5명" in st["R06_QUORUM"]["message"]
     assert st["P06_RECORD"]["status"] == "fail" and st["P06_DECISION"]["status"] == "pass"
 
 

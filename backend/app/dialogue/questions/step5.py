@@ -270,9 +270,11 @@ def unknown_recusal(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:
 
 
 def _order_warning(cf: dict) -> Question | None:
-    """서면경고 경로의 5단계: 처분사전통지일 → 의견제출기한 → 제출처."""
+    """서면경고 경로의 5단계: 처분사전통지일 → 통지서 도달일 → 의견제출기한 → 제출처."""
     if not rec(cf, "prenotice_date"):
         return _q("prenotice_date")
+    if not rec(cf, "prenotice_received_date"):
+        return _q("prenotice_received")
     if not rec(cf, "opinion_deadline"):
         return _q("opinion_deadline")
     if not rec(cf, "opinion_office"):
@@ -330,6 +332,7 @@ SPECS = (
     Q("gender", steps=(5,), guide="s06_gender", late=True, recount=True, read=read_gender, unknown_flags=("gender",), topic="위원 성별"),
     Q("recusal", steps=(5,), late=True, recount=True, read=read_recusal, unknown=unknown_recusal, topic="제척·기피·회피 여부"),
     Q("prenotice_date", steps=(5,), advice="w05_prenotice", late=True, read=read_tracked_date, unknown=("prenotice_date",)),
+    Q("prenotice_received", steps=(5,), late=True, read=read_tracked_date, unknown=("prenotice_received_date",)),
     Q("opinion_deadline", steps=(5,), late=True, read=read_tracked_date, unknown=("opinion_deadline",)),
     Q("opinion_office", steps=(5,), late=True, read=read_opinion_office, unknown=("opinion_office",)),
 )

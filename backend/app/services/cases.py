@@ -145,7 +145,8 @@ def get_case(db: Database, case_id: str) -> dict:
     """사건 정보. 지난 단계마다 남은 '확인할 항목'(open_items)을 붙인다 — 확인할 항목이 남아도 다음 단계로 갈 수 있으므로
     상단 단계 번호에 표시해 알린다(2026-12-03 사용자 요청). 저장하지 않는 계산이다."""
     c = _get_case_base(db, case_id)
-    c["steps"] = [{**s, "open_items": rules.open_items(c, s["step"]) if s["step"] < c["current_step"] else []} for s in c["steps"]]
+    ctx = rules.settings_ctx(db)
+    c["steps"] = [{**s, "open_items": rules.open_items(c, s["step"], ctx) if s["step"] < c["current_step"] else []} for s in c["steps"]]
     return c
 
 def acts_fingerprint(acts: list[dict]) -> str:

@@ -10,7 +10,7 @@ import re
 
 from ..domain.casefields import case_value, victims, schedule_victims
 from ..domain import ranks as _ranks, route
-from ..services.casefacts import victim_rights
+from ..services.casefacts import victim_power_check, victim_rights
 from ..services.allegation import josa
 from ..services.committee import ordered_votes
 from .common import Missing, _fmt_date, _join, _set, authority
@@ -388,15 +388,15 @@ def ballot(case):
 
 
 def victim_result(case):
-    """별지 제17호 결과 통보서: 성폭력·성희롱 사건(징계령 제22조의3, 2026-12-06 사용자 요청)이거나 피해자가 결과 통보를 요청한 경우."""
+    """별지 제17호 결과 통보서: 성폭력·성희롱, 지위·관계의 우위를 이용한 행위(징계령 제22조의3, 2027-01-01 확대)이거나 피해자가 결과 통보를 요청한 경우."""
     ok = victim_rights(case)["result"] or any(v(p["fields"].get("result_notice")) == "yes" for p in victims(case))
-    return ok, None if ok else "성폭력·성희롱 사건이거나 피해자가 결과 통보를 요청한 경우에 만듭니다(군인 징계령 제22조의3)."
+    return ok, None if ok else "성폭력·성희롱·갑질·직장 내 괴롭힘 사건이거나 피해자가 결과 통보를 요청한 경우에 만듭니다(군인사법 제59조제8항, 군인 징계령 제22조의3)."
 
 
 def victim_rights_case(case):
-    """피해자 권리 안내 대상 사건(성폭력·성희롱·영내 폭행·가혹행위, 2026-12-06 사용자 요청)."""
-    ok = victim_rights(case)["schedule"]
-    return ok, None if ok else "성폭력·성희롱·영내 폭행·가혹행위 사건에서 만듭니다(징계령 제22조의3, 훈령 제27조)."
+    """피해자 권리 안내 대상 사건(성폭력·성희롱·영내 폭행·가혹행위 2026-12-06, 지위·관계의 우위를 이용한 행위 2027-01-01)."""
+    ok = any(victim_rights(case).values())
+    return ok, None if ok else "성폭력·성희롱·갑질·직장 내 괴롭힘·영내 폭행·가혹행위 사건에서 만듭니다(징계령 제22조의3, 훈령 제27조)."
 
 
 def victim_rights_notice(case):
@@ -410,9 +410,11 @@ def victim_rights_notice(case):
                   "    신청하면 징계위원회 개최일 3일 전에 개최일시를 안내받고(부득이하면 단축 가능), 징계위원회에 출석해 진술할 수 있음",
                   "    대상: 성폭력·성희롱·영내 폭행·가혹행위 사건(훈령 제2장 주요사건)"]
     if r["result"]:
-        lines += ["  ○ 징계처분등 결과 통보 요청(군인 징계령 제22조의3제1항, 군인사법 제59조제8항)",
+        lines += ["  ○ 징계처분등 결과 통보 요청(군인 징계령 제22조의3제2항, 군인사법 제59조제8항)",
                   "    징계처분등의 결과를 통보해 달라고 요청할 수 있음(징계권자가 이 사실을 안내해야 함)",
-                  "    대상: 성폭력범죄·성희롱(징계령 제20조제2항제6호·제8호)"]
+                  "    대상: 성폭력범죄, 성희롱, 지위나 관계의 우위를 이용한 행위(군인사법 제59조제8항 각 호, 군인 징계령 제22조의3제1항)"]
+    elif victim_power_check(case):
+        lines += ["  ○ 확인할 것: 지위나 관계의 우위를 이용한 행위이면 징계처분등 결과 통보 요청권도 안내(군인사법 제59조제8항제3호, 군인 징계령 제22조의3제1항)"]
     names = [v(p["fields"].get("alias")) or "피해자" for p in victims(case)]
     lines += ["", BOLD_MARK + "안내 대상 피해자", "  " + (", ".join(names) if names else "")]
     return {"body": lines}, {}, []

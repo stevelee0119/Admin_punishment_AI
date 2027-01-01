@@ -24,7 +24,7 @@ async function confirmClose() {
   const r = await dialog.showMessageBox(shell.win, {
     type: 'question', title: '징계업무보조 AI 종료',
     message: '마지막 백업 뒤에 바뀐 내용이 있습니다. 백업하고 종료할까요?',
-    detail: '입력한 내용은 이미 이 PC에 암호화되어 저장되어 있습니다. 백업하면 저장소를 한 번 더 복사해 두고 직전 백업은 지웁니다.',
+    detail: '입력한 내용은 이미 이 PC에 암호화되어 저장되어 있습니다. 백업하면 저장소를 한 번 더 복사해 둡니다(가장 새 백업과 앞선 날의 마지막 백업을 보관).',
     buttons: ['백업하고 종료', '백업하지 않고 종료', '취소'], defaultId: 0, cancelId: 2, noLink: true,
   });
   if (r.response === 2) return false;
@@ -79,7 +79,7 @@ function askWhenFrozen(win) {
 
 function confirmBeforeClose(win) {
   // 종료 확인(2026-12-04 사용자 요청): 사건 내용은 입력 즉시 암호화 저장되므로, 끌 때는 '마지막 백업 뒤 바뀐 내용을 백업할지' 묻는다.
-  // 잠겨 있거나 바뀐 내용이 없으면 묻지 않는다. 백업은 직전 백업을 지우고 하나만 남긴다(백엔드).
+  // 잠겨 있거나 바뀐 내용이 없으면 묻지 않는다. 백업은 가장 새 것과 앞선 날의 것 하나를 남긴다(백엔드).
   win.on('close', (e) => {
     if (closeConfirmed || SMOKE || !shell.bridge) return;
     e.preventDefault();

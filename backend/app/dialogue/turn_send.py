@@ -99,7 +99,7 @@ def _offer_duties(db, case, q: cells.Question, payload: dict, lead: str) -> None
                                   else C.DUTY_RECOMMEND.format(options=listing))
         payload["suggestion"] = recs[0]["text"]
         payload["duty_options"] = recs
-        payload["sources"] = knowledge.get_articles(db, list(dict.fromkeys(i for r in recs for i in r["articles"])))
+        payload["sources"] = knowledge.get_articles(db, list(dict.fromkeys(i for r in recs for i in r["articles"])), exact=True)
     a = _act(case, q.act_id)
     day = act_day(a)
     shown = {s["id"] for s in payload.get("sources") or []}

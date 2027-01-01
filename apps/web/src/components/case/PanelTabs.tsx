@@ -30,6 +30,7 @@ function RuleRow({ r }: { r: RuleResult }) {
       <span style={{ fontSize: 14 }}>
         <b>{r.title}</b> — {r.message}
         {r.category === 'legal' && r.review_state !== 'reviewed' && <span className="nt"> (법무 검토 전 규칙)</span>}
+        {r.category === 'legal' && r.review_state === 'reviewed' && <span className="nt"> (법무 검토 기준 2026-12-31)</span>}
       </span>
     </div>
   );

@@ -12,7 +12,6 @@ from ..engine_ctx import _RECOMMENDER, _act, _rec_keep, _rec_shown, _rec_sig
 from ..read_base import _ap
 from ..engine_slots import _BARE_NUMBER, _KOR_NUM, _PICK_ANY, _charge_items, _first_pick, _rejected_at
 from ..engine_text import _bare, _it, clean
-from .. import charges as CH
 from ..cells import Question, rec, val
 from .ask import _act_prefix, _q
 from .spec import Answer, AnswerCtx, Claim, QuestionSpec as Q, ans
@@ -210,7 +209,7 @@ def _ask_duty_item(db, case: dict, st: dict, aid: str, chs: list[dict]) -> dict:
     payload = {"slot": "duty", "act_id": aid,
                "text": C.DUTY_ITEM.format(loc=chs[0]["loc"].split(":")[0], title=f"({a0['title']})" if a0 else "", options=listing)}
     if a0:
-        payload["sources"] = knowledge.get_articles(db, [a0["id"]])
+        payload["sources"] = knowledge.get_articles(db, [a0["id"]], exact=True)
     return payload
 
 
@@ -241,22 +240,6 @@ def claim_duty(c: AnswerCtx) -> Claim | None:
         # 고르는 말·딴말인데 번호도 조문도 읽지 못했다: 그대로 적지 않고 다시 묻는다(번호만 말한 답은 일반 읽기가 '추천 조항 없음'을 안내한다)
         return Claim([])
     return None
-
-
-# 징계부가금(군인사법 제56조의2) 관련 낱말: 금전·물품·향응 등 재산상 이익의 취득·제공, 공금 횡령·유용
-_SURCHARGE_WORDS = re.compile(r"금품|향응|공금|횡령|유용|뇌물|재산상\s*이익|제56조의2|" + CH.MONEY_RECEIPT)
-
-
-def surcharge_guess(case: dict) -> tuple[str, str]:
-    """징계부가금 대상 여부를 묻지 않고 혐의사실·징계건명에 금품·공금 관련 낱말이 있는지로 정한다(2026-12-05 사용자 결정).
-    법적 적용 판단이 아니라 낱말 확인이므로 반영 메시지로 알리고 사용자가 고칠 수 있다. (값, 찾은 낱말)."""
-    for a in case["acts"]:
-        f = a["fields"]
-        for k in ("charge_category", "content", "specific", "title"):
-            m = _SURCHARGE_WORDS.search(val(f, k) or "")
-            if m:
-                return "yes", m.group(0)
-    return "no", ""
 
 
 def order(case: dict, state: dict) -> Question | None:

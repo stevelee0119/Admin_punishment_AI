@@ -77,7 +77,10 @@ def test_flow_skips_committee_and_ends_at_step8(api):
     from app.dialogue import engine as E
     E.start_step(_db(api), _case(api, c), 5, None)
     m = say(api, c, "2026년 12월 10일에 보냈어요", 5)
-    assert cf(api, c, "prenotice_date")["value"] == "2026-12-10" and q(m)["slot"] == "opinion_deadline"
+    # 법무 검토(2026-12-31 Q5-1): 의견제출 기간은 통지서가 도달한 날부터 세므로 받은 날을 묻는다
+    assert cf(api, c, "prenotice_date")["value"] == "2026-12-10" and q(m)["slot"] == "prenotice_received"
+    m = say(api, c, "2026년 12월 10일에 직접 줬어요", 5)
+    assert cf(api, c, "prenotice_received_date")["value"] == "2026-12-10" and q(m)["slot"] == "opinion_deadline"
     m = say(api, c, "2026년 12월 21일까지요", 5)
     assert cf(api, c, "opinion_deadline")["value"] == "2026-12-21" and q(m)["slot"] == "opinion_office"
     say(api, c, "대대 인사과, 전화 02-000-0000", 5)
@@ -272,3 +275,15 @@ def test_next_step_confirms_allegation_without_asking(api):
                           {"path": "/case/violation_types", "value": []}, {"path": "/case/criminal_status", "value": "없음"},
                           {"path": "/case/execution_check", "value": "ok"}])
     assert plan.next_question(_case(api, c2), 4, {"flags": []}) is None
+
+
+def test_prenotice_received_day_can_wait(api):
+    """통지서를 아직 전하지 않았으면 도달일은 '모름'으로 두고 다음 질문으로 간다(되풀이하지 않음)."""
+    from app.dialogue import engine as E
+    _act, c = _to_step4(api)
+    r, c = _advance(api, c, "가상 시험")
+    assert r.status_code == 200, r.text
+    E.start_step(_db(api), _case(api, c), 5, None)
+    say(api, c, "2026년 12월 10일에 보낼 거예요", 5)
+    m = say(api, c, "아직 안 줬어요", 5)
+    assert cf(api, c, "prenotice_received_date")["knowledge_state"] == "unknown" and q(m)["slot"] == "opinion_deadline"

@@ -15,7 +15,8 @@ from .spec import Answer, AnswerCtx, ans
 # 기한·확인사항 표의 일자 질문: 질문 이름 → (사건 칸, 시각까지 받는지)
 _TRACK_DATES = {"victim_notice": ("victim_notice_at", True), "action_date": ("action_date", False),
                 "order_date": ("order_date", False), "report_date": ("report_date", False),
-                "prenotice_date": ("prenotice_date", False), "opinion_deadline": ("opinion_deadline", False)}
+                "prenotice_date": ("prenotice_date", False), "prenotice_received": ("prenotice_received_date", False),
+                "opinion_deadline": ("opinion_deadline", False)}
 
 
 # 일시·날짜 하나만 받는 질문: 질문 이름 → (사건 칸, 시각까지 받는지)

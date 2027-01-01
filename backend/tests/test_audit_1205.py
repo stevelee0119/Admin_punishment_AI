@@ -122,7 +122,7 @@ def test_deadlines_one_calculation_shared():
     from app.services import reminders
     case = {"case_fields": {"hearing_datetime": _cell("2026-12-10 14:00"), "attend_received_at": _cell("2026-12-08 09:00")},
             "parties": [], "acts": [], "subject": {}}
-    assert DL.due(case).strftime("%Y-%m-%d %H:%M") == "2026-12-07 14:00"
+    assert DL.last_day(case).isoformat() == "2026-12-06"  # 2026-12-31 사용자 결정(예전: 12. 7. 14:00)
     assert DL.attend_late(case) and reminders._attend_late(case)
     note = late_when.notice_period_note(case, {"/case/attend_received_at"})
     assert note and note["level"] == "warning"

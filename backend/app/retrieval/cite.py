@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import re
 
+from . import knowledge
+
 # 긴 이름을 먼저(‘군인 징계령 시행규칙’이 ‘군인 징계령’보다 앞)
 _DOCS = (
     (r"군인\s*징계령\s*시행규칙|징계령\s*시행규칙", "RUL_MDD"),
@@ -49,7 +51,7 @@ def refs(db, *texts: str) -> list[dict]:
                 ids.append(i)
     out = []
     for i in ids:
-        r = db.q1("SELECT id, document_name, article_locator, title FROM source_articles WHERE id = ?", (i,))
+        r = db.q1("SELECT id, document_name, article_locator, title FROM source_articles WHERE id = ?", (knowledge.current_id(db, i),))
         if r:
             out.append({"id": r["id"], "document_name": r["document_name"], "article_locator": r["article_locator"], "title": r["title"]})
     return out

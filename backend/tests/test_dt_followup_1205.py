@@ -79,7 +79,7 @@ def test_hearing_datetime_gives_deadline(api, monkeypatch):
     c = _to_hearing(api)
     m = say(api, c, "2026. 12. 3. 14:00, 대대 본부 회의실", 5)
     n = [p for p in _notes(m) if "도달" in p["text"]]
-    assert n and "2026. 11. 30. 14:00 이전까지" in n[0]["text"] and n[0]["level"] == "info"
+    assert n and "2026. 11. 29.까지" in n[0]["text"] and n[0]["level"] == "info"
     assert {s["id"] for s in n[0]["sources"]} >= {"DEC_MDD:제9조"}
 
 
@@ -103,7 +103,7 @@ def test_late_delivery_warns(api, monkeypatch):
     m = say(api, c, "둘 다 2026년 12월 3일 10시에 직접 줬어요", 5)
     assert cf(api, c, "attend_received_at")["value"] == "2026-12-03 10:00"
     n = [p for p in _notes(m) if "위반 소지" in p["text"]]
-    assert n and n[0]["level"] == "warning" and "출석통지서·요구 고지서를 받은 일시(2026. 12. 3. 10:00)가" in n[0]["text"] and "2026. 11. 30. 14:00" in n[0]["text"]
+    assert n and n[0]["level"] == "warning" and "출석통지서·요구 고지서를 받은 일시(2026. 12. 3. 10:00)가" in n[0]["text"] and "2026. 11. 29.까지" in n[0]["text"]
     assert n[0]["highlight"] == ["군인 징계령 제9조제1항(개최일 3일 전 도달) 위반 소지가 있어요."] and n[0]["highlight"][0] in n[0]["text"]
 
 

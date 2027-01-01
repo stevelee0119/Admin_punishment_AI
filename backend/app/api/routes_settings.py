@@ -79,7 +79,7 @@ def _register_backups(app, ctx) -> None:
 
     @app.post("/v1/backups/auto")
     async def backup_auto(request: Request):
-        """화면이 몇 분마다 부른다. 잠금 해제(또는 마지막 자동 백업) 뒤 30분이 지났고 바뀐 내용이 있으면 백업하고 직전 백업을 지운다.
+        """화면이 몇 분마다 부른다. 잠금 해제(또는 마지막 자동 백업) 뒤 30분이 지났고 바뀐 내용이 있으면 백업하고 이전 백업을 정리한다.
         사용자가 한 일이 아니므로 자동 잠금 시간을 늘리지 않는다(touch=False)."""
         ov = ctx.state.require(request.headers.get("X-DA-Session"), touch=False)
         now = time.monotonic()

@@ -8,7 +8,7 @@ from app.dialogue import apply
 from app.dialogue import cells
 from app.dialogue import engine_base
 from app.dialogue import engine_slots
-from app.dialogue.questions import step2
+from app.services import casefacts
 from app.dialogue import turn_send
 from app.documents import common
 from app.documents import package
@@ -43,11 +43,11 @@ def test_step2_skips_points_parties_and_surcharge(api):
 
 def test_surcharge_guess_from_words():
     act = {"fields": {"content": {"knowledge_state": "known", "value": "업체로부터 금품을 받았다"}}}
-    assert step2.surcharge_guess({"acts": [act]}) == ("yes", "금품")
+    assert casefacts.surcharge_guess({"acts": [act]}) == ("yes", "금품")
     act = {"fields": {"charge_category": {"knowledge_state": "known", "value": "성실의무위반(공금 횡령·유용)"}}}
-    assert step2.surcharge_guess({"acts": [act]})[0] == "yes"
+    assert casefacts.surcharge_guess({"acts": [act]})[0] == "yes"
     act = {"fields": {"content": {"knowledge_state": "known", "value": "후임병에게 담배 1갑을 빌려서 갚아주지 않았다"}}}
-    assert step2.surcharge_guess({"acts": [act]}) == ("no", "")
+    assert casefacts.surcharge_guess({"acts": [act]}) == ("no", "")
 
 
 # ---- 3단계 확보 자료 → 4단계 증거요지 ----

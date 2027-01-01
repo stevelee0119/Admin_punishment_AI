@@ -6,7 +6,7 @@ from ..domain import fields as F
 from ..domain.errors import ApiError
 from ..domain.util import loads
 from ..retrieval import knowledge
-from ..services import allegation as AL, committee, procedure
+from ..services import allegation as AL, casefacts, committee, procedure
 from . import apply as A, copy as C, late, polish as PL
 from .engine_base import _fresh
 from .engine_ctx import _POLISHER, _POLISH_LATER, _RECOMMENDER, _RECOMMEND_LATER
@@ -14,7 +14,6 @@ from .engine_msgs import _ack, _act_day, _dot_date, _group_needed, _polish_targe
 from .engine_text import _it
 from .turn_send import _msg, _question_msg, plan_ahead
 from . import cells
-from .questions import step2
 
 
 def _waiting(db, case, step: int, notice_id: str, key: str, code: str, wrong: str) -> dict | None:
@@ -232,7 +231,7 @@ def _auto_surcharge(db, case: dict, step: int, rid, mid: str | None) -> tuple[li
         return [], case
     if step == 2 and not all(cells.rec(a["fields"], "charge_category") for a in case["acts"]):
         return [], case
-    value, word = step2.surcharge_guess(case)
+    value, word = casefacts.surcharge_guess(case)
     res = A.apply_values(db, case, [_it("/case/surcharge_applicable", value)], mid)
     case = _fresh(db, case["id"])
     text = C.SURCHARGE_YES.format(word=word) if value == "yes" else C.SURCHARGE_NO

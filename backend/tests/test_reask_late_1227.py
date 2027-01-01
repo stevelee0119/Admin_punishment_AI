@@ -19,8 +19,9 @@ SKIP = "세 번째로 같은 질문을 드리지 않을게요"
 WARNING = [("/case/referral_decision", "not_required"), ("/case/not_required_reason", "초범임"), ("/case/warning_planned", "yes"),
            ("/case/authority_referral", "warning")]
 # 서면경고 경로에서만 묻는 질문 → 그 질문까지 오는 데 필요한 값
-ON_WARNING = {"prenotice_date": (5, []), "opinion_deadline": (5, [("/case/prenotice_date", "2026-12-07")]),
-              "opinion_office": (5, [("/case/prenotice_date", "2026-12-07"), ("/case/opinion_deadline", "2026-12-17")]),
+ON_WARNING = {"prenotice_date": (5, []), "prenotice_received": (5, [("/case/prenotice_date", "2026-12-07")]),
+              "opinion_deadline": (5, [("/case/prenotice_date", "2026-12-07"), ("/case/prenotice_received_date", "2026-12-07")]),
+              "opinion_office": (5, [("/case/prenotice_date", "2026-12-07"), ("/case/prenotice_received_date", "2026-12-07"), ("/case/opinion_deadline", "2026-12-17")]),
               "opinion": (7, []), "warning_decision": (7, [("/case/opinion_summary", "의견 없음")]),
               "warning_date": (8, [("/case/subject_duty", "운전"), ("/case/future_attitude", "성실히 근무함")])}
 

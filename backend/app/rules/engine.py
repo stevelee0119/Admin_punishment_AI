@@ -3,29 +3,23 @@
 - 법적 규칙은 review_state == 'reviewed'일 때만 자동 평가한다. 그 전에는 needs_confirmation을 반환한다.
 - 미검토 규칙의 예상 실패를 fail로 반환하지 않는다.
 - 법정 기간 수치(3년·30일 등)를 임의로 넣지 않는다.
+- 법적 규칙 8개의 판정 기준은 rules/legal.py에 있다. 2026-12-31 군 법무관 검토 답변을 반영해 legal.REVIEW_STATE가 'reviewed'다.
+  검토 전 법적 규칙(새로 더하는 규칙)은 계산한 내용을 글로만 보이고 상태는 needs_confirmation이다(shown).
 - 제품 규칙(product)은 앱의 데이터·필수값 점검이며 법적 판단이 아니다.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Callable
 
 from ..domain.casefields import case_value
 from ..domain import route
-from ..domain.util import dumps, fingerprint, new_id, now_utc
+from ..domain.util import dumps, fingerprint, loads, new_id, now_utc
 from ..repositories.db import Database
-from ..domain import fields as F
-from . import deadlines as DL
-from datetime import date
+from . import legal
+from .legal import Outcome, _focus
 
-RULESET_VERSION = "dev-0.1.0"
-
-
-@dataclass
-class Outcome:
-    status: str  # pass | fail | needs_confirmation | not_applicable
-    message: str
-    remediation: list[dict] = field(default_factory=list)
+RULESET_VERSION = "1.0.0"
 
 
 @dataclass
@@ -43,31 +37,11 @@ class RuleDef:
     development_only: bool = False
 
 
-# --- 법적 규칙: 모두 검토 전(under_review). 출처·파라미터가 없으므로 계산하지 않는다. ---
-def _r01_limitation(case: dict, ctx: dict) -> Outcome:
-    if not case["acts"]:
-        return Outcome("needs_confirmation", "행위를 입력하면 행위별로 시효 확인 항목을 만듭니다.",
-                       [{"action": "focus_field", "target": "acts"}])
-    return Outcome("needs_confirmation",
-                   "적용 기준이 법무 검토 전이라 계산하지 않습니다. 행위별 일자를 확인해 주세요.",
-                   [{"action": "open_sources", "target": "R01_LIMITATION"}])
-
-
-def _r01_jurisdiction(case: dict, ctx: dict) -> Outcome:
-    return Outcome("needs_confirmation", "검토된 부대 매핑이 없어 확인이 필요합니다.",
-                   [{"action": "open_settings", "target": "unit"}])
-
-
 # --- 제품 규칙 ---
 def _p_scope(case: dict, ctx: dict) -> Outcome:
     if case["service"] == "army" and case["subject_type"] == "enlisted":
         return Outcome("pass", "육군 병 사건 (지원 범위 안)")
     return Outcome("fail", "지원 범위 밖의 신분입니다.")
-
-
-def _r02_surcharge(case: dict, ctx: dict) -> Outcome:
-    return Outcome("needs_confirmation", "징계부가금 적용 여부는 적용 요건이 법무 검토 전이라 판단하지 않습니다. 금품·향응·공금 관련 행위인지 확인해 주세요.",
-                   [{"action": "open_sources", "target": "R02_SURCHARGE"}])
 
 
 def _r04_leave(case: dict, ctx: dict) -> Outcome:
@@ -119,29 +93,6 @@ def _p04_snapshot(case: dict, ctx: dict) -> Outcome:
 
 
 # ---- S05~S10 ----
-def _focus(path: str) -> list[dict]:
-    """보완할 칸(화면 '보완하기'가 대화 입력창에 이 칸 이름을 보인다, 2026-12-15 외부 감사: 예전 입력 칸 id를 찾아 아무 일도 하지 않았음)."""
-    parts = path.strip("/").split("/")
-    key = ("act/" + parts[-1]) if parts[0] == "acts" else "/".join(parts[:2])
-    spec = F.FIELDS.get(key)
-    return [{"action": "focus_field", "target": path, **({"label": spec.label} if spec else {})}]
-
-
-def _r05_notice_period(case: dict, ctx: dict) -> Outcome:
-    if not case_value(case, "hearing_datetime"):
-        return Outcome("needs_confirmation", "위원회 개최 예정 일시를 입력하면 통지 시점 확인 항목을 만듭니다.", _focus("/case/hearing_datetime"))
-    # 사용자 결정 2026-12-05: '개최 일시 − 3일'을 도달 기한으로 안내한다. 충족 여부는 자동 판정하지 않는다(단서: 부득이한 경우 단축).
-    # 계산은 rules/deadlines 하나(대화 안내·기한 표와 같은 기준).
-    due = DL.due(case)
-    due_txt = f"{due.year}. {due.month}. {due.day}. {due:%H:%M}" if due else ""
-    msg = (f"출석통지서는 {due_txt} 이전까지 도달되어야 합니다(개최 일시 기준 3일 전). 실제 받은 일시를 근거 조문과 대조해 확인해 주세요."
-           if due else "개최 예정 일시와 실제 받은 일시를 근거 조문과 대조해 확인해 주세요.")
-    if DL.late_docs(case):
-        msg = (f"실제 받은 일시가 도달 기한({due_txt})보다 늦습니다. 군인 징계령 제9조제1항 위반 소지가 있으니 "
-               "부득이한 사정이 있었다면 ‘통지 관련 특별한 사정’을 기록해 주세요.")
-    return Outcome("needs_confirmation", msg, [{"action": "open_sources", "target": "R05_NOTICE_PERIOD"}])
-
-
 def _p05_delivery(case: dict, ctx: dict) -> Outcome:
     miss = []
     for st, at, label in (("notice_doc_status", "notice_received_at", "징계의결등 요구 고지서"), ("attend_doc_status", "attend_received_at", "출석통지서")):
@@ -161,24 +112,6 @@ def _p05_hearing(case: dict, ctx: dict) -> Outcome:
         return Outcome("pass", "의결요구일·개최 일시·장소를 입력했습니다.")
     labels = {"referral_date": "의결요구일", "hearing_datetime": "개최 예정 일시", "hearing_place": "개최 장소"}
     return Outcome("fail", "입력이 필요합니다: " + ", ".join(labels[k] for k in need), _focus("/case/" + need[0]))
-
-
-def _attending(case: dict) -> list[dict]:
-    return [m for m in case.get("members", []) if (m["fields"].get("attendance") or {}).get("value") == "출석"]
-
-
-def _r06_quorum(case: dict, ctx: dict) -> Outcome:
-    members = case.get("members", [])
-    if not members:
-        return Outcome("needs_confirmation", "위원을 입력하면 구성·출석 확인 항목을 만듭니다.", _focus("members"))
-    att = _attending(case)
-    nco = [m for m in att if (m["fields"].get("member_type") or {}).get("value") == "부사관"]
-    chair = any((m["fields"].get("role") or {}).get("value") == "위원장" for m in att)
-    rec = [m for m in members if (m["fields"].get("recusal") or {}).get("value") in ("제척", "기피", "회피", "확인 필요")]
-    return Outcome("needs_confirmation",
-                   f"입력 기준 위원 {len(members)}명 중 출석 {len(att)}명(위원장 출석 {'예' if chair else '아니오'}, 부사관 위원 출석 {len(nco)}명), "
-                   f"제척·기피·회피 표시 {len(rec)}명. 구성·정족수 기준은 법무 검토 전이라 자동 판정하지 않습니다.",
-                   [{"action": "open_sources", "target": "R06_QUORUM"}])
 
 
 def _p06_decision(case: dict, ctx: dict) -> Outcome:
@@ -223,15 +156,6 @@ def _p07_approval(case: dict, ctx: dict) -> Outcome:
     return Outcome("fail", "승인 회신 내용을 입력하지 않았습니다. 앱은 승인을 받았다는 상태를 만들지 않습니다.", _focus("/case/approval_reply"))
 
 
-def _r07_legality(case: dict, ctx: dict) -> Outcome:
-    st = case_value(case, "legality_review")
-    if st == "applicable":
-        return Outcome("needs_confirmation", "적법성심사는 군인권지키미 사이트에서 요청합니다. 이 프로그램은 요청일과 회신 내용만 기록합니다.",
-                       [{"action": "open_sources", "target": "R07_LEGALITY"}])
-    return Outcome("needs_confirmation", "적법성심사 적용 여부는 법무 검토 전 기준이라 판단하지 않습니다. 적용 여부를 입력해 주세요.",
-                   _focus("/case/legality_review"))
-
-
 def _p08_delivery(case: dict, ctx: dict) -> Outcome:
     st = case_value(case, "delivery_status")
     if st == "delivered" and case_value(case, "delivered_at"):
@@ -239,11 +163,6 @@ def _p08_delivery(case: dict, ctx: dict) -> Outcome:
     if st == "undeliverable" and case_value(case, "undeliverable_reason"):
         return Outcome("fail", "교부불능 사유를 기록했습니다. 사유 기록만으로 도달이 확인된 것으로 보지 않습니다.", _focus("/case/delivery_status"))
     return Outcome("fail", "처분서 교부 여부와 실제 교부 일시(또는 교부불능 사유)를 입력해 주세요.", _focus("/case/delivery_status"))
-
-
-def _r09_execution(case: dict, ctx: dict) -> Outcome:
-    return Outcome("needs_confirmation", "집행 시기·기간 계산은 법무 검토 전이라 하지 않습니다. 실제 입소·종료 등 집행 결과는 앱에서 추적하지 않습니다.",
-                   [{"action": "open_sources", "target": "R09_EXECUTION"}])
 
 
 def _dev_demo_block(case: dict, ctx: dict) -> Outcome:
@@ -271,20 +190,6 @@ def _w05_prenotice(case: dict, ctx: dict) -> Outcome:
     return Outcome("fail", "입력이 필요합니다: " + ", ".join(need), _focus("/case/prenotice_date" if "처분사전통지일" in need else "/case/opinion_deadline"))
 
 
-def _r05w_period(case: dict, ctx: dict) -> Outcome:
-    if not route.warning_path(case):
-        return Outcome("not_applicable", "서면경고 사건에서만 확인합니다.")
-    a, b = case_value(case, "prenotice_date"), case_value(case, "opinion_deadline")
-    if not (a and b):
-        return Outcome("needs_confirmation", "처분사전통지일과 의견제출기한을 입력하면 기간을 보여 드립니다.")
-    try:
-        days = (date.fromisoformat(b[:10]) - date.fromisoformat(a[:10])).days
-    except ValueError:
-        return Outcome("needs_confirmation", "날짜를 읽지 못했습니다.")
-    return Outcome("needs_confirmation", f"통지일부터 의견제출기한까지 {days}일입니다. 행정절차법 제21조제3항은 의견제출에 필요한 기간을 "
-                   "10일 이상으로 고려하여 기한을 정하도록 합니다.", [{"action": "open_sources", "target": "R05W_PERIOD"}])
-
-
 def _w07_decision(case: dict, ctx: dict) -> Outcome:
     if not route.warning_path(case):
         return Outcome("not_applicable", "서면경고 사건에서만 확인합니다.")
@@ -307,13 +212,13 @@ def _w08_warning(case: dict, ctx: dict) -> Outcome:
 REGISTRY: list[RuleDef] = [
     RuleDef("P00_SCOPE", "1.0.0", "product", "reviewed", tuple(range(1, 11)), "지원 범위",
             "block_transition", False, _p_scope),
-    # source_ids는 공개 원문 수집 패키지의 조문 ID다(검토 전 원문). 규칙 파라미터는 아직 정하지 않았다.
-    RuleDef("R01_LIMITATION", "0.1.0", "legal", "under_review", (1,), "행위별 시효",
-            "block_transition", True, _r01_limitation, source_ids=("LAW_MPA:제60조의3",)),
-    RuleDef("R01_JURISDICTION", "0.1.0", "legal", "under_review", (1,), "관할·징계권자",
-            "block_transition", True, _r01_jurisdiction, source_ids=("LAW_MPA:제58조", "ADM_3084:제16조")),
-    RuleDef("R02_SURCHARGE", "0.1.0", "legal", "under_review", (2,), "징계부가금 적용",
-            "block_transition", True, _r02_surcharge, source_ids=("LAW_MPA:제56조의2", "DEC_MDD:제13조의2")),
+    # source_ids는 자료 패키지의 조문 ID다.
+    RuleDef("R01_LIMITATION", "1.0.0", "legal", legal.REVIEW_STATE, (1, 4), "행위별 시효",
+            "block_transition", True, legal.limitation, source_ids=("LAW_MPA:제60조의3", "ADM_3084:제22조")),
+    RuleDef("R01_JURISDICTION", "1.0.0", "legal", legal.REVIEW_STATE, (1, 6, 7), "징계권자",
+            "block_transition", True, legal.jurisdiction, source_ids=("LAW_MPA:제58조", "ADM_3084:제16조")),
+    RuleDef("R02_SURCHARGE", "1.0.0", "legal", legal.REVIEW_STATE, (2,), "징계부가금 적용",
+            "block_transition", True, legal.surcharge, source_ids=("LAW_MPA:제56조의2", "DEC_MDD:제13조의2")),
     RuleDef("R04_LEAVE", "0.2.0", "product", "reviewed", (4,), "집행 여건(휴가 관련)",
             "warning", True, _r04_leave, source_ids=("LAW_MPA:제57조",)),
     # 업무 흐름 선택(데이터 조건)이므로 예외 사유로 넘어갈 수 없다(§2.2).
@@ -324,16 +229,16 @@ REGISTRY: list[RuleDef] = [
     # S05
     RuleDef("P05_HEARING", "1.0.0", "product", "reviewed", (5,), "개최 일시·장소", "block_transition", True, _hearing_only(_p05_hearing)),
     RuleDef("P05_DELIVERY", "1.0.0", "product", "reviewed", (5,), "고지·통지 교부", "block_transition", True, _hearing_only(_p05_delivery)),
-    RuleDef("R05_NOTICE_PERIOD", "0.1.0", "legal", "under_review", (5,), "통지 시점", "warning", True, _hearing_only(_r05_notice_period),
-            source_ids=("DEC_MDD:제9조",)),
+    RuleDef("R05_NOTICE_PERIOD", "1.0.0", "legal", legal.REVIEW_STATE, (5,), "통지 시점", "warning", True, _hearing_only(legal.notice_period),
+            source_ids=("DEC_MDD:제9조", "ADM_3084:제25조")),
     # S06
-    RuleDef("R06_QUORUM", "0.1.0", "legal", "under_review", (6,), "위원회 구성·정족수", "warning", True, _hearing_only(_r06_quorum),
-            source_ids=("DEC_MDD:제14조", "DEC_MDD:제5조")),
+    RuleDef("R06_QUORUM", "1.0.0", "legal", legal.REVIEW_STATE, (6,), "위원회 구성·정족수", "warning", True, _hearing_only(legal.quorum),
+            source_ids=("DEC_MDD:제14조", "DEC_MDD:제5조", "LAW_MPA:제58조의2", "LAW_MPA:제58조의3")),
     RuleDef("P06_RECORD", "1.0.0", "product", "reviewed", (6,), "의결서 기록", "block_transition", True, _hearing_only(_p06_record)),
     RuleDef("P06_DECISION", "1.0.0", "product", "reviewed", (6,), "의결 결과", "block_transition", False, _hearing_only(_p06_decision)),
     # S07
-    RuleDef("R07_LEGALITY", "0.1.0", "legal", "under_review", (7,), "적법성심사", "warning", True, _hearing_only(_r07_legality),
-            source_ids=("LAW_MPA:제59조의2", "DEC_MDD:제18조")),
+    RuleDef("R07_LEGALITY", "1.0.0", "legal", legal.REVIEW_STATE, (7,), "적법성심사", "warning", True, _hearing_only(legal.legality),
+            source_ids=("LAW_MPA:제59조의2", "DEC_MDD:제18조", "ADM_3084:제42조")),
     RuleDef("P07_FINAL", "1.0.0", "product", "reviewed", (7,), "최종 조치", "block_transition", False, _hearing_only(_p07_final)),
     RuleDef("P07_APPROVAL", "1.0.0", "product", "reviewed", (7,), "승인 회신", "block_transition", True, _hearing_only(_p07_approval)),
     # S08
@@ -341,18 +246,25 @@ REGISTRY: list[RuleDef] = [
     # 서면경고 경로(2026-12-13)
     RuleDef("W05_PRENOTICE", "1.0.0", "product", "reviewed", (5,), "처분사전통지", "block_transition", True, _w05_prenotice,
             source_ids=("ADM_3084:제21조", "LAW_APA:제21조")),
-    RuleDef("R05W_PERIOD", "0.1.0", "legal", "under_review", (5,), "의견제출 기간", "warning", True, _r05w_period,
+    RuleDef("R05W_PERIOD", "1.0.0", "legal", legal.REVIEW_STATE, (5,), "의견제출 기간", "warning", True, legal.opinion_period,
             source_ids=("LAW_APA:제21조",)),
     RuleDef("W07_DECISION", "1.0.0", "product", "reviewed", (7,), "서면경고 유지·철회", "block_transition", False, _w07_decision,
             source_ids=("LAW_APA:제27조의2",)),
     RuleDef("W08_WARNING", "1.0.0", "product", "reviewed", (8,), "경고장 수여", "block_transition", True, _w08_warning,
             source_ids=("ADM_3084:제21조",)),
     # S09
-    RuleDef("R09_EXECUTION", "0.1.0", "legal", "under_review", (9,), "집행 시기·기간", "warning", True, _hearing_only(_r09_execution),
-            source_ids=("LAW_MPA:제57조",)),
+    RuleDef("R09_EXECUTION", "1.0.0", "legal", legal.REVIEW_STATE, (6, 7, 9), "처분 종류·기간", "warning", True, _hearing_only(legal.execution),
+            source_ids=("LAW_MPA:제57조", "LAW_MPA:제58조", "DEC_MDD:제24조", "ADM_3084:제44조")),
     RuleDef("DEV_X01_DEMO_BLOCK", "0.0.1", "development", "draft", tuple(range(1, 11)), "개발용 시연 차단",
             "block_transition", True, _dev_demo_block, development_only=True),
 ]
+
+
+def settings_ctx(db: Database, ctx: dict | None = None) -> dict:
+    """규칙이 보는 설정값: 징계권자 직위(징계권자 규칙이 사건에 직위가 없을 때 쓴다)."""
+    r = db.q1("SELECT value_json FROM settings WHERE key = 'authority.title'")
+    title = loads(r["value_json"]) if r else None
+    return {**(ctx or {}), **({"authority_title": title} if title else {})}
 
 
 def open_items(case: dict, step: int, ctx: dict | None = None) -> list[str]:
@@ -372,9 +284,20 @@ def open_items(case: dict, step: int, ctx: dict | None = None) -> list[str]:
     return out
 
 
+UNREVIEWED_NOTE = "법무 검토 전 계산(참고): "
+
+
+def shown(r: RuleDef, out: Outcome) -> tuple[str, str]:
+    """화면에 낼 (상태, 글). 검토 전 법적 규칙은 판정(pass·fail·법에 따른 해당 없음)을 내지 않고, 계산한 내용은 참고라고 밝혀 글로만 보인다."""
+    judged = out.status in ("fail", "pass") or (out.status == "not_applicable" and getattr(out, "by_law", False))
+    if r.category == "legal" and r.review_state != "reviewed" and judged:
+        return "needs_confirmation", UNREVIEWED_NOTE + out.message
+    return out.status, out.message
+
+
 def evaluate(db: Database, case: dict, step: int, purpose: str, *, development: bool, ctx: dict | None = None,
              registry: list[RuleDef] | None = None) -> dict:
-    ctx = ctx or {}
+    ctx = settings_ctx(db, ctx)
     rules = [r for r in (registry or REGISTRY) if step in r.steps and (development or not r.development_only)]
     inputs = {"revision": case["revision"], "subject": case["subject"], "acts": case["acts"],
               "parties": case.get("parties"), "members": case.get("members"), "votes": case.get("votes"),
@@ -387,15 +310,12 @@ def evaluate(db: Database, case: dict, step: int, purpose: str, *, development: 
             out = r.evaluate(case, ctx)
         except Exception:  # noqa: BLE001 — 평가 오류를 pass로 대체하지 않는다(§7.2-7)
             out = Outcome("needs_confirmation", "계산 중 오류가 발생해 결과를 확정하지 않았습니다.")
-        status = out.status
-        # 검토 전 법적 규칙은 fail을 반환하지 않는다.
-        if r.category == "legal" and r.review_state != "reviewed" and status in ("fail", "pass"):
-            status = "needs_confirmation"
+        status, message = shown(r, out)
         severity = r.failure_severity if status == "fail" else ("warning" if status == "needs_confirmation" else "info")
         results.append({
             "id": new_id(), "rule_id": r.rule_id, "rule_version": r.version, "category": r.category,
             "review_state": r.review_state, "status": status, "severity": severity, "title": r.title,
-            "message": out.message, "remediation": out.remediation, "source_ids": list(r.source_ids),
+            "message": message, "remediation": out.remediation, "source_ids": list(r.source_ids),
             "exception_allowed": r.exception_allowed,
         })
     with db.tx():
