@@ -7,6 +7,9 @@ from pathlib import Path
 
 from app.domain import ranks as R
 from app.inference import extract as X
+from app.dialogue import late_members
+from app.dialogue import late_when
+from app.inference import extract_fields
 from tests.conftest import new_case
 from tests.test_dialogue_engine import _db
 
@@ -17,15 +20,20 @@ def _cell(v):
     return {"value": v, "knowledge_state": "known"}
 
 
+# 군인사법 제3조 원문의 정식 명칭
+STATUTE = ("원수", "대장", "중장", "소장", "준장", "대령", "중령", "소령", "대위", "중위", "소위", "준위",
+           "원사", "상사", "중사", "하사", "병장", "상등병", "일등병", "이등병")
+
+
 def _subject(text):
-    return {c.path: c.value for c in X.rule_extract(text, X.SPECS["s01_subject"], {})}
+    return {c.path: c.value for c in X.rule_extract(text, extract_fields.SPECS["s01_subject"], {})}
 
 
 def test_ranks_match_military_personnel_act_article_3(api):
     """계급 목록이 군인사법 제3조 원문의 모든 계급을 담는다(자료 패키지 원문과 대조)."""
     text = _db(api).q1("SELECT text FROM source_articles WHERE id = ?", ("LAW_MPA:제3조",))["text"]
     named = set(re.findall(r"[가-힣]{2,3}", re.sub(r"\([^)]*\)|<[^>]*>|\[[^\]]*\]", "", text)))
-    for rank in R.STATUTE:
+    for rank in STATUTE:
         assert rank in text and rank in R.ALL, rank
     # 원문에 나오는 계급 낱말 중 목록에 없는 것이 없어야 한다
     words = {w for w in named if w.endswith(("수", "장", "령", "위", "사", "병"))} - {"구분", "장성", "영관", "위관", "준사관", "부사관"}
@@ -33,7 +41,7 @@ def test_ranks_match_military_personnel_act_article_3(api):
 
 
 def test_every_statute_rank_extracted():
-    for rank in R.STATUTE:
+    for rank in STATUTE:
         got = _subject(f"제3보병대대 {rank} 홍길동입니다.")
         assert got.get("/subject/rank") == rank and got.get("/subject/name") == "홍길동", (rank, got)
 
@@ -59,7 +67,7 @@ def test_enlisted_short_names_saved_as_statute_names(api):
     assert r.status_code == 200, r.text
     assert api.get(f"/v1/cases/{c['id']}").json()["data"]["subject"]["rank"]["value"] == "상등병"
     from app.dialogue import late
-    assert late._members("위원장은 대대장 중령이고 위원은 행정병 상병이에요.")[0][1]["rank"] == "상등병"
+    assert late_members._members("위원장은 대대장 중령이고 위원은 행정병 상병이에요.")[0][1]["rank"] == "상등병"
 
 
 def test_promotion_and_temporary_rank_marks_extracted():
@@ -114,9 +122,9 @@ def test_deadlines_one_calculation_shared():
     from app.services import reminders
     case = {"case_fields": {"hearing_datetime": _cell("2026-12-10 14:00"), "attend_received_at": _cell("2026-12-08 09:00")},
             "parties": [], "acts": [], "subject": {}}
-    assert DL.last_day(case).isoformat() == "2026-12-06"  # 2026-12-31 사용자 결정(예전: 12. 7. 14:00)
+    assert DL.due(case).strftime("%Y-%m-%d %H:%M") == "2026-12-07 14:00"
     assert DL.attend_late(case) and reminders._attend_late(case)
-    note = late.notice_period_note(case, {"/case/attend_received_at"})
+    note = late_when.notice_period_note(case, {"/case/attend_received_at"})
     assert note and note["level"] == "warning"
     # 실제 개최 일시가 있으면 그것이 기준(예정 일시보다 앞섬)
     case["case_fields"]["hearing_held_at"] = _cell("2026-12-20 14:00")

@@ -9,8 +9,6 @@ from __future__ import annotations
 
 import re
 
-from . import trace as TR
-
 NOTICE = "AI가 고른 문장 · 원문 그대로"
 MAX_PICKS = 3
 TOKEN_MARGIN = 96  # 채팅 틀(템플릿) 등 여유
@@ -56,7 +54,7 @@ def sentences(sources: list[dict]) -> list[dict]:
     return out
 
 
-def _mask(text: str, redact: list[str] | None) -> str:
+def mask(text: str, redact: list[str] | None) -> str:
     t = text or ""
     for w in redact or []:
         if w and len(w) >= 2:
@@ -78,8 +76,8 @@ def shared_user(question: str, sources: list[dict], redact: list[str] | None = N
             lines.append(f"[{cur}] {s['document_name']} {s['article_locator']}({s.get('title') or ''})")
         lines.append(f"[{st['label']}] {st['text']}")
     if prev:
-        lines += ["", "[앞 질문]", _mask(prev, redact)]
-    lines += ["", "[질문]", _mask(question, redact)]
+        lines += ["", "[앞 질문]", mask(prev, redact)]
+    lines += ["", "[질문]", mask(question, redact)]
     return "\n".join(lines)
 
 
@@ -87,8 +85,8 @@ def build_prompt(question: str, sources: list[dict], redact: list[str] | None = 
     """문장 고르기 입력(원래 형식, 15/15 검증): [질문] → [근거 문장]. 이어 묻기면 앞 질문을 함께 적는다."""
     lines = []
     if prev:
-        lines.append(f"[앞 질문]\n{_mask(prev, redact)}")
-    lines += [f"[질문]\n{_mask(question, redact)}", "[근거 문장]"]
+        lines.append(f"[앞 질문]\n{mask(prev, redact)}")
+    lines += [f"[질문]\n{mask(question, redact)}", "[근거 문장]"]
     cur = 0
     for st in sentences(sources):
         if st["source"] != cur:
@@ -139,7 +137,6 @@ def select(adapter, question: str, sources: list[dict], redact: list[str] | None
     try:
         out = adapter.complete_json(system, user, SCHEMA, max_tokens=SELECT_TOKENS)
     except Exception:  # noqa: BLE001 — 잘림·형식 오류·모델 없음: 강조 없이 원문만(사건 내용은 로그에 남기지 않음)
-        TR.dropped("qa", "호출 실패")
         return {"state": "failed", "picks": [], "reason": "AI 응답을 받지 못함"}
     if not isinstance(out, dict) or not out.get("found"):
         return {"state": "not_found", "picks": []}
@@ -152,6 +149,5 @@ def select(adapter, question: str, sources: list[dict], redact: list[str] | None
         if len(picks) >= MAX_PICKS:
             break
     if not picks:
-        TR.dropped("qa", "목록 밖")
         return {"state": "failed", "picks": [], "reason": "없는 문장 번호"}
     return {"state": "ok", "picks": sorted(picks, key=lambda x: (x["source"], int(x["label"].split("-")[1])))}

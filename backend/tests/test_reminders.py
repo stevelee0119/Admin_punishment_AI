@@ -40,7 +40,7 @@ def test_victim_requested_is_not_na_and_late_attend_flagged():
                         "hearing_datetime": "2026-12-10 14:00"}, parties=[victim]))
     c = _cells(row)
     assert c["victim"]["state"] == "empty"
-    assert c["attend"]["state"] == "late"  # 12. 8. 도달 > 12. 6.까지(개최 3일 전)
+    assert c["attend"]["state"] == "late"  # 12. 8. 12:00 > 12. 7. 14:00(개최 3일 전)
 
 
 def test_done_case_has_no_next_and_sorts_last(api):

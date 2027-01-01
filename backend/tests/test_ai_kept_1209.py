@@ -7,7 +7,9 @@
 """
 from __future__ import annotations
 
-from app.dialogue import engine as E
+from app.dialogue import cells
+from app.dialogue import read_common
+from app.dialogue import read_topic
 from tests.flow24 import EV, flow  # noqa: F401
 from tests.test_wide_1208 import reader_of, turn
 
@@ -31,13 +33,12 @@ def test_plain_reason_is_still_stored_when_ai_marks_unknown_without_the_shape(fl
 
 
 def test_rule_reads_does_not_count_a_verbatim_value_with_trimmed_ending(flow):  # noqa: F811
-    from app.dialogue import plan
     cid, _q = flow.at("notreq", 4, "not_required_reason")
     case = flow.case(cid)
-    cur = plan.Question("not_required_reason", "")
-    assert not E._rule_reads(case, {"flags": []}, cur, "중대장님 의견 듣고 적을게요.")
+    cur = cells.Question("not_required_reason", "")
+    assert not read_common._rule_reads(case, {"flags": []}, cur, "중대장님 의견 듣고 적을게요.")
     cid, _q = flow.at("base", 4, "decision")
-    assert E._rule_reads(flow.case(cid), {"flags": []}, plan.Question("decision", ""), "요구로 갈게요")
+    assert read_common._rule_reads(flow.case(cid), {"flags": []}, cells.Question("decision", ""), "요구로 갈게요")
 
 
 def test_other_act_named_with_a_gloss_in_parentheses_goes_to_that_act(flow):  # noqa: F811
@@ -50,5 +51,5 @@ def test_other_act_named_with_a_gloss_in_parentheses_goes_to_that_act(flow):  # 
 
 def test_ordinal_pick_from_the_list_is_not_read_as_an_act(flow):  # noqa: F811
     cid, _q = flow.at("multi", 2, "duty")
-    assert E._act_mentions(flow.case(cid), "두 번째 걸로 할게요") == []
-    assert E._act_mentions(flow.case(cid), "두 번째(2번)로 해 주세요") == []
+    assert read_topic._act_mentions(flow.case(cid), "두 번째 걸로 할게요") == []
+    assert read_topic._act_mentions(flow.case(cid), "두 번째(2번)로 해 주세요") == []

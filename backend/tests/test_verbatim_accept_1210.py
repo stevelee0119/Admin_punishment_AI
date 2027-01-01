@@ -12,8 +12,9 @@ from __future__ import annotations
 
 import pytest
 
-from app.dialogue import engine as E
 from app.dialogue import shape as SH
+from app.dialogue import engine_slots
+from app.dialogue.questions import step2
 from tests.flow24 import EV, flow  # noqa: F401
 from tests.test_wide_1208 import reader_of, turn
 
@@ -37,24 +38,24 @@ def test_will_answer_after_asking_is_deferring(t):
 @pytest.mark.parametrize("t", ["군인은 직무를 성실히 수행하여야 한다.", "군인은 상관의 명령에 복종해야 합니다",
                                "군인은 품위를 손상하는 행위를 하여서는 아니 된다", "기본법 제25조 성실 의무 위반입니다"])
 def test_duty_statement_accepts_norms(t):
-    assert E._duty_statement(t)
+    assert step2._duty_statement(t)
 
 
 @pytest.mark.parametrize("t", ["그 전에 발생일부터 고쳐야 돼요. 11월 20일이 아니라 2026년 11월 19일이었습니다.",
                                "피해자가 그때 3생활관에 있었습니다", "직권남용"])
 def test_duty_statement_rejects_non_norms(t):
-    assert not E._duty_statement(t)
+    assert not step2._duty_statement(t)
 
 
 @pytest.mark.parametrize("t", ["증거요지에 피해자 진술서를 넣으면 피해자 실명이 그대로 나가는 건 아니죠",
                                "목격자 진술서도 증거요지에 넣어야 하나요?", "CCTV 영상은 증거로 쓸 수 있는 거죠"])
 def test_material_rejects_questions(t):
-    assert E._not_material_sentence(t)
+    assert engine_slots._not_material_sentence(t)
 
 
 @pytest.mark.parametrize("t", ["피해자 진술서랑 CCTV 영상입니다", "목격자 진술서와 당직 근무일지예요"])
 def test_material_keeps_lists(t):
-    assert not E._not_material_sentence(t)
+    assert not engine_slots._not_material_sentence(t)
 
 
 def test_now_marked_question_is_not_a_material(flow):  # noqa: F811

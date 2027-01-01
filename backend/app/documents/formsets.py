@@ -8,10 +8,11 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 from pathlib import Path
 
+from ..config import env_str
 from ..resources import content_root
+from . import official
 
 DEFAULT_SET = "mnd-hunryeong-3084"
 KINDS = ("official_public", "attachment", "pending_form")  # pending_form: 육군규정 서식 대기(배치만, 2026-12-05)
@@ -26,7 +27,7 @@ def sets_dir() -> Path:
 
 
 def active_set_id() -> str:
-    return (os.environ.get("DA_FORM_SET") or DEFAULT_SET).strip()
+    return (env_str("DA_FORM_SET") or DEFAULT_SET).strip()
 
 
 def load(set_id: str | None = None, base: Path | None = None) -> dict:
@@ -65,7 +66,6 @@ def form_path(data: dict, form: dict) -> Path:
 
 def check(data: dict) -> list[str]:
     """선언 점검: 파일 존재·sha256 일치·모든 앵커가 서식 파일에 있음. 문제 목록을 돌려준다(빈 목록이면 통과)."""
-    from . import official  # noqa: PLC0415
     problems = []
     for f in data["forms"]:
         if f["kind"] != "official_public":

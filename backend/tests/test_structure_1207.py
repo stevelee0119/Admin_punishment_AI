@@ -3,6 +3,7 @@
 실제 모델 평가는 scripts/eval_acts.py(프로그램 경로 그대로). 여기서는 코드 쪽 검사만 고정한다.
 """
 from app.dialogue import structure as SU
+from app.dialogue import engine_ctx
 
 USER = ("12. 1. 오후에 검찰단 소령 김검사에게 12. 2. 아침 출근길에 자신을 차량으로 태워달라고 부적절한 부탁, "
         "12. 3. 저녁에 이사랑에게 자신과 사적으로 저녁식사를 하자고 반복적으로 요청")
@@ -94,12 +95,11 @@ def test_range_end_and_bare_date_pieces_are_not_new_acts():
 
 def _clauses(text, raw):
     """엔진이 행위 답을 나눈 결과(AI 답을 정해 준 채로)."""
-    from app.dialogue import engine as E
-    tok = E._STRUCTURER.set(lambda _t: raw)  # noqa: SLF001
+    tok = engine_ctx._STRUCTURER.set(lambda _t: raw)  # noqa: SLF001
     try:
-        return E._act_clauses(text)  # noqa: SLF001
+        return engine_ctx._act_clauses(text)  # noqa: SLF001
     finally:
-        E._STRUCTURER.reset(tok)  # noqa: SLF001
+        engine_ctx._STRUCTURER.reset(tok)  # noqa: SLF001
 
 
 def test_one_date_two_acts_keeps_the_rule_split():

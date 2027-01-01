@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 from app.retrieval import answer as A
+from app.retrieval import passages
 from tests.test_dialogue_engine import _db
 
 LEGAL = {"LAW_MPA", "DEC_MDD", "RUL_MDD", "ADM_3084"}
 
 
 def test_keywords_strip_endings():
-    k = A.keywords("출석통지서는 언제까지 보내야 하나요?")
+    k = passages.keywords("출석통지서는 언제까지 보내야 하나요?")
     assert "출석통지서" in k and "언제" not in k and "하나요" not in k
 
 
@@ -29,7 +30,7 @@ def test_excludes_civilian_chapter_and_refs(api):
         for x in legal:
             assert x["doc_id"] in LEGAL and x.get("chapter") != "제4장 군무원징계", (q, x["doc_id"], x["article_locator"])
         for x in refs:
-            assert x["doc_id"] == A.REFERENCE_DOC and "참고자료" in x["reference_label"] and "근거 법령 아님" in x["reference_label"]
+            assert x["doc_id"] == passages.REFERENCE_DOC and "참고자료" in x["reference_label"] and "근거 법령 아님" in x["reference_label"]
 
 
 def test_manual_reference_appended_after_legal(api):

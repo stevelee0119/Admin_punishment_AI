@@ -5,7 +5,10 @@ import io
 import re
 import zipfile
 
-from app.documents import hwpx, part, service as S
+from app.documents import part, service as S
+from app.documents import package
+from app.documents import templates
+from app.documents import versions
 from tests.conftest import new_case
 from tests.test_dialogue_review import _case, _db
 
@@ -16,20 +19,20 @@ def _sec_text(data: bytes) -> tuple[str, str]:
 
 
 def test_catalog_split_steps():
-    assert S.CATALOG["D17R"].step == 5 and S.CATALOG["D17R"].also_steps == (7,) and S.CATALOG["D17R"].title == "징계등 의결기록"
-    assert S.CATALOG["D17"].step == 6 and S.CATALOG["D17"].also_steps == ()
-    assert "member_rows" in S.CATALOG["D17R"].anchors and "member_rows" not in S.CATALOG["D17"].anchors
+    assert templates.CATALOG["D17R"].step == 5 and templates.CATALOG["D17R"].also_steps == (7,) and templates.CATALOG["D17R"].title == "징계등 의결기록"
+    assert templates.CATALOG["D17"].step == 6 and templates.CATALOG["D17"].also_steps == ()
+    assert "member_rows" in templates.CATALOG["D17R"].anchors and "member_rows" not in templates.CATALOG["D17"].anchors
 
 
 def test_rendered_parts_keep_page_setup_and_valid_hwpx(api):
     c = new_case(api)
-    ctx = S._with_context(_db(api), _case(api, c))
+    ctx = versions._with_context(_db(api), _case(api, c))
     out = {}
     for t in ("D17", "D17R"):
-        T = S.CATALOG[t]
+        T = templates.CATALOG[t]
         vals, _ = T.build_values(ctx)
-        data = S._render(T, vals)
-        hwpx.read_package(data)
+        data = versions._render(T, vals)
+        package.read_package(data)
         out[t] = _sec_text(data)
     x17, t17 = out["D17"]
     xr, tr = out["D17R"]
@@ -39,5 +42,5 @@ def test_rendered_parts_keep_page_setup_and_valid_hwpx(api):
 
 
 def test_part_missing_marker_keeps_document():
-    data = S.CATALOG["D17"].file.read_bytes()
+    data = templates.CATALOG["D17"].file.read_bytes()
     assert part.apply(data, {"from": "없는 문구"}) == data and part.apply(data, None) == data

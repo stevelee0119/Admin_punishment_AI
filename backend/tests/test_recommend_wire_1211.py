@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.dialogue import engine as E, recommend as RC
+from app.dialogue import engine as E, turn_edit, recommend as RC
 from tests.test_feedback_1205 import _talk, _case, _last_q
 from tests.test_feedback_1205_install import _to_step2_b
 
@@ -32,8 +32,8 @@ def with_ai(monkeypatch):
             k["recommender"] = holder.get("ai")
             return fn(*a, **k)
         return inner
-    for name in ("handle", "start_step", "reask"):
-        monkeypatch.setattr(E, name, wrap(getattr(E, name)))
+    for mod, name in ((E, "handle"), (E, "start_step"), (turn_edit, "reask")):
+        monkeypatch.setattr(mod, name, wrap(getattr(mod, name)))
     return holder
 
 

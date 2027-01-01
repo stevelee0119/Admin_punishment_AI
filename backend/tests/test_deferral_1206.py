@@ -8,8 +8,11 @@ import re
 import zipfile
 
 from app.dialogue import copy as C
-from app.documents import hwpx, service as S, catalog_c as CC
+from app.documents import service as S, catalog_c as CC
 from app.documents import formsets
+from app.documents import package
+from app.documents import templates
+from app.documents import versions
 from tests.conftest import new_case
 from tests.test_b2 import _patch
 from tests.test_dialogue_s5_10 import cf, q, say, start
@@ -22,7 +25,7 @@ def _text(data: bytes) -> str:
 
 
 def test_catalog_declares_both_forms_at_step7():
-    y, c = S.CATALOG["D19Y"], S.CATALOG["D19C"]
+    y, c = templates.CATALOG["D19Y"], templates.CATALOG["D19C"]
     assert y.label == "별지 제14호서식" and y.title == "징계유예 통지서" and y.step == 7
     assert c.label == "별지 제15호서식" and c.title == "징계유예 취소 결정서" and c.step == 7
     assert y.origin == c.origin == "official_public"
@@ -57,23 +60,23 @@ def test_notice_fills_form(api):
     c = _deferred_case(api)
     c = _patch(api, c, [{"path": "/case/authority_action", "value": "유예"},
                         {"path": "/case/deferral_reason", "value": "표창 공적이 있고 깊이 뉘우치고 있음"}])
-    ctx = S._with_context(_db(api), _case(api, c))
+    ctx = versions._with_context(_db(api), _case(api, c))
     prev, fields, _missing = CC.deferral_notice(ctx)
     assert fields["kind"] == "근신 10일" and fields["reason"] == "표창 공적이 있고 깊이 뉘우치고 있음"
     assert fields["facts_ref"] == "별지 ‘징계대상사실’과 같음"
-    T = S.CATALOG["D19Y"]
+    T = templates.CATALOG["D19Y"]
     vals, _ = T.build_values(ctx)
-    data = S._render(T, vals)
-    hwpx.read_package(data)
+    data = versions._render(T, vals)
+    package.read_package(data)
     t = _text(data)
     assert "징 계 유 예 통 지 서" in t and "근신 10일" in t and "표창 공적이 있고 깊이 뉘우치고 있음" in t and "가상인" in t
     # 서식의 효력 상실 안내 문구는 그대로
     assert "6월이 경과한 경우에는" in t
     # 취소 결정서: 취소 사유는 유예기간 중 다시 징계사유가 생겼을 때 적는다(빈칸이면 화면에서만 알림)
-    T = S.CATALOG["D19C"]
+    T = templates.CATALOG["D19C"]
     vals, missing = T.build_values(ctx)
-    data = S._render(T, vals)
-    hwpx.read_package(data)
+    data = versions._render(T, vals)
+    package.read_package(data)
     t = _text(data)
     assert "징 계 유 예 취 소 결 정 서" in t and "근신 10일" in t and "가상인" in t
     assert any(m.get("path") == "/case/deferral_cancel_reason" for m in missing)
@@ -81,7 +84,7 @@ def test_notice_fills_form(api):
 
 def test_notice_attachment_listed_with_deferral(api):
     """통지서 '2. 비행사실'은 처분서처럼 별지 ‘징계대상사실’로 붙인다(사실은 확정한 혐의사실 그대로)."""
-    a = S.CATALOG["D19YS"]
+    a = templates.CATALOG["D19YS"]
     assert a.step == 7 and a.role == "disposition_attachment" and a.origin == "attachment"
 
 

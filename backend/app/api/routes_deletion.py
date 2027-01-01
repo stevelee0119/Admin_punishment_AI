@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from ..services import deletion
 from fastapi import Request
-from .app import _ok
+from .reply import _ok
 from . import schemas
 
 

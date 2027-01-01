@@ -5,6 +5,9 @@ import time
 from app.dialogue import ahead as AH
 from app.dialogue import engine as E
 from app.services import allegation as AL
+from app.dialogue import engine_text
+from app.dialogue import turn_finish
+from app.dialogue import turn_send as turn_send_mod
 
 
 class FakeAI:
@@ -108,18 +111,19 @@ def test_group_rows_merge_flag():
 
 
 def test_recommend_jobs_order_and_skip_decided():
+    from app.dialogue import turn_send  # noqa: PLC0415
     c = _case([None, "건명"])
     c["acts"][1]["fields"]["duty_basis"] = {"value": "의무 문장", "knowledge_state": "known"}
 
     class DB:
         pass
     calls = []
-    orig_d, orig_c = E._rec_prompt, None
-    E._rec_prompt = lambda db, case, a, kind: (calls.append((a["id"], kind)) or ("S", a["id"] + kind, {}, 60))
+    orig_d = turn_send._rec_prompt
+    turn_send._rec_prompt = lambda db, case, a, kind: (calls.append((a["id"], kind)) or ("S", a["id"] + kind, {}, 60))
     try:
-        jobs = E.recommend_jobs(DB(), c)
+        jobs = turn_send_mod.recommend_jobs(DB(), c)
     finally:
-        E._rec_prompt = orig_d
+        turn_send._rec_prompt = orig_d
     assert calls == [("a1", "duty"), ("a1", "charge")]  # 두 번째 일은 이미 정함
     assert [j[1] for j in jobs] == ["a1duty", "a1charge"]
 
@@ -137,7 +141,7 @@ def _at_last_charge(flow, same: bool):  # noqa: F811
     c = flow.case(cid)
     first = sorted(c["acts"], key=lambda a: a["position"])[0]
     from app.dialogue import apply as A  # noqa: PLC0415
-    A.apply_values(db, c, [E._it(f"/acts/{first['id']}/charge_category", CAT if same else "성실의무위반(직무태만)")], None)
+    A.apply_values(db, c, [engine_text._it(f"/acts/{first['id']}/charge_category", CAT if same else "성실의무위반(직무태만)")], None)
     return cid, db
 
 
@@ -147,11 +151,11 @@ def test_same_charge_shows_group_popup_then_groups(flow):  # noqa: F811
     note = msgs[-1]
     assert note["payload"].get("group") == "pending" and note["payload"]["count"] == 2
     assert not any(m["type"] == "step_done" for m in msgs)  # 정리 전에는 단계 정리 메시지 없음
-    out = E.group_now(db, flow.case(cid), 2, note["id"], None)
+    out = turn_finish.group_now(db, flow.case(cid), 2, note["id"], None)
     assert out[0]["payload"]["group_result"] == "grouped" and "1항, 2항" in out[0]["payload"]["text"]
     assert out[-1]["type"] == "step_done"
     assert AL.grouped(flow.case(cid))
-    assert E.group_now(db, flow.case(cid), 2, note["id"], None) == []  # 두 번 불러도 한 번만
+    assert turn_finish.group_now(db, flow.case(cid), 2, note["id"], None) == []  # 두 번 불러도 한 번만
 
 
 def test_different_charges_finish_as_before(flow):  # noqa: F811
@@ -165,7 +169,7 @@ def test_different_charges_finish_as_before(flow):  # noqa: F811
 def test_group_undo_restores_separate_items(flow):  # noqa: F811
     cid, db = _at_last_charge(flow, same=True)
     msgs = E.handle(db, flow.case(cid), 2, CAT, fake_extractor, None, polish_later=True)
-    out = E.group_now(db, flow.case(cid), 2, msgs[-1]["id"], None)
+    out = turn_finish.group_now(db, flow.case(cid), 2, msgs[-1]["id"], None)
     from app.dialogue import apply as A  # noqa: PLC0415
     c = flow.case(cid)
     A.undo(db, cid, out[0]["id"], c["revision"])
@@ -190,10 +194,10 @@ def test_long_recommendation_sends_wait_notice_then_question(flow):  # noqa: F81
     note = msgs[-1]
     assert note["payload"].get("recommend") == "pending" and note["payload"]["slot"] == "charge"
     assert note["payload"]["expect_seconds"] >= 3 and note["payload"]["act_label"].startswith("이 일")
-    out = E.recommend_now(db, flow.case(cid), 2, note["id"], None, rec)
+    out = turn_finish.recommend_now(db, flow.case(cid), 2, note["id"], None, rec)
     assert out[0]["type"] == "question" and out[0]["payload"]["slot"] == "charge"
     assert out[0]["payload"]["recommend_for"] == note["id"]
-    assert E.recommend_now(db, flow.case(cid), 2, note["id"], None, rec) == []
+    assert turn_finish.recommend_now(db, flow.case(cid), 2, note["id"], None, rec) == []
     # 답은 보인 목록 그대로 고른다
     t = flow.say(cid, 2, "1")
     assert "charge_category" in str(flow.case(cid)["acts"][0]["fields"]) or t

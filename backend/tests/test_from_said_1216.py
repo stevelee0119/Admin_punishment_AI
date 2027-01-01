@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.dialogue.change import _from_said, _inflected
+from app.dialogue.change_words import _from_said, _inflected
 
 # 실측에서 모은 정상 활용·파생(말·기록 낱말 → AI 낱말)
 OK = [("받았음", "받았으나"), ("냈더라구요", "냈음"), ("때렸어요", "때렸으며"), ("때리고", "때렸고"), ("찼답니다", "찼음"),

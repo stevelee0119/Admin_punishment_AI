@@ -7,9 +7,13 @@
 """
 from __future__ import annotations
 
-from app.dialogue import concrete, engine as E, when as W
+from app.dialogue import concrete, when as W
 from app.dialogue import style as ST
 from app.services import allegation as AL
+from app.dialogue import engine_ctx
+from app.dialogue import engine_text
+from app.dialogue import read_base
+from app.dialogue import revise_text
 from tests.conftest import new_case
 from tests.test_dialogue_engine import _case
 from tests.test_feedback_1205 import _talk
@@ -37,19 +41,19 @@ def test_evaluation_word_inside_other_word_is_not_evaluation():
 
 # ---------- ① 두 일 나누기와 끝맺음 ----------
 def test_split_two_acts_by_date():
-    parts = E._split_acts(ACT)
+    parts = engine_ctx._split_acts(ACT)
     assert len(parts) == 2 and parts[0].startswith("11. 1.") and parts[1].startswith("11. 3.")
 
 
 def test_close_connective_verb_go():
     # 행위 마디(날짜로 나눈 앞 일)에만: 일반 끝맺음은 '술을 마시고'를 그대로 둔다(2026-12-07 규칙, test_feedback_1207)
-    assert E._content_of("준비 인원들에게 빨리 행동하지 않는다고 고함을 지르고").endswith("고함을 질렀음")
-    assert E._content_of("물건을 숨기고") == "물건을 숨겼음"
-    assert E._content_of("노래를 부르고") == "노래를 불렀음"
-    assert E._content_of("후임에게 돈을 빌려주고 갚지 않고") == "후임에게 돈을 빌려주고 갚지 않았음"  # 기존 규칙 유지
-    assert E.close_connective("술을 마시고") == "술을 마시고"
-    assert E._close_verb_go("휴대전화로 게임을 했고") == "휴대전화로 게임을 했고"  # 이미 지난 일: 다른 규칙이 맺음('했었다' 방지)
-    assert E._close_verb_go("불손한 발언을 하였고") == "불손한 발언을 하였고"
+    assert engine_text._content_of("준비 인원들에게 빨리 행동하지 않는다고 고함을 지르고").endswith("고함을 질렀음")
+    assert engine_text._content_of("물건을 숨기고") == "물건을 숨겼음"
+    assert engine_text._content_of("노래를 부르고") == "노래를 불렀음"
+    assert engine_text._content_of("후임에게 돈을 빌려주고 갚지 않고") == "후임에게 돈을 빌려주고 갚지 않았음"  # 기존 규칙 유지
+    assert engine_text.close_connective("술을 마시고") == "술을 마시고"
+    assert engine_text._close_verb_go("휴대전화로 게임을 했고") == "휴대전화로 게임을 했고"  # 이미 지난 일: 다른 규칙이 맺음('했었다' 방지)
+    assert engine_text._close_verb_go("불손한 발언을 하였고") == "불손한 발언을 하였고"
 
 
 def test_written_shout_and_remark():
@@ -78,10 +82,10 @@ def test_dialogue_user_sentence(api):
 def test_said_words_with_question_mark_are_not_question():
     for t in ("이 새끼야 똑바로 안 해?라고 소리를 질렀대요", "이 새끼야 똑바로 안 해? 라고 소리를 질렀대요",
               "“이 새끼야 똑바로 안 해? ”라고 소리를 질렀대요", "“이 새끼야 똑바로 안 해?”라고 소리를 질렀대요"):
-        assert E._split_question(E.normalize_input(t))[0] is None, t
+        assert read_base._split_question(read_base.normalize_input(t))[0] is None, t
     # 진짜 물음은 그대로 질문
-    assert E._split_question("징계 감경이 되나요?")[0] == "징계 감경이 되나요?"
-    assert E._split_question("징계시효는 몇 년인가요? 그리고 장소는 행정반이야")[0] == "징계시효는 몇 년인가요?"
+    assert read_base._split_question("징계 감경이 되나요?")[0] == "징계 감경이 되나요?"
+    assert read_base._split_question("징계시효는 몇 년인가요? 그리고 장소는 행정반이야")[0] == "징계시효는 몇 년인가요?"
 
 
 def test_said_words_answer_to_speech_prompt_is_saved(api):
@@ -207,9 +211,9 @@ def test_step4_adding_person_is_not_a_replacement():
     """2026-12-13 실측: 4단계 '피해자 A 말고 피해자 B도 같이 맞았대요'가 상대방을 '피해자 B도 같'으로 바꿨다 — 더하는 말은 바꾸지 않는다."""
     from app.dialogue import revise as RV
     for t in ("피해자 A 말고 피해자 B도 같이 맞았대요", "손바닥 말고 주먹도 썼대요"):
-        assert RV._split_contrast(t) is None and RV.contrast_kind(t) is None, t
+        assert revise_text._split_contrast(t) is None and revise_text.contrast_kind(t) is None, t
     for t in ("손바닥이 아니라 주먹으로 때렸대요", "2회 말고 3회였어요", "2생활관이 아니라 화장실도 아니고 복도였어요"):
-        assert RV._split_contrast(t) is not None, t
+        assert revise_text._split_contrast(t) is not None, t
 
 
 def test_one_letter_swap_needs_quotes():
@@ -225,8 +229,8 @@ def test_adds_only_inside_the_new_phrase():
     from app.dialogue import revise as RV
     for t in ("11월 12일이 아니라 2026년 11월 13일이고, 장소도 3생활관이 아니라 체력단련실입니다.",
               "목격자가 이가상이 아니라 오가상이에요. 자료 이름도 목격자 일병 오가상 진술서예요"):
-        assert RV._split_contrast(t) is not None, t
-    assert RV._split_contrast("피해자 A 말고 피해자 B도 같이 맞았대요") is None
+        assert revise_text._split_contrast(t) is not None, t
+    assert revise_text._split_contrast("피해자 A 말고 피해자 B도 같이 맞았대요") is None
 
 
 from tests.flow24 import flow  # noqa: E402,F401

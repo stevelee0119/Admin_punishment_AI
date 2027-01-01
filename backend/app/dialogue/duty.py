@@ -8,8 +8,16 @@
 from __future__ import annotations
 
 import re
+import datetime as _dt
+from ..retrieval.passages import in_force, locator
+from ..domain.hangul import particle
 
-from .charges import MONEY_RECEIPT
+
+# 돈·물건을 받은 일(빌린 돈을 갚지 않은 일은 제외): '정민영으로부터 현금 30만원을 받은 다음'(2026-12-05 사용자 점검).
+# 직무와 관련된 대가인지는 사용자가 판단하므로 추천일 뿐이다(제23조·청렴의무위반 후보로만 쓴다).
+ABUSE = r"갑질|(?:후임|부하|하급자|후배)\S*\s.*(?:빌려|빌린|빌리고|받아|받고).*(?:갚지|갚아\s*주지|안\s*갚|돌려\s*주지|돌려주지)"  # 갑질: 하급자에게 빌리거나 받고 갚지 않은 일
+MONEY_RECEIPT = (r"^(?!.*(?:빌려|빌린|빌리|갚))(?=.*(?:현금|돈|금전|상품권|선물|\d+\s*만\s*원|\d[\d,]*\s*원)\S{0,3}\s*"
+                 r"(?:을|를)?\s*(?:받|건네받|건너받|수수|챙겼|챙기))")
 
 LAW = "LAW_MSB"
 LAW_NAME = "군인의 지위 및 복무에 관한 기본법"
@@ -35,7 +43,7 @@ RECS: list[tuple[str, list[tuple[list[Ref], str]]]] = [
     (r"성희롱|성추행|성폭력|성\s*군기", [([("제27조", 1, 1)], "성희롱·성추행·성폭력을 금지하는 조문이에요.")]),
     (r"도박|베팅|토토|카지노", [([("제27조", 1, 4)], "도박 등 군기 문란 행위를 금지하는 조문이에요.")]),
     # 갑질(2026-12-05 사용자 점검: 후임병에게 빌린 담배를 갚지 않은 일 → 갑질일 수 있음)
-    (r"갑질|(?:후임|부하|하급자|후배)\S*\s.*(?:빌려|빌린|빌리고|받아|받고).*(?:갚지|갚아\s*주지|안\s*갚|돌려\s*주지|돌려주지)", [
+    (ABUSE, [
         ([("제27조", 1, 4)], "지위를 이용해 하급자에게 부당한 일을 한 점을 군기 문란 행위로 적을 때예요."),
         ([("제26조", None, None)], "직권을 남용한 점에 무게를 둘 때예요(직권이 있는 관계일 때).")]),
     (r"비밀|보안|개인정보", [
@@ -108,13 +116,12 @@ _CIRCLED = "①②③④⑤⑥⑦⑧⑨"
 
 def _article(db, locator: str, on: str | None) -> dict | None:
     """행위일(없으면 오늘)에 시행 중인 조문."""
-    import datetime as _dt  # noqa: PLC0415
     day = on or _dt.date.today().isoformat()
     locator, _, title = locator.partition(":")  # '제34조:헌법' — 같은 번호의 다른 조문(시행일 전후)을 제목으로 구분
     for r in db.q("SELECT * FROM source_articles WHERE doc_id = ? AND article_locator = ?", (LAW, locator)):
         if title and title not in r["title"]:
             continue
-        if (r["effective_from"] and day < r["effective_from"]) or (r["effective_to"] and day > r["effective_to"]):
+        if not in_force(r, day):
             continue
         return r
     return None
@@ -134,14 +141,9 @@ def _clause(text: str, para: int | None, item: int | None) -> str | None:
         if not it or "다음 각 호" not in head:
             return None
         subj = re.match(r"(군인은)\s*", head)
-        return f"{subj.group(1) if subj else '군인은'} {it.group(1).strip()}{_eul(it.group(1).strip())} 하여서는 아니 된다."
+        return f"{subj.group(1) if subj else '군인은'} {it.group(1).strip()}{particle(it.group(1).strip(), '을/를')} 하여서는 아니 된다."
     first = t.split("\n")[0].strip()
     return first if first.endswith("다.") else None
-
-
-def _eul(w: str) -> str:
-    ch = w[-1:]
-    return "을" if ch and "가" <= ch <= "힣" and (ord(ch) - 0xAC00) % 28 else "를"
 
 
 def _join(sentences: list[str]) -> str:
@@ -216,7 +218,7 @@ def recommend(db, category: str | None, act_date: str | None, hint: str | None =
 
 
 _MSB_NAME = r"(?:군인의\s*지위\s*및\s*복무에\s*관한\s*기본법|군인\s*복무\s*기본법|군인\s*기본법|복무\s*기본법|군인복무기본법|같은\s*법|기본법)"
-_OTHER_LAW = re.compile(r"도로교통법|군형법|형법|군인사법|징계령|훈령|시행규칙|병역법|법률\s*제")
+_OTHER_LAW = re.compile(r"도로교통법|형법|군인사법|징계령|훈령|시행규칙|병역법|법률\s*제")
 # '제'를 빼고 말한 조 번호('26조', '기본법 25조')도 읽는다(2026-12-06). 숫자·한글 낱말에 붙은 수('3개조', '12조원')는 아니다.
 _CITE = re.compile(r"(?:제\s*|(?<![\d가-힣])|(?<=법))(\d+)\s*조(?![가-힣]*원)(?:\s*의\s*(\d+))?(?:\s*제?\s*(\d+)\s*항)?(?:\s*제?\s*(\d+)\s*호)?")
 
@@ -276,7 +278,7 @@ def _cited_refs(db, t: str, act_date: str | None) -> list | None:
     그 항이 '다음 각 호'로 끝나 호를 골라야 하면 {'choices': [...]}를 넣는다. 의무 규정(제20조~제34조의2) 밖이면 None."""
     refs: list = []
     for m in _CITE.finditer(t):
-        loc = f"제{m.group(1)}조" + (f"의{m.group(2)}" if m.group(2) else "")
+        loc = locator(m.group(1), m.group(2))
         if not (20 <= int(m.group(1)) <= 34):
             return None  # 의무 규정(제20조~제34조의2) 밖이면 짐작하지 않는다
         para, item = (int(m.group(3)) if m.group(3) else None), (int(m.group(4)) if m.group(4) else None)
@@ -315,25 +317,18 @@ def _bare_refs(loc: str, text: str) -> list:
 def reference_articles(db, act_date: str | None) -> list[dict]:
     """추천할 조문을 찾지 못했을 때 참고로 보일 의무 규정(제20조 충성의 의무 ~ 전쟁법 준수의 의무). 행위일에 시행 중인 조문만.
     2026-12-05 사용자 요청: 추천이 없으면 제20조부터 제34조의2까지를 참조할 수 있게."""
-    import datetime as _dt  # noqa: PLC0415
     day = act_date or _dt.date.today().isoformat()
     out = []
     for r in db.q("SELECT id, document_name, article_locator, title, effective_from, effective_to FROM source_articles WHERE doc_id = ?", (LAW,)):
         m = re.fullmatch(r"제(\d+)조(?:의(\d+))?", r["article_locator"] or "")
         if not m or not (20 <= int(m.group(1)) <= 34):
             continue
-        if (r["effective_from"] and day < r["effective_from"]) or (r["effective_to"] and day > r["effective_to"]):
+        if not in_force(r, day):
             continue
         out.append({"id": r["id"], "document_name": r["document_name"], "article_locator": r["article_locator"], "title": r["title"],
                     "_k": (int(m.group(1)), int(m.group(2) or 0))})
     out.sort(key=lambda x: x.pop("_k"))
     return out
-
-
-def suggest(db, category: str | None, act_date: str | None, hint: str | None = None) -> dict | None:
-    """기본 제안 {'text', 'articles'} 또는 None(추천 1번)."""
-    recs = recommend(db, category, act_date, hint)
-    return {"text": recs[0]["text"], "articles": recs[0]["articles"]} if recs else None
 
 
 _LOC = re.compile(r"제\d+조(?:의\d+)?(?:\s*제\d+항)?(?:\s*제\d+호)?")

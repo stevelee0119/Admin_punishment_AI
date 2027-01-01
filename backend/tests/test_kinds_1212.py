@@ -3,6 +3,7 @@ AI가 유형을 고르고, 그 유형은 질문을 고르는 데만 쓴다. 실�
 import pytest
 
 from app.dialogue import kinds as K
+from app.dialogue import frames
 from tests.flow24 import Flow
 
 
@@ -93,15 +94,14 @@ def test_without_ai_nothing_changes(flow, kinder):
 
 
 def test_stale_ai_kind_is_ignored():
-    from app.dialogue import plan
     act = {"id": "a1", "fields": {"content": {"value": "고친 행위 글", "knowledge_state": "known"},
                                   "kind_ai": {"value": "security", "knowledge_state": "known"},
                                   "kind_ai_from": {"value": "처음 행위 글", "knowledge_state": "known"}}}
-    assert plan.ai_kinds(act) == []
+    assert frames.ai_kinds(act) == []
     act["fields"]["kind_ai_from"]["value"] = "고친 행위 글"
-    assert plan.ai_kinds(act) == ["security"] and "classified" in plan.frame_keys(act)
+    assert frames.ai_kinds(act) == ["security"] and "classified" in frames.frame_keys(act)
     act["fields"]["kind_ai"]["value"] = "-"
-    assert plan.ai_kinds(act) == []
+    assert frames.ai_kinds(act) == []
 
 
 def test_rule_kind_without_element_frame_still_asks_ai(flow, kinder):

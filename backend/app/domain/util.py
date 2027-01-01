@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import uuid
 from datetime import datetime, timezone
@@ -40,6 +41,15 @@ def clean_text(v: Any) -> Any:
     return v
 
 
+ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")              # 저장된 날짜 꼴
+ISO_DAY_TIME = re.compile(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}")  # 저장된 일시 꼴
+
+
+def squash(s: str | None) -> str:
+    """띄어쓰기를 모두 뺀 글(견줄 때만 쓴다)."""
+    return re.sub(r"\s+", "", s or "")
+
+
 def known(cell: dict | None) -> Any:
     """칸의 확인된 값. 비었거나 '모름'이면 None(여러 곳에 따로 적혀 있던 같은 식을 모음, 2026-12-18)."""
     return cell.get("value") if cell and cell.get("knowledge_state") == "known" else None
@@ -58,3 +68,20 @@ def is_uuid(s: str) -> bool:
         return str(uuid.UUID(s)) == s.lower()
     except (ValueError, AttributeError):
         return False
+
+
+def write_synced(path, data: bytes) -> None:
+    """파일로 쓰고 디스크에 내려간 것까지 확인한다(그 뒤 os.replace로 이름을 바꾸면 반쯤 쓴 파일이 남지 않는다)."""
+    with open(path, "wb") as fh:
+        fh.write(data)
+        fh.flush()
+        os.fsync(fh.fileno())
+
+
+def free_path(folder, base: str, suffix: str):
+    """폴더에서 비어 있는 이름: '이름.확장자', 이미 있으면 '이름(2).확장자'… 기존 파일(열려 있을 수 있음)을 덮어쓰지 않는다."""
+    path, i = folder / f"{base}{suffix}", 2
+    while path.exists():
+        path = folder / f"{base}({i}){suffix}"
+        i += 1
+    return path

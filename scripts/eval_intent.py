@@ -16,6 +16,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
 from app.dialogue import intent  # noqa: E402
+from app.dialogue import engine_base  # noqa: E402
+from app.dialogue import engine_text  # noqa: E402
+from app.dialogue import read_base  # noqa: E402
 
 
 def main() -> int:
@@ -60,13 +63,13 @@ def main() -> int:
 def _before(c, E):
     """개선 전 엔진: 규칙(_split_question·_LABEL·_FIX)만으로 판단."""
     t = c["text"]
-    q, _f = E._split_question(t)
+    q, _f = read_base._split_question(t)
     if q:
         return "question", ""
-    lab = E._LABEL.match(t)
+    lab = engine_base._LABEL.match(t)
     if lab:
         return "edit", lab.group(1)
-    fx = E._FIX.match(E._bare(t))
+    fx = engine_base._FIX.match(engine_text._bare(t))
     if fx and fx.group(1):
         return "edit", fx.group(1)
     if fx:
@@ -81,7 +84,7 @@ def _after(c, E, adapter, fields):
     b = _before(c, E)
     if b[0] in ("question", "edit"):
         return b, None
-    uncertain = (intent.is_ambiguous if adapter else intent.likely_question)(t) and not E._is_unknown(t)
+    uncertain = (intent.is_ambiguous if adapter else intent.likely_question)(t) and not read_base._is_unknown(t)
     done = not c["q"]
     if not (uncertain or done):
         return b, None  # 규칙이 답으로 확신(현재 칸의 규칙 처리, 못 찾으면 AI 1회 — 이 세트에서는 칸 정보가 없어 생략)

@@ -10,7 +10,7 @@ from fastapi import Request
 from pathlib import Path
 import secrets
 import time
-from .app import _ok
+from .reply import _ok
 
 
 def register(app, ctx) -> None:

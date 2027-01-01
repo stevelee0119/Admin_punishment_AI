@@ -6,7 +6,6 @@ ctx는 create_app이 만든 공용 상태(설정·잠금 해제 상태·지금 A
 from __future__ import annotations
 
 from ..backup import service as backup_svc
-from ..documents import service as doc_svc
 from ..domain.errors import ApiError
 from ..domain.errors import not_found
 from ..domain.util import dumps
@@ -15,12 +14,15 @@ from ..services import committee
 from fastapi import Request
 from pathlib import Path
 import time
-from .app import _ok
+from .reply import _ok
 from . import schemas
+from .context import save_ai_off
+from ..repositories import db as _db
+from ..documents import versions
 
 
-def register(app, ctx) -> None:
-    # ---------- 설정·백업 ----------
+def _register_settings(app, ctx) -> None:
+    # ---------- 설정 ----------
     @app.get("/v1/settings")
     async def settings_get(request: Request):
         ov = ctx.session(request)
@@ -43,14 +45,13 @@ def register(app, ctx) -> None:
         b = await ctx.body_of(request)
         schemas.check(b, schemas.SettingsPatch)  # 값 종류 검사(틀리면 400)
         # ai.enabled: AI 사용 여부(이 PC의 사용 설정 파일에 적음) · notice.ai_ack: 'AI 사용 안내'를 확인한 판(시작 화면이 한 번 받음)
-        allowed = {"recipient.routes": list, "ai.enabled": bool, "notice.ai_ack": str, **{k: str for k in doc_svc.SETTINGS_KEYS}}
+        allowed = {"recipient.routes": list, "ai.enabled": bool, "notice.ai_ack": str, **{k: str for k in versions.SETTINGS_KEYS}}
         if ctx.settings.is_development:
             allowed["dev.demo_block_step"] = (int, type(None))
         for k, v in (b.get("values") or {}).items():
             if k not in allowed or not isinstance(v, allowed[k]):
                 raise ApiError(400, "SETTING_NOT_ALLOWED", f"변경할 수 없는 설정입니다: {k}")
             if k == "ai.enabled":
-                from .app import save_ai_off  # noqa: PLC0415
                 save_ai_off(ctx.settings.data_dir, not v)
                 ctx.ai_off = not v
                 continue
@@ -60,6 +61,9 @@ def register(app, ctx) -> None:
                     (k, dumps(v)))
         return _ok({"updated": list((b.get("values") or {}).keys())}, request.state.rid)
 
+
+def _register_backups(app, ctx) -> None:
+    # ---------- 백업 ----------
     @app.post("/v1/backups")
     async def backup_create(request: Request):
         ov = ctx.session(request)
@@ -75,7 +79,7 @@ def register(app, ctx) -> None:
 
     @app.post("/v1/backups/auto")
     async def backup_auto(request: Request):
-        """화면이 몇 분마다 부른다. 잠금 해제(또는 마지막 자동 백업) 뒤 30분이 지났고 바뀐 내용이 있으면 백업하고 이전 백업을 정리한다.
+        """화면이 몇 분마다 부른다. 잠금 해제(또는 마지막 자동 백업) 뒤 30분이 지났고 바뀐 내용이 있으면 백업하고 직전 백업을 지운다.
         사용자가 한 일이 아니므로 자동 잠금 시간을 늘리지 않는다(touch=False)."""
         ov = ctx.state.require(request.headers.get("X-DA-Session"), touch=False)
         now = time.monotonic()
@@ -91,13 +95,11 @@ def register(app, ctx) -> None:
         return _ok({"has_changes": backup_svc.has_changes(ov.db), **backup_svc.health(ov.db)}, request.state.rid)
 
     def _cap_path(cap_id, kind):
-        cap = ctx.capabilities.get(cap_id or "")
-        if not cap or cap["expires"] < time.time() or cap["kind"] != kind:
-            raise ApiError(409, "CAPABILITY_EXPIRED", "파일이나 위치를 다시 선택해 주세요.")
-        return Path(cap["path"])
+        return Path(ctx.chosen_path(cap_id, (kind,), "파일이나 위치")["path"])
 
     def _import_path(b: dict, suffix: str, default_dir: Path) -> Path:
         """main이 OS 대화상자로 고른 파일(import_file capability). 개발 프로필에서는 기본 폴더의 파일 이름도 허용."""
+        schemas.check(b, schemas.CapabilityExport)  # 목록·객체가 오면 표에서 찾다가 500이었다(2026-12-27)
         if b.get("capability_id"):
             p = _cap_path(b["capability_id"], "import_file")
         else:
@@ -114,7 +116,7 @@ def register(app, ctx) -> None:
     @app.post("/v1/backups/{backup_id}/export")
     async def backup_export(request: Request, backup_id: str):
         ov = ctx.session(request)
-        b = await ctx.body_of(request)
+        b = schemas.check(await ctx.body_of(request), schemas.CapabilityExport)
 
         def run():
             if b.get("capability_id"):
@@ -126,6 +128,11 @@ def register(app, ctx) -> None:
             return backup_svc.export_backup(ov.db, ctx.settings.backups_dir, backup_id, dest), None
         return await ctx.idem_off(request, ov, "backups.export", b, run)
 
+    ctx._import_path = _import_path  # 자료 업데이트(routes_updates)·복원이 함께 쓴다
+
+
+def _register_restores(app, ctx) -> None:
+    # ---------- 복원 ----------
     @app.post("/v1/restores/inspect")
     async def restore_inspect(request: Request):
         ov_ = ctx.session(request)
@@ -138,7 +145,7 @@ def register(app, ctx) -> None:
             if not p.exists():
                 raise ApiError(404, "BACKUP_FILE_MISSING", "백업 파일이 없습니다.")
         else:  # 내보낸 백업 등 다른 곳의 .dabk 파일(데스크톱: 파일 선택 창)
-            p = _import_path(b, ".dabk", ctx.settings.backups_dir)
+            p = ctx._import_path(b, ".dabk", ctx.settings.backups_dir)
         staging = ctx.settings.data_dir / backup_svc.STAGING
         for t in [t for t, v in ctx.restore_tokens.items() if v["expires"] < time.time()]:
             ctx.restore_tokens.pop(t, None)
@@ -155,8 +162,7 @@ def register(app, ctx) -> None:
                                 "백업 이후 삭제한 사건이 다시 나타날 수 있습니다."]}, request.state.rid)
 
     def state_schema() -> int:
-        from ..repositories.db import MIGRATIONS_DIR  # noqa: PLC0415
-        return len(list(MIGRATIONS_DIR.glob("*.sql")))
+        return len(list(_db.MIGRATIONS_DIR.glob("*.sql")))
 
     @app.post("/v1/restores/commit")
     async def restore_commit(request: Request):
@@ -174,4 +180,8 @@ def register(app, ctx) -> None:
         safety, res = await ctx.off(work)
         return _ok({**res, "safety_backup": safety["file_name"], "locked": True}, request.state.rid)
 
-    ctx._import_path = _import_path
+
+def register(app, ctx) -> None:
+    _register_settings(app, ctx)
+    _register_backups(app, ctx)
+    _register_restores(app, ctx)

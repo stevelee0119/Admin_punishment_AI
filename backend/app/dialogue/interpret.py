@@ -17,32 +17,18 @@
 """
 from __future__ import annotations
 
-import copy
-import os
-import re
 from dataclasses import dataclass, field as dc_field
 from typing import Callable
+import re
 
-from ..domain.util import known
+from . import morph as MO
+from .intent import Route
+from .targets import Target, first_sentence
 
-PREV_TARGETS = os.environ.get("DA_INTERPRET_PREV", "1") != "0"  # 평가용: 0이면 '앞서 답한 질문' 자리를 칸 목록에서 뺀다(작은 모델 비교)
-from . import morph as MO  # noqa: E402
-from . import trace as TR  # noqa: E402
 
 ASK, CHAT, UNK = "Q", "X", "U"
 QUOTE_MIN = 2
 _SQUEEZE = re.compile(r"\s+")
-
-
-@dataclass(frozen=True)
-class Target:
-    no: int
-    kind: str           # now | asked | open | next | filled | label | prev(앞에서 이미 답한 질문 — 고쳐 말할 때만)
-    label: str          # 지시문에 보이는 이름
-    key: str = ""       # 칸(place.FIELDS의 key·경로) 또는 질문 칸(slot)
-    hint: str = ""      # 값의 종류·현재 값·답 예시
-    act_id: str | None = None
-    text: str = ""      # next: 그 질문의 글(규칙으로 읽을 때 쓴다)
 
 
 @dataclass
@@ -115,8 +101,6 @@ SYSTEM = (
     "말: 시작 시간은 아직 못 정했어요. 팀장님께 여쭤봐야 해서 지금은 모르겠습니다\n"
     '→ {"parts":[{"to":"U","quote":"시작 시간은 아직 못 정했어요. 팀장님께 여쭤봐야 해서 지금은 모르겠습니다"}],"keywords":[]}'
 )
-
-
 # ---- 칸을 번호가 아니라 이름으로 가리키는 지시문(morph 요소 n, 2026-12-25) ----
 SYSTEM_N = (
     "당신은 징계업무 보조 프로그램의 대화 분석기입니다. 담당자의 말을 조각으로 나누고 조각마다 무엇인지 표시만 합니다. 판정·요약·답변은 하지 않습니다.\n"
@@ -212,49 +196,65 @@ def _find(quote: str, text: str) -> str | None:
     return m.group(0) if m else None
 
 
+def _named_mark(to, by_name: dict[str, Target]) -> str:
+    """AI가 이름으로 적은 자리 → 표시(질문·딴말·모름) 또는 칸 번호. 이름을 조금 다르게 적었으면 하나로 가려질 때만 받고, 못 찾으면 '?'."""
+    raw_to = _SQUEEZE.sub("", str(to or "")).strip("[]'\"‘’“”")
+    if raw_to in _NAME_MARK:
+        return _NAME_MARK[raw_to]
+    t_hit = by_name.get(raw_to)
+    if t_hit is None and len(raw_to) >= 2:
+        near = [t for n, t in by_name.items() if raw_to in n or n in raw_to]
+        t_hit = near[0] if len(near) == 1 else None
+    return str(t_hit.no) if t_hit is not None else "?"
+
+
+def _plain_mark(to) -> str:
+    return re.sub(r"[^0-9A-Za-z]", "", str(to or "")).upper()
+
+
+def _parts_of(raw_parts: list, text: str, targets: list[Target], by_name: dict[str, Target]) -> list[Part]:
+    """원문에 글자 그대로 있는 구절이고 자리가 목록에 있는 조각만."""
+    by_no = {str(t.no): t for t in targets}
+    parts: list[Part] = []
+    seen: set[tuple[str, str]] = set()
+    for p in raw_parts:
+        if not isinstance(p, dict):
+            continue
+        to = _named_mark(p.get("to"), by_name) if by_name else _plain_mark(p.get("to"))
+        q = _find(_clean(p.get("quote")), text) if _clean(p.get("quote")) else None
+        if not q or len(_SQUEEZE.sub("", q)) < QUOTE_MIN or (to, q) in seen:
+            continue
+        if to in (ASK, CHAT, UNK):
+            parts.append(Part(to, q))
+        elif to in by_no:
+            parts.append(Part(to, q, by_no[to]))
+        else:
+            continue
+        seen.add((to, q))
+    return parts
+
+
+def _lone_mark(raw_parts: list, text: str, by_name: dict[str, Target]) -> list[Part]:
+    """말 전체를 '모름'·'딴말' 하나로만 표시했는데 구절을 글자 그대로 옮기지 못한 경우: 표시는 살리고 구절은 말 전체로 둔다
+    (표시 하나뿐인 읽기는 구절이 아니라 꼴 검사로 확인한다 — engine의 모름·기다림 처리)."""
+    if len(raw_parts) != 1 or not isinstance(raw_parts[0], dict):
+        return []
+    to = _plain_mark(raw_parts[0].get("to"))
+    if by_name:
+        to = _NAME_MARK.get(_SQUEEZE.sub("", str(raw_parts[0].get("to") or "")), to)
+    return [Part(to, text.strip())] if to in (CHAT, UNK) and len(_SQUEEZE.sub("", text)) >= QUOTE_MIN else []
+
+
 def parse(raw, text: str, targets: list[Target]) -> Reading | None:
     """AI 출력 검사: 목록에 없는 번호·원문에 없는 구절은 버린다. 형식이 아니면 None(읽지 못함)."""
     if not isinstance(raw, dict) or not isinstance(raw.get("parts"), list):
         return None
-    by_no = {str(t.no): t for t in targets}
     by_name: dict[str, Target] = {}
     if MO.on("n"):
         nm = names_of(targets)
         by_name = {_SQUEEZE.sub("", nm[t.no]): t for t in targets}
     out = Reading()
-    seen: set[tuple[str, str]] = set()
-    for p in raw["parts"]:
-        if not isinstance(p, dict):
-            continue
-        to = re.sub(r"[^0-9A-Za-z]", "", str(p.get("to") or "")).upper()
-        if by_name:
-            raw_to = _SQUEEZE.sub("", str(p.get("to") or "")).strip("[]'\"‘’“”")
-            if raw_to in _NAME_MARK:
-                to = _NAME_MARK[raw_to]
-            else:
-                t_hit = by_name.get(raw_to)
-                if t_hit is None and len(raw_to) >= 2:
-                    near = [t for n, t in by_name.items() if raw_to in n or n in raw_to]
-                    t_hit = near[0] if len(near) == 1 else None
-                to = str(t_hit.no) if t_hit is not None else "?"
-        q = _find(_clean(p.get("quote")), text) if _clean(p.get("quote")) else None
-        if not q or len(_SQUEEZE.sub("", q)) < QUOTE_MIN or (to, q) in seen:
-            continue
-        if to in (ASK, CHAT, UNK):
-            out.parts.append(Part(to, q))
-        elif to in by_no:
-            out.parts.append(Part(to, q, by_no[to]))
-        else:
-            continue
-        seen.add((to, q))
-    if not out.parts and len(raw["parts"]) == 1 and isinstance(raw["parts"][0], dict):
-        # 말 전체를 '모름'·'딴말' 하나로만 표시했는데 구절을 글자 그대로 옮기지 못한 경우: 표시는 살리고 구절은 말 전체로 둔다
-        # (표시 하나뿐인 읽기는 구절이 아니라 꼴 검사로 확인한다 — engine의 모름·기다림 처리)
-        to = re.sub(r"[^0-9A-Za-z]", "", str(raw["parts"][0].get("to") or "")).upper()
-        if by_name:
-            to = _NAME_MARK.get(_SQUEEZE.sub("", str(raw["parts"][0].get("to") or "")), to)
-        if to in (CHAT, UNK) and len(_SQUEEZE.sub("", text)) >= QUOTE_MIN:
-            out.parts.append(Part(to, text.strip()))
+    out.parts = _parts_of(raw["parts"], text, targets, by_name) or _lone_mark(raw["parts"], text, by_name)
     kws = raw.get("keywords")
     out.keywords = [k for k in (_clean(x) for x in (kws if isinstance(kws, list) else []) if isinstance(x, str)) if k and k in text][:3]
     return out
@@ -269,235 +269,8 @@ def read_with(complete_json: Callable[..., dict], text: str, targets: list[Targe
     try:
         raw = complete_json(SYSTEM_N if MO.on("n") else SYSTEM, build_user(text, targets, turns, examples), {"required": []}, MAX_TOKENS)
     except Exception:  # noqa: BLE001 — 실패하면 읽지 못한 것으로(저장하지 않는 쪽)
-        TR.dropped("interpret", "호출 실패")
         return None
-    out = parse(raw, text, targets)
-    if out is None:
-        TR.dropped("interpret", "형식 오류")
-    return out
-
-
-# ---- 미리 보기: 이 단계에서 곧 물을 질문 ----
-def _mark(case: dict, items: list[dict]) -> None:
-    """사건 사본에서 그 칸을 '답했음'으로 표시한다(미리 보기용. DB에는 쓰지 않는다)."""
-    for it in items:
-        parts = it["path"].strip("/").split("/")
-        cell = {"value": it.get("value"), "knowledge_state": it.get("knowledge_state") or "unknown"}
-        if len(parts) == 2 and parts[0] == "subject":
-            case["subject"][parts[1]] = cell
-        elif len(parts) == 2 and parts[0] == "case":
-            case["case_fields"][parts[1]] = cell
-        elif len(parts) == 3:
-            e = next((x for x in case.get(parts[0]) or [] if x["id"] == parts[1]), None)
-            if e is not None:
-                e["fields"][parts[2]] = cell
-
-
-def slot_items(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:
-    """그 질문이 채우는 칸(모른다고 답했을 때 '모름'이 되는 칸)과 단계 표시. 질문 → 칸 표를 따로 두지 않고 여기서 읽는다."""
-    from . import engine as E, late  # noqa: PLC0415
-    return late.unknown(q.slot, case, st) if q.slot in late.SLOTS else E._unknown_items(q, case)  # noqa: SLF001
-
-
-def upcoming(case: dict, step: int, st: dict, cur, limit: int = 5) -> list:
-    """지금 질문 다음에 이 단계에서 물을 질문들. 사건 사본에서 지금 질문의 칸을 답한 것으로 표시하고 계획(plan)을 다시 돌린다.
-    다음 질문이 그 칸의 값에 달린 갈림길이면(건의: 요구 → 확인서·집행 여건 / 불요구 → 사유·서면경고 → …) 칸 정의의 선택지마다
-    따라가 본다(2026-12-07: '징계의결요구로 건의합니다. 참고로 집행 여건은 …'의 뒤 질문을 미리 보지 못하던 결함).
-    한쪽 갈래에서만 묻는 질문에는 q.cond = ((칸 경로, 그 선택지들), …)를 붙인다(모두 맞을 때만 쓴다). 모든 갈래에서 묻는 질문은 None."""
-    c = copy.deepcopy({k: case.get(k) for k in ("subject", "case_fields", "acts", "parties", "materials", "awards", "members", "votes",
-                                                "allegation_snapshot")})
-    s = {"flags": list(st.get("flags", [])), "asked_acts": list(st.get("asked_acts", []))}
-    out: list = []
-    _walk(c, s, cur, step, {(cur.slot, cur.act_id)}, out, limit, _BRANCH_DEPTH)
-    return out
-
-
-_BRANCH_DEPTH = 2  # 갈림길을 몇 겹까지 따라가 볼지(건의 → 서면경고)
-_BRANCH_EXTRA = 6  # 갈래마다 더 따라가 볼 수(갈래 앞쪽 질문이 길어도 두 갈래에 공통인 질문을 찾도록)
-
-
-def _choices(items: list[dict]) -> tuple[str, tuple[str, ...]] | None:
-    """미리 보기에서 '답했음'으로 표시한 칸 가운데 선택지가 정해진 사건·인적사항 칸 하나(경로, 선택지)."""
-    from ..domain.fields import FIELDS as SPEC  # noqa: PLC0415
-    for it in items:
-        parts = it["path"].strip("/").split("/")
-        if len(parts) == 2 and parts[0] in ("case", "subject"):
-            spec = SPEC.get(f"{parts[0]}/{parts[1]}")
-            if spec and spec.type == "enum" and spec.choices:
-                return it["path"], spec.choices
-    return None
-
-
-def _branches(before: tuple, items: list[dict], flags: list, ch: tuple, step: int, seen: set, out: list, limit: int,
-              depth: int) -> None:
-    """선택지마다 다음 질문들을 모은다. 모든 선택지에서 (더 깊은 조건 없이) 묻는 질문은 조건 없음(cond=None),
-    그 밖의 질문은 cond=((칸 경로, 닿은 선택지들),) + 더 깊은 갈림길의 조건."""
-    from . import plan  # noqa: PLC0415
-    path, opts = ch
-    reach: dict = {}
-    order: list = []
-    for o in opts:
-        cb, sb = copy.deepcopy(before[0]), copy.deepcopy(before[1])
-        _mark(cb, [i for i in items if i["path"] != path] + [{"path": path, "value": o, "knowledge_state": "known"}])
-        sb["flags"] = sorted(set(sb["flags"]) | set(flags))
-        bq = plan.next_question(cb, step, sb)
-        if bq is None or (bq.slot, bq.act_id) in seen:
-            continue
-        sub = [bq]
-        _walk(cb, sb, bq, step, seen | {(bq.slot, bq.act_id)}, sub, limit + _BRANCH_EXTRA, depth - 1)
-        for x in sub:
-            k = (x.slot, x.act_id)
-            if k not in reach:
-                reach[k] = [x, set(), []]
-                order.append(k)
-            reach[k][1].add(o)
-            reach[k][2].append((o, getattr(x, "cond", None)))
-    for k in order:
-        x, vals, pairs = reach[k]
-        inner = [c for _o, c in pairs]
-        deeper = inner[0] if all(c == inner[0] for c in inner) else None
-        if vals == set(opts) and all(c is None for c in inner):
-            x.cond = None
-        elif deeper is None and any(c is None for c in inner):
-            # 갈래마다 조건이 다르면(예: 요구 → 바로 / 불요구 → 징계권자가 의결요구로 결정했을 때만, 2026-12-13)
-            # 조건 없이 닿는 선택지만 조건으로 둔다(좁게: 조건은 모두 맞을 때만 쓰므로 안전한 쪽)
-            direct = {o for o, c in pairs if c is None}
-            x.cond = ((path, tuple(v for v in opts if v in direct)),)
-        else:
-            own = () if vals == set(opts) else ((path, tuple(v for v in opts if v in vals)),)
-            x.cond = (own + (deeper or ())) or None
-        seen.add(k)
-        out.append(x)
-        if len(out) >= limit:
-            return
-
-
-def _walk(c: dict, s: dict, q, step: int, seen: set, out: list, limit: int, depth: int) -> None:
-    from . import plan  # noqa: PLC0415
-    for _ in range(limit + 4):
-        try:
-            items, flags = slot_items(q, c, s)
-        except Exception:  # noqa: BLE001 — 미리 보기는 실패해도 대화를 막지 않는다
-            return
-        if not items and not flags:
-            return
-        before = (copy.deepcopy(c), copy.deepcopy(s)) if depth > 0 else None
-        _mark(c, items)
-        s["flags"] = sorted(set(s["flags"]) | set(flags))
-        nq = plan.next_question(c, step, s)
-        if nq is None or (nq.slot, nq.act_id) in seen:
-            ch = _choices(items) if before else None
-            if ch:  # 갈림길: 선택지마다 따라가 본다
-                _branches(before, items, flags, ch, step, seen, out, limit, depth)
-            return
-        seen.add((nq.slot, nq.act_id))
-        out.append(nq)
-        if len(out) >= limit:
-            return
-        q = nq
-
-
-def field_labels(paths: list[str]) -> list[str]:
-    """경로들의 칸 이름(domain.fields의 label)."""
-    from ..domain.fields import COLLECTIONS, FIELDS as SPEC  # noqa: PLC0415
-    out = []
-    for p in paths:
-        parts = p.strip("/").split("/")
-        scope = parts[0] if len(parts) == 2 else COLLECTIONS.get(parts[0], parts[0])
-        spec = SPEC.get(f"{scope}/{parts[-1]}")
-        if spec and spec.label not in out:
-            out.append(spec.label)
-    return out
-
-
-_ASKS = re.compile(r"\?|(?:알려|말씀해|골라|적어|정해)\s*주")
-
-
-def first_sentence(text: str, limit: int = 70) -> str:
-    """질문 글에서 실제로 묻는 문장(물음표나 '알려 주세요'가 있는 첫 문장, 없으면 첫 문장)."""
-    sents = [x for x in re.split(r"(?<=[?.!])\s+|\n", (text or "").strip()) if x.strip()]
-    t = next((x for x in sents if _ASKS.search(x)), sents[0] if sents else "")
-    return t if len(t) <= limit else t[:limit].rstrip() + "…"
-
-
-# ---- 이 턴의 칸 목록 ----
-NEXT_MAX = 4        # 곧 물을 질문은 가까운 것만(지시문 길이)
-FILLED_MAX = 6      # 고칠 수 있는 값도 가까운 것만
-EXAMPLE_MAX = 40    # 답 보기는 짧은 것만 붙인다
-LABEL_STEP_MAX = 2  # 인적사항·장소·상대방을 항목 이름으로 받는 단계(그 뒤 단계에서는 '…로 바꿔 줘'로 고친다)
-
-
-def _show(v) -> str:
-    s = " ".join(str(x) for x in v) if isinstance(v, list) else str(v)
-    return s if len(s) <= 30 else s[:30] + "…"
-
-
-def targets_for(case: dict, step: int, st: dict, cur, said: str | None = None) -> list[Target]:
-    """이 턴에 조각을 보낼 수 있는 자리. 칸 이름·종류·질문 글은 모두 이미 있는 자료(place.FIELDS·plan·domain.fields)에서 읽는다."""
-    from . import engine as E, place as P, plan  # noqa: PLC0415
-    from .copy import EXAMPLE  # noqa: PLC0415
-    out: list[Target] = []
-
-    def add(kind, label, key="", hint="", act_id=None, text=""):
-        out.append(Target(len(out) + 1, kind, label, key, hint, act_id, text))
-
-    if cur.slot != "done":
-        ex = EXAMPLE.get(cur.slot) or ""
-        hint = f"답 보기: {ex}" if 0 < len(ex) <= EXAMPLE_MAX else ""
-        add("now", first_sentence(cur.text), cur.slot, hint, cur.act_id, cur.text)
-    mine = P.asked(cur.slot) if step >= 5 else set()
-    covered: set[str] = set()  # 값 칸으로 따로 보인 칸(같은 칸을 '곧 물을 질문'으로 또 보이지 않는다)
-    shown: set[str] = set()    # 항목 이름으로 보인 경로(1~2단계)
-    if step >= 5:
-        for k in P.open_fields(case, step):
-            lab, kind, _s = P.FIELDS[k]
-            add("asked" if k in mine else "open", lab, k, P._KIND_HINT.get(kind, ""))  # noqa: SLF001
-            covered.add(k)
-    elif step <= LABEL_STEP_MAX:
-        acts = case.get("acts") or []
-        act = E._act(case, cur.act_id) if cur.act_id else (acts[0] if len(acts) == 1 else None)  # noqa: SLF001
-        now_paths = {i["path"] for i in slot_items(cur, case, st)[0]} if cur.slot != "done" else set()
-        for lab in E.ROUTE_FIELDS:
-            path = E._LABEL_PATH[lab]  # noqa: SLF001
-            if path.startswith("/"):
-                cell = (case["subject"] if path.startswith("/subject/") else case["case_fields"]).get(path.rsplit("/", 1)[1]) or {}
-                full = path
-            elif act:
-                cell = act["fields"].get(path) or {}
-                full = f"/acts/{act['id']}/{path}"
-            else:
-                continue
-            if full in now_paths:
-                continue
-            shown.add(full)
-            v = known(cell)
-            if v not in (None, ""):
-                add("filled", lab, lab, f"현재 값: {_show(v)}")
-            else:
-                add("label", lab, lab)
-    n = 0
-    for q in upcoming(case, step, st, cur, NEXT_MAX + 3):
-        if getattr(q, "cond", None) is not None:  # 갈림길 너머 질문(지금 답에 달림)은 AI 자리로 보이지 않는다(예전 목록 그대로)
-            continue
-        paths = {i["path"] for i in slot_items(q, case, st)[0]}
-        if (paths and paths <= shown) or (P.asked(q.slot) & covered):
-            continue
-        add("next", first_sentence(q.text), q.slot, "", q.act_id, q.text)
-        n += 1
-        if n >= NEXT_MAX:
-            break
-    # 이미 답한 자리는 고쳐 말하는 표지가 말에 있을 때만 보인다: 표지가 없으면 코드가 그 조각을 어차피 받지 않으므로
-    # 목록만 길어져 작은 모델이 칸 이름을 베끼게 한다(2026-12-08 외부 검토·실측). said를 주지 않으면 예전처럼 모두 보인다.
-    b = E._bare(said) if said is not None else None  # noqa: SLF001
-    fixing = b is None or bool(E._FIX_CUE.search(b) or E._CHANGE_REQ.search(b))  # noqa: SLF001
-    if PREV_TARGETS and fixing and 2 <= step <= 4:  # 앞에서 이미 답한 질문(고쳐 말할 때만): 그 질문의 규칙으로 다시 읽는다
-        for lab, slot, hint, act_id, text in E._prev_targets(case, step, st, cur):  # noqa: SLF001
-            add("prev", lab, slot, hint, act_id, text)
-    if step >= 5:  # 이 단계에서 이미 입력된 값(고쳐 말할 때만)
-        filled = [k for k, (_lab, _kind, s) in P.FIELDS.items() if s == step and plan.val(case["case_fields"], k) not in (None, "")]
-        for k in filled[-FILLED_MAX:]:
-            add("filled", P.FIELDS[k][0], k, f"현재 값: {_show(plan.val(case['case_fields'], k))}")
-    return out
+    return parse(raw, text, targets)
 
 
 # ---- 엔진 연결: 옛 의도 판별·자리 고르기와 같은 꼴로 바꾼다(판정·검증 코드는 그대로 쓴다) ----
@@ -518,13 +291,9 @@ def only_asks(rd: Reading) -> bool:
 
 def route_of(rd: Reading | None, fields: list[str]):
     """intent.Route 꼴. 조각이 하나도 없으면(분명하지 않음) None — 판정(intent.decide)이 되묻는다."""
-    from .intent import Route  # noqa: PLC0415
     if rd is None or not rd.parts or only_chat(rd):
         return None
-    values = [(p.target.label, p.quote) for p in rd.others + rd.fixes]
-    intent = "answer" if rd.answers else ("edit" if values else "question")
-    f, q = next(((f, q) for f, q in values if f in fields), ("", ""))
-    return Route(intent, f, q, values, list(rd.keywords))
+    return Route.of(bool(rd.answers), [(p.target.label, p.quote) for p in rd.others + rd.fixes], list(rd.keywords), fields)
 
 
 def raw_placement(rd: Reading | None, kinds: tuple[str, ...] = ("asked", "open")) -> dict | None:
@@ -535,7 +304,7 @@ def raw_placement(rd: Reading | None, kinds: tuple[str, ...] = ("asked", "open")
 
 
 def in_order(quotes: list[str], text: str) -> str:
-    """구절들을 말에 나온 순서대로 잇는다(겹치는 구절은 긴 것 하나). 줄이 바뀌던 자리는 줄바꿈으로 잇는다('소속: …\\n성명: …'이 한 값이 되지 않게)."""
+    """구절들을 말에 나온 순서대로 잇는다(겹치는 구절은 긴 것 하나)."""
     spans = sorted({(text.find(q), text.find(q) + len(q)) for q in quotes if q and q in text})
     out: list[tuple[int, int]] = []
     for a, b in spans:
@@ -543,8 +312,7 @@ def in_order(quotes: list[str], text: str) -> str:
             out[-1] = (out[-1][0], max(out[-1][1], b))
         else:
             out.append((a, b))
-    gaps = ["\n" if "\n" in text[x[1]:y[0]] else " " for x, y in zip(out, out[1:])]
-    return "".join(text[a:b].strip() + g for (a, b), g in zip(out, [*gaps, ""])).strip()
+    return " ".join(text[a:b].strip() for a, b in out).strip()
 
 
 def turns_of(messages: list[dict], limit: int = 4) -> list[tuple[str, str]]:

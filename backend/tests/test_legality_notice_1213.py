@@ -42,7 +42,7 @@ def test_reminder_late_cell_turns_orange_with_special_reason():
     case = {"case_fields": {"hearing_datetime": {"value": "2026-12-15 14:00", "knowledge_state": "known"},
                             "attend_received_at": {"value": "2026-12-14 09:00", "knowledge_state": "known"}},
             "subject": {}, "acts": [], "parties": [], "lifecycle": "active", "current_step": 5, "id": "x", "updated_at": ""}
-    import app.documents.catalog_c as CC
+    import app.documents.facts as CC
     orig = CC._charge_names
     CC._charge_names = lambda c: []
     try:

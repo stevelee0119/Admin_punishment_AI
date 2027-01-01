@@ -14,7 +14,11 @@ from app.dialogue import copy as C
 from app.dialogue import engine as E
 from app.dialogue import interpret as R
 from app.dialogue import morph as MO
-from app.dialogue import plan
+from app.dialogue import cells
+from app.dialogue import engine_base
+from app.dialogue import engine_interp
+from app.dialogue import turn_send
+from app.dialogue import targets as targets_mod
 from tests.test_dialogue_engine import _case, _db, fake_extractor
 from tests.test_dialogue_review import _new
 from tests.test_dialogue_s5_10 import cf, q, start
@@ -72,8 +76,8 @@ def notices(m):
 
 # ---- 출력 검사(parse) ----
 def _targets():
-    return [R.Target(1, "now", "언제 요구했나요?", "referral_date"), R.Target(2, "open", "위원회 장소", "hearing_place"),
-            R.Target(3, "filled", "징계권자 직위", "authority_title", "현재 값: 대대장")]
+    return [targets_mod.Target(1, "now", "언제 요구했나요?", "referral_date"), targets_mod.Target(2, "open", "위원회 장소", "hearing_place"),
+            targets_mod.Target(3, "filled", "징계권자 직위", "authority_title", "현재 값: 대대장")]
 
 
 def test_parse_keeps_only_verbatim_quotes_and_listed_targets(numbered):
@@ -111,9 +115,9 @@ def test_route_and_placement_shapes(numbered):
 def test_targets_come_from_existing_tables(api, numbered):
     c = start(api, 5)
     case = _case(api, c)
-    st = E._state(_db(api), c["id"], 5)  # noqa: SLF001
-    cur = E._current(case, 5, st)  # noqa: SLF001
-    ts = R.targets_for(case, 5, st, cur)
+    st = engine_base._state(_db(api), c["id"], 5)  # noqa: SLF001
+    cur = turn_send._current(case, 5, st)  # noqa: SLF001
+    ts = targets_mod.targets_for(case, 5, st, cur)
     assert ts[0].kind == "now" and ts[0].key == cur.slot == "committee"
     asked = {t.key for t in ts if t.kind == "asked"}
     opens = {t.key for t in ts if t.kind == "open"}
@@ -126,12 +130,12 @@ def test_targets_come_from_existing_tables(api, numbered):
 def test_upcoming_does_not_touch_case(api):
     c = _new(api, subject=False)
     case = _case(api, c)
-    st = E._state(_db(api), c["id"], 1)  # noqa: SLF001
-    cur = E._current(case, 1, st)  # noqa: SLF001
+    st = engine_base._state(_db(api), c["id"], 1)  # noqa: SLF001
+    cur = turn_send._current(case, 1, st)  # noqa: SLF001
     before = _case(api, c)["revision"]
-    nxt = R.upcoming(case, 1, st, cur)
-    assert nxt and all(isinstance(x, plan.Question) for x in nxt) and nxt[0].slot != cur.slot
-    assert _case(api, c)["revision"] == before and E._state(_db(api), c["id"], 1) == st  # noqa: SLF001
+    nxt = targets_mod.upcoming(case, 1, st, cur)
+    assert nxt and all(isinstance(x, cells.Question) for x in nxt) and nxt[0].slot != cur.slot
+    assert _case(api, c)["revision"] == before and engine_base._state(_db(api), c["id"], 1) == st  # noqa: SLF001
 
 
 # ---- 엔진 연결 ----
@@ -243,7 +247,7 @@ def test_label_piece_in_early_step(api):
     c = _new(api)  # 인적사항까지 답한 1단계
     case = _case(api, c)
     rank0 = case["subject"]["rank"]["value"]
-    cur = E._current(case, 1, E._state(_db(api), c["id"], 1))  # noqa: SLF001
+    cur = turn_send._current(case, 1, engine_base._state(_db(api), c["id"], 1))  # noqa: SLF001
     rd = fake_reader([("계급", "병장")])
     m = say(api, c, "아 그리고 계급은 상등병이 아니라 병장이었네요", 1, rd)
     assert _case(api, c)["subject"]["rank"]["value"] == "병장" != rank0
@@ -282,9 +286,9 @@ def test_without_reader_nothing_changes(api):
 def test_read_wanted_by_form_not_by_sentence(api):
     c = start(api, 5)
     case = _case(api, c)
-    st = E._state(_db(api), c["id"], 5)  # noqa: SLF001
-    cur = E._current(case, 5, st)  # noqa: SLF001
-    want = lambda t: E._read_wanted(case, 5, st, cur, t)  # noqa: E731, SLF001
+    st = engine_base._state(_db(api), c["id"], 5)  # noqa: SLF001
+    cur = turn_send._current(case, 5, st)  # noqa: SLF001
+    want = lambda t: engine_interp._read_wanted(case, 5, st, cur, t)  # noqa: E731, SLF001
     assert want("서류 좀 찾아보고 올게요") and want("잠깐만요")                    # 딴말·스스로 할 일을 말하는 끝맺음
     assert want("대대 징계위원회요. 아 요구일은 3일이 아니라 4일이에요")            # 답 속의 고쳐 말하기
     assert want("대대 징계위원회고 의결요구일은 2026년 12월 1일이에요")             # 다른 빈 칸의 이름표 낱말
@@ -297,15 +301,15 @@ def test_read_wanted_by_form_not_by_sentence(api):
 def _to_decision(api):
     from tests.test_dialogue_s5_10 import new_case
     c = new_case(api)
-    E._save(_db(api), c["id"], 4, {"flags": []})  # noqa: SLF001
+    engine_base._save(_db(api), c["id"], 4, {"flags": []})  # noqa: SLF001
     m = []
     for _ in range(4):
-        st = E._state(_db(api), c["id"], 4)  # noqa: SLF001
-        cur = E._current(_case(api, c), 4, st)  # noqa: SLF001
+        st = engine_base._state(_db(api), c["id"], 4)  # noqa: SLF001
+        cur = turn_send._current(_case(api, c), 4, st)  # noqa: SLF001
         if cur is None or cur.slot == "decision":
             break
         m = E.handle(_db(api), _case(api, c), 4, "변경 없어요", fake_extractor, None)
-    assert E._current(_case(api, c), 4, E._state(_db(api), c["id"], 4)).slot == "decision"  # noqa: SLF001
+    assert turn_send._current(_case(api, c), 4, engine_base._state(_db(api), c["id"], 4)).slot == "decision"  # noqa: SLF001
     return c
 
 
@@ -382,34 +386,3 @@ def test_interpreter_default_is_wide_and_can_be_turned_off_by_setting():
     assert CF._interpret_mode(None) == "wide" and CF._interpret_mode("") == "wide" and CF._interpret_mode("bogus") == "wide"  # noqa: SLF001
     assert CF._interpret_mode("off") == "off" and CF._interpret_mode("wide") == "wide"  # noqa: SLF001
     assert CF._interpret_mode("rules") == "rules" and CF._interpret_mode("always") == "always"  # noqa: SLF001
-
-
-# ---- AI가 아무 표시도 하지 않은 말(2027-01-01 Windows 실측) ----
-SHEET = "소속: 제3보병대대 1중대\n계급: 하사\n성명: 김가상\n직책: 통신반장\n군번: 22-12345"
-
-
-@pytest.mark.parametrize("marked", [
-    [("now", "소속: 제3보병대대 1중대"), ("군번", "22-12345")],
-    [("now", "소속: 제3보병대대 1중대"), ("소속·직책이었나요", "직책: 통신반장"), ("군번", "22-12345")],  # 다른 질문으로 표시했지만 근거가 없어 넣지 않는 줄
-    [("now", "소속: 제3보병대대 1중대"), ("now", "성명: 김가상"), ("군번", "군번: 22-12345")],
-])
-def test_words_the_reader_left_unmarked_are_not_dropped(api, marked):
-    """AI가 '소속' 줄만 답으로, '군번' 줄은 군번으로 표시하고 나머지 줄은 표시하지 않음: 지금 질문의 규칙이 읽는 값은 AI가 없을 때와 같이 넣는다."""
-    from app.inference import extract as X  # noqa: PLC0415
-    from tests.test_dialogue_review import _new as new  # noqa: PLC0415
-    c = new(api, subject=False)
-    E.handle(_db(api), _case(api, c), 1, SHEET, lambda t, _c, spec: X.rule_extract(t, X.SPECS[spec], {}), None, reader=fake_reader(marked))
-    sub = _case(api, c)["subject"]
-    assert [plan.val(sub, k) for k in ("unit", "rank", "name", "position", "service_number")] == [
-        "제3보병대대 1중대", "하사", "김가상", "통신반장", "22-12345"]
-
-
-def test_a_clause_whose_value_moved_leaves_no_fragment(api):
-    """'명령은 …에 냈어요'의 날짜를 명령 발령일로 보냈으면 남은 '명령은 에 냈어요'는 값이 아니다(2027-01-01 Windows 실측 D149: 통보 메모로 저장됨)."""
-    from tests.test_dialogue_s5_10 import new_case  # noqa: PLC0415
-    c = new_case(api)
-    assert E._current(_case(api, c), 9, E._state(_db(api), c["id"], 9)).slot == "order"  # noqa: SLF001
-    E.handle(_db(api), _case(api, c), 9, "인사과로 통보하고 명령은 2026년 12월 19일에 냈어요", None, None,
-             reader=fake_reader([("명령 통보처", "인사과로 통보하고"), ("명령 발령일", "2026년 12월 19일")]))
-    assert cf(api, c, "recipient_order")["value"] == "인사과" and cf(api, c, "order_date")["value"] == "2026-12-19"
-    assert not cf(api, c, "order_request_note")

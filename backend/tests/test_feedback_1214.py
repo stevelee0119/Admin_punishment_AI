@@ -1,7 +1,8 @@
 """2026-12-14 사용자 점검: 두 행위가 한 문장으로 묶이고 '…않은 상태에서'의 '상태'가 장소로 떼어져 혐의사실이 깨짐. 가상 자료만."""
 from __future__ import annotations
 
-from app.dialogue import engine as E, structure as S
+from app.dialogue import structure as S
+from app.dialogue import read_place
 
 SAID = ("12. 1. 보안감사 기간임에도 휴대전화 보안 어플리케이션을 실행하지 않은 상태에서 본청에서 사용했고, "
         "11. 30. 종합행정학교 법무교육단장 이창민 대령에게 법령에 근거없는 개인적인 법률상담을 요구함")
@@ -9,12 +10,12 @@ SAID = ("12. 1. 보안감사 기간임에도 휴대전화 보안 어플리케이
 
 def test_place_is_not_decided_by_rule_when_ambiguous():
     # '…에서'가 둘이면 규칙은 장소를 정하지 않는다(AI 추출·장소 질문이 채움), 꾸미는 말 뒤의 '…에서'도 같다
-    assert E._loc(SAID.split(", 11. 30.")[0] + " ") is None
-    assert E._loc("근무하던 초소에서 잠을 잤다 ") is None
+    assert read_place._loc(SAID.split(", 11. 30.")[0] + " ") is None
+    assert read_place._loc("근무하던 초소에서 잠을 잤다 ") is None
     # 뚜렷한 경우는 예전 그대로
-    assert E._loc("어제 생활관에서 후임을 때렸어") == "생활관"
-    assert E._loc("트럭을 영내에서 몰았다 ") == "영내"
-    assert E._loc("11. 18. 부대 자체 조사에서 적발됨 ") == "부대 자체 조사"
+    assert read_place._loc("어제 생활관에서 후임을 때렸어") == "생활관"
+    assert read_place._loc("트럭을 영내에서 몰았다 ") == "영내"
+    assert read_place._loc("11. 18. 부대 자체 조사에서 적발됨 ") == "부대 자체 조사"
 
 
 def test_ai_continuation_label_on_an_earlier_date_after_a_finished_clause_is_rejected():
@@ -89,16 +90,15 @@ def test_target_answer_with_alias_and_particle(tmp_path):
 
 def test_connective_word_is_not_part_of_place():
     # 2026-12-15 사용자 요청: '…때렸고 또 행정반에서' → 장소 '또 행정반'으로 적히던 결함(이음말은 꼴로: 끝난 마디 뒤의 한 글자)
-    from app.dialogue import engine as E
-    assert E._loc("피해자 A의 뺨을 때렸고 또 행정반에서 욕설을 했다 ") == "행정반"
-    assert E._loc("뺨을 때렸으며 또 행정반에서 욕설을 했다 ") == "행정반"
-    assert E._loc("또 행정반에서 욕설을 했다 ") == "행정반"
-    assert E._loc("어제, 또 행정반에서 욕설을 했다 ") == "행정반"
+    assert read_place._loc("피해자 A의 뺨을 때렸고 또 행정반에서 욕설을 했다 ") == "행정반"
+    assert read_place._loc("뺨을 때렸으며 또 행정반에서 욕설을 했다 ") == "행정반"
+    assert read_place._loc("또 행정반에서 욕설을 했다 ") == "행정반"
+    assert read_place._loc("어제, 또 행정반에서 욕설을 했다 ") == "행정반"
     # 명사 뒤의 한 글자('앞')·이름 묶음은 예전 그대로
-    assert E._loc("부대 앞 카페에서 만났다 ") == "부대 앞 카페"
-    assert E._loc("창고 옆 공터에서 만났다 ") == "창고 옆 공터"  # ‘옆’을 이음말로 떼지 않음(2026-12-26: 앞 이름까지 읽음, 전에는 ‘옆 공터’)
-    assert E._loc("어제 생활관에서 후임을 때렸어") == "생활관"
-    assert E._loc("11. 18. 부대 자체 조사에서 적발됨 ") == "부대 자체 조사"
+    assert read_place._loc("부대 앞 카페에서 만났다 ") == "부대 앞 카페"
+    assert read_place._loc("창고 옆 공터에서 만났다 ") == "창고 옆 공터"  # ‘옆’을 이음말로 떼지 않음(2026-12-26: 앞 이름까지 읽음, 전에는 ‘옆 공터’)
+    assert read_place._loc("어제 생활관에서 후임을 때렸어") == "생활관"
+    assert read_place._loc("11. 18. 부대 자체 조사에서 적발됨 ") == "부대 자체 조사"
 
 
 def test_more_acts_non_act_reply_does_not_loop(tmp_path):

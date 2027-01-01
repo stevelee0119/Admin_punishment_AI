@@ -7,6 +7,10 @@ import path from 'node:path';
 import { createLog, dataDir, safeStderr } from '../../packages/bridge/desktop-log.mjs';
 import { startBackend } from '../../packages/bridge/backend-process.mjs';
 
+// main 프로세스 글: main.mjs와 하는 일별 조각(main/*.mjs)
+const mainSource = () => ['apps/desktop/main.mjs', ...fs.readdirSync('apps/desktop/main').map((f) => `apps/desktop/main/${f}`)]
+  .map((f) => fs.readFileSync(f, 'utf8')).join('\n');
+
 test('백엔드 오류 출력에서 오류 문장·사건 내용은 남기지 않는다', () => {
   assert.equal(safeStderr('ValueError: 김가상 상병이 폭행'), 'ValueError');
   assert.equal(safeStderr('sqlcipher3.dbapi2.OperationalError: near "가상"'), 'sqlcipher3.dbapi2.OperationalError');
@@ -50,7 +54,7 @@ test('백엔드가 끝나면 종료 코드와 오류 출력을 알리고, 실행
 });
 
 test('main은 창이 죽거나 멈추면 처리하고, 새 파일이 설치본에 들어간다', () => {
-  const m = fs.readFileSync('apps/desktop/main.mjs', 'utf8');
+  const m = mainSource();
   for (const s of ["'render-process-gone'", "'unresponsive'", 'onStderr: onBackendStderr', 'screenRestarts.length >= RESTART_MAX']) assert.ok(m.includes(s), s);
   // 백엔드를 창과 동시에 띄우면 화면 종료 알림이 빠진다(실측): 화면을 불러온 뒤 시작한다
   assert.ok(m.includes("once('did-finish-load', startBackendOnce)") && m.includes('await backendStarted'));

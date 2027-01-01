@@ -71,7 +71,7 @@ def test_old_request_rows_are_pruned(flow):  # noqa: F811
 
 def test_warmup_prefills_the_interpreter_and_structure_prompts_first():
     """대부분의 턴이 쓰는 말 해석기·구조 해석 지시문을 먼저 미리 처리한다(실측: 첫 호출 16.5초 → 5.2초)."""
-    from app.api import app as A
+    from app.api import models as A
     from app.dialogue import interpret as I, kinds as K, polish as PO, structure as ST, where as W
     seen = []
 

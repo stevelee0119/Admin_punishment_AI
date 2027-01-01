@@ -10,7 +10,9 @@ from __future__ import annotations
 import functools
 from xml.sax.saxutils import escape
 
-from .hwpx import write_package
+from .package import PARA_COUNT, read_package, write_package
+from .. import resources as _res
+import re
 
 DEV_BANNER = "개발용 예시 / 공식 서식 아님"
 
@@ -119,8 +121,7 @@ _FONT = "맑은 고딕"
 
 
 def _base_path():
-    from ..resources import content_root  # noqa: PLC0415
-    return content_root() / BASE_FORM
+    return _res.content_root() / BASE_FORM
 
 
 def _block(s: str, tag: str, ident: str) -> str:
@@ -133,7 +134,6 @@ def _block(s: str, tag: str, ident: str) -> str:
 
 def _bump(s: str, tag: str, add: str) -> tuple[str, int]:
     """<hh:{tag} itemCnt="N"> 목록 끝에 add를 붙이고 itemCnt를 늘린다. 덧붙이기 전 N을 돌려준다."""
-    import re  # noqa: PLC0415
     m = re.search(rf'<hh:{tag} itemCnt="(\d+)">', s)
     n = int(m.group(1))
     end = s.find(f"</hh:{tag}>", m.end())
@@ -143,7 +143,6 @@ def _bump(s: str, tag: str, add: str) -> tuple[str, int]:
 
 
 def based_header(header: str) -> tuple[str, dict]:
-    import re  # noqa: PLC0415
     # 1) 언어별 글꼴 목록 끝에 맑은 고딕을 더한다
     font_ids: dict[str, int] = {}
 
@@ -170,7 +169,7 @@ def based_header(header: str) -> tuple[str, dict]:
     header, _ = _bump(header, "charProperties", char(ids["body"], 1000, False) + char(ids["title"], 1600, True) + char(ids["bold"], 1000, True))
     # 3) 문단 모양: 양쪽 정렬·가운데 정렬(들여쓰기·여백 없음, 줄 간격 160%)
     psrc = _block(header, "paraPr", _PARA_SRC)
-    n_para = int(re.search(r'<hh:paraProperties itemCnt="(\d+)">', header).group(1))
+    n_para = int(PARA_COUNT.search(header).group(1))
 
     def para(pid: int, align: str) -> str:
         q = re.sub(r'<hh:paraPr id="\d+"', f'<hh:paraPr id="{pid}"', psrc, count=1)
@@ -188,7 +187,6 @@ def _hp(pid: int, para_pr: int, char_pr: int, text: str, head: str = "") -> str:
 
 
 def _build_on_base(base: bytes, title: str, lines: list[tuple[str, str]], banner: str | None) -> bytes:
-    from .hwpx import read_package  # noqa: PLC0415
     pk = read_package(base)
     header, ids = based_header(pk["Contents/header.xml"].decode("utf-8"))
     sec = pk["Contents/section0.xml"].decode("utf-8")
@@ -211,7 +209,6 @@ def _build_on_base(base: bytes, title: str, lines: list[tuple[str, str]], banner
     pk["Preview/PrvText.txt"] = f"{banner or ''}\r\n{title}".encode("utf-8")
     pk.pop("Preview/PrvImage.png", None)
     hpf = pk["Contents/content.hpf"].decode("utf-8")
-    import re  # noqa: PLC0415
     hpf = re.sub(r"<opf:title\s*/>|<opf:title>.*?</opf:title>", f"<opf:title>{escape(title)}{f' ({banner})' if banner else ''}</opf:title>", hpf, count=1)
     hpf = re.sub(r'<opf:meta name="(creator|lastsaveby|keyword|description|date|CreatedDate|ModifiedDate)" content="text">[^<]*</opf:meta>',
                  r'<opf:meta name="\1" content="text"></opf:meta>', hpf)
@@ -229,7 +226,6 @@ def bold_char_id() -> int:
 
 
 def _base_header() -> str:
-    from .hwpx import read_package  # noqa: PLC0415
     return read_package(_base_path().read_bytes())["Contents/header.xml"].decode("utf-8")
 
 

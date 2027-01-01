@@ -15,10 +15,13 @@
 """
 from __future__ import annotations
 
-import os
 import re
 
+from ..config import env_flag, is_mock_mode
 from ..dialogue import qa as _qa
+from .llm import Cancelled
+from .llm import AX4_ID
+from ..retrieval.passages import ARTICLE_NO as ART
 
 NOTICE = "AI 설명 · 원문 확인 필요"
 MAX_TOKENS = _qa.EXPLAIN_TOKENS
@@ -47,23 +50,17 @@ ABSTAIN = re.compile(r"찾지 못|찾을 수 없|근거에(?:는)? (?:없|나와
 NUM = re.compile(r"(?<![\d.])(\d+(?:\.\d+)?)\s*(퍼센트|%|개월|년|일|명|시간|분|배|회|계급|단계|주)(?:\s*(이상|이하|이내|미만|초과))?")
 _NATIVE = {"한": 1, "두": 2, "세": 3, "네": 4, "다섯": 5, "여섯": 6, "일곱": 7, "여덟": 8, "아홉": 9, "열": 10}
 NATIVE = re.compile(r"(?<![가-힣])(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(명|달|번|차례)(?!째)(?:\s*(이상|이하|이내|미만|초과))?")
-ART = re.compile(r"제\s*(\d+)\s*조(?:\s*의\s*(\d+))?")
 
 
 def build_user(question: str, sources: list[dict], redact: list[str] | None = None, prev: str | None = None) -> str:
     """(2026-12-02 재검토) 평가(docs/eval/2026-12-01-답변생성비교)에 쓴 형식 그대로: 조문별 발췌 묶음 + 질문.
     문장마다 번호를 붙인 공용 형식으로 바꾸자 직접 검토에서 뜻 오류가 4건 → 7~8건으로 늘어 되돌렸다. 이어 묻기면 앞 질문만 덧붙인다."""
-    def mask(t: str) -> str:
-        for w in redact or []:
-            if w and len(w) >= 2:
-                t = t.replace(w, "○○")
-        return t.strip()[:300]
     def head(s: dict) -> str:
         if s.get("reference"):  # 교재: 법령과 섞이지 않게 표시한다(목차 경로가 곧 자리, 제목 괄호 없음)
             return f"{REF_HEAD} {s['document_name']} {s['article_locator']}"
         return f"{s['document_name']} {s['article_locator']}({s.get('title') or ''})"
     parts = [f"[{i}] {head(s)}\n" + "\n".join(s.get("quotes") or []) for i, s in enumerate(sources, 1)]
-    tail = (f"\n\n[앞 질문]\n{mask(prev)}" if prev else "") + f"\n\n[질문]\n{mask(question or '')}"
+    tail = (f"\n\n[앞 질문]\n{_qa.mask(prev, redact)}" if prev else "") + f"\n\n[질문]\n{_qa.mask(question, redact)}"
     return "[근거]\n" + "\n\n".join(parts) + tail
 
 
@@ -162,7 +159,6 @@ class Explainer:
         if self._cancellable:
             return self._complete(system, user, cancel)
         if cancel is not None and cancel.is_set():
-            from .llm import Cancelled  # noqa: PLC0415
             raise Cancelled
         return self._complete(system, user)
 
@@ -170,7 +166,6 @@ class Explainer:
                 cancel=None) -> dict:
         """question: 사용자가 한 말 그대로. prev: 이어 묻기로 합쳐 찾았을 때만 앞 질문.
         sources는 문장 고르기와 같은 것(qa.fit으로 자른 것). cancel: 사용자가 '멈추기'를 누르면 켜지는 신호."""
-        from .llm import Cancelled  # noqa: PLC0415
         if not sources:
             return {"state": "not_found", "text": "", "outside_numbers": []}
         try:
@@ -195,7 +190,6 @@ def share(adapter) -> None:
     """(2026-12-01 사용자 결정: A.X 하나로 통합) 주 AI 모델이 A.X 4.0 Light면 그 인스턴스로 설명을 쓴다(모델을 두 번 올리지 않음).
     설명은 기다리는 다른 요청(대화 정보 추출 등)이 있으면 먼저 쓰게 하고 시작한다."""
     global _INSTANCE, _CHECKED
-    from .llm import AX4_ID  # noqa: PLC0415
     if getattr(adapter, "model_id", None) == AX4_ID and hasattr(adapter, "complete_text"):
         _INSTANCE = Explainer(lambda s, u, c=None: adapter.complete_text(s, u, MAX_TOKENS, yield_to_waiting=True,
                                                                          **({"cancel": c} if c is not None else {})),
@@ -210,7 +204,7 @@ def get() -> Explainer | None:
     if _CHECKED:
         return _INSTANCE
     _CHECKED = True
-    if os.environ.get("DA_USE_MOCK") == "1" and os.environ.get("DA_MOCK_EXPLAIN") == "1":
+    if is_mock_mode() and env_flag("DA_MOCK_EXPLAIN"):
         def mock(_s, u):  # 근거 [1]의 첫 문장을 그대로 씀
             first = next((x.split("] ", 1)[1] for x in u.split("\n") if x.startswith("[1-1] ")), "")
             return "(개발용 가짜 설명) " + re.split(r"(?<=다\.)\s", first)[0] + " [1]"

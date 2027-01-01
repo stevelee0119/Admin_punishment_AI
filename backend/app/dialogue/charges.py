@@ -8,6 +8,10 @@ from __future__ import annotations
 import re
 
 from ..domain.util import known as _v
+from . import duty as DU
+from .duty import ABUSE, MONEY_RECEIPT  # noqa: F401 — 갑질·돈이나 물건을 받은 일의 꼴은 duty에 있다(서로 부르지 않게)
+from ..domain.ranks import is_enlisted
+from . import polarity
 
 # ── 공식 징계건명(2026-12-04 사용자 결정: 법령·훈령에 명시된 건명만 쓴다) ──────────────────────
 # 원문: 국방부 군인·군무원 징계업무처리 훈령 별표 7(장교·준사관·부사관), 별표 8(병)의 '비행의 유형'.
@@ -97,7 +101,6 @@ def rank_class(rank: str | None) -> str | None:
     r = (rank or "").strip()
     if not r:
         return None
-    from ..domain.ranks import is_enlisted  # noqa: PLC0415
     return "enlisted" if is_enlisted(r) else "officer"
 
 
@@ -180,10 +183,21 @@ def _hit_len(word: str, hay: str) -> int:
     return 0
 
 
+def _best(scored: list[tuple]) -> list[tuple]:
+    """점수 (세부에 맞은 길이, 의무 이름에 맞은 길이, 차례, 건명) 가운데 가장 맞는 것들."""
+    top = max(s[0] for s in scored)
+    if top < 2:
+        return sorted((s for s in scored if s[1] >= 2), key=lambda s: (-s[1], s[2]))
+    keep = [s for s in scored if s[0] * 2 > top]
+    main_top = max(s[1] for s in keep)
+    if main_top >= 2:  # 의무 이름도 함께 말했으면('품위유지 쪽 기타') 그 의무의 건명만
+        keep = [s for s in keep if s[1] == main_top]
+    return sorted(keep, key=lambda s: (-s[0], s[2]))
+
+
 def search(text: str, cls: str | None = None, n: int = SEARCH_MAX) -> list[str]:
     """말 속 낱말에 가장 맞는 공식 건명(최대 n개). 맞는 것이 없으면 빈 목록."""
-    from . import early as EY  # noqa: PLC0415
-    if EY.neg_end(text or ""):  # '해당하는 게 없어요'처럼 없다고 맺은 말은 찾는 낱말이 아니다
+    if polarity.neg_end(text or ""):  # '해당하는 게 없어요'처럼 없다고 맺은 말은 찾는 낱말이 아니다
         return []
     words = [w for w in (_COMMON.sub("", _key(x)) for x in re.findall(r"[가-힣A-Za-z0-9·ㆍ]+", text or "")) if len(w) >= 2]
     if not words:
@@ -194,16 +208,7 @@ def search(text: str, cls: str | None = None, n: int = SEARCH_MAX) -> list[str]:
         main = _COMMON.sub("", _key(it[0]))
         detail = _key((it[1] or "") + (it[2] or ""))
         scored.append((sum(_hit_len(w, detail) for w in words), sum(_hit_len(w, main) for w in words), pos, it))
-    top = max(s[0] for s in scored)
-    if top >= 2:
-        keep = [s for s in scored if s[0] * 2 > top]
-        main_top = max(s[1] for s in keep)
-        if main_top >= 2:  # 의무 이름도 함께 말했으면('품위유지 쪽 기타') 그 의무의 건명만
-            keep = [s for s in keep if s[1] == main_top]
-        keep.sort(key=lambda s: (-s[0], s[2]))
-    else:
-        keep = sorted((s for s in scored if s[1] >= 2), key=lambda s: (-s[1], s[2]))
-    out = list(dict.fromkeys(name_of(s[3]) for s in keep))[:n]
+    out = list(dict.fromkeys(name_of(s[3]) for s in _best(scored)))[:n]
     if len(words) <= 3:  # 짧은 말(낱말을 말한 것)은 추천 규칙의 단서로도 찾아 보탠다('욕설'처럼 건명 글에 없는 낱말)
         for pat, officer, enlisted, _reason, _ex in RULES:
             if re.search(pat, text):
@@ -213,11 +218,6 @@ def search(text: str, cls: str | None = None, n: int = SEARCH_MAX) -> list[str]:
 
 # ── 추천 규칙: 단서가 맞으면 표(병/간부)에 따른 공식 건명을 후보로 ──────────────────────────
 # (단서 정규식, 간부(별표 7) 건명, 병(별표 8) 건명, 이유 문구, 기재례 번호)
-# 돈·물건을 받은 일(빌린 돈을 갚지 않은 일은 제외): '정민영으로부터 현금 30만원을 받은 다음'(2026-12-05 사용자 점검).
-# 직무와 관련된 대가인지는 사용자가 판단하므로 추천일 뿐이다(제23조·청렴의무위반 후보로만 쓴다).
-MONEY_RECEIPT = (r"^(?!.*(?:빌려|빌린|빌리|갚))(?=.*(?:현금|돈|금전|상품권|선물|\d+\s*만\s*원|\d[\d,]*\s*원)\S{0,3}\s*"
-                 r"(?:을|를)?\s*(?:받|건네받|건너받|수수|챙겼|챙기))")
-
 RULES: list[tuple[str, str, str, str, str]] = [
     (r"상관.*(?:때렸|때려|폭행|상해|협박)", "복종의무위반(상관상해·폭행·협박)", "복종의무위반(그 밖의 비행사실)", "상관에게 폭행·협박한 일이에요.", "case07"),
     (r"상관.*(?:욕|모욕|명예)", "복종의무위반(상관 모욕·명예훼손)", "복종의무위반(그 밖의 비행사실)", "상관을 모욕한 일이에요.", "case07"),
@@ -261,10 +261,10 @@ RULES: list[tuple[str, str, str, str, str]] = [
      "맡은 근무·직무를 제대로 하지 않은 일이에요.", "case03"),
     (r"시켰|하게\s*했|지시하여|빨래|심부름|직권|부당한\s*지시", "성실의무위반(직권남용으로 인한 타인 권리 침해)", "성실의무위반(그 밖의 비행사실)",
      "지위를 이용해 부당한 일을 시킨 일이에요.", "case02"),
-    (r"갑질|(?:후임|부하|하급자|후배)\S*\s.*(?:빌려|빌린|빌리고|받아|받고).*(?:갚지|갚아\s*주지|안\s*갚|돌려\s*주지|돌려주지)",
+    (ABUSE,
      "성실의무위반(갑질행위)", "성실의무위반(그 밖의 비행사실)",
-     "하급자에게 빌린 것을 갚지 않는 등 지위를 이용한 부당한 행위(갑질)일 수 있어요(별표 7 성실 의무 위반 차목 ‘갑질행위’).", "case02"),
-    (r"갑질|(?:후임|부하|하급자|후배)\S*\s.*(?:빌려|빌린|빌리고|받아|받고).*(?:갚지|갚아\s*주지|안\s*갚|돌려\s*주지|돌려주지)",
+     "하급자에게 빌린 것을 갚지 않는 등 지위를 이용한 부당한 행위(갑질)일 수 있어요(별표 7 성실 의무 위반 자목 ‘갑질행위’).", "case02"),
+    (ABUSE,
      "품위유지의무위반(기타)", "품위유지의무위반(그 밖의 비행사실)", "갑질로 보기 어렵고 품위를 손상한 일로 볼 때예요.", "case13"),
     (r"음주\s*운전|술.*운전|혈중알[콜코]올?", "품위유지의무위반(음주운전)", "품위유지의무위반(그 밖의 비행사실)", "술을 마시고 운전한 일이에요.", "case11"),
     (r"누설|유출", "비밀엄수의무위반(군사비밀의 누설·유출)", "비밀엄수의무위반", "비밀을 알리거나 밖으로 내보낸 일이에요.", "case01"),
@@ -326,7 +326,6 @@ def recommend(act: dict, cls: str | None = None, duty_text: str | None = None) -
     """사실에 맞는 공식 건명 후보를 최대 3개(2026-12-04). cls는 징계혐의자 계급에 따른 표('officer'·'enlisted'·None).
     duty_text(먼저 고른 의무 조항 문장)가 있으면 그 조항과 같은 비위 유형의 건명을 앞에 둔다(2026-12-05 사용자 요청)."""
     out = _recommend(act, cls)
-    from . import duty as DU  # noqa: PLC0415
     pats = DU.topics_of(duty_text)
     if not pats:
         return out

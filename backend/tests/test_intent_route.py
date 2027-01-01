@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from app.dialogue import engine as E
 from app.dialogue import intent as I
+from app.dialogue import engine_base
+from app.dialogue import turn_send
 from tests.test_dialogue_engine import _case, _db
 from tests.test_dialogue_review import _new, fake_extractor, q
 
@@ -63,17 +65,21 @@ def test_uncertain_answer_by_user_is_processed(api):
 
 def test_done_state_edit_routed_to_field(api):
     c = _new(api)
-    st = E._state(_db(api), c["id"], 1)
+    st = engine_base._state(_db(api), c["id"], 1)
     st["done"] = True
-    E._save(_db(api), c["id"], 1, st)
+    engine_base._save(_db(api), c["id"], 1, st)
     import app.dialogue.plan as P
-    orig = E._current
-    E._current = lambda case, step, st: None
+    from app.dialogue import turn_apply, turn_edit, turn_open, turn_state
+    users = (turn_open, turn_state, turn_edit, turn_apply)  # 지금 질문을 묻는 모듈
+    orig = turn_send._current
+    for m in users:
+        m._current = lambda case, step, st: None
     try:
         router = _r("edit", "소속", "2중대")
         msgs = _say(api, c, "아 그리고 소속이 2중대였어요", router)
     finally:
-        E._current = orig
+        for m in users:
+            m._current = orig
     assert _case(api, c)["subject"]["unit"]["value"] == "2중대"
     assert any(m["type"] == "applied" for m in msgs)
 

@@ -11,6 +11,8 @@ from __future__ import annotations
 import pytest
 
 from app.dialogue import intent as I
+from app.dialogue import read_common
+from app.dialogue import read_topic
 from tests.flow24 import flow  # noqa: F401
 
 _VICTIM = ("statement_intent", "schedule_notice", "result_notice")
@@ -133,8 +135,7 @@ def test_clause_before_topic_is_not_a_topic(flow):  # noqa: F811
     (["인사과로", "통보하고"], False), (["피해자", "진술서하고"], False), ([], True), (["이", "건"], True),
 ])
 def test_np_mods_shape(mods, ok):
-    from app.dialogue import engine as E
-    assert E._np_mods(mods, {"자료", "명칭"}, {"증거요지", "핵심", "자료"}) is ok  # noqa: SLF001
+    assert read_topic._np_mods(mods, {"자료", "명칭"}, {"증거요지", "핵심", "자료"}) is ok  # noqa: SLF001
 
 
 # ---- 의무 조항 질문에서 다음 질문(징계건명)을 주제어로 먼저 답한 말 ----
@@ -165,5 +166,4 @@ def test_charge_named_at_the_duty_question(flow, variant, text, charge, duty):  
     ("진술", "진술했대요", True), ("의무", "청렴의무 1번", True), ("근거", "의무 근거는", True), ("희망", "진술희망", True),
 ])
 def test_word_occurs_shape(w, text, ok):
-    from app.dialogue import engine as E
-    assert E._word_occurs(w, text) is ok  # noqa: SLF001
+    assert read_common._word_occurs(w, text) is ok  # noqa: SLF001

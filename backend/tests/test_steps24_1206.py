@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import pytest
 
-from app.dialogue import engine as E
+from app.dialogue.questions import step2
+from app.dialogue import read_base
 from tests.flow24 import flow  # noqa: F401
 
 
@@ -38,7 +39,7 @@ def test_duty_number_inside_a_sentence(flow, variant, nth, text, piece):  # noqa
     ("이번 건은 3번 조항으로", {3}), ("1번은 아니고 2번이 맞아요", {2}),
 ])
 def test_picks_shape(text, want):
-    assert E._picks(text) == want, text  # noqa: SLF001
+    assert step2._picks(text) == want, text  # noqa: SLF001
 
 
 # ---- 의무 조항: 문장 속 조문 번호 ----
@@ -54,8 +55,8 @@ def test_duty_citation_inside_a_sentence(flow, variant, text, piece):  # noqa: F
 
 
 def test_cites_skip_rejected_and_charge_parentheses():
-    assert E._cites("26조 말고 21조로 할게요") == ["제21조"]  # noqa: SLF001
-    assert E._cites("건명은 청렴의무위반(법 제56조의2제1항제1호에 해당하는 비위)로 하겠습니다") == []  # noqa: SLF001
+    assert step2._cites("26조 말고 21조로 할게요") == ["제21조"]  # noqa: SLF001
+    assert step2._cites("건명은 청렴의무위반(법 제56조의2제1항제1호에 해당하는 비위)로 하겠습니다") == []  # noqa: SLF001
 
 
 # ---- 의무 조항: 고르는 말·미루는 말을 의무 문장으로 저장하지 않는다 ----
@@ -80,7 +81,7 @@ def test_typed_duty_sentence_is_still_stored_as_written(flow, text):  # noqa: F8
     ("그걸로 할게요", False), ("추천대로 해 주세요", False), ("아직 못 정했습니다", False), ("나중에 알려 드릴게요", False),
 ])
 def test_duty_statement_shape(text, want):
-    assert E._duty_statement(text) is want, text  # noqa: SLF001
+    assert step2._duty_statement(text) is want, text  # noqa: SLF001
 
 
 # ---- 아직 모른다·정하지 못했다 → 그 칸 '모름' ----
@@ -142,11 +143,11 @@ def test_plain_answers_still_stored(flow, variant, step, slot, text, key):  # no
 # ---- 감탄으로 끝난 물음도 질문 ----
 @pytest.mark.parametrize("text", ["이거 꼭 넣어야 하나요 참", "징계시효가 얼마나 남았나요 ㅠㅠ"])
 def test_question_with_trailing_interjection(text):
-    q, rest = E._split_question(text)  # noqa: SLF001
+    q, rest = read_base._split_question(text)  # noqa: SLF001
     assert q and not rest, (q, rest)
 
 
 @pytest.mark.parametrize("text", ["진짜 때렸어요 참", "두 번 했습니다 ㅠㅠ"])
 def test_statement_with_trailing_interjection_is_not_a_question(text):
-    q, rest = E._split_question(text)  # noqa: SLF001
+    q, rest = read_base._split_question(text)  # noqa: SLF001
     assert not q, (q, rest)

@@ -16,6 +16,7 @@ import pytest
 from app.dialogue import qa
 from app.inference import explainer
 from app.retrieval import answer as A
+from app.retrieval import passages
 from tests.test_answer_sources import _db
 
 EVAL = Path(__file__).resolve().parents[2] / "tests/eval"
@@ -62,7 +63,7 @@ def test_first_paragraph_keeps_proviso_and_marks_omitted_items():
 
 def test_long_first_paragraph_is_clipped_visibly():
     lead = A.first_paragraph("①" + "가" * 900 + "\n②제1항에 따른다.")
-    assert len(lead) <= A.QUOTE_MAX and lead.endswith("…")
+    assert len(lead) <= passages.QUOTE_MAX and lead.endswith("…")
 
 
 def test_lead_is_added_when_a_picked_paragraph_cites_it(api):
@@ -73,7 +74,7 @@ def test_lead_is_added_when_a_picked_paragraph_cites_it(api):
     assert lead.startswith("①")
     raw = next(r for r in A.legal_rows(db) if r["id"] == s["id"])["text"]
     norm = lambda t: re.sub(r"\s+", "", t)  # noqa: E731
-    assert norm(lead.removesuffix("…")) in norm(A._AMEND.sub("", raw))  # 원문 그대로
+    assert norm(lead.removesuffix("…")) in norm(passages._AMEND.sub("", raw))  # 원문 그대로
 
 
 def test_no_lead_when_first_paragraph_is_already_quoted_or_not_cited(api):

@@ -5,7 +5,7 @@ import json
 
 from app.inference.base import Candidate
 from app.inference.llm import _parse
-from app.services.conversation import _valid_candidate
+from app.services.evidence import _valid_candidate
 
 T = "병장 홍길동입니다. 2025년 3월 10일 부대 내 PX에서 노트북을 무단 사용했습니다."
 

@@ -1,10 +1,6 @@
 """챗봇 문구(사용자 결정 2026-11-30 말투): 따뜻하고 친절하게, 상담하듯, 군대식 아님, 한 말풍선에 한 가지, 짧고 분명하게.
-모든 문구를 이 파일에 모으고 lint()로 금지 표현을 검사한다."""
+모든 문구를 이 파일에 모으고, 금지 표현은 시험이 검사한다(tests/tone.py)."""
 from __future__ import annotations
-
-import re
-
-_BANNED = re.compile(r"하십시오|할\s*것\.|할\s*것$|실시하|실시할|바람\.|바랍니다|입력값\s*오류|기재\s*요망|요망")
 
 INTRO = {
     1: "안녕하세요. 함께 차근차근 정리해 볼게요. 처음엔 누구의 어떤 일인지, 그리고 절차를 시작해도 되는지 살펴봐요.",
@@ -93,8 +89,7 @@ ASK = {
     "subject_duty": "경고장에 쓸, 대상자가 맡은 임무는 무엇인가요?",
     # 징계의결불요구(서면경고) 경로(2026-12-13 사용자 요청)
     "prenotice_date": "징계혐의자에게 처분사전통지서를 보낸(보낼) 날짜를 알려 주세요. 연도·날짜까지 알려 주세요. 경고장을 주려면 먼저 사전 통지를 하고 의견제출 기회를 줘야 해요(훈령 제21조제4항).",
-    "prenotice_received": "징계혐의자가 처분사전통지서를 받은(받을) 날짜를 알려 주세요. 연도·날짜까지 알려 주세요. 아직 전하지 않았으면 ‘아직’이라고 해 주세요. 의견제출 기간은 통지서가 도달한 날부터 세요(행정절차법 제15조).",
-    "opinion_deadline": "의견제출기한은 언제까지로 할까요? 연도·날짜까지 알려 주세요. 통지서가 도달한 날부터 10일 이상이 되게 정해요(행정절차법 제21조제3항).",
+    "opinion_deadline": "의견제출기한은 언제까지로 할까요? 연도·날짜까지 알려 주세요. 의견제출에 필요한 기간을 10일 이상으로 고려해 정해요(행정절차법 제21조제3항).",
     "opinion_office": "의견을 받을 부서와 연락처(전화번호 등)를 알려 주세요. 처분사전통지서 ‘제출처’에 들어가요. 기관명·담당자는 설정의 부대명·징계업무담당자로 적어요.",
     "opinion": "징계혐의자가 처분사전통지에 대해 의견을 냈나요? 냈다면 요지를 알려 주세요. 기한까지 내지 않았으면 ‘의견 없음’이라고 해 주세요.",
     "warning_decision": "제출된 의견을 고려해 징계권자가 서면경고를 그대로 하나요, 철회하나요? 결정한 날짜도 함께 알려 주세요(예: ‘유지, 2026년 12월 22일’).",
@@ -108,7 +103,7 @@ ASK = {
     # 위원회 일시·장소 중 들은 것은 다시 묻지 않고 남은 것만(2026-12-04 사용자 점검)
     "hearing_place_only": "위원회는 어디서 열리나요? 예: 대대 본부 회의실",
     "hearing_time_only": "위원회는 언제 열리나요? 연도·날짜·시간까지 알려 주세요.",
-    "referral_date": "의결요구는 언제 했나요(또는 할 예정인가요)? 징계사실조사결과보고서에 ‘징계의결요구’로 결재한 날이에요. 연도·날짜까지 알려 주세요.",
+    "referral_date": "의결요구는 언제 했나요(또는 할 예정인가요)? 연도·날짜까지 알려 주세요.",
     "hearing": "위원회는 언제, 어디서 열리나요? 연도·날짜·시간까지 알려 주세요.",
     "directions": "출석통지서에 찾아오는 방법을 적을까요? 적으면 출석장소 뒤 괄호에 함께 들어가요(예: 대대 본부 회의실(내비게이션 목적지 : ○○교회)). 없으면 ‘없어요’라고 해 주세요.",
     "notice_delivery": "고지서를 전했나요? 대상자가 실제로 받은 날짜·시간을 알려 주세요. 아직이면 ‘아직’이라고 해 주세요.",
@@ -205,20 +200,6 @@ DROPPED = "{nth} 일을 삭제했어요(기록은 남아 있어 ‘취소해 주
 EDIT_WHICH = "몇 번째 일의 {label}인지 함께 말해 주세요. 예: ‘두 번째 일 장소를 … 로 바꿔 줘’"
 EDIT_EMPTY = "{label}에는 아직 적힌 내용이 없어요."
 EDIT_DATE = "날짜는 연도·월·일(필요하면 시간)까지 함께 말해 주세요. 예: ‘개최 일시를 2026년 12월 10일 14시로 바꿔 줘’"
-# 이미 답한 항목 고치기(dialogue/amend, 2027-01-01)
-AMEND_LEFT = "‘{t}’은(는) 어떻게 고칠지 읽지 못해 아직 바꾸지 않았어요."
-AMEND_BY_NAME = " 항목 이름과 함께 적어 주세요."  # 다른 질문이 이어질 때: 새 값만 적으면 그 질문의 답이 된다
-AMEND_WHICH_ITEM = "고칠 것이 어느 항목인지 정하지 못해 아직 바꾸지 않았어요. ‘처분일은 2026. 12. 19.’처럼 항목 이름과 새 내용을 함께 적어 주세요."
-AMEND_WHICH = "‘{name}’에 해당하는 항목이 둘 이상이에요. 어느 것을 고칠까요? 번호로 답하셔도 돼요.\n{opts}"
-AMEND_VALUE = "{label}은(는) 무엇으로 고칠까요? 새 내용을 적어 주세요."
-AMEND_VALUES = "{label}을(를) 무엇으로 고칠까요? ‘{first}은(는) …, {second}은(는) …’처럼 새 내용을 적어 주세요."
-AMEND_OTHER_OLD = "{label}에는 지금 ‘{now}’(이)라고 적혀 있어요. ‘{said}’(으)로 고칠까요? 맞으면 ‘네’라고 답해 주세요."
-AMEND_UNREAD = "‘{said}’은(는) {label}에 넣을 수 있는 꼴로 읽지 못해 고치지 않았어요. 새 내용만 다시 적어 주세요."
-AMEND_YEAR = "‘{said}’은(는) 몇 년인가요? 적힌 {label}과 반년 넘게 차이가 나서 연도를 확인할게요. 연도까지 함께 적어 주세요."
-AMEND_EMPTY = "아직 적지 않음"
-AMEND_KEPT = "{label}은(는) 그대로 두었어요."
-AMEND_SAME = "{label}은(는) 이미 그렇게 적혀 있어요."
-AMEND_AT_ACT = "{label}은(는) ‘{was}’ 그대로 두었어요. 그것도 다르면 ‘{label}은(는) …’처럼 알려 주세요."
 BACK_TO = "이어서 여쭤볼게요. "
 # 반영된 혐의사실 문장은 채팅에 다시 쓰지 않고 우측 초안을 보게 한다(2026-12-05 사용자 점검; payload.preview는 기록·시험용으로 유지)
 RECUSAL_CHECK_NOTE = "말씀하신 내용만으로는 제척·기피·회피 사유에 해당하는지 정하지 못했어요. 훈령 제30조 원문을 보여 드릴게요."
@@ -229,28 +210,19 @@ SWAPPED = "혐의사실의 ‘{old}’ 부분을 ‘{new}’{ro} 바꿨어요. �
 BARE_READ = "말씀하신 ‘{said}’{ro} 읽었어요. 다르면 ‘취소해 주세요’라고 해 주세요."
 YEAR_OF = "{md}{eun} 몇 년도였나요? 월·일과 시간은 말씀하신 대로 적어 두었어요."
 FIXED = "고쳤어요: {items}"
-# 직접 고친 혐의사실 문장에서 옛 값을 찾지 못했을 때(2027-01-01 사용자 결정: 찾아 바꾸고, 못 찾으면 알리고 묻는다)
-SENTENCE_GAP = ("{nth}의 혐의사실 문장은 직접 고치신 글이라 그대로 두었어요. 그 글에서 {values}{eul} 고칠 자리를 정하지 못했어요(옛 값이 없거나 여러 곳에 있어요).\n현재 문장: {sentence}\n"
-                "1. 지금 문장을 그대로 쓰기\n2. 사건 정보로 다시 만든 문장 쓰기: {rule}\n"
-                "번호로 골라 주시거나, ‘징계혐의자는 …’으로 시작하는 새 문장을 적어 주세요.")
-SENTENCE_GAP_NOTE = "{nth}의 혐의사실 문장은 직접 고치신 글이라 그대로 두었어요. 그 글에서 {values}{eul} 고칠 자리를 정하지 못했으니 문장을 확인해 주세요."
-CHARGE_AMEND = "‘{said}’은(는) 훈령 {table}에 있는 건명이 아니어서 고치지 않았어요. 가까운 건명: {near}. 그 가운데에서 ‘징계건명을 {one}(으)로 바꿔 주세요’처럼 적어 주세요."
-CHARGE_TABLE = "계급이 바뀌어 징계건명을 확인해 주세요. {items} 건명은 바꾸지 않았어요. 고치려면 ‘징계건명을 …(으)로 바꿔 주세요’라고 적어 주세요."
-SENTENCE_KEPT = "혐의사실 문장은 지금 글 그대로 둘게요."
-SENTENCE_RULE = "혐의사실 문장을 사건 정보로 다시 만든 글로 바꿨어요. 잘못 바꿨으면 ‘취소해 주세요’라고 해 주세요."
 SNAPSHOT_STALE = "확정한 혐의사실과 달라졌어요. 다음 단계로 이동하면 바뀐 내용으로 다시 확정해 고지서 등에 반영해요."
 NOTHING = "제가 잘 알아듣지 못했어요. 다시 한번 알려 주시겠어요?"
 # 같은 질문이 되풀이될 때(2026-12-13 사용자 요청: 2회 이상 반복이면 못 알아들은 것으로 보고 다른 방법을 함께 안내, 세 번째는 묻지 않음)
 REASK_HELP = ("같은 질문을 다시 드리게 됐어요. 제가 말씀을 제대로 알아듣지 못한 것 같아요. 이렇게 해 보셔도 돼요: "
               "① 한 가지만 짧게 말하기{ex} ② 모르면 ‘모름’, 나중에 하려면 ‘나중에’ ③ 우측 문서의 ‘내용 고치기’나 ‘한글에서 수정’으로 직접 적기.")
 REASK_SKIP = ("세 번째로 같은 질문을 드리지 않을게요. ‘{label}’{eun} ‘모름’(확인 필요)으로 두고 다음으로 넘어가요. "
-              "{kept} 나중에 ‘{first}{eun1} …’처럼 말씀하시거나 우측 문서에서 직접 고치시면 돼요.")
-REASK_KEPT = "앞서 말씀하신 내용은 지우지 않았어요."
-REASK_DROPPED = "되여쭤본 답은 적지 않았어요."  # 합계가 맞지 않는 표결·연도가 빠진 날짜처럼 되묻던 값
-
-# 칸 하나로 부를 수 없는 질문의 이름(넘어갔다는 안내와, 나중에 '표결은 …'처럼 말할 때 견줄 이름)
-SLOT_NAME = {"members": "위원 수", "gender": "위원 성별", "record": "진술 내용", "vote": "표결", "victim_result": "피해자 결과 통보",
-             "recusal": "위원 제척", "materials": "증거 자료", "material_dates": "자료 작성일"}
+              "앞서 적은 내용은 지우지 않았어요. {how}")
+REASK_SKIP_BLANK = ("세 번째로 같은 질문을 드리지 않을게요. ‘{label}’{eun} 듣지 못한 부분을 비워 두고 다음으로 넘어가요. "
+                    "{how}")
+# 넘어간 칸을 나중에 채우는 방법: 말로 고치기(edit.parse)가 알아듣는 칸만 말하는 꼴을 알려 준다(2026-12-27)
+REFILL_SAY = "알게 되면 ‘{label}{eul} …(으)로 바꿔 줘’라고 말씀하시거나 우측 문서에서 직접 고치시면 돼요."
+REFILL_DOC = "알게 되면 우측 문서에서 직접 고치시면 돼요."
+REASK_SKIP_HALF = "말씀하신 ‘{text}’ 답은 빠진 부분을 몰라 적지 못했어요."
 # 적을 칸 없이 넘어가는 질문(더 반영할 사실)의 세 번째 되풀이(2026-12-15 전체 시험에서 찾은 무한 반복)
 REASK_SKIP_MORE = ("세 번째로 같은 질문을 드리지 않을게요. 더 반영할 일은 없는 것으로 보고 다음으로 넘어가요. "
                    "나중에 생기면 언제·어디서·무엇을 했는지 한 번에 말씀해 주시면 다음 항으로 더해요.")
@@ -412,7 +384,6 @@ EXAMPLE = {
     "authority_referral": "징계권자께서 징계의결불요구(서면경고)로 결정하셨어요",
     "subject_duty": "대대 지휘차량 운전이요",
     "prenotice_date": "2026년 12월 10일이요",
-    "prenotice_received": "2026년 12월 10일에 직접 줬어요",
     "opinion_deadline": "2026년 12월 21일까지요",
     "opinion_office": "대대 인사과, 전화 02-000-0000",
     "opinion": "깊이 반성하고 있으며 선처를 바란다는 의견서를 냈어요",
@@ -465,10 +436,29 @@ EXAMPLE = {
 
 DUTY_NO_OPTIONS = "이 일에는 번호로 고를 추천 조항이 없어요. 조문 번호(예: ‘제21조’)나 의무 내용을 문장으로 알려 주세요. 아래 목록에서 조문을 눌러 볼 수 있어요."
 
-ALL: list[str] = [*INTRO.values(), *INTRO_WARNING.values(), *ACKS, ACK_UNKNOWN, ACK_FIX, ACK_VOTES, ACK_MEMBERS, ACK_MEMBERS_FEWER, DUTY_RECOMMEND, DUTY_RECOMMEND_ACT, DUTY_REFERENCE, DUTY_MORE, VIOLATION_CRIMINAL, VIOLATION_TYPES_ONLY, DUTY_ITEM, DUTY_NO_OPTIONS, ACK_ACT, PREVIEW, YEAR_OF, FROM_SETTINGS, TALLY_PROPOSE, REVIEW_GUIDE, NOTICE_EXCUSED, CHANGE_AI_DONE, CHANGE_AI_NOT_FOUND, CHANGE_AI_UNSURE, CHANGE_AI_DATETIME, CHANGE_PARTIAL, CHANGE_LEFT, CHANGE_AI_NEW_ACT, CHANGE_AI_NEW_ACT_NOTE, CHANGE_NOW, CHANGE_UNREAD, CHANGE_UNCONFIRMED, CHANGE_PROGRESS, CHANGE_NONE_UNSURE, CHANGE_AI_VAGUE, CHANGE_AI_WHICH, LEGALITY_BEFORE_ACTION, LEGALITY_NOT_REQUESTED, AUTHORITY_PENDING, REASK_HELP, REASK_SKIP, REASK_KEPT, REASK_DROPPED, REASK_SKIP_MORE, WARNING_WITHDRAWN, DEFERRAL_LIMIT, GENDER_SHORT, GENDER_OK, GENDER_MEMBER_UNKNOWN, GENDER_VICTIM_UNKNOWN, TALLY_BASE_PRESENT, TALLY_BASE_VOTES, CLEARED, DROPPED, CHARGE_SEARCH, EDIT_WHICH, EDIT_EMPTY, EDIT_DATE, BACK_TO, SUBJECT_MORE, TASKS_HEAD, DOC_NOTE, *ASK.values(), APPLIED, FIXED, SENTENCE_GAP, SENTENCE_GAP_NOTE, CHARGE_TABLE, CHARGE_AMEND, SENTENCE_KEPT, SENTENCE_RULE, SNAPSHOT_STALE, NOTHING, SKIPPED,
+ALL: list[str] = [*INTRO.values(), *INTRO_WARNING.values(), *ACKS, ACK_UNKNOWN, ACK_FIX, ACK_VOTES, ACK_MEMBERS, ACK_MEMBERS_FEWER, DUTY_RECOMMEND, DUTY_RECOMMEND_ACT, DUTY_REFERENCE, DUTY_MORE, VIOLATION_CRIMINAL, VIOLATION_TYPES_ONLY, DUTY_ITEM, DUTY_NO_OPTIONS, ACK_ACT, PREVIEW, YEAR_OF, FROM_SETTINGS, TALLY_PROPOSE, REVIEW_GUIDE, NOTICE_EXCUSED, CHANGE_AI_DONE, CHANGE_AI_NOT_FOUND, CHANGE_AI_UNSURE, CHANGE_AI_DATETIME, CHANGE_PARTIAL, CHANGE_LEFT, CHANGE_AI_NEW_ACT, CHANGE_AI_NEW_ACT_NOTE, CHANGE_NOW, CHANGE_UNREAD, CHANGE_UNCONFIRMED, CHANGE_PROGRESS, CHANGE_NONE_UNSURE, CHANGE_AI_VAGUE, CHANGE_AI_WHICH, LEGALITY_BEFORE_ACTION, LEGALITY_NOT_REQUESTED, AUTHORITY_PENDING, REASK_HELP, REASK_SKIP, REASK_SKIP_BLANK, REASK_SKIP_HALF, REASK_SKIP_MORE, REFILL_SAY, REFILL_DOC, WARNING_WITHDRAWN, DEFERRAL_LIMIT, GENDER_SHORT, GENDER_OK, GENDER_MEMBER_UNKNOWN, GENDER_VICTIM_UNKNOWN, TALLY_BASE_PRESENT, TALLY_BASE_VOTES, CLEARED, DROPPED, CHARGE_SEARCH, EDIT_WHICH, EDIT_EMPTY, EDIT_DATE, BACK_TO, SUBJECT_MORE, TASKS_HEAD, DOC_NOTE, *ASK.values(), APPLIED, FIXED, SNAPSHOT_STALE, NOTHING, SKIPPED,
                   WITHHELD, GUIDED, STEP_DONE, ACTS_SORTED, SNAPSHOT_DONE, ACT_PREFIX, CONCRETE_LEAD,
                   WHICH_DROPPED, AFTER_DONE, Q_OR_A, ANSWER_CONFIRM, ANSWER_DROPPED, POLISHED, POLISHING, POLISH_DROPPED, POLISH_NONE, POLISH_PERFECT, *RECOMMENDING.values(), GROUPING, GROUPED, GROUP_NONE, PLACE_CONFIRM, PLACE_DROPPED, UNDONE, NOTHING_TO_UNDO, TALLY_NONE, TALLY_DIFF, VICTIM_KEPT, ACK_MEMBER_ATTR, CLOSE_BY_BUTTON, CITED, REFERENCE_ONLY, FACTS_HEAD, *EXAMPLE.values()]
 
 
-def lint(text: str) -> list[str]:
-    return _BANNED.findall(text or "")
+# 질문 이유("왜 묻나요?") 가운데 이 질문에만 쓰는 문장. 여기 없는 질문은 안내 항목(services/procedure.WHY)의 이유를 쓴다(questions의 guide·why_from).
+WHY: dict[str, str] = {
+    "specific": "혐의사실에는 ‘폭언’ 같은 평가 대신 실제로 한 말·행동이 들어가야 해요.",
+    "at_act": "확인서의 ‘혐의 당시’ 칸과 혐의사실 첫 문장에 들어가요.",
+    "service_number": "확인서·조사결과 보고의 계급(군번)란에 들어가요.",
+    "violation": "확인서의 비위유형·형사처벌 칸에 들어가요.",
+    "charge": "조사결과 보고의 징계건명과 혐의사실 결론 문장에 들어가요.",
+    "deferral_reason": "징계유예 통지서(별지 제14호) ‘4. 유예사유’에 들어가요.",
+    "more_acts": "더 말씀하신 일은 징계혐의사실의 다음 항으로 들어가고, 앞의 일과 같은 확인 질문을 거쳐요.",
+    "number": "사건 목록의 사건 이름과 조사결과 보고(별지 제1호) 등 서식의 징계번호 칸에 들어가요.",
+    "prenotice_date": "처분사전통지서(행정절차법 시행규칙 별지 제8호서식)의 시행일과 의견제출기한 계산에 써요.",
+    "opinion_deadline": "처분사전통지서 ‘제출기한’에 들어가요. 의견제출에 필요한 기간을 10일 이상으로 고려해 정해요(행정절차법 제21조제3항).",
+    "opinion_office": "처분사전통지서 ‘의견제출 - 제출처’에 들어가요.",
+    "opinion": "징계권자가 경고장을 줄지 정할 때 고려해요(행정절차법 제27조의2제1항).",
+    "warning_decision": "유지하면 8단계에서 경고장을 작성하고, 철회하면 경고장 없이 종결(보관)해요.",
+    "subject_duty": "경고장 ③란(징계혐의자의 임무)에 들어가요.",
+    "future_attitude": "경고장 ⑦란(앞으로의 근무자세)에 들어가요.",
+    "authority_referral": "징계권자가 최종 결정해야 다음 단계가 정해져요. 불요구면 10단계 결과 정리로, 서면경고면 위원회 없이 사전통지·경고장 순서로 바뀌어요.",
+    "warning_date": "경고장의 날짜와 ①란 일련번호에 들어가요. 일련번호는 연도마다 수여일 순서로 매겨요(훈령 제21조제3항).",
+    "decision": "조사결과 보고의 ‘건의’란에 들어가요. ‘징계권자의 조치’란은 징계권자가 출력본에 직접 적도록 비워 둬요.",
+}

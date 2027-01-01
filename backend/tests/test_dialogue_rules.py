@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from app.dialogue import concrete, when
 from app.inference import extract as X
+from app.inference import extract_dates
 
 
 def test_year_missing_is_asked_not_guessed():
@@ -40,9 +41,9 @@ def test_ask_texts():
 
 
 def test_extract_no_longer_guesses_year():
-    hits = X.find_dates("11월 3일 생활관에서", known_only=False)
+    hits = extract_dates.find_dates("11월 3일 생활관에서", known_only=False)
     assert hits and hits[0].inferred_year and hits[0].value is None
-    assert X.find_dates("11월 3일 생활관에서") == []
+    assert extract_dates.find_dates("11월 3일 생활관에서") == []
 
 
 def test_value_words_need_concrete():

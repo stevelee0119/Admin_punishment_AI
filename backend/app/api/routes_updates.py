@@ -8,7 +8,7 @@ from __future__ import annotations
 from ..backup import service as backup_svc
 from ..updates import service as update_svc
 from fastapi import Request
-from .app import _ok
+from .reply import _ok
 
 
 def register(app, ctx) -> None:

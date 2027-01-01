@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import pytest
 
-from app.dialogue import engine as E
+from app.dialogue import read_common
+from app.dialogue import read_topic
 from tests.flow24 import flow  # noqa: F401
 
 
@@ -82,7 +83,7 @@ def test_topic_by_order_phrase(flow, text):  # noqa: F811
     ("달라진 건 없고요, 건의는 요구로 할게요. 집행 여건은 없어요.", 3),
 ])
 def test_topic_clauses_shape(text, parts):
-    assert len(E._topic_clauses(text)) == parts, E._topic_clauses(text)  # noqa: SLF001
+    assert len(read_topic._topic_clauses(text)) == parts, read_topic._topic_clauses(text)  # noqa: SLF001
 
 
 @pytest.mark.parametrize("text,ok", [
@@ -90,5 +91,5 @@ def test_topic_clauses_shape(text, parts):
     ("건명부터 말하면 품위", "건명"), ("건명도 미리 말씀드리면 품위", "건명"), ("참고로 집행 여건은 지장 없어요", "집행 여건"),
 ])
 def test_topic_forms(text, ok):
-    m = E._TOPIC.match(text)  # noqa: SLF001
+    m = read_common._TOPIC.match(text)  # noqa: SLF001
     assert m and m.group("topic").strip().startswith(ok), (text, m and m.group("topic"))

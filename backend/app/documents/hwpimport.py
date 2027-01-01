@@ -93,6 +93,46 @@ def _frame(marked_line: str, key: str, values: dict[str, str]) -> tuple[str, str
     return back(marked_line[:k]), back(marked_line[k + len(ph):])
 
 
+def _marked_keys(marked: bytes | None, count: int) -> tuple[list[str], dict[int, list[str]]]:
+    """비워 둔 칸에 넣은 표지로 줄마다 어느 칸인지 안다. 표지를 넣어도 줄 구조가 같을 때만 자리로 쓴다."""
+    m = lines(marked) if marked is not None else []
+    if len(m) != count:
+        return [], {}
+    return m, {i: _MARK.findall(t) for i, t in enumerate(m) if _MARK.search(t)}
+
+
+def _act_line(out: Readback, act_lines: list[tuple[str, str, str, str]], old: str, new: str) -> bool:
+    """혐의사실 줄을 고친 것이면 그 행위의 문장·의무 문장으로 옮긴다."""
+    hits = [(aid, kind, term) for aid, kind, text, term in act_lines if _n(text) == _n(old)]
+    if not hits:
+        return False
+    aid, kind, _t = hits[-1]
+    term = next(t for x, k, t in hits if x == aid and k == kind)
+    text = _n(new).replace(term, "징계혐의자") if term and term != "징계혐의자" else _n(new)
+    if text:
+        (out.sentences if kind == "sentence" else out.duties)[aid] = text
+    return True
+
+
+def _cell_line(out: Readback, values: dict[str, str], keys: list[str], marked_line: str, old: str, new: str) -> bool:
+    """고친 줄이 어느 칸의 값인지 알면 그 칸 값으로 옮긴다."""
+    took = False
+    for key in keys:  # 표지로 자리를 아는 칸: 앞뒤 서식 글자가 그대로면 그 사이가 새 값
+        pre, suf = _frame(marked_line, key, values)
+        got = _between(pre + "\u0002" + suf, "\u0002", new)
+        if got is not None and _n(got) != _n(values.get(key) or ""):
+            out.values[key] = got
+        took = took or got is not None
+    if keys:
+        return took
+    for key, val in values.items():  # 여러 줄 값(줄 목록 칸): 원래 줄이 든 줄을 찾음
+        for part in val.split("\n") if "\n" in (val or "") else []:
+            if part and _n(part) == _n(old):
+                out.values[key] = out.values.get(key, val).replace(part, _n(new), 1)
+                took = True
+    return took
+
+
 def read_back(orig: bytes, edited: bytes, values: dict[str, str], marked: bytes | None,
               act_lines: list[tuple[str, str, str, str]]) -> Readback:
     """values: 칸 키 → 원본에 채운 글(여러 줄이면 줄바꿈으로 이음). marked: 비워 둔 칸에 표지를 넣어 만든 파일(없으면 None).
@@ -103,16 +143,7 @@ def read_back(orig: bytes, edited: bytes, values: dict[str, str], marked: bytes 
     out.changed = bool(changes)
     if not changes:
         return out
-    key_at: dict[int, list[str]] = {}
-    marked_lines: list[str] = []
-    if marked is not None:
-        m = lines(marked)
-        if len(m) == len(a):  # 표지를 넣어도 줄 구조가 같을 때만 자리로 쓴다
-            marked_lines = m
-            for i, t in enumerate(m):
-                if _MARK.search(t):
-                    key_at[i] = _MARK.findall(t)
-    by_line = {_n(text): (aid, kind) for aid, kind, text, _term in act_lines}
+    marked_lines, key_at = _marked_keys(marked, len(a))
     for i, j in changes:
         if i is None or j is None:
             if j is not None and _n(b[j]):
@@ -120,30 +151,7 @@ def read_back(orig: bytes, edited: bytes, values: dict[str, str], marked: bytes 
             elif i is not None and _n(a[i]):
                 out.free.append(f"(지움) {a[i]}")
             continue
-        old, new = a[i], b[j]
-        hit = by_line.get(_n(old))
-        if hit:
-            aid, kind = hit
-            term = next(t for x, k, txt, t in act_lines if x == aid and k == kind and _n(txt) == _n(old))
-            text = _n(new).replace(term, "징계혐의자") if term and term != "징계혐의자" else _n(new)
-            if text:
-                (out.sentences if kind == "sentence" else out.duties)[aid] = text
-            continue
-        took = False
-        for key in key_at.get(i, []):  # 표지로 자리를 아는 칸: 앞뒤 서식 글자가 그대로면 그 사이가 새 값
-            pre, suf = _frame(marked_lines[i], key, values)
-            got = _between(pre + "\u0002" + suf, "\u0002", new)
-            if got is not None and _n(got) != _n(values.get(key) or ""):
-                out.values[key] = got
-            took = took or got is not None
-        if not key_at.get(i):
-            for key, val in values.items():  # 여러 줄 값(줄 목록 칸): 원래 줄이 든 줄을 찾음
-                if "\n" not in (val or ""):
-                    continue
-                for part in val.split("\n"):
-                    if part and _n(part) == _n(old):
-                        out.values[key] = out.values.get(key, val).replace(part, _n(new), 1)
-                        took = True
-        if not took:
-            out.free.append(new)
+        keys = key_at.get(i, [])
+        if not _act_line(out, act_lines, a[i], b[j]) and not _cell_line(out, values, keys, marked_lines[i] if keys else "", a[i], b[j]):
+            out.free.append(b[j])
     return out

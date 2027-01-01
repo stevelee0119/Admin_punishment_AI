@@ -10,12 +10,10 @@
 """
 from __future__ import annotations
 
-import re
 from typing import Callable
+from ..domain.util import squash as _squash
+from .frames import AI_FRAMED as FRAMED
 
-from . import trace as TR
-
-FRAMED = ("violence", "absence", "drunk_driving", "security", "contact", "gambling", "forgery")
 NAMES = {
     "폭행": "violence", "근무지이탈": "absence", "음주운전": "drunk_driving", "보안위반": "security", "신체접촉": "contact",
     "도박": "gambling", "문서위변조": "forgery", "언어": "speech", "협박": "threat", "괴롭힘": "abuse", "재물": "property", "기타": "other",
@@ -45,10 +43,6 @@ SYSTEM = """너는 군 징계업무 담당자가 말한 비위 행위 한 건을
 Asker = Callable[[str], "list[str] | None"]
 
 
-def _squash(s: str) -> str:
-    return re.sub(r"\s+", "", s or "")
-
-
 def pick(raw: dict | None, text: str) -> list[str]:  # noqa: ARG001 — text는 호출 꼴을 맞추려고 둔다
     """AI 답에서 받을 유형만: 목록에 있는 이름(띄어쓰기 무시) 중 요소 질문 틀이 있는 7갈래. 순서는 AI 답 순서."""
     if not isinstance(raw, dict):
@@ -70,6 +64,5 @@ def ask_with(complete_json, text: str) -> list[str] | None:
     try:
         raw = complete_json(SYSTEM, "행위: " + text + "\n답:", {"required": ["갈래"]}, 200)
     except Exception:  # noqa: BLE001 — 모델 오류·대기 상한 초과는 규칙 결과로
-        TR.dropped("kinds", "호출 실패")
         return None
     return pick(raw, text)

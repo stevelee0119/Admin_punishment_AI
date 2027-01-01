@@ -2,8 +2,8 @@
 
 표결 계산
 - 군인징계령 제14조제3항의 방식(가장 불리한 의견부터 차례로 더해 출석위원 과반수에 이르는 지점)을 참고로 집계한다.
-- 처분 경중 순서(군인사법 제57조의 열거 순서)·기간 비교·기권 처리는 법무 검토를 받았다(2026-12-31 Q6-7: 기권은 출석위원 수에 넣고
-  어느 의견에도 더하지 않음). 계산은 제안일 뿐이라 결과는 항상 'needs_confirmation'이며, 사용자가 '이 결과를 의결서 초안에 반영'해야 저장된다.
+- 처분 경중 순서(군인사법 제57조제2항의 열거 순서)와 기간 비교, 기권·무효표·동률·정족수 판단은 법무 검토 전이다.
+  따라서 결과는 항상 'needs_confirmation'이며, 사용자가 '이 결과를 의결서 초안에 반영'해야 저장된다.
 - 계산은 위원회의 의결행위를 대신하지 않는다. 채택 시 계산 당시 사건 revision과 입력 지문이 그대로인지 다시 확인한다.
 """
 from __future__ import annotations
@@ -73,7 +73,7 @@ def calculate(db: Database, case_id: str) -> dict:
     total = sum(r["count"] for r in rows)
     base = len(attending) if attending else total
     if attending and total != len(attending):
-        warnings.append(f"표 수 합계({total})가 입력한 출석위원 수({len(attending)})와 다릅니다. 기권은 출석위원 수에 넣고 어느 의견에도 더하지 않습니다. 그 밖의 차이는 확인해 주세요.")
+        warnings.append(f"표 수 합계({total})가 입력한 출석위원 수({len(attending)})와 다릅니다. 기권·무효표 처리 기준은 법무 검토 전입니다.")
     if not attending:
         warnings.append("출석위원을 입력하지 않아 표 수 합계를 출석위원 수로 보고 계산했습니다.")
     majority = base // 2 + 1
@@ -92,10 +92,10 @@ def calculate(db: Database, case_id: str) -> dict:
         chair = any(m["role"] == "위원장" for m in attending)
         nco = sum(1 for m in attending if m["member_type"] == "부사관")
         checks = [f"위원 {len(members)}명 중 출석 {len(attending)}명", f"위원장 출석: {'예' if chair else '아니오'}",
-                  f"부사관 위원 출석: {nco}명", "정족수·구성은 ‘다음 단계 확인사항’의 ‘위원회 구성·정족수’에서 확인합니다."]
+                  f"부사관 위원 출석: {nco}명", "정족수·구성 판정은 법무 검토 전이라 하지 않습니다."]
     out = {"status": "needs_confirmation", "result": result, "table": table, "majority": majority, "base": base,
            "checks": checks, "warnings": list(dict.fromkeys(warnings)), "source_ids": SOURCE_IDS,
-           "notice": "군인징계령 제14조제3항 방식의 참고 집계입니다. 불리한 순서와 기권 처리는 법무 검토를 받은 기준입니다. "
+           "notice": "군인징계령 제14조제3항 방식의 참고 집계입니다. 처분 경중 순서·기권·동률·정족수 기준은 법무 검토 전입니다. "
                      "계산은 위원회 의결을 대신하지 않으며, ‘이 결과를 의결서 초안에 반영’해야 저장됩니다."}
     cid = new_id()
     db.x("INSERT INTO vote_calculations(id, case_id, case_revision, input_fingerprint, input_json, result_json, created_at) "

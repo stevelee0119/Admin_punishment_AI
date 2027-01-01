@@ -28,7 +28,7 @@ RECOMMENDED = {"os": "Windows 11 64비트", "cpu_level": "AVX2", "cpu_cores": 4,
 def _ram_gb() -> float | None:
     try:
         if platform.system() == "Windows":
-            import ctypes  # noqa: PLC0415
+            import ctypes  # noqa: PLC0415 — 무거운 모듈·OS별 모듈은 쓸 때 부른다
 
             class MS(ctypes.Structure):
                 _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong), ("ullTotalPhys", ctypes.c_ulonglong),
@@ -46,7 +46,7 @@ def _ram_gb() -> float | None:
 def _avx2() -> bool | None:
     try:
         if platform.system() == "Windows":
-            import ctypes  # noqa: PLC0415
+            import ctypes  # noqa: PLC0415 — 무거운 모듈·OS별 모듈은 쓸 때 부른다
             return bool(ctypes.windll.kernel32.IsProcessorFeaturePresent(40))  # PF_AVX2_INSTRUCTIONS_AVAILABLE
         txt = Path("/proc/cpuinfo").read_text()
         return " avx2" in txt
@@ -57,7 +57,7 @@ def _avx2() -> bool | None:
 def _avx() -> bool | None:
     try:
         if platform.system() == "Windows":
-            import ctypes  # noqa: PLC0415
+            import ctypes  # noqa: PLC0415 — 무거운 모듈·OS별 모듈은 쓸 때 부른다
             return bool(ctypes.windll.kernel32.IsProcessorFeaturePresent(39))  # PF_AVX_INSTRUCTIONS_AVAILABLE
         return " avx " in Path("/proc/cpuinfo").read_text().replace("\n", " ")
     except Exception:  # noqa: BLE001

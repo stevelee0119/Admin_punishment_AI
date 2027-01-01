@@ -23,6 +23,7 @@
     ],
     "files": [
       "main.mjs",
+      "main/*.mjs",
       "hangul.mjs",
       "preload.cjs",
       "package.json",

@@ -10,16 +10,15 @@
 from __future__ import annotations
 
 import copy
-import io
 import re
-import xml.etree.ElementTree as ET
 
 from defusedxml import ElementTree as DET
 
-from . import hwpx
+from .devtemplate import bold_char_id
+from . import package
 
 HP = "{http://www.hancom.co.kr/hwpml/2011/paragraph}"
-_SECTION = hwpx._SECTION  # 본문 구역 파일 이름(한 곳 정의: documents/hwpx)
+_SECTION = package._SECTION  # 본문 구역 파일 이름
 H1 = re.compile(r"^\s*\d{1,2}\.\s*\S")
 H2 = re.compile(r"^\s*[가-하]\.\s*\S")
 _MARKER = re.compile(r"^(?:\d{1,2}\.|[가-하]\.|\(\d{1,2}\)|\([가-하]\)|[①-⑳]|[㉠-㉭]|※|■|□|▣|◆|◇|○|●|◦|▶|►|-|·|•|\*|「|붙임|\d{4}\.\s*\d)")
@@ -61,7 +60,6 @@ def _blank(p) -> bool:
 
 
 def _all_bold(p) -> bool:
-    from .devtemplate import bold_char_id  # noqa: PLC0415
     rs = [r for r in _runs(p) if r.find(HP + "t") is not None]
     return bool(rs) and all(r.get("charPrIDRef") == str(bold_char_id()) for r in rs)
 
@@ -142,7 +140,7 @@ def _template_texts(template: bytes | None) -> set[str]:
     if not template:
         return set()
     out = set()
-    for name, data in hwpx.read_package(template).items():
+    for name, data in package.read_package(template).items():
         if _SECTION.match(name):
             root = DET.fromstring(data)
             for p in root.iter(HP + "p"):
@@ -155,22 +153,11 @@ def _template_texts(template: bytes | None) -> set[str]:
 def apply(data: bytes, template: bytes | None = None, body_all: bool = False) -> bytes:
     """body_all: 앱이 만든 붙임 문서처럼 본문 전체가 앱의 글이면 항 밖 문단도 들여쓴다(공식 서식은 항 안만, 표 칸 값은 건드리지 않음)."""
     keep = _template_texts(template)
-    entries = hwpx.read_package(data)
     seed = [2_100_000_000]
-    changed = False
-    for name in sorted(n for n in entries if _SECTION.match(n)):
-        xml = entries[name]
-        for _e, (prefix, uri) in DET.iterparse(io.BytesIO(xml), events=("start-ns",)):
-            ET.register_namespace(prefix, uri)
-        root = DET.fromstring(xml)
+
+    def edit(root) -> bool:
         hit = False
         for parent in [root, *root.iter(HP + "subList")]:
             hit |= _container(parent, keep, seed, body_all and parent is root)
-        if hit:
-            entries[name] = hwpx.to_xml(root)
-            changed = True
-    if not changed:
-        return data
-    out = hwpx.write_package(entries)
-    hwpx.read_package(out)
-    return out
+        return hit
+    return package.edit_sections(data, edit)

@@ -168,25 +168,22 @@ mark .key-term { font-weight: 700; text-decoration: underline; text-decoration-t
 .tab-hint { flex: none; font-size: 11.5px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; background: #FAF7F2; white-space: nowrap; }
 
 /* 우측 카드형 탭(2026-12-02 사용자 의견: 색·그림으로 구분). 탭마다 고유 색: 문서 청람, 할 일 호박색, 근거 청록 */
-.rp .tabs.rp-tabs { border-bottom: 0; gap: 6px; background: #EEF2F8; padding: 4px; border-radius: 12px; }
-.rp .rp-tabs .tab.rt { --c: var(--signal); --t: var(--signal-tint); position: relative; flex: 1; display: flex; align-items: center; gap: 8px; justify-content: flex-start;
-  min-height: 48px; padding: 6px 10px; border-radius: 9px; background: transparent; box-shadow: none; color: var(--muted-2); text-align: left; }
+.rp .tabs.rp-tabs { border-bottom: 0; border-radius: 12px; }
+.rp .rp-tabs .tab.rt { --c: var(--signal); --t: var(--signal-tint); position: relative; flex: 1; display: flex; align-items: center; justify-content: flex-start; box-shadow: none; color: var(--muted-2); text-align: left; }
 .rp .rp-tabs .tab.rt.check { --c: #C77700; --t: #FFF1D6; }
 .rp .rp-tabs .tab.rt.src { --c: #0E8A7A; --t: #DDF5F0; }
-.rp .rp-tabs .tab.rt:hover { background: rgba(255, 255, 255, .6); }
-.rp .rp-tabs .tab.rt[aria-selected="true"] { background: #fff; color: var(--text); box-shadow: 0 1px 3px rgba(20, 26, 38, .10), inset 0 -2px 0 var(--c); }
-.rt-ic { flex: none; width: 30px; height: 30px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; background: var(--t); color: var(--c); }
+.rp .rp-tabs .tab.rt[aria-selected="true"] { color: var(--text); }
+.rt-ic { flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--c); }
 .rt-t { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
-.rt-t b { font-size: 13.5px; white-space: nowrap; }
+.rt-t b { white-space: nowrap; }
 .rt-t small { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rp .rp-tabs .tab.rt .cnt { position: absolute; top: 4px; right: 6px; margin: 0; background: var(--c); color: #fff; }
-@media (max-width: 1279px) { .rt-t small { display: none; } .rt-ic { width: 26px; height: 26px; } }
+.rp .rp-tabs .tab.rt .cnt { position: absolute; margin: 0; background: var(--c); color: #fff; }
+@media (max-width: 1279px) { .rt-t small { display: none; } }
 
 /* 카드형 탭 2차(2026-12-02 '조금 더 예쁘게'): 탭마다 옅은 색 그러데이션 카드, 선택 시 아이콘 타일을 진한 그러데이션으로 채우고
    카드 테두리·아래 꼬리표로 내용과 이어 보이게 한다. */
-.rp .tabs.rp-tabs { background: transparent; padding: 0 0 6px; gap: 8px; }
-.rp .rp-tabs .tab.rt { --g1: #ECEFFC; --g2: #FAF8F4; --c2: #5BB4D8;
-  min-height: 56px; padding: 8px 12px; border-radius: 14px; border: 1px solid transparent;
+.rp .tabs.rp-tabs { background: transparent; gap: 8px; }
+.rp .rp-tabs .tab.rt { --g1: #ECEFFC; --g2: #FAF8F4; --c2: #5BB4D8; border-radius: 14px; border: 1px solid transparent;
   background: linear-gradient(135deg, var(--g1), var(--g2)); transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease; }
 .rp .rp-tabs .tab.rt.check { --g1: #FFF3DC; --g2: #FFFAF0; --c2: #F2A93B; }
 .rp .rp-tabs .tab.rt.src { --g1: #DDF6F1; --g2: #F3FCFA; --c2: #2BC4A8; }

@@ -48,7 +48,7 @@ def test_procedure_question_gets_guided_answer_not_withheld(api):
 
 
 def test_briefing_names_only_existing_documents(api):
-    from app.documents.service import CATALOG
+    from app.documents.templates import CATALOG
     _, c = _case_with_act(api)
     for step in range(1, 11):
         for t in _step(api, c, step)["briefing"]["tasks"]:

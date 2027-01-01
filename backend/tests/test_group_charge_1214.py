@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from app.services import allegation as AL
+from app.dialogue import engine_slots
+from app.dialogue import engine_text
 
 D27 = "군인의 지위 및 복무에 관한 기본법 제27조 제1항 제4호에 따르면 군인은 그 밖에 군기를 문란하게 하는 행위를 하여서는 아니 된다."
 D26 = ("군인의 지위 및 복무에 관한 기본법 제26조에 따르면 군인은 어떠한 경우에도 구타, 폭언, 가혹행위 및 집단 따돌림 등 "
@@ -47,14 +49,12 @@ def test_duties_that_cannot_be_joined_stay_side_by_side():
 
 def test_any_past_syllable_before_connective_is_closed():
     # '…소리를 질렀고, 12. 5. …'로 나눈 앞 일이 '질렀고.'로 남던 결함(2026-12-14): 받침 ㅆ 음절 + '고·며'는 모두 끝맺는다
-    from app.dialogue import engine as E
-    assert E.close_connective("소리를 질렀고") == "소리를 질렀음"
-    assert E.close_connective("물건을 가져왔고") == "물건을 가져왔음"
-    assert E.close_connective("밥을 먹었으며") == "밥을 먹었음"
-    assert E.close_connective("후임을 때리고") != "후임을 때리음"   # 지난 일 꼴이 아니면 이 규칙을 쓰지 않음
+    assert engine_text.close_connective("소리를 질렀고") == "소리를 질렀음"
+    assert engine_text.close_connective("물건을 가져왔고") == "물건을 가져왔음"
+    assert engine_text.close_connective("밥을 먹었으며") == "밥을 먹었음"
+    assert engine_text.close_connective("후임을 때리고") != "후임을 때리음"   # 지난 일 꼴이 아니면 이 규칙을 쓰지 않음
 
 
 def test_more_acts_answer_without_an_act_is_not_a_new_act():
-    from app.dialogue import engine as E
-    assert not E._tells_act("행정반") and not E._tells_act("생활관이요")
-    assert E._tells_act("12월 7일 행정반에서 후임에게 욕설했어요") and E._tells_act("후임 일병 피해자 B에게 욕설 함")
+    assert not engine_slots._tells_act("행정반") and not engine_slots._tells_act("생활관이요")
+    assert engine_slots._tells_act("12월 7일 행정반에서 후임에게 욕설했어요") and engine_slots._tells_act("후임 일병 피해자 B에게 욕설 함")

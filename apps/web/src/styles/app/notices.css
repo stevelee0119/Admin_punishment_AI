@@ -1,0 +1,58 @@
+/* 라이선스·고지 전문 */
+.lic-pre { max-height: 320px; overflow: auto; white-space: pre-wrap; font-size: 12px; line-height: 1.5; background: #FAF7F2; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 6px 0 0; }
+
+/* ---- 낱말 단위 줄바꿈(2026-12-02 사용자 의견: '작성 완료'가 글자 중간에서 줄이 바뀜) ----
+   한국어는 띄어쓰기에서만 줄을 바꾼다(keep-all). 칸보다 긴 한 덩어리(파일 이름·주소 등)만 넘칠 때 끊는다(break-word).
+   'anywhere'는 표 칸의 최소 폭 계산까지 줄여 글자마다 끊길 수 있어 쓰지 않는다. */
+body { word-break: keep-all; overflow-wrap: break-word; }
+/* 표의 짧은 용어 칸(굵은 낱말 하나뿐인 첫 칸)과 번호·날짜 칸은 한 줄로 */
+.tbl td:first-child:has(> b:only-child), .tbl td.nw, .nw { white-space: nowrap; }
+/* 서식 초안 그림(HwpxPage)은 서식 파일의 줄바꿈을 따로 흉내 내므로 화면 공통 규칙을 물려받지 않는다 */
+.hwpx-page { word-break: normal; overflow-wrap: normal; }
+
+/* ---- 시작 안내 압축(2026-12-02 사용자 의견: 새 사건 첫 화면에서 법무관 그림이 잘림) ----
+   그림·글·할 일 칸을 줄여 시작 안내와 첫 질문이 한 화면에 더 많이 들어오게 한다. */
+.ch .bot-bubble.intro { padding: 12px 14px; border-radius: 18px; }
+.intro-hero { gap: 12px; }
+.intro-hero > svg { flex: none; }
+.intro-text { font-size: 15px; line-height: 1.55; }
+
+.task-cards { margin-top: 8px; }
+.task-head { margin-bottom: 4px; font-size: 12.5px; }
+.task-cards ul { gap: 6px; }
+.task-cards li { flex-basis: 200px; }
+.task-cards li { padding: 6px 10px; border-radius: 10px; font-size: 13.5px; line-height: 1.45; gap: 8px; align-items: center; }
+.task-ic { width: 24px; height: 24px; border-radius: 8px; }
+.task-ic svg { width: 15px; height: 15px; }
+.intro-note { margin-top: 6px; font-size: 12.5px; }
+.ch .bot-row:has(.bot-bubble.intro) { width: 100%; max-width: 760px; }
+
+/* 작성 완료된 문서 표시(2026-12-03) */
+.btn.done-b { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); cursor: default; display: inline-flex; gap: 4px; align-items: center; }
+/* 단계 안내용 음영(7단계 징계권자 조치 기재 위치, 2026-12-05) */
+.hwpx-mark { background: rgba(37, 99, 235, 0.22); box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.55); border-radius: 2px; }
+.hwpx-mark-cell { background: rgba(37, 99, 235, 0.16) !important; box-shadow: inset 0 0 0 2px rgba(37, 99, 235, 0.6); }
+.form-view-cap { margin: 0; padding: 8px 10px; border-left: 3px solid #2563eb; background: rgba(37, 99, 235, 0.06); }
+.form-view-arts { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.form-view-arts details { border: 1px solid var(--line, #ddd); border-radius: 6px; padding: 6px 10px; background: var(--card, #fff); }
+.form-view-arts summary { cursor: pointer; font-weight: 600; }
+.draft-note { margin: 6px 0 0; }
+/* 근거 조문 버튼(누르면 원문 펼침, 2026-12-05) */
+button.src-pill.art-ref { cursor: pointer; font: inherit; font-size: 12px; color: var(--accent, #2f4f8f); text-decoration: underline; text-underline-offset: 2px; }
+button.src-pill.art-ref:hover, button.src-pill.art-ref.on { background: #FFF6DE; border-color: #D9C38A; }
+button.src-pill.art-ref:focus-visible { outline: 2px solid var(--accent, #2f4f8f); outline-offset: 1px; }
+/* 의무 조항 질문의 '의무 조항 목록' — 접어 두고 눌러서 펼친다(2026-12-12) */
+.fold-refs { margin-top: 8px; }
+button.src-pill.art-ref.fold-btn { text-decoration: none; font-weight: 600; }
+button.src-pill.art-ref.fold-btn .nt { font-weight: 400; }
+.art-open { margin-top: 8px; padding: 8px 10px; border: 1px solid #EBDDB8; border-radius: 8px; background: #fff; max-height: 320px; overflow: auto; font-size: 13px; }
+.art-open-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+
+/* 절차상 문제 안내(2026-12-05 사용자 요청): 일반 안내(.nt)와 구분되는 주황·빨강 경고 상자 + 핵심 문장 형광 */
+.proc-warn { margin: 4px 0; padding: 8px 12px 10px; background: #FFF0EA; border: 1px solid #F2A285; border-left: 5px solid #C2410C;
+  border-radius: 8px; color: var(--text); font-size: 13px; line-height: 1.6; }
+.proc-warn-h { display: flex; align-items: center; gap: 5px; font-weight: 700; color: #B42318; margin-bottom: 2px; }
+.proc-warn-h > svg { color: #C2410C; }
+.proc-warn p { margin: 0; }
+.warn-mark { background: linear-gradient(transparent 10%, #FFE14D 10%, #FFE14D 94%, transparent 94%); color: #7A1D0A;
+  font-weight: 700; padding: 0 2px; border-radius: 2px; }

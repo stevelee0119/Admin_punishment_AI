@@ -18,8 +18,13 @@ import sys
 import threading
 from pathlib import Path
 
+from .. import logs
 from ..resources import content_root
+from ..dialogue import trace as _TR
 from .base import AdapterStatus, Candidate, Extraction, INTENTS
+from ..services.system import _avx, _avx2
+from . import extract_names
+import time
 
 # (2026-12-01 사용자 결정) AI 모델을 A.X 4.0 Light 하나로 합쳤다: 추출·문장 고르기·AI 설명을 한 모델이 맡는다.
 # 이 어댑터는 llama.cpp 채팅 모델 공용이며, 앱에 고정한 모델만 연다(pinned)(kind는 내부 호환을 위해 'llm'로 둔다 = 로컬 LLM).
@@ -50,10 +55,10 @@ SYSTEM_PROMPT = (
 def _load_cpu_backends() -> str | None:
     """llama.cpp를 '동적 백엔드(GGML_BACKEND_DL)'로 빌드한 경우 엔진 폴더에서 CPU 변형을 불러온다.
     정적 빌드(개발 환경)에서는 이미 등록되어 있어 아무것도 하지 않는다."""
-    import ctypes  # noqa: PLC0415
+    import ctypes  # noqa: PLC0415 — 무거운 모듈·OS별 모듈은 쓸 때 부른다
 
-    import llama_cpp  # noqa: PLC0415
-    from llama_cpp import _ggml  # noqa: PLC0415
+    import llama_cpp  # noqa: PLC0415 — 무거운 모듈·OS별 모듈은 쓸 때 부른다
+    from llama_cpp import _ggml  # noqa: PLC0415 — 무거운 모듈·OS별 모듈은 쓸 때 부른다
 
     lib = _ggml.libggml
     lib.ggml_backend_reg_count.restype = ctypes.c_size_t
@@ -69,7 +74,6 @@ def _load_cpu_backends() -> str | None:
 
 def cpu_level() -> str:
     """사용자 안내용 CPU 명령어 수준(엔진 선택은 llama.cpp가 한다)."""
-    from ..services.system import _avx, _avx2  # noqa: PLC0415
     if _avx2():
         return "AVX2"
     return "AVX(호환 모드)" if _avx() else "기본(호환 모드)"
@@ -121,8 +125,8 @@ def verify_file(path: Path, sha256: str, verify_cache: Path | None = None) -> bo
         try:
             verify_cache.parent.mkdir(parents=True, exist_ok=True)
             verify_cache.write_text(json.dumps(stamp, ensure_ascii=False), "utf-8")
-        except OSError:
-            pass
+        except OSError as exc:
+            logs.once("모델 확인 기록 쓰기 실패(다음에 다시 계산)", exc, logging.INFO)
     return True
 
 
@@ -131,8 +135,8 @@ def physical_cores() -> int:
     기본값(논리 프로세서의 절반)은 하이퍼스레딩이 없는 PC에서 코어 절반만 쓴다. 알 수 없으면 os.cpu_count()."""
     try:
         if sys.platform == "win32":
-            import ctypes  # noqa: PLC0415
-            from ctypes import wintypes  # noqa: PLC0415
+            import ctypes  # noqa: PLC0415 — 무거운 모듈·OS별 모듈은 쓸 때 부른다
+            from ctypes import wintypes  # noqa: PLC0415 — 무거운 모듈·OS별 모듈은 쓸 때 부른다
 
             class _Info(ctypes.Structure):  # SYSTEM_LOGICAL_PROCESSOR_INFORMATION
                 _fields_ = [("mask", ctypes.c_size_t), ("rel", ctypes.c_int), ("rest", ctypes.c_ulonglong * 2)]
@@ -154,8 +158,8 @@ def physical_cores() -> int:
                     pairs.add((phys, v.strip()))
             if pairs:
                 return min(len(pairs), os.cpu_count() or len(pairs))
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001
+        logs.once("물리 코어 수 읽기 실패(논리 코어 수로)", exc, logging.INFO)
     return max(1, os.cpu_count() or 1)
 
 
@@ -200,8 +204,8 @@ def prompt_cache(capacity_bytes: int = CACHE_BYTES):
     한 줄만 남긴다: 같은 출력, 보관 메모리 277MB, 최대 메모리 9.09 → 8.27GB. 모델 상태(llama_state)·토큰·시드는 그대로 둔다.
     되돌릴 때 라이브러리는 표에 그대로 덮어쓰므로 한 줄이면 모든 줄에 펴서 들어간다(시험 test_prompt_cache_1206, 실제 모델 비교 scripts/bench_cache.py).
     """
-    import numpy as np  # noqa: PLC0415
-    from llama_cpp import LlamaRAMCache  # noqa: PLC0415
+    import numpy as np  # noqa: PLC0415 — 무거운 모듈·OS별 모듈은 쓸 때 부른다
+    from llama_cpp import LlamaRAMCache  # noqa: PLC0415 — 무거운 모듈·OS별 모듈은 쓸 때 부른다
 
     class _PromptCache(LlamaRAMCache):
         def __setitem__(self, key, value):
@@ -288,8 +292,8 @@ def _abort_on(llm, cancel):
     if ctx is None:
         yield
         return
-    import ctypes  # noqa: PLC0415
-    import llama_cpp  # noqa: PLC0415
+    import ctypes  # noqa: PLC0415 — 무거운 모듈·OS별 모듈은 쓸 때 부른다
+    import llama_cpp  # noqa: PLC0415 — 무거운 모듈·OS별 모듈은 쓸 때 부른다
     cb = llama_cpp.ggml_abort_callback(lambda _data: cancel.is_set())
     llama_cpp.llama_set_abort_callback(ctx, cb, None)
     try:
@@ -302,7 +306,6 @@ def _acquire(lock, seconds: float, cancel=None) -> bool:
     """모델 차례를 기다린다. cancel이 있으면 기다리는 동안에도 멈출 수 있다(뒤에서 도는 추천 미리 계산이 모델을 쓰는 중일 때)."""
     if cancel is None:
         return lock.acquire(timeout=seconds)
-    import time  # noqa: PLC0415
     end = time.monotonic() + seconds
     while True:
         if cancel.is_set():
@@ -372,8 +375,8 @@ class LlamaAdapter:
                               n_threads=n_threads(m), verbose=False)
             try:  # 질문마다 다른 지시문(프롬프트 앞부분) 처리 결과를 메모리에 보관해 같은 질문의 재처리를 줄인다
                 self._llm.set_cache(prompt_cache())
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:  # noqa: BLE001
+                logs.once("지시문 처리 결과 보관소 켜기 실패(지시문을 매번 다시 읽음)", exc)
             level = cpu_level()
             note = (None if level == "AVX2" else
                     f"이 PC는 {level} 엔진으로 실행합니다. 권장 사양 PC보다 응답이 느릴 수 있습니다." if level.startswith("AVX") else
@@ -404,14 +407,13 @@ class LlamaAdapter:
                     self._llm.create_chat_completion(
                         messages=[{"role": "system", "content": system_prompt}, {"role": "user", "content": "."}],
                         temperature=0, max_tokens=1)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            logs.once("AI 예열 실패(첫 호출이 느릴 수 있음)", exc)
 
     @contextlib.contextmanager
     def use(self, tag: str = "-", system: str | None = None, cancel=None):
         """사용자 요청용 모델 사용 권한. 기다리는 동안 waiting을 올려 예열이 다음 단계로 넘어가지 않게 한다.
         WAIT_SECONDS 안에 차례를 얻지 못하면 ModelBusy(부른 쪽은 규칙으로 계속). 대기·사용 시간은 로그에 남긴다(사건 내용 없음)."""
-        import time  # noqa: PLC0415
         asked = time.monotonic()
         self.waiting += 1
         try:
@@ -429,7 +431,6 @@ class LlamaAdapter:
             used = time.monotonic() - asked - waited
             log.info("AI 호출 [%s] 대기 %.1f초, 사용 %.1f초", tag, waited, used)
             if system is not None:
-                from ..dialogue import trace as _TR  # noqa: PLC0415 — 결정 기록(꺼져 있으면 아무 일도 안 함)
                 _TR.ai_call(system, waited, used)
 
     def start_warmup(self, prompts: list[tuple[str, dict]] | None = None) -> None:
@@ -456,7 +457,6 @@ class LlamaAdapter:
         if self._llm is None:
             raise RuntimeError("model not loaded")
         if yield_to_waiting:
-            import time  # noqa: PLC0415
             for _ in range(YIELD_MAX):
                 if not self.waiting:
                     break
@@ -490,8 +490,7 @@ def _parse(raw: str, text: str) -> Extraction:
     for c in d["candidates"]:
         quote, value = str(c["source_quote"]), str(c["value"]).strip()
         if str(c["path"]).endswith("/unit") and quote and value == quote.strip():
-            from . import extract as X  # noqa: PLC0415 — 낱말 중간에서 끊긴 소속 구절을 낱말 끝까지(조사 '과' 오독, 2026-12-06)
-            quote = value = X.widen_unit_quote(text, quote)
+            quote = value = extract_names.widen_unit_quote(text, quote)
         start = text.find(quote) if quote else -1
         cands.append(Candidate(str(c["path"]), value, quote, start, start + len(quote) if start >= 0 else -1))
     return Extraction(intent, cands, list(d.get("unanswered_fields") or []), d.get("clarification"))

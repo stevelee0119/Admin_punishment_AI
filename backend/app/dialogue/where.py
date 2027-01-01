@@ -6,8 +6,7 @@
 from __future__ import annotations
 
 import re
-
-from . import trace as TR
+from . import morph as M
 
 NONE = "없음"
 
@@ -47,10 +46,7 @@ def choose(raw: dict | None, text: str) -> tuple[bool, str | None]:
     ('서울 마포구 … 나루빌딩 노래방' → '나루빌딩 노래방'). 같은 '…에서' 앞에 체언으로 이어진 이름이 더 있으면 붙이고,
     AI가 '때'로 적은 말은 뺀다. 꾸미는 말을 떼고 적었으면 장소를 정하지 않는다 — 이름만 떼어 내면 남은 말이 다른 명사에 붙어
     문장이 깨진다('비좁은 차량 뒷좌석에서 후임의 …' → '비좁은 후임의 …')."""
-    from . import morph as M  # noqa: PLC0415
     took, said = vet(raw, text)
-    if not took:
-        TR.dropped("where", "원문에 없음")
     if not took or said is None:
         return took, said
     m = re.search(r"(?<!\S)" + r"\s*".join(re.escape(w) for w in said.split()) + "(?=에서)", text)
@@ -74,7 +70,6 @@ def ask_with(complete_json, text: str) -> tuple[bool, str | None]:
     try:
         raw = complete_json(SYSTEM, "문장: " + text + "\n답:", {"required": ["장소"]}, 120)
     except Exception:  # noqa: BLE001 — 모델 오류·대기 상한 초과는 규칙 결과로
-        TR.dropped("where", "호출 실패")
         return False, None
     return choose(raw, text)
 
