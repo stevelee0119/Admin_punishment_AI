@@ -18,7 +18,7 @@ from ...domain import route
 from ..cells import Question, rec, val
 from ..engine_slots import VT_LABEL
 from .ask import _q
-from .spec import Answer, AnswerCtx, QuestionSpec as Q, ans
+from .spec import ACT_FACTS, Answer, AnswerCtx, QuestionSpec as Q, ans
 
 
 def read_change(c: AnswerCtx) -> Answer:
@@ -189,7 +189,7 @@ def order(case: dict, state: dict) -> Question | None:
 
 
 SPECS = (
-    Q("change", one_field=True, own_fix=True, steps=(4,), why_from="s04_change", read=read_change, unknown=("allegation_change",)),
+    Q("change", one_field=True, covers=ACT_FACTS, own_fix=True, steps=(4,), why_from="s04_change", read=read_change, unknown=("allegation_change",)),
     Q("more_times", steps=(4,), read=read_more_times, unknown_flags=("more_times_done",)),  # 달라진 점에서 날짜를 여럿 말했을 때만
     Q("violation", steps=(4,), reread=9, read=read_violation, unknown=unknown_violation),
     Q("decision", one_field=True, steps=(4,), guide="s04_decision", reread=4, read=read_decision, unknown=("referral_decision",)),

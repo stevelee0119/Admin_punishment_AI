@@ -12,7 +12,7 @@ from ..repositories.db import Database
 from ..services import procedure
 from . import copy as C, intent as I, interpret as R, place as P, plan, structure as SU, trace as TR
 from .engine_base import Extractor, _fresh, _save, _state
-from .engine_ctx import _DB, _RECOMMENDER, _RECOMMEND_LATER
+from .engine_ctx import _CHANGER, _DB, _KINDER, _LOCATOR, _POLISHER, _POLISH_LATER, _RECOMMENDER, _RECOMMEND_LATER
 from .turn_answer import _turn_settle, _turn_slot
 from .turn_apply import _turn_apply, _turn_next
 from .turn_finish import _auto_surcharge, _finish, _prefill_from_settings
@@ -75,13 +75,15 @@ def _handle(db: Database, case: dict, step: int, text: str, extractor: Extractor
             router: "I.Router | None" = None, placer: "P.Placer | None" = None,
             reader: "R.Reader | None" = None, read_all: bool = False, read_wide: bool = False,
             structurer: "SU.Asker | None" = None, polisher=None, recommender=None, polish_later: bool = False,
-            kinder=None, changer=None, locator=None) -> list[dict]:
+            kinder=None, changer=None, locator=None, fixer=None) -> list[dict]:
     """reader(말 해석기, P3)가 있으면 의도 판별(router)·자리 고르기(placer) 대신 한 번의 해석을 함께 쓴다.
     read_all: 규칙이 확신하는 말도 모두 AI에게 먼저 보인다('AI 먼저' 방식, 비교 측정용)."""
+    for var, tool in ((_POLISHER, polisher), (_KINDER, kinder), (_LOCATOR, locator), (_CHANGER, changer), (_RECOMMENDER, recommender),
+                      (_POLISH_LATER, polish_later), (_RECOMMEND_LATER, polish_later)):  # 화면이 두 단계 요청을 지원하면 추천 기다림도 두 단계
+        var.set(tool)
     tn = _Turn(
         db=db, case=case, step=step, text=text, extractor=extractor, rid=rid, can_summarize=can_summarize,
-        router=router, placer=placer, reader=reader, read_all=read_all, read_wide=read_wide, structurer=structurer,
-        polisher=polisher, recommender=recommender, polish_later=polish_later, kinder=kinder, changer=changer, locator=locator)
+        router=router, placer=placer, reader=reader, read_all=read_all, read_wide=read_wide, structurer=structurer, fixer=fixer)
     for stage in _TURN_STAGES:  # 단계마다: 이 턴을 끝냈으면 보낼 메시지, 아니면 None
         sent = stage(tn)
         if sent is not None:

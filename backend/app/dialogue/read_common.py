@@ -1,10 +1,13 @@
 """말 읽기 공통: 문장 첫머리 주제어 꼴, 낱말이 글에 있는지, 칸 이름 단서, 지금 질문의 규칙이 읽는 말인지."""
 from __future__ import annotations
 
+import copy
 import re
 
 from ..domain import fields as F
-from . import place as P, questions as QS
+from ..inference import extract as X
+from ..inference.extract_fields import SPECS
+from . import interpret as R, morph as MO, place as P, questions as QS
 from .engine_text import _bare
 from .engine_text import _PAST_SYL
 from . import cells
@@ -106,3 +109,41 @@ def _reads_nothing(case: dict, st: dict, cur: cells.Question, text: str) -> bool
     """지금 질문의 규칙(AI 없이)이 그 말에서 아무 항목도 읽지 못하는가. 미리 읽기는 실패해도 대화를 막지 않는다(그때는 '읽는다'로 본다)."""
     a = QS.try_answer(cur.slot, cur, case, text, st)
     return a is not None and not a.items and not a.cands
+
+
+def _rule_values(case: dict, st: dict, cur: cells.Question, text: str) -> dict:
+    """지금 질문의 규칙(AI 없이)이 그 말에서 읽는 값: 칸 → (값, 상태). 읽지 못하거나 되물어야 하면 빈 것."""
+    try:
+        its, cands, fol, _fl = QS.answer(cur.slot, cur, case, text, copy.deepcopy(st), lambda t, _c, sp, **_k: X.rule_extract(t, SPECS[sp], {}))
+    except Exception:  # noqa: BLE001 — 미리 읽기는 실패해도 대화를 막지 않는다
+        return {}
+    return {} if fol else {**{c.path: (c.value, "known") for c in cands}, **{i["path"]: (i.get("value"), i.get("knowledge_state", "known")) for i in its}}
+
+
+def _clauses_outside(said: str, taken: list[tuple[int, int]]) -> str:
+    """말에서 taken 자리와 겹치지 않는 마디들(줄은 그대로)."""
+    lines, pos = [], 0
+    for ln in said.split("\n"):
+        left = []
+        for c in (c for p in re.split(r"(?<=,)\s+", ln) for c in MO.split_clauses(p)):
+            a = said.find(c, pos)
+            pos = a + len(c)
+            left += [c] if not any(x < pos and a < y for x, y in taken) else []
+        lines.append(" ".join(left))
+    return "\n".join(x for x in lines if x.strip())
+
+
+def _with_unmarked(case: dict, st: dict, cur: cells.Question, rd, extra: tuple, said: str) -> str:
+    """지금 질문의 답으로 읽을 말: AI가 답으로 고른 부분. 어느 자리에도 가지 못한 말(AI가 표시하지 않았거나 다른 자리로 표시했지만 근거가 없어 넣지 않은 말)이
+    있으면 그것까지 더한다(2027-01-01 Windows 실측: '소속: …/계급: …/성명: …/군번: …'에서 소속·군번 줄만 표시해 계급·성명·직책이 버려짐).
+    더한 말에서 지금 질문의 규칙이 앞 값을 그대로 둔 채 칸을 더 읽을 때만 — AI가 없을 때보다 덜 읽지 않게. extra: _extra_items의 결과."""
+    mine = R.in_order([p.quote for p in rd.answers], said)
+    if not mine or QS.of(cur.slot).free:
+        return mine
+    _items, placed, held, _loose = extra
+    gone = [p.quote for p in rd.asks + rd.chats + rd.unknowns] + [q for _n, q in placed] + ([p.quote for p in rd.others + rd.fixes] if held is not None else [])
+    # 값을 떼어 낸 마디는 통째로 뺀다: 남은 이름표·조사('군번:'·'명령은 에 냈어요')는 값이 아니다(2027-01-01 Windows 실측)
+    taken = [(said.find(q), said.find(q) + len(q)) for q in gone if q in said]
+    rest = _clauses_outside(said, taken)
+    less, more = _rule_values(case, st, cur, mine), _rule_values(case, st, cur, rest)
+    return rest.strip() if len(more) > len(less) and all(more.get(k) == v for k, v in less.items()) else mine

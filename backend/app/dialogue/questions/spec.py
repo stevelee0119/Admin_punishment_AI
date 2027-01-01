@@ -59,6 +59,9 @@ class AnswerCtx:
         return _it(f"/acts/{self.act_id}/{key}", value, state)
 
 
+ACT_FACTS = ("act/when", "act/location", "act/target", "act/circumstance")  # 비위사실을 말하면 함께 나오는 항목
+
+
 @dataclass(frozen=True)
 class QuestionSpec:
     slot: str
@@ -106,4 +109,6 @@ class QuestionSpec:
     half_key: str | None = None   # 일부만 들어(월·일만) 아직 적지 못한 말을 두는 대화 상태 열쇠: 들은 것이 있으면 같은 질문의 되풀이로 세지 않는다
     # '모름'으로 둔 칸의 값을 나중에 말했는가: (case, st, text) → 참이면 지금 질문 대신 이 질문의 답으로 읽는다
     late_said: Callable[[dict, dict, str], bool] | None = None
+    covers: tuple[str, ...] = ()  # 이 질문의 답에 함께 들어 있는 항목('범위/칸'): 그 항목을 말해도 앞 답을 고친 것이 아니다(고치기 dialogue/amend)
+    new_act: bool = False         # 답이 비위사실(일)이다: 개조식으로 적은 말도 한 문장으로 이어 읽는다
     creates: str | None = None    # 답하면 새 항목이 생기는 질문('모름'으로 채울 칸이 없다): 그 항목 종류(칸 이름으로 가리킬 때 씀)

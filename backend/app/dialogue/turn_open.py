@@ -7,8 +7,9 @@ from ..domain import route
 from ..domain.errors import ApiError
 from ..services import allegation as A_
 from . import apply as A, copy as C, edit as ED, intent as I, place as P, questions as QS, shape as SH, when
+from .amend_targets import names_act
 from .engine_base import MAX_TEXT, _CANCEL, _CLOSE_ASK, _CLOSE_REQ, _FACTS_MAX, _FACTS_REQ, _fresh, _save, _state
-from .engine_ctx import _CHANGER, _DB, _KINDER, _LOCATOR, _POLISHER, _POLISH_LATER, _RECOMMENDER, _RECOMMEND_LATER, _STRUCTURER, _act
+from .engine_ctx import _DB, _STRUCTURER, _act
 from .engine_text import _QUOTED
 from .engine_interp import _defers_current, _last_question, _member_resize, facts_sections
 from .engine_public import _SAY_A, _SAY_Q
@@ -17,6 +18,7 @@ from .read_base import _ap, _defers_all, _split_question, normalize_input
 from .engine_text import _AGREE, _bare, _it, _short_no
 from .engine_slots import authority_choice
 from .read_common import _TOPIC, _cued
+from .turn_amend import _turn_amend
 from .turn_edit import _cancel, _edit
 from .turn_finish import _finish
 from .turn_send import _current, _msg, _question_msg
@@ -33,13 +35,6 @@ def _turn_begin(tn: _Turn):
     if len(tn.text) > MAX_TEXT:
         raise ApiError(422, "MESSAGE_TOO_LONG", f"한 번에 {MAX_TEXT:,}자까지 입력할 수 있어요. 나누어 입력해 주세요.")
     TR.turn_began()
-    _POLISHER.set(tn.polisher)
-    _KINDER.set(tn.kinder)
-    _LOCATOR.set(tn.locator)
-    _CHANGER.set(tn.changer)
-    _POLISH_LATER.set(tn.polish_later)
-    _RECOMMENDER.set(tn.recommender)
-    _RECOMMEND_LATER.set(tn.polish_later)  # 화면이 두 단계 요청을 지원하면(polish_later와 같은 경로) 추천 기다림도 두 단계
     _DB.set(tn.db)
     tn.rev0 = tn.case["revision"]
     if tn.structurer is not None:  # 한 턴에 같은 말을 여러 번 읽어도(미리 보기 등) AI는 한 번만 부른다
@@ -58,19 +53,30 @@ def _turn_begin(tn: _Turn):
     tn.out = [tn.u]
 
 
+def _edit_command(tn: _Turn):
+    """말로 고치기·지우기 명령. 명령이 아니면 None."""
+    cmd = ED.parse(_bare(tn.text), tn.step)
+    if cmd is None and _QUOTED.search(tn.text):
+        cmd = ED.parse(tn.text, tn.step)  # 따옴표로 묶은 구절 바꾸기
+    if cmd and cmd.kind == "set" and (cmd.key == "act_sentence" or not cmd.value.strip()):
+        cmd = ED.parse(tn.text, tn.step) or cmd  # 따옴표 속 문장이 곧 새 값인 경우(따옴표를 지우고 읽으면 값이 빈다)
+    if not cmd or (cmd.kind == "set" and not cmd.value.strip()):
+        return None
+    if _member_resize(tn.case, tn.step, tn.text):
+        return None  # '위원을 3명으로 바꿔 줘'는 칸 고치기가 아니라 위원 수를 다시 말한 것(답 읽기 앞의 recount_members가 더하거나 뺀다, 2026-12-07)
+    if tn.step >= 5 and cmd.scope == "act" and not names_act(tn.text, tn.case):
+        return None  # 행위를 가리키지 않은 '시각·장소를 …로'는 비위사실을 바꾸지 않는다
+    return cmd
+
+
 def _turn_commands(tn: _Turn):
     """명령: 취소·말로 고치기·정리 보기·종결 요청. 끝까지 처리했으면 보낼 메시지 목록을 돌려주고, 아니면 None(다음 단계로)."""
     if _CANCEL.match(_bare(tn.text)):
         return tn.out + _cancel(tn.db, tn.case, tn.step, tn.rid)
-    cmd = ED.parse(_bare(tn.text), tn.step)
-    if cmd is None or cmd.kind == "swap":
-        cmd = ED.parse(tn.text, tn.step) if (cmd is None and _QUOTED.search(tn.text)) else cmd  # 따옴표로 묶은 구절 바꾸기
-    if cmd and cmd.kind == "set" and (cmd.key == "act_sentence" or not cmd.value.strip()):
-        cmd = ED.parse(tn.text, tn.step) or cmd  # 따옴표 속 문장이 곧 새 값인 경우(따옴표를 지우고 읽으면 값이 빈다)
-    if cmd and cmd.kind == "set" and not cmd.value.strip():
-        cmd = None
-    if cmd and _member_resize(tn.case, tn.step, tn.text):
-        cmd = None  # '위원을 3명으로 바꿔 줘'는 칸 고치기가 아니라 위원 수를 다시 말한 것(답 읽기 앞의 recount_members가 더하거나 뺀다, 2026-12-07)
+    done = _turn_amend(tn)
+    if done is not None:
+        return done
+    cmd = _edit_command(tn)
     if cmd:
         res = _edit(tn.db, tn.case, tn.step, tn.st, cmd, tn.text, tn.extractor, tn.u, tn.rid)
         if res is not None:

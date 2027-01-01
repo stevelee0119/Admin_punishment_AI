@@ -11,7 +11,7 @@ from . import questions as QS
 from . import place as P
 from . import copy as C
 from .engine_base import (  # noqa: F401
-    _LABEL,
+    _LABEL, _SHEET,
     _LABEL_PATH,
     _OFFICIAL_NO,
 )
@@ -80,7 +80,7 @@ def _route_fits(field: str, quote: str) -> bool:
 def _label(text: str):
     """'항목은 값' 꼴인가. 값 자리가 묻는 어미로 끝나면('장소는 실내여야 되나') 항목을 밝힌 값이 아니라 묻는 말이다(2026-12-08)."""
     m = _LABEL.match(text or "")
-    if m and P._Q_END.search(m.group(2).strip()):  # noqa: SLF001
+    if m and (P._Q_END.search(m.group(2).strip()) or _SHEET.search(m.group(2))):  # noqa: SLF001 — 여러 항목을 이어 적은 목록은 한 항목의 값이 아니다
         return None
     return m
 

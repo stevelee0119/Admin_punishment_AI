@@ -30,7 +30,7 @@ from .act_details import (
     read_doc_text, read_document, read_force, read_leave_time, read_means, read_used_for,
 )
 from .ask import _act_prefix, _q, _ra
-from .spec import Answer, AnswerCtx, QuestionSpec as Q, ans
+from .spec import ACT_FACTS, Answer, AnswerCtx, QuestionSpec as Q, ans
 
 
 def read_person(c: AnswerCtx) -> Answer:
@@ -471,9 +471,9 @@ SPECS = (
     Q("subject", steps=(1,), guide="s01_subject", read=read_person, unknown=unknown_subject),
     Q("service_number", steps=(1,), reread=0, read=read_service_number, unknown=("/subject/service_number",)),
     Q("position", steps=(1,), reread=1, read=read_person, unknown=("/subject/position",)),
-    Q("at_act", steps=(1,), verbatim=True, reread=2, read=read_at_act, unknown=("/subject/unit_at_act",)),
-    Q("acts", free=True, steps=(1,), why_from="s01_acts", advice="s01_privacy", spoken_digits=True, read=read_acts),
-    Q("specific", per_act=True, steps=(1,), verbatim=True, spoken_digits=True, read=read_specific, unknown_act="specific"),
+    Q("at_act", steps=(1,), covers=("subject/unit", "subject/rank", "subject/position"), verbatim=True, reread=2, read=read_at_act, unknown=("/subject/unit_at_act",)),
+    Q("acts", free=True, new_act=True, covers=ACT_FACTS, steps=(1,), why_from="s01_acts", advice="s01_privacy", spoken_digits=True, read=read_acts),
+    Q("specific", per_act=True, covers=ACT_FACTS, steps=(1,), verbatim=True, spoken_digits=True, read=read_specific, unknown_act="specific"),
     Q("target", per_act=True, steps=(1,), verbatim=True, read=read_target, unknown_act="target"),
     Q("when", per_act=True, steps=(1,), guide="s01_acts", spoken_digits=True, read=read_when, topic="일시", unknown=unknown_when, unknown_said=said_unknown_when),
     Q("location", per_act=True, steps=(1,), verbatim=True, not_a_count=True, read=read_location, unknown_act="location"),
@@ -494,7 +494,7 @@ SPECS = (
     Q("used_for", per_act=True, steps=(1,), verbatim=True, read=read_used_for, unknown_act="used_for"),
     Q("before_text", per_act=True, steps=(1,), verbatim=True, read=read_doc_text, unknown_act="before_text"),
     Q("after_text", per_act=True, steps=(1,), verbatim=True, read=read_doc_text, unknown_act="after_text"),
-    Q("more_acts", steps=(1,), read=read_more_acts, unknown_flags=("more_acts_done",)),
+    Q("more_acts", new_act=True, covers=ACT_FACTS, steps=(1,), read=read_more_acts, unknown_flags=("more_acts_done",)),
     Q("number", steps=(1,), reread=8, read=read_number, unknown=("official_number",)),
     Q("notice", steps=(1,), guide="s01_notice", reread=3, read=read_notice, unknown=("investigation_notice",)),
     Q("proceed", steps=(1,), read=read_proceed, unknown=("proceed_decision",)),

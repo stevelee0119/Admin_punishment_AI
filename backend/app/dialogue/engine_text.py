@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 from ..domain.hangul import NIEUN, RIEUL, SSANG_SIOT, jamo, jong, past_daga, syllable
+from . import morph as MO
 from . import shape as SH
 from . import style as ST
 from . import when
@@ -100,10 +101,19 @@ _COLLOQ_TAIL = (
 )
 
 
+def _because(t: str) -> str:
+    """까닭을 말하고 끝난 말: '…합의해서요' → '…합의해서임', '…때문에요' → '…때문임'(2027-01-01: '…해서요함'이 문서 값으로 남던 결함).
+    '처분서요'의 '서'는 낱말이라 이음 어미일 때만 바꾼다."""
+    if t.endswith("때문에요"):
+        return t[:-2] + "임"
+    tk = MO.toks(t) if t.endswith("서요") else []
+    return t[:-1] + "임" if len(tk) > 1 and tk[-2].tag == "EC" and tk[-2].form.endswith("서") else t
+
+
 def close_connective(t: str) -> str:
     """끝이 이어지는 말로 끝난 조각을 끝맺는다. 날짜로 나눈 앞 조각('…현금 30만원을 받은 다음')도
     한 항으로 매듭짓는다('…받았음', 2026-12-05 사용자 점검)."""
-    t = t.strip().rstrip(",. ")
+    t = _because(t.strip().rstrip(",. "))
     # 서술 뒤에 붙은 말끝 '-거든요·-잖아요·-더라고요·-더군요'(까닭·확인·회상을 덧붙이는 말끝)는 서술을 기록 문체로 끝맺는다:
     # '때렸거든요' → '때렸음', '되거든요' → '됨', '하더라고요' → '함'(2026-12-14 감사: '때렸거든요함'·'…있었거든요.'가 서식에 남음;
     # 끝맺음 표는 Antigravity 91b21f2의 _COLLOQ_TAIL을 받아 합침). 서술어 낱말은 바꾸지 않는다.

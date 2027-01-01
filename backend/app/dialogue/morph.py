@@ -11,7 +11,7 @@
 
 형태소 분석기(kiwipiepy)를 불러오지 못하면 k·q·g·c는 꺼지고 예전 동작 그대로다(AI가 없을 때와 같은 원칙: 없다고 나빠지지 않게).
 끄기: 환경 변수 DA_MORPH=0(모두), 또는 DA_MORPH=k,q처럼 켤 요소만 적는다(실측용).
-즉시 정정·일시 일부 정정·장소 값 떼기·제척 부정 답은 형태소 분석 없이 꼴로 처리한다(shape.retract, engine_interp._dt_part_fix, late).
+즉시 정정·일시 일부 정정·장소 값 떼기·제척 부정 답은 형태소 분석 없이 꼴로 처리한다(shape.retract, amend, late).
 실측 기록: docs/eval/2026-12-25-v8-실측/
 """
 from __future__ import annotations

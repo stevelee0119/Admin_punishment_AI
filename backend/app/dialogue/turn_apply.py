@@ -10,6 +10,7 @@ from ..rules import deadlines as DL
 from ..services import allegation as A_, cases as case_svc
 from ..services.evidence import _valid_candidate
 from . import apply as A, copy as C, edit as ED, late, questions as QS
+from .amend_targets import named_only
 from .engine_base import _fresh, _save
 from .engine_interp import _unread_ask
 from .engine_msgs import _HIDE, _ack, _example
@@ -120,7 +121,7 @@ def _source(tn: _Turn) -> str:
 def _write_items(tn: _Turn) -> list[dict]:
     """읽은 값을 사건 정보에 넣고 반영 알림을 붙인다. 돌려줌: 바뀐 칸."""
     before_ids = [a["id"] for a in tn.case["acts"]]
-    tn.items = _cite_duty_items(tn.db, tn.case, tn.items)
+    tn.items = _cite_duty_items(tn.db, tn.case, named_only(tn.items, tn.text, tn.case, tn.step))
     res = A.apply_values(tn.db, tn.case, tn.items, tn.u["id"], source=_source(tn))
     fixed = [c for c in res.changes if c["old"] not in (None, "") and c["old"] != c["new"] and not c["path"].endswith(_HIDE + ("/date_text",))]
     tn.case = _fresh(tn.db, tn.case["id"])

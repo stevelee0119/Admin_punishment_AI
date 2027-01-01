@@ -4,7 +4,7 @@ from __future__ import annotations
 from ..domain.errors import ApiError
 from ..repositories.db import Database
 from ..services import allegation as A_
-from . import apply as A, copy as C, edit as ED, questions as QS
+from . import apply as A, copy as C, edit as ED, questions as QS, revise as RV
 from .engine_base import _fresh, _save, _state
 from .engine_ctx import _CHANGER, _DB, _RECOMMENDER, _act
 from .engine_interp import _SWAP_SKIP
@@ -77,6 +77,8 @@ def _values_to_set(db, case, step, st, act, cmd, extractor, rid) -> tuple[list[d
         if follow and not items:
             _save(db, case["id"], step, st)
             return [], [_msg(db, case, step, "assistant", "question", {"slot": slot, "text": follow, "act_id": act["id"]}, rid)]
+        if cmd.key == "count_text" and cells.val(act["fields"], "count_text") is None:  # 행위 글에 적힌 횟수가 하나면 그것을 고친다(2027-01-01)
+            items = RV.read(case, f"횟수는 {cmd.value}", act["position"]).items or items
     elif cmd.ftype in ("date", "datetime"):
         v, follow, _src = late_when._resolve_dt("edit", cmd.value, st, need_time=cmd.ftype == "datetime")
         st.pop("pending", None)

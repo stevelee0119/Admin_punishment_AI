@@ -43,7 +43,7 @@ def record_lines(acts: list[dict]) -> str:
     out = []
     for a in acts:
         f = a["fields"]
-        line = f"{a['position']}. 내용: {_val(f, 'content')}"
+        line = f"{a['position']}. 내용: {_val(f, 'act_sentence') or _val(f, 'content')}"  # 직접 고친 문장이 있으면 그 글이 문서에 쓰인다
         for key, name in (("location", "장소"), ("target", "상대방"), ("means", "수단"), ("amount", "금액"), ("circumstance", "동기"),
                           ("leave_from", "이탈 시작(나간 때)"), ("leave_to", "이탈 종료(복귀한 때)")):
             if _val(f, key):

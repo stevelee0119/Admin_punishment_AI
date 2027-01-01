@@ -309,7 +309,7 @@ def raw_placement(rd: Reading | None, kinds: tuple[str, ...] = ("asked", "open")
 
 
 def in_order(quotes: list[str], text: str) -> str:
-    """구절들을 말에 나온 순서대로 잇는다(겹치는 구절은 긴 것 하나)."""
+    """구절들을 말에 나온 순서대로 잇는다(겹치는 구절은 긴 것 하나). 줄이 바뀌던 자리는 줄바꿈으로 잇는다('소속: …\\n성명: …'이 한 값이 되지 않게)."""
     spans = sorted({(text.find(q), text.find(q) + len(q)) for q in quotes if q and q in text})
     out: list[tuple[int, int]] = []
     for a, b in spans:
@@ -317,7 +317,8 @@ def in_order(quotes: list[str], text: str) -> str:
             out[-1] = (out[-1][0], max(out[-1][1], b))
         else:
             out.append((a, b))
-    return " ".join(text[a:b].strip() for a, b in out).strip()
+    gaps = ["\n" if "\n" in text[x[1]:y[0]] else " " for x, y in zip(out, out[1:])]
+    return "".join(text[a:b].strip() + g for (a, b), g in zip(out, [*gaps, ""])).strip()
 
 
 def turns_of(messages: list[dict], limit: int = 4) -> list[tuple[str, str]]:

@@ -164,6 +164,7 @@ def to_past(s: str) -> str:
 
 DAYPART = r"(?:오전|오후|새벽|아침|낮|저녁|밤|심야|야간)"
 DAYPART_HEAD = re.compile(rf"^{DAYPART}(?:에|중에|시간에)?\s+")
+CLOCK_HEAD = re.compile(r"^\s*(?:오전|오후|새벽|아침|저녁|밤)?\s*(?:\d{1,2}시(?:\s*\d{1,2}분|\s*반)?|\d{1,2}:\d{2})\s*(?:경|쯤|즈음)?(?:에)?\s+(?!부터|까지)")
 
 
 def _times(text: str | None) -> list[str]:
@@ -247,12 +248,20 @@ def _place_parts(f: dict, kind: str | None, raw: str | None) -> list[str]:
     return parts
 
 
+def _no_second_time(start: str, specific: str, fresh: bool) -> str:
+    """일시에 시각·때를 썼으면 행위 문장 맨 앞의 시각('오후에')은 다시 쓰지 않는다. fresh: 처음 말을 그대로 쓰는 중('21시 30분경 …', 2027-01-01)."""
+    if not re.search(r"\d{2}:\d{2}경|시간불상경", start):
+        return specific
+    if fresh:
+        specific = CLOCK_HEAD.sub("", specific, count=1)
+    return DAYPART_HEAD.sub("", specific, count=1)
+
+
 def _act_words(f: dict, kind: str | None, raw: str | None, start: str) -> tuple[str, str | None]:
     """실제 말·행동을 기재례 문체로 쓴 글과, 그 앞에 따로 쓸 상대방('○○에게', 글에 이미 있으면 None)."""
     specific = ST.written(to_past(raw), ST.label_of(_v(f.get("content")))) if raw else "[확인 필요: 실제 말·행동]"  # 구어 → 기재례 문체
     specific = join_decimal(specific)
-    if re.search(r"\d{2}:\d{2}경|시간불상경", start):
-        specific = DAYPART_HEAD.sub("", specific, count=1)  # 일시에 시각·때를 썼으면 행위 문장 앞의 '오후에'는 다시 쓰지 않는다
+    specific = _no_second_time(start, specific, fresh=not _v(f.get("specific")))
     specific = ST.frame(specific, raw or "", {k: _v(f.get(k)) for k in ("bac", "means", "body_part", "distance", "classified",
                                                                      "amount", "document", "doc_author", "doc_permission",
                                                                      "before_text", "after_text")}, kind)

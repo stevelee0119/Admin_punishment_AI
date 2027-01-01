@@ -328,7 +328,7 @@ SPECS = (
       unknown=unknown_doc_delivery),
     Q("notice_special", steps=(5,), guide="s05_delivery", why_from="s05_special", late=True, recount=True, read=read_notice_special, unknown=("notice_special",)),
     Q("victim_notice", steps=(5,), late=True, read=read_tracked_date, unknown=("victim_notice_at",)),
-    Q("members", steps=(5,), guide="s06_members", late=True, read=read_members, unknown_flags=("members_skip",), topic="징계위원회 위원"),
+    Q("members", steps=(5,), covers=("member/count",), guide="s06_members", late=True, read=read_members, unknown_flags=("members_skip",), topic="징계위원회 위원"),
     Q("gender", steps=(5,), guide="s06_gender", late=True, recount=True, read=read_gender, unknown_flags=("gender",), topic="위원 성별"),
     Q("recusal", steps=(5,), late=True, recount=True, read=read_recusal, unknown=unknown_recusal, topic="제척·기피·회피 여부"),
     Q("prenotice_date", steps=(5,), advice="w05_prenotice", late=True, read=read_tracked_date, unknown=("prenotice_date",)),

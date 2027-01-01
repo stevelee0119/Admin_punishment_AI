@@ -6,7 +6,7 @@ import dataclasses
 import re
 
 from ..domain import ranks as _ranks
-from . import cells, intent as I, interpret as R, place as P, shape as SH
+from . import cells, interpret as R, place as P, shape as SH
 from .engine_base import Extractor, _LABEL_PATH
 from .engine_ctx import _act
 from .engine_public import _label_items
@@ -15,6 +15,7 @@ from .fix_resolve import _ADMIT, _NB_SPLIT, _acts_said, _fix_resolve, _new_text,
 from .targets import _FIX_CUE
 from .read_base import _ap
 from .read_common import _KIND_WORDS
+from .revise_acts import _vals
 from .revise_values import _sq
 from . import late_when
 from . import polarity
@@ -122,8 +123,7 @@ def _fixed_items(case: dict, st: dict, kind: str, key: str, v: object, post: str
         return [] if fol else more
     if kind == "location":
         a = _act(case, key)
-        return [_it(_ap(key, k), c["value"].replace(str(v), new)) for k, c in a["fields"].items()
-                if isinstance(c, dict) and c.get("knowledge_state") == "known" and isinstance(c.get("value"), str) and str(v) in c["value"]]
+        return [_it(_ap(key, k), x.replace(str(v), new)) for k, x in _vals(a).items() if str(v) in x]
     if kind in _TEXT_KINDS:
         pl = P.verify({"values": [{"field": P.FIELDS[key][0], "quote": new}]}, new, [key])
         return [_it(f"/case/{k}", x) for k, x in pl.items]
@@ -295,42 +295,6 @@ def _value_fixes(case: dict, step: int, st: dict, cur: cells.Question, ftext: st
             keep += clauses[start:i]
         # 그 밖은 앞 문장에서 찾은 고침을 가리키는 말('그거 수정해 주시고', '…잘못 답했네요', '고쳐 주세요')
     return " ".join(keep), items
-
-
-# 앞서 답한 일시의 일부만 고쳐 말하기(2026-12-25): '시간은 15시로 바뀌었습니다', '위원회 날짜는 12월 16일로 변경됐어요'
-_DT_PART_FIX = re.compile(r"^\s*(?P<lab>[가-힣 ]{0,14}?)\s*(?P<what>시간|시각|날짜|일자|일시)(?:은|는|이|가|만)\s+(?P<post>.+?)\s*(?:으로|로)\s*"
-                          r"(?:바뀌|바꼈|바뀐|변경|정정|수정|옮기|옮겼|옮겨|고쳐|고쳤|조정)")
-
-
-def _dt_part_fix(case: dict, step: int, cur: cells.Question, text: str) -> list[dict] | None:
-    """이 단계에 이미 적힌 일시 칸 하나의 말한 부분만 바꾼다(나머지는 그대로). 지금 질문의 칸은 대상이 아니다.
-    대상을 하나로 가릴 수 없으면 None(저장하지 않고 예전 흐름에 맡긴다 — 짐작하지 않음)."""
-    b = _bare(text).strip()
-    if len([x for x in I._SENT.split(b) if x.strip()]) != 1:  # noqa: SLF001
-        return None
-    m = _DT_PART_FIX.match(b)
-    if not m:
-        return None
-    timed = m.group("what") in ("시간", "시각")
-    mine = P.asked(cur.slot)
-    cands = []
-    for k, (_label, _kind, st_) in P.FIELDS.items():
-        v = cells.val(case.get("case_fields") or {}, k)
-        if st_ != step or k in mine or P._vtype(k) == "text" or not isinstance(v, str) or len(v) < 10:  # noqa: SLF001
-            continue
-        if timed and len(v) < 16:
-            continue
-        cands.append((k, v))
-    lab = m.group("lab").strip()
-    if len(cands) > 1 and lab:
-        cands = [(k, v) for k, v in cands if any(g in lab for g in P.label_grams(k))]
-    if len(cands) != 1:
-        return None
-    k, v = cands[0]
-    new = _dt_merge(v, m.group("post"), with_time=len(v) >= 16)
-    if not new or new == v:
-        return None
-    return [_it(f"/case/{k}", new)]
 
 
 _FROM_OLD = re.compile(r"^(?P<a>.+?)에서\s+(?P<b>\S.*)$")

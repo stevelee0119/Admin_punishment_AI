@@ -236,7 +236,7 @@ def written(text: str, label: str | None = None) -> str:
     return t + ("" if t.endswith(".") else ".")
 
 
-_OBJ = re.compile(r"(?<![가-힣])(피해자|상대방|후임|선임|동기|그\s*병사|그\s*친구|그\s*인원|걔)\s*(을|를|에게|한테|의)(?![가-힣])")
+_OBJ = re.compile(r"(?<![가-힣])(피해자|상대방|후임|선임|동기|그\s*병사|그\s*친구|그\s*인원|걔)(\([^()]*\))?\s*(을|를|에게|한테|의)(?![가-힣])")
 _LATIN_CLOSED = set("LMNR")  # 엘·엠·엔·알: 받침이 있는 소리
 
 
@@ -266,9 +266,11 @@ def place_target(sentence: str, target: str | None, body_part: str | None = None
     m = _OBJ.search(sentence)
     if not m:
         return sentence, False
-    if body_part and m.group(2) in ("을", "를") and body_part not in sentence:
+    if m.group(2) and "(" not in tp:  # '피해자(후임 일병)의': 그 사람의 관계를 함께 쓴다. 상대방에 관계가 적혀 있으면 그것을 쓴다(2027-01-01)
+        tp += m.group(2)
+    if body_part and m.group(3) in ("을", "를") and body_part not in sentence:
         return sentence[: m.start()] + f"{tp}의 {body_part}{_eul(body_part)}" + sentence[m.end():], True
-    return sentence[: m.start()] + tp + _josa(tp, m.group(2)) + sentence[m.end():], True
+    return sentence[: m.start()] + tp + _josa(tp, m.group(3)) + sentence[m.end():], True
 
 
 _DRIVE = re.compile(r"(?:술\S*\s*(?:을|를)?\s*(?:마시|먹)\S*\s*)?(?:\S*(?:차|차량|오토바이)\S*\s*(?:을|를)?\s*)?운전하였(?:다|고)")
@@ -428,6 +430,9 @@ def _purpose_motive(t: str) -> str | None:
     return m.group(1) if m else None
 
 
+_SAID_BE = r"(?:입니다|이?에요|예요|임|였\S{1,3}|이었\S{1,3})"  # 까닭 뒤의 맺음('…라는 이유였어요')
+
+
 def motive(text: str | None) -> str | None:
     """동기·경위를 기재례 문체로(2026-12-04 사용자 지적: '말을 안들어서 그랬대' → '말을 안들었다는 이유로').
     사용자가 쓴 낱말만 쓴다(새 내용을 보태지 않음). 모양을 알 수 없으면 원문 그대로."""
@@ -435,12 +440,20 @@ def motive(text: str | None) -> str | None:
     if not t:
         return text
     t = re.sub(r"이유로\s*요$", "이유로", t)
+    t = re.sub(r"(?<=[다라]는 )이유" + _SAID_BE + "?$", "이유로", t)  # '…안 했다는 이유였어요' → '…안 했다는 이유로'
+    t = re.sub(r"(?<=서)" + _SAID_BE + "$", "", t)  # '…안 들어서였어요' → '…안 들어서'(아래에서 이유 꼴로)
+    done = re.match(r"^(.*[다라]는 이유로)(?=\s|$)(.*)$", t)
+    if done and (not done.group(2).strip() or _REPORT_TAIL.fullmatch(done.group(2))):
+        return done.group(1)  # 이미 기재례 문체다: '청소를 안 했다는 이유로'의 '했다는 …'을 전하는 말끝으로 보고 지우지 않는다(2027-01-01)
     emo = _emotion_motive(t)
     if emo:
         return emo
     pur = _purpose_motive(t)
     if pur:
         return pur
+    neg = re.search(r"지\s*(않|못하|못함|아니하|아니함|않음)\S{0,2}$", t)  # 메모체: '말을 듣지 않음' → '말을 듣지 않았다는 이유로'(2027-01-01)
+    if neg and re.search(r"(?:않|못하|아니하)(?:음)?$|(?:못|아니)함$", t):
+        return re.sub(r"(?:않음?|(못|아니)(?:함|하))$", lambda x: (x.group(1) + "하였" if x.group(1) else "않았"), t) + "다는 이유로"
     m = re.search(r"^(.*[가-힣])서(?=\s|$)(.*)$", t)  # 마지막 '…어서/아서/해서/여서' + (그랬대 등 전하는 말)
     if m and (not m.group(2).strip() or _REPORT_TAIL.fullmatch(m.group(2))):
         head = m.group(1)
@@ -452,5 +465,5 @@ def motive(text: str | None) -> str | None:
     q = _QUOTED_REASON.match(t)
     if q and not t.endswith("이유로"):  # '말을 안 듣는다고 그랬대' → '말을 안 듣는다는 이유로'
         return q.group(1) + ("다는 이유로" if t[len(q.group(1)):].startswith("다고") else "라는 이유로")
-    t = _REPORT_TAIL.sub("", t) if re.search(r"(?:때문에|이유로)\s", t + " ") else t
-    return t
+    tail = re.match(r"^(.*(?:때문에|이유로))(?=\s)(.*)$", t)
+    return tail.group(1) if tail and _REPORT_TAIL.fullmatch(tail.group(2)) else t

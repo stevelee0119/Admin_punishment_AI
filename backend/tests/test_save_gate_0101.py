@@ -28,6 +28,7 @@ CALLERS = {
     ("dialogue/turn_open.py", "_drop_ai_kind"): ["apply_values"],
     ("dialogue/turn_apply.py", "_write_items"): ["apply_values"],
     ("dialogue/turn_apply.py", "_skip_question"): ["apply_values"],
+    ("dialogue/turn_amend.py", "_write"): ["apply_values"],
     ("dialogue/turn_edit.py", "_apply"): ["apply_values"],
     ("dialogue/turn_edit.py", "_edit"): ["archive_act", "clear_values"],
     ("dialogue/apply.py", "apply_values"): ["_insert_entity", "apply_changes"],

@@ -68,7 +68,7 @@ def _read_wanted(case: dict, step: int, st: dict, cur: cells.Question, ftext: st
     딴말·스스로 할 일을 말하는 끝맺음 / 답 속의 고쳐 말하기 / 다른 자리 이름표 낱말 / 날짜를 받지 않는 질문에 날짜.
     (끝맺음이 모호한 말·행위 질문의 짧은 답·단계가 끝난 뒤의 말은 예전 조건 그대로 아래에서 부른다.)"""
     bare = _bare(ftext)
-    if len(bare.strip()) > I._MAX_CHARS or _label(ftext) or _FIX.match(bare):  # noqa: SLF001
+    if len(bare.strip()) > I._MAX_CHARS or _label(ftext) or _FIX.match(bare) or _fully_read(cur, ftext):  # noqa: SLF001
         return False
     if P.is_chatter(bare) or _intends(bare):
         return True

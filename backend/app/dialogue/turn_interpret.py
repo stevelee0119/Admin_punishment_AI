@@ -11,8 +11,8 @@ from .engine_interp import (
     _READ_SKIP, _decided_rest, _decides_later, _fully_read, _plain_answer, _read_wanted, _rule_settles, _says_unknown, _shown_question, _vet,
 )
 from .targets import _FIX_CUE
-from .read_common import _reads_nothing, _rule_reads
-from .read_fix import _dt_part_fix, _fix_split, _inline_fixes, _value_fixes
+from .read_common import _reads_nothing, _rule_reads, _with_unmarked
+from .read_fix import _fix_split, _inline_fixes, _value_fixes
 from .read_topic import _TOPIC_AHEAD, _act_parts, _cond_holds, _extra_items, _topic_parts
 from .engine_public import ROUTE_FIELDS, _FREE_MAX, _SUSPECT, _label, _route_fits
 from .read_base import _is_unknown, _nth
@@ -108,13 +108,10 @@ def _open_to_fix(tn: _Turn) -> bool:
 
 
 def _fix_same_breath(tn: _Turn) -> None:
-    """같은 말 안의 즉시 정정과 앞서 답한 일시의 일부만 고쳐 말하기."""
+    """같은 말 안의 즉시 정정."""
     fixed = SH.retract(tn.ftext)  # '2번이요. 아 아니에요 1번으로 할게요': 뒤 값을 쓴다(2026-12-25)
     if fixed:
         tn.ftext = fixed
-    part_fix = _dt_part_fix(tn.case, tn.step, tn.cur, tn.ftext)
-    if part_fix:
-        tn.ftext, tn.fix_extra = "", part_fix
 
 
 def _fix_not_but(tn: _Turn) -> None:
@@ -222,7 +219,7 @@ def _share_out(tn: _Turn, rd, asks: list[str]) -> None:
         if not tn.qtext:
             tn.search_q = " ".join(rd.keywords)
         tn.qtext = " ".join(x for x in (tn.qtext, *asks) if x)
-    mine = R.in_order([p.quote for p in rd.answers], tn.said)
+    mine = _with_unmarked(tn.case, tn.st, tn.cur, rd, tn.extra, tn.said)
     if mine and not (tn.extra[0] or asks or rd.chats or rd.unknowns) and not _reads_nothing(tn.case, tn.st, tn.cur, tn.ftext):
         # 답으로 표시한 부분 밖의 말을 어느 자리에도 넣지 못했다('피해자A 26.11.5 / 이가상 26.11.7'의 뒤쪽):
         # 남은 말을 버리지 않고 통째로 지금 질문의 규칙이 읽는다(AI가 없을 때보다 덜 읽지 않게)

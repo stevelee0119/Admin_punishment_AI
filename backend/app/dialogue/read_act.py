@@ -225,10 +225,26 @@ def _said_motive(clause: str) -> str | None:
     return " ".join(words[cut:])
 
 
+# 행위 문장 뒤에 따로 적은 동기 문장(2027-01-01): '말을 듣지 않는다는 이유였습니다.' · '이유는 청소를 하지 않아서입니다.' · '이유: 지시 불이행'
+_REASON_TAIL = re.compile(r"(?<=[.!]|\n)\s*(?:(?P<a>[^.!\n]*(?:다는|라는|란)\s*이유)(?:로\s*\S+|였\S*|이었\S*|입니다|임|이에요|예요)?|"
+                          r"(?:이유|동기|경위)(?:는|[:：])\s*(?P<b>[^.!\n]+?)(?:입니다|이었\S*|였\S*|이에요|예요)?)\s*[.!]?\s*$")
+
+
+def _reason_tail(clause: str) -> tuple[str, str | None]:
+    """(동기 문장을 뗀 행위 글, 동기). 따로 적은 동기 문장이 없으면 (그대로, None)."""
+    m = _REASON_TAIL.search(clause)
+    if not m or not clause[: m.start()].strip():
+        return clause, None
+    return clause[: m.start()].strip(), (m.group("a") + "로") if m.group("a") else clean(m.group("b"))
+
+
 def _act_items(clause: str) -> tuple[list[dict], str | None]:
     """처음 말한 행위 한 건에서 읽을 수 있는 사실을 모두 읽는다(대본 4.7: 이미 말한 것은 다시 묻지 않음).
     일시·장소·근무·상대방(‘후임 일병 피해자 A’)·늦은 출근의 시작·종료 시각과 동기. (값들, 연도를 물을 날짜 '12월 2일' 또는 None)"""
+    clause, why = _reason_tail(clause)
     items, need_year = _yearless_items(clause)
+    if why:
+        items.insert(0, _it(_ap("@", "circumstance"), why))
     items += _facts_from_sentence("@", clause, include_specific=False)
     late = _LATE.search(clause)
     body = clause

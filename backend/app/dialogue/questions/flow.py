@@ -4,7 +4,7 @@ from __future__ import annotations
 from ..engine_base import _SNAP_NO, _YES
 from ..engine_text import _is_no
 from .step1 import read_person
-from .spec import Answer, AnswerCtx, QuestionSpec as Q, ans
+from .spec import ACT_FACTS, Answer, AnswerCtx, QuestionSpec as Q, ans
 
 
 def read_confirm_snapshot(c: AnswerCtx) -> Answer:
@@ -27,6 +27,6 @@ SPECS = (
     Q("confirm_place", read_skip=True, reask_free=True, takes_filler=True),
     Q("confirm_answer", reask_free=True, takes_filler=True),
     Q("confirm_snapshot", read_skip=True, reask_free=True, read=read_confirm_snapshot, unknown_flags=("confirm_snapshot",)),
-    Q("changes", asked=False, own_fix=True),  # 만드는 곳이 없고 엔진의 비교에만 남은 첫 구현 때의 이름
+    Q("changes", asked=False, covers=ACT_FACTS, own_fix=True),  # 만드는 곳이 없고 엔진의 비교에만 남은 첫 구현 때의 이름
     Q("points", asked=False, indirect=True),  # 삭제된 질문 "조사할 점"(2026-12-05): 예전 판이 저장한 대화에 남아 있을 수 있다
 )

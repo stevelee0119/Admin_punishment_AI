@@ -5,6 +5,7 @@ import re
 
 from ..domain.casefields import act_day
 from ..domain.hangul import jong
+from . import cells
 from . import cells as CL, change as CG, copy as C, revise as RV, shape as SH, when
 from .engine_ctx import _CHANGER, _ORD_KO
 from .engine_text import _it, _stem_past
@@ -224,6 +225,13 @@ def _ask_which_act(case: dict, text: str, n: int | None, st: dict, ai_done: bool
     return [], C.CHANGE_WHICH_ACT.format(acts=_acts_lines(case))
 
 
+def _with_record(case: dict, items: list[dict], by_rule: list[dict]) -> list[dict]:
+    """AI가 직접 고친 혐의사실 문장의 구절을 바꿨으면, 그 일의 기록에서 규칙이 읽은 같은 고침도 함께 넣는다(문장과 기록이 어긋나지 않게, 2027-01-01)."""
+    have = {it["path"] for it in items}
+    edited = {a["id"] for a in case["acts"] if cells.val(a["fields"], "act_sentence") and _ap(a["id"], "act_sentence") in have}
+    return items + [it for it in by_rule if it["path"] not in have and it["path"].split("/")[2] in edited]
+
+
 def _change_items(case: dict, text: str, st: dict, flags: list[str]) -> tuple[list[dict], str | None]:
     """4단계 '달라진 점'(2026-12-06 사용자 요청): 달라진 내용을 혐의사실(행위 칸·문장)에서 찾아 고친다(`revise.read`).
     - 읽어서 고칠 것이 있으면 '변경 있음'과 함께 반영한다.
@@ -248,7 +256,7 @@ def _change_items(case: dict, text: str, st: dict, flags: list[str]) -> tuple[li
     if ai_on and not simple:
         res = _ai_reads_change(case, text, n, st, rv, listed)
         if res is not None:
-            return res
+            return _with_record(case, res[0], rv.items), res[1]
         st["_change_ai_done"] = 1
     res = _rule_change(case, text, own, n, st, rv, listed, ai_on)
     if res is not None:

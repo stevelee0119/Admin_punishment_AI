@@ -133,15 +133,19 @@ def find_position(text: str, start: int = 0, skip: tuple[tuple[int, int], ...] =
 _RANK_NAME = re.compile(r"(" + _ranks.ALT + r")\s+([가-힣]{2,4}?)(?=입니다|이고|이며|이다|[\s,.(]|은|는|이|가|$)")
 
 
+# 이름표와 값 사이: '성명은 …'·'성명: …'·'성명 …'. '이'는 뒤를 띄어 썼을 때만 조사다('성명 이가상'의 '이'는 성씨, 2027-01-01)
+LABEL_SEP = r"(?:은\s*|는\s*|이\s+|\s*[:：]\s*|\s*)"
+
+
 def _find_name(text: str) -> str | None:
     """'이름은 김가상', '성명: 김가상'."""
-    nm = re.search(r"(?:이름|성명)\s*(?:은|는|이|:)?\s*([가-힣]{2,4}?)(?=이에요|예요|이요|입니다|이고|이며|요|[\s,.]|$)", text)
+    nm = re.search(r"(?:이름|성명)" + LABEL_SEP + r"([가-힣]{2,4}?)(?=이에요|예요|이요|입니다|이고|이며|요|[\s,.]|$)", text)
     return nm.group(1) if nm and not _ranks.is_rank(nm.group(1)) else None
 
 
 def _find_own_position(text: str, unit: str | None, name: str | None) -> str | None:
     # '직책을·직책의·직책에'처럼 이름표 뒤에 다른 조사가 붙으면 이름표 꼴이 아니다(조사 '을'을 값으로 읽던 결함, 2026-12-14 세트 8 개발)
-    lab = re.search(r"직책(?![을를의에도만])\s*(?:은|는|이|:)?\s*([^\s,.]+?)(?:이에요|예요|이요|입니다|이고|이며|요)?(?=[\s,.]|$)", text)
+    lab = re.search(r"(?:직책|보직)(?![을를의에도만])" + LABEL_SEP + r"([^\s,.]+?)(?:이에요|예요|이요|입니다|이고|이며|요)?(?=[\s,.]|$)", text)
     # 직책은 계급·성명 앞에 올 수도 있다('군수과 보급병 상병 손희진', 2026-12-05). 문장 전체에서 찾되 소속·성명 자리는 뺀다.
     skip = tuple((i, i + len(x)) for x in (unit, name) if x for i in [text.find(x)] if i >= 0)
     pm = None if lab else find_position(text, 0, skip)

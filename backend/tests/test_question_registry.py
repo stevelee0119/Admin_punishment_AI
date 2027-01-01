@@ -375,7 +375,7 @@ def test_special_answers_live_in_the_definition():
 
 
 # ---- 턴 상태(설계서 §4.5)
-_TURN_FIELDS_MAX = 52  # 입력 19 + 단계가 넣는 값 33. 한 단계 안에서만 쓰는 값은 지역 변수로 둔다 — 늘리지 않는다
+_TURN_FIELDS_MAX = 47  # 입력 14 + 단계가 넣는 값 33. 한 단계 안에서만 쓰는 값은 지역 변수로 둔다 — 늘리지 않는다
 
 
 def test_turn_state_is_a_fixed_set_of_named_fields():

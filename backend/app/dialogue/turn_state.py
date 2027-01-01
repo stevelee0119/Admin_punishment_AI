@@ -36,12 +36,7 @@ class _Turn:
     read_all: bool = False
     read_wide: bool = False
     structurer: "SU.Asker | None" = None
-    polisher: Any = None
-    recommender: Any = None
-    polish_later: bool = False
-    kinder: Any = None
-    changer: Any = None
-    locator: Any = None
+    fixer: Any = None
 
     # ---- 턴의 바탕(begin이 넣는다)
     rev0: int = _later()               # 이 턴을 시작할 때의 사건 판 번호(next: 값이 반영됐는지 본다)

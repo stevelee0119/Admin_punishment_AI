@@ -8,7 +8,7 @@ import re
 
 import pytest
 
-from app.dialogue import copy as C, edit as ED, questions as QS
+from app.dialogue import copy as C, edit as ED, late, questions as QS
 from app.dialogue import turn_apply as TA
 from app.dialogue.cells import Question
 from app.domain import fields as F
@@ -209,6 +209,8 @@ def test_the_way_to_fill_in_later_really_works(flow, slot):  # noqa: F811
     spec = next(s for s in F.FIELDS.values() if s.label == m.group(1))
     value, want = {"date": ("2026년 12월 20일", "2026-12-20"), "datetime": ("2026년 12월 20일 14시", "2026-12-20 14:00")}.get(spec.type, ("새 내용", "새 내용"))
     t = flow.say(cid, step, f"{m.group(0)[1:-1].replace('…(으)로', value + '으로')}", q)
+    if spec.key == "fact_admission":
+        want = late.shape(spec.key, want)  # 말로 고친 값도 그 질문의 답과 같은 모양(기록체)으로 들어간다
     assert t.diff.get(f"{spec.scope}/{spec.key}") == want, (t.diff, t.text())
 
 

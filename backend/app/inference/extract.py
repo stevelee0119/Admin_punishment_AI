@@ -14,6 +14,7 @@ import re
 
 from ..domain.hangul import SSANG_SIOT, jong
 from ..domain import ranks as _ranks
+from ..domain.fields import names_of
 from .base import Candidate
 from .extract_dates import _DT, _VAGUE_DATE, act_range, find_dates, iso_dt
 from .extract_fields import DELIV, DISP, FieldDef, QuestionSpec, SPECS, WHOLE_TEXT, resolve_path
@@ -434,6 +435,7 @@ def from_llm_items(text: str, spec: QuestionSpec, items: list[dict], context: di
     return out
 
 
+_LIST_MARK = re.compile(r"(?:^|(?<=[\n/,;]))\s*(?:[-*•○◦·]|\d{1,2}[.)])\s*(?=[가-힣])")  # 항목 줄 앞의 기호·번호
 _COVER_TAIL = re.compile(r"(?:입니다|이에요|예요|이요|요|이고요?|이며|이구요|임|이야|야|이다)$")  # 값 바로 뒤의 맺음(묻는 맺음은 없다)
 _COVER_PARTICLE = re.compile(r"(?:은|는|이|가)$")
 
@@ -445,7 +447,9 @@ def covered(text: str, spec: QuestionSpec, cands: list[Candidate]) -> bool:
     spans = sorted((c.source_start, c.source_end) for c in cands if c.source_start >= 0 and c.source_end > c.source_start)
     if not spans or "?" in text:
         return False
-    labels = {w for f in spec.fields for w in re.findall(r"[가-힣]+", f.label.split("(")[0])}
+    labels = {w for f in spec.fields for w in re.findall(r"[가-힣]+", f.label.split("(")[0])} | {n for c in cands for n in names_of(c.path[1:])}
+    bare = [(m.start(), m.end()) for m in _LIST_MARK.finditer(text)]
+    text = "".join(" " if any(a <= i < b for a, b in bare) else ch for i, ch in enumerate(text))
     pos, pieces = 0, []
     for a, b in spans:
         if a > pos:
@@ -454,7 +458,7 @@ def covered(text: str, spec: QuestionSpec, cands: list[Candidate]) -> bool:
     pieces.append((text[pos:], True))
     for piece, after_value in pieces:
         glued = after_value and piece[:1].strip() != ""  # 값에 붙여 쓴 말(맺음)
-        for k, word in enumerate(re.findall(r"[^\s.,!~]+", piece)):
+        for k, word in enumerate(re.findall(r"[^\s.,!~:：/;]+", piece)):
             if k == 0 and glued and _COVER_TAIL.fullmatch(word):
                 continue
             if _COVER_PARTICLE.sub("", word) in labels:
