@@ -22,7 +22,7 @@ from .. import logs
 from ..resources import content_root
 from ..dialogue import trace as _TR
 from .base import AdapterStatus, Candidate, Extraction, INTENTS
-from ..services.system import _avx, _avx2
+from ..services import system as SY
 from . import extract_names
 import time
 
@@ -74,9 +74,9 @@ def _load_cpu_backends() -> str | None:
 
 def cpu_level() -> str:
     """사용자 안내용 CPU 명령어 수준(엔진 선택은 llama.cpp가 한다)."""
-    if _avx2():
+    if SY._avx2():
         return "AVX2"
-    return "AVX(호환 모드)" if _avx() else "기본(호환 모드)"
+    return "AVX(호환 모드)" if SY._avx() else "기본(호환 모드)"
 
 
 def find_json(raw: str) -> dict:
