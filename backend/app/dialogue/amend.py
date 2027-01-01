@@ -59,6 +59,11 @@ def _e():
     return engine
 
 
+def _readers() -> dict:
+    from . import engine_slots  # noqa: PLC0415
+    return engine_slots._READERS  # noqa: SLF001
+
+
 # ---- 항목 이름 ----
 def _sq(s: str) -> str:
     return re.sub(r"\s+", "", s)
@@ -364,7 +369,7 @@ def _read(t: str, act: dict | None, said: str, case: dict, st: dict, extractor, 
     if key == "service_number":
         m = E._SERVICE_NO.search(said)  # noqa: SLF001
         return [it(f"/{t}", m.group(0))] if m else None
-    slots = P.SLOT_OF.get(key, ())
+    slots = P.SLOT_OF.get(key) or ((key,) if key in _readers() else ())  # 2~4단계의 글 칸은 질문 이름이 칸 이름이다
     if spec.kind in ("text", "short") and len(slots) == 1:  # 그 항목을 처음 묻는 질문의 규칙으로 읽는다('없습니다' → '없음', 기록 끝맺음 등)
         got = E._answer(slots[0], plan.Question(slots[0], ""), case, said, copy.deepcopy(st), extractor)[0]  # noqa: SLF001
         return got if any(i["path"] == f"/{t}" for i in got) and all(i["path"].startswith("/case/") for i in got) else None
@@ -467,6 +472,7 @@ def _pick_act(case: dict, name: str, cur: plan.Question | None) -> tuple[dict | 
 _ASK_FIX = re.compile(r"(?:변경|수정|정정|교체|바꿔|바꾸|고쳐|고치|맞춰)\S*\s*(?:주|줘|부탁|바랍|바라|바람|요청|요망|드리|드립|합니다|해야|할게|하겠)|(?:바꿔|고쳐)야|오타|오기"
                       r"|(?:잘못|틀리게)\s*(?:\S+\s+)?(?:적|쓴|썼|입력|기재|기록|들어|넣|됐|되)|틀렸|틀린")
 _MAY_FIX = re.compile(_CHANGED + r"|아니라|아니고|아닌|말고|맞습|맞아|맞는|맞음|실제로는|→|->|라고\s*(?:했|적었|썼|말)|라\s*(?:했|적었|썼)|적었는데|잘못")
+_NO = re.compile(r"(?:아니(?:요|오|에요|예요|야)?|아뇨|아닙니다)(?:[,.]?(?:그대로|고치지|바꾸지|수정하지)\S*)?")  # '고칠까요?'에 아니라고 한 말(띄어쓰기 뺌)
 _AI_FROM = 5  # 이 단계부터: 앞 단계의 고치는 말은 행위 질문·달라진 점이 따로 읽는다
 
 
@@ -721,6 +727,24 @@ def take(case: dict, step: int, st: dict, cur: plan.Question | None, text: str, 
 _ANNOUNCE = re.compile(r"^[가-힣\s]{0,16}?(?:고칠게요|고치겠습니다|고칩니다|(?:정정|수정)(?:하겠습니다|할게요|합니다|드립니다|드릴게요|함|사항(?:입니다|임)?))[.!\s:]*$")
 
 
+def _join(keep: list[str], text: str) -> str:
+    """남은 마디를 잇는다. 사이에서 떼어 낸 말이 없으면 친 그대로 잇고, 있으면 문장으로 끊는다
+    ('사유는 합의했고 초범이라서요'에서 '사유는'만 떼었는데 '합의했고. 초범이라서요'가 되지 않게)."""
+    if len(keep) < 2:
+        return keep[0] if keep else ""
+    out, at = "", 0
+    for x in keep:
+        i = text.find(x, at)
+        between = text[at:i] if i >= 0 else None
+        if out and between is not None and not re.search(r"[가-힣A-Za-z0-9]", between):
+            out += re.sub(r"\s+", " ", between) or " "
+        elif out:
+            out += " " if out.endswith((".", "!", "?")) else ". "
+        out += x
+        at = i + len(x) if i >= 0 else at
+    return out if out.endswith((".", "!", "?")) else out + "."
+
+
 def _take(case: dict, step: int, st: dict, cur: plan.Question | None, text: str, extractor) -> Amend:
     mine = _mine(case, step, st, cur)
     near: str | None = None
@@ -733,6 +757,10 @@ def _take(case: dict, step: int, st: dict, cur: plan.Question | None, text: str,
             return d[0], _acts(case)[0] if len(_acts(case)) == 1 else None, d[1], d[2], d[3]
         for name, rest, josa in _heads(clause):
             act, nm = _pick_act(case, name, cur)
+            if nm in F.GENERIC_WHY:
+                v = _value(rest, josa)  # '이유는 …' 또는 고치는 말·옛 값이 함께 있는 말만('이유도 없이 …'·'사유가 생겨서 …'는 이름이 아니다)
+                ts = _reasons(case, step, st, cur, mine, text, clause, v) if josa in ("은", "는", ":", "：") or (josa and josa != "도" and (v[1] or v[2])) else []
+                return (ts, act, rest, josa, nm) if ts else None
             pair = re.split(r"(?:과|와|및|·)", nm) if _ONLY.match(rest.rstrip(".!~ ")) else []
             if len(pair) > 1 and all(_targets(x, case, step, near, mine) for x in pair):  # '소속과 직책이 변경되었습니다'
                 return pair, None, rest, josa, nm
@@ -757,18 +785,48 @@ def _take(case: dict, step: int, st: dict, cur: plan.Question | None, text: str,
             keep.append(clause)  # '…24일이었네요. 일자 정정 부탁드리고': 무엇의 일자인지는 다른 마디가 말했다
             continue
         near = hit[0][0] if len(hit[0]) == 1 else near
-        left = _clause(res, clause, hit, mine, case, step, st, extractor)
+        other = hit[4] in F.GENERIC_WHY and cur is not None and cur.slot == "more_acts"  # '이유는 …'만으로는 새 일이 아니다: 적힌 일의 동기
+        left = _clause(res, clause, hit, mine - set(hit[0]) if other else mine, case, step, st, extractor)
         cut = cut or left != clause
         if left:
             keep.append(left)
     if res.items:
         keep = [x for x in keep if not _ANNOUNCE.match(x.strip())]  # '하나만 고칠게요': 고칠 것을 이미 고쳤다
-    res.rest = text if not cut else " ".join(x if x.endswith((".", "!", "?")) else x + "." for x in keep) if len(keep) > 1 else (keep[0] if keep else "")
+    res.rest = text if not cut else _join(keep, text)
     res.rest = _own(res.rest, mine, case, step)  # 떼어 낸 것이 없으면 말을 바꾸지 않는다(글 한 칸을 묻는 질문의 이름표·요청 말끝만 뗀다)
     return res
 
 
 _PLEASE = re.compile(r"(?:으로|로|라고|고)\s*(?:적어|기재해?|기록해?|작성해?|표시해?|써|넣어|입력해?|해)\s*(?:주\S*|부탁\S*|바랍니다|바람|요망)\s*[.!]*$")
+
+
+def _reasons(case: dict, step: int, st: dict, cur: plan.Question | None, mine: set[str], text: str, clause: str, value: tuple) -> list[str]:
+    """'이유는·사유는'이라고만 부른 마디가 가리킬 수 있는 칸. 이름만으로는 비위 동기인지 건의·유예의 사유인지 가릴 수 없다(2027-01-01: 건의
+    질문에서 비위 동기를 고쳐 말하면 의결불요구 사유로 저장되던 결함). 예전처럼 지금 질문의 답으로 둘 말이면 []."""
+    if cur is None or cur.slot in ("acts", "change"):
+        return []
+    own = [t for t in F.REASONS if t in mine] if cur.slot != "more_acts" else []
+    if own or any(t in F.FIELDS and F.FIELDS[t].kind in ("text", "free") for t in mine):
+        return own  # 지금 질문이 그 사유를 묻거나, 글을 그대로 받는 질문이다
+    said, cue, old = value
+    rest = text.replace(clause, "", 1).strip(" .,!~")
+    if not said or (rest and not P.asks_wait(rest)) or st.get("pending") or re.search("|".join(F.GENERIC_WHY), cur.text):
+        return []  # '의결요구로 건의합니다. 사유는 …': 함께 말한 답의 사유다. '제척·기피·회피 사유'를 되묻는 중이면 그 사유다
+    now = {t: str(v) for t in F.REASONS for a in (_acts(case) if t.startswith("act/") else [None]) if (v := _now(t, case, a)[0]) is not None}
+    if old:  # 'A가 아니라 B': A가 적힌 사유와 같은 말일 때만 그 사유를 고치는 말이다('사유는 군기교육이 아니라 …'는 아니다)
+        return [t for t, v in now.items() if _stems(old) & _stems(v)]
+    written = list(now)
+    if not written or cue:
+        return written
+    from . import interpret as R  # noqa: PLC0415
+    asked = {i["path"] for q in R.upcoming(case, step, st, cur) if _e()._cond_holds(case, st, cur, "", getattr(q, "cond", None) or ())  # noqa: SLF001
+             for i in R.slot_items(q, case, st)[0]}
+    return written + [t for t in F.REASONS if t not in written and f"/{t}" in asked]
+
+
+def _stems(v: str) -> set[str]:
+    """말의 내용 낱말(명사·동사·형용사의 으뜸꼴)."""
+    return {t.form for t in MO.toks(v) if t.tag.split("-")[0] in ("NNG", "NNP", "VV", "VA", "XR")} - F.GENERIC_WHY
 
 
 def _own(text: str, mine: set[str], case: dict, step: int) -> str:
@@ -802,6 +860,8 @@ def _clause(res: Amend, clause: str, hit, mine: set[str], case: dict, step: int,
     memo = not josa and not cue and _memo_ok(said)
     if own:  # 지금 질문의 답: 그 질문이 읽는다. 항목 하나만 묻는 질문에 '통보처 인사과'처럼 적었으면 값만 남긴다
         one = len({t for t in mine if t.startswith("case/") and _typed(t)}) == 1 and len(ts) == 1
+        if nm in F.GENERIC_WHY:  # 사유를 묻는 질문의 답: '이유는'이라는 이름은 값이 아니다(문서에 그대로 들어간다)
+            return clause if unsure or SH.deferred_topic(clause) else rest
         if cue and step >= 5 and said:  # '장소를 …로 바꿔 주세요'를 그 장소를 묻는 질문에 답했다: 새 값이 곧 답이다
             return said
         return said if one and memo and not unsure else clause
@@ -809,15 +869,15 @@ def _clause(res: Amend, clause: str, hit, mine: set[str], case: dict, step: int,
         return clause
     ts = [t for t in ts if t not in F.FIELDS or F.FIELDS[t].step <= step]  # 아직 오지 않은 단계의 항목은 고칠 것이 없다
     # 이미 적힌 칸, 지난 단계의 칸, 이 단계에서 곧 물을 칸(한 번에 여러 항목을 적은 말)
-    ts = [t for t in ts if cue or _now(t, case, act)[1] or _passed(t, step) or (_typed(t) and F.FIELDS[t].step == step)]
+    ts = ts if nm in F.GENERIC_WHY else [t for t in ts if cue or _now(t, case, act)[1] or _passed(t, step) or (_typed(t) and F.FIELDS[t].step == step)]
     if not ts:
         return clause
-    ts = _narrow(ts, old, case, act, step)
+    ts = ts if nm in F.GENERIC_WHY else _narrow(ts, old, case, act, step)
     ask = _which(ts, _as_typed(clause, nm), act, said, case)
     if ask:
         res.ask = res.ask or ask
         return None
-    if _contradicts(old, ts[0], case, act):
+    if _contradicts(old, ts[0], case, act) or (nm in F.GENERIC_WHY and not (cue or old)):  # '이유는 …'만으로는 그 항목을 고치는 말인지 뚜렷하지 않다
         res.ask = res.ask or {"target": ts[0], "act": act["id"] if act else None, "value": said, "sure": False, "text": C.AMEND_OTHER_OLD.format(
             label=label(ts[0], case), now=_e()._show(_now(ts[0], case, act)[0]), said=said)}  # noqa: SLF001
         return None
@@ -854,7 +914,7 @@ def _which(ts: list[str], nm: str, act: dict | None, said: str, case: dict) -> d
     """무엇을 고칠지 더 물어야 하나: 항목이 둘 이상 / 어느 일인지 / 새 값."""
     aid = act["id"] if act else None
     if len(ts) > 1:
-        opts = "\n".join(f"{n}. {label(t, case)}({shown(t, case, act)})" for n, t in enumerate(ts, 1))
+        opts = "\n".join(f"{n}. {label(t, case)}({shown(t, case, act) if _now(t, case, act)[1] else C.AMEND_EMPTY})" for n, t in enumerate(ts, 1))
         return {"cands": ts, "value": said, "act": aid, "text": C.AMEND_WHICH.format(name=nm, opts=opts)}
     if ts[0].startswith("act/") and act is None:
         return {"which_act": ts[0], "value": said, "text": C.EDIT_WHICH.format(label=label(ts[0], case))}
@@ -882,7 +942,7 @@ def answer(case: dict, step: int, st: dict, text: str, extractor) -> Amend | Non
         t = a["cands"][int(n.group(1)) - 1] if n and 0 < int(n.group(1)) <= len(a["cands"]) else hits[0] if len(hits) == 1 else None
     elif a.get("sure") is False:  # '…로 고칠까요?'
         if not _e()._SHORT_YES.fullmatch(_e()._bare(text).strip()):  # noqa: SLF001
-            return None
+            return Amend("", notes=[C.AMEND_KEPT.format(label=label(t, case))]) if _NO.fullmatch(bare) else None
     else:
         said = _value(text)[0]
         if _asks(text) or not said:

@@ -438,6 +438,11 @@ def motive(text: str | None) -> str | None:
     if not t:
         return text
     t = re.sub(r"이유로\s*요$", "이유로", t)
+    t = re.sub(r"(?<=[다라]는 )이유(?:입니다|이?에요|예요|임|였\S{1,3}|이었\S{1,3})?$", "이유로", t)  # '…안 했다는 이유였어요' → '…안 했다는 이유로'
+    t = re.sub(r"(?<=서)(?:입니다|이?에요|예요|임|였\S{1,3}|이었\S{1,3})$", "", t)  # '…안 들어서였어요' → '…안 들어서'(아래에서 이유 꼴로)
+    done = re.match(r"^(.*[다라]는 이유로)(?=\s|$)(.*)$", t)
+    if done and (not done.group(2).strip() or _REPORT_TAIL.fullmatch(done.group(2))):
+        return done.group(1)  # 이미 기재례 문체다: '청소를 안 했다는 이유로'의 '했다는 …'을 전하는 말끝으로 보고 지우지 않는다(2027-01-01)
     emo = _emotion_motive(t)
     if emo:
         return emo
@@ -458,5 +463,5 @@ def motive(text: str | None) -> str | None:
     q = _QUOTED_REASON.match(t)
     if q and not t.endswith("이유로"):  # '말을 안 듣는다고 그랬대' → '말을 안 듣는다는 이유로'
         return q.group(1) + ("다는 이유로" if t[len(q.group(1)):].startswith("다고") else "라는 이유로")
-    t = _REPORT_TAIL.sub("", t) if re.search(r"(?:때문에|이유로)\s", t + " ") else t
-    return t
+    tail = re.match(r"^(.*(?:때문에|이유로))(?=\s)(.*)$", t)
+    return tail.group(1) if tail and _REPORT_TAIL.fullmatch(tail.group(2)) else t

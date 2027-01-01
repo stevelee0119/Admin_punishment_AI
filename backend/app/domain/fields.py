@@ -148,7 +148,7 @@ FIELDS: dict[str, FieldSpec] = {
         # 2026-12-03 사용자 점검: '집행 여건(휴가 관련)'을 확인해 이상 유무를 표시할 항목(ok: 지장 없음, issue: 확인할 사정 있음)
         _f("case", "execution_check", "집행 여건 확인", "enum", 4, choices=("ok", "issue")),
         _f("case", "referral_decision", "건의", "enum", 4, choices=("request", "not_required")),
-        _f("case", "not_required_reason", "의결불요구 사유", "text", 4, 2000),
+        _f("case", "not_required_reason", "의결불요구 사유", "text", 4, 2000, kind="text"),
         # 재설계(2026-11-30): 공식 서식 칸을 채우기 위한 항목 — 별지 제2호 확인서·제4호 경고장·제5호 중지결정서
         _f("subject", "unit_at_act", "비위 당시 소속", "text", 1, 100),
         _f("subject", "rank_at_act", "비위 당시 계급", "text", 1, 20),
@@ -349,6 +349,8 @@ def validate_value(ref: FieldRef, value: Any, knowledge_state: str) -> Any:
 # 이름표(label)와 대화 이름(talk)은 저절로 들어간다. 여기에는 문서·실무에서 같은 칸을 달리 부르는 이름만 적는다.
 GENERIC_PLACE = frozenset({"장소"})                      # 어느 장소·일시인지 이름만으로는 가릴 수 없는 말
 GENERIC_WHEN = frozenset({"일시", "일자", "날짜", "시간", "시각"})
+GENERIC_WHY = frozenset({"이유", "사유", "까닭"})  # 비위 동기인지, 건의·유예의 사유인지는 이름만으로 가릴 수 없다
+REASONS = ("act/circumstance", "case/not_required_reason", "case/deferral_reason")  # '이유는 …'이 가리킬 수 있는, 대화로 받는 칸
 _WHEN_WORDS = ("일시", "일자", "날짜", "시간", "시각")
 
 
