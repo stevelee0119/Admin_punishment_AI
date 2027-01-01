@@ -17,6 +17,7 @@ from .engine_msgs import _HIDE, _ack, _example
 from .questions.step2 import _cite_duty_items
 from .engine_text import _it
 from .turn_finish import _auto_surcharge, _finish, _tally_diff, _tally_proposal
+from .turn_gap import sentence_gap
 from .turn_send import _advice_msgs, _answer_msg, _applied_msg, _current, _msg, _question_msg
 from .turn_state import _Turn, _law, _notice
 from . import cells
@@ -131,6 +132,7 @@ def _write_items(tn: _Turn) -> list[dict]:
         if len(new) >= pend["act_pos"]:
             pend["act_id"] = new[pend["act_pos"] - 1]["id"]
     tn.out.append(_applied_msg(tn.db, tn.case, tn.step, _ack(res.changes, fixed, tn.st, cells.material_date_names(tn.case)), res.changes, tn.u, tn.rid))
+    tn.out += sentence_gap(tn.db, tn.case, tn.step, tn.st, res, tn.rid, ask=not tn.follow)
     return res.changes
 
 

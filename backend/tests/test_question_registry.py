@@ -207,7 +207,7 @@ def test_lower_layer_does_not_reach_the_question_layer():
 
 def test_late_questions_are_read_by_their_definition():
     """질문은 모두 정의에 답 읽기가 있고(엔진이 직접 받는 되묻기·끝 표시와 삭제된 이름만 예외), 등록되지 않은 이름은 아무것도 읽지 않는다(오류 없이)."""
-    no_reader = {"done", "which_act", "confirm_place", "confirm_answer",   # 단계 끝 표시와 되묻기: 엔진의 대기 처리가 답을 받는다
+    no_reader = {"done", "sentence_gap", "which_act", "confirm_place", "confirm_answer",   # 단계 끝 표시와 되묻기: 엔진의 대기 처리가 답을 받는다
                  "changes", "points"}                                      # 지금은 만들지 않는 이름
     assert {s.slot for s in QS.QUESTIONS.values() if s.read is None} == no_reader
     empty = {"case_fields": {}, "members": [], "parties": [], "acts": []}

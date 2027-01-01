@@ -20,7 +20,7 @@ def _later():
 class _Turn:
     """대화 한 턴의 상태: 단계 함수(_turn_*)가 차례로 읽고 고친다. 단계 사이에 건네는 값만 담는다 — 한 단계 안에서만 쓰는 값은 그 함수의
     지역 변수로 둔다. 여기에 없는 이름은 담을 수 없다(slots). 단계가 값을 넣기 전에 읽으면 AttributeError(넣는 단계는 이름 옆에 적었다).
-    차례: begin → commands → pending → other → interpret → slot → settle → apply → next (_TURN_STAGES)."""
+    차례: begin → gap → commands → pending → other → interpret → slot → settle → apply → next (_TURN_STAGES)."""
 
     # ---- 입력: 호출한 쪽이 준 것. 고쳐 쓰는 것은 넷(text·case·router·placer)뿐이다
     db: Database

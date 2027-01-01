@@ -10,6 +10,7 @@ from .amend_prose import prose
 from .engine_base import _fresh, _save
 from .engine_msgs import _HIDE, _ack
 from .engine_text import _it
+from .turn_gap import sentence_gap
 from .turn_send import _applied_msg, _current, _msg, _question_msg
 from .turn_state import _Turn, _notice
 
@@ -30,7 +31,8 @@ def _write(tn: _Turn, am: AM.Amend, source: str) -> None:
     res = A.apply_values(tn.db, tn.case, am.items, tn.u["id"], source=source)
     tn.case = _fresh(tn.db, tn.case["id"])
     fixed = [c for c in res.changes if c["old"] not in (None, "") and c["old"] != c["new"] and not c["path"].endswith(_HIDE + ("/date_text",))]
-    tn.out.append(_applied_msg(tn.db, tn.case, tn.step, _ack(res.changes, fixed, tn.st), res.changes, tn.u, tn.rid))
+    tn.out.append(_applied_msg(tn.db, tn.case, tn.step, _ack(res.changes, fixed, tn.st, cells.material_date_names(tn.case)), res.changes, tn.u, tn.rid))
+    tn.out += sentence_gap(tn.db, tn.case, tn.step, tn.st, res, tn.rid, ask=not (am.rest.strip() or am.ask))
     npn = late_when.notice_period_note(tn.case, {c["path"] for c in res.changes})
     if npn:
         tn.out.append(_msg(tn.db, tn.case, tn.step, "assistant", "notice", {**npn, "sources": knowledge.get_articles(tn.db, late_when.NOTICE_SOURCES)}, tn.rid))

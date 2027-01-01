@@ -6,7 +6,7 @@ from .. import logs
 from ..domain.util import loads
 from ..repositories.db import Database
 from ..retrieval import answer, cite, knowledge, notes, precedents, rerank, semantic, terms
-from ..services import advice, procedure
+from ..services import allegation as A_, advice, procedure
 from ..services.conversation import _add_message, _procedure_q, _related_articles
 from . import ahead as AH, charges as CH, copy as C, duty as DU, place as P, plan, questions as QS, recommend as RC
 from .engine_base import _CITE_TYPES, _STORE_AS
@@ -18,6 +18,7 @@ from .engine_public import _shown_changes
 from .engine_slots import _charge_options
 from .engine_slots import charge_sig
 from . import cells
+from . import directedit as DE
 
 
 def _msg(db: Database, case: dict, step: int, role: str, mtype: str, payload: dict, rid) -> dict:
@@ -160,6 +161,14 @@ def _advice_msgs(db, case, step, slot, st, rid, only_any: bool = False) -> list[
     return out
 
 
+def gap_text(case: dict, gap: dict, text: str) -> str:
+    """직접 고친 문장에서 찾지 못한 값 안내·물음."""
+    a = _act(case, gap["act_id"]) or case["acts"][0]
+    values, rule = DE.shown(gap["left"]), DE.rule(case, a, a["fields"])
+    return text.format(nth=f"{a['position']}항", values=values, eul=A_.josa(values.rstrip("’"), "을/를")[-1],
+                       sentence=cells.val(a["fields"], "act_sentence") or "", rule=rule)
+
+
 def _current(case: dict, step: int, st: dict) -> cells.Question | None:
     pend = st.get("pending") or {}
     if pend.get("need") in ("year", "time"):
@@ -172,6 +181,8 @@ def _current(case: dict, step: int, st: dict) -> cells.Question | None:
         return cells.Question("which_act", C.ASK["which_act"])
     if pend.get("need") == "confirm_place":  # 근거 없이 고른 다른 칸을 넣기 전에 되묻는 중(2026-12-06 P2)
         return cells.Question("confirm_place", P.confirm_text(pend.get("placed") or []))
+    if pend.get("need") == "sentence_gap":  # 직접 고친 문장에서 옛 값을 찾지 못해 묻는 중(2027-01-01)
+        return cells.Question("sentence_gap", gap_text(case, pend["gaps"][0], C.SENTENCE_GAP), None, pend["gaps"][0]["act_id"])
     if st.get("correcting"):
         return cells.Question("correction", C.ASK["correction"])
     return plan.next_question(case, step, st)

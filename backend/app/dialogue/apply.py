@@ -15,6 +15,7 @@ from ..domain.util import dumps, loads, new_id, now_utc
 from ..repositories.db import Database
 from ..services import cases as case_svc
 from ..services.evidence import NEW_OBJECT
+from . import directedit as DE
 from . import trace as TR
 
 _KIND = {"acts": "act", "parties": "related_party", "materials": "material", "awards": "award", "members": "member", "votes": "vote"}
@@ -52,6 +53,7 @@ class Applied:
     changes: list[dict] = field(default_factory=list)  # {"path","label","old","new"}
     created: list[str] = field(default_factory=list)   # 새로 만든 행위·관련자 경로(/acts/<id>)
     revision: int = 0
+    gaps: list[dict] = field(default_factory=list)     # 직접 고친 문장에서 옛 값을 찾지 못한 것(directedit.sync_items)
 
 
 def is_correction_request(text: str) -> bool:
@@ -89,11 +91,13 @@ def _shelve(db: Database, case_id: str, path: str, on: bool = True) -> None:
 def apply_values(db: Database, case: dict, items: list[dict], message_id: str, source: str = "test") -> Applied:
     """정해진 값을 사건 정보에 넣는다. items: {path, value, knowledge_state}.
     source: 값이 온 길(SOURCES).
-    값이 말에 근거하는지는 부르는 쪽이 이미 확인한 것이다(AI가 고른 값: place.verify·change·evidence._valid_candidate 등) — 여기서는 보지 않는다."""
+    값이 말에 근거하는지는 부르는 쪽이 이미 확인한 것이다(AI가 고른 값: place.verify·change·evidence._valid_candidate 등) — 여기서는 보지 않는다.
+    담당자가 직접 고친 혐의사실 문장이 있으면 바뀐 사실에 맞춘다(directedit: 어느 길로 고쳐 말해도 같게)."""
     out = Applied(revision=case["revision"])
     if not items:
         return out
     _from(source, len(items))
+    items, out.gaps = DE.sync_items(case, items)
     case_id = case["id"]
     with db.tx():
         case_svc.assert_revision(db, case_id, case["revision"])
@@ -124,6 +128,8 @@ def apply_values(db: Database, case: dict, items: list[dict], message_id: str, s
                 val = [created.get(v, v) if isinstance(v, str) and NEW_OBJECT.match(v) else v for v in val]
                 it = {**it, "value": val}
             changes.append({"path": path, "value": it.get("value") if ks == "known" else None, "knowledge_state": ks})
+            if path.endswith("/sentence_from"):
+                continue  # 내부 기준값: 반영 알림에 보이지 않는다
             report.append({"path": path, "label": _label(path), "old": old,
                            "new": it.get("value") if ks == "known" else {"unknown": "모름", "explicitly_none": "없음", "not_applicable": "해당 없음"}[ks]})
         steps = case_svc.apply_changes(db, case_id, changes, source_message_id=message_id) if changes else {5}  # 위원만 뺀 경우: 위원은 5단계 항목

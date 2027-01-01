@@ -14,6 +14,7 @@ from .questions.step2 import _cite_duty_items
 from .read_base import _ap
 from .engine_text import _it
 from .engine_text import clean
+from .turn_gap import sentence_gap
 from .turn_send import _applied_msg, _current, _msg, _question_msg
 from . import cells
 from . import late_when
@@ -39,11 +40,11 @@ def _edit_target_act(case: dict, step: int, st: dict, cmd) -> dict | None:
     return _act(case, cur.act_id) if cur and cur.act_id else None
 
 
-def _apply(db, case, step, items, u, rid, say) -> tuple[dict, dict]:
+def _apply(db, case, step, items, u, rid, st, say) -> tuple[dict, list[dict]]:
     """값을 반영하고 (새 사건 정보, 알림)을 돌려준다. say(반영 결과) → 알림 글."""
     res = A.apply_values(db, case, items, u["id"], source=A.said())
     case = _fresh(db, case["id"])
-    return case, _applied_msg(db, case, step, say(res), res.changes, u, rid)
+    return case, [_applied_msg(db, case, step, say(res), res.changes, u, rid)] + sentence_gap(db, case, step, st, res, rid, ask=True)
 
 
 def _swap_phrase(db, case, step, st, cmd, u, rid) -> list[dict] | None:
@@ -62,8 +63,7 @@ def _swap_phrase(db, case, step, st, cmd, u, rid) -> list[dict] | None:
     if step == 4 and _asking_change(case, step, st):
         items.append(_it("/case/allegation_change", "changed"))  # 달라진 점 질문에서 행위 내용을 고쳤다
     text = C.SWAPPED.format(old=cmd.label, new=cmd.value, ro=A_.josa(cmd.value, "으로/로")[len(cmd.value):])
-    case, msg = _apply(db, case, step, items, u, rid, lambda _res: text)
-    out = [msg]
+    case, out = _apply(db, case, step, items, u, rid, st, lambda _res: text)
     return _back_to_question(db, case, step, st, rid, out)
 
 
@@ -141,9 +141,9 @@ def _edit(db, case, step, st, cmd, text, extractor, u, rid) -> list[dict] | None
         if step == 4 and act is not None and _asking_change(case, step, st):
             items = items + [_it("/case/allegation_change", "changed")]  # 달라진 점 질문에서 행위 내용을 고쳤다
         items = _cite_duty_items(db, case, items)
-        case, msg = _apply(db, case, step, items, u, rid, lambda res: _ack(
+        case, told = _apply(db, case, step, items, u, rid, st, lambda res: _ack(
             res.changes, [c for c in res.changes if c["old"] not in (None, "") and c["old"] != c["new"]], st))
-        out.append(msg)
+        out += told
     case = _fresh(db, case["id"])
     return _back_to_question(db, case, step, st, rid, out)
 

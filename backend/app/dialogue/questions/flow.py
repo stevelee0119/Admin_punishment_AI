@@ -24,6 +24,7 @@ SPECS = (
     Q("done", reask_free=True),
     Q("which_act", read_skip=True, reask_free=True, takes_filler=True),
     Q("correction", read_skip=True, reask_free=True, read=read_person),
+    Q("sentence_gap", read_skip=True, reask_free=True, takes_filler=True),
     Q("confirm_place", read_skip=True, reask_free=True, takes_filler=True),
     Q("confirm_answer", reask_free=True, takes_filler=True),
     Q("confirm_snapshot", read_skip=True, reask_free=True, read=read_confirm_snapshot, unknown_flags=("confirm_snapshot",)),

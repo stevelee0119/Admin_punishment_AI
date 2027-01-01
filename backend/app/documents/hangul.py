@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
+from ..domain import ranks
 from ..domain.errors import not_found
 from ..domain.util import loads
 from ..repositories.db import Database
@@ -63,6 +65,78 @@ def _act_lines(case: dict) -> list[tuple[str, str, str, str]]:
     return out
 
 
+def _stored(key: str, v: str) -> str:
+    """사건 정보에 저장되는 꼴('상병'은 '상등병'으로 저장되어 바뀐 것이 아니다)."""
+    return ranks.canonical(v) if key == "rank" else v
+
+
+def _subject_spans(shown: str, subj: dict) -> tuple[list[str], list[str]] | None:
+    """칸에 보이던 글이 인적사항 값 둘 이상과 그 사이 기호로만 이루어졌으면 (값의 칸 이름들, 사이 글자들). 아니면 None."""
+    spans: list[tuple[int, int, str]] = []
+    for k in sorted(SUBJECT_KEYS, key=lambda k: -len(str((subj.get(k) or {}).get("value") or ""))):
+        val = str((subj.get(k) or {}).get("value") or "")
+        i = shown.find(val) if val else -1
+        if i >= 0 and not any(i < e and s < i + len(val) for s, e, _k in spans):
+            spans.append((i, i + len(val), k))
+    spans.sort()
+    gaps = [shown[a:b] for a, b in zip([0] + [e for _s, e, _k in spans], [s for s, _e, _k in spans] + [len(shown)])]
+    if len(spans) < 2 or any(re.search(r"[0-9A-Za-z가-힣]", g) for g in gaps) or not all(gaps[1:-1]):
+        return None
+    return [k for _s, _e, k in spans], gaps
+
+
+def _subject_parts(shown: str, typed: str, subj: dict) -> dict[str, str] | None:
+    """인적사항이 둘 이상 합쳐진 칸('상등병(25-71234567)', '상등병 김가상')을 고친 글에서 바뀐 항목만(2027-01-01, 2026-12-12 결정
+    '여러 문서에 쓰이는 징계혐의자 정보는 사건 정보를 고친다'). 칸 이름이 아니라 보이던 글이 사건 정보 값들과 기호로만 이루어졌는지로 본다.
+    고친 글이 같은 꼴이 아니거나 계급·군번으로 읽히지 않으면 None(이 문서에만)."""
+    got = _subject_spans(shown, subj)
+    if not got:
+        return None
+    keys, gaps = got
+    loose = [r"\s*".join(map(re.escape, g.split())) for g in gaps]  # 사이 글자: 띄어쓰기는 달라도 된다
+    rx = loose[0] + "".join(rf"\s*(?P<{k}>\S.*?)\s*" + ((loose[n + 1] or r"\s+") if n < len(keys) - 1 else "") for n, k in enumerate(keys)) + loose[-1]
+    m = re.fullmatch(rx, typed.strip())
+    said = m.groupdict() if m else {}
+    if not said or not ranks.is_rank(said.get("rank", "병장")) or not re.fullmatch(r"[\d-]{4,20}", said.get("service_number", "00-0000")):
+        return None
+    return {k: v for k, v in said.items() if _stored(k, v) != str(subj[k]["value"])}
+
+
+def _fact_items(case: dict, rb) -> tuple[list[dict], list[str]]:
+    """고친 혐의사실 문장·의무 조항 문장 → (그 일의 칸에 넣을 항목, 알림에 쓸 이름)."""
+    items, labels = [], []
+    acts = {a["id"]: a for a in case.get("acts", [])}
+    for texts, key, name in ((rb.sentences, "act_sentence", "혐의사실 문장"), (rb.duties, "duty_basis", "의무 조항 문장")):
+        for aid, text in texts.items():
+            if aid in acts:
+                items.append({"path": f"/acts/{aid}/{key}", "value": text})
+                labels.append(f"{acts[aid]['position']}항 {name}")
+    return items, labels
+
+
+def _cell_items(case: dict, t: TemplateDef, edited: dict, vals: dict, keys: dict) -> tuple[list[dict], list[str]]:
+    """고친 서식 칸 → (넣을 항목, 알림에 쓸 이름). 징계혐의자 칸은 사건 정보로, 그 밖은 이 문서에만."""
+    items, labels = [], []
+    ov = dict(doc_overrides(case))
+    mine = dict(ov.get(t.type_id) or {})
+    subj = case.get("subject") or {}
+    for k, new in edited.items():
+        cur = (subj.get(SUBJECT_KEYS[k]) or {}).get("value") if k in SUBJECT_KEYS else None
+        name = keys.get(k) or k
+        if cur is not None and str(cur) == vals.get(k) and _stored(SUBJECT_KEYS[k], new) != str(cur):
+            items.append({"path": f"/subject/{SUBJECT_KEYS[k]}", "value": new})  # 사건 정보 값 그대로 채운 칸 → 사건 정보를 고침
+        elif parts := _subject_parts(vals.get(k) or "", new, subj):
+            items += [{"path": f"/subject/{x}", "value": v} for x, v in parts.items()]
+        else:
+            mine[k] = new
+            name += "(이 문서에만)"
+        labels.append(name)
+    if mine != (ov.get(t.type_id) or {}):
+        ov[t.type_id] = mine
+        items.append({"path": "/case/doc_overrides", "value": json.dumps(ov, ensure_ascii=False)})
+    return items, labels
+
+
 def import_hangul(db: Database, blobs_dir: Path, blob_key: bytes, case: dict, version_id: str, edited: bytes) -> dict:
     """한글에서 저장한 파일을 읽어 바뀐 내용을 사건 정보·혐의사실·이 문서의 칸에 넣을 항목과 새 판(저장한 파일)으로 돌려준다.
     사건 정보에 넣는 일(반영 알림·되돌리기)은 부르는 쪽(dialogue 반영)이 한다. 돌려주는 값:
@@ -78,29 +152,9 @@ def import_hangul(db: Database, blobs_dir: Path, blob_key: bytes, case: dict, ve
     vals = {k: ("\n".join(str(x) for x in fields[k]) if isinstance(fields.get(k), list) else str(fields.get(k) or ""))
             for k in keys}
     rb = hwpimport.read_back(orig, edited, vals, _marked(t, fields) if keys else None, _act_lines(case))
-    items, labels = [], []
-    acts = {a["id"]: a for a in case.get("acts", [])}
-    for aid, text in rb.sentences.items():
-        if aid in acts:
-            items.append({"path": f"/acts/{aid}/act_sentence", "value": text})
-            labels.append(f"{acts[aid]['position']}항 혐의사실 문장")
-    for aid, text in rb.duties.items():
-        if aid in acts:
-            items.append({"path": f"/acts/{aid}/duty_basis", "value": text})
-            labels.append(f"{acts[aid]['position']}항 의무 조항 문장")
-    ov = dict(doc_overrides(case))
-    mine = dict(ov.get(t.type_id) or {})
-    subj = case.get("subject") or {}
-    for k, new in rb.values.items():
-        cur = (subj.get(SUBJECT_KEYS[k]) or {}).get("value") if k in SUBJECT_KEYS else None
-        if k in SUBJECT_KEYS and cur is not None and str(cur) == vals.get(k):
-            items.append({"path": f"/subject/{SUBJECT_KEYS[k]}", "value": new})  # 사건 정보 값 그대로 채운 칸 → 사건 정보를 고침
-        else:
-            mine[k] = new  # 이 문서에만
-        labels.append(keys.get(k) or k)
-    if mine != (ov.get(t.type_id) or {}):
-        ov[t.type_id] = mine
-        items.append({"path": "/case/doc_overrides", "value": json.dumps(ov, ensure_ascii=False)})
+    items, labels = _fact_items(case, rb)
+    more, named = _cell_items(case, t, rb.values, vals, keys)
+    items, labels = items + more, labels + named
     return {"items": items, "labels": labels, "free": rb.free, "changed": rb.changed, "type_id": t.type_id, "title": t.title}
 
 

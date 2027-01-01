@@ -100,6 +100,7 @@ FIELDS: dict[str, FieldSpec] = {
         _f("act", "bac", "혈중알코올농도", "text", 1, 20),            # 음주운전 기재례: '혈중알코올농도 0.080%의'
         _f("act", "act_sentence", "의무위반행위 문장", "text", 1, 2000),
         _f("act", "sentence_from", "직접 고친 문장의 기준", "text", 1, 2000),     # act_sentence가 사건 정보와 맞았던 때의 프로그램 문장(dialogue/directedit)
+        _f("act", "sentence_from", "직접 고친 문장의 기준", "text", 1, 2000),     # act_sentence가 사건 정보와 맞았던 때의 프로그램 문장(dialogue/directedit)
         _f("act", "polished", "AI가 다듬은 행위 문장", "text", 1, 2000),          # dialogue/polish: 검사를 통과한 글만(2026-12-09)
         _f("act", "polished_from", "다듬기 전 행위 문장", "text", 1, 2000),       # 이 문장이 지금 규칙 문장과 같을 때만 다듬은 글을 쓴다
         _f("act", "kind_ai", "AI가 본 비위 유형", "text", 1, 100),       # dialogue/kinds: 규칙이 유형을 못 찾을 때만, 질문 고르기에만 씀('-'는 '해당 없음')
