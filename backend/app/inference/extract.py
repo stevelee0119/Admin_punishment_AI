@@ -472,7 +472,7 @@ def rule_extract(text: str, spec: QuestionSpec, context: dict) -> list[Candidate
                     out.append(c)
         name = m.group(2) if m else None
         if not name:  # '이름은 김가상', '성명: 김가상'
-            nm = re.search(r"(?:이름|성명)\s*(?:은|는|이|:)?\s*([가-힣]{2,4}?)(?=이에요|예요|이요|입니다|이고|이며|요|[\s,.]|$)", text)
+            nm = re.search(r"(?:이름|성명)" + LABEL_SEP + r"([가-힣]{2,4}?)(?=이에요|예요|이요|입니다|이고|이며|요|[\s,.]|$)", text)
             if nm and not _ranks.is_rank(nm.group(1)):
                 name = nm.group(1)
                 c = _cand(text, "/subject/name", name, name)
@@ -484,7 +484,7 @@ def rule_extract(text: str, spec: QuestionSpec, context: dict) -> list[Candidate
             if c:
                 out.append(c)
         # '직책을·직책의·직책에'처럼 이름표 뒤에 다른 조사가 붙으면 이름표 꼴이 아니다(조사 '을'을 값으로 읽던 결함, 2026-12-14 세트 8 개발)
-        lab = re.search(r"직책(?![을를의에도만])\s*(?:은|는|이|:)?\s*([^\s,.]+?)(?:이에요|예요|이요|입니다|이고|이며|요)?(?=[\s,.]|$)", text)
+        lab = re.search(r"(?:직책|보직)(?![을를의에도만])" + LABEL_SEP + r"([^\s,.]+?)(?:이에요|예요|이요|입니다|이고|이며|요)?(?=[\s,.]|$)", text)
         # 직책은 계급·성명 앞에 올 수도 있다('군수과 보급병 상병 손희진', 2026-12-05). 문장 전체에서 찾되 소속·성명 자리는 뺀다.
         skip = tuple((i, i + len(x)) for x in (u, name) if x for i in [text.find(x)] if i >= 0)
         pm = None if lab else find_position(text, 0, skip)
@@ -763,6 +763,11 @@ def from_llm_items(text: str, spec: QuestionSpec, items: list[dict], context: di
     return out
 
 
+# 이름표와 값 사이: '성명은 …'·'성명: …'·'성명 …'. '이'는 뒤를 띄어 썼을 때만 조사다('성명 이가상'의 '이'는 성씨, 2027-01-01)
+LABEL_SEP = r"(?:은\s*|는\s*|이\s+|\s*[:：]\s*|\s*)"
+_LIST_MARK = re.compile(r"(?:^|(?<=[\n/,;]))\s*(?:[-*•○◦·]|\d{1,2}[.)])\s*(?=[가-힣])")  # 항목 줄 앞의 기호·번호
+
+
 _COVER_TAIL = re.compile(r"(?:입니다|이에요|예요|이요|요|이고요?|이며|이구요|임|이야|야|이다)$")  # 값 바로 뒤의 맺음(묻는 맺음은 없다)
 _COVER_PARTICLE = re.compile(r"(?:은|는|이|가)$")
 
@@ -774,7 +779,10 @@ def covered(text: str, spec: QuestionSpec, cands: list[Candidate]) -> bool:
     spans = sorted((c.source_start, c.source_end) for c in cands if c.source_start >= 0 and c.source_end > c.source_start)
     if not spans or "?" in text:
         return False
-    labels = {w for f in spec.fields for w in re.findall(r"[가-힣]+", f.label.split("(")[0])}
+    from ..domain.fields import names_of  # noqa: PLC0415
+    labels = {w for f in spec.fields for w in re.findall(r"[가-힣]+", f.label.split("(")[0])} | {n for c in cands for n in names_of(c.path[1:])}
+    bare = [(m.start(), m.end()) for m in _LIST_MARK.finditer(text)]
+    text = "".join(" " if any(a <= i < b for a, b in bare) else ch for i, ch in enumerate(text))
     pos, pieces = 0, []
     for a, b in spans:
         if a > pos:
@@ -783,7 +791,7 @@ def covered(text: str, spec: QuestionSpec, cands: list[Candidate]) -> bool:
     pieces.append((text[pos:], True))
     for piece, after_value in pieces:
         glued = after_value and piece[:1].strip() != ""  # 값에 붙여 쓴 말(맺음)
-        for k, word in enumerate(re.findall(r"[^\s.,!~]+", piece)):
+        for k, word in enumerate(re.findall(r"[^\s.,!~:：/;]+", piece)):
             if k == 0 and glued and _COVER_TAIL.fullmatch(word):
                 continue
             if _COVER_PARTICLE.sub("", word) in labels:

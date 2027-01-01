@@ -358,7 +358,7 @@ def _mix(heads: tuple[str, ...], tails: tuple[str, ...]) -> tuple[str, ...]:
 _GIVEN = _mix(("전달", "교부", "수령", "도달"), ("일", *_WHEN_WORDS))
 _CALLED: dict[str, tuple[str, ...]] = {
     "subject/name": ("이름", "성명"),
-    "subject/rank": ("계급",), "subject/unit": ("소속", "소속부대"), "subject/position": ("직책",), "subject/service_number": ("군번",),
+    "subject/rank": ("계급",), "subject/unit": ("소속", "소속부대"), "subject/position": ("직책", "보직"), "subject/service_number": ("군번",),
     "subject/unit_at_act": ("당시소속", "혐의당시소속"), "subject/rank_at_act": ("당시계급", "혐의당시계급"),
     "subject/position_at_act": ("당시직책", "혐의당시직책"),
     "act/when": (*_mix(("비위", "행위", "사건", "혐의", "위반", "발생", "비위행위"), _WHEN_WORDS), "비위일", "행위일"),

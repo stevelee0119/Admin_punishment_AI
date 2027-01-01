@@ -127,7 +127,7 @@ def _read_wanted(case: dict, step: int, st: dict, cur: plan.Question, ftext: str
     딴말·스스로 할 일을 말하는 끝맺음 / 답 속의 고쳐 말하기 / 다른 자리 이름표 낱말 / 날짜를 받지 않는 질문에 날짜.
     (끝맺음이 모호한 말·행위 질문의 짧은 답·단계가 끝난 뒤의 말은 예전 조건 그대로 아래에서 부른다.)"""
     bare = _bare(ftext)
-    if len(bare.strip()) > I._MAX_CHARS or _label(ftext) or _FIX.match(bare):  # noqa: SLF001
+    if len(bare.strip()) > I._MAX_CHARS or _label(ftext) or _FIX.match(bare) or _fully_read(cur, ftext):  # noqa: SLF001
         return False
     if P.is_chatter(bare) or _intends(bare):
         return True
@@ -1309,6 +1309,36 @@ def _reads_nothing(case: dict, st: dict, cur: plan.Question, text: str) -> bool:
     except Exception:  # noqa: BLE001
         return False
     return not its and not cands
+
+
+def _rule_values(case: dict, st: dict, cur: plan.Question, text: str) -> dict:
+    """지금 질문의 규칙(AI 없이)이 그 말에서 읽는 값: 칸 → (값, 상태). 읽지 못하거나 되물어야 하면 빈 것."""
+    import copy as _copy  # noqa: PLC0415
+    try:
+        its, cands, fol, _fl = _answer(cur.slot, cur, case, text, _copy.deepcopy(st), lambda t, _c, sp, **_k: X.rule_extract(t, X.SPECS[sp], {}))
+    except Exception:  # noqa: BLE001 — 미리 읽기는 실패해도 대화를 막지 않는다
+        return {}
+    return {} if fol else {**{c.path: (c.value, "known") for c in cands}, **{i["path"]: (i.get("value"), i.get("knowledge_state", "known")) for i in its}}
+
+
+_BARE_LABEL = re.compile(r"^[\s\d.)·\-]*[가-힣 ]{1,12}[:：]\s*$")
+
+
+def _with_unmarked(case: dict, st: dict, cur: plan.Question, rd: "R.Reading", extra: tuple, said: str) -> str:
+    """지금 질문의 답으로 읽을 말: AI가 답으로 고른 부분. 어느 자리에도 가지 못한 말(AI가 표시하지 않았거나 다른 자리로 표시했지만 근거가 없어 넣지 않은 말)이
+    있으면 그것까지 더한다(2027-01-01 Windows 실측: '소속: …/계급: …/성명: …/군번: …'에서 소속·군번 줄만 표시해 계급·성명·직책이 버려짐).
+    더한 말에서 지금 질문의 규칙이 앞 값을 그대로 둔 채 칸을 더 읽을 때만 — AI가 없을 때보다 덜 읽지 않게. extra: _extra_items의 결과."""
+    mine = R.in_order([p.quote for p in rd.answers], said)
+    if not mine or cur.slot in _FREE_SLOTS:
+        return mine
+    _items, placed, held, _loose = extra
+    gone = [p.quote for p in rd.asks + rd.chats + rd.unknowns] + [q for _n, q in placed] + ([p.quote for p in rd.others + rd.fixes] if held is not None else [])
+    rest = said
+    for q in sorted(gone, key=len, reverse=True):
+        rest = rest.replace(q, " ", 1)
+    rest = "\n".join(x for x in rest.split("\n") if x.strip() and not _BARE_LABEL.match(x))  # 값을 떼어 낸 줄의 이름표('군번:')
+    less, more = _rule_values(case, st, cur, mine), _rule_values(case, st, cur, rest)
+    return rest.strip() if len(more) > len(less) and all(more.get(k) == v for k, v in less.items()) else mine
 
 
 def _topic_reading(case: dict, step: int, st: dict, cur: plan.Question, ftext: str) -> "R.Reading | None":

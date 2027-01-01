@@ -382,3 +382,23 @@ def test_interpreter_default_is_wide_and_can_be_turned_off_by_setting():
     assert CF._interpret_mode(None) == "wide" and CF._interpret_mode("") == "wide" and CF._interpret_mode("bogus") == "wide"  # noqa: SLF001
     assert CF._interpret_mode("off") == "off" and CF._interpret_mode("wide") == "wide"  # noqa: SLF001
     assert CF._interpret_mode("rules") == "rules" and CF._interpret_mode("always") == "always"  # noqa: SLF001
+
+
+# ---- AI가 아무 표시도 하지 않은 말(2027-01-01 Windows 실측) ----
+SHEET = "소속: 제3보병대대 1중대\n계급: 하사\n성명: 김가상\n직책: 통신반장\n군번: 22-12345"
+
+
+@pytest.mark.parametrize("marked", [
+    [("now", "소속: 제3보병대대 1중대"), ("군번", "22-12345")],
+    [("now", "소속: 제3보병대대 1중대"), ("소속·직책이었나요", "직책: 통신반장"), ("군번", "22-12345")],  # 다른 질문으로 표시했지만 근거가 없어 넣지 않는 줄
+    [("now", "소속: 제3보병대대 1중대"), ("now", "성명: 김가상"), ("군번", "군번: 22-12345")],
+])
+def test_words_the_reader_left_unmarked_are_not_dropped(api, marked):
+    """AI가 '소속' 줄만 답으로, '군번' 줄은 군번으로 표시하고 나머지 줄은 표시하지 않음: 지금 질문의 규칙이 읽는 값은 AI가 없을 때와 같이 넣는다."""
+    from app.inference import extract as X  # noqa: PLC0415
+    from tests.test_dialogue_review import _new as new  # noqa: PLC0415
+    c = new(api, subject=False)
+    E.handle(_db(api), _case(api, c), 1, SHEET, lambda t, _c, spec: X.rule_extract(t, X.SPECS[spec], {}), None, reader=fake_reader(marked))
+    sub = _case(api, c)["subject"]
+    assert [plan.val(sub, k) for k in ("unit", "rank", "name", "position", "service_number")] == [
+        "제3보병대대 1중대", "하사", "김가상", "통신반장", "22-12345"]

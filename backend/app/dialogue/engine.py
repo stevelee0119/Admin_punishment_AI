@@ -419,6 +419,7 @@ from .engine_interp import (  # noqa: F401
     _fix_resolve,
     _fix_split,
     _fully_read,
+    _with_unmarked,
     _guessed_fix,
     _inline_fixes,
     _intends,
@@ -1417,7 +1418,7 @@ def _turn_interpret(tn: _Turn):
                         if not tn.qtext:
                             tn.search_q = " ".join(tn.rd.keywords)
                         tn.qtext = " ".join(x for x in (tn.qtext, *asks) if x)
-                    mine = R.in_order([p.quote for p in tn.rd.answers], tn.said)
+                    mine = _with_unmarked(tn.case, tn.st, tn.cur, tn.rd, tn.extra, tn.said)
                     if mine and not (tn.extra[0] or asks or tn.rd.chats or tn.rd.unknowns) and not _reads_nothing(tn.case, tn.st, tn.cur, tn.ftext):
                         # 답으로 표시한 부분 밖의 말을 어느 자리에도 넣지 못했다('피해자A 26.11.5 / 이가상 26.11.7'의 뒤쪽):
                         # 남은 말을 버리지 않고 통째로 지금 질문의 규칙이 읽는다(AI가 없을 때보다 덜 읽지 않게)
