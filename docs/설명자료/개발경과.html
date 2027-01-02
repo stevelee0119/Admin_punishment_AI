@@ -89,17 +89,17 @@ tr:nth-child(even) td { background: #F6F8FC; }
   <div class="top">
     <div class="logo"><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M7 21h10M5 7h14M5 7l-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z"/></svg></div>
     <h1 class="t">징계업무보조 AI<br>개발 경과와 기술 개선 내역</h1>
-    <p class="sub">이어받을 개발자를 위한 자료 — 구조, 설계 원칙,<br>2026. 11. 29. ~ 12. 28. 일자별 변경·실측, 채택하지 않은 실험, 릴리스별 평가 비교</p>
+    <p class="sub">이어받을 개발자를 위한 자료 — 구조, 설계 원칙,<br>2026. 11. 29. ~ 2027. 1. 2. 일자별 변경·실측, 채택하지 않은 실험, 릴리스별 평가 비교</p>
     <span class="ver">{{VERSION}}</span><span class="ver">릴리스 {{RELEASE}}</span><br>
     <span class="ver">커밋 {{COMMIT}}</span><span class="ver">작성 {{BUILD_DATE}}</span>
   </div>
   <div class="bottom">
     <h3>목차</h3>
     <div class="toc">
-      <div><span>1. 아키텍처 요약</span><span>2</span></div><div><span>5. 평가 수치 변화(봉인 세트 위주)</span><span>24</span></div>
-      <div><span>2. 설계 원칙·평가 체계</span><span>3</span></div><div><span>6. 릴리스별 평가 비교</span><span>25</span></div>
-      <div><span>3. 일자별 기술 개선 내역</span><span>5</span></div><div><span>7. 남은 과제·미실시 항목</span><span>26</span></div>
-      <div><span>4. 채택하지 않은 실험과 이유</span><span>20</span></div><div></div>
+      <div><span>1. 아키텍처 요약</span><span>2</span></div><div><span>5. 평가 수치 변화(봉인 세트 위주)</span><span>25</span></div>
+      <div><span>2. 설계 원칙·평가 체계</span><span>3</span></div><div><span>6. 릴리스별 평가 비교</span><span>26</span></div>
+      <div><span>3. 일자별 기술 개선 내역</span><span>5</span></div><div><span>7. 남은 과제·미실시 항목</span><span>28</span></div>
+      <div><span>4. 채택하지 않은 실험과 이유</span><span>21</span></div><div></div>
     </div>
     <p class="note">근거: 저장소의 <code>CLAUDE.md</code> ‘사용자 결정’ 절(날짜별 결정·구현·실측 기록), <code>git log</code>(날짜는 작성일 기준), <code>docs/eval/</code> 날짜별 평가 기록. 이 세 곳에 없는 수치는 적지 않았다. 표기: ‘바르게·잘못 저장·놓침’은 대화 평가 판정 건수, ‘봉인’은 규칙·지시문을 고칠 때 보지 않는 평가 세트다. 응답 시간은 따로 적지 않으면 Linux 4코어 개발 컨테이너 값이며, Windows 값은 ‘Windows’로 표시했다. 낮은 사양 배포 PC 실측은 아직 하지 않았다.</p>
   </div>
@@ -120,7 +120,7 @@ tr:nth-child(even) td { background: #F6F8FC; }
     <div class="mod blue"><b>요청 규약</b>변경 요청은 <code>Idempotency-Key</code>, 사건 변경은 <code>expected_revision</code> 필수. 느린 요청(비밀번호 확인·백업·복원·검색 등)은 작업 스레드, bridge 요청 상한 10분, AI 차례 대기 상한 120초</div>
   </div></div>
   <div class="layer"><div class="lb">대화 엔진</div><div class="mods" style="grid-template-columns:1.25fr 1fr">
-    <div class="mod amb"><b>dialogue/ — 질문 정의와 턴 흐름(12-27 재편)</b>질문 정의 <code>questions/</code>(성질·답 읽기·‘모름’·순서) ← 턴 흐름 <code>turn_open·edit·interpret·answer·apply·finish·send</code>(단계 사이 값은 <code>_Turn</code>) ← 앞면 <code>engine.py</code>. 읽기 도우미: 1단계 <code>structure·where·polish·concrete·style·when</code>, 2~4단계 <code>early·shape·change·revise</code>, 2단계 추천 <code>recommend·ahead·kinds</code>, 5~10단계 <code>late·place</code>, 말 해석기 <code>interpret</code>, 형태소 판정 <code>morph</code>(Kiwi)</div>
+    <div class="mod amb"><b>dialogue/ — 질문 정의와 턴 흐름(12-27 재편)</b>질문 정의 <code>questions/</code>(성질·답 읽기·‘모름’·순서) ← 턴 흐름 <code>turn_open·gap·amend·edit·interpret·answer·apply·finish·send</code>(단계 사이 값은 <code>_Turn</code>) ← 앞면 <code>engine.py</code>. 읽기 도우미: 1단계 <code>structure·where·polish·concrete·style·when</code>, 2~4단계 <code>early·shape·change·revise</code>, 2단계 추천 <code>recommend·ahead·kinds</code>, 고치기 <code>amend*·fixread·directedit</code>, 5~10단계 <code>late·place</code>, 말 해석기 <code>interpret</code>, 형태소 판정 <code>morph</code>(Kiwi)</div>
     <div class="mod amb"><b>규칙과 AI의 분담</b>겉모양이 뚜렷이 단순한 말(날짜 하나·과거형 단문·네/아니요·번호 고르기)만 규칙이 바로 처리하고, 그 밖은 A.X가 읽는다(말 해석기 기본 ‘넓게 읽기’). AI는 자리·구절·역할만 표시하고, 값은 그 칸의 규칙이 읽으며 코드가 원문과 대조해 검증한다. 걸리면 규칙 결과로 처리.</div>
   </div></div>
   <div class="layer"><div class="lb">AI·검색</div><div class="mods" style="grid-template-columns:1fr 1fr 1fr">
@@ -128,9 +128,9 @@ tr:nth-child(even) td { background: #F6F8FC; }
     <div class="mod mint"><b>retrieval/</b>근거 검색 <code>answer.py</code>(번호 직행·trigram·띄어쓰기 무시, 동의어 <code>synonyms.py</code>, 별표 수치 범위 <code>ranges.py</code>) + 의미 검색 multilingual-e5-base Q8_0(<code>semantic.py</code>), 근거 재정렬(<code>rerank.py</code>: bge-reranker-v2-m3가 상위 5개를 다시 매김, 쓰지 않으면 모델을 내림). 두 검색 모델은 빌드 때 쓰지 않는 글자의 낱말 행을 뺌(<code>scripts/prune_gguf_vocab.py</code>). 교재 <code>guide.py</code>, 판례·검토된 해석</div>
     <div class="mod mint"><b>규정 질문</b>AI는 답하는 원문 문장 번호만 고르고(15/15 지시문), 화면은 원문 강조 + 별도 ‘AI 설명’(<code>explainer.py</code>, 근거 밖 숫자·알려진 오독이면 숨김). 법령 조문을 AI가 바꿔 쓰지 않음</div>
   </div></div>
-  <div class="layer"><div class="lb">문서·규칙·저장</div><div class="mods" style="grid-template-columns:1fr 1fr 1fr">
+  <div class="layer"><div class="lb">문서·규칙·저장</div><div class="mods" style="grid-template-columns:repeat(3,minmax(0,1fr));overflow-wrap:anywhere">
     <div class="mod gray"><b>documents/</b>서식 묶음 선언 <code>form-sets/&lt;묶음&gt;/formset.json</code>(역할·파일·sha256·앵커), 채움 엔진 <code>official.py</code>, 역할별 값 <code>catalog_*.py</code>, 후처리 textsize→page_breaks→part→numbering→tablebreak, 한글 저장 되가져오기 <code>hwpimport.py</code></div>
-    <div class="mod gray"><b>rules/·workflow/</b>규칙 <code>rules/engine.py</code>(자동 판정은 <code>reviewed</code>만, 지금은 모두 <code>under_review</code>), 기한 계산 <code>rules/deadlines.py</code>, 단계 전이 <code>workflow/transitions.py</code>, 경로 <code>domain/route.py</code></div>
+    <div class="mod gray"><b>rules/·workflow/</b>규칙 <code>rules/engine.py</code>(자동 판정은 <code>reviewed</code>만; 법적 규칙 8개 <code>rules/legal.py</code>는 군 법무관 답변을 반영해 <code>reviewed</code>), 기한 계산 <code>rules/deadlines.py</code>, 단계 전이 <code>workflow/transitions.py</code>, 경로 <code>domain/route.py</code></div>
     <div class="mod gray"><b>보안·데이터</b>SQLCipher(sqlcipher3), 본인 확인 질문 3개로 Argon2id KEK, 백업 두 개 유지(가장 새 것 + 앞선 날의 것, <code>backup_and_prune</code>), 자료 업데이트 .daup(Ed25519 서명), 운영 로그(사건 내용 제외)</div>
   </div></div>
   <div class="foot">징계업무보조 AI 개발 경과 · 2</div>
@@ -173,7 +173,7 @@ tr:nth-child(even) td { background: #F6F8FC; }
     </ul></div>
     <div class="box"><h4>배포 운용</h4><ul>
       <li>CI는 push 때 Linux 시험만. Windows 시험·모델 준비·설치본은 수동 실행(<code>gh workflow run ci.yml --ref &lt;브랜치&gt;</code>)일 때만.</li>
-      <li>설치본 빌드·릴리스 게시(<code>-f release=true</code>)는 사용자가 명시적으로 요청할 때만. 빌드 전에 도움말(<code>HelpPage.tsx</code>) 예시를 실제 엔진에 넣어 점검.</li>
+      <li>설치본 빌드·릴리스 게시(<code>-f release=true</code>)는 사용자가 명시적으로 요청할 때만, <b><code>main</code>에 병합한 커밋으로만</b>. 빌드 전에 도움말(<code>HelpPage.tsx</code>) 예시를 실제 엔진에 넣어 보고 <code>check_law_updates.py</code>로 법령 개정을 확인.</li>
       <li>모델이 그대로면 기존 모델 묶음 재사용(<code>-f model_bundle=true</code>일 때만 다시 올림).</li>
     </ul></div>
   </div>
@@ -184,6 +184,7 @@ tr:nth-child(even) td { background: #F6F8FC; }
     <tr><td>dialogue_dev2(_g) · dialogue_holdout2(_g)</td><td>116 / 64 씩</td><td>2~4단계, 작성자 K(12-06)·G(12-07). <code>dialogue_dev2_w</code> 180건은 개발용(작성자 W)</td></tr>
     <tr><td>dialogue_q_dev · dialogue_q_holdout</td><td>79 / 41</td><td>물음꼴 잘못 저장(12-12)</td></tr>
     <tr><td>fields8_dev · fields8_holdout</td><td>84 / 42</td><td>5~10단계·1단계 칸 14개(12-14)</td></tr>
+    <tr><td>dialogue_holdout_v8 · updates_dev·holdout</td><td>— / 400 · 39 / 21</td><td>새 봉인(작성자 2명, 12-25) · 이미 답한 항목 고치기 <code>eval_updates_set.py</code>(27-01-01)</td></tr>
     <tr><td>acts_dev · acts_holdout</td><td>54 / 18</td><td>행위 구조 해석, <code>eval_acts.py</code>(12-07). 4단계 ‘달라진 점’은 <code>change*_dev/holdout.json</code></td></tr>
     <tr><td>recommend_dev · recommend_holdout</td><td>116 / 34</td><td>의무 조항·건명 추천, <code>eval_recommend.py</code>(12-11)</td></tr>
     <tr><td>ai_roles(2)_dev·holdout, ai_roles3_holdout</td><td>73/47, 86/34, —/120</td><td>감사 6.2 AI 역할 확대, <code>eval_ai_roles.py</code>·<code>eval_kinds.py</code>(12-12)</td></tr>
@@ -476,6 +477,36 @@ tr:nth-child(even) td { background: #F6F8FC; }
   <div class="foot">징계업무보조 AI 개발 경과 · 19</div>
 </section>
 
+<!-- 일자별 (15) 12-31 이후 -->
+<section class="page">
+  <div class="day"><div class="dh"><span class="d">12. 31.</span><span class="dt">외부 검토의견 반영, 법적 규칙 8개 승격</span><span class="dc">PR #4</span></div><ul>
+    <li><b>출석통지서 도달 기한을 역산 기준으로</b>(사용자 결정): 개최일과 도달일 사이에 온전한 3일을 둔다(12. 10. 개최 → 12. 6.까지). <code>rules/deadlines.last_day</code> 하나를 규칙·대화·기한 표가 함께 쓴다. 근거는 법제처 21-0074 해석과 행정기본법 제6조 제1항·민법 제157조·제159조.</li>
+    <li><span class="k ops">운영</span><b>백업 두 개</b>: 가장 새 것과 전날까지의 것. 저장한 파일을 다시 읽어 열리는지 확인한 뒤에만 앞선 것을 지운다.</li>
+    <li><b>법적 규칙 8개를 <code>reviewed</code>로</b>: 판정 기준(<code>rules/legal.py</code>)을 먼저 꺼 둔 채 만들고, 질문서에 대한 군 법무관 답변을 반영한 뒤 켰다. 시효·징계권자·징계부가금·출석통지·의견제출기한·위원회 구성과 출석·적법성심사·처분 종류와 기간. 조문만으로 답이 하나일 때만 판정하고, 단서·기록에 없는 사실은 ‘확인 필요’로 둔다. 답변이 인용한 수원고법 2021누16037은 원문으로 확인. 기준 <code>docs/법무검토_대상_목록.md</code>.</li>
+    <li><span class="k ev">평가</span><b>병목 분석</b>(<code>docs/eval/2026-12-31-구조부채-병목/</code>): 새 봉인 400건의 기대값을 독립 검수자가 모두 판정해 틀림 1·의심 9(2.5%) — 낮은 점수는 평가 세트 탓이 아니다. 정정 유형 실패 13건은 11가지 질문에 흩어져 한 방법으로 묶이지 않는다.</li>
+  </ul></div>
+  <div class="day"><div class="dh"><span class="d">27. 1. 1.</span><span class="dt">고치기·여러 정보 한 번에, 저장 경로, 피해자 통보 확대</span><span class="dc">PR #4</span></div><ul>
+    <li><span class="k ai">AI</span><b>이미 답한 항목 고치기를 한 처리로</b>(<code>dialogue/amend*</code>, 모든 단계): 마디가 가리킨 항목을 이름 그대로 찾아 그 항목만 고치고, 정할 수 없으면 묻는다. 규칙이 읽지 못한 고치는 말은 5단계부터 AI가 항목과 새 값만 고르고(<code>fixread.py</code>) 코드가 대조한다. 5단계부터는 비위사실을 가리키는 말이 없으면 혐의사실을 바꾸지 않는다(위원회 시각을 고치다 비위 일시가 바뀌던 결함). 항목 이름을 붙이면 여러 칸을 한 번에 넣는다.</li>
+    <li><span class="k ev">평가</span>독립 작성 고치기 세트: 봉인 21건의 첫 측정은 15건, 칸 이름과 처리 갈래만 보고 고친 뒤 18·1·2. <b>처음 보는 말의 수준은 첫 측정(71%)에 가깝다고 본다.</b></li>
+    <li><b>직접 고친 문장과 사건 정보 맞춤</b>(<code>directedit.py</code>·<code>services/consistency.py</code>): 사실을 고쳐 말하면 직접 고친 혐의사실 문장의 옛 값도 바꾸고, 자리를 정하지 못하면 묻는다. 남은 차이는 작성 완료 때 알린다. 한글의 ‘계급(군번)’ 칸은 나누어 사건 정보에 넣는다.</li>
+    <li><b>저장 경로 고정</b>: 사건 정보를 쓰는 곳을 시험(<code>test_save_gate_0101.py</code>)의 표로 묶고 값의 출처(<code>apply.SOURCES</code>)를 남긴다. 칸마다의 약속은 <code>domain/fields.py</code> 한 표에. AI 지시문은 <code>prompt_locks.json</code>으로 잠가, 바꾸면 다시 잰 평가와 함께 고쳐야 시험이 통과한다.</li>
+    <li><b>피해자 결과 통보 안내 확대</b>(사용자 결정): 성폭력·성희롱에 지위·관계의 우위를 이용한 행위를 더함(군인사법 제59조 제8항 제3호, 2026. 12. 10. 시행). 영내 폭행·가혹행위는 넣지 않는다.</li>
+    <li><span class="k ops">운영</span><b>법령 개정 확인</b> <code>scripts/check_law_updates.py</code>: 법령 8종을 현행 조문 글자와 견준다(설치본 빌드 전 점검). 첫 실행에서 군인 징계령 제8조·제22조의3의 옛 글을 찾아 바꿨다. 조문을 이름으로 부르면 오늘 시행 중인 판을 보인다.</li>
+  </ul></div>
+  <div class="day"><div class="dh"><span class="d">27. 1. 1.</span><span class="dt">논문·외부 계획 검토와 접은 후보</span><span class="dc">미반영</span></div><ul>
+    <li><span class="k ev">평가</span><b>논문 저장소 두 곳 1,658편 전수 검토</b>(초록 전체·본문 43편): 그대로 가져와 정확도가 오를 논문은 없었다. 검토하며 재현한 결함(미루는 말이 문서 값으로 저장, 같은 질문의 되풀이 등)을 고쳤다.</li>
+    <li><span class="k no">미채택</span>Windows 실제 A.X로 재고 접은 것: 고칠 칸 가리기 일반화(봉인 변화 0), 정정 전용 AI 읽기(봉인 순증 +2, 기준 +5), 낱말 검색 Kiwi+BM25 점수 결합(판정 62건 변화 0). 외부 ‘병목 해소 계획’의 새 항목 세 가지도 기준 미달. 수치는 4장.</li>
+    <li><span class="k ev">평가</span>개발 세트 실패 52건에서 코드의 검사가 버린 바른 값은 없었다. 모델이 한 말에 섞인 여러 내용을 나누지 못하는 것이 지금의 상한이다.</li>
+  </ul></div>
+  <div class="day"><div class="dh"><span class="d">27. 1. 2.</span><span class="dt">PR #3·#4 통합, 갈라짐 예방</span><span class="dc">main 9148ae1</span></div><ul>
+    <li><span class="k ops">운영</span><b>두 브랜치를 하나로</b>: PR #3(질문 단위 재편, pilot.427)의 구조에 PR #4(위 12. 31.~1. 1.)의 기능을 다시 이었다. 39개 파일이 충돌해 줄 단위 병합 대신 기능별로 옮기고, 같은 입력 2,854건을 세 코드에 넣어 사례마다 어느 쪽 동작인지 대조했다(<code>scripts/merge_check.py</code>, 퇴보 의심 0). 독립 검토에서 찾은 결함 5건도 고쳤다.</li>
+    <li><span class="k ev">평가</span><b>Windows 실측</b>(실제 A.X, 통합 전 → 통합본): 봉인 6종 711건 565·61·85 → <b>568·60·83</b>, 개발 6종 739건 687·18·34 → 688·18·33. 차이가 작아 정확도가 올랐다고 보지 않는다. 합치면서 나빠지지 않았다는 확인이다. 정상 경로 4종 다른 칸 0, 되풀이 34/34, 여러 항목 한 번에 23/23, 백엔드 3,480 통과.</li>
+    <li><span class="k ops">운영</span><b>갈라짐 예방 규칙</b>(사용자 결정): ① 릴리스는 <code>main</code>에 병합한 커밋으로만 — CI의 <code>release-source</code> 작업(<code>scripts/check_release_source.py</code>)이 막는다. ② 작업 전 열린 PR과 최신 릴리스 포함을 확인. ③ 대화 엔진은 한 번에 한 브랜치에서만.</li>
+    <li>영내 폭행 사건에 ‘우위를 이용한 행위인지 확인’을 권하던 문구 삭제(사용자 결정).</li>
+  </ul></div>
+  <div class="foot">징계업무보조 AI 개발 경과 · 20</div>
+</section>
+
 <!-- 4. 채택하지 않은 실험 (1) -->
 <section class="page">
   <span class="num">4</span>
@@ -496,7 +527,7 @@ tr:nth-child(even) td { background: #F6F8FC; }
     <tr><td>12. 10.</td><td>LoRA 미세조정 (보류)</td><td>GPU 없음·메모리 부족·학습 자료 없음. 조건: 독립 학습 자료, 좁은 과업, 사용자 PC 시범 측정, 어댑터 파일 배포, 봉인 세트로만 판정.</td></tr>
     <tr><td>12. 11.</td><td>추천 합칠 때 규칙 2순위 후보 유지(<code>KEEP_RULE=2</code>)</td><td>개발 116건 나빠짐 2·좋아짐 0. 4단계 ‘달라진 점’ 뒤 추천 다시 하기는 짝 사례가 없어 미실시.</td></tr>
   </table>
-  <div class="foot">징계업무보조 AI 개발 경과 · 20</div>
+  <div class="foot">징계업무보조 AI 개발 경과 · 21</div>
 </section>
 
 <!-- 4. 채택하지 않은 실험 (2) -->
@@ -518,7 +549,7 @@ tr:nth-child(even) td { background: #F6F8FC; }
     <tr><td>12. 16.</td><td>추측 디코딩 / 지시문 보관소 1GB</td><td>추측 디코딩은 출력 23/134 달라짐·전체 25% 느려짐. 보관소 확대는 규정 질문 대여섯 개 뒤 한 번 약 12초 아끼는 대신 메모리 약 240MB 더 → 512MB 유지.</td></tr>
     <tr><td>12. 16.</td><td>징계건명 추천 목록에 원문 뜻풀이</td><td>지시문 한 줄 추가는 JSON 형식 붕괴(87 → 42). 목록 뜻풀이만은 87 → 88·좋아짐 3·나빠짐 3으로 기준 미달. 건명 오답의 주된 갈래는 ‘기타·그 밖의 비행사실’과 세부 항목 사이의 선택.</td></tr>
   </table>
-  <div class="foot">징계업무보조 AI 개발 경과 · 21</div>
+  <div class="foot">징계업무보조 AI 개발 경과 · 22</div>
 </section>
 
 <!-- 4. 채택하지 않은 실험 (3) -->
@@ -537,7 +568,7 @@ tr:nth-child(even) td { background: #F6F8FC; }
 <tr><td>12. 21.</td><td>재정렬 구성 중 고르지 않은 것(정밀 단독 N=3·4·6, 두 단계 + 거르기 격차로 정밀 생략)</td><td>개발 147·판정 62(첫 결과·상위 3개): 현행 두 단계 121·135 / 47·55. 단독 N=3 121·136 / 46·52, N=4 121·136 / 46·53(판정 상위 3개 미달), N=6 119·137(개발 미달·느림). 두 단계 + 거르기 1·2위 격차 1 이상이면 정밀 생략은 121·136 / 47·55·시간 −15%이나 거르기 모델을 빼는 쪽(단독 N=5 + 1위 직행)을 택해 쓰지 않음.</td></tr>
 <tr><td>12. 21.</td><td>패키징: 압축 수준 ‘최대’·numpy 하위 모듈 제외</td><td>모델 파일(468MB)을 7z 보통·최대로 압축: 444,421,202 → 444,411,877바이트(9KB, 시간 2배) — 설치본 대부분이 이미 압축 안 되는 모델이라 효과 없음. numpy 시험·f2py 모듈 제외는 소스 약 6MB(압축 뒤 2MB 안팎 추정)로 기준(10MB)에 못 미치고 빠진 import 위험이 있어 설치본을 만들어 재지 않음.</td></tr>
   </table>
-  <div class="foot">징계업무보조 AI 개발 경과 · 22</div>
+  <div class="foot">징계업무보조 AI 개발 경과 · 23</div>
 </section>
 
 <section class="page">
@@ -563,7 +594,7 @@ tr:nth-child(even) td { background: #F6F8FC; }
 <tr><td>27. 1. 1.</td><td>장소 고르기에 출발점 구분 더하기(‘…에서’마다 번호로 역할 고르기 / 지금 답에 역할 한 낱말 덧붙이기, 안티그래비티 2-B)</td><td>실제 A.X, 개발 121건 바르게 105 → 91(나빠짐 23) / 105 → 105(좋아짐 9·나빠짐 9). 떠난 곳은 9 → 15·13으로 가리지만 행위한 곳까지 비우고, 번호가 둘 이상이면 무너짐. 사전 기준(110 이상·나빠짐 2 이하) 미달 → 봉인을 재지 않고 접음. 다시 볼 조건: 모델이 바뀔 때.</td></tr>
   </table>
   <div class="callout"><b>공통 교훈.</b> ① 개발 세트 개선은 일반화의 근거가 아니다(12-06·12-07). ② 이 모델(A.X 4.0 Light)은 칸 목록을 넓혀도 한 말을 여러 칸으로 잘 나누지 못한다(12-09·12-10·12-16 세 번 같은 결론). ③ 지시문 한 줄이 출력 형식을 깨뜨릴 수 있다(12-16 A) — 지시문 변경은 형식 정상 여부부터 확인한다. ④ 번호로 답하게 하면 줄 번호·보기 번호를 따라 쓴다(12-11) — 목록의 글로 답하게 하고 코드가 목록 밖 답을 버린다.</div>
-  <div class="foot">징계업무보조 AI 개발 경과 · 23</div>
+  <div class="foot">징계업무보조 AI 개발 경과 · 24</div>
 </section>
 
 <!-- 5. 평가 수치 -->
@@ -573,12 +604,13 @@ tr:nth-child(even) td { background: #F6F8FC; }
   <p class="lead">대화 평가는 ‘바르게·잘못 저장·놓침’ 건수. 봉인 세트는 규칙·지시문을 고칠 때 보지 않았다. 측정 조건(규칙만/AI 방식, 코드 시점)이 표마다 다르므로 같은 줄 안에서만 비교한다.</p>
   <table class="score">
     <tr><th style="width:44mm">세트(건수)</th><th>변화</th><th style="width:21mm">기록일</th></tr>
-    <tr><td><b>새 봉인</b>(399, 12-25 독립 작성 2명)</td><td>12. 7. 릴리스 규칙만 274/48/69·A.X 279/52/60(9건 잴 수 없음) → 12. 21. 제품 287/43/69·303/45/51 → Kiwi 채택 298/36/65·<b>314/35/50</b>, AI를 부른 턴 291 → 185</td><td>12-25~26</td></tr>
-    <tr><td><b>대화 기존 봉인</b>(102)</td><td>기준선 규칙만 62.7% · 규칙+A.X 64.7% → P3 뒤 규칙만 72/15/15 · AI <code>off</code> 77/13/12 → 2~4단계 수정 규칙만 79/10/13·AI 82/9/11 → 점검 뒤 80/10/12·83/9/10 → 구조 해석 82/10/10 → <code>wide</code> 84/8/10 → Windows 83/8/11 → Kanana 비교 때 A.X 85/8/9 → (101건) 12. 21. 제품 80/9/12·A.X 84/8/9 → Kiwi 채택 84/8/9·86/7/8</td><td>12-06~26</td></tr>
-    <tr><td><b>2~4단계 K 봉인</b>(64)</td><td>규칙만 32/12/20(50.0%) → 45/3/16 → 점검 뒤 45/4/15(나빠짐 1건, 원인 미특정). AI <code>off</code> 46/3/15 → 46/4/14 → 12. 21. 제품 A.X 46/5/13 → Kiwi 채택 45/5/14(규칙만 같음)</td><td>12-06~26</td></tr>
-    <tr><td><b>2~4단계 G 봉인</b>(64)</td><td>규칙만 33/13/18 → 42/10/12 → 점검 뒤 44/9/11. AI <code>off</code> 42/10/12 → 44/9/11 → 12. 21. 제품 A.X 44/7/13 → Kiwi 채택 43/10/11(규칙만 같음)</td><td>12-07~26</td></tr>
+    <tr><td><b>새 봉인</b>(399, 12-25 독립 작성 2명)</td><td>12. 7. 릴리스 규칙만 274/48/69·A.X 279/52/60(9건 잴 수 없음) → 12. 21. 제품 287/43/69·303/45/51 → Kiwi 채택 298/36/65·314/35/50, AI를 부른 턴 291 → 185 → 통합본(27. 1. 2.) 304/34/61·<b>318/33/48</b></td><td>12-25~1-2</td></tr>
+    <tr><td><b>대화 기존 봉인</b>(102)</td><td>기준선 규칙만 62.7% · 규칙+A.X 64.7% → P3 뒤 규칙만 72/15/15 · AI <code>off</code> 77/13/12 → 2~4단계 수정 규칙만 79/10/13·AI 82/9/11 → 점검 뒤 80/10/12·83/9/10 → 구조 해석 82/10/10 → <code>wide</code> 84/8/10 → Windows 83/8/11 → Kanana 비교 때 A.X 85/8/9 → (101건) 12. 21. 제품 80/9/12·A.X 84/8/9 → Kiwi 채택 84/8/9·86/7/8 → 통합본 87/5/9·89/4/8</td><td>12-06~1-2</td></tr>
+    <tr><td><b>2~4단계 K 봉인</b>(64)</td><td>규칙만 32/12/20(50.0%) → 45/3/16 → 점검 뒤 45/4/15(나빠짐 1건, 원인 미특정). AI <code>off</code> 46/3/15 → 46/4/14 → 12. 21. 제품 A.X 46/5/13 → Kiwi 채택 45/5/14(규칙만 같음) → 통합본 규칙만 45/5/14·A.X 45/6/13</td><td>12-06~1-2</td></tr>
+    <tr><td><b>2~4단계 G 봉인</b>(64)</td><td>규칙만 33/13/18 → 42/10/12 → 점검 뒤 44/9/11. AI <code>off</code> 42/10/12 → 44/9/11 → 12. 21. 제품 A.X 44/7/13 → Kiwi 채택 43/10/11(규칙만 같음) → 통합본 규칙만 43/10/11·A.X 42/11/11</td><td>12-07~1-2</td></tr>
     <tr><td><b>봉인 3종 합계</b>(기존·K·G)</td><td>넓게 읽기 175/19/34 · 마디 해석기 177/21/32(미채택) · D4 뒤 두 방식 모두 사례 변화 0</td><td>12-10</td></tr>
-    <tr><td><b>물음꼴 봉인</b>(41)</td><td>규칙만 29 → 38, AI 32 → 37(모든 세트 나빠짐 0) → Kiwi 채택 규칙만·A.X 38/3/0 → 39/2/0</td><td>12-12~26</td></tr>
+    <tr><td><b>물음꼴 봉인</b>(41)</td><td>규칙만 29 → 38, AI 32 → 37(모든 세트 나빠짐 0) → Kiwi 채택 규칙만·A.X 38/3/0 → 39/2/0(통합본 같음)</td><td>12-12~1-2</td></tr>
+    <tr><td><b>고치기 봉인</b>(21, 5~9단계)</td><td>첫 측정 15(잘못 저장 2) → 고친 뒤·통합본 A.X 18/1/2. 개발 39건 39/0/0. 처음 보는 말의 수준은 첫 측정에 가깝다고 본다</td><td>1-1~2</td></tr>
     <tr><td><b>세트 8 봉인</b>(42, 5~10단계·1단계 칸)</td><td>규칙만·규칙+AI 30/6/6 → 35/3/4(나빠짐 0) → 12. 21. 제품·Kiwi 채택 모두 35/4/3(AI를 부른 턴 36 → 23)</td><td>12-14~26</td></tr>
     <tr><td><b>‘달라진 점’ 봉인</b>(세트 5: 30 / 세트 4)</td><td>세트 5 규칙만 20/5/5 → AI 경로 25/0/5(Kanana 비교 때 A.X 26/0/4, Kanana 15/13/2). 세트 4 15/1/14 → 23/0/7</td><td>12-13~14</td></tr>
     <tr><td><b>행위 구조 해석 봉인</b>(18)</td><td>바르게 규칙만 16 → 구조 해석 16(좋아짐 1·나빠짐 1). 개발 54: 41 → 48</td><td>12-07</td></tr>
@@ -592,22 +624,14 @@ tr:nth-child(even) td { background: #F6F8FC; }
     <tr><td><b>의도 판별</b>(가상 25)</td><td>12/25 → 23~24/25(12-03) → A.X 22/25(12-07·Windows 같음, Kanana 16/25)</td><td>12-03~14</td></tr>
     <tr><td><b>추출 재현율</b>(가상)</td><td>규칙+Kanana 1.000·정밀도 0.982(53문장, 11-29) → A.X 0.974(12-01, Windows 같음, Kanana 1.5 재비교 0.991)</td><td>11-29~12-14</td></tr>
   </table>
-  <h2>응답 시간(대표값)</h2>
-  <table class="score">
-    <tr><th style="width:44mm">항목</th><th>값</th></tr>
-    <tr><td>대화 턴(Windows, 사용자 PC)</td><td>중앙값 6.1초·상위 5% 26.6초, 1~10단계 정상 답 205턴 중앙값 6.9초(12-12). Linux <code>wide</code> 중앙값 약 10초·상위 5% 약 31초(12-08)</td></tr>
-    <tr><td>규정 질문(Windows)</td><td>문장 고르기 평균 21.7초 + AI 설명 20~51초(12-12)</td></tr>
-    <tr><td>근거 재정렬(사용자 PC)</td><td>질문당 추가 시간 중앙값 2.2초·최대 4.4초(12-21, 209문항)</td></tr>
-    <tr><td>첫 호출 예열(사용자 PC)</td><td>해석기 16.5 → 5.2초, 구조 해석 14.4 → 3.0초(12-15). 2단계 추천 대기 합계 52.3 → 16.0초(12-15)</td></tr>
-  </table>
-  <div class="foot">징계업무보조 AI 개발 경과 · 24</div>
+  <div class="foot">징계업무보조 AI 개발 경과 · 25</div>
 </section>
 
 <!-- 6. 릴리스별 평가 비교 -->
 <section class="page">
   <span class="num">6</span>
   <h1>릴리스별 평가 비교</h1>
-  <p class="lead">최초 릴리스부터 pilot.398까지, 각 릴리스 커밋의 코드를 <b>같은 PC·같은 봉인 세트·같은 채점 도구</b>로 다시 잰 값이다(바르게 / 잘못 저장 / 놓침). ‘규칙만’은 AI 없이, ‘A.X’는 그 릴리스의 기본 방식에 실제 모델(A.X 4.0 Light, 같은 파일)을 연결한 값. 대화 코드가 같은 릴리스는 한 줄로 묶었다.</p>
+  <p class="lead">각 릴리스 커밋의 코드를 <b>같은 PC·같은 봉인 세트·같은 채점 도구</b>로 잰 값이다(바르게 / 잘못 저장 / 놓침). ‘규칙만’은 AI 없이, ‘A.X’는 그 릴리스의 기본 방식에 실제 모델(A.X 4.0 Light, 같은 파일)을 연결한 값. 대화 코드가 같은 릴리스는 한 줄로 묶었다.</p>
   <table class="score rels" style="table-layout:fixed">
     <colgroup><col style="width:36mm"><col style="width:21mm"><col style="width:21mm"><col style="width:19mm"><col style="width:19mm"><col></colgroup>
     <tr><th rowspan="2">릴리스(일자·커밋)</th><th colspan="2">새 봉인 세트 399건</th><th colspan="2">대화 전반 봉인 101건</th><th rowspan="2">그 릴리스까지의 주된 변화(대화)</th></tr>
@@ -621,19 +645,35 @@ tr:nth-child(even) td { background: #F6F8FC; }
     <tr><td><b>pilot.332</b> 12. 17.<br><span class="small">90c72b4</span></td><td>287/43/69</td><td>303/45/51</td><td>80/9/12</td><td>84/8/9</td><td>‘달라진 점’ 검증 조임, AI 설명 멈추기</td></tr>
     <tr><td><b>pilot.359·369·377</b><br><span class="small">12. 20.~21. · 24e1e4a</span></td><td>287/43/69</td><td>303/45/51</td><td>80/9/12</td><td>84/8/9</td><td>근거 재정렬·검색 모델 줄이기(대화 코드는 마디 해석기 삭제뿐)</td></tr>
     <tr><td><b>pilot.398</b> 12. 26.<br><span class="small">f8e9936</span></td><td>298/36/65</td><td>314/35/50</td><td>84/8/9</td><td>86/7/8</td><td>결함 5건 수정, 형태소 분석기(Kiwi) 판정 채택</td></tr>
-    <tr style="background:#E8EEFC"><td><b>{{RELEASE}}</b><br><span class="small">{{BUILD_DATE}} · {{COMMIT}}</span></td><td colspan="4" style="text-align:center"><b>재지 않음</b>(사용자 결정 12-28)<br><span class="small">12. 26. 개발판(장소·끝맺음 읽기까지) A.X 314/35/50 · 86/7/8, 그 뒤는 미측정</span></td><td style="white-space:normal">장소 AI 고르기, 멈추기, 구조 재편, 되풀이 질문·작성일 ‘모름’</td></tr>
+    <tr><td><b>pilot.427</b> 12. 28.<br><span class="small">8d29f95</span></td><td colspan="4" style="text-align:center"><b>재지 않음</b>(사용자 결정 12-28)<br><span class="small">12. 26. 개발판(장소·끝맺음 읽기까지) A.X 314/35/50 · 86/7/8, 그 뒤는 미측정</span></td><td style="white-space:normal">장소 AI 고르기, 멈추기, 구조 재편, 되풀이 질문·작성일 ‘모름’</td></tr>
+    <tr style="background:#E8EEFC"><td><b>{{RELEASE}}</b><br><span class="small">{{BUILD_DATE}} · {{COMMIT}}</span></td><td>304/34/61</td><td><b>318/33/48</b></td><td>87/5/9</td><td><b>89/4/8</b></td><td style="white-space:normal">항목 고치기·여러 정보 한 번에, 직접 고친 문장 맞춤, 법적 규칙 8개, PR #3·#4 통합 ‡</td></tr>
   </table>
-  <h2 style="margin-top:3mm">다른 봉인 세트(잰 릴리스만) — 윗줄 규칙만, 아랫줄 A.X</h2>
+  <p class="small" style="margin-top:2.2mm;line-height:1.5"><b>읽는 법·조건.</b> * 전체 400건 중 9건을 잴 수 없음(그 판에 없는 질문). 측정 PC: Windows 11·Core Ultra 7 255H·32GB. pilot.195·212·313의 ‘다른 봉인 세트’ 값은 12. 14.~15.에 잰 기록(설명자료 pilot313)이고, 칸 세트의 pilot.313(36/3/3)과 pilot.377(35/4/3)은 채점 도구 판이 달라 1건 차이가 난다. 새 봉인 세트의 기대값은 사람 검수 전이다. † 당시 채점 도구에서 이 세트의 채점 규칙이 빠져 있었다. 12. 26.에 되살려 pilot.313의 20/5/5가 다시 나오는 것까지 확인했고, 이 표의 다른 릴리스는 다시 재지 않았다. ‡ 통합본 커밋 1acf3cb에서 잰 값(27. 1. 2., A.X는 사용자 PC·규칙만은 클라우드 Linux). 그 뒤 제품 코드는 영내 폭행 안내 문구 삭제와 도움말·검색 색인만 바뀌었고 다시 재지 않았다.</p>
+  <p class="small" style="margin-top:2.2mm;line-height:1.5"><b>해석.</b> 새 봉인 세트 기준으로 12. 7. 릴리스 대비 바르게 +35건(A.X)·잘못 저장 −17건. 그 가운데 +24·−7은 12. 21.까지의 제품 개선, +11·−10은 pilot.398의 형태소 판정 채택분이다. AI를 부른 턴은 291 → 185로 줄어 부르지 않은 턴은 1초 안에 답한다. 2~4단계 K·G 세트는 pilot.398에서 A.X 기준 각각 1건씩 나빠졌다(7장 ‘알려진 약점’). 이번 릴리스는 pilot.398보다 새 봉인 바르게 +4·잘못 저장 −2로 차이가 작고, 2~4단계 K·G의 잘못 저장은 1건씩 늘었다. 얻은 것은 정확도보다 고치기·기한·절차 점검 기능이다.</p>
+  <div class="foot">징계업무보조 AI 개발 경과 · 26</div>
+</section>
+
+<!-- 6-2. 다른 봉인 세트·응답 시간 -->
+<section class="page">
+  <h1>다른 봉인 세트와 응답 시간</h1>
+  <p class="lead">다른 봉인 세트는 잰 릴리스만 적었다(윗줄 규칙만, 아랫줄 A.X). 조건과 표시(†·‡)는 앞쪽 설명과 같다.</p>
   <table class="score">
-    <tr><th style="width:52mm">세트(건수)</th><th>pilot.195</th><th>pilot.212</th><th>pilot.313</th><th>pilot.377</th><th>pilot.398</th></tr>
-    <tr><td><b>물음표 없는 질문</b>(41)</td><td>29/12/0<br>28/13/0</td><td>29/12/0<br>32/9/0</td><td>38/3/0<br>38/3/0</td><td>38/3/0<br>38/3/0</td><td><b>39/2/0<br>39/2/0</b></td></tr>
-    <tr><td><b>5~10단계·1단계 칸</b>(42)</td><td>31/5/6<br>31/5/6</td><td>31/5/6<br>31/5/6</td><td>36/3/3<br>36/3/3</td><td>35/4/3<br>35/4/3</td><td><b>35/4/3<br>35/4/3</b></td></tr>
-    <tr><td><b>4단계 ‘달라진 점’</b>(30)</td><td>14/7/9<br>13/8/9</td><td>14/7/9<br>14/7/9</td><td>20/5/5<br>26/0/4</td><td colspan="2" style="text-align:center">다시 재지 않음 †</td></tr>
-    <tr><td><b>2~4단계 K</b>(64)<br><b>2~4단계 G</b>(64)</td><td colspan="3" style="text-align:center">이 표의 방식으로는 재지 않음(5장 표의 당시 기록 참고)</td><td>K 45/4/15 · 46/5/13<br>G 44/9/11 · 44/7/13</td><td><b>K 45/4/15 · 45/5/14<br>G 44/9/11 · 43/10/11</b></td></tr>
+    <tr><th style="width:52mm">세트(건수)</th><th>pilot.195</th><th>pilot.212</th><th>pilot.313</th><th>pilot.377</th><th>pilot.398</th><th>이번 릴리스 ‡</th></tr>
+    <tr><td><b>물음표 없는 질문</b>(41)</td><td>29/12/0<br>28/13/0</td><td>29/12/0<br>32/9/0</td><td>38/3/0<br>38/3/0</td><td>38/3/0<br>38/3/0</td><td>39/2/0<br>39/2/0</td><td><b>39/2/0<br>39/2/0</b></td></tr>
+    <tr><td><b>5~10단계·1단계 칸</b>(42)</td><td>31/5/6<br>31/5/6</td><td>31/5/6<br>31/5/6</td><td>36/3/3<br>36/3/3</td><td>35/4/3<br>35/4/3</td><td>35/4/3<br>35/4/3</td><td><b>35/4/3<br>35/4/3</b></td></tr>
+    <tr><td><b>4단계 ‘달라진 점’</b>(30)</td><td>14/7/9<br>13/8/9</td><td>14/7/9<br>14/7/9</td><td>20/5/5<br>26/0/4</td><td colspan="3" style="text-align:center">다시 재지 않음 †</td></tr>
+    <tr><td><b>2~4단계 K</b>(64)<br><b>2~4단계 G</b>(64)</td><td colspan="3" style="text-align:center">이 표의 방식으로는 재지 않음(5장 표의 당시 기록 참고)</td><td>K 45/4/15 · 46/5/13<br>G 44/9/11 · 44/7/13</td><td>K 45/4/15 · 45/5/14<br>G 44/9/11 · 43/10/11</td><td><b>K 45/5/14 · 45/6/13<br>G 43/10/11 · 42/11/11</b></td></tr>
+    <tr><td><b>5~9단계 고치기</b>(21)</td><td colspan="5" style="text-align:center">세트가 27. 1. 1.에 생김 — 앞선 릴리스는 재지 않음</td><td>—<br><b>18/1/2</b></td></tr>
   </table>
-  <p class="small" style="margin-top:2.2mm;line-height:1.5"><b>읽는 법·조건.</b> * 전체 400건 중 9건을 잴 수 없음(그 판에 없는 질문). 측정 PC: Windows 11·Core Ultra 7 255H·32GB. pilot.195·212·313의 ‘다른 봉인 세트’ 값은 12. 14.~15.에 잰 기록(설명자료 pilot313)이고, 칸 세트의 pilot.313(36/3/3)과 pilot.377(35/4/3)은 채점 도구 판이 달라 1건 차이가 난다. 새 봉인 세트의 기대값은 사람 검수 전이다. † 당시 채점 도구에서 이 세트의 채점 규칙이 빠져 있었다. 12. 26.에 되살려 pilot.313의 20/5/5가 다시 나오는 것까지 확인했고, 이 표의 다른 릴리스는 다시 재지 않았다.</p>
-  <p class="small" style="margin-top:2.2mm;line-height:1.5"><b>해석.</b> 새 봉인 세트 기준으로 12. 7. 릴리스 대비 바르게 +35건(A.X)·잘못 저장 −17건. 그 가운데 +24·−7은 12. 21.까지의 제품 개선, +11·−10은 pilot.398의 형태소 판정 채택분이다. AI를 부른 턴은 291 → 185로 줄어 부르지 않은 턴은 1초 안에 답한다. 2~4단계 K·G 세트는 pilot.398에서 A.X 기준 각각 1건씩 나빠졌다(7장 ‘알려진 약점’).</p>
-  <div class="foot">징계업무보조 AI 개발 경과 · 25</div>
+  <h2>응답 시간(대표값)</h2>
+  <table class="score">
+    <tr><th style="width:44mm">항목</th><th>값</th></tr>
+    <tr><td>대화 턴(Windows, 사용자 PC)</td><td>중앙값 6.1초·상위 5% 26.6초, 1~10단계 정상 답 205턴 중앙값 6.9초(12-12). Linux <code>wide</code> 중앙값 약 10초·상위 5% 약 31초(12-08). 통합본(27. 1. 2., Windows) 봉인 399건 중앙값 0.0초·상위 5% 15.7초·최대 44.8초, 다른 세트 상위 5% 12~23초</td></tr>
+    <tr><td>규정 질문(Windows)</td><td>문장 고르기 평균 21.7초 + AI 설명 20~51초(12-12)</td></tr>
+    <tr><td>근거 재정렬(사용자 PC)</td><td>질문당 추가 시간 중앙값 2.2초·최대 4.4초(12-21, 209문항)</td></tr>
+    <tr><td>첫 호출 예열(사용자 PC)</td><td>해석기 16.5 → 5.2초, 구조 해석 14.4 → 3.0초(12-15). 2단계 추천 대기 합계 52.3 → 16.0초(12-15)</td></tr>
+  </table>
+  <div class="foot">징계업무보조 AI 개발 경과 · 27</div>
 </section>
 
 <!-- 6. 남은 과제 -->
@@ -647,28 +687,25 @@ tr:nth-child(even) td { background: #F6F8FC; }
       <li>Windows 백업·복원 실측.</li>
       <li>한글 저장 되가져오기: <b>실제 한글이 저장한 파일·Windows 실측 미실시</b>(시험은 XML 글을 바꿔 다시 쓴 파일).</li>
       <li>처분사전통지서(D32P)·서면경고 서식의 한글 화면 확인.</li>
-      <li>안정성 수정(12-12)·의미 검색 먼저 열림 수정(12-13)·모델 늦게 찾기(12-07)의 설치본 화면 확인.</li>
       <li>한글에서 서식별(쪽을 넘는 표·위원 줄 추가·별지 제9호 쪽 나눔) 확인, 챗봇 창 글꼴·상징물의 설치본 화면 확인.</li>
-      <li>근거 재정렬(12-20): 설치해서 화면으로 확인, 낮은 사양 PC의 시간·메모리(재정렬 약 +0.5GB, 5분 쓰지 않으면 반환).</li>
+      <li>근거 재정렬(12-20, 약 +0.5GB)·형태소 분석기(12-26, 약 +0.33GB): 낮은 사양(16GB) PC의 시간·메모리.</li>
       <li>576초 한 턴(12-12 Windows) 원인 미확인.</li>
-      <li>형태소 분석기(12-26): 낮은 사양(16GB) PC의 메모리(약 +0.33GB)·시작 시간, 설치해서 화면으로 확인. 작은 Kiwi 모델은 재지 않음.</li>
-      <li>이번 릴리스(멈추기·행위 장소 고르기·되풀이 질문·자료 작성일)의 설치본 화면, 되풀이·작성일 변경 뒤 실제 A.X로 새로 돌린 대화.</li>
+      <li>멈추기·행위 장소 고르기·되풀이 질문(pilot.427)과 항목 고치기·작성 완료 때 차이 알림·법적 규칙 표시(이번 릴리스)의 설치본 화면. 안정성 수정(12-12)·의미 검색 먼저 열림 수정(12-13)·근거 재정렬도 설치본 화면은 미확인.</li>
     </ul></div>
     <div class="box amber"><h4>배포 전 필수·자료 대기</h4><ul>
-      <li><b>자료 업데이트 신뢰 공개키</b>: <code>backend/app/updates/trusted_keys.json</code>이 비어 있음. 등록 없이 배포하면 그 설치본은 업데이트를 받지 못함(개인키는 저장소·프로그램에 넣지 않음).</li>
-      <li>법적 규칙은 전부 <code>under_review</code>(검토된 규칙 0) — 법무 검토 전까지 자동 판정 없음.</li>
+      <li><b>자료 업데이트 신뢰 공개키</b>: <code>backend/app/updates/trusted_keys.json</code>이 비어 있음. 등록 없이 배포하면 그 설치본은 업데이트를 받지 못함(개인키는 저장소·프로그램에 넣지 않음). 사용자 결정(27. 1. 1.)으로 지금은 그대로 둠.</li>
+      <li>법적 규칙 8개는 <code>reviewed</code>(12-31 답변, 검토자·검토일 칸은 비어 있음). 새 규칙을 더하거나 기준을 넓히면 다시 검토. 위원의 신분(장교·부사관)을 대화로 받지 않아 부사관 위원 출석은 대부분 ‘확인 필요’.</li>
       <li>육군규정 서식 대기(자리만): 진술서·진술조서·상벌발췌확인서·피해자 권리 안내서·피해자 일정 안내서·투표용지·불요구 사유서(D32). 별지 제3호는 연결 안 함.</li>
       <li>교재: 실제 교재가 오면 변환 보고 확인 → 교재만 본 작성자의 새 평가 세트 → 문턱·답 없는 질문 거르기 재측정(지금 수치는 대리 자료 편람). 조문 교차 연결·가상 질문 색인은 미구현.</li>
       <li>군무원 징계 종류(투표용지 참고): 군무원인사법 원문이 자료 패키지에 없음.</li>
     </ul></div>
     <div class="box"><h4>알려진 약점·결정 대기</h4><ul>
       <li>대화 봉인 나빠짐 원인 미특정: K 1건(12-07), H051·H057 놓침(12-08 <code>wide</code>), 구조 해석 1건(12-07).</li>
-      <li><b>Kiwi 채택(12-26) 뒤 봉인에서 나빠진 8건</b>: B139·B147·H052(미특정), H102(절 분리), K4-056·G3-013·G4-044(명칭 지시문), G4-037(사전 판단). 개발 세트에서 재현되지 않음 — 요소는 <code>DA_MORPH</code>로 골라 켜 가린다.</li>
+      <li><b>Kiwi 채택(12-26) 뒤 봉인에서 나빠진 8건</b>: B139·B147·H052(미특정), H102(절 분리), K4-056·G3-013·G4-044(명칭 지시문), G4-037(사전 판단). 개발 세트에서 재현되지 않음.</li>
       <li>결정 대기(12-07): 건명 ‘모름’일 때 징계부가금 자동 판단.</li>
       <li>행위 장소: 떠난 곳만 말한 문장(‘위병소에서 출발해’)은 그대로 장소로 읽음(봉인 6/15), ‘에서’가 둘이면 앞 장소를 고르는 일이 있음(12-27).</li>
-      <li>말로 고치기(12-27 발견, 미수정): 위원이 없는 사건에서 ‘위원을 5명으로 바꿔 줘’가 위원회 이름을 바꿈, ‘처분서 실제 받은 일시를 …로 바꿔 줘’가 1단계 행위 일시를 바꿈.</li>
-      <li>행위 구조 해석 한계: 보기의 역할 순서를 따라 하는 경향, 날짜 없는 둘째 행위, ‘부터 까지’ 잔여.</li>
-      <li>문장 규칙의 남은 결함: 조사 없이 이어진 두 일시.</li>
+      <li>고치기: 7단계에서 피해자를 고치는 말은 어느 항목인지 되물음. 비위 일시를 고쳐도 행위 내용 칸에는 옛 시각이 남음(만들어진 문장은 맞음). 표와 글자가 겹치지 않는 건명에는 가까운 건명을 보이지 못함. 이름 없이 값만 적은 ‘12. 6., 여단장, 소회의실’에서 AI가 위원회 이름에 ‘여단장’을 넣음(27-1-2).</li>
+      <li>행위 구조 해석 한계: 보기의 역할 순서를 따라 하는 경향, 날짜 없는 둘째 행위, ‘부터 까지’ 잔여, 조사 없이 이어진 두 일시.</li>
 
 
     </ul></div>
@@ -683,7 +720,7 @@ tr:nth-child(even) td { background: #F6F8FC; }
     </ul></div>
   </div>
   <div class="callout">이어받을 때 먼저 할 일: <code>CLAUDE.md</code>의 ‘반드시 지킬 것’과 ‘명령’ 절을 읽고, <code>scripts/golden.py</code>로 기준을 만든 뒤 변경 → 골든 비교 → 관련 시험·개발 세트 → 묶음 끝에 봉인 세트 순서로 확인한다. 봉인 세트 문장은 열어 보지 않는다.</div>
-  <div class="foot">징계업무보조 AI 개발 경과 · 26</div>
+  <div class="foot">징계업무보조 AI 개발 경과 · 28</div>
 </section>
 
 </body>
