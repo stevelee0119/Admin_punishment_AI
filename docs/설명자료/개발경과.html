@@ -502,7 +502,7 @@ tr:nth-child(even) td { background: #F6F8FC; }
     <li><span class="k ops">운영</span><b>두 브랜치를 하나로</b>: PR #3(질문 단위 재편, pilot.427)의 구조에 PR #4(위 12. 31.~1. 1.)의 기능을 다시 이었다. 39개 파일이 충돌해 줄 단위 병합 대신 기능별로 옮기고, 같은 입력 2,854건을 세 코드에 넣어 사례마다 어느 쪽 동작인지 대조했다(<code>scripts/merge_check.py</code>, 퇴보 의심 0). 독립 검토에서 찾은 결함 5건도 고쳤다.</li>
     <li><span class="k ev">평가</span><b>Windows 실측</b>(실제 A.X, 통합 전 → 통합본): 봉인 6종 711건 565·61·85 → <b>568·60·83</b>, 개발 6종 739건 687·18·34 → 688·18·33. 차이가 작아 정확도가 올랐다고 보지 않는다. 합치면서 나빠지지 않았다는 확인이다. 정상 경로 4종 다른 칸 0, 되풀이 34/34, 여러 항목 한 번에 23/23, 백엔드 3,480 통과.</li>
     <li><span class="k ops">운영</span><b>갈라짐 예방 규칙</b>(사용자 결정): ① 릴리스는 <code>main</code>에 병합한 커밋으로만 — CI의 <code>release-source</code> 작업(<code>scripts/check_release_source.py</code>)이 막는다. ② 작업 전 열린 PR과 최신 릴리스 포함을 확인. ③ 대화 엔진은 한 번에 한 브랜치에서만.</li>
-    <li>영내 폭행 사건에 ‘우위를 이용한 행위인지 확인’을 권하던 문구 삭제(사용자 결정).</li>
+    <li><span class="k ops">운영</span><b>릴리스 v0.1.0-pilot.524 게시</b>: Linux·Windows 시험과 설치본 점검 통과. 설치본 zip 758MB.</li>
   </ul></div>
   <div class="foot">징계업무보조 AI 개발 경과 · 20</div>
 </section>
