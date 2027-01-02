@@ -12,6 +12,7 @@ import { appVersion } from '../lib/version';
 import { ErrorBoundary } from './ErrorBoundary';
 import { AiNotice } from './AiNotice';
 import { ErrorBanner } from './ui';
+import { UpdateNotice } from './UpdateNotice';
 
 /** 신규 사건: 서버에서 임시 사건을 즉시 만든다. 재클릭 방지 + Idempotency-Key(PRD §3.1). */
 export function useCreateCase() {
@@ -138,7 +139,7 @@ export function AppShell({ auth }: { auth: AuthStatus }) {
         <OutpostScene />
         <div className="foot">
           <button type="button" className="nb" aria-label="잠금" title="잠금" onClick={lock}><LockIcon /><span className="lbl">잠금</span></button>
-          <div className="sb-status lbl"><span className="live" aria-hidden="true" />오프라인, 암호화 저장<br />{auth.auto_lock_minutes}분 동안 쓰지 않으면 잠금
+          <div className="sb-status lbl"><span className="live" aria-hidden="true" />이 PC에만 암호화 저장<br />{auth.auto_lock_minutes}분 동안 쓰지 않으면 잠금
             {auth.profile === 'development' && <span className="dev">개발 프로필</span>}</div>
           <div className="sb-ver lbl" aria-label="프로그램 버전">{appVersion()}</div>
         </div>
@@ -146,6 +147,7 @@ export function AppShell({ auth }: { auth: AuthStatus }) {
       {err ? <div style={{ position: 'absolute', left: 220, top: 8, zIndex: 60 }}><ErrorBanner error={err} /></div> : null}
       <div className="app-main">
         <BackupNotice />
+        <UpdateNotice />
         <AiNotice />
         <div className="app-page"><ErrorBoundary resetKey={loc.pathname}><Outlet /></ErrorBoundary></div>
       </div>

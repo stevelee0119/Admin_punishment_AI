@@ -45,7 +45,8 @@ def _register_settings(app, ctx) -> None:
         b = await ctx.body_of(request)
         schemas.check(b, schemas.SettingsPatch)  # 값 종류 검사(틀리면 400)
         # ai.enabled: AI 사용 여부(이 PC의 사용 설정 파일에 적음) · notice.ai_ack: 'AI 사용 안내'를 확인한 판(시작 화면이 한 번 받음)
-        allowed = {"recipient.routes": list, "ai.enabled": bool, "notice.ai_ack": str, **{k: str for k in versions.SETTINGS_KEYS}}
+        # notice.content_ack: '법령·자료가 바뀌었어요' 알림을 확인한 자료 번호
+        allowed = {"recipient.routes": list, "ai.enabled": bool, "notice.ai_ack": str, "notice.content_ack": str, **{k: str for k in versions.SETTINGS_KEYS}}
         if ctx.settings.is_development:
             allowed["dev.demo_block_step"] = (int, type(None))
         for k, v in (b.get("values") or {}).items():

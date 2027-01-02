@@ -272,3 +272,9 @@ def test_line_endings_do_not_change_the_number(tmp_path):
     lf = CB.digest(root)
     f.write_bytes(f.read_bytes().replace(b"\n", b"\r\n"))
     assert CB.digest(root) == lf != before
+
+
+def test_seen_notice_is_remembered(api):
+    """'법령·자료가 새 판으로 바뀌었어요' 알림은 확인한 번호를 저장소에 남겨 한 번만 보인다(화면 UpdateNotice)."""
+    assert api.patch("/v1/settings", {"values": {"notice.content_ack": "2027.201.1"}}).status_code == 200
+    assert api.get("/v1/settings").json()["data"]["values"]["notice.content_ack"] == "2027.201.1"

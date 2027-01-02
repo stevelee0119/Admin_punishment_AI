@@ -76,6 +76,8 @@
 .cc { display: flex; align-items: center; justify-content: center; flex: 1; }
 .tt { margin: 0; font-size: 16px; }
 .banner { display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; border-radius: 10px; font-size: 14px; }
+.banner .btn { flex: none; }
+.banner ul { margin: 4px 0 0; padding-left: 18px; }
 .banner.w { background: var(--warn-bg); color: var(--warn); }
 .banner.e { background: var(--err-bg); color: var(--err); }
 .banner.info { background: var(--select); color: var(--brand-strong); }
