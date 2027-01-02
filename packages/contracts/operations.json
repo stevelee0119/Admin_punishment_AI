@@ -233,6 +233,19 @@
    "method": "POST",
    "path": "/v1/restores/commit"
   },
+  "recovery.view": {
+   "method": "GET",
+   "path": "/v1/recovery"
+  },
+  "recovery.reopen": {
+   "method": "POST",
+   "path": "/v1/recovery/reopen",
+   "session": "capture"
+  },
+  "recovery.startOver": {
+   "method": "POST",
+   "path": "/v1/recovery/start-over"
+  },
   "updates.inspect": {
    "method": "POST",
    "path": "/v1/updates/inspect",

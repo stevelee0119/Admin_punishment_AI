@@ -133,6 +133,13 @@ def _register_backups(app, ctx) -> None:
     ctx._import_path = _import_path  # 자료 업데이트(routes_updates)·복원이 함께 쓴다
 
 
+SWAP_NOTICE = {  # 지금 저장소의 상태(AppState.vault)마다 복원하면 현재 자료가 어떻게 되는지
+    "ok": "복원하면 현재 자료를 이 백업으로 바꿉니다. 바꾸기 전에 현재 자료를 자동으로 안전 백업합니다.",
+    "damaged": "복원하면 현재 자료를 이 백업으로 바꿉니다. 깨진 저장소는 백업할 수 없어, 있던 파일을 30일 동안 옆에 둡니다.",
+    "new": "이 백업의 사건과 설정으로 시작합니다.",
+}
+
+
 def _register_restores(app, ctx) -> None:
     # ---------- 복원 ----------
     @app.post("/v1/restores/inspect")
@@ -154,7 +161,7 @@ def _register_restores(app, ctx) -> None:
         if res["schema_version"] > state_schema():
             raise ApiError(422, "BACKUP_SCHEMA_NEWER", "이 앱보다 새 버전에서 만든 백업이라 복원할 수 없습니다.")
         return _ok({**out, "commit_available": True,
-                    "notices": ["복원하면 현재 자료를 이 백업으로 바꿉니다. 바꾸기 전에 현재 자료를 자동으로 안전 백업합니다.",
+                    "notices": [SWAP_NOTICE[ctx.state.vault()["state"]],
                                 "복원 후에는 백업 당시 비밀번호로 잠금 해제해야 합니다(잊었다면 백업 당시 본인 확인 질문으로 초기화).",
                                 "백업 이후 삭제한 사건이 다시 나타날 수 있습니다."]}, request.state.rid)
 

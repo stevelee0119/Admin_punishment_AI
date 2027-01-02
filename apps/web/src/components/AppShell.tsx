@@ -66,6 +66,16 @@ function useAutoBackup() {
   }, [qc]);
 }
 
+/** 쓰다가 저장소 일부가 깨진 것을 알았을 때(2027-01-02). 백업은 만들 수 없으므로 백업 알림 대신 보인다. */
+function DamageNotice() {
+  return (
+    <div className="banner e" role="alert">
+      <span style={{ flex: 1 }}>사건 자료 일부가 깨졌어요. 읽히는 사건의 문서를 먼저 저장하고, 백업에서 복원해 주세요.</span>
+      <Link className="btn sm" to="/recover">복원하기</Link>
+    </div>
+  );
+}
+
 /** 백업 알림(2026-12-17): 실패는 고칠 때까지, 외부 보관 권유(30일)는 '나중에'를 누르면 다음에 잠금을 풀 때까지 숨긴다. */
 export function BackupNotice() {
   const q = useQuery({ queryKey: ['settings', 'backup'], queryFn: async () => (await invoke<BackupHealth>('backups.status', {})).data });
@@ -147,7 +157,7 @@ export function AppShell({ auth }: { auth: AuthStatus }) {
       </nav>
       {err ? <div style={{ position: 'absolute', left: 220, top: 8, zIndex: 60 }}><ErrorBanner error={err} /></div> : null}
       <div className="app-main">
-        <BackupNotice />
+        {auth.vault?.state === 'damaged' ? <DamageNotice /> : <BackupNotice />}
         <UpdateNotice />
         <LawNotice />
         <AiNotice />

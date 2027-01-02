@@ -194,8 +194,9 @@ def _register_hangul(app, ctx) -> None:
     @app.post("/v1/cases/{case_id}/hangul-sync")
     async def hangul_sync(request: Request, case_id: str):
         """한글로 연 사본이 저장되었으면 읽어 반영한다(화면이 몇 초마다 부름). 바뀐 칸은 사건 정보·혐의사실·이 문서 칸에 넣고
-        (반영 알림·'취소해 주세요'로 되돌림), 저장한 파일은 이 문서의 새 판으로 둔다. 바뀐 것이 없으면 아무것도 하지 않는다."""
-        ov = ctx.session(request)
+        (반영 알림·'취소해 주세요'로 되돌림), 저장한 파일은 이 문서의 새 판으로 둔다. 바뀐 것이 없으면 아무것도 하지 않는다.
+        사용자가 한 일이 아니므로 자동 잠금 시간을 늘리지 않는다(touch=False)."""
+        ov = ctx.state.require(request.headers.get("X-DA-Session"), touch=False)
         b = await ctx.body_of(request)
         schemas.check(b, schemas.StepBody)  # 값 종류 검사(틀리면 400)
         step = int(b["step"]) if b.get("step") else None

@@ -17,6 +17,13 @@
     "appId": "kr.mil.discipline-assistant.dev",
     "productName": "DisciplineAssistant",
     "asar": true,
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true
+    },
     "publish": null,
     "electronLanguages": [
       "ko",
@@ -28,13 +35,7 @@
       "hangul.mjs",
       "preload.cjs",
       "package.json",
-      "build/icon.png"
-    ],
-    "extraResources": [
-      {
-        "from": "../web/dist",
-        "to": "web"
-      },
+      "build/icon.png",
       {
         "from": "../../packages/bridge",
         "to": "bridge"
@@ -44,12 +45,18 @@
         "to": "contracts"
       },
       {
-        "from": "../../packages/content/trusted_keys.json",
-        "to": "contracts/trusted_keys.json"
-      },
+        "from": "../../packages/content",
+        "to": "contracts",
+        "filter": [
+          "trusted_keys.json",
+          "models.json"
+        ]
+      }
+    ],
+    "extraResources": [
       {
-        "from": "../../packages/content/models.json",
-        "to": "contracts/models.json"
+        "from": "../web/dist",
+        "to": "web"
       },
       {
         "from": "../../backend/dist/DisciplineAssistantBackend",

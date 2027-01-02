@@ -8,6 +8,8 @@ export type AuthStatus = {
   profile: string;
   auto_lock_minutes: number;
   recovery_method?: 'questions' | 'recovery_key' | 'none';
+  /** 저장소 상태. 깨졌으면 code에 까닭(RecoverPage의 SITUATION). */
+  vault?: { state: 'ok' | 'new' | 'damaged'; code?: string };
   ai: { available: boolean; kind: string; build_id: string; reason: string | null };
 };
 

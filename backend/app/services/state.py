@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import json
 import logging
 import secrets
 import threading
@@ -15,6 +16,7 @@ from ..backup import recovery
 from ..backup import service as backup_svc
 from ..config import Settings
 from ..domain.errors import ApiError, locked
+from ..domain.util import load_json, replace_synced
 from ..repositories.db import Database, is_damaged
 from ..security.vault import VaultError, VaultHeader, derive_subkeys
 from datetime import datetime, timedelta, timezone
@@ -42,13 +44,24 @@ class AppState:
         self._failed_attempts = 0
         self._migrate_backup: dict | None = None
         self._damage: str | None = None  # 열어 본 뒤에 안 이상(파일만 봐서는 모르는 것)
-        self._forget_answers()
+        self._answers_file = settings.data_dir / "answer-attempts.json"
+        self._reset_tokens: dict[str, tuple[bytes, float]] = {}
 
     def _forget_answers(self) -> None:
-        # 본인 확인 답 실패 횟수 제한(메모리, 2026-12-05): 5번 틀리면 5분 기다린다.
-        self._qa_fails = 0
-        self._qa_blocked_until = 0.0
+        self._note_answers(0, 0.0)
         self._reset_tokens: dict[str, tuple[bytes, float]] = {}
+
+    # 본인 확인 답 실패 횟수 제한(2026-12-05): 5번 틀리면 5분 기다린다. 껐다 켜서 다시 세지 못하게 파일에 둔다(사건 정보 없음).
+    def _answers(self) -> tuple[int, float]:
+        d = load_json(self._answers_file, dict)[0] or {}
+        fails, until = d.get("fails"), d.get("blocked_until")
+        return (fails if isinstance(fails, int) else 0), (until if isinstance(until, (int, float)) else 0.0)
+
+    def _note_answers(self, fails: int, blocked_until: float) -> None:
+        if fails or blocked_until:
+            replace_synced(self._answers_file, json.dumps({"fails": fails, "blocked_until": blocked_until}))
+        else:
+            self._answers_file.unlink(missing_ok=True)
 
     # --- 상태 조회 ---
     def status(self) -> dict:
@@ -224,26 +237,24 @@ class AppState:
 
     def verify_answers(self, answers) -> str:
         """답이 맞으면 짧게 쓰는 초기화 표(메모리에만 둠)를 돌려준다. 비밀번호는 아직 바꾸지 않는다."""
-        now = time.monotonic()
         with self._lock:
-            if now < self._qa_blocked_until:
-                wait = int(self._qa_blocked_until - now) + 1
+            fails, until = self._answers()
+            wait = min(int(until - time.time()) + 1, self.QA_WAIT_SECONDS)  # PC 시각을 뒤로 돌려도 정한 시간보다 오래 막지 않는다
+            if until and wait > 0:
                 raise ApiError(429, "TOO_MANY_ATTEMPTS", f"답을 여러 번 틀렸습니다. {max(1, round(wait / 60))}분 뒤에 다시 해 주세요.",
                                details={"retry_after_seconds": wait})
         try:
             dek = self.header.verify_answers(answers)
         except VaultError as e:
             with self._lock:
-                self._qa_fails += 1
-                left = self.QA_MAX_FAILS - self._qa_fails
-                if left <= 0:
-                    self._qa_fails = 0
-                    self._qa_blocked_until = time.monotonic() + self.QA_WAIT_SECONDS
+                fails = self._answers()[0] + 1
+                left = self.QA_MAX_FAILS - fails
+                self._note_answers(fails, 0.0) if left > 0 else self._note_answers(0, time.time() + self.QA_WAIT_SECONDS)
             code = 404 if e.code == "QUESTIONS_NOT_SET" else 401
             msg = e.message if left > 0 or code == 404 else "답을 여러 번 틀렸습니다. 5분 뒤에 다시 해 주세요."
             raise ApiError(code, e.code, msg, details={"attempts_left": max(0, left)}) from e
         with self._lock:
-            self._qa_fails = 0
+            self._note_answers(0, 0.0)
             self._reset_tokens = {k: v for k, v in self._reset_tokens.items() if v[1] > time.monotonic()}
             tok = secrets.token_urlsafe(32)
             self._reset_tokens[tok] = (dek, time.monotonic() + self.RESET_TOKEN_SECONDS)

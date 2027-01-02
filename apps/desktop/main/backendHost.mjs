@@ -2,7 +2,7 @@
 import { app, dialog } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
-import { OPERATOR, commonDir, createBridge, dataDir, log, modelCandidates, modelManifest, operations, packaged, pins, repo, safeStderr, shell, startBackend } from './env.mjs';
+import { DATA_DIR, OPERATOR, commonDir, createBridge, dataDir, log, modelCandidates, modelManifest, operations, packaged, pins, repo, safeStderr, shell, startBackend } from './env.mjs';
 import { fileDialogs } from './fileDialogs.mjs';
 
 function backendCommand() {
@@ -80,8 +80,7 @@ function onBackendExit(code, signal) {
 /** 백엔드 실행 방법을 정하고 bridge를 만든다. 실제로 띄우는 것은 startBackendOnce(화면을 불러온 뒤). */
 export function launchBackend() {
   const cmd = backendCommand();
-  const env = { DA_PROFILE: process.env.DA_PROFILE || (packaged ? 'production' : 'development') };
-  if (process.env.DA_DATA_DIR) env.DA_DATA_DIR = process.env.DA_DATA_DIR;
+  const env = { DA_PROFILE: packaged ? 'production' : process.env.DA_PROFILE || 'development', DA_DATA_DIR: DATA_DIR };
   if (OPERATOR) env.DA_OPERATOR = '1';
   Object.assign(env, modelEnv());
   backendSpec = { ...cmd, env };

@@ -6,6 +6,7 @@ ctx는 create_app이 만든 공용 상태(설정·잠금 해제 상태·지금 A
 from __future__ import annotations
 
 from fastapi import Request
+from ..dialogue import turn_guard
 from .reply import _ok
 from .schemas import QuestionsSet, Unlock, check
 
@@ -41,8 +42,11 @@ def register(app, ctx) -> None:
 
     @app.post("/v1/auth/lock")
     async def auth_lock(request: Request):
-        ctx.before_lock()
-        ctx.state.lock()
+        def work():
+            turn_guard.settle()  # 처리 중인 대화를 멈추거나 끝낸 뒤 닫는다(끝내지 못하면 다음에 잠금을 풀 때 되돌린다)
+            ctx.before_lock()
+            ctx.state.lock()
+        await ctx.off(work)
         return _ok({"locked": True}, request.state.rid)
 
     @app.post("/v1/auth/recover")

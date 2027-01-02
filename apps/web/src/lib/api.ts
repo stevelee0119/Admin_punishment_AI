@@ -40,6 +40,11 @@ export function setLockedHandler(fn: () => void) {
   onLocked = fn;
 }
 
+let onDamaged: (() => void) | null = null;
+export function setDamagedHandler(fn: () => void) {
+  onDamaged = fn;
+}
+
 export async function invoke<T = any>(op: string, payload: Payload = {}): Promise<{ data: T; meta: any }> {
   let r: { status: number; body: any };
   try {
@@ -50,6 +55,7 @@ export async function invoke<T = any>(op: string, payload: Payload = {}): Promis
   if (r.status >= 200 && r.status < 300) return r.body;
   const e = r.body?.error || {};
   if (r.status === 401 && e.code === 'LOCKED') onLocked?.();
+  if (e.code === 'VAULT_DAMAGED') onDamaged?.();
   throw new ApiError(r.status, e.code || 'UNKNOWN', e.message || '요청을 처리하지 못했습니다.', e.details || {}, e.field_errors || [], !!e.retryable);
 }
 

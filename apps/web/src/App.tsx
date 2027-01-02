@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { setLockedHandler } from './lib/api';
+import { setDamagedHandler, setLockedHandler } from './lib/api';
 import { useAuthStatus } from './lib/auth';
 import { AppShell } from './components/AppShell';
+import { RecoverPage } from './pages/RecoverPage';
 import { SetupPage } from './pages/SetupPage';
 import { UnlockPage } from './pages/UnlockPage';
 import { WelcomePage } from './pages/WelcomePage';
@@ -32,6 +33,7 @@ export function App() {
       qc.clear();
       nav('/unlock', { replace: true });
     });
+    setDamagedHandler(() => { qc.invalidateQueries({ queryKey: ['auth'] }); });  // 상태를 다시 읽으면 아래에서 복구 화면으로 간다
   }, [nav, qc]);
 
   if (auth.isLoading) return <div className="cc" style={{ height: '100vh' }}><div style={{ width: 320 }}><Skeleton /></div></div>;
@@ -46,15 +48,19 @@ export function App() {
       </div>
     );
   const s = auth.data!;
-  if (!s.unlocked && !welcomed) return <WelcomePage firstRun={!s.setup_done} onEnter={() => { welcomedOnce = true; setWelcomed(true); }} />;
-  const publicPaths = ['/setup', '/unlock'];
-  if (!s.setup_done && loc.pathname !== '/setup') return <Navigate to="/setup" replace />;
+  // 저장소가 깨졌으면 로그인·최초 설정 대신 복구 화면(2027-01-02). 일부만 깨졌으면 쓰던 화면에서 알리고 고르게 한다.
+  const broken = !s.unlocked && s.vault?.state === 'damaged' && s.vault.code !== 'pages_damaged';
+  if (broken && loc.pathname !== '/recover') return <Navigate to="/recover" replace />;
+  if (!s.unlocked && !broken && !welcomed) return <WelcomePage firstRun={!s.setup_done} onEnter={() => { welcomedOnce = true; setWelcomed(true); }} />;
+  const publicPaths = ['/setup', '/unlock', '/recover'];
+  if (!s.setup_done && !['/setup', '/recover'].includes(loc.pathname)) return <Navigate to="/setup" replace />;
   if (s.setup_done && !s.unlocked && !publicPaths.includes(loc.pathname)) return <Navigate to="/unlock" replace />;
 
   return (
     <Routes>
       <Route path="/setup" element={<SetupPage />} />
       <Route path="/unlock" element={<UnlockPage />} />
+      <Route path="/recover" element={<RecoverPage />} />
       <Route element={<AppShell auth={s} />}>
         <Route path="/home" element={<HomePage />} />
         <Route path="/cases" element={<CasesPage />} />

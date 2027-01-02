@@ -11,3 +11,4 @@
 @import "./app/progress.css";  /* 문장 정리 팝업 */
 @import "./app/help.css";  /* 도움말 */
 @import "./app/closing.css";  /* 사건 종결과 추천 기다림 화면 */
+@import "./app/recover.css";  /* 로그인 전 복구 화면 */

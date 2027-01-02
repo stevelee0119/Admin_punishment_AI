@@ -40,31 +40,23 @@ from ..retrieval import notes
 from ..dialogue import cells
 from ..dialogue import turn_edit
 from ..dialogue import turn_finish
+from ..dialogue import turn_guard
 from ..dialogue import turn_send
 
 _EXPLAINING: dict[tuple[str, str], threading.Event] = {}  # 만드는 중인 AI 설명의 멈춤 신호
 _TURNS: dict[str, llm.TurnStop] = {}  # 사건별로 처리 중인 대화 한 턴의 멈춤 신호
 
 
-def _turn(db, case_id: str, rid: str, fn):
-    """대화 한 턴을 멈출 수 있게 처리한다(2026-12-26 사용자 요청). AI가 말을 읽는 동안 멈추면 이 턴이 남긴 메시지와 대화 상태를
-    보내기 전으로 되돌리고 409를 준다(저장하지 않는 응답이라 같은 말을 다시 보낼 수 있다). 값이 반영된 뒤에는 멈추지 않고 끝까지 처리한다 —
-    그때는 '취소해 주세요'로 되돌린다. DB 연결이 하나라 턴 전체를 트랜잭션으로 묶으면 다른 요청(멈추기 포함)이 막혀 이렇게 한다."""
+def _turn(db, case_id: str, rid: str, step: int, fn):
+    """대화 한 턴을 멈출 수 있게 처리한다(2026-12-26 사용자 요청). AI가 말을 읽는 동안 멈추면 보내기 전으로 되돌리고(turn_guard.whole) 409를 준다
+    (저장하지 않는 응답이라 같은 말을 다시 보낼 수 있다). 값이 반영된 뒤에는 멈추지 않고 끝까지 처리한다 — 그때는 '취소해 주세요'로 되돌린다."""
     rev = case_svc.get_case(db, case_id)["revision"]
-    last = db.q1("SELECT COALESCE(MAX(rowid), 0) AS n FROM chat_messages")["n"]
-    drafts = db.q("SELECT * FROM draft_inputs WHERE case_id = ?", (case_id,))
     turn = llm.TurnStop(lambda: db.q1("SELECT revision FROM cases WHERE id = ?", (case_id,))["revision"] == rev)
     _TURNS[case_id] = turn
     try:
-        with llm.stoppable(turn):
+        with turn_guard.whole(db, case_id, step, rid, stop=turn), llm.stoppable(turn):
             return fn()
     except llm.TurnStopped:
-        with db.tx():
-            db.x("DELETE FROM chat_messages WHERE case_id = ? AND request_id = ? AND rowid > ?", (case_id, rid, last))
-            db.x("DELETE FROM draft_inputs WHERE case_id = ?", (case_id,))
-            for d in drafts:
-                keys = list(d.keys())
-                db.x(f"INSERT INTO draft_inputs({', '.join(keys)}) VALUES ({', '.join('?' * len(keys))})", tuple(d))  # noqa: S608 — 열 이름은 이 표에서 읽은 것
         raise ApiError(409, "TURN_STOPPED", "멈췄어요. 이 말은 저장하지 않았어요.", retryable=True) from None
     finally:
         if _TURNS.get(case_id) is turn:
@@ -208,7 +200,8 @@ def _register_turns(app, ctx, _hl_lock) -> None:
         def run():
             c = case_svc.get_case(ov.db, case_id)
             step = _dialogue_step(b, c)
-            msgs = dlg.start_step(ov.db, c, step, request.state.rid, recommender=_recommender(), recommend_later=True)
+            with turn_guard.whole(ov.db, case_id, step, request.state.rid):
+                msgs = dlg.start_step(ov.db, c, step, request.state.rid, recommender=_recommender(), recommend_later=True)
             _plan_ahead(ov.db, case_id, step, msgs)
             return msgs, c["revision"]
         return await ctx.idem_off(request, ov, "dialogue.start", b, run, status=201)
@@ -218,10 +211,10 @@ def _register_turns(app, ctx, _hl_lock) -> None:
         """대화 엔진(재설계): 사용자 문장을 바로 반영하고 다음 질문을 돌려준다."""
         ov = ctx.session(request)
         b = await ctx.body_of(request)
+        step = _dialogue_step(b, case_svc.get_case(ov.db, case_id))
 
         def run():
             c = case_svc.get_case(ov.db, case_id)
-            step = _dialogue_step(b, c)
             case_svc.assert_revision(ov.db, case_id, b.get("expected_revision"))  # 바로 반영하므로 낡은 화면에서 보낸 답은 거절
             msgs = dlg.handle(ov.db, c, step, b.get("text", ""),
                               lambda text, case, slot: _extractor(case, text, slot), request.state.rid,
@@ -234,7 +227,7 @@ def _register_turns(app, ctx, _hl_lock) -> None:
             return msgs, case_svc.get_case(ov.db, case_id)["revision"]
         # 추출에 AI를 쓰면 다른 요청(문장 강조)이 모델을 쓰는 동안 기다릴 수 있다. 이벤트 루프를 막지 않게 작업 스레드에서 처리한다.
         return await run_in_threadpool(ctx.idem, request, ov, "dialogue.message", b,
-                                       lambda: _turn(ov.db, case_id, request.state.rid, run), 201)
+                                       lambda: _turn(ov.db, case_id, request.state.rid, step, run), 201)
 
     @app.post("/v1/cases/{case_id}/dialogue/cancel")
     async def dialogue_cancel(request: Request, case_id: str):
@@ -255,7 +248,8 @@ def _register_turns(app, ctx, _hl_lock) -> None:
             r = ov.db.q1("SELECT step FROM chat_messages WHERE id = ? AND case_id = ?", (message_id, case_id))
             if not r:
                 raise not_found("메시지")
-            msgs = finish(ov, case_svc.get_case(ov.db, case_id), r["step"])
+            with turn_guard.whole(ov.db, case_id, r["step"], request.state.rid, about=message_id):
+                msgs = finish(ov, case_svc.get_case(ov.db, case_id), r["step"])
             return msgs, case_svc.get_case(ov.db, case_id)["revision"]
         async with _hl_lock(name, case_id, message_id):
             return await run_in_threadpool(ctx.idem, request, ov, f"messages.{name}", b, run, 201)

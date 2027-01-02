@@ -22,6 +22,7 @@ from ..backup import recovery
 from ..backup import service as backup_svc
 from ..config import Settings, env_str, is_mock_mode
 from ..documents import opencopies, versions
+from ..dialogue import turn_guard
 from ..domain.errors import ApiError
 from ..domain.util import clean_text, dumps, is_uuid, loads, new_id, now_utc
 from ..inference.base import InferenceAdapter, UnavailableAdapter
@@ -183,6 +184,7 @@ def _lock_hooks(ctx, state, settings: Settings, open_copies: dict) -> None:
             logs.once("자료 묶음 적용을 건너뜀", exc)
         _sync_index(ov.db)  # 색인에 없는 조각(자료 업데이트 뒤 등)이 있으면 뒤에서 보충한다. 없으면 모델을 열지 않는다.
         for job in (
+            lambda: turn_guard.recover(ov.db),  # 도중에 꺼진 대화
             lambda: deletion.cleanup_blobs(ov.db, settings.data_dir, settings.blobs_dir),  # 중단된 삭제 정리
             lambda: versions.renew_drafts(ov.db),  # 업데이트 뒤 예전 판으로 만든 초안
             lambda: opencopies.finish_delete(ov.db, settings.data_dir, settings.open_copies_dir),  # 삭제할 때 한글에서 열려 있던 사본

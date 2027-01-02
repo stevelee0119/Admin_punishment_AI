@@ -8,12 +8,14 @@ import fs from 'node:fs';
 import http from 'node:http';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 if (process.platform !== 'win32' || process.env.CI !== 'true') throw new Error('이 PC의 설치와 자료를 바꾸는 시험이라 Windows CI에서만 돌립니다.');
 const root = path.resolve(import.meta.dirname, '../..');
 const work = path.resolve(process.argv[2]);
 const desktop = path.join(root, 'apps/desktop');
 const asar = createRequire(path.join(desktop, 'package.json'))('@electron/asar');
+const { flipFuses, FuseVersion, FuseV1Options } = await import(pathToFileURL(createRequire(path.join(desktop, 'package.json')).resolve('@electron/fuses')).href);
 const { _electron } = createRequire(path.join(root, 'tests/e2e/package.json'))('playwright');
 const built = path.join(desktop, 'dist/win-unpacked');
 const data = path.join(process.env.LOCALAPPDATA, 'DisciplineAssistant');
@@ -49,21 +51,24 @@ function version() {
 function find(dir, name) {
   return fs.readdirSync(dir, { withFileTypes: true, recursive: true }).filter((e) => e.isFile() && e.name === name).map((e) => path.join(e.parentPath, e.name));
 }
+/** 시험이 프로그램을 조종하려면(playwright) 디버그 인수가, 묶음을 고치려면 확인값 검사를 끄는 것이 필요하다. 사본에서만 바꾼다. */
+const openUp = (dir, own = {}) => flipFuses(path.join(dir, 'DisciplineAssistant.exe'), { version: FuseVersion.V1, [FuseV1Options.EnableNodeCliInspectArguments]: true, ...own });
 /** 시험용 설치 파일: 시험 공개키와 버전을 넣은 사본으로 만든다. */
 async function makeSetup(ver) {
   const dir = path.join(work, `unpacked-${ver}`);
   fs.cpSync(built, dir, { recursive: true });
+  await openUp(dir, { [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]: false });
   const src = path.join(work, `asar-${ver}`);
   const pack = path.join(dir, 'resources/app.asar');
   asar.extractAll(pack, src);
   const pkg = path.join(src, 'package.json');
   fs.writeFileSync(pkg, JSON.stringify({ ...JSON.parse(fs.readFileSync(pkg, 'utf8')), version: ver }));
-  await asar.createPackage(src, pack);
-  const keys = find(path.join(dir, 'resources'), 'trusted_keys.json');
+  const keys = [...find(src, 'trusted_keys.json'), ...find(path.join(dir, 'resources'), 'trusted_keys.json')];
   const vers = find(path.join(dir, 'resources'), 'app-version.json');
   assert.ok(keys.length >= 2 && vers.length >= 1, '공개키·버전 파일이 설치본에 있음');
   keys.forEach((f) => fs.copyFileSync(path.join(work, 'trusted_keys.json'), f));
   vers.forEach((f) => fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, 'utf8')), version: ver })));
+  await asar.createPackage(src, pack);
   const out = path.join(work, `setup-${ver}`);
   execFileSync(process.execPath, [path.join(desktop, 'node_modules/electron-builder/cli.js'), '--win', 'nsis', '--x64', '--publish', 'never', '--prepackaged', dir,
     `-c.extraMetadata.version=${ver}`, `-c.directories.output=${out}`, '-c.compression=store'], { cwd: desktop, stdio: 'inherit', env: { ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: 'false' } });
@@ -188,14 +193,17 @@ async function serverOff() {
 
 /** 배포할 판은 시험 키로 서명한 목록을 받지 않는다. */
 async function refusesTestKey() {
-  const { keys } = JSON.parse(fs.readFileSync(path.join(built, 'resources/contracts/trusted_keys.json'), 'utf8'));
+  const { keys } = JSON.parse(asar.extractFile(path.join(built, 'resources/app.asar'), 'contracts/trusted_keys.json'));
   if (!Object.keys(keys).length) { say('미실시: 배포할 판이 시험 키를 거절하는지(등록된 공개키가 없어 업데이트가 꺼져 있음)'); return; }
+  const copy = path.join(work, 'deployed');
+  fs.cpSync(built, copy, { recursive: true });
+  await openUp(copy);
   fs.rmSync(path.join(data, 'update/state.json')); // 앞 단계가 본 목록을 잊는다
   await use(async (call) => {
     const s = (await call('update.check')).data;
     assert.deepEqual([s.phase, s.target], ['idle', null]);
     assert.ok(fs.readFileSync(path.join(data, 'logs/desktop.log'), 'utf8').includes('unknown_key'));
-  }, path.join(built, 'DisciplineAssistant.exe'));
+  }, path.join(copy, 'DisciplineAssistant.exe'));
   say('통과: 배포할 판은 시험 키를 거절');
 }
 

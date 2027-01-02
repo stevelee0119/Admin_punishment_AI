@@ -208,6 +208,7 @@ def test_restore_before_login_needs_the_backup_password(tmp_path):
     assert row["questions"] == [q["question"] for q in QUESTIONS]
     r = a.post("/v1/restores/inspect", {"backup_id": row["id"], "answers": [q["answer"] for q in QUESTIONS]}, mutate=False)
     assert r.status_code == 200 and r.json()["data"]["case_count"] == 1
+    assert not any("안전 백업합니다" in n for n in r.json()["data"]["notices"])  # 깨진 저장소는 안전 백업을 만들 수 없다
 
 
 def test_broken_store_is_kept_aside_when_restored(tmp_path):
@@ -309,3 +310,19 @@ def test_setting_files_are_written_through():
     root = Path(__file__).resolve().parents[1] / "app"
     left = [f"{p.relative_to(root)}" for p in root.rglob("*.py") if ".write_text(" in p.read_text("utf-8")]
     assert sorted(left) == ["services/diagnostics.py", "updates/service.py"]  # 사용자가 고른 곳에 쓰는 글, 임시 폴더
+
+
+def test_wrong_answers_are_still_counted_after_a_restart(tmp_path):
+    """껐다 켜면 처음부터 다시 셀 수 있던 것."""
+    _vault(tmp_path)
+    for i in range(5):
+        a = make_api(tmp_path)
+        r = a.post("/v1/auth/recover/verify", {"answers": ["틀림1", "틀림2", "틀림3"]}, mutate=False)
+        assert r.status_code == 401 and r.json()["error"]["details"]["attempts_left"] == 4 - i
+        close_client(a.c)
+    a = make_api(tmp_path)
+    right = {"answers": [q["answer"] for q in QUESTIONS]}
+    assert a.post("/v1/auth/recover/verify", right, mutate=False).status_code == 429
+    (tmp_path / "answer-attempts.json").write_text('{"fails": 0, "blocked_until": 1}')  # 기다린 뒤
+    assert a.post("/v1/auth/recover/verify", right, mutate=False).status_code == 200
+    assert not (tmp_path / "answer-attempts.json").exists()

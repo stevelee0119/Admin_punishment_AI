@@ -59,5 +59,5 @@ test('main은 창이 죽거나 멈추면 처리하고, 새 파일이 설치본�
   // 백엔드를 창과 동시에 띄우면 화면 종료 알림이 빠진다(실측): 화면을 불러온 뒤 시작한다
   assert.ok(m.includes("once('did-finish-load', startBackendOnce)") && m.includes('await backendStarted'));
   const p = JSON.parse(fs.readFileSync('apps/desktop/package.json', 'utf8'));
-  assert.ok(p.build.extraResources.some((r) => r.from === '../../packages/bridge' && !r.filter));
+  assert.ok(p.build.files.some((r) => r.from === '../../packages/bridge' && !r.filter));
 });
