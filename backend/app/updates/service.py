@@ -23,8 +23,10 @@ from pathlib import Path
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
+from ..config import env_str
 from ..domain.errors import ApiError
 from ..repositories.db import Database
+from ..retrieval import knowledge
 
 APP_VERSION = "0.1.0"
 ALLOWED_FILES = {"package.json", "articles.json", "attachments.json"}
@@ -49,7 +51,7 @@ def trusted_keys(development: bool) -> dict[str, bytes]:
             raw = _decode_key(v)
             if raw:
                 keys[k] = raw
-    dev = os.environ.get("DA_UPDATE_DEV_PUBKEY")
+    dev = env_str("DA_UPDATE_DEV_PUBKEY")
     if development and dev and _decode_key(dev):
         keys["dev-test"] = _decode_key(dev)
     return keys
@@ -62,8 +64,8 @@ def _ver(v: str) -> tuple[int, ...]:
         raise ApiError(422, "UPDATE_BAD_VERSION", "버전 형식이 올바르지 않습니다.") from exc
 
 
-def inspect(db: Database, path: Path, development: bool) -> dict:
-    raw = path.read_bytes()
+def _open_package(raw: bytes) -> tuple[zipfile.ZipFile, list[str]]:
+    """압축 파일을 열고 파일 목록·경로·크기를 확인한다."""
     try:
         zf = zipfile.ZipFile(io.BytesIO(raw))
     except zipfile.BadZipFile as exc:
@@ -79,6 +81,11 @@ def inspect(db: Database, path: Path, development: bool) -> dict:
         total += info.file_size
         if total > MAX_TOTAL or (info.compress_size and info.file_size / info.compress_size > 200):
             raise ApiError(422, "UPDATE_TOO_LARGE", "압축 해제 크기가 비정상적으로 큽니다.")
+    return zf, names
+
+
+def _signed_manifest(zf: zipfile.ZipFile, names: list[str], development: bool) -> dict:
+    """신뢰하는 키로 서명된 manifest."""
     if "manifest.json" not in names or "manifest.sig" not in names:
         raise ApiError(422, "UPDATE_UNSIGNED", "서명된 manifest가 없습니다.")
     mbytes = zf.read("manifest.json")
@@ -98,6 +105,11 @@ def inspect(db: Database, path: Path, development: bool) -> dict:
         raise ApiError(422, "UPDATE_TYPE", "이 앱에서 적용할 수 없는 업데이트 종류입니다(앱 실행파일 업데이트는 설치 프로그램으로 합니다).")
     if _ver(APP_VERSION) < _ver(m.get("min_app_version", "0")):
         raise ApiError(422, "UPDATE_APP_TOO_OLD", "이 업데이트에는 더 새로운 앱 버전이 필요합니다.")
+    return m
+
+
+def _check_files(zf: zipfile.ZipFile, names: list[str], m: dict) -> set[str]:
+    """manifest의 파일 목록·크기·확인값이 실제 파일과 같은지. 돌려줌: 든 파일 이름."""
     listed = {f["name"]: f for f in m.get("files", [])}
     payload = {n[len("files/"):] for n in names if n.startswith("files/")}
     if set(listed) != payload or not payload <= ALLOWED_FILES or (set(names) - {"manifest.json", "manifest.sig"} - {"files/" + p for p in payload}):
@@ -106,20 +118,38 @@ def inspect(db: Database, path: Path, development: bool) -> dict:
         data = zf.read("files/" + name)
         if len(data) != f.get("size") or hashlib.sha256(data).hexdigest() != f.get("sha256"):
             raise ApiError(422, "UPDATE_HASH", f"{name} 파일 확인에 실패했습니다.")
-    pkg = json.loads(zf.read("files/package.json"))
+    return payload
+
+
+def _check_version(cur, m: dict, pkg: dict) -> None:
+    """설치된 자료보다 새 판이고, 검토를 마친 자료를 검토 전 자료로 덮지 않는지."""
     if pkg.get("package_id") != m.get("package_id") or pkg.get("version") != m.get("version"):
         raise ApiError(422, "UPDATE_MISMATCH", "패키지 정보가 manifest와 다릅니다.")
-    cur = db.q1("SELECT version, review_state FROM content_packages WHERE id = ?", (m["package_id"],))
     if cur and _ver(cur["version"]) >= _ver(m["version"]):
         raise ApiError(422, "UPDATE_NOT_NEWER", f"이미 같은 버전 이상({cur['version']})이 설치되어 있습니다.")
     if cur and cur["review_state"] == "reviewed" and pkg.get("review_state") != "reviewed":
         raise ApiError(422, "UPDATE_REVIEW_DOWNGRADE", "검토를 마친 자료를 검토 전 자료로 덮어쓸 수 없습니다.")
+
+
+def _package_articles(zf: zipfile.ZipFile, payload: set[str], pkg: dict) -> list[dict]:
     articles = json.loads(zf.read("files/articles.json")) if "articles.json" in payload else []
     req = ("id", "doc_id", "document_name", "document_kind", "article_locator", "text", "source_url", "source_origin", "retrieved_at", "review_state")
     if not isinstance(articles, list) or any(not isinstance(a, dict) or any(not isinstance(a.get(k), str) or not a.get(k) for k in req) for a in articles):
         raise ApiError(422, "UPDATE_CONTENT_INVALID", "조문 자료 형식이 올바르지 않습니다(필수 항목 누락).")
     if pkg.get("review_state") not in ("draft", "under_review", "reviewed"):
         raise ApiError(422, "UPDATE_CONTENT_INVALID", "자료 검토 상태가 올바르지 않습니다.")
+    return articles
+
+
+def inspect(db: Database, path: Path, development: bool) -> dict:
+    raw = path.read_bytes()
+    zf, names = _open_package(raw)
+    m = _signed_manifest(zf, names, development)
+    payload = _check_files(zf, names, m)
+    pkg = json.loads(zf.read("files/package.json"))
+    cur = db.q1("SELECT version, review_state FROM content_packages WHERE id = ?", (m.get("package_id"),))
+    _check_version(cur, m, pkg)
+    articles = _package_articles(zf, payload, pkg)
     token = os.urandom(16).hex()
     _TOKENS[token] = {"raw": raw, "manifest": m, "expires": time.time() + 900}
     return {"inspect_token": token, "package_id": m["package_id"], "version": m["version"], "previous_version": cur["version"] if cur else None,
@@ -144,7 +174,6 @@ def commit(db: Database, token: str, before_install) -> dict:
     if not t or t["expires"] < time.time():
         raise ApiError(409, "UPDATE_TOKEN_EXPIRED", "업데이트 검사를 다시 해 주세요.")
     safety = before_install()  # 안전 백업
-    from ..retrieval import knowledge  # noqa: PLC0415
     with tempfile.TemporaryDirectory() as td:
         zf = zipfile.ZipFile(io.BytesIO(t["raw"]))
         for f in t["manifest"]["files"]:

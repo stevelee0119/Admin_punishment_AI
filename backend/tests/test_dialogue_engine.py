@@ -6,6 +6,7 @@ from app.dialogue import engine as E
 from app.inference.base import Candidate
 from tests.conftest import new_case
 from tests.test_b2 import _patch
+from tests.tone import lint
 
 FIXED = {
     "제3보병대대 1중대 상병 김가상이고 운전병이에요.": [("/subject/unit", "제3보병대대 1중대"), ("/subject/rank", "상병"),
@@ -163,8 +164,8 @@ def test_step_done_lists_todo_and_missing(api):
 
 
 def test_all_copy_passes_tone_lint():
-    assert not [t for t in C.ALL if C.lint(t)]
-    assert C.lint("대상자의 인적사항을 입력하십시오.")
+    assert not [t for t in C.ALL if lint(t)]
+    assert lint("대상자의 인적사항을 입력하십시오.")
 
 
 def test_dialogue_api_start_and_message(api):

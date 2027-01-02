@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, test } from 'vitest';
 import { useUi } from '../../lib/store';
-import { focusPath } from '../case/SidePanel';
+import { focusPath } from '../case/focusPath';
 import { DialogueComposer } from './DialogueComposer';
 
 afterEach(cleanup);  // 입력창 id가 같아 앞 시험의 화면이 남으면 그쪽이 잡힌다

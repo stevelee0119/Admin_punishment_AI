@@ -45,6 +45,20 @@ class StepBody(_Body):
     step: int = Field(default=None, validate_default=False)
 
 
+class Unlock(_Body):
+    """비밀번호는 글자여야 한다(목록·객체가 오면 예전에는 암호 계산에서 500). 틀린 칸 이름만 돌려주고 값은 돌려주지 않는다."""
+    password: str = ""
+
+
+class QuestionsSet(_Body):
+    current_password: str = ""
+
+
+class Lifecycle(_Body):
+    """동작 이름만 본다(목록·객체는 표에서 찾다가 500이었다). 사유·일자의 꼴은 서비스가 예전처럼 422로 알린다."""
+    action: str | None = None
+
+
 class ClientError(_Body):
     """화면 오류 보고: 종류·위치만 받는다(오류 문장에는 사건 내용이 섞일 수 있어 꼴이 다르면 거절)."""
     model_config = ConfigDict(extra="forbid")

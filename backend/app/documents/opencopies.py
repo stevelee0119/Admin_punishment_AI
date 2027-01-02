@@ -20,6 +20,8 @@ from pathlib import Path
 from ..domain.util import now_utc
 from ..repositories.db import Database
 from ..services import cases as case_svc
+from .hangul import hangul_version
+from . import hangul
 
 CAPABILITY = "open-copy"  # document_exports.export_capability_id: 한글로 연 사본의 표지
 JOURNAL = "hangul-cleanup.json"
@@ -98,7 +100,6 @@ def _same_as_stored(db: Database, case_id: str, data: bytes) -> bool:
 
 def _baseline(db: Database, case: dict, row) -> str | None:
     """앱을 다시 켠 뒤 이 사본을 견줄 판. 사건이나 문서가 그 뒤 바뀌었으면 None(오래된 사본으로 새 내용을 덮지 않음)."""
-    from .service import hangul_version  # noqa: PLC0415
     doc = db.q1("SELECT d.type_id, dv.id, dv.case_revision FROM documents d JOIN document_versions dv ON dv.id = d.latest_version_id "
                 "WHERE d.id = (SELECT document_id FROM document_versions WHERE id = ?)", (row["version_id"],))
     if doc is None or case["lifecycle"] != "active" or doc["case_revision"] != case["revision"]:
@@ -110,7 +111,6 @@ def _baseline(db: Database, case: dict, row) -> str | None:
 
 def sweep(db: Database, blobs_dir: Path, blob_key: bytes, open_dir: Path, watch: dict[str, dict], case_id: str | None = None) -> int:
     """저장소에 같은 내용이 있는 사본을 지우고, 반영하지 않은 저장이 있는 사본은 watch에 넣어 다시 지켜본다."""
-    from .service import import_hangul  # noqa: PLC0415
     if not open_dir.is_dir():
         return 0
     removed = 0
@@ -129,7 +129,7 @@ def sweep(db: Database, blobs_dir: Path, blob_key: bytes, open_dir: Path, watch:
                 case = case_svc.get_case(db, row["case_id"])
                 base = (watch.get(str(p)) or {}).get("version_id") or _baseline(db, case, row)
                 # 한글이 내용 변화 없이 다시 저장한 파일도 지운다(글자가 같으면 changed가 False)
-                done = not import_hangul(db, blobs_dir, blob_key, case, base or row["version_id"], data)["changed"]
+                done = not hangul.import_hangul(db, blobs_dir, blob_key, case, base or row["version_id"], data)["changed"]
                 if not done and base and str(p) not in watch:
                     watch[str(p)] = {"case_id": row["case_id"], "version_id": base, "mtime": None}
         except Exception as exc:  # noqa: BLE001 — 읽지 못하는 사본은 남긴다(잠금 해제·종결을 막지 않음)

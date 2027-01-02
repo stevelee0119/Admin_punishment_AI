@@ -4,15 +4,18 @@
 """
 from __future__ import annotations
 
+import logging
 import secrets
 import threading
 import time
 from dataclasses import dataclass, field
 
+from .. import logs
 from ..config import Settings
 from ..domain.errors import ApiError, locked
 from ..repositories.db import Database
 from ..security.vault import VaultError, VaultHeader, derive_subkeys
+from datetime import datetime, timedelta, timezone
 
 
 @dataclass
@@ -34,6 +37,9 @@ class AppState:
         # 비밀번호 확인은 작업 스레드에서 돈다(2026-12-12 감사 T1). 시도를 하나씩만 받아 실패 지연이 겹치지 않게 한다.
         self._attempt = threading.Lock()
         self._failed_attempts = 0
+        self._forget_answers()
+
+    def _forget_answers(self) -> None:
         # 본인 확인 답 실패 횟수 제한(메모리, 2026-12-05): 5번 틀리면 5분 기다린다.
         self._qa_fails = 0
         self._qa_blocked_until = 0.0
@@ -85,10 +91,7 @@ class AppState:
             time.sleep(min(0.25 * self._failed_attempts, 3.0))
             raise ApiError(401, e.code, e.message) from e
         self._failed_attempts = 0
-        # 본인 확인 답 실패 횟수 제한(메모리, 2026-12-05): 5번 틀리면 5분 기다린다.
-        self._qa_fails = 0
-        self._qa_blocked_until = 0.0
-        self._reset_tokens: dict[str, tuple[bytes, float]] = {}
+        self._forget_answers()
         return self._open_vault(dek)
 
     def recover(self, recovery_key: str, new_password: str) -> str:
@@ -214,17 +217,16 @@ IDEMPOTENCY_KEEP_HOURS = 24
 def _prune_idempotency(db) -> None:
     """같은 요청을 다시 보낼 때 앞 응답을 돌려주는 기록(idempotency_keys)은 재시도 동안만 쓴다. 하루 지난 것은 잠금 해제 때 지운다
     (지우지 않아 백업과 DB가 계속 커지던 것, 2026-12-15 외부 감사). 실패해도 잠금 해제는 계속한다."""
-    from datetime import datetime, timedelta, timezone  # noqa: PLC0415
     cutoff = (datetime.now(timezone.utc) - timedelta(hours=IDEMPOTENCY_KEEP_HOURS)).isoformat(timespec="milliseconds")
     try:
         db.x("DELETE FROM idempotency_keys WHERE created_at < ?", (cutoff,))
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001
+        logs.once("지난 요청 기록 정리 실패", exc, logging.INFO)
     # 화면의 일반 점검('general')은 사건이 바뀔 때마다 평가 기록을 남기지만 다시 읽지 않는다. 하루 지났고 예외 진행 기록·단계 상태가
     # 가리키지 않는 것만 지운다(단계 이동 평가 'transition'은 그대로, 결과 행은 함께 지워짐).
     try:
         db.x("DELETE FROM rule_evaluations WHERE purpose = 'general' AND evaluated_at < ? "
              "AND id NOT IN (SELECT evaluation_id FROM exception_records) "
              "AND id NOT IN (SELECT last_evaluation_id FROM case_step_states WHERE last_evaluation_id IS NOT NULL)", (cutoff,))
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001
+        logs.once("지난 점검 기록 정리 실패", exc, logging.INFO)

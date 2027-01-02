@@ -16,8 +16,9 @@ import pytest
 from defusedxml import ElementTree as DET
 
 from app.backup import service as backup
-from app.documents import hwpx, opencopies
+from app.documents import opencopies
 from app.domain.util import clean_chars, clean_text
+from app.documents import package
 from tests.conftest import PASSWORD, new_case
 from tests.flow24 import flow  # noqa: F401
 from tests.test_hangul_import_1212 import _open, _rewrite, _sync
@@ -251,10 +252,10 @@ def test_value_stored_before_fix_still_makes_readable_document(api):
 
 def test_check_xml_rejects_broken_package(api):
     _c, v, _ = _doc(api)
-    entries = hwpx.read_package(_open_copy(api, v["id"]).read_bytes())
+    entries = package.read_package(_open_copy(api, v["id"]).read_bytes())
     entries["Contents/section0.xml"] += b"\x01"
-    with pytest.raises(hwpx.HwpxError):
-        hwpx.check_xml(hwpx.write_package(entries))
+    with pytest.raises(package.HwpxError):
+        package.check_xml(package.write_package(entries))
 
 
 def test_password_is_not_changed_by_cleaning(tmp_path):
@@ -272,7 +273,7 @@ def _texts(flow, cid):  # noqa: F811
 
 
 def test_failed_apply_leaves_nothing_then_retries(flow, monkeypatch):  # noqa: F811
-    from app.documents import service as doc_svc
+    from app.documents import hangul as doc_svc
     cid, _q = flow.at("base", 4, "change")
     name = flow.case(cid)["subject"]["name"]["value"]
     o = _open(flow, cid, "D09")
@@ -292,7 +293,7 @@ def test_failed_apply_leaves_nothing_then_retries(flow, monkeypatch):  # noqa: F
 
 
 def test_repeated_failure_is_told_once_and_retried_on_next_save(flow, monkeypatch):  # noqa: F811
-    from app.documents import service as doc_svc
+    from app.documents import hangul as doc_svc
     cid, _q = flow.at("base", 4, "change")
     name = flow.case(cid)["subject"]["name"]["value"]
     o = _open(flow, cid, "D09")

@@ -11,13 +11,13 @@ from __future__ import annotations
 import re
 from collections import Counter
 
+from ..domain.hangul import NIEUN, jong
 from ..dialogue import style as ST
 from ..domain.util import known as _v
-from ..dialogue import when as _when
 from ..dialogue.concrete import kind as ST_kind
+from ..dialogue import charges as CH
+from ..domain import ranks as _ranks
 
-_LEAD = re.compile(r"^(?:징계\s*혐의자는|혐의자는|대상자는|본인은)\s*")
-_HAS_DATE = re.compile(r"\d{4}\s*[.\-년]|\d{1,2}\s*월|\d{1,2}\.\s*\d{1,2}\.")
 _ENDINGS = (("하였음", "하였다"), ("했음", "하였다"), ("였음", "였다"), ("었음", "었다"), ("았음", "았다"),
             ("했다", "하였다"), ("함", "하였다"), ("됨", "되었다"), ("임", "이다"))
 # 기재례 문체에 쓰는 연결·종결 표현. fact guard에서 원문에 없어도 허용하는 글자 조각의 출처다(사실 내용 아님).
@@ -26,15 +26,9 @@ STYLE_TEXT = ("그럼에도 불구하고 징계혐의자는 경 에서 에게 �
               "하게 하였다 있었다 되었다 이었다 였다 았다 었다 지시하여 대하여 관하여 하던 중 위 의 을 를 이 가 은 는 도 와 과 하는 한 된")
 
 
-def _batchim(ch: str) -> int | None:
-    if not ch or not ("가" <= ch <= "힣"):
-        return None
-    return (ord(ch) - 0xAC00) % 28
-
-
 def josa(word: str, pair: str) -> str:
     """을/를, 은/는, 이/가, (으)로 선택. 한글이 아니면 앞 형태를 쓴다."""
-    b = _batchim(word.strip()[-1:] if word.strip() else "")
+    b = jong(word.strip()[-1:])
     a, c = pair.split("/")
     if pair == "으로/로":
         return word + ("로" if b in (0, 8) else "으로")  # ㄹ 받침은 '로'
@@ -45,19 +39,6 @@ def fmt_date(iso: str | None) -> str | None:
     m = re.match(r"^(\d{4})-(\d{2})-(\d{2})", iso or "")
     return f"{m.group(1)}. {int(m.group(2))}. {int(m.group(3))}." if m else None
 
-
-
-def formal_ending(s: str) -> tuple[str, bool]:
-    """'~함', '~했음' 같은 메모체 끝을 '~하였다.'로 바꾼다. 바꿀 수 없으면 원문 + 경고."""
-    t = s.strip().rstrip(".。 ").strip()
-    if t.endswith("다"):
-        return t + ".", True
-    for a, b in _ENDINGS:
-        if t.endswith(a):
-            return t[: -len(a)] + b + ".", True
-    if t.endswith("음") and _batchim(t[-2:-1]) == 20:  # 과거형(ㅆ 받침)+음: 다녀왔음 → 다녀왔다
-        return t[:-1] + "다.", True
-    return t + ".", False
 
 
 def position_text(case: dict) -> tuple[str, list[str]]:
@@ -89,41 +70,9 @@ def conclusion_text(cat: str | None) -> tuple[str, list[str]]:
     main, sub = re.sub(r"\s+", "", m.group(1)), m.group(2)
     if main.endswith("겸직금지의무"):  # '영리업무 및 겸직금지의무위반'은 별표 원문대로 띄어 쓴다
         main = "영리업무 및 겸직금지의무"
-    from ..dialogue import charges as CH  # noqa: PLC0415
     said = f"{main}위반" + (f"({sub})" if sub else "")
     notes = [] if CH.match_official(said) else [f"‘{said}’은(는) 훈령 별표 7·8에 없는 건명이에요. 1단계에서 공식 건명으로 고쳐 주세요."]
     return f"이로써 징계혐의자는 {josa(main, '을/를')} 위반{f'({sub})' if sub else ''}하였다.", notes
-
-
-def _has_act_date(body: str) -> bool:
-    """본문에 행위 일시가 이미 적혀 있는가. 본문 첫머리의 날짜만 행위 일시로 본다 — 내용 뒤에 나온 날짜
-    ('…김검사에게 12. 2. 아침 출근길에 …')는 문장 속 일시(행위 내용)라 앞머리에 행위 일자를 따로 쓴다(2026-12-07).
-    (행위 일자는 입력 때 본문에서 빼 따로 적으므로, 본문 가운데의 날짜는 행위 일자가 아니다.)"""
-    m = _HAS_DATE.search(body)
-    if not m:
-        return False
-    return not _when.has_content(body[: m.start()])
-
-
-def template_act(facts: dict, has_duty: bool) -> tuple[str, list[str]]:
-    warn = []
-    body = _LEAD.sub("", (facts["content"] or "").strip())
-    if not body:
-        return "[확인 필요: 1단계 행위 내용]", ["행위 내용이 없습니다. 1단계에서 행위 내용을 입력해 주세요."]
-    parts = []
-    if facts["date"] and not _has_act_date(body):
-        parts.append(facts["date"])
-    elif not facts["date"] and not _has_act_date(body):
-        parts.append("[확인 필요: 일시]")
-        warn.append("행위 일시가 없어 '[확인 필요: 일시]'로 두었어요.")
-    loc = facts["location"]
-    if loc and loc not in body:
-        parts.append(loc if loc.endswith("에서") else loc + "에서")
-    sentence, ok = formal_ending(body)
-    if not ok:
-        warn.append("행위 문장의 끝맺음을 확인해 주세요(예: '~하였다.').")
-    lead = ("그럼에도 불구하고 " if has_duty else "") + "징계혐의자는 "
-    return lead + " ".join(parts + [sentence]).strip(), warn
 
 
 # ---- fact guard ----
@@ -208,13 +157,14 @@ def to_past(s: str) -> str:
         return t + "."
     if t[-1:] in _PAST:
         return t[:-1] + _PAST[t[-1]] + "."
-    if t.endswith("음") and _batchim(t[-2:-1]) == 20:  # …었음 → …었다
+    if t.endswith("음") and jong(t[-2:-1]) == 20:  # …었음 → …었다
         return t[:-1] + "다."
     return t + "."
 
 
 DAYPART = r"(?:오전|오후|새벽|아침|낮|저녁|밤|심야|야간)"
 DAYPART_HEAD = re.compile(rf"^{DAYPART}(?:에|중에|시간에)?\s+")
+CLOCK_HEAD = re.compile(r"^\s*(?:오전|오후|새벽|아침|저녁|밤)?\s*(?:\d{1,2}시(?:\s*\d{1,2}분|\s*반)?|\d{1,2}:\d{2})\s*(?:경|쯤|즈음)?(?:에)?\s+(?!부터|까지)")
 
 
 def _times(text: str | None) -> list[str]:
@@ -245,7 +195,6 @@ _NOT_NAME = {"후임", "선임", "동기", "상관", "부하", "간부", "피해
 def _same_person_in(target: str, sentence: str) -> bool:
     """상대방 값의 이름(계급·관계 낱말·'…인/…이던' 꾸밈말을 뺀 2~4자 낱말)이 행위 문장에 이미 있는지.
     비식별 표기('피해자 A')는 이름이 아니므로 보지 않는다."""
-    from ..domain import ranks as _ranks  # noqa: PLC0415
     for w in re.findall(r"[가-힣]+", target or ""):
         if not 2 <= len(w) <= 4 or w in _NOT_NAME or _ranks.is_rank(w) or re.search(r"(?:인|이던|였던|던)$", w):
             continue
@@ -274,54 +223,45 @@ def join_decimal(text: str) -> str:
     return _DECIMAL.sub(r"\1.\2", text or "")
 
 
-def compose_act(case: dict, act: dict, polished: bool = True) -> str:
-    """기재례 순서(일시 → 장소 → 경위 → 상대방 → 실제 말·행동 → 횟수)로 의무위반행위 문장을 엮고, 의무 문장·결론을 붙인다.
-    사용자가 말한 사실만 쓴다(새 사실을 만들지 않음)."""
-    f = act["fields"]
-    duty = _v(f.get("duty_basis"))
-    lead = ("그럼에도 불구하고 " if duty else "") + "징계혐의자는 "
-    raw = _v(f.get("specific")) or _v(f.get("content"))
-    kind = ST_kind(" ".join(x for x in (_v(f.get("content")), _v(f.get("specific"))) if x))
-    start, end = _when_phrase(f)
-    loc = _v(f.get("location"))
-    lf, lt = _v(f.get("leave_from")), _v(f.get("leave_to"))
-    absence = kind == "absence" and loc
-    late = _v(f.get("late_arrival"))
-    if kind == "absence" and late and lf and lt and not _v(f.get("act_sentence")):
-        # 늦은 출근·복귀(사용자 의견 2026-12-02): 일시 → 동기 → 출근 시각·장소 → 실제 출근 시각 → 이탈 시작·종료
-        day = start.rsplit(" ", 1)[0] if re.search(r"\d{2}:\d{2}경$", start) else start
-        where = f"근무지인 {loc}에" if loc else ""
-        sentence = (lead + " ".join(p for p in (day, _v(f.get("circumstance")), f"{lf}경까지", where,
-                                                 f"{late}하여야 함에도 {lt}경 {late}하여 {lf}경부터 {lt}경까지 근무지를 이탈하였다.") if p))
-        concl, _ = conclusion_text(_v(f.get("charge_category")))
-        return "\n".join(x for x in (duty, sentence, concl) if x)
-    if absence and lf and lt and _v(f.get("date_mode")) == "exact" and _v(f.get("date_exact")):
-        start = f"{fmt_date(_v(f.get('date_exact')))} {lf}경부터 {lt}경까지"  # 근무지 이탈: 이탈 시작·종료 시간
-    parts = [start]
-    duty_ctx = _v(f.get("on_duty"))
+def _late_arrival_sentence(f: dict, lead: str, start: str) -> str:
+    """늦은 출근·복귀(사용자 의견 2026-12-02): 일시 → 동기 → 출근 시각·장소 → 실제 출근 시각 → 이탈 시작·종료."""
+    loc, lf, lt, late = (_v(f.get(k)) for k in ("location", "leave_from", "leave_to", "late_arrival"))
+    day = start.rsplit(" ", 1)[0] if re.search(r"\d{2}:\d{2}경$", start) else start
+    where = f"근무지인 {loc}에" if loc else ""
+    return lead + " ".join(p for p in (day, _v(f.get("circumstance")), f"{lf}경까지", where,
+                                       f"{late}하여야 함에도 {lt}경 {late}하여 {lf}경부터 {lt}경까지 근무지를 이탈하였다.") if p)
+
+
+def _place_parts(f: dict, kind: str | None, raw: str | None) -> list[str]:
+    """장소와 근무 상황 조각(근무지 이탈이 아닌 일)."""
+    loc, duty_ctx = _v(f.get("location")), _v(f.get("on_duty"))
     m = re.match(rf"{re.escape(loc)}\s*(근무|당직|경계)\s*중", duty_ctx or "") if loc else None
-    if absence:
-        pass  # 근무 장소는 아래 '근무지인 …을 이탈하여'로 쓴다
-    elif m:  # '위병소' + '위병소 근무 중' → '위병소에서 근무하던 중'(기재례 문체, 장소 중복 없음)
-        parts.append(f"{loc}에서 {m.group(1)}하던 중")
-    else:
-        if loc and loc in (raw or ""):
-            pass  # 행위 문장에 장소가 이미 있으면 다시 쓰지 않는다
-        elif loc:
-            dist = _v(f.get("distance"))
-            parts.append(loc + ("부터" if kind == "drunk_driving" and dist and "까지" not in dist else "")
-                         if loc.endswith("에서") else loc + ("에서부터" if kind == "drunk_driving" and dist and "까지" not in dist else "에서"))
-        if duty_ctx and duty_ctx not in (_v(f.get("specific")) or ""):
-            parts.append(duty_ctx)
-    circ = ST.motive(_v(f.get("circumstance"))) if _v(f.get("circumstance")) else None
-    if circ and re.sub(r"\s+", "", circ) not in re.sub(r"\s+", "", raw or ""):  # 행위 문장에 같은 동기가 있으면 다시 쓰지 않는다(2026-12-06)
-        parts.append(circ)  # '말을 안들어서 그랬대' → '말을 안들었다는 이유로'(2026-12-04)
-    if absence:
-        parts.append(f"근무지인 {josa(loc, '을/를')} 이탈하여")
+    if m:  # '위병소' + '위병소 근무 중' → '위병소에서 근무하던 중'(기재례 문체, 장소 중복 없음)
+        return [f"{loc}에서 {m.group(1)}하던 중"]
+    parts = []
+    if loc and loc not in (raw or ""):  # 행위 문장에 장소가 이미 있으면 다시 쓰지 않는다
+        dist = _v(f.get("distance"))
+        start_of_drive = kind == "drunk_driving" and dist and "까지" not in dist
+        parts.append(loc + ("" if loc.endswith("에서") else "에서") + ("부터" if start_of_drive else ""))
+    if duty_ctx and duty_ctx not in (_v(f.get("specific")) or ""):
+        parts.append(duty_ctx)
+    return parts
+
+
+def _no_second_time(start: str, specific: str, fresh: bool) -> str:
+    """일시에 시각·때를 썼으면 행위 문장 맨 앞의 시각('오후에')은 다시 쓰지 않는다. fresh: 처음 말을 그대로 쓰는 중('21시 30분경 …', 2027-01-01)."""
+    if not re.search(r"\d{2}:\d{2}경|시간불상경", start):
+        return specific
+    if fresh:
+        specific = CLOCK_HEAD.sub("", specific, count=1)
+    return DAYPART_HEAD.sub("", specific, count=1)
+
+
+def _act_words(f: dict, kind: str | None, raw: str | None, start: str) -> tuple[str, str | None]:
+    """실제 말·행동을 기재례 문체로 쓴 글과, 그 앞에 따로 쓸 상대방('○○에게', 글에 이미 있으면 None)."""
     specific = ST.written(to_past(raw), ST.label_of(_v(f.get("content")))) if raw else "[확인 필요: 실제 말·행동]"  # 구어 → 기재례 문체
     specific = join_decimal(specific)
-    if re.search(r"\d{2}:\d{2}경|시간불상경", start):
-        specific = DAYPART_HEAD.sub("", specific, count=1)  # 일시에 시각·때를 썼으면 행위 문장 앞의 '오후에'는 다시 쓰지 않는다
+    specific = _no_second_time(start, specific, fresh=not _v(f.get("specific")))
     specific = ST.frame(specific, raw or "", {k: _v(f.get(k)) for k in ("bac", "means", "body_part", "distance", "classified",
                                                                      "amount", "document", "doc_author", "doc_permission",
                                                                      "before_text", "after_text")}, kind)
@@ -335,33 +275,68 @@ def compose_act(case: dict, act: dict, polished: bool = True) -> str:
             specific = specific[: mt.start()] + f"{tgt}의 {bp}{ST._eul(bp)}" + specific[mt.end():]  # noqa: SLF001
     if tgt and not placed and _same_person_in(tgt, specific):
         placed = True  # 상대방을 따로 답했어도('상관인 대령 이철호') 행위 문장에 같은 이름이 있으면 다시 쓰지 않는다(2026-12-06 사용자 점검)
-    if tgt and not placed:
-        parts.append(ST.target_phrase(_v(f.get("target"))) + "에게")
     if kind == "violence" and _v(f.get("means")):
         specific = ST.insert_means(specific, _v(f.get("means")))
     if kind == "forgery" and _v(f.get("used_for")):
         specific = ST.join_sentences([specific, ST.written(to_past(_v(f.get("used_for"))))])
-    count = _v(f.get("count_text")) or ""
-    dur = None if (absence and lf and lt) else ST.duration(count, specific)
-    if dur:
-        parts.append(dur)
-    if _v(f.get("act_sentence")):  # 사용자가 말로 직접 고친 문장은 그대로 쓴다(의무 문장·결론은 붙임)
-        concl, _ = conclusion_text(_v(f.get("charge_category")))
-        return "\n".join(x for x in (duty, _v(f.get("act_sentence")).rstrip(".") + ".", concl) if x)
+    return specific, ST.target_phrase(tgt) + "에게" if tgt and not placed else None
+
+
+def _body(specific: str, count: str, end: str | None) -> str:
+    """행위 글에 횟수·기간을 붙인다."""
     n = re.search(r"(\d+)\s*회", count)
     if end:  # 첫 행위를 쓰고, 기간·횟수는 다음 문장으로(어색한 관형형 변환을 피함)
-        body = f"{specific} 그 무렵부터 {end}까지 사이에 {count + '에 걸쳐 ' if n else ''}같은 행위를 하였다."
-    else:
-        body = (f"{count}에 걸쳐 " if n and int(n.group(1)) > 1 else "") + specific
-    sentence = lead + " ".join(p for p in parts if p) + " " + body
+        return f"{specific} 그 무렵부터 {end}까지 사이에 {count + '에 걸쳐 ' if n else ''}같은 행위를 하였다."
+    return (f"{count}에 걸쳐 " if n and int(n.group(1)) > 1 else "") + specific
+
+
+def _motive_part(f: dict, raw: str | None) -> str | None:
+    """동기 마디('말을 안들어서 그랬대' → '말을 안들었다는 이유로', 2026-12-04). 행위 문장에 같은 동기가 있으면 다시 쓰지 않는다(2026-12-06)."""
+    circ = ST.motive(_v(f.get("circumstance"))) if _v(f.get("circumstance")) else None
+    return circ if circ and re.sub(r"\s+", "", circ) not in re.sub(r"\s+", "", raw or "") else None
+
+
+def _polished_or(sentence: str, f: dict, duty: str | None) -> str:
+    """AI가 다듬고 코드가 검사한 글(dialogue/polish)이 있으면 그 글. 다듬은 뒤 사실이 바뀌어 규칙 문장이 달라졌으면 쓰지 않는다."""
+    pol, src = _v(f.get("polished")), _v(f.get("polished_from"))
+    return (SOFT_LEAD if duty else "") + pol if pol and src and src == sentence.removeprefix(SOFT_LEAD) else sentence
+
+
+def _act_sentence_of(f: dict, duty: str | None, polished: bool) -> str:
+    """의무위반행위 문장(의무 문장·결론은 뺀 것)."""
+    lead = ("그럼에도 불구하고 " if duty else "") + "징계혐의자는 "
+    raw = _v(f.get("specific")) or _v(f.get("content"))
+    kind = ST_kind(" ".join(x for x in (_v(f.get("content")), _v(f.get("specific"))) if x))
+    start, end = _when_phrase(f)
+    loc = _v(f.get("location"))
+    lf, lt = _v(f.get("leave_from")), _v(f.get("leave_to"))
+    if _v(f.get("act_sentence")):  # 사용자가 말로 직접 고친 문장은 그대로 쓴다(의무 문장·결론은 붙임)
+        return _v(f.get("act_sentence")).rstrip(".") + "."
+    if kind == "absence" and _v(f.get("late_arrival")) and lf and lt:
+        return _late_arrival_sentence(f, lead, start)
+    absence = kind == "absence" and loc
+    if absence and lf and lt and _v(f.get("date_mode")) == "exact" and _v(f.get("date_exact")):
+        start = f"{fmt_date(_v(f.get('date_exact')))} {lf}경부터 {lt}경까지"  # 근무지 이탈: 이탈 시작·종료 시간
+    parts = [start] + ([] if absence else _place_parts(f, kind, raw))  # 이탈한 근무 장소는 아래 '근무지인 …을 이탈하여'로 쓴다
+    parts.append(_motive_part(f, raw))
+    if absence:
+        parts.append(f"근무지인 {josa(loc, '을/를')} 이탈하여")
+    specific, to_whom = _act_words(f, kind, raw, start)
+    count = _v(f.get("count_text")) or ""
+    parts += [to_whom, None if (absence and lf and lt) else ST.duration(count, specific)]
+    sentence = lead + " ".join(p for p in parts if p) + " " + _body(specific, count, end)
     if _v(f.get("result")):
         sentence += f" 이로 인해 {to_past(_v(f.get('result')))}"
-    pol, src = _v(f.get("polished")), _v(f.get("polished_from"))
-    if polished and pol and src and src == sentence.removeprefix(SOFT_LEAD):
-        # AI가 다듬고 코드가 검사한 글(dialogue/polish): 다듬은 뒤 사실이 바뀌어 규칙 문장이 달라졌으면 쓰지 않는다
-        sentence = (SOFT_LEAD if duty else "") + pol
+    return _polished_or(sentence, f, duty) if polished else sentence
+
+
+def compose_act(case: dict, act: dict, polished: bool = True) -> str:
+    """기재례 순서(일시 → 장소 → 경위 → 상대방 → 실제 말·행동 → 횟수)로 의무위반행위 문장을 엮고, 의무 문장·결론을 붙인다.
+    사용자가 말한 사실만 쓴다(새 사실을 만들지 않음)."""
+    f = act["fields"]
+    duty = _v(f.get("duty_basis"))
     concl, _ = conclusion_text(_v(f.get("charge_category")))
-    return "\n".join(x for x in (duty, sentence, concl) if x)
+    return "\n".join(x for x in (duty, _act_sentence_of(f, duty, polished), concl) if x)
 
 
 def act_from_snapshot(row: dict) -> dict:
@@ -396,10 +371,9 @@ def _continuative(sentence: str) -> str | None:
     if stem.endswith("는"):            # '지킨다'꼴이 아닌 '…하는다'는 없음 — '-는다'(먹는다) → '먹고'
         return stem[:-1] + "고,"
     last = stem[-1:]
-    code = ord(last) - 0xAC00 if last else -1
-    if 0 <= code < 11172 and code % 28 == 4:  # 받침 ㄴ(된·한·간): ㄴ을 떼면 어간(되·하·가)
+    if jong(last) == NIEUN:  # 받침 ㄴ(된·한·간): ㄴ을 떼면 어간(되·하·가)
         return stem[:-1] + chr(ord(last) - 4) + "고,"
-    if 0 <= code < 11172 and code % 28 == 0:  # '…이다'처럼 받침 없는 어간
+    if jong(last) == 0:  # '…이다'처럼 받침 없는 어간
         return stem + "고,"
     return None
 

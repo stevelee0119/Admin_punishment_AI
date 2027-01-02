@@ -11,7 +11,7 @@ import pytest
 from app.dialogue import style as ST
 from app.dialogue import when
 from app.services import allegation as A_
-from app.dialogue.engine import close_connective
+from app.dialogue.engine_text import close_connective
 from tests.flow24 import flow  # noqa: F401
 
 SAID = ("12. 1. 오후에 후임자인 중령 김덕기에게 앞으로 한달간 밤 12시까지 근무해야 한다고 부적절한 발언을 하고, "
@@ -59,7 +59,7 @@ def test_allegation_sentences_of_user_input(flow):  # noqa: F811
     from app.dialogue import revise  # noqa: PLC0415
     t = flow.turn("officer", 1, "acts", SAID)
     case = flow.case(t.cid)
-    s1, s2 = (revise.sentence_of(case, a) for a in case["acts"][:2])
+    s1, s2 = (revise_acts.sentence_of(case, a) for a in case["acts"][:2])
     assert "앞으로 한달간 밤 12시까지 근무해야 한다고 부적절한 발언을 하였다." in s1, s1
     assert "12:00" not in s1, s1
     assert s2.endswith("저녁 식사 비용을 결제하도록 요구하였다."), s2
@@ -154,11 +154,13 @@ def test_restated_larger_count_still_adds(flow):  # noqa: F811
 
 def test_other_answers_with_member_numbers_are_not_resizes():
     for said in ("위원장과 위원 2명은 남성, 위원 2명은 여성이에요.", "위원 1명이 피해자의 친척이에요", "위원 1명 불참", "위원 3명이 근신 10일 의견이었어요"):
-        assert L.resize_count(said) is None, said
+        assert late_members.resize_count(said) is None, said
 
 
 # ---- ⑥ 의결서 '바. 의결내용 및 결론': 표결(불리한 의견부터) + 최종 의결 ----
 from app.documents import catalog_c as CC  # noqa: E402
+from app.dialogue import late_members  # noqa: E402
+from app.dialogue import revise_acts  # noqa: E402
 
 
 def _case_with(votes, dec, period=None):

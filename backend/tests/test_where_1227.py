@@ -2,7 +2,8 @@
 실제 모델 평가는 scripts/eval_where.py."""
 import pytest
 
-from app.dialogue import engine_ctx as CTX, engine_read as R, morph as M, where as W
+from app.dialogue import engine_ctx as CTX, morph as M, where as W
+from app.dialogue import read_act
 
 
 def _said(place, when="없음"):
@@ -50,7 +51,7 @@ def test_failure_uses_the_rule_and_one_text_is_asked_once():
 def _place(text, answer):
     tok = CTX._LOCATOR.set(None if answer is None else (lambda _t: answer))  # noqa: SLF001
     try:
-        items = {i["path"].split("/")[-1]: i["value"] for i in R._act_items(text)[0]}  # noqa: SLF001
+        items = {i["path"].split("/")[-1]: i["value"] for i in read_act._act_items(text)[0]}  # noqa: SLF001
     finally:
         CTX._LOCATOR.reset(tok)  # noqa: SLF001
     return items

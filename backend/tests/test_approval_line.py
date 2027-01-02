@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from app.documents import hwpx, official
+from app.documents import official
+from app.documents import package
 
 FORM = Path(__file__).resolve().parents[2] / "packages/content/raw/forms/ADM_3084/별지1.hwpx"
 ANCH = {"approval": {"approval": "★징계간사"}}
@@ -31,7 +32,7 @@ def _row0_titles(xml: str) -> list[tuple[int, int, str]]:
 
 def _render(titles):
     out = official.render(FORM.read_bytes(), official.ops_from(ANCH, {"approval": titles}))
-    return hwpx.read_package(out)["Contents/section0.xml"].decode("utf-8")
+    return package.read_package(out)["Contents/section0.xml"].decode("utf-8")
 
 
 @pytest.mark.parametrize("titles", [["징계간사", "중대장", "대대장"], ["징계간사", "인사과장", "참모장", "부사단장", "사단장"]])
@@ -71,7 +72,7 @@ def test_settings_approval_line_reaches_fact_report(api):
 
 def test_approval_line_splits_only_on_commas():
     """2026-12-12 사용자 점검: 직책에 '/'·'·'가 들어갈 수 있어 결재칸은 쉼표로만 나눈다('징계/행정심판과장'이 두 칸이 되던 결함)."""
-    from app.documents.catalog_b2 import approval_line
+    from app.documents.common import approval_line
     case = {"settings": {"approval.line": "징계간사, 징계/행정심판과장, 법무실장"}}
     assert approval_line(case) == ["징계간사", "징계/행정심판과장", "법무실장"]
     case = {"settings": {"approval.line": "징계간사，인사·군수과장,대대장"}}

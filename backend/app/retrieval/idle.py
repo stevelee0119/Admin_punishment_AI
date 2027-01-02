@@ -8,6 +8,9 @@ from __future__ import annotations
 
 import threading
 import time
+import logging
+from .. import logs
+from ..services import system
 
 IDLE_SECONDS = 300.0
 KEEP_LOADED_RAM_GB = 24.0
@@ -16,8 +19,7 @@ KEEP_LOADED_RAM_GB = 24.0
 def roomy() -> bool:
     """메모리가 넉넉한 PC인가(모델을 올려 둔다). 알 수 없으면 아니라고 본다."""
     try:
-        from ..services.system import _ram_gb  # noqa: PLC0415
-        return (_ram_gb() or 0) >= KEEP_LOADED_RAM_GB
+        return (system._ram_gb() or 0) >= KEEP_LOADED_RAM_GB
     except Exception:  # noqa: BLE001
         return False
 
@@ -56,10 +58,12 @@ class IdleRelease:
             self.release()
 
 
-def close_model(m) -> None:
+def unload(owner) -> None:
+    """owner가 든 모델(owner._llm)을 내린다."""
+    m, owner._llm = owner._llm, None
     close = getattr(m, "close", None)
     if close:
         try:
             close()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            logs.once("검색 모델 내리기 실패", exc, logging.INFO)

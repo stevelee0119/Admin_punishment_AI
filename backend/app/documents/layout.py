@@ -10,7 +10,7 @@ from typing import Iterator
 
 import defusedxml.ElementTree as DET
 
-from . import hwpx
+from . import package
 
 
 def _ln(el) -> str:
@@ -43,6 +43,32 @@ def _int(v, d=0) -> int:
         return d
 
 
+def _para_shape(el) -> dict:
+    """문단 모양 하나."""
+    al, mg, ls, bk = _kid(el, "align"), _find(el, "margin"), _find(el, "lineSpacing"), _kid(el, "breakSetting")
+    m = {{"intent": "indent"}.get(_ln(c), _ln(c)): _int(c.get("value")) for c in (mg if mg is not None else ())}
+    return {"align": (al.get("horizontal") if al is not None else "LEFT") or "LEFT",
+            "margin": {k: m.get(k, 0) for k in ("left", "right", "indent", "prev", "next")},
+            "line_spacing": {"type": ls.get("type", "PERCENT") if ls is not None else "PERCENT",
+                             "value": _int(ls.get("value"), 160) if ls is not None else 160},
+            # 한글 낱말 줄 나눔: KEEP_WORD(어절 단위, 한글 기본) / BREAK_WORD(글자 단위)
+            "keep_word": (bk.get("breakNonLatinWord") if bk is not None else "KEEP_WORD") != "BREAK_WORD"}
+
+
+def _border_fill(el) -> dict:
+    """테두리·바탕 하나."""
+    b = {}
+    for side in ("left", "right", "top", "bottom"):
+        s = _kid(el, side + "Border")
+        w = (s.get("width") or "0.1 mm").split()[0] if s is not None else "0.1"
+        b[side] = {"type": s.get("type", "NONE") if s is not None else "NONE",
+                   "width_mm": float(w) if w.replace(".", "", 1).isdigit() else 0.1,
+                   "color": s.get("color", "#000000") if s is not None else "#000000"}
+    brush = _find(el, "winBrush")
+    face = brush.get("faceColor") if brush is not None else None
+    return {"border": b, "fill": face if face and face.lower() != "none" else None}
+
+
 class _Styles:
     def __init__(self, header: bytes):
         root = DET.fromstring(header)
@@ -57,39 +83,21 @@ class _Styles:
         for el in root.iter():
             n = _ln(el)
             if n == "charPr":
-                fr, ra, sp, ul = _kid(el, "fontRef"), _kid(el, "ratio"), _kid(el, "spacing"), _kid(el, "underline")
-                self.chars[el.get("id")] = {
-                    "font": self.fonts.get(fr.get("hangul") if fr is not None else "", ""),
-                    "size": _int(el.get("height"), 1000), "color": el.get("textColor") or "#000000",
-                    "bold": _kid(el, "bold") is not None, "italic": _kid(el, "italic") is not None,
-                    "underline": ul is not None and ul.get("type", "NONE") != "NONE",
-                    "spacing": _int(sp.get("hangul")) if sp is not None else 0,
-                    "ratio": _int(ra.get("hangul"), 100) if ra is not None else 100}
+                self.chars[el.get("id")] = self._char(el)
             elif n == "paraPr":
-                al, mg, ls, bk = _kid(el, "align"), _find(el, "margin"), _find(el, "lineSpacing"), _kid(el, "breakSetting")
-                m = {}
-                if mg is not None:
-                    for c in mg:
-                        key = {"intent": "indent"}.get(_ln(c), _ln(c))
-                        m[key] = _int(c.get("value"))
-                self.paras[el.get("id")] = {
-                    "align": (al.get("horizontal") if al is not None else "LEFT") or "LEFT",
-                    "margin": {k: m.get(k, 0) for k in ("left", "right", "indent", "prev", "next")},
-                    "line_spacing": {"type": ls.get("type", "PERCENT") if ls is not None else "PERCENT",
-                                     "value": _int(ls.get("value"), 160) if ls is not None else 160},
-                    # 한글 낱말 줄 나눔: KEEP_WORD(어절 단위, 한글 기본) / BREAK_WORD(글자 단위)
-                    "keep_word": (bk.get("breakNonLatinWord") if bk is not None else "KEEP_WORD") != "BREAK_WORD"}
+                self.paras[el.get("id")] = _para_shape(el)
             elif n == "borderFill":
-                b = {}
-                for side in ("left", "right", "top", "bottom"):
-                    s = _kid(el, side + "Border")
-                    w = (s.get("width") or "0.1 mm").split()[0] if s is not None else "0.1"
-                    b[side] = {"type": s.get("type", "NONE") if s is not None else "NONE",
-                               "width_mm": float(w) if w.replace(".", "", 1).isdigit() else 0.1,
-                               "color": s.get("color", "#000000") if s is not None else "#000000"}
-                brush = _find(el, "winBrush")
-                face = brush.get("faceColor") if brush is not None else None
-                self.borders[el.get("id")] = {"border": b, "fill": face if face and face.lower() != "none" else None}
+                self.borders[el.get("id")] = _border_fill(el)
+
+    def _char(self, el) -> dict:
+        """글자 모양 하나."""
+        fr, ra, sp, ul = _kid(el, "fontRef"), _kid(el, "ratio"), _kid(el, "spacing"), _kid(el, "underline")
+        return {"font": self.fonts.get(fr.get("hangul") if fr is not None else "", ""),
+                "size": _int(el.get("height"), 1000), "color": el.get("textColor") or "#000000",
+                "bold": _kid(el, "bold") is not None, "italic": _kid(el, "italic") is not None,
+                "underline": ul is not None and ul.get("type", "NONE") != "NONE",
+                "spacing": _int(sp.get("hangul")) if sp is not None else 0,
+                "ratio": _int(ra.get("hangul"), 100) if ra is not None else 100}
 
 
 def _text_of(t) -> str:
@@ -213,7 +221,7 @@ def _table(tbl, st: _Styles, fonts: set) -> dict:
 
 
 def extract(hwpx_bytes: bytes) -> dict:
-    pkg = hwpx.read_package(hwpx_bytes)
+    pkg = package.read_package(hwpx_bytes)
     st = _Styles(pkg["Contents/header.xml"])
     sections = sorted(k for k in pkg if k.startswith("Contents/section") and k.endswith(".xml"))
     fonts: set = set()

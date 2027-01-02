@@ -13,25 +13,21 @@
 - 징계권자 결정 '징계의결요구'(request) 또는 건의가 '징계의결요구'(징계권자 결정을 따로 묻지 않음): 표준 경로.
 """
 from __future__ import annotations
-
-
-def _val(case: dict, key: str):
-    c = (case.get("case_fields") or {}).get(key) or {}
-    return c.get("value") if c.get("knowledge_state", "known") == "known" else None
+from .casefields import case_value
 
 
 def proposed_nonref(case: dict) -> bool:
     """징계간사가 4단계에서 징계의결불요구를 건의했다(단계는 바꾸지 않음)."""
-    return _val(case, "referral_decision") == "not_required"
+    return case_value(case, "referral_decision") == "not_required"
 
 
 def final(case: dict) -> str | None:
     """징계권자의 최종 결정: 'request' | 'not_required' | 'warning' | None(불요구 건의 뒤 아직 결정 전).
     건의가 '징계의결요구'이면 징계권자 결정을 따로 묻지 않으므로 'request'로 본다(결정을 적었으면 그 값)."""
-    d = _val(case, "authority_referral")
+    d = case_value(case, "authority_referral")
     if d:
         return d
-    return "request" if _val(case, "referral_decision") == "request" else None
+    return "request" if case_value(case, "referral_decision") == "request" else None
 
 
 def requested(case: dict) -> bool:
@@ -51,7 +47,7 @@ def warning_path(case: dict) -> bool:
 
 def withdrawn(case: dict) -> bool:
     """7단계에서 징계권자가 서면경고를 철회했다(경고장을 만들지 않고 종결)."""
-    return warning_path(case) and _val(case, "warning_decision") == "withdraw"
+    return warning_path(case) and case_value(case, "warning_decision") == "withdraw"
 
 
 # 서면경고 경로에서 경고장을 수여하는 단계(이 단계 또는 철회한 7단계에서 종결(보관)할 수도 있다).

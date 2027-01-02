@@ -12,6 +12,7 @@ from app.dialogue import copy as C
 from app.dialogue import engine as E
 from app.dialogue import polish as PL
 from app.documents import aimark
+from app.dialogue import turn_finish
 from tests.flow24 import EV, flow  # noqa: F401
 from tests.test_dialogue_engine import fake_extractor
 
@@ -35,18 +36,18 @@ def test_notice_comes_first_then_polish_then_step_done(flow):  # noqa: F811
     assert note and note[0]["payload"]["text"] == C.POLISHING
     assert not any(m["type"] == "step_done" for m in msgs)            # 정리가 끝나기 전에는 단계 정리 메시지가 없다
     assert "polished" not in flow.case(cid)["acts"][0]["fields"]
-    more = E.polish_now(db, flow.case(cid), 1, note[0]["id"], None, GOOD)
+    more = turn_finish.polish_now(db, flow.case(cid), 1, note[0]["id"], None, GOOD)
     assert [m["type"] for m in more][-1] == "step_done"
     assert any("AI가 다듬었어요" in t for t in _payload_texts(more))
     assert flow.case(cid)["acts"][0]["fields"]["polished"]["value"]
-    assert E.polish_now(db, flow.case(cid), 1, note[0]["id"], None, GOOD) == []   # 두 번 불러도 한 번만
+    assert turn_finish.polish_now(db, flow.case(cid), 1, note[0]["id"], None, GOOD) == []   # 두 번 불러도 한 번만
 
 
 def test_polish_that_fails_the_check_still_finishes_the_step(flow):  # noqa: F811
     bad = lambda s: s.replace("2회", "3회")  # noqa: E731  사실이 바뀜 → 검사에 걸림
     cid, db, msgs = _last(flow, bad)
     note = next(m for m in msgs if (m.get("payload") or {}).get("polish") == "pending")
-    more = E.polish_now(db, flow.case(cid), 1, note["id"], None, bad)
+    more = turn_finish.polish_now(db, flow.case(cid), 1, note["id"], None, bad)
     assert C.POLISH_NONE in _payload_texts(more) and more[-1]["type"] == "step_done"
     assert "polished" not in flow.case(cid)["acts"][0]["fields"]
 
@@ -59,7 +60,7 @@ def test_without_ai_or_without_later_it_is_one_step(flow):  # noqa: F811
 def test_polish_on_other_message_is_refused(flow):  # noqa: F811
     cid, db, msgs = _last(flow, None)
     with pytest.raises(Exception):
-        E.polish_now(db, flow.case(cid), 1, msgs[-1]["id"], None, GOOD)
+        turn_finish.polish_now(db, flow.case(cid), 1, msgs[-1]["id"], None, GOOD)
 
 
 def test_changed_spans_marks_only_changed_words():
@@ -79,7 +80,7 @@ def test_aimark_splits_runs_at_span_edges():
 def test_preview_marks_polished_part(flow):  # noqa: F811
     cid, db, msgs = _last(flow, GOOD)
     note = next(m for m in msgs if (m.get("payload") or {}).get("polish") == "pending")
-    E.polish_now(db, flow.case(cid), 1, note["id"], None, GOOD)
+    turn_finish.polish_now(db, flow.case(cid), 1, note["id"], None, GOOD)
     d = flow.api.get(f"/v1/cases/{cid}/documents/D09A/layout")
     assert d["ai_marked"] is True
 
@@ -99,14 +100,14 @@ def test_no_change_is_reported_as_perfect_and_rejected_edit_as_kept(flow):  # no
     same = lambda s: s  # noqa: E731
     cid, db, msgs = _last(flow, same)
     note = next(m for m in msgs if (m.get("payload") or {}).get("polish") == "pending")
-    more = E.polish_now(db, flow.case(cid), 1, note["id"], None, same)
+    more = turn_finish.polish_now(db, flow.case(cid), 1, note["id"], None, same)
     assert more[0]["payload"]["polish_result"] == "perfect" and C.POLISH_PERFECT in _payload_texts(more)
     bad = lambda s: s.replace("2회", "3회")  # noqa: E731
     cid, db, msgs = _last(flow, bad)
     note = next(m for m in msgs if (m.get("payload") or {}).get("polish") == "pending")
-    more = E.polish_now(db, flow.case(cid), 1, note["id"], None, bad)
+    more = turn_finish.polish_now(db, flow.case(cid), 1, note["id"], None, bad)
     assert more[0]["payload"]["polish_result"] == "kept" and "완벽" not in _payload_texts(more)[0]
     cid, db, msgs = _last(flow, GOOD)
     note = next(m for m in msgs if (m.get("payload") or {}).get("polish") == "pending")
-    more = E.polish_now(db, flow.case(cid), 1, note["id"], None, GOOD)
+    more = turn_finish.polish_now(db, flow.case(cid), 1, note["id"], None, GOOD)
     assert more[0]["payload"]["polish_result"] == "changed"

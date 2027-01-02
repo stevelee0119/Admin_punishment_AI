@@ -18,7 +18,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
 from app.inference import extract as X  # noqa: E402
-from app.services.conversation import _valid_candidate  # noqa: E402
+from app.services.evidence import _valid_candidate  # noqa: E402
+from app.inference import extract_fields  # noqa: E402
 
 
 def norm(v: str) -> str:
@@ -36,10 +37,10 @@ def run(cases, ctx, adapter=None):
     times = []
     rows = []
     for case in cases:
-        spec = X.SPECS[case["item"]]
+        spec = extract_fields.SPECS[case["item"]]
         text = case["text"]
         cands = X.rule_extract(text, spec, ctx)
-        if adapter is not None and spec.id not in X.WHOLE_TEXT:
+        if adapter is not None and spec.id not in extract_fields.WHOLE_TEXT:
             from app.inference.llm import extract_items  # noqa: PLC0415
             t = time.perf_counter()
             try:

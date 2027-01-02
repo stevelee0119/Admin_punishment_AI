@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import pytest
 from tests.flow24 import flow  # noqa: F401
+from app.documents import templates
+from app.documents import versions
 
 
 # ---- ① 연도 되묻기에 숫자만('26', '2026') 답해도 연도로 읽는다 ----
@@ -52,11 +54,11 @@ def test_resolution_bottom_unit_has_space(api):
     from tests.conftest import new_case
     from tests.test_dialogue_review import _case, _db
     c = new_case(api)
-    ctx = S._with_context(_db(api), _case(api, c))
+    ctx = versions._with_context(_db(api), _case(api, c))
     ctx = {**ctx, "settings": {**ctx.get("settings", {}), "unit.name": "12보병사단"}}
-    T = S.CATALOG["D17"]
+    T = templates.CATALOG["D17"]
     vals, _ = T.build_values(ctx)
-    x = _zip.ZipFile(_io.BytesIO(S._render(T, vals))).read("Contents/section0.xml").decode()
+    x = _zip.ZipFile(_io.BytesIO(versions._render(T, vals))).read("Contents/section0.xml").decode()
     text = "".join(_re.findall(r"<hp:t>([^<]*)</hp:t>", x))
     assert "12보병사단 징계위원회" in text, text[-200:]
 
@@ -69,12 +71,12 @@ def test_other_unit_lines_keep_their_spacing(api):
     from tests.conftest import new_case
     from tests.test_dialogue_review import _case, _db
     c = new_case(api)
-    ctx = S._with_context(_db(api), _case(api, c))
+    ctx = versions._with_context(_db(api), _case(api, c))
     ctx = {**ctx, "settings": {**ctx.get("settings", {}), "unit.name": "12보병사단"}}
     for t in ("D17R",):  # 의결기록 표지 하단은 원래 서식에 빈칸이 있다(겹쳐 띄우지 않음)
-        T = S.CATALOG[t]
+        T = templates.CATALOG[t]
         vals, _ = T.build_values(ctx)
-        x = _zip.ZipFile(_io.BytesIO(S._render(T, vals))).read("Contents/section0.xml").decode()
+        x = _zip.ZipFile(_io.BytesIO(versions._render(T, vals))).read("Contents/section0.xml").decode()
         text = "".join(_re.findall(r"<hp:t>([^<]*)</hp:t>", x))
         assert "12보병사단 징 계 위 원 회" in text and "12보병사단  징" not in text
 
@@ -83,9 +85,9 @@ def test_other_unit_lines_keep_their_spacing(api):
 def test_ballot_slot_and_subject_class():
     from app.documents import catalog_c as C
     from app.documents import service as S
-    T = S.CATALOG["D17B"]
+    T = templates.CATALOG["D17B"]
     assert T.title == "투표용지" and T.step == 5 and T.origin == "pending_form"
-    order = [k for k, t in S.CATALOG.items() if t.step == 5]
+    order = [k for k, t in templates.CATALOG.items() if t.step == 5]
     assert order.index("D17B") == order.index("D17R") + 1          # 징계등 의결기록 바로 옆
     assert [C.subject_class(r) for r in ("병장", "상등병", "대위", "중사", "준위", "7급 군무원", "주무관", "", None, "모름")] == \
         ["enlisted", "enlisted", "officer", "officer", "officer", "civilian", "civilian", None, None, None]
@@ -112,7 +114,7 @@ def test_held_at_example_uses_step5_hearing_time(flow):  # noqa: F811
 
 
 def test_spoken_form_of_stored_datetime():
-    from app.dialogue.engine import _spoken
+    from app.dialogue.engine_msgs import _spoken
     assert _spoken("2026-12-10 14:00") == "2026년 12월 10일 14시"
     assert _spoken("2026-12-10 14:30") == "2026년 12월 10일 14시 30분"
     assert _spoken("2026-12-10") == "2026년 12월 10일"
@@ -120,7 +122,7 @@ def test_spoken_form_of_stored_datetime():
 
 
 def test_prior_examples_for_other_slots():
-    from app.dialogue.engine import _example
+    from app.dialogue.engine_msgs import _example
     kn = lambda x: {"value": x, "knowledge_state": "known"}  # noqa: E731
     case = {"case_fields": {"decision_disposition": kn("근신"), "decision_period": kn("10일"),
                             "notice_received_at": kn("2026-12-03 10:00")}}

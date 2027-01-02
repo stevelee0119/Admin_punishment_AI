@@ -3,7 +3,7 @@ import { PeopleFields, peopleChanges, type People } from '../components/settings
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApiError, invoke } from '../lib/api';
-import { useAuthStatus } from '../App';
+import { useAuthStatus } from '../lib/auth';
 import { Warn } from '../components/icons';
 import { Chip, ErrorBanner } from '../components/ui';
 import { QuestionsFields, emptyQA, questionsBody, questionsProblem, type QA } from '../components/settings/QuestionsFields';

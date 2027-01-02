@@ -1,0 +1,208 @@
+{
+ "note": "2027-01-01 독립 작성자(코드·저장소 미열람, docs/eval/2027-01-01-수정-여러정보입력/작성_지시문.md만 봄) 60건을 문장을 보기 전에 갈래마다 id 해시 순 3건 중 1건 봉인. 작성자 자체 검수만 거침.",
+ "split": "holdout",
+ "cases": [
+  {
+   "id": "U03",
+   "type": "A",
+   "slot": "s5",
+   "text": "군번 오기입 정정: 25-71234576",
+   "change": {
+    "service_number": "25-71234576"
+   },
+   "answer": false
+  },
+  {
+   "id": "U04",
+   "type": "A",
+   "slot": "s5",
+   "text": "비위 일시를 다시 확인해보니 11월 3일이 아니라 11월 2일 22시 10분경입니다.",
+   "change": {
+    "act_date": "2026-11-02",
+    "act_time": "22:10"
+   },
+   "answer": false
+  },
+  {
+   "id": "U08",
+   "type": "A",
+   "slot": "s5b",
+   "text": "소속 제3보병대대 2중대로 정정, 직책도 통신병으로 정정",
+   "change": {
+    "unit": "제3보병대대 2중대",
+    "position": "통신병"
+   },
+   "answer": false
+  },
+  {
+   "id": "U11",
+   "type": "A",
+   "slot": "s7",
+   "text": "의결 결과를 군기교육으로 입력했으나 의결서에는 근신 10일로 되어 있습니다. 의결서대로 반영해 주세요.",
+   "change": {
+    "decision": "근신"
+   },
+   "answer": false
+  },
+  {
+   "id": "U13",
+   "type": "A",
+   "slot": "s7",
+   "text": "비위 장소가 2생활관으로 돼있는데 3생활관 샤워실로 바로잡아주세요",
+   "change": {
+    "act_place": "3생활관 샤워실"
+   },
+   "answer": false
+  },
+  {
+   "id": "U17",
+   "type": "A",
+   "slot": "s8",
+   "text": "징계권자가 확인한 날짜를 다시 보니 12월 17일로 되어 있습니다. 16일로 입력한 것은 제 착오입니다.",
+   "change": {
+    "action_date": "2026-12-17"
+   },
+   "answer": false
+  },
+  {
+   "id": "U21",
+   "type": "A",
+   "slot": "s9",
+   "text": "군기교육 입소 예정일이 일주일 밀려서 12월 28일입니다",
+   "change": {
+    "edu_date": "2026-12-28"
+   },
+   "answer": false
+  },
+  {
+   "id": "U22",
+   "type": "A",
+   "slot": "s9",
+   "text": "인사명령 통보처는 인사과 대신 인사참모부로 해 주세요.",
+   "change": {
+    "order_to": "인사참모부"
+   },
+   "answer": false
+  },
+  {
+   "id": "U28",
+   "type": "B",
+   "slot": "s5",
+   "text": "네, 대대 본부 현관에서 2층으로 올라오면 됩니다. 대상자 직책이 운전병으로 되어 있는데 행정병으로 수정해 주세요",
+   "change": {
+    "position": "행정병"
+   },
+   "answer": true
+  },
+  {
+   "id": "U29",
+   "type": "B",
+   "slot": "s5b",
+   "text": "특별한 사정은 없었습니다. 출석통지서 전달 시각만 10시에서 11시로 고쳐 주세요.",
+   "change": {
+    "attend_at": "2026-12-08 11:00"
+   },
+   "answer": true
+  },
+  {
+   "id": "U33",
+   "type": "B",
+   "slot": "s7",
+   "text": "2026년 12월 17일에 확인했습니다. 의결 결과는 감봉 2개월인데 잘못 입력했네요, 수정해 주세요",
+   "change": {
+    "decision": "감봉"
+   },
+   "answer": true
+  },
+  {
+   "id": "U35",
+   "type": "B",
+   "slot": "s7",
+   "text": "2026. 12. 18. 감경\n징계권자 직위는 대대장이 아니라 연대장",
+   "change": {
+    "authority": "연대장"
+   },
+   "answer": true
+  },
+  {
+   "id": "U37",
+   "type": "B",
+   "slot": "s8",
+   "text": "2026. 12. 18. 15:00에 직접 줬고, 처분일은 12. 17.이 맞으니 바꿔 주세요",
+   "change": {
+    "disposition_date": "2026-12-17"
+   },
+   "answer": true
+  },
+  {
+   "id": "U38",
+   "type": "B",
+   "slot": "s8",
+   "text": "징계권자 조치일이 16일로 들어가 있는데 15일로 고쳐 주시고 처분서는 2026년 12월 18일 오전 9시에 전달했습니다.",
+   "change": {
+    "action_date": "2026-12-15"
+   },
+   "answer": true
+  },
+  {
+   "id": "U44",
+   "type": "B",
+   "slot": "s9",
+   "text": "2026년 12월 19일에 발령됐어요. 비위 장소도 하나 고칠게요, 2생활관 말고 중대 흡연장입니다",
+   "change": {
+    "act_place": "중대 흡연장"
+   },
+   "answer": true
+  },
+  {
+   "id": "U46",
+   "type": "C",
+   "slot": "s5",
+   "text": "대대 본부 회의실은 본관 2층 계단 바로 옆이라고 적어 주세요",
+   "change": {},
+   "answer": true
+  },
+  {
+   "id": "U49",
+   "type": "C",
+   "slot": "s7",
+   "text": "징계권자가 위원회 의결 결과대로 2026. 12. 16. 확인했습니다.",
+   "change": {},
+   "answer": true
+  },
+  {
+   "id": "U50",
+   "type": "C",
+   "slot": "s7",
+   "text": "비위 장소가 2생활관이 아니라 복도였다는 진술이 있는데 아직 확인 중이라 그대로 두겠습니다.",
+   "change": {},
+   "answer": false
+  },
+  {
+   "id": "U53",
+   "type": "C",
+   "slot": "s9",
+   "text": "군기교육 입소일은 교육대 사정으로 바뀔 수도 있다고 하는데 날짜는 미정입니다.",
+   "change": {},
+   "answer": false
+  },
+  {
+   "id": "U56",
+   "type": "D",
+   "slot": "s5b",
+   "text": "전달 시각을 11시로 수정해 주세요.",
+   "change": {},
+   "answer": false,
+   "ask": true
+  },
+  {
+   "id": "U57",
+   "type": "D",
+   "slot": "s7",
+   "text": "위원회 시각 15시로 변경해 주세요",
+   "change": {},
+   "answer": false,
+   "ask": true
+  }
+ ]
+}

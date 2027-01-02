@@ -16,14 +16,16 @@ from __future__ import annotations
 import contextlib
 import contextvars
 import hashlib
+import logging
 import sys
 import threading
 from dataclasses import dataclass, field
+import importlib
 
 # 갈림길을 기록할 함수(대화 엔진의 턴 처리 함수들). 이름으로 찾는다.
 WATCH = {"handle", "_handle", "_edit", "_place_step", "_change_ai_first", "_change_by_ai", "_value_fixes", "_split_question",
          "_says_act", "_reask", "_unread_ask", "_finish", "_polish_acts", "answer", "verify", "decide", "route_with",
-         "_turn_begin", "_turn_commands", "_turn_pending", "_turn_interpret", "_turn_slot", "_turn_settle", "_turn_apply", "_turn_next"}
+         "_turn_begin", "_turn_gap", "_turn_commands", "_turn_pending", "_turn_other", "_turn_interpret", "_turn_slot", "_turn_settle", "_turn_apply", "_turn_next"}
 
 
 @dataclass
@@ -68,7 +70,38 @@ def mark(tag: str) -> None:
         t.marks.append(tag)
 
 
+DROPS = frozenset({"호출 실패", "형식 오류", "검사에 걸림", "원문에 없음", "목록 밖"})
+
+
+def dropped(task: str, why: str) -> None:
+    """AI 결과를 쓰지 않은 까닭을 로그에 남긴다(2027-01-01). 정해진 종류만 적는다 — 까닭 글에는 담당자 말이 섞일 수 있다."""
+    why = why if why in DROPS else "기타"
+    logging.getLogger("da").info("AI 결과 버림 [%s] %s", task, why)
+    mark(f"drop:{task}:{why}")
+
+
+_AI_TURN: contextvars.ContextVar[list | None] = contextvars.ContextVar("da_ai_turn", default=None)  # 이 턴에서 모델을 부른 횟수
+
+
+def turn_began() -> None:
+    _AI_TURN.set([])
+
+
+def ai_used() -> bool:
+    """이 턴에서 지금까지 모델을 불렀는가."""
+    return bool(_AI_TURN.get())
+
+
+def saved(source: str, n: int) -> None:
+    """사건 정보를 저장한 길과 칸 수를 로그에 남긴다(2027-01-01). 값·칸 이름은 적지 않는다."""
+    logging.getLogger("da").info("사건 정보 저장 [%s] %d칸", source, n)
+    mark(f"save:{source}")
+
+
 def ai_call(system: str, waited: float, used: float) -> None:
+    seen = _AI_TURN.get()
+    if seen is not None:
+        seen.append(1)
     t = _CUR.get()
     if t is not None:
         t.ai.append((prompt_name(system), round(waited, 2), round(used, 2)))
@@ -84,9 +117,8 @@ def prompt_name(system: str) -> str:
 
 
 def _known() -> dict[str, str]:
-    import importlib  # noqa: PLC0415
     out = {}
-    for mod in ("interpret", "structure", "recommend", "polish", "change", "kinds", "choose", "intent", "place"):
+    for mod in ("interpret", "structure", "recommend", "polish", "change", "kinds", "choose", "intent", "place", "where", "qa"):
         try:
             m = importlib.import_module(f"app.dialogue.{mod}")
         except Exception:  # noqa: BLE001

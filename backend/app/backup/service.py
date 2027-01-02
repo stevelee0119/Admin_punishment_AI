@@ -3,7 +3,7 @@
 구현: 일관된 DB 스냅샷 + 참조 blob을 묶어 난수 backup key로 암호화하고,
       backup key는 DEK에서 유도한 wrapping key로 감싼다. 컨테이너에 백업 시점 키 봉투를 함께 넣는다.
       복원 미리보기(inspect)는 당시 비밀번호 또는 복구키로 해제·무결성·DB 열기를 검증한다.
-E 마일스톤: 하루 첫 잠금 해제 후 자동 백업(최근 7개 순환, 성공 후에만 삭제), 수동 내보내기(임시 파일→무결성→최종 이름),
+E 마일스톤: 자동 백업(보관 규칙은 아래 prune_previous), 수동 내보내기(임시 파일→무결성→최종 이름),
       복원 staging(inspect 단계에서 암호화된 상태 그대로 풀어 둠)·commit(안전 백업→journal→원자적 교체→검증→잠금).
 """
 from __future__ import annotations
@@ -25,7 +25,7 @@ from pathlib import Path
 from cryptography.exceptions import InvalidTag
 
 from ..domain.errors import ApiError
-from ..domain.util import new_id, now_utc
+from ..domain.util import free_path, new_id, now_utc, write_synced
 from ..repositories.db import Database
 from ..security import crypto
 from ..security.vault import _AAD_PW, _AAD_RK, VaultHeader, derive_subkeys, unwrap_questions  # noqa: PLC2701
@@ -79,14 +79,27 @@ def create_backup(db: Database, header: VaultHeader, keys: dict[str, bytes], blo
     name = file_name_for(hdr["created_at"], bid)
     final = out_dir / name
     tmp = out_dir / (name + ".partial")
-    with open(tmp, "wb") as fh:
-        fh.write(data)
-        fh.flush()
-        os.fsync(fh.fileno())
-    os.replace(tmp, final)
+    try:
+        write_synced(tmp, data)
+        _verify_written(tmp, digest, keys)
+        os.replace(tmp, final)
+    except BaseException:  # 읽지 못하는 새 백업은 남기지 않는다(이전 백업은 아직 지우지 않았음)
+        tmp.unlink(missing_ok=True)
+        raise
     db.x("INSERT INTO backup_history(id, created_at, kind, format_version, app_version, schema_version, digest, verified_state) "
-         "VALUES (?, ?, ?, ?, ?, ?, ?, 'unverified')", (bid, hdr["created_at"], kind, FORMAT_VERSION, APP_VERSION, schema, digest))
+         "VALUES (?, ?, ?, ?, ?, ?, ?, 'verified')", (bid, hdr["created_at"], kind, FORMAT_VERSION, APP_VERSION, schema, digest))
     return {"backup_id": bid, "file_name": name, "path": str(final), "size": len(data), "digest": digest}
+
+
+def _verify_written(path: Path, digest: str, keys: dict[str, bytes]) -> None:
+    """저장한 파일을 다시 읽어 복원할 때와 같은 검사(풀기·저장소 열기·무결성)를 한다(2026-12-31 사용자 결정)."""
+    data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise ApiError(500, "BACKUP_VERIFY_FAILED", "저장한 백업 파일이 만든 내용과 달라요. 이전 백업은 그대로 두었어요.")
+    try:
+        _check_contents(data, keys)
+    except Exception as exc:  # noqa: BLE001 — 어떤 까닭이든 열리지 않는 백업은 쓰지 않는다
+        raise ApiError(500, "BACKUP_VERIFY_FAILED", "새 백업을 다시 열어 보니 읽을 수 없어요. 이전 백업은 그대로 두었어요.") from exc
 
 
 def _parse(data: bytes) -> tuple[dict, bytes, int]:
@@ -103,8 +116,8 @@ def _parse(data: bytes) -> tuple[dict, bytes, int]:
     return hdr, hdr_bytes, hlen
 
 
-# 백업 보관(2026-12-04 사용자 결정): 여러 개를 두지 않는다. 새 백업이 끝나면 직전 백업을 지운다.
-# 일상 백업(자동·수동·종료 시)은 가장 새 것 하나만, 안전 백업(업데이트 전·복원 전)은 종류별 가장 새 것 하나만 남긴다
+# 백업 보관(2026-12-31 사용자 결정 — 12-04 '하나만'을 대신함): 일상 백업(자동·수동·종료 시)은 가장 새 것과 앞선 날(PC 날짜)의
+# 가장 새 것 하나를 남긴다(오늘 잘못 지우거나 고친 뒤 백업해도 되돌릴 것이 있게). 안전 백업(업데이트 전·복원 전)은 종류별 하나만
 # (복원 전 안전 백업을 30분 자동 백업이 지우면 복원을 되돌릴 수 없으므로 따로 둔다).
 ROUTINE_KINDS = ("auto", "manual", "exit", "daily")
 AUTO_INTERVAL_SECONDS = 30 * 60
@@ -112,11 +125,17 @@ FINGERPRINT_KEY = "backup.fingerprint"
 
 
 def prune_previous(db: Database, out_dir: Path, keep_id: str, kind: str) -> int:
-    """새 백업(keep_id)이 끝난 뒤 같은 묶음의 이전 백업을 지운다. 파일을 못 지우면 기록도 남긴다."""
+    """새 백업(keep_id)이 끝난 뒤 같은 묶음의 이전 백업을 지운다(일상 백업은 앞선 날의 것 하나를 남김). 파일을 못 지우면 기록도 남긴다."""
     group = ROUTINE_KINDS if kind in ROUTINE_KINDS else (kind,)
     marks = ",".join("?" * len(group))
+    old = db.q(f"SELECT id, created_at FROM backup_history WHERE kind IN ({marks}) AND id != ? ORDER BY created_at DESC", (*group, keep_id))
+    if kind in ROUTINE_KINDS:
+        today = _local_day(db.q1("SELECT created_at FROM backup_history WHERE id = ?", (keep_id,))["created_at"])
+        earlier = next((r["id"] for r in old if _local_day(r["created_at"]) < today
+                        and (out_dir / file_name_for(r["created_at"], r["id"])).exists()), None)
+        old = [r for r in old if r["id"] != earlier]
     n = 0
-    for r in db.q(f"SELECT id, created_at FROM backup_history WHERE kind IN ({marks}) AND id != ?", (*group, keep_id)):
+    for r in old:
         try:
             (out_dir / file_name_for(r["created_at"], r["id"])).unlink(missing_ok=True)
         except OSError:
@@ -124,6 +143,10 @@ def prune_previous(db: Database, out_dir: Path, keep_id: str, kind: str) -> int:
         db.x("DELETE FROM backup_history WHERE id = ?", (r["id"],))
         n += 1
     return n
+
+
+def _local_day(created_at: str):
+    return datetime.fromisoformat(created_at).astimezone().date()
 
 
 def fingerprint(db: Database) -> str:
@@ -176,7 +199,7 @@ def has_changes(db: Database) -> bool:
 
 
 def backup_and_prune(db: Database, header: VaultHeader, keys: dict[str, bytes], blobs_dir: Path, out_dir: Path, kind: str) -> dict:
-    """백업을 만들고(성공한 뒤에만) 직전 백업을 지운다. 일상 백업이면 '바뀐 내용 없음' 표시를 남긴다."""
+    """백업을 만들고(다시 읽어 확인한 뒤에만) 이전 백업을 정리한다. 일상 백업이면 '바뀐 내용 없음' 표시를 남긴다."""
     try:
         res = create_backup(db, header, keys, blobs_dir, out_dir, kind)
     except Exception:
@@ -217,15 +240,9 @@ def export_backup(db: Database, backups_dir: Path, backup_id: str, dest_dir: Pat
     if hashlib.sha256(data).hexdigest() != row["digest"]:
         raise ApiError(422, "BACKUP_TAMPERED", "백업 파일의 무결성 확인에 실패했습니다.")
     dest_dir.mkdir(parents=True, exist_ok=True)
-    name, i = src.name, 2
-    while (dest_dir / name).exists():
-        name = f"{src.stem}({i}){src.suffix}"
-        i += 1
+    name = free_path(dest_dir, src.stem, src.suffix).name
     tmp = dest_dir / (name + ".partial")
-    with open(tmp, "wb") as fh:
-        fh.write(data)
-        fh.flush()
-        os.fsync(fh.fileno())
+    write_synced(tmp, data)
     if hashlib.sha256(tmp.read_bytes()).hexdigest() != row["digest"]:
         tmp.unlink(missing_ok=True)
         raise ApiError(500, "EXPORT_VERIFY_FAILED", "내보낸 파일 확인에 실패했습니다. 다시 시도해 주세요.")
@@ -398,7 +415,12 @@ def inspect_backup(path: Path, *, password: str | None = None, recovery_key: str
             raise ApiError(401, "BACKUP_SECRET_WRONG", "백업 당시 본인 확인 답이 맞지 않습니다.",
                            details={"questions": list(env.get("questions") or [])}) from exc
         raise ApiError(401, "BACKUP_SECRET_WRONG", "백업 당시 비밀번호 또는 복구키가 맞지 않습니다.") from exc
-    keys = derive_subkeys(dek)
+    return _check_contents(data, derive_subkeys(dek))
+
+
+def _check_contents(data: bytes, keys: dict[str, bytes]) -> dict:
+    """백업 내용을 풀어 경로·저장소 무결성을 확인하고 요약을 돌려준다(복원 미리보기와 새 백업 확인이 함께 씀)."""
+    hdr, hdr_bytes, hlen = _parse(data)
     try:
         bkey = crypto.open_sealed(keys["backup_wrap"], hdr["wrapped_backup_key"], b"da-backup-key|" + hdr["backup_id"].encode())
         aad = b"da-backup-v1|" + hashlib.sha256(hdr_bytes).digest()

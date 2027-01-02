@@ -1,0 +1,292 @@
+{
+ "note": "한 번에 여러 항목을 적은 말(가상). expect의 '*말'은 그 말이 들어 있으면 맞음. 다른 칸이 잘못 바뀌면 '딴 칸'",
+ "cases": [
+  {
+   "id": "M01",
+   "step": 1,
+   "slot": "subject",
+   "form": "문장",
+   "text": "제3보병대대 1중대 상병 김가상이고 직책은 운전병, 군번은 25-71234567입니다.",
+   "expect": {
+    "subject/unit": "제3보병대대 1중대",
+    "subject/rank": "상등병",
+    "subject/name": "김가상",
+    "subject/position": "운전병",
+    "subject/service_number": "25-71234567"
+   }
+  },
+  {
+   "id": "M02",
+   "step": 1,
+   "slot": "subject",
+   "form": "쉼표",
+   "text": "제3보병대대 1중대, 상병 김가상, 운전병, 25-71234567",
+   "expect": {
+    "subject/unit": "제3보병대대 1중대",
+    "subject/rank": "상등병",
+    "subject/name": "김가상",
+    "subject/position": "운전병",
+    "subject/service_number": "25-71234567"
+   }
+  },
+  {
+   "id": "M03",
+   "step": 1,
+   "slot": "subject",
+   "form": "항목 줄",
+   "text": "소속: 제3보병대대 1중대\n계급: 상병\n성명: 김가상\n직책: 운전병\n군번: 25-71234567",
+   "expect": {
+    "subject/unit": "제3보병대대 1중대",
+    "subject/rank": "상등병",
+    "subject/name": "김가상",
+    "subject/position": "운전병",
+    "subject/service_number": "25-71234567"
+   }
+  },
+  {
+   "id": "M04",
+   "step": 1,
+   "slot": "subject",
+   "form": "항목 쉼표",
+   "text": "소속 제3보병대대 1중대, 계급 상병, 성명 김가상, 직책 운전병, 군번 25-71234567",
+   "expect": {
+    "subject/unit": "제3보병대대 1중대",
+    "subject/rank": "상등병",
+    "subject/name": "김가상",
+    "subject/position": "운전병",
+    "subject/service_number": "25-71234567"
+   }
+  },
+  {
+   "id": "M05",
+   "step": 1,
+   "slot": "acts",
+   "form": "문장",
+   "text": "2026. 11. 3. 21:30경 2생활관에서 피해자 A(후임 일병)의 뺨을 손바닥으로 2회 때렸습니다. 말을 듣지 않는다는 이유였습니다.",
+   "expect": {
+    "act1/date_exact": "2026-11-03",
+    "act1/time_text": "21:30",
+    "act1/location": "2생활관",
+    "act1/target": "*피해자 A",
+    "act1/circumstance": "*말을 듣지 않"
+   }
+  },
+  {
+   "id": "M06",
+   "step": 1,
+   "slot": "acts",
+   "form": "항목 줄",
+   "text": "일시: 2026. 11. 3. 21:30\n장소: 2생활관\n상대방: 피해자 A(후임 일병)\n내용: 뺨을 손바닥으로 2회 때림",
+   "expect": {
+    "act1/date_exact": "2026-11-03",
+    "act1/time_text": "21:30",
+    "act1/location": "2생활관",
+    "act1/target": "*피해자 A"
+   }
+  },
+  {
+   "id": "M07",
+   "step": 5,
+   "slot": "committee",
+   "form": "문장",
+   "text": "제3보병대대 징계위원회이고 징계권자는 대대장입니다. 의결요구일은 2026년 12월 7일입니다. 위원회 개최 일시는 2026년 12월 15일 14시, 장소는 대대 본부 회의실입니다.",
+   "expect": {
+    "case/committee_name": "제3보병대대 징계위원회",
+    "case/authority_title": "대대장",
+    "case/referral_date": "2026-12-07",
+    "case/hearing_datetime": "2026-12-15 14:00",
+    "case/hearing_place": "대대 본부 회의실"
+   }
+  },
+  {
+   "id": "M08",
+   "step": 5,
+   "slot": "committee",
+   "form": "항목 쉼표",
+   "text": "제3보병대대 징계위원회, 징계권자 대대장, 의결요구일 2026. 12. 7., 개최 일시 2026. 12. 15. 14:00, 장소 대대 본부 회의실",
+   "expect": {
+    "case/committee_name": "제3보병대대 징계위원회",
+    "case/authority_title": "대대장",
+    "case/referral_date": "2026-12-07",
+    "case/hearing_datetime": "2026-12-15 14:00",
+    "case/hearing_place": "대대 본부 회의실"
+   }
+  },
+  {
+   "id": "M09",
+   "step": 5,
+   "slot": "committee",
+   "form": "항목 줄",
+   "text": "관할 징계위원회: 제3보병대대 징계위원회\n징계권자: 대대장\n의결요구일: 2026. 12. 7.\n개최 일시: 2026. 12. 15. 14:00\n개최 장소: 대대 본부 회의실",
+   "expect": {
+    "case/committee_name": "제3보병대대 징계위원회",
+    "case/authority_title": "대대장",
+    "case/referral_date": "2026-12-07",
+    "case/hearing_datetime": "2026-12-15 14:00",
+    "case/hearing_place": "대대 본부 회의실"
+   }
+  },
+  {
+   "id": "M10",
+   "step": 5,
+   "slot": "referral_date",
+   "form": "문장",
+   "text": "2026년 12월 7일에 요구했고 개최 일시는 2026년 12월 15일 14시, 장소는 대대 본부 회의실입니다.",
+   "expect": {
+    "case/referral_date": "2026-12-07",
+    "case/hearing_datetime": "2026-12-15 14:00",
+    "case/hearing_place": "대대 본부 회의실"
+   }
+  },
+  {
+   "id": "M11",
+   "step": 5,
+   "slot": "referral_date",
+   "form": "항목 쉼표",
+   "text": "2026. 12. 7., 개최 일시 2026. 12. 15. 14:00, 장소 대대 본부 회의실",
+   "expect": {
+    "case/referral_date": "2026-12-07",
+    "case/hearing_datetime": "2026-12-15 14:00",
+    "case/hearing_place": "대대 본부 회의실"
+   }
+  },
+  {
+   "id": "M12",
+   "step": 5,
+   "slot": "hearing",
+   "form": "문장",
+   "text": "2026년 12월 15일 14시 대대 본부 회의실이고 찾아오는 방법은 본관 2층입니다.",
+   "expect": {
+    "case/hearing_datetime": "2026-12-15 14:00",
+    "case/hearing_place": "대대 본부 회의실",
+    "case/hearing_directions": "*본관 2층"
+   }
+  },
+  {
+   "id": "M13",
+   "step": 5,
+   "slot": "notice_delivery",
+   "form": "문장",
+   "text": "고지서와 출석통지서 모두 2026년 12월 8일 10시에 직접 전달했습니다.",
+   "expect": {
+    "case/notice_received_at": "2026-12-08 10:00",
+    "case/attend_received_at": "2026-12-08 10:00"
+   }
+  },
+  {
+   "id": "M14",
+   "step": 5,
+   "slot": "notice_delivery",
+   "form": "항목 쉼표",
+   "text": "고지서 2026. 12. 8. 10:00 전달, 출석통지서 2026. 12. 8. 10:00 전달",
+   "expect": {
+    "case/notice_received_at": "2026-12-08 10:00",
+    "case/attend_received_at": "2026-12-08 10:00"
+   }
+  },
+  {
+   "id": "M15",
+   "step": 6,
+   "slot": "held_at",
+   "form": "문장",
+   "text": "2026년 12월 15일 14시에 개최했습니다. 본인이 출석했고 변호인은 없었습니다. 혐의사실은 모두 인정했습니다.",
+   "expect": {
+    "case/hearing_held_at": "2026-12-15 14:00",
+    "case/participation": "*출석",
+    "case/fact_admission": "*인정"
+   }
+  },
+  {
+   "id": "M16",
+   "step": 6,
+   "slot": "held_at",
+   "form": "쉼표",
+   "text": "2026. 12. 15. 14:00 개최, 본인 출석, 변호인 없음, 혐의사실 모두 인정",
+   "expect": {
+    "case/hearing_held_at": "2026-12-15 14:00",
+    "case/participation": "*출석",
+    "case/fact_admission": "*인정"
+   }
+  },
+  {
+   "id": "M17",
+   "step": 7,
+   "slot": "final",
+   "form": "쉼표",
+   "text": "확인, 2026. 12. 16.",
+   "expect": {
+    "case/authority_action": "확인",
+    "case/action_date": "2026-12-16",
+    "case/final_disposition": "군기교육"
+   }
+  },
+  {
+   "id": "M18",
+   "step": 8,
+   "slot": "disposition_date",
+   "form": "문장",
+   "text": "처분일은 2026년 12월 18일이고 처분서는 2026년 12월 18일 9시에 직접 전달했습니다.",
+   "expect": {
+    "case/disposition_date": "2026-12-18",
+    "case/delivered_at": "2026-12-18 09:00"
+   }
+  },
+  {
+   "id": "M19",
+   "step": 8,
+   "slot": "disposition_date",
+   "form": "항목 쉼표",
+   "text": "처분일 2026. 12. 18., 처분서 전달 일시 2026. 12. 18. 09:00",
+   "expect": {
+    "case/disposition_date": "2026-12-18",
+    "case/delivered_at": "2026-12-18 09:00"
+   }
+  },
+  {
+   "id": "M20",
+   "step": 9,
+   "slot": "order",
+   "form": "문장",
+   "text": "인사과로 통보합니다. 입소 예정일은 2026년 12월 21일이고 명령 발령일은 2026년 12월 19일입니다.",
+   "expect": {
+    "case/recipient_order": "인사과",
+    "case/edu_planned_date": "2026-12-21",
+    "case/order_date": "2026-12-19"
+   }
+  },
+  {
+   "id": "M21",
+   "step": 9,
+   "slot": "order",
+   "form": "항목 쉼표",
+   "text": "통보처 인사과, 입소 예정일 2026. 12. 21., 발령일 2026. 12. 19.",
+   "expect": {
+    "case/recipient_order": "인사과",
+    "case/edu_planned_date": "2026-12-21",
+    "case/order_date": "2026-12-19"
+   }
+  },
+  {
+   "id": "M22",
+   "step": 10,
+   "slot": "recipient_report",
+   "form": "문장",
+   "text": "2026년 12월 22일에 연대장에게 보고합니다.",
+   "expect": {
+    "case/recipient_report": "연대장",
+    "case/report_date": "2026-12-22"
+   }
+  },
+  {
+   "id": "M23",
+   "step": 10,
+   "slot": "recipient_report",
+   "form": "항목 쉼표",
+   "text": "연대장, 결과보고일 2026. 12. 22.",
+   "expect": {
+    "case/recipient_report": "연대장",
+    "case/report_date": "2026-12-22"
+   }
+  }
+ ]
+}

@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import re
+from ..domain.hangul import jong
 
 _TAIL = r"[\s.!~…,]*$"
 
@@ -16,6 +17,8 @@ _TAIL = r"[\s.!~…,]*$"
 # 덧붙이는 말끝: 서술을 끝낸 뒤 까닭·확인·회상을 덧붙인다('…했거든요·…했잖아요·…하더라고요·…했더군요'). '요'는 쓰는 곳에서 붙인다.
 # 회상 말끝('…하더라고요·…하더라구요·…했더군요'): 본 것을 전하는 말. 덧붙이는 말끝의 한 갈래이고, 전해 들은 말을 가를 때도 쓴다.
 RECALL = r"(?:더라고|더라구|더군)"
+# 격·보탬 조사(긴 것부터)
+CASE_JOSA = "에게서|으로부터|로부터|에게|한테|에서|으로|까지|부터|을|를|이|가|은|는|의|와|과|로|에|도"
 REMARK = r"(?:거든|잖아|" + RECALL + r")"
 REMARK_YO = REMARK + r"요?"
 # 확인을 구하는 끝맺음('…는 건 아니죠', '…하잖아요', '…지 않습니까')
@@ -70,10 +73,6 @@ def lead_off(text: str) -> str:
     return _LEAD.sub("", (text or "").strip())
 
 
-def _jong(ch: str) -> int:
-    return (ord(ch) - 0xAC00) % 28 if "가" <= ch <= "힣" else -1
-
-
 _INTEND = re.compile(r"(?:([가-힣])게(?:요|여)?|겠(?:습니다|어요|어|음)|(?:려고|려구)(?:요|여)?|(?:ㄹ|을)\s*예정\S*)" + _TAIL)
 
 
@@ -82,7 +81,7 @@ def intends(text: str) -> bool:
     m = _INTEND.search(norm(text or ""))
     if not m:
         return False
-    return m.group(1) is None or _jong(m.group(1)) == 8  # '-ㄹ게': 앞 글자 받침이 ㄹ
+    return m.group(1) is None or jong(m.group(1)) == 8  # '-ㄹ게': 앞 글자 받침이 ㄹ
 
 
 # ---- 해 달라는 말·해도 된다는 말·전해 들은 말의 끝맺음 ----
@@ -105,7 +104,7 @@ def permits(text: str) -> bool:
 def hearsay(text: str) -> bool:
     """남의 말을 전하는 끝맺음('…한대요', '…된다던데요', '…라고 하시네요')."""
     m = _HEARSAY.search(norm(text or ""))
-    return bool(m) and (m.group(1) is None or _jong(m.group(1)) == 4)  # '-ㄴ대': 앞 글자 받침이 ㄴ
+    return bool(m) and (m.group(1) is None or jong(m.group(1)) == 4)  # '-ㄴ대': 앞 글자 받침이 ㄴ
 
 
 # ---- 짐작으로 말하는 끝맺음 ----
@@ -137,7 +136,7 @@ _MAYBE = re.compile(r"([가-힣])\s*수도\s*있(?!어서|으니|으므로|기\s
 
 def possible(text: str) -> bool:
     """가능성으로만 말한 마디('…일 수도 있어요', '…일지도 몰라요')."""
-    return any(_jong(m.group(1) or m.group(2) or m.group(3)) == 8 for m in _MAYBE.finditer(norm(text or "")))
+    return any(jong(m.group(1) or m.group(2) or m.group(3)) == 8 for m in _MAYBE.finditer(norm(text or "")))
 
 
 def unhedge(text: str) -> str:
@@ -226,7 +225,7 @@ def _topic_word(w: str, nxt: str = "") -> bool:
         return True     # 안긴 물음('원하는지는'), 늘어놓는 말('진술이든 일정 안내든')
     if len(w) < 2 or w[-1] not in "은는도" or w[:-1] in _TIME_ADV or _BOUND.match(nxt or ""):
         return False
-    j = _jong(w[-2])
+    j = jong(w[-2])
     return j < 0 or w[-1] == "도" or (j > 0) == (w[-1] == "은")
 
 
@@ -290,6 +289,11 @@ _WAIT_TAIL = re.compile(r"(?:잠깐|잠시)(?:만)?(?:요|여)?(?:\s*기다려\s
 _SELF_LOOK = re.compile(r"(?:볼|올|찾을|확인할|갈|가져올|꺼낼|열어\s*볼|물어볼|다녀올)(?:게|께)(?:요|여)?" + _TAIL + r"|(?:보|오|찾아보|확인하|다녀오)겠(?:습니다|어요)" + _TAIL)
 
 
+def looks_up(text: str) -> bool:
+    """스스로 찾아보겠다는 끝맺음('원본 가져올게요', '확인해 볼게요', '물어보겠습니다'): 아직 답이 아니다."""
+    return bool(_SELF_LOOK.search(norm(text or "")))
+
+
 _MUSING = re.compile(r"(?:더라|더라고|었지|았지|였지|었나|았나|였나)" + _TAIL)
 
 
@@ -321,12 +325,12 @@ def waits(text: str) -> bool:
 # '다시'는 다시 말한다는 뜻이 뚜렷할 때만('다시 말씀드리면 …'): '다시 볼게요'는 정정이 아니라 미루는 말이다.
 _RETRACT = re.compile(r"^\s*(?:아+[,\s]+)?(?:아니(?:요|에요|예요|야|다)?|아뇨|아닙니다|정정(?:합니다|할게요|하겠습니다|요)?|다시\s*(?:말씀드리면|말하면))"
                       r"[,.!\s]+(?P<rest>\S.*)$", re.S)
-_RETRACT_SENT = re.compile(r"(?<=[.!?…])\s+|\n+")
+SENT_END = re.compile(r"(?<=[.!?…])\s+|\n+")
 
 
 def retract(text: str) -> str | None:
     """즉시 정정을 반영한 말. 정정이 없으면 None."""
-    sents = [p for p in _RETRACT_SENT.split((text or "").strip()) if p.strip()]
+    sents = [p for p in SENT_END.split((text or "").strip()) if p.strip()]
     if len(sents) < 2:
         return None
     out: list[str] = []

@@ -18,7 +18,10 @@ from __future__ import annotations
 import re
 from collections import Counter
 from typing import Callable
-from . import shape as SH
+from ..domain.hangul import jong
+import difflib
+from . import trace as TR
+from .shape import CASE_JOSA
 
 Polisher = Callable[[str], "str | None"]
 
@@ -85,13 +88,12 @@ _NUM = re.compile(r"\d+")
 _NUMRUN = re.compile(r"\d(?:[\d.:,]|\s(?=\d))*")  # 날짜·시각·수량 표기 한 덩이('2026. 12. 2.', '14:30', '3. 5')
 _QUOTED = re.compile(r"'([^']+)'|\"([^\"]+)\"|‘([^’]+)’|“([^”]+)”")
 # 격을 나타내는 조사(낱말 끝). 몸통 = 낱말에서 이 조사를 뗀 것.
-_JOSA = re.compile(r"(에게서|으로부터|로부터|에게|한테|에서|으로|까지|부터|을|를|이|가|은|는|의|와|과|로|에|도)$")
+_JOSA = re.compile(rf"({CASE_JOSA})$")
 _ROLE = {"이": "S", "가": "S", "은": "S", "는": "S", "을": "O", "를": "O", "에게": "D", "한테": "D"}
 _QCH = "'\"‘’“”"
 _NEG = re.compile(r"않|(?<![가-힣])안\s|(?<![가-힣])못\s|없|아니|(?:지|치)\s*말")
 
 
-_jong = SH._jong  # 받침 번호(한 곳 정의: dialogue/shape, 2026-12-15 중복 정리)
 
 
 
@@ -104,7 +106,7 @@ def _stems(text: str) -> list[tuple[str, str]]:
         if not m or len(w) - len(m.group(1)) < 2:
             continue
         stem = w[: m.start()]
-        if _jong(stem[-1]) == 20:  # '했…' 같은 서술어 줄기
+        if jong(stem[-1]) == 20:  # '했…' 같은 서술어 줄기
             continue
         out.append((stem, m.group(1)))
     return out
@@ -122,7 +124,7 @@ def _roles(text: str) -> dict[str, set[str]]:
 
 def _past_end(text: str) -> bool:
     t = text.rstrip()
-    return len(t) >= 3 and t.endswith("다.") and _jong(t[-3]) == 20
+    return len(t) >= 3 and t.endswith("다.") and jong(t[-3]) == 20
 
 
 _PASSIVE = re.compile(r"받았|받은|되었|됐|당했|당하였")
@@ -193,6 +195,38 @@ def _without(rule: str, drops: list[str]) -> str:
             t = t[:i].rstrip(" ,")
     return t
 
+def _values_changed(a: str, b: str) -> str | None:
+    """숫자·날짜·시각·인용한 말이 바뀌었는가(바뀌었으면 사유)."""
+    if Counter(_NUM.findall(a)) != Counter(_NUM.findall(b)):
+        return "숫자"
+    for run in _NUMRUN.findall(a):
+        if run.strip() not in b:
+            return f"숫자 표기({run.strip()})"
+    for m in _QUOTED.finditer(a):
+        q = next(x for x in m.groups() if x)
+        if q not in b:
+            return f"인용({q})"
+    if len(_QUOTED.findall(a)) != len(_QUOTED.findall(b)):
+        return "인용 수"
+    if sum(map(a.count, _QCH)) != sum(map(b.count, _QCH)):
+        return "인용 부호"  # 짝 없는 따옴표를 지우면 어디까지가 한 말인지 사라짐('죽는다"라고' → '죽는다라고')
+    return None
+
+
+def _roles_changed(a: str, b: str) -> str | None:
+    """누가 누구에게가 바뀌었는가(바뀌었으면 사유)."""
+    ra, rb = _roles(a), _roles(b)
+    bare = set(re.findall(r"[가-힣]{2,}", _QUOTED.sub(" ", a))) - set(ra)
+    for stem, roles in rb.items():
+        if stem in ra and not roles <= ra[stem]:
+            return f"격 바뀜({stem})"
+        if stem not in ra and stem in bare and "S" in roles and stem != LEAD.strip()[:-1]:
+            return f"주어 생김({stem})"  # 조사 없던 사람·낱말을 주어로 세움('김가상 중위 소대원들에게' → '김가상 중위가 …') — 누가 했는지 바뀜
+    if _PASSIVE.search(_QUOTED.sub(" ", b)) and not _PASSIVE.search(a):
+        return "받음·당함"  # 행위를 뒤집음('강요.' → '강요받았다', '집합 지시' → '지시를 받았다')
+    return None
+
+
 def check(rule: str, cand: str, style: str = "") -> str | None:
     """다듬은 글(cand)이 규칙 문장(rule)의 사실을 그대로 담았는가. 문제가 있으면 사유, 통과하면 None."""
     a, b = rule.strip(), (cand or "").strip()
@@ -212,28 +246,9 @@ def check(rule: str, cand: str, style: str = "") -> str | None:
     # 원문 낱말이 빠지는 것·원문에 없는 동사로 끝맺는 것·길이 변화는 막지 않는다(AI가 적극적으로 고치도록).
     if not _past_end(b):
         return "끝맺음"  # 지난 일로 끝맺지 않음('…한다.', '…이다.', '…신고하면.')
-    if Counter(_NUM.findall(a)) != Counter(_NUM.findall(b)):
-        return "숫자"
-    for run in _NUMRUN.findall(a):
-        if run.strip() not in b:
-            return f"숫자 표기({run.strip()})"
-    for m in _QUOTED.finditer(a):
-        q = next(x for x in m.groups() if x)
-        if q not in b:
-            return f"인용({q})"
-    if len(_QUOTED.findall(a)) != len(_QUOTED.findall(b)):
-        return "인용 수"
-    if sum(map(a.count, _QCH)) != sum(map(b.count, _QCH)):
-        return "인용 부호"  # 짝 없는 따옴표를 지우면 어디까지가 한 말인지 사라짐('죽는다"라고' → '죽는다라고')
-    ra, rb = _roles(a), _roles(b)
-    bare = set(re.findall(r"[가-힣]{2,}", _QUOTED.sub(" ", a))) - set(ra)
-    for stem, roles in rb.items():
-        if stem in ra and not roles <= ra[stem]:
-            return f"격 바뀜({stem})"
-        if stem not in ra and stem in bare and "S" in roles and stem != LEAD.strip()[:-1]:
-            return f"주어 생김({stem})"  # 조사 없던 사람·낱말을 주어로 세움('김가상 중위 소대원들에게' → '김가상 중위가 …') — 누가 했는지 바뀜
-    if _PASSIVE.search(_QUOTED.sub(" ", b)) and not _PASSIVE.search(a):
-        return "받음·당함"  # 행위를 뒤집음('강요.' → '강요받았다', '집합 지시' → '지시를 받았다')
+    why = _values_changed(a, b) or _roles_changed(a, b)
+    if why:
+        return why
     if len(_NEG.findall(a)) != len(_NEG.findall(b)):
         return "부정 표현"
     fresh = _new_words(a, b, style)
@@ -248,6 +263,7 @@ def ask_with(complete_json: Callable[..., dict], sentence: str) -> str | None:
     try:
         raw = complete_json(SYSTEM, "글: " + masked + "\n답:", {"required": ["text"]}, MAX_TOKENS)
     except Exception:  # noqa: BLE001 — 실패하면 규칙 문장을 쓴다
+        TR.dropped("polish", "호출 실패")
         return None
     t = raw.get("text") if isinstance(raw, dict) else None
     if not (isinstance(t, str) and t.strip()):
@@ -273,13 +289,14 @@ def polish(sentence: str, asker: Polisher | None, style: str = "") -> tuple[str,
     if cand.strip() == sentence.strip():
         return sentence, "그대로"
     why = check(sentence, cand, style)
+    if why:
+        TR.dropped("polish", "검사에 걸림")  # 까닭 글에는 담당자 말이 섞여 있어 적지 않는다
     return (sentence, why) if why else (cand.strip(), None)
 
 
 def changed_spans(before: str, after: str) -> list[tuple[int, int]]:
     """다듬은 글(after)에서 규칙 문장(before)과 달라진 곳의 글자 범위(우측 초안 노란 표시, 2026-12-11 사용자 요청).
     낱말(띄어쓰기 단위)로 견준다: 바뀌거나 더해진 낱말을 표시하고, 지운 것만 있는 자리는 바로 앞 낱말을 표시한다."""
-    import difflib  # noqa: PLC0415
     tok = lambda s: [(m.start(), m.end()) for m in re.finditer(r"\S+", s)]  # noqa: E731
     ta, tb = tok(before), tok(after)
     wa, wb = [before[s:e] for s, e in ta], [after[s:e] for s, e in tb]

@@ -6,6 +6,7 @@ import zipfile
 import io
 
 from app.documents import devtemplate, hwpx
+from app.documents import package
 from tests.conftest import PASSWORD, make_api, new_case
 
 
@@ -101,8 +102,9 @@ def test_hypothetical_does_not_create_facts(api):
     assert all(m["type"] != "candidate_review" for m in msgs)
 
 
-def test_unreviewed_legal_rules_never_pass_or_fail(api):
-    """AT-31: 미검토 규칙은 확인 필요."""
+def test_legal_rules_do_not_judge_an_empty_case(api):
+    """AT-31: 법적 규칙은 판정할 자료가 없으면 확인 필요(2026-12-31 법무 검토 뒤 규칙은 reviewed — 자료가 있으면 판정한다,
+    test_legal_rules_1231). 근거 조문 원문의 검토 상태는 규칙과 별개로 under_review다."""
     c = new_case(api)
     ev = api.post(f"/v1/cases/{c['id']}/evaluate", {"purpose": "general"}, mutate=False).json()["data"]
     legal = [r for r in ev["results"] if r["category"] == "legal"]
@@ -179,17 +181,17 @@ def test_hwpx_rejects_unsafe_zip():
         z.writestr("mimetype", "application/hwp+zip")
         z.writestr("../evil.xml", "x")
     try:
-        hwpx.read_package(buf.getvalue())
-    except hwpx.HwpxError:
+        package.read_package(buf.getvalue())
+    except package.HwpxError:
         return
     raise AssertionError("unsafe entry accepted")
 
 
 def test_hwpx_rejects_xml_entities():
     tpl = devtemplate.build_template("시험", [("값", "v")])
-    entries = hwpx.read_package(tpl)
+    entries = package.read_package(tpl)
     entries["Contents/section0.xml"] = b'<?xml version="1.0"?><!DOCTYPE x [<!ENTITY e SYSTEM "file:///etc/passwd">]><x>&e;</x>'
-    bad = hwpx.write_package(entries)
+    bad = package.write_package(entries)
     try:
         hwpx.render(bad, {})
     except Exception as exc:  # defusedxml 예외

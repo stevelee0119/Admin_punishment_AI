@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 from app.inference import extract as X
+from app.inference import extract_dates
+from app.inference import extract_fields
 from tests.test_b2 import _add, _advance, _case_with_act, _patch
 from tests.conftest import new_case
 
 
 def _paths(text, item, ctx=None):
-    return {c.path: c.value for c in X.rule_extract(text, X.SPECS[item], ctx or {})}
+    return {c.path: c.value for c in X.rule_extract(text, extract_fields.SPECS[item], ctx or {})}
 
 
 def test_rule_subject_and_acts():
@@ -70,24 +72,24 @@ def test_llm_quote_shape_guards():
     from app.inference import extract as X
     ctx = {}
     t = "현장에 있던 사람은 없었습니다."
-    assert X.from_llm_items(t, X.SPECS["s02_parties"], [{"field": "alias", "entity": "1", "quote": t}], ctx) == []
+    assert X.from_llm_items(t, extract_fields.SPECS["s02_parties"], [{"field": "alias", "entity": "1", "quote": t}], ctx) == []
     t2 = "취침 시간에 휴대전화를 사용했습니다."
-    got = X.from_llm_items(t2, X.SPECS["s01_acts"], [{"field": "location", "entity": "1", "quote": "취침 시간"}], ctx)
+    got = X.from_llm_items(t2, extract_fields.SPECS["s01_acts"], [{"field": "location", "entity": "1", "quote": "취침 시간"}], ctx)
     assert got == []
     t3 = "당시 목격자 B가 있었고 피해자 A는 후임입니다."
-    got = X.from_llm_items(t3, X.SPECS["s02_parties"], [{"field": "known", "entity": "1", "quote": "있었고"}], ctx)
+    got = X.from_llm_items(t3, extract_fields.SPECS["s02_parties"], [{"field": "known", "entity": "1", "quote": "있었고"}], ctx)
     assert got == []
 
 
 def test_clause_split_rules_do_not_split_nouns():
     """'~고/~며' 연결 어미로만 절을 나눈다. 명사 '항고·보고'에서는 나누지 않는다."""
     from app.inference import extract as X
-    from app.services.conversation import _valid_candidate
+    from app.services.evidence import _valid_candidate
     t = "군기교육 10일 처분을 마쳤고 항고 기간이 남아 있습니다."
-    got = {c.path: c.value for c in X.rule_extract(t, X.SPECS["s10_result"], {}) if _valid_candidate(t, c)}
+    got = {c.path: c.value for c in X.rule_extract(t, extract_fields.SPECS["s10_result"], {}) if _valid_candidate(t, c)}
     assert got == {"/case/remaining_procedures": "항고 기간이 남아 있습니다", "/case/result_summary": "군기교육 10일 처분을 마쳤고"}
     t = "2026년 12월 10일 14시에 개최했고 심의대상자는 출석해 진술했으며 사실을 모두 인정했습니다."
-    got = {c.path: c.value for c in X.rule_extract(t, X.SPECS["s06_record"], {}) if _valid_candidate(t, c)}
+    got = {c.path: c.value for c in X.rule_extract(t, extract_fields.SPECS["s06_record"], {}) if _valid_candidate(t, c)}
     assert got["/case/participation"] == "심의대상자는 출석해 진술했으며"
     assert X._is_connective("마쳤고") and X._is_connective("있고") and not X._is_connective("항고") and not X._is_connective("보고")
 
@@ -95,11 +97,11 @@ def test_clause_split_rules_do_not_split_nouns():
 def test_rank_particle_not_read_as_name():
     from app.inference import extract as X
     t = "대상자는 김가상 상병이고 소속은 제12보병대대입니다."
-    assert "/subject/name" not in {c.path for c in X.rule_extract(t, X.SPECS["s01_subject"], {})}, t
+    assert "/subject/name" not in {c.path for c in X.rule_extract(t, extract_fields.SPECS["s01_subject"], {})}, t
     # '이름은 …'으로 밝혀 말하면 성명으로 읽는다(조사 '이고'는 빼고). 계급의 조사도 성명이 아님(2026-12-02)
-    got = {c.path: c.value for c in X.rule_extract("이름은 최가상이고 계급은 이병입니다.", X.SPECS["s01_subject"], {})}
+    got = {c.path: c.value for c in X.rule_extract("이름은 최가상이고 계급은 이병입니다.", extract_fields.SPECS["s01_subject"], {})}
     assert got["/subject/name"] == "최가상" and got["/subject/rank"] == "이등병"  # 줄임말은 정식 명칭으로
-    got = {c.path: c.value for c in X.rule_extract("병장 이가상입니다.", X.SPECS["s01_subject"], {})}
+    got = {c.path: c.value for c in X.rule_extract("병장 이가상입니다.", extract_fields.SPECS["s01_subject"], {})}
     assert got["/subject/name"] == "이가상"
 
 
@@ -108,10 +110,10 @@ def test_date_formats_extracted_and_validated(api):
     from app.inference import extract as X
     for t, v in (("2026. 11. 3. 생활관", "2026-11-03"), ("2026.11.3 생활관", "2026-11-03"), ("26. 11. 3. 생활관", "2026-11-03"),
                  ("26년 11월 3일", "2026-11-03"), ("2026/11/03", "2026-11-03")):
-        assert X.find_dates(t)[0].value == v, t
+        assert extract_dates.find_dates(t)[0].value == v, t
     # 연도 생략은 추정하지 않는다(사용자 결정 2026-11-30): 값 없이 표시만
     for t in ("11월 3일", "12월 25일"):
-        assert X.find_dates(t) == [] and X.find_dates(t, known_only=False)[0].value is None
+        assert extract_dates.find_dates(t) == [] and extract_dates.find_dates(t, known_only=False)[0].value is None
     c = api.post("/v1/cases").json()["data"]
     for text, want in (("2026. 11. 3. 생활관에서 폭언함", {"date_exact": "2026-11-03", "location": "생활관", "date_mode": "exact"}),
                        ("2026년 11월 1일부터 11월 20일까지 근무지를 이탈함", {"date_start": "2026-11-01", "date_end": "2026-11-20", "date_mode": "range"}),

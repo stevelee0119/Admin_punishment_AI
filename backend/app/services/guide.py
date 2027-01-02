@@ -10,11 +10,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable
 
+from ..domain.casefields import victims
 from ..domain.steps import STEPS
 
 
 # 칸 값 읽기(known일 때만 값)·기록 여부(known·없음·해당 없음·모름 중 하나라도)는 대화 계획과 같은 것을 쓴다(2026-12-15 중복 정리)
-from ..dialogue.plan import _cell, rec as _recorded, val as _known  # noqa: E402, F401
+from ..dialogue.cells import _cell, rec as _recorded, val as _known
 
 
 @dataclass(frozen=True)
@@ -109,7 +110,7 @@ def _related(c):
 
 
 def _victims(c):
-    return [p for p in c["parties"] if _known(p["fields"], "relation") == "피해자"]
+    return victims(c)
 
 
 def _questions_done(c):
@@ -239,6 +240,9 @@ GUIDE: dict[int, dict] = {
 
 # ---- S05~S10: 일반 필드 질문 ----
 from ..domain import fields as F  # noqa: E402
+from .procedure import _s07_final_done  # noqa: E402
+from .why import WHY  # noqa: E402
+from ..inference.extract_fields import SPECS  # noqa: E402
 
 DELIV = {"delivered": "교부함", "not_yet": "아직", "undeliverable": "교부불능"}
 ENUM_LABELS = {
@@ -259,12 +263,10 @@ def _show(c, key):
 
 
 def _why(item_id: str) -> str | None:
-    from .procedure import WHY  # noqa: PLC0415
     return WHY.get(item_id)
 
 
 def _chat_items() -> set[str]:
-    from ..inference.extract import SPECS  # noqa: PLC0415 — 순환 참조 방지
     return set(SPECS)
 
 
@@ -322,12 +324,6 @@ def _vote_summary(c):
     if not d:
         return None
     return f"의결 결과: {d} {_known(c['case_fields'], 'decision_period') or ''}".strip()
-
-
-def _s07_final_done(c):
-    """조치 내용·일자(2026-12-05 사용자 지정)와 최종 처분 규칙(P07_FINAL)이 모두 채워지면 끝(2026-12-06: '확인' 뒤 막힘 수정)."""
-    from app.rules.engine import _p07_final
-    return _recorded(c["case_fields"], "action_date") and _p07_final(c, {}).status == "pass"
 
 
 def _approval_done(c):

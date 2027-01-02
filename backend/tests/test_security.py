@@ -1,7 +1,10 @@
 """보호·인증 시험: PRD §5.2, §12, AT-32·AT-35."""
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
+import secrets
 
 from app.security import crypto
 from tests.conftest import PASSWORD, TOKEN, make_api
@@ -97,7 +100,7 @@ def test_change_questions_needs_password_and_drops_legacy_recovery(tmp_path):
     h = VaultHeader(tmp_path / "vault-header.json", {"memory_kib": 8 * 1024, "time_cost": 1})
     data = json.loads(h.path.read_text("utf-8"))
     dek = h.unlock(PASSWORD)
-    rk = crypto.new_recovery_key()
+    rk = _legacy_recovery_key()
     data["recovery_envelope"] = h._wrap(crypto.normalize_recovery_key(rk), dek, b"da-vault-v1|recovery")  # noqa: SLF001
     h._write_atomic(data)  # noqa: SLF001
     assert a.post("/v1/auth/questions", {"current_password": PASSWORD + "x", "questions": QA}).status_code == 401
@@ -107,13 +110,20 @@ def test_change_questions_needs_password_and_drops_legacy_recovery(tmp_path):
     assert "recovery_envelope" not in json.loads(h.path.read_text("utf-8"))
 
 
+def _legacy_recovery_key() -> str:
+    """2026-12-05 전 판이 만들던 복구키 꼴: 256비트 난수 + 체크섬 2바이트, base32 네 글자 묶음."""
+    raw = secrets.token_bytes(32)
+    text = base64.b32encode(raw + hashlib.sha256(raw).digest()[:2]).decode("ascii").rstrip("=")
+    return "-".join(text[i:i + 4] for i in range(0, len(text), 4))
+
+
 def test_legacy_recovery_key_still_resets_without_rotation(tmp_path):
     from app.security.vault import VaultHeader  # noqa: PLC0415
     a = make_api(tmp_path)
     a.post("/v1/auth/setup", {"password": PASSWORD}, mutate=False)
     h = VaultHeader(tmp_path / "vault-header.json", {"memory_kib": 8 * 1024, "time_cost": 1})
     data = json.loads(h.path.read_text("utf-8"))
-    rk = crypto.new_recovery_key()
+    rk = _legacy_recovery_key()
     data["recovery_envelope"] = h._wrap(crypto.normalize_recovery_key(rk), h.unlock(PASSWORD), b"da-vault-v1|recovery")  # noqa: SLF001
     h._write_atomic(data)  # noqa: SLF001
     a.post("/v1/auth/lock", mutate=False)

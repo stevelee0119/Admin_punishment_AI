@@ -5,12 +5,16 @@
 from __future__ import annotations
 
 import re
-from ..inference import extract as X
 from ..services import cases as case_svc
-from . import concrete, late, plan, when  # noqa: F401
+from . import cells as CL
+from . import when
 from . import intent as I
 from . import structure as SU
 import contextvars as _cv
+from .engine_text import _DT_PHRASE
+import hashlib
+from ..services import allegation as AL_
+from ..inference import extract_dates
 
 
 # 이번 턴에 쓸 구조 해석기(실제 AI 모델이 있을 때만 handle이 넣는다)
@@ -42,7 +46,6 @@ _REC_WIDGET = "recommend"
 
 
 def _rec_sig(*parts) -> str:
-    import hashlib  # noqa: PLC0415
     return hashlib.sha1("\x1f".join(str(p or "") for p in parts).encode()).hexdigest()
 
 
@@ -70,9 +73,8 @@ def _act_label(case, act_id: str) -> str:
     if not a:
         return "이 일"
     f = a["fields"]
-    from ..services import allegation as AL_  # noqa: PLC0415
-    when, _end = AL_._when_phrase(f)  # noqa: SLF001
-    bits = " ".join(x for x in ("" if when.startswith("일시불상") else when, plan.val(f, "location") or "") if x)
+    said_when, _end = AL_._when_phrase(f)  # noqa: SLF001
+    bits = " ".join(x for x in ("" if said_when.startswith("일시불상") else said_when, CL.val(f, "location") or "") if x)
     if len(acts) == 1:
         return f"이 일({bits})" if bits else "이 일"
     n = next((i for i, x in enumerate(acts, 1) if x["id"] == act_id), 1)
@@ -112,7 +114,7 @@ def _act_clauses(text: str) -> "list[tuple[str, list | None]]":
         return [(c, None) for c in rule]
     if len(parts) == 1 and len(rule) > 1 and len(_split_by_dates(text)) == 1:
         sub = _split_conj(parts[0].text)
-        if len(sub) == len(rule) and not any(X.find_dates(c, known_only=False) for c in sub[1:]):
+        if len(sub) == len(rule) and not any(extract_dates.find_dates(c, known_only=False) for c in sub[1:]):
             return [(sub[0], list(parts[0].roles)), *[(c, None) for c in sub[1:]]]
     return [(p.text, list(p.roles)) for p in parts]
 
@@ -132,7 +134,7 @@ def _split_by_dates(text: str) -> list[str]:
     """날짜를 기준으로 여러 일을 나눈다(2026-12-05 사용자 점검: '12. 1. …하지 않고, 12. 3.에는 …했어').
     두 번째 이후 날짜 앞에 실제 내용(한글 4자 이상)이 있고 문장 속 일시(when.inner_date)가 아닐 때만 나눈다.
     '12월 1일과 12월 3일에 두 번 …'처럼 날짜만 나열한 경우는 같은 일을 여러 번 한 것으로 보고 나누지 않는다."""
-    hits = X.find_dates(text, known_only=False)
+    hits = extract_dates.find_dates(text, known_only=False)
     cuts = []
     for prev, h in zip(hits, hits[1:]):
         if when.has_content(text[prev.end:h.start]) and not when.inner_date(text, prev.end, h.start, h.end, prev.quote):
@@ -174,11 +176,8 @@ def _comma_conj(seg: str) -> str:
 
 def _split_conj(text: str) -> list[str]:
     text = re.sub(r"(라고|하고|다고)\s+(말하고|하고)\s+", lambda m: f"{m.group(1)} {m.group(2)}\u2060", text)  # '…라고 말하고 몸을 만졌어요'는 한 가지 일(나누지 않음)
-    parts = re.split(r"(?<=했고|였고|었고|았고|하고|웠고|졌고|렸고|쳤고|겼고|켰고|냈고|섰고|갔고|봤고|줬고|됐고|찼고)\s*,?\s+|\s*,\s*(?:그리고|또)\s+|\s+그리고\s+", text.strip())
+    parts = re.split(_CONJ_END + r"\s*,?\s+|\s*,\s*(?:그리고|또)\s+|\s+그리고\s+", text.strip())
     return [p.replace("\u2060", " ") for p in (x.strip(" ,.") for x in parts) if len(p) >= 4]
-
-
-_QUOTED = re.compile(r"[“\"‘'][^”\"’']*[”\"’']")
 
 
 _ORD_KO = {1: "첫 번째", 2: "두 번째", 3: "세 번째", 4: "네 번째", 5: "다섯 번째"}
@@ -188,5 +187,3 @@ def _act(case: dict, act_id: str | None) -> dict | None:
     return next((a for a in case["acts"] if a["id"] == act_id), None)
 
 
-_DT_PHRASE = re.compile(r"(?:\d{2,4}\s*[년.]\s*)?\d{1,2}\s*[월.]\s*\d{1,2}\s*일?\.?\s*(?:,\s*\d{1,2}\s*일)*\s*(?:에는|에)?|"
-                        r"(?:오전|오후|새벽|아침|낮|저녁|밤)?\s*\d{1,2}\s*시\s*(?:\d{1,2}\s*분|반)?\s*(?:쯤|경|께|부터|까지)?\s*(?:에는|에)?|\d{1,2}:\d{2}")

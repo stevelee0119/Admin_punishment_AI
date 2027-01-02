@@ -2,7 +2,8 @@
 날짜 앞의 말이 아직 끝나지 않은 마디(받는 사람·목적어·곳 등 조사로 끝남)면 그 날짜에서 일을 나누지 않는다."""
 import pytest
 
-from app.dialogue.engine import _split_acts, _strip_when
+from app.dialogue.engine_ctx import _split_acts
+from app.dialogue.read_act import _strip_when
 from app.dialogue import when
 from tests.flow24 import flow  # noqa: F401
 
@@ -95,13 +96,22 @@ def test_allegation_sentences_for_the_reported_answer(flow):  # noqa: F811
 
 def test_allegation_head_keeps_the_act_date_when_body_has_an_inner_date():
     from app.services import allegation as AL
-    facts = {"date": "2026. 12. 1.", "date_iso": ["2026-12-01", None, None], "location": None,
-             "content": "오후에 검찰단 소령 김검사에게 12. 2. 아침 출근길에 자신을 차량으로 태워달라고 부적절한 부탁을 함"}
-    text = AL.template_act(facts, False)[0]
+    def sentence(content):
+        f = {"content": content, "specific": content, "date_mode": "free_text", "date_text": "2026. 12. 1."}
+        act = {"id": "a", "position": 1, "fields": {k: {"value": v, "knowledge_state": "known"} for k, v in f.items()}}
+        return AL.compose_act({"acts": [act]}, act).split("\n")[0]
+    text = sentence("오후에 검찰단 소령 김검사에게 12. 2. 아침 출근길에 자신을 차량으로 태워달라고 부적절한 부탁을 함")
     assert text.startswith("징계혐의자는 2026. 12. 1. 오후에 검찰단 소령 김검사에게 12. 2. 아침 출근길에"), text
     assert text.rstrip().endswith("부적절한 부탁을 하였다.")
-    own = {**facts, "content": "2026. 12. 1. 오후에 김검사에게 욕설을 함"}   # 본문 첫머리의 날짜는 행위 일자(두 번 쓰지 않음)
-    assert AL.template_act(own, False)[0].count("2026. 12. 1.") == 1
+
+
+def test_leading_act_date_is_written_once(flow):  # noqa: F811
+    """말 첫머리의 날짜는 행위 일자로 떼어 적으므로 혐의사실 문장에 한 번만 나온다."""
+    from app.services import allegation as AL
+    t = flow.turn("officer", 1, "acts", "2026. 12. 1. 오후 3시에 김검사에게 욕설을 했어")
+    f = {k.split("/", 1)[1]: v for k, v in t.after.items() if k.startswith("act1/")}
+    act = {"id": "a", "position": 1, "fields": {k: {"value": v, "knowledge_state": "known"} for k, v in f.items()}}
+    assert AL.compose_act({"acts": [act]}, act).count("2026. 12. 1.") == 1, f
 
 
 @pytest.mark.parametrize("text", [

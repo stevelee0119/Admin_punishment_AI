@@ -11,6 +11,8 @@ import pytest
 
 from app.dialogue import revise as RV
 from app.services import allegation as AL
+from app.dialogue import revise_text
+from app.dialogue import revise_words
 from tests.flow24 import flow  # noqa: F401
 
 
@@ -170,7 +172,7 @@ def test_edit_command_at_change_question_counts_as_change(flow):  # noqa: F811
     ("현금 50만원을 받았음", "현금", "상품권", "상품권 50만원을 받았음"),
 ])
 def test_swap_fits_josa(text, old, new, want):
-    assert RV.swap(text, old, new) == want
+    assert revise_words.swap(text, old, new) == want
 
 
 @pytest.mark.parametrize("text,want", [
@@ -179,4 +181,4 @@ def test_swap_fits_josa(text, old, new, want):
     ("2회가 아니고 3회였어요", ["2회가 아니고 3회였어요"]),
 ])
 def test_units_keep_contrast_together(text, want):
-    assert RV._units(text) == want  # noqa: SLF001
+    assert revise_text._units(text) == want  # noqa: SLF001

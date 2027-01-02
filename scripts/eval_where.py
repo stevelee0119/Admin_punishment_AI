@@ -28,7 +28,7 @@ def main() -> int:
     ap.add_argument("--raw", default="")
     ap.add_argument("--save", default="")
     a = ap.parse_args()
-    from app.dialogue import engine_read as R, where as W  # noqa: PLC0415
+    from app.dialogue import read_place, where as W  # noqa: PLC0415
     data = json.loads(Path(a.cases).read_text(encoding="utf-8"))
     sealed = data.get("split") == "holdout"
     cases = data.get("cases") or data["place"]
@@ -45,7 +45,7 @@ def main() -> int:
         first = {sq(c["place"]), *(sq(x) for x in c.get("also") or [])}  # 작성자가 처음 적은 정답
         # 보강한 정답(사전기준.md): 꾸미는 말이 붙은 곳은 마디 전체, 무단이탈은 벗어난 자리도 맞음
         want = {sq(c["full"])} if c.get("full") else first | ({sq(c["left"])} if c.get("left") else set())
-        rule = R._loc(c["text"])  # noqa: SLF001
+        rule = read_place._loc(c["text"])  # noqa: SLF001
         if c["id"] not in raws:
             box = {}
 

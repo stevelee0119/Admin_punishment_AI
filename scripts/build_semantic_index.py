@@ -18,7 +18,6 @@ sys.path.insert(0, str(ROOT / "backend"))
 
 import numpy as np  # noqa: E402
 
-from app.retrieval import answer as A  # noqa: E402
 from app.retrieval import semantic as S  # noqa: E402
 from tests.conftest import PASSWORD, make_api  # noqa: E402
 

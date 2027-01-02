@@ -13,13 +13,20 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from datetime import date
 from pathlib import Path
 
+from .passages import in_force, locator
 from ..domain.errors import ApiError, not_found
 from ..domain.util import dumps, loads, now_utc
 from ..repositories.db import Database
 
-from ..resources import content_root  # noqa: E402
+from ..resources import content_root
+from . import terms as old_terms
+from ..documents import layout
+import base64
+from .passages import ARTICLE_NO as _LOCATOR
+from ..documents import package
 
 _CONTENT = content_root()
 # development 프로필에서 설치하는 패키지: 공개 법령 원문, 인사혁신처 편람(참고), 사용자 제공 통계(참고)
@@ -27,7 +34,6 @@ DEV_PACKAGE_DIRS = [_CONTENT / "dev-package", _CONTENT / "dev-package-forms", _C
                     _CONTENT / "dev-package-manual", _CONTENT / "dev-package-stats",
                     _CONTENT / "dev-package-guide"]  # 교재(scripts/build_guide_package.py)는 받은 뒤에 생긴다 — 없으면 건너뛴다
 FORM_CANDIDATES = _CONTENT / "form-candidates.json"
-_LOCATOR = re.compile(r"제\s*(\d+)\s*조(?:\s*의\s*(\d+))?")
 # 별지·별표 번호: '별지 제1호서식', '별지1', '별지 16의2' — DB 위치값은 '별지 1'과 '별지 제1호서식' 두 형식이 섞여 있다.
 # 법령·서식 목록·검색에서 숨기는 자료(근거 법령이 아닌 참고 자료, 2026-12-02 사용자 의견). 자료 자체는 설치·사용한다.
 LIST_HIDDEN = ("REF_MPM2022", "STAT_DISMISSAL", "LAW_RTA", "LAW_APA", "FORM_TEXT")  # LAW_APA: 행정절차법 일부 조문만(2026-12-13)
@@ -119,27 +125,31 @@ def search(db: Database, q: str, doc_id: str | None = None, on_date: str | None 
     return [r for r in _search_core(db, q, doc_id, on_date, 100000, expand=True) if r["doc_id"] not in exclude][:limit]
 
 
-def _search_core(db: Database, q: str, doc_id: str | None, on_date: str | None, limit: int, expand: bool) -> list[dict]:
-    """근거 검색(계획 4 Task 3). 순위: 번호 직행 > 띄어쓰기 무시 구문 일치 > 낱말 모두 포함.
-    결과를 미리 자르지 않는다(거른 뒤 limit). 2글자 이하 낱말은 instr로 정확히 거른다."""
-    if not q:
-        return []
-    ranked: list[tuple[tuple, dict]] = []
-    seen: set[str] = set()
+class _Hits:
+    """찾은 조문을 순위와 함께 모은다(같은 조문은 먼저 찾은 것만)."""
 
-    def keep(r, tier: int, score: float, snippet_term: str):
-        if r["id"] in seen or (doc_id and r["doc_id"] != doc_id):
+    def __init__(self, doc_id: str | None):
+        self.doc_id, self.seen = doc_id, set()
+        self.ranked: list[tuple[tuple, dict]] = []
+
+    def keep(self, r, tier: int, score: float, snippet_term: str) -> None:
+        if r["id"] in self.seen or (self.doc_id and r["doc_id"] != self.doc_id):
             return
-        seen.add(r["id"])
-        ranked.append(((tier, score, len(ranked)), _article_dto(r, _snippet(r["text"], snippet_term) if tier else r["text"][:160])))
+        self.seen.add(r["id"])
+        self.ranked.append(((tier, score, len(self.ranked)), _article_dto(r, _snippet(r["text"], snippet_term) if tier else r["text"][:160])))
 
-    # 1) 번호 직행: 조문(제9조의2), 별지·별표(별지 제1호서식 / 별지 1)
+    def results(self) -> list[dict]:
+        return [d for _k, d in sorted(self.ranked, key=lambda x: x[0])]
+
+
+def _by_number(db: Database, q: str, hits: _Hits) -> str:
+    """1) 번호 직행: 조문(제9조의2), 별지·별표(별지 제1호서식 / 별지 1). 돌려줌: 번호를 뗀 남은 말."""
     rest = q
     m = _LOCATOR.search(q)
     if m:
-        loc = f"제{m.group(1)}조" + (f"의{m.group(2)}" if m.group(2) else "")
+        loc = locator(m.group(1), m.group(2))
         for r in db.q("SELECT * FROM source_articles WHERE article_locator = ? ORDER BY doc_id", (loc,)):
-            keep(r, 0, 0, "")
+            hits.keep(r, 0, 0, "")
         rest = _LOCATOR.sub(" ", rest)
     a = _ATTACH.search(rest)
     if a:
@@ -147,48 +157,71 @@ def _search_core(db: Database, q: str, doc_id: str | None, on_date: str | None, 
         tail = f"의{sub}" if sub else ""
         for i, loc in enumerate((f"{kind} {n}{tail}", f"{kind} 제{n}호{tail}서식", f"{kind} 제{n}호{tail}")):
             for r in db.q("SELECT * FROM source_articles WHERE article_locator = ? ORDER BY doc_id", (loc,)):
-                keep(r, 0, i, "")
+                hits.keep(r, 0, i, "")
         rest = _ATTACH.sub(" ", rest)
-    terms = [t for t in re.split(r"\s+", rest) if t]
-    if terms:
-        # 2) 띄어쓰기 무시 구문: '징계 의결 요구'와 본문의 '징계의결 요구'를 같게 본다
-        whole = _compact(rest)
-        if len(whole) >= 3:
-            for r in db.q("SELECT a.*, bm25(source_articles_compact_fts) AS sc FROM source_articles_compact_fts f "
-                          "JOIN source_articles a ON a.id = f.article_id WHERE source_articles_compact_fts MATCH ? "
-                          "ORDER BY sc", (_phrase(whole),)):
-                keep(r, 1, r["sc"], terms[0])
-        # 3) 낱말 모두 포함: 3글자 이상은 FTS, 2글자 이하는 instr(거른 뒤에만 자름)
-        long_terms = [t for t in terms if len(t) >= 3]
-        short_terms = [t for t in terms if len(t) < 3]
-        cond = " AND ".join(["instr(a.title || char(10) || a.text, ?) > 0"] * len(short_terms))
-        if long_terms:
-            sql = ("SELECT a.*, bm25(source_articles_fts) AS sc FROM source_articles_fts f JOIN source_articles a ON a.id = f.article_id "
-                   "WHERE source_articles_fts MATCH ?" + (" AND " + cond if cond else "") + " ORDER BY sc")
-            rows = db.q(sql, (" AND ".join(_phrase(t) for t in long_terms), *short_terms))
-            for r in rows:
-                keep(r, 2, r["sc"], terms[0])
-        else:
-            rows = db.q("SELECT a.* FROM source_articles a WHERE " + cond, tuple(short_terms))
-            # 순위: 제목에 든 것 먼저, 그다음 본문 등장 횟수가 많은 순
-            def score(r):
-                return (0 if all(t in r["title"] for t in short_terms) else 1, -sum(r["text"].count(t) for t in short_terms))
-            for r in sorted(rows, key=lambda r: (score(r), r["doc_id"], r["article_locator"] or "")):
-                keep(r, 2, score(r)[0] * 1e6 + score(r)[1], terms[0])
-    results = [d for _k, d in sorted(ranked, key=lambda x: x[0])]
-    # 4) 검토를 마친 구법 용어 대응만 현행 용어 결과를 덧붙인다(검토 전에는 안내만, retrieval/terms.py)
-    from . import terms  # noqa: PLC0415
-    for old, cur in (terms.reviewed_expansions(q) if expand else []):
+    return rest
+
+
+def _by_phrase(db: Database, rest: str, terms: list[str], hits: _Hits) -> None:
+    """2) 띄어쓰기 무시 구문: '징계 의결 요구'와 본문의 '징계의결 요구'를 같게 본다."""
+    whole = _compact(rest)
+    if len(whole) >= 3:
+        for r in db.q("SELECT a.*, bm25(source_articles_compact_fts) AS sc FROM source_articles_compact_fts f "
+                      "JOIN source_articles a ON a.id = f.article_id WHERE source_articles_compact_fts MATCH ? "
+                      "ORDER BY sc", (_phrase(whole),)):
+            hits.keep(r, 1, r["sc"], terms[0])
+
+
+def _by_words(db: Database, terms: list[str], hits: _Hits) -> None:
+    """3) 낱말 모두 포함: 3글자 이상은 FTS, 2글자 이하는 instr(거른 뒤에만 자름)."""
+    long_terms = [t for t in terms if len(t) >= 3]
+    short_terms = [t for t in terms if len(t) < 3]
+    cond = " AND ".join(["instr(a.title || char(10) || a.text, ?) > 0"] * len(short_terms))
+    if long_terms:
+        sql = ("SELECT a.*, bm25(source_articles_fts) AS sc FROM source_articles_fts f JOIN source_articles a ON a.id = f.article_id "
+               "WHERE source_articles_fts MATCH ?" + (" AND " + cond if cond else "") + " ORDER BY sc")
+        rows = db.q(sql, (" AND ".join(_phrase(t) for t in long_terms), *short_terms))
+        for r in rows:
+            hits.keep(r, 2, r["sc"], terms[0])
+    else:
+        rows = db.q("SELECT a.* FROM source_articles a WHERE " + cond, tuple(short_terms))
+        # 순위: 제목에 든 것 먼저, 그다음 본문 등장 횟수가 많은 순
+        def score(r):
+            return (0 if all(t in r["title"] for t in short_terms) else 1, -sum(r["text"].count(t) for t in short_terms))
+        for r in sorted(rows, key=lambda r: (score(r), r["doc_id"], r["article_locator"] or "")):
+            hits.keep(r, 2, score(r)[0] * 1e6 + score(r)[1], terms[0])
+
+
+def _by_old_terms(db: Database, q: str, doc_id: str | None, seen: set) -> list[dict]:
+    """4) 검토를 마친 구법 용어 대응만 현행 용어 결과를 덧붙인다(검토 전에는 안내만, retrieval/terms.py)."""
+    more = []
+    for old, cur in old_terms.reviewed_expansions(q):
         q2 = re.sub(r"\s*".join(map(re.escape, old)), cur, q)  # 띄어 쓴 구법 용어('영 창')도 바꾼다
         if q2 == q:
             continue
         for d in _search_core(db, q2, doc_id, None, 100000, expand=False):  # 한 번만 확장, 길이 검사 없음
             if d["id"] not in seen:
                 seen.add(d["id"])
-                results.append({**d, "matched_via": "구법 용어 대응"})
+                more.append({**d, "matched_via": "구법 용어 대응"})
+    return more
+
+
+def _search_core(db: Database, q: str, doc_id: str | None, on_date: str | None, limit: int, expand: bool) -> list[dict]:
+    """근거 검색(계획 4 Task 3). 순위: 번호 직행 > 띄어쓰기 무시 구문 일치 > 낱말 모두 포함.
+    결과를 미리 자르지 않는다(거른 뒤 limit). 2글자 이하 낱말은 instr로 정확히 거른다."""
+    if not q:
+        return []
+    hits = _Hits(doc_id)
+    rest = _by_number(db, q, hits)
+    terms = [t for t in re.split(r"\s+", rest) if t]
+    if terms:
+        _by_phrase(db, rest, terms, hits)
+        _by_words(db, terms, hits)
+    results = hits.results()
+    if expand:
+        results += _by_old_terms(db, q, doc_id, hits.seen)
     if on_date:
-        results = [r for r in results if (not r["effective_from"] or r["effective_from"] <= on_date)
-                   and (not r["effective_to"] or r["effective_to"] >= on_date)]
+        results = [r for r in results if in_force(r, on_date)]
     return results[:limit]
 
 
@@ -230,7 +263,6 @@ def _original_bytes(info: dict) -> bytes:
 def form_layout(form_id: str) -> dict:
     """공개 원본 서식(빈 양식)을 화면에 그대로 그리기 위한 배치. HWPX 원본이 있을 때만 그린다.
     HWPX가 없으면 layout 없이 돌려주고, PDF 원본이 있으면(has_pdf) 화면은 PDF 쪽을 그대로 그린다(form_pdf)."""
-    from ..documents import hwpx, layout  # noqa: PLC0415
     f = _form_entry(form_id)
     files = f.get("files") or {}
     has_pdf = bool((files.get("pdf") or {}).get("path"))
@@ -240,7 +272,7 @@ def form_layout(form_id: str) -> dict:
                   else "이 서식은 원본 파일(HWPX·PDF)이 자료 패키지에 없어 화면에 그대로 그릴 수 없습니다.")
         return {"id": form_id, "layout": None, "reason": reason, "has_pdf": has_pdf}
     data = _original_bytes(info)
-    hwpx.read_package(data)  # 안전 검사
+    package.read_package(data)  # 안전 검사
     return {"id": form_id, "layout": layout.extract(data), "reason": None, "has_pdf": has_pdf}
 
 
@@ -250,7 +282,6 @@ PDF_MAX = 8 * 1024 * 1024
 def form_pdf(form_id: str) -> dict:
     """서식·별표의 PDF 원본(국가법령정보센터 공개 파일, 자료 패키지에 동봉). 중계가 JSON만 다루므로 base64로 담아 보낸다.
     확인값(sha256)이 자료 목록과 다르거나 PDF가 아니면 오류."""
-    import base64  # noqa: PLC0415
     info = (_form_entry(form_id).get("files") or {}).get("pdf")
     if not info:
         raise ApiError(404, "FORM_PDF_MISSING", "이 서식은 PDF 원본이 없습니다.")
@@ -301,9 +332,25 @@ def list_attachments(db: Database, kind: str | None = None) -> list[dict]:
             for r in rows if not kind or r["kind"] == kind]
 
 
-def get_articles(db: Database, ids: list[str]) -> list[dict]:
+def _today() -> str:
+    return date.today().isoformat()
+
+
+def current_id(db: Database, article_id: str, day: str | None = None) -> str:
+    """조문 이름(id)이 가리키는 조의 그날(기본: 오늘) 시행 중인 판. 개정으로 같은 조가 두 판 있을 때만 바뀌고, 없으면 그대로."""
+    r = db.q1("SELECT doc_id, article_locator, effective_from, effective_to FROM source_articles WHERE id = ?", (article_id,))
+    day = day or _today()
+    ok = lambda x: (not x["effective_from"] or x["effective_from"] <= day) and (not x["effective_to"] or day <= x["effective_to"])  # noqa: E731
+    if r is None or ok(r):
+        return article_id
+    return next((x["id"] for x in db.q("SELECT id, effective_from, effective_to FROM source_articles WHERE doc_id = ? AND article_locator = ?",
+                                       (r["doc_id"], r["article_locator"])) if ok(x)), article_id)
+
+
+def get_articles(db: Database, ids: list[str], exact: bool = False) -> list[dict]:
+    """조문 목록. 안내·규칙이 이름으로 부른 조문은 지금 시행 중인 판을, exact면 그 판 그대로(행위일에 맞춰 고른 의무 조항)."""
     out = []
-    for i in ids:
+    for i in ids if exact else dict.fromkeys(current_id(db, x) for x in ids):
         r = db.q1("SELECT * FROM source_articles WHERE id = ?", (i,))
         if r:
             out.append(_article_dto(r, r["text"][:200]))

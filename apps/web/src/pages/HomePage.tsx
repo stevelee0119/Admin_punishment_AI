@@ -1,10 +1,10 @@
 import { useNavigate } from 'react-router-dom';
 import { ErrorBanner } from '../components/ui';
 import { useCreateCase } from '../components/AppShell';
-import { MinimumSpecNotice } from '../components/settings/DataSections';
+import { MinimumSpecNotice } from '../components/settings/SystemCard';
 import { LegalOfficer } from '../components/illustrations';
 import { BookIcon, ClockIcon, ListIcon, Plus, Warn } from '../components/icons';
-import { useAuthStatus } from '../App';
+import { useAuthStatus } from '../lib/auth';
 
 /** /home 시작 화면 (시안 C, 의견 1). 사건 명단을 자동으로 펼치지 않는다.
  *  2026-12-02 정돈: AI 업무 도구의 시작 화면처럼 '무엇을 할지'를 고르는 카드 4개 + 사용 전 확인을 한 줄 안내로. */

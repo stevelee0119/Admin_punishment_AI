@@ -8,20 +8,14 @@
 문구를 못 찾으면 그대로 둔다(서식이 바뀌어도 내용이 사라지지 않게)."""
 from __future__ import annotations
 
-import io
-import re
 import xml.etree.ElementTree as ET
 
-from defusedxml import ElementTree as DET
 
-from . import hwpx
+from ..domain.util import squash as _key
+from . import package
 
 HP = "{http://www.hancom.co.kr/hwpml/2011/paragraph}"
-_SECTION = hwpx._SECTION  # 본문 구역 파일 이름(한 곳 정의: documents/hwpx)
-
-
-def _key(s: str) -> str:
-    return re.sub(r"\s+", "", s or "")
+_SECTION = package._SECTION  # 본문 구역 파일 이름
 
 
 def _ptext(p) -> str:
@@ -67,18 +61,5 @@ def _cut(root, start: str | None, end: str | None) -> bool:
 def apply(data: bytes, part: dict | None) -> bytes:
     if not part or not (part.get("from") or part.get("until")):
         return data
-    entries = hwpx.read_package(data)
-    changed = False
-    for name in sorted(n for n in entries if _SECTION.match(n))[:1]:  # 서식 본문은 첫 구역
-        xml = entries[name]
-        for _e, (prefix, uri) in DET.iterparse(io.BytesIO(xml), events=("start-ns",)):
-            ET.register_namespace(prefix, uri)
-        root = DET.fromstring(xml)
-        if _cut(root, part.get("from"), part.get("until")):
-            entries[name] = hwpx.to_xml(root)
-            changed = True
-    if not changed:
-        return data
-    out = hwpx.write_package(entries)
-    hwpx.read_package(out)
-    return out
+    # 서식 본문은 첫 구역
+    return package.edit_sections(data, lambda root: _cut(root, part.get("from"), part.get("until")), first_only=True)

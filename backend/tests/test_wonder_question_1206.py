@@ -12,6 +12,7 @@ import pytest
 
 from app.dialogue import engine as E
 from app.dialogue import intent as I
+from app.dialogue import read_base
 from tests.test_dialogue_engine import _case, _db
 from tests.test_dialogue_review import _new, fake_extractor, q
 
@@ -61,12 +62,12 @@ def test_not_knowing_a_fact_stays_unknown(text):
 
 
 def test_split_question_takes_wondering_sentence():
-    qt, ft = E._split_question("이름은 꼭 적어야 하는 건지 모르겠네")  # noqa: SLF001
+    qt, ft = read_base._split_question("이름은 꼭 적어야 하는 건지 모르겠네")  # noqa: SLF001
     assert qt and not ft
-    qt, ft = E._split_question("왜 그랬는지 모르겠어요")  # noqa: SLF001
+    qt, ft = read_base._split_question("왜 그랬는지 모르겠어요")  # noqa: SLF001
     assert qt is None and ft
     # 사실 문장과 섞이면 사실만 답으로 남긴다
-    qt, ft = E._split_question("소속은 1중대예요. 군번도 꼭 적어야 하는 건지 모르겠네요.")  # noqa: SLF001
+    qt, ft = read_base._split_question("소속은 1중대예요. 군번도 꼭 적어야 하는 건지 모르겠네요.")  # noqa: SLF001
     assert qt == "군번도 꼭 적어야 하는 건지 모르겠네요." and ft == "소속은 1중대예요."
 
 

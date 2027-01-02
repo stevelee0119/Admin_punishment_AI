@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApiError, invoke } from '../lib/api';
-import { useAuthStatus } from '../App';
+import { useAuthStatus } from '../lib/auth';
 import { LockIcon, Warn } from '../components/icons';
 import { LegalOfficer, SymbolArt } from '../components/illustrations';
 import { ANSWER_INPUT } from '../components/settings/QuestionsFields';

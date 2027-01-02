@@ -13,9 +13,10 @@ import re
 from dataclasses import dataclass
 from typing import Callable
 
-from ..inference import extract as X
+from ..domain.hangul import jong
 from . import when as W
-from . import shape as SH
+from . import trace as TR
+from ..inference import extract_dates
 
 Asker = Callable[[str], "dict | None"]
 
@@ -54,7 +55,6 @@ _SENT_BREAK = re.compile(r"[.!?]\s+\S")
 _DATE_DOT = re.compile(r"\d\s*\.\s*$")
 
 
-_jong = SH._jong  # 받침 번호(한 곳 정의: dialogue/shape, 2026-12-15 중복 정리)
 
 
 def _past_end(word: str) -> bool:
@@ -62,7 +62,7 @@ def _past_end(word: str) -> bool:
     잇는 끝('했고·했는데·했다가')은 아니다."""
     w = word.rstrip(".!~ ")
     for i, ch in enumerate(w):
-        if _jong(ch) == 20:
+        if jong(ch) == 20:
             return bool(re.fullmatch(r"(?:어요?|다|습니다|음|대요?|네요?|죠|지요|어서요)?", w[i + 1:]))
     return False
 
@@ -71,7 +71,7 @@ def simple(text: str) -> bool:
     """겉모양이 뚜렷이 단순한 말: 날짜가 하나 이하이고, 한 문장이며, 지난 일을 서술한 끝맺음으로 끝난다.
     이런 말만 AI 없이 규칙으로 처리한다."""
     t = (text or "").strip()
-    if not t or len(X.find_dates(t, known_only=False)) > 1:
+    if not t or len(extract_dates.find_dates(t, known_only=False)) > 1:
         return False
     inner = t[:-1]
     if any(not _DATE_DOT.search(inner[: m.start() + 1]) for m in _SENT_BREAK.finditer(inner)):
@@ -80,12 +80,12 @@ def simple(text: str) -> bool:
     if not _past_end(words[-1]):
         return False
     # 가운데에 지난 일을 서술한 마디가 또 있으면('때렸고 … 욕했어') 여러 일일 수 있다
-    return not any(any(_jong(c) == 20 for c in w) for w in words[:-1])
+    return not any(any(jong(c) == 20 for c in w) for w in words[:-1])
 
 
 def marked(text: str) -> tuple[str, list]:
     """날짜마다 <번호>를 붙인 글과 날짜 목록."""
-    hits = X.find_dates(text, known_only=False)
+    hits = extract_dates.find_dates(text, known_only=False)
     out, off = text, 0
     for i, h in enumerate(hits, start=1):
         tag = f"<{i}>"
@@ -99,6 +99,7 @@ def ask_with(complete_json: Callable[..., dict], text: str, review: str | None =
     try:
         return complete_json(SYSTEM, "입력: " + marked(text)[0] + ("\n" + review if review else "") + "\n답:", {"required": ["비위"]}, 200)
     except Exception:  # noqa: BLE001 — 실패하면 규칙 결과를 쓴다
+        TR.dropped("structure", "호출 실패")
         return None
 
 
@@ -114,6 +115,14 @@ _STYLE = set("하였다했았었을를이가되됐였음함은는도고")
 _END_SYL = set("음함됨임요며고서해돼대래죠지다")  # 어미로 끝난 낱말의 끝 글자(바꿔 써도 되는 것)
 
 
+def _closes_two(adn: str, noun: str, e: str) -> bool:
+    """끝맺음 e가 마지막 두 낱말('때린 사실' → '때렸다')을 바꾼 것인가. 앞 낱말을 그대로 둔 끝맺음('무단 취침' → '무단 취쳤다')은
+    마지막 낱말만 바꾼 것이라 한 낱말 규칙으로 본다."""
+    if not (jong(adn[-1]) == 4 and len(adn) >= 2 and e.startswith(adn[:-1]) and len(noun) <= 2):
+        return False
+    return not e.startswith(adn + " ") or e.startswith(f"{adn} {noun}")
+
+
 def close_with(clause: str, end: str) -> str | None:
     """AI가 낸 끝맺음을 조각의 마지막 낱말과 바꾼다. 원문 낱말을 바꾼 것으로 볼 수 없으면 None.
     - 끝맺음은 '…다'로 끝나고 지난 일 서술이다(받침 ㅆ 글자가 있음).
@@ -123,24 +132,20 @@ def close_with(clause: str, end: str) -> str | None:
     - 새 글자는 활용으로 생긴 한 글자(받침 ㅆ)까지만. 원문에 없는 낱말·숫자가 들어오면 버린다."""
     e = re.sub(r"\s+", " ", str(end or "")).strip().rstrip(".")
     words = clause.rstrip(" .,!~").split()
-    if not e or not words or not e.endswith("다") or not any(_jong(c) == 20 for c in e) or len(e) > 30:
+    if not e or not words or not e.endswith("다") or not any(jong(c) == 20 for c in e) or len(e) > 30:
         return None
     for k in (1, 2):
-        if len(words) < k or words[-k][:1] != e[:1]:
+        if len(words) < k or words[-k][:1] != e[:1] or (k == 2 and not _closes_two(words[-2], words[-1], e)):
             continue
-        if k == 2 and not (_jong(words[-2][-1]) == 4 and len(words[-2]) >= 2 and e.startswith(words[-2][:-1]) and len(words[-1]) <= 2):
-            continue
-        if k == 2 and e.startswith(words[-2] + " ") and not e.startswith(" ".join(words[-2:])):
-            continue  # 앞 낱말을 그대로 둔 끝맺음('무단 취침' → '무단 취쳤다')은 마지막 낱말만 바꾼 것 — 한 낱말 규칙으로 본다
         last = words[-1]
         # 낱말 끝 글자를 바꿔 쓰는 것은 그 글자가 어미임이 꼴로 뚜렷할 때만('협박했음', '요구함', '때렸어요').
         # 'ㅁ' 받침 끝('취침·수면·때림')은 명사인지 명사형인지 꼴로 가를 수 없다 — 규칙(style.bare_predicate)과 같이 건드리지 않는다
         # ('무단 취침' → '무단 취쳤다', 2026-12-12 블라인드 판정). 덧붙이기('요청' → '요청하였다')는 그대로 받는다.
-        if k == 1 and not e.startswith(last) and not (last[-1] in _END_SYL or _jong(last[-1]) == 20):
+        if k == 1 and not e.startswith(last) and not (last[-1] in _END_SYL or jong(last[-1]) == 20):
             continue
         src = set("".join(words[-k:]))
         novel = [c for c in e if "가" <= c <= "힣" and c not in src and c not in _STYLE]
-        if len(novel) > 1 or any(_jong(c) != 20 for c in novel):
+        if len(novel) > 1 or any(jong(c) != 20 for c in novel):
             continue
         if re.search(r"\d", e) and not set(re.findall(r"\d+", e)) <= set(re.findall(r"\d+", " ".join(words[-k:]))):
             continue
@@ -190,7 +195,7 @@ def reconcile(text: str, raw: dict | None) -> dict | None:
     (2026-12-14: A.X는 행위를 둘로 보고 끝맺음도 맞게 냈으나 날짜 역할을 한 칸씩 밀어 적음). 새 행위 후보는 첫 날짜와,
     앞 마디가 끝난 자리('…지르고,')에 오고 '…까지'가 붙지 않은 날짜. 후보 수가 AI의 행위 수와 같을 때만 그 날짜들을 '행위'로 하고,
     나머지는 되짚는 날(refers_back)이면 '내용', 아니면 '이어짐'. 맞출 수 없으면 None."""
-    hits = X.find_dates(text, known_only=False)
+    hits = extract_dates.find_dates(text, known_only=False)
     ends = (raw or {}).get("끝") or []
     if is_act(raw) is not True or not hits or not isinstance(ends, list) or not ends:
         return None
@@ -212,7 +217,7 @@ def reconcile(text: str, raw: dict | None) -> dict | None:
 
 def hint(text: str, raw: dict | None) -> str | None:
     """AI 답이 꼴과 맞지 않을 때 다시 물을 때 덧붙일 검토 글(맞지 않는 까닭 + 날짜마다 앞 마디가 끝났는지). 맞으면 None."""
-    hits = X.find_dates(text, known_only=False)
+    hits = extract_dates.find_dates(text, known_only=False)
     roles = (raw or {}).get("날짜") or []
     if not isinstance(roles, list) or len(roles) != len(hits):
         return None
@@ -226,18 +231,36 @@ def hint(text: str, raw: dict | None) -> str | None:
     return "검토: " + " ".join(why) + " (" + ", ".join(facts) + ") 이것을 보고 날짜 역할을 다시 정해 같은 형식으로 답하라."
 
 
+def _roles_fit(text: str, hits: list, roles) -> bool:
+    """AI가 낸 날짜 역할이 원문의 날짜와 맞는가. 첫 날짜 앞의 말을 버리지 않도록 첫 날짜는 행위여야 한다."""
+    if not isinstance(roles, list) or len(roles) != len(hits) or any(r not in ROLES for r in roles):
+        return False
+    return (not hits or roles[0] == "행위") and not conflicts(text, hits, roles)
+
+
+def _only_dates(text: str, a: int, b: int, hits: list) -> bool:
+    """text[a:b]에서 날짜를 빼면 남는 내용이 없는가."""
+    body = text[a:b]
+    for h in reversed([h for h in hits if a <= h.start < b]):
+        body = body[: h.start - a] + body[h.end - a:]
+    return len(re.findall(r"[가-힣]", body)) < 2
+
+
 def apply(text: str, raw: dict | None) -> list[Part] | None:
     """AI 답을 검사해 원문을 행위 조각으로 나눈다. 꼴이 틀리면 None(부른 쪽이 규칙 결과를 쓴다)."""
+    parts = _apply(text, raw)
+    if parts is None and is_act(raw) is True:
+        TR.dropped("structure", "검사에 걸림")
+    return parts
+
+
+def _apply(text: str, raw: dict | None) -> list[Part] | None:
     if is_act(raw) is not True:
         return None
-    hits = X.find_dates(text, known_only=False)
+    hits = extract_dates.find_dates(text, known_only=False)
     roles = raw.get("날짜") or []
     ends = raw.get("끝") or []
-    if not isinstance(roles, list) or not isinstance(ends, list) or len(roles) != len(hits) or any(r not in ROLES for r in roles):
-        return None
-    if hits and roles[0] != "행위":
-        return None  # 첫 날짜 앞의 말을 버리지 않는다(첫 행위는 첫 날짜에서 시작)
-    if conflicts(text, hits, roles):
+    if not isinstance(ends, list) or not _roles_fit(text, hits, roles):
         return None
     starts = [h for h, r in zip(hits[1:], roles[1:]) if r == "행위"]
     if len(starts) > 7:
@@ -247,12 +270,8 @@ def apply(text: str, raw: dict | None) -> list[Part] | None:
     bounds = [0, *[h.start for h in starts], len(text)]
     spans = list(zip(bounds, bounds[1:]))
     pieces = [text[a:b].strip(" ,.") for a, b in spans]
-    for (a, b), piece in zip(spans, pieces):  # 날짜를 뺀 내용이 없는 조각('11월 9일,')은 행위가 아니다(날짜 나열을 여러 행위로 읽은 것)
-        body = text[a:b]
-        for h in reversed([h for h in hits if a <= h.start < b]):
-            body = body[: h.start - a] + body[h.end - a:]
-        if len(re.findall(r"[가-힣]", body)) < 2:
-            return None
+    if any(_only_dates(text, a, b, hits) for a, b in spans):
+        return None  # 날짜를 뺀 내용이 없는 조각('11월 9일,')은 행위가 아니다(날짜 나열을 여러 행위로 읽은 것)
     if any(W.unfinished(" ".join(p.split()[-2:])) for p in pieces[:-1]):
         return None  # 받는 사람·목적어에서 끊긴 조각('…이가상 일병에게')은 한 행위의 가운데를 자른 것이다
     groups: list[list[str]] = []

@@ -1,10 +1,10 @@
 """긴 장소 이름과 '…한 사실'로 끝난 말(2026-12-26): 낱말 목록이 아니라 품사 경계로 읽는다. 분석기가 없으면 예전 규칙 그대로다."""
 import pytest
 
-from app.dialogue import engine as E
 from app.dialogue import engine_text as ET
 from app.dialogue import morph as M
 from app.dialogue import style as ST
+from app.dialogue import read_place
 
 pytestmark = pytest.mark.skipif(not M.available(), reason="형태소 분석기 없음")
 
@@ -30,11 +30,11 @@ pytestmark = pytest.mark.skipif(not M.available(), reason="형태소 분석기 �
     ("중대장 김철수 대위 사무실에서 욕했다", "중대장 김철수 대위 사무실"),
 ])
 def test_place_name_boundary(text, place):
-    assert E._loc(text) == place
+    assert read_place._loc(text) == place
 
 
 def test_place_in_quote_is_not_the_act_place():
-    assert E._loc("징계혐의자는 '간부는 숙소에서 대기하라'는 지시를 받고도 이동했다") is None
+    assert read_place._loc("징계혐의자는 '간부는 숙소에서 대기하라'는 지시를 받고도 이동했다") is None
 
 
 @pytest.mark.parametrize("text,done", [
@@ -62,4 +62,4 @@ def test_modified_person_is_not_a_predicate():
 
 def test_without_analyzer_old_rules_apply(monkeypatch):
     monkeypatch.setattr(M, "on", lambda f: False)
-    assert E._loc("3대대 본부 건물 2층 복도에서 욕했다") == "2층 복도"
+    assert read_place._loc("3대대 본부 건물 2층 복도에서 욕했다") == "2층 복도"

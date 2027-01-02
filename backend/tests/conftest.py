@@ -41,7 +41,33 @@ class Api:
 def make_api(tmp: Path, profile: str = "development") -> Api:
     settings = Settings(profile=profile, data_dir=tmp)
     app = create_app(settings, TOKEN, kdf_overrides=FAST_KDF, adapter=MockInferenceAdapter() if profile == "development" else None)
-    return Api(TestClient(app, base_url="http://127.0.0.1"))
+    client = TestClient(app, base_url="http://127.0.0.1")
+    # 이벤트 루프 하나를 계속 쓴다(2026-12-27). 그냥 쓰면 요청마다 새 루프를 만드는데, Windows에서는 루프마다 소켓 쌍을 만들다가
+    # 가끔 accept가 돌아오지 않아 시험이 멈춘다(스택으로 확인: socket._fallback_socketpair). 앱에 시작·종료 훅은 없다.
+    client.__enter__()
+    _OPEN.append(client)
+    return Api(client)
+
+
+_OPEN: list[TestClient] = []
+
+
+def close_client(client: TestClient) -> None:
+    """클라이언트의 루프와 열린 DB를 닫는다. SQLCipher는 메모리를 잠가 맵을 잘게 나누므로, 닫지 않으면 한 프로세스에서 시험이 늘수록
+    맵이 쌓여 Linux 한도(vm.max_map_count 65,530)에 닿고 새 스레드를 만들지 못한 채 멈춘다(2026-12-28 실측)."""
+    try:
+        client.app.state.da.lock()
+        client.__exit__(None, None, None)
+    except Exception:  # noqa: BLE001, S110 — 닫기 실패가 시험 결과를 바꾸지 않게
+        pass
+
+
+@pytest.fixture(autouse=True)
+def _close_clients():
+    """시험이 끝나면 그 시험이 연 클라이언트의 루프와 DB를 닫는다(스레드·소켓·메모리 맵이 쌓이지 않게)."""
+    yield
+    while _OPEN:
+        close_client(_OPEN.pop())
 
 
 @pytest.fixture()

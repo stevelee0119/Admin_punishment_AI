@@ -1,0 +1,338 @@
+"""5단계(의결요구·통지): 위원회·일시·전달·위원 구성. 서면경고 경로는 사전통지."""
+from __future__ import annotations
+
+import re
+
+from ...domain.casefields import case_value, schedule_victims
+from .. import copy as C
+from .. import when
+from ..engine_text import _is_no, _it, _short_no, clean, formal
+from ..late_members import MEMBER_MAX, MEMBER_MIN, _genders, _members
+from ..late_recusal import RECUSAL_GROUNDS, _member_spans, label_unnamed, recusal_note, recusal_reasons
+from ..late_when import _HHMM, _SAME, _YEAR, _after_dt, _place, _resolve_dt, dt_parts
+from ..late import auto_committee, committee_of, committee_parts, member_count, shape
+from .common_late import read_tracked_date
+from ...domain import route
+from ..cells import Question, rec, val
+from .ask import _q
+from .common_late import order_members, read_one_date
+from .spec import Answer, AnswerCtx, QuestionSpec as Q, ans
+from ...documents.versions import settings_values, with_settings
+from ..late import UNDELIVERED
+
+
+def read_committee(c: AnswerCtx) -> Answer:
+    case, text = c.case, c.text
+    if c.db is not None:  # 위원회 이름은 설정 › 부대 정보의 부대명 기준(2026-12-06): 지금 질문의 답을 읽을 때 설정 값을 함께 본다
+        case = with_settings(case, settings_values(c.db))
+    items: list[dict] = []
+    # 원인(사용자 의견 2026-12-02): '본부근무대장이 징계권자입니다'처럼 직위를 앞에 말하면 징계권자를 못 읽어,
+    # 두 칸이 다 차야 넘어가는 질문이 그대로 다시 나왔다. 앞뒤 어순을 모두 읽고, 징계권자에서 위원회 이름을 만든다.
+    com, auth = committee_parts(text)
+    if not com and not auth and not case_value(case, "committee_name") and not re.search(r"징계권자", text) and "위원회" in text:
+        # 읽지 못한 말은 위원회 이름이라는 표시('위원회')가 있을 때만 그대로 받는다. 없으면 AI가 자리를 고르고 코드가 검증한다
+        # (2026-12-14 감사: '5대대장님이세요'가 위원회 이름 '5대대장님이세'로 저장됨)
+        com = clean(text) or None
+    if not auth and not case_value(case, "authority_title") and case_value(case, "committee_name") and not com:
+        auth = clean(text) or None  # 위원회만 들은 뒤 '징계권자 직위도…'에 대한 짧은 답('3대대장이요')
+    if com and com != case_value(case, "committee_name"):
+        items.append(_it("/case/committee_name", com))
+    if auth:
+        items.append(_it("/case/authority_title", auth))
+        unit = (case.get("settings") or {}).get("unit.name")
+        derived = committee_of(auth, unit)
+        cur = case_value(case, "committee_name")
+        if not com and derived and (not cur or (cur != derived and auto_committee(cur, case_value(case, "authority_title") or auth, unit))):
+            items.append(_it("/case/committee_name", derived))
+    return ans(items)
+
+
+def read_hearing(c: AnswerCtx) -> Answer:
+    slot, case, text, st = c.slot, c.case, c.text, c.st
+    items: list[dict] = []
+    follow = None
+    pend = st.get("pending") or {}
+    continuing = pend.get("slot") == slot
+    if not continuing and not any(dt_parts(text).values()):
+        place = _place(_after_dt(text))  # 장소만 말한 경우('장소는 …' 포함)
+        if place:
+            items.append(_it("/case/hearing_place", place))
+    else:
+        v, follow, src = _resolve_dt(slot, text, st, need_time=True)
+        if v:
+            items.append(_it("/case/hearing_datetime", v))
+        if not continuing and not case_value(case, "hearing_place"):
+            place = _place(_after_dt(text))
+            if place:
+                items.append(_it("/case/hearing_place", place))
+    return ans(items, follow)
+
+
+def read_directions(c: AnswerCtx) -> Answer:
+    text = c.text
+    return ans([_it("/case/hearing_directions", None, "explicitly_none") if _short_no(text) else _it("/case/hearing_directions", shape("hearing_directions", text))])
+
+
+def read_notice_special(c: AnswerCtx) -> Answer:
+    text = c.text
+    return ans([_it("/case/notice_special", None, "explicitly_none") if _short_no(text) else _it("/case/notice_special", formal(text))])
+
+
+def _status_items(targets: list[str], status: str, at: str | None = None) -> list[dict]:
+    """문서(notice 고지서·attend 출석통지서)마다 전달 상태와 도달 일시."""
+    return [x for t in targets for x in [_it(f"/case/{t}_doc_status", status)] + ([_it(f"/case/{t}_received_at", at)] if at else [])]
+
+
+def _same_as_notice(case: dict, text: str) -> list[dict]:
+    """'같이 전달했어요'·'같은 날 줬어요'·'위와 같음': 앞의 고지서 전달을 이어 받는다(사용자 의견 2026-12-02).
+    '같은 날 14시에'처럼 시각만 새로 말하면 날짜만 이어 받는다."""
+    prev_at = case_value(case, "notice_received_at")
+    hm = _HHMM.search(when.parse("2000년 1월 1일 " + text).time_text or "")
+    at = f"{prev_at[:10]} {hm.group(1)}:{hm.group(2)}" if prev_at and hm else prev_at
+    return _status_items(["attend"], case_value(case, "notice_doc_status"), at)
+
+
+def _each_document(text: str) -> Answer:
+    """고지서와 출석통지서를 따로 말한 답: 마디별로 처리(연도는 다른 마디에서 빌려 쓸 수 있음)."""
+    items: list[dict] = []
+    parts = re.split(r"(?:줬고|주었고|했고|전했고|받았고)\s*|,\s*", text)
+    years = [y for y in (_YEAR.search(p_) for p_ in parts) if y]
+    for p_ in parts:
+        t_ = "notice" if "고지서" in p_ else "attend" if re.search(r"출석\s*통지", p_) else None
+        if not t_:
+            continue
+        w = when.parse(p_ if _YEAR.search(p_) or not years else f"{years[0].group(0)} {p_}")
+        hm = _HHMM.search(w.time_text or "")
+        if w.dates and hm:
+            items += _status_items([t_], "delivered", f"{w.dates[0]} {hm.group(1)}:{hm.group(2)}")
+        elif re.search(r"아직|예정", p_):
+            items += _status_items([t_], "not_yet")
+    return ans(items, None if items else C.ASK["time" if years else "year"])
+
+
+def _documents_said(slot: str, text: str) -> list[str]:
+    """말한 문서: 둘 다·하나·말하지 않았으면 지금 묻는 문서."""
+    if re.search(r"둘\s*다|모두|같이|함께|두\s*(?:개|문서|서류)", text):
+        return ["notice", "attend"]
+    if re.search(r"출석\s*통지", text):
+        return ["attend"]
+    return ["notice"] if "고지서" in text else [slot.split("_")[0]]
+
+
+def read_doc_delivery(c: AnswerCtx) -> Answer:
+    slot, case, text, st = c.slot, c.case, c.text, c.st
+    pend = st.get("pending") or {}
+    if slot == "attend_delivery" and not pend.get("slot") and _SAME.search(text) and not when.parse(text).dates \
+            and case_value(case, "notice_doc_status"):
+        return ans(_same_as_notice(case, text))
+    extra = pend.get("extra") if pend.get("slot") == slot else None
+    if not extra and "고지서" in text and re.search(r"출석\s*통지", text) and not re.search(r"둘\s*다|모두|같이|함께", text):
+        return _each_document(text)
+    targets = extra["targets"] if extra else _documents_said(slot, text)
+    if not extra and re.search(r"아직|예정", text):
+        return ans(_status_items(targets, "not_yet"))
+    if not extra and UNDELIVERED.search(text):
+        prev = case_value(case, "notice_special")
+        return ans(_status_items(targets, "undeliverable")
+                      + [_it("/case/notice_special", ((prev + " / ") if prev else "") + formal(text))])
+    st["_extra"] = {"targets": targets}
+    v, follow, _src = _resolve_dt(slot, text, st, need_time=True)
+    st.pop("_extra", None)
+    return ans(_status_items(targets, "delivered", v) if v else [], follow)
+
+
+def read_members(c: AnswerCtx) -> Answer:
+    text = c.text
+    items: list[dict] = []
+    follow = None
+    cnt = member_count(text)
+    ms, problem = ([], None) if cnt else _members(text)
+    if cnt:
+        total, absent, chair_absent = cnt
+        if not MEMBER_MIN <= total <= MEMBER_MAX:
+            follow = C.ASK["members_range"].format(n=total)
+        elif absent >= total:
+            follow = C.ASK["members_count"]
+        else:
+            # 위원 수만 듣는다: 위원장 1 + 위원(나머지). 불참한 분이 누구인지 말하지 않았으면 위원 칸에 둔다.
+            chair_off = bool(chair_absent and absent)
+            off = absent - (1 if chair_off else 0)  # 위원 칸에 둘 불참 수
+            ms = [{"role": "위원장", "position": None, "rank": None, "attendance": "불참" if chair_off else "출석"}]
+            ms += [{"role": "위원", "position": None, "rank": None, "attendance": "불참" if i < off else "출석"}
+                   for i in range(total - 1)]
+    elif problem == "name":
+        follow = C.ASK["members_no_name"]
+    elif problem == "unclear" or not ms:
+        follow = C.ASK["members_count"]
+    for i, m in enumerate(ms, start=1):
+        items += [_it(f"/members/+{i}/role", m["role"]), _it(f"/members/+{i}/attendance", m["attendance"])]
+        if m["position"]:
+            items.append(_it(f"/members/+{i}/position", m["position"]))
+        if m["rank"]:
+            items.append(_it(f"/members/+{i}/rank", m["rank"]))
+    return ans(items, follow)
+
+
+def read_gender(c: AnswerCtx) -> Answer:
+    case, text, st = c.case, c.text, c.st
+    flags: list[str] = []
+    items, follow, skip = _genders(case, text)
+    if skip or items:  # 일부만 말해도 다시 묻지 않는다(선택 질문)
+        flags.append("gender")
+    if items:
+        st["after"] = "gender_check"  # 피해자와 같은 성별 위원 3분의 1 이상(징계령 제5조③) 확인(2026-12-06)
+    return ans(items, follow, flags)
+
+
+def _recusal_items(case: dict, pick) -> list[dict]:
+    """위원마다 제척 여부 한 줄. pick(위원 id) → 값."""
+    return [_it(f"/members/{mb['id']}/recusal", pick(mb["id"])) for mb in case["members"]]
+
+
+def _excluded(case: dict, st: dict, hits: dict) -> list[dict]:
+    """제척 사유가 있는 위원은 '제척', 나머지는 '해당 없음'으로 적고 조문과 함께 제외를 안내한다."""
+    st["after"] = "recusal_advice"
+    st["recusal_note"] = recusal_note(case, hits)
+    return _recusal_items(case, lambda mid: "제척" if mid in hits else "해당 없음")
+
+
+def _by_ho(case: dict, text: str, prior: str) -> dict:
+    """제30조 원문을 보고 'N호'라고 답했으면 그 위원의 제척 사유. 위원을 특정하지 못하면 짐작하지 않는다."""
+    hos = [int(n) for n in re.findall(r"([1-4])\s*호", text)]
+    if not hos or _is_no(text):
+        return {}
+    spans = _member_spans(case, text) or _member_spans(case, prior)
+    by_ho = {ho: d for (_p, ho, d) in RECUSAL_GROUNDS}
+    return {mid: [(f"제{n}호", f"제{n}호", by_ho[f"제{n}호"]) for n in hos] for mid in dict.fromkeys(m for _a, _b, m in spans)}
+
+
+def _named_recusals(case: dict, text: str) -> tuple[bool, dict[str, str]]:
+    """'제척·기피·회피'라고 말한 위원. 돌려줌: (그 낱말을 말했는가, {위원 id: 갈래})."""
+    kinds = list(re.finditer(r"제척|기피|회피", text))
+    hit: dict[str, str] = {}
+    for mb in case["members"]:
+        pos = (mb["fields"].get("position") or {}).get("value") or ""
+        for k in kinds:
+            before = re.split(r"[,.]", text[: k.start()])[-1]
+            if pos and pos in before:
+                hit[mb["id"]] = k.group(0)
+    if not hit and _is_no(text) and not _member_spans(case, text):
+        return False, {}  # 위원을 짚지 않고 '기피 대상자는 없습니다': 제척·기피·회피는 주제어일 뿐이다(2026-12-25)
+    return bool(kinds), hit
+
+
+def read_recusal(c: AnswerCtx) -> Answer:
+    text, st, flags = c.text, c.st, ["recusal"]
+    pend = st.get("pending") or {}
+    again = pend.get("need") == "recusal_check"  # 제30조 원문을 보여 주고 되물은 뒤의 답
+    prior = (pend.get("text") or "") if again else ""
+    # 위원 수만 받은 사건: 말에 나온 사람을 위원 자리에 직위로 적어 아래에서 그 위원을 찾을 수 있게 한다(2026-12-05)
+    case, labeled = label_unnamed(c.case, (prior + ", " if again else "") + text)
+    items = [_it(f"/members/{mid}/position", who) for mid, who in labeled if who != "위원장"]
+    if again:
+        st.pop("pending", None)
+        hits = _by_ho(case, text, prior)
+        if hits:
+            return ans(items + _excluded(case, st, hits), flags=flags)
+        if not _is_no(text):
+            text = (prior + ", " + text) if prior else text
+    said, hit = _named_recusals(case, text)
+    reasons = {} if said else recusal_reasons(case, text)
+    if reasons:  # '부소대장이 피해자야': 제척 사유(훈령 제30조①)에 해당하는 낱말 → 그 위원은 제척, 조문과 함께 제외 안내
+        return ans(items + _excluded(case, st, reasons), flags=flags)
+    if not _is_no(text) and not hit and not prior:
+        # '없다'가 아닌데 제척 사유·위원을 맞추지 못했으면 훈령 제30조 원문을 보여 주고 어느 호에 해당하는지 되묻는다(2026-12-05)
+        st["pending"] = {"need": "recusal_check", "text": text}
+        st["after"] = "recusal_check"
+    # 누구인지 맞추지 못했으면 '해당 없음'으로 두지 않는다
+    rest = "해당 없음" if hit or (not said and _is_no(text)) else "확인 필요"
+    return ans(items + _recusal_items(case, lambda mid: hit.get(mid, rest)), flags=flags)
+
+
+def read_opinion_office(c: AnswerCtx) -> Answer:
+    # 처분사전통지서 '제출처'(부서·연락처) — 말 그대로(끝맺음만 뗌)
+    return ans([_it("/case/opinion_office", re.sub(r"\s*(?:이에요|예요|입니다|이요|요)\.?$", "", c.text.strip()))])
+
+
+def unknown_doc_delivery(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:
+    slot = q.slot
+    it = _it
+    pend = st.get("pending") or {}
+    targets = (pend.get("extra") or {}).get("targets") or [slot.split("_")[0]]
+    if pend.get("slot") == slot:  # 전한 것은 맞고 시각만 모름
+        return [x for t in targets for x in (it(f"/case/{t}_doc_status", "delivered"), it(f"/case/{t}_received_at", None, "unknown"))], []
+    return [it(f"/case/{t}_doc_status", None, "unknown") for t in targets], []
+
+
+def unknown_recusal(q, case: dict, st: dict) -> tuple[list[dict], list[str]]:
+    # 앞서 제척 등으로 적은 위원은 그대로 두고 아직 듣지 못한 위원만 '확인 필요'로 둔다
+    return [_it(f"/members/{m['id']}/recusal", "확인 필요") for m in case["members"] if not val(m["fields"], "recusal")], ["recusal"]
+
+
+def _order_warning(cf: dict) -> Question | None:
+    """서면경고 경로의 5단계: 처분사전통지일 → 통지서 도달일 → 의견제출기한 → 제출처."""
+    if not rec(cf, "prenotice_date"):
+        return _q("prenotice_date")
+    if not rec(cf, "prenotice_received_date"):
+        return _q("prenotice_received")
+    if not rec(cf, "opinion_deadline"):
+        return _q("opinion_deadline")
+    if not rec(cf, "opinion_office"):
+        return _q("opinion_office")
+    return None
+
+
+def _pair_left(cf: dict, slot: str, *keys: tuple[str, str]) -> Question | None:
+    """두 칸을 함께 묻는 질문: 둘 다 비었으면 그대로, 하나만 비었으면 그 칸만 묻는 글로. keys: (칸, 그 칸만 물을 때의 글)."""
+    left = [ask for key, ask in keys if not rec(cf, key)]
+    return None if not left else _q(slot) if len(left) == len(keys) else _q(slot, C.ASK[left[0]])
+
+
+def _first_left(cf: dict, *keys: tuple[str, str]) -> Question | None:
+    """차례대로 묻는 칸 가운데 비어 있는 첫 칸의 질문. keys: (칸, 질문)."""
+    return next((_q(slot) for key, slot in keys if not rec(cf, key)), None)
+
+
+def order(case: dict, state: dict) -> Question | None:
+    """5단계: 위원회·징계권자 → 의결요구일 → 개최 일시·장소 → 찾아오는 방법 → 통지 전달 → 위원 수·성별·제척 → 특별 사정. 빈 칸만, 한 번에 하나."""
+    cf = case["case_fields"]
+    flags = set(state.get("flags", []))
+    if route.warning_path(case):  # 징계의결불요구(서면경고) 경로: 위원회를 열지 않는다(2026-12-13, domain/route.py)
+        return _order_warning(cf)
+    # 들은 것은 다시 묻지 않고 남은 것만(사용자 의견 2026-12-02, 2026-12-04)
+    q = (_pair_left(cf, "committee", ("committee_name", "committee_only"), ("authority_title", "authority_only"))
+         or _first_left(cf, ("referral_date", "referral_date"))
+         or _pair_left(cf, "hearing", ("hearing_datetime", "hearing_time_only"), ("hearing_place", "hearing_place_only"))
+         or _first_left(cf, ("hearing_directions", "directions"), ("notice_doc_status", "notice_delivery"), ("attend_doc_status", "attend_delivery")))
+    if q:
+        return q
+    if not rec(cf, "victim_notice_at") and schedule_victims(case):
+        return _q("victim_notice")  # 개최일시 안내를 신청한 피해자가 있을 때만(훈령 제27조제1항, 기한·확인사항 표)
+    # 위원 수·성별·제척은 5단계 '징계등 의결기록'(별지 제9호 뒤쪽) 작성에 쓴다(2026-12-06 사용자 요청: 의결기록은 의결서보다 먼저 작성).
+    # 불참은 위원회 때 확정되므로 여기서는 처음 정한 위원 수대로 위원 표 칸을 만들고, 불참 칸은 위원장이 직접 적는다.
+    q = order_members(case, flags)
+    if q:
+        return q
+    if not rec(cf, "notice_special"):
+        return _q("notice_special")
+    return None
+
+
+SPECS = (
+    Q("committee", steps=(5,), guide="s05_hearing", late=True, read=read_committee, unknown=("committee_name", "authority_title")),
+    Q("referral_date", steps=(5,), late=True, date_only="referral_date", read=read_one_date, unknown=("referral_date",)),
+    Q("hearing", steps=(5,), guide="s05_hearing", late=True, read=read_hearing, unknown=("hearing_datetime", "hearing_place")),
+    Q("directions", steps=(5,), late=True, read=read_directions, unknown=("hearing_directions",)),
+    Q("notice_delivery", steps=(5,), guide="s05_delivery", late=True, read=read_doc_delivery, unknown=unknown_doc_delivery),
+    Q("attend_delivery", steps=(5,), guide="s05_delivery", prior_example=("notice_received_at", "{}에 직접 줬어요"), late=True, read=read_doc_delivery,
+      unknown=unknown_doc_delivery),
+    Q("notice_special", steps=(5,), guide="s05_delivery", why_from="s05_special", late=True, recount=True, read=read_notice_special, unknown=("notice_special",)),
+    Q("victim_notice", steps=(5,), late=True, read=read_tracked_date, unknown=("victim_notice_at",)),
+    Q("members", steps=(5,), covers=("member/count",), guide="s06_members", late=True, read=read_members, unknown_flags=("members_skip",), topic="징계위원회 위원"),
+    Q("gender", steps=(5,), guide="s06_gender", late=True, recount=True, read=read_gender, unknown_flags=("gender",), topic="위원 성별"),
+    Q("recusal", steps=(5,), late=True, recount=True, read=read_recusal, unknown=unknown_recusal, topic="제척·기피·회피 여부"),
+    Q("prenotice_date", steps=(5,), advice="w05_prenotice", late=True, read=read_tracked_date, unknown=("prenotice_date",)),
+    Q("prenotice_received", steps=(5,), late=True, read=read_tracked_date, unknown=("prenotice_received_date",)),
+    Q("opinion_deadline", steps=(5,), late=True, read=read_tracked_date, unknown=("opinion_deadline",)),
+    Q("opinion_office", steps=(5,), late=True, read=read_opinion_office, unknown=("opinion_office",)),
+)

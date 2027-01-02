@@ -67,19 +67,8 @@ def delete(db: Database, data_dir: Path, blobs_dir: Path, case_id: str, body: di
             raise ApiError(404, "NOT_FOUND", "사건을 찾을 수 없습니다.")
         if row["revision"] != body.get("expected_revision") or row["revision"] != tok["revision"]:
             raise revision_conflict()
-        want = f"{row['internal_number']} 삭제"
-        if not hmac.compare_digest(str(body.get("confirm_text", "")).strip().encode(), want.encode()):
-            raise ApiError(422, "CONFIRM_TEXT_MISMATCH", f"확인 문구 ‘{want}’를 정확히 입력해 주세요.", field_errors=[{"path": "confirm_text"}])
-        blobs = _blob_ids(db, case_id)
-        rels = [r["relative_path"] for b in blobs for r in db.q("SELECT relative_path FROM managed_blobs WHERE id = ?", (b,))]
-        _write_journal(data_dir, rels)
-        opencopies.plan_delete(db, data_dir, data_dir / OPEN_COPIES, [case_id])
-        db.x("DELETE FROM document_exports WHERE version_id IN (SELECT dv.id FROM document_versions dv JOIN documents d ON d.id = dv.document_id WHERE d.case_id = ?)", (case_id,))
-        db.x("DELETE FROM exception_records WHERE case_id = ?", (case_id,))
-        db.x("DELETE FROM workflow_transitions WHERE case_id = ?", (case_id,))
-        db.x("DELETE FROM cases WHERE id = ?", (case_id,))
-        for b in blobs:
-            db.x("DELETE FROM managed_blobs WHERE id = ?", (b,))
+        _check_confirm(body, f"{row['internal_number']} 삭제")
+        _delete_rows(db, data_dir, [case_id])
     _TOKENS.pop(str(body.get("preview_token")), None)
     removed = cleanup_blobs(db, data_dir, blobs_dir)
     copies = _clean_copies(db, data_dir)
@@ -101,6 +90,26 @@ def _clean_copies(db: Database, data_dir: Path) -> dict:
 def _pending_note(copies: dict) -> str:
     n = copies["pending"]
     return f" 한글에서 열려 있는 사본 {n}개는 한글을 닫은 뒤 프로그램을 잠그거나 다시 열 때 지웁니다." if n else ""
+
+
+def _check_confirm(body: dict, want: str) -> None:
+    """확인 문구를 그대로 입력했는가."""
+    if not hmac.compare_digest(str(body.get("confirm_text", "")).strip().encode(), want.encode()):
+        raise ApiError(422, "CONFIRM_TEXT_MISMATCH", f"확인 문구 ‘{want}’를 정확히 입력해 주세요.", field_errors=[{"path": "confirm_text"}])
+
+
+def _delete_rows(db: Database, data_dir: Path, ids: list[str]) -> None:
+    """사건들의 기록을 지우고, 지울 파일(암호화 문서·한글 사본)을 정리 목록에 적는다. 부르는 쪽의 트랜잭션 안에서 부른다."""
+    blobs = [b for cid in ids for b in _blob_ids(db, cid)]
+    _write_journal(data_dir, [r["relative_path"] for b in blobs for r in db.q("SELECT relative_path FROM managed_blobs WHERE id = ?", (b,))])
+    opencopies.plan_delete(db, data_dir, data_dir / OPEN_COPIES, ids)
+    for cid in ids:
+        db.x("DELETE FROM document_exports WHERE version_id IN (SELECT dv.id FROM document_versions dv JOIN documents d ON d.id = dv.document_id WHERE d.case_id = ?)", (cid,))
+        db.x("DELETE FROM exception_records WHERE case_id = ?", (cid,))
+        db.x("DELETE FROM workflow_transitions WHERE case_id = ?", (cid,))
+        db.x("DELETE FROM cases WHERE id = ?", (cid,))
+    for b in blobs:
+        db.x("DELETE FROM managed_blobs WHERE id = ?", (b,))
 
 
 MAX_BATCH = 200
@@ -148,31 +157,16 @@ def delete_many(db: Database, data_dir: Path, blobs_dir: Path, body: dict) -> di
     ids = tok["case_ids"]
     if sorted(_ids(body.get("case_ids"))) != sorted(ids):
         raise ApiError(409, "DELETION_PREVIEW_EXPIRED", "고른 사건이 바뀌었습니다. 삭제 범위를 다시 확인해 주세요.")
-    want = batch_confirm_text(len(ids))
-    if not hmac.compare_digest(str(body.get("confirm_text", "")).strip().encode(), want.encode()):
-        raise ApiError(422, "CONFIRM_TEXT_MISMATCH", f"확인 문구 ‘{want}’를 정확히 입력해 주세요.", field_errors=[{"path": "confirm_text"}])
+    _check_confirm(body, batch_confirm_text(len(ids)))
     expected = body.get("expected_revisions") or {}
     with db.tx():
-        rels: list[str] = []
-        blobs_all: list[str] = []
         for cid in ids:
             row = db.q1("SELECT * FROM cases WHERE id = ?", (cid,))
             if row is None:
                 raise ApiError(404, "NOT_FOUND", "고른 사건 중 이미 없는 사건이 있습니다. 삭제 범위를 다시 확인해 주세요.")
             if row["revision"] != tok["revisions"].get(cid) or row["revision"] != expected.get(cid):
                 raise revision_conflict()
-            blobs = _blob_ids(db, cid)
-            blobs_all += blobs
-            rels += [r["relative_path"] for b in blobs for r in db.q("SELECT relative_path FROM managed_blobs WHERE id = ?", (b,))]
-        _write_journal(data_dir, rels)
-        opencopies.plan_delete(db, data_dir, data_dir / OPEN_COPIES, ids)
-        for cid in ids:
-            db.x("DELETE FROM document_exports WHERE version_id IN (SELECT dv.id FROM document_versions dv JOIN documents d ON d.id = dv.document_id WHERE d.case_id = ?)", (cid,))
-            db.x("DELETE FROM exception_records WHERE case_id = ?", (cid,))
-            db.x("DELETE FROM workflow_transitions WHERE case_id = ?", (cid,))
-            db.x("DELETE FROM cases WHERE id = ?", (cid,))
-        for b in blobs_all:
-            db.x("DELETE FROM managed_blobs WHERE id = ?", (b,))
+        _delete_rows(db, data_dir, ids)
     _TOKENS.pop(key, None)
     removed = cleanup_blobs(db, data_dir, blobs_dir)
     copies = _clean_copies(db, data_dir)

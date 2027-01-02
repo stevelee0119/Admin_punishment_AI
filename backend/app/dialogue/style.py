@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 
+from ..domain.hangul import NIEUN, RIEUL, SSANG_SIOT, closed, jamo, jong, particle, past_daga
 from . import morph as M
 from . import shape as SH  # 말끝 갈래(덧붙이는 말끝)는 shape 한곳에서 정의
 
@@ -37,24 +38,18 @@ _LABEL_VERB = {"폭언": "폭언", "욕설": "욕설", "욕을": "욕설", "욕�
 
 def label_of(text: str | None) -> str | None:
     """사용자가 처음 말한 내용 속 평가 낱말(폭언·욕설·모욕 등). 없으면 None."""
-    from .concrete import has_word  # noqa: PLC0415  '목욕을'의 '욕을'은 평가 낱말이 아님(2026-12-13)
     for w, lab in _LABEL_VERB.items():
         if has_word(text or "", w):
             return lab
     return None
 
 
-def _closed(word: str) -> bool:
-    ch = (word or "")[-1:]
-    return bool(ch) and "가" <= ch <= "힣" and (ord(ch) - 0xAC00) % 28 != 0
-
-
 def _eul(word: str) -> str:
-    return "을" if _closed(word) else "를"
+    return particle(word, "을/를")
 
 
 def _iga(word: str) -> str:
-    return "이" if _closed(word) else "가"
+    return particle(word, "이/가")
 
 
 # 입말 → 기재례 표현(뜻이 같은 것만). 숫자·사람·물건 낱말은 건드리지 않는다.
@@ -77,10 +72,10 @@ _COUNT_OBJ = re.compile(r"(\d+\s*(?:장|개|권|병|대|명|건|통|부))\s+(?=[
 
 def _noun_end(t: str) -> str:
     m = _NOUN_END.search(t)
-    if not m or not _closed(m.group(1)) or (ord(m.group(1)) - 0xAC00) % 28 == 20:  # ㅆ 받침(…었음)은 past()가 처리
+    if not m or not closed(m.group(1)) or jong(m.group(1)) == 20:  # ㅆ 받침(…었음)은 past()가 처리
         return t
     stem = m.group(1)
-    vowel = ((ord(stem) - 0xAC00) // 28) % 21  # 0=ㅏ, 8=ㅗ
+    vowel = jamo(stem)[1]  # 0=ㅏ, 8=ㅗ
     return t[: m.start()] + stem + ("았다" if vowel in (0, 8) else "었다")
 
 
@@ -107,8 +102,22 @@ def _reported_end(word: str) -> bool:
     if word[-1] not in "대래":
         return False
     prev = word[-2]
-    jong = (ord(prev) - 0xAC00) % 28
-    return jong in (4, 8, 20) or prev in "하이되"
+    return jong(prev) in (NIEUN, RIEUL, SSANG_SIOT) or prev in "하이되"
+
+
+def _has_argument(before: list[str], modified: bool) -> bool:
+    """마지막 낱말 앞에 그 서술에 걸리는 말('…에게', '…을', '…라고')이 있는가. modified: 바로 앞 낱말이 꾸미는 꼴."""
+    strict = modified and bool(_ADNOMINAL.search(before[-1]))
+    for k, w in enumerate(reversed(before)):
+        if k > (3 if modified else 2):
+            return False
+        if k == 0 and modified:
+            continue
+        if (_SAY_TO if strict else _ARG_END).search(w) or (k == 0 and _WITH_END.search(w)):
+            return True
+        if _ADNOMINAL.search(w):
+            return False
+    return False
 
 
 def bare_predicate(text: str, end: str) -> str:
@@ -124,33 +133,24 @@ def bare_predicate(text: str, end: str) -> str:
             return done if end.endswith("다") else done[:-1] + "음"
         if not _MODIFIER.search(words[-2]) and M.modified_noun_end(t):
             return text  # '…후임을 때린 병장' — 꾸밈을 받는 명사는 서술어가 아니다
-    if "가" <= last[-1] <= "힣" and (ord(last[-1]) - 0xAC00) % 28 == 20:
+    if jong(last[-1]) == 20:
         # 받침 ㅆ으로 끝난 말('…때렸', 끝맺음이 잘리거나 빠진 과거형)은 명사가 아니라 동사다: '하였다'를 붙이지 않고 맺는다
         # ('때렸하였고' 방지, 2026-12-14). 맺는 꼴은 end를 따른다('…다' 또는 '…음').
         return t + ("다" if end.endswith("다") else "음")
-    if not _HANGUL_WORD.fullmatch(last) or _ENDING_LIKE.search(last) or _reported_end(last) or (ord(last[-1]) - 0xAC00) % 28 == 16:
+    if not _HANGUL_WORD.fullmatch(last) or _ENDING_LIKE.search(last) or _reported_end(last) or jong(last[-1]) == 16:
         return text
     # 바로 앞 낱말이 꾸미는 꼴('부적절한 부탁', '심한 욕설', '사적인 요구')이면 마지막 낱말은 명사로 남아야 하므로
     # '…을/를 하였다'로 맺는다('부적절한 부탁하였다'는 틀린 말). 꾸미는 꼴이 동사일 수도 있어('행정반에서 근무한 후임')
     # 받는 사람·전하는 말('…에게', '…라고')이 앞에 있을 때만 서술어로 본다 — 곳·때만으로는 붙이지 않는다.
     modified = bool(_MODIFIER.search(words[-2]))
-    strict = modified and bool(_ADNOMINAL.search(words[-2]))
-    closed = t + (_josa(last, "을") + " " + end if modified else end)
-    for k, w in enumerate(reversed(words[:-1])):
-        if k > (3 if modified else 2):
-            break
-        if k == 0 and modified:
-            continue
-        if (_SAY_TO.search(w) if strict else _ARG_END.search(w)) or (k == 0 and _WITH_END.search(w)):
-            return closed
-        if _ADNOMINAL.search(w):
-            break
-    return text
+    if not _has_argument(words[:-1], modified):
+        return text
+    return t + (_josa(last, "을") + " " + end if modified else end)
 
 
 def past(text: str) -> str:
     t = re.sub(r"\s+", " ", (text or "").strip()).rstrip(".!~ ")
-    if t.endswith("다가") and len(t) > 2 and "가" <= t[-3] <= "힣" and (ord(t[-3]) - 0xAC00) % 28 == 20:
+    if past_daga(t):
         t = t[:-1]  # 날짜에서 나눈 앞 일이 '…갔다가'(이음 어미)로 끝나면 '…갔다'로 맺는다('갔다가하였다' 방지, 2026-12-12)
     # 키보드 오타로 틀린 끝맺음('욕햇음', '하겟습니다')은 끝맺음을 바꾸기 전에 바로잡는다(마지막 낱말만, shape의 오타 표 그대로).
     head, _, last = t.rpartition(" ")
@@ -169,7 +169,7 @@ def _join(parts: list[str]) -> str:
     for i, p in enumerate(parts):
         if i < len(parts) - 1:
             p = re.sub(r"(였|었|았|했|하였)다$", r"\1고,", p)
-            if p.endswith("다") and len(p) > 1 and "가" <= p[-2] <= "힣" and (ord(p[-2]) - 0xAC00) % 28 == 20:  # 냈다 → 냈고,
+            if p.endswith("다") and len(p) > 1 and jong(p[-2]) == 20:  # 냈다 → 냈고,
                 p = p[:-1] + "고,"
             if not p.endswith(","):
                 p += ","
@@ -182,18 +182,31 @@ _CONN_PAST = {"때려": "때렸다", "밀쳐": "밀쳤다", "걷어차": "걷어
               "던져": "던졌다", "집어던져": "집어던졌다", "할퀴어": "할퀴었다"}
 
 
+def _past_connective(t: str) -> str:
+    """이음 꼴로 끝난 말의 마지막 낱말을 지난 일로('…때려서' → '…때렸다')."""
+    last = t.split()[-1] if t.split() else ""
+    past_of = next((pst for conn, pst in sorted(_CONN_PAST.items(), key=lambda x: -len(x[0])) if re.fullmatch(rf"{conn}(?:서|고)?", last)), None)
+    return t[: len(t) - len(last)] + past_of if past_of else t
+
+
+def _said_act(t: str, m: re.Match, label: str | None) -> str:
+    """말로 한 행위. 말한 동사는 그대로 두고(소리쳤다 등), 사용자가 쓴 평가 낱말이 있을 때만 성격을 붙인다."""
+    head = t[: m.start()] + m.group(1)
+    verb = t[m.end(1):].strip()
+    if verb == "하였다":
+        verb = "말하였다"
+    if label in ("폭언", "욕설", "모욕", "협박", "위협"):
+        return f"{head} {_SAY_CONN.get(verb.replace(' ', ''), '말하여')} {label}하였다."
+    return f"{head} {verb}."
+
+
 def written(text: str, label: str | None = None) -> str:
     t = _LEAD.sub("", (text or "").strip())
     injury = None
     m = _INJURY.search(t)
     if m:  # '때려서 전치 2주 진단이 나왔어요' → 상해(주 수만 옮김), 남은 '때려서'는 '때렸다'로
         injury = m.group(1)
-        t = t[: m.start()].rstrip(" ,.")
-        last = t.split()[-1] if t.split() else ""
-        for conn, pst in sorted(_CONN_PAST.items(), key=lambda x: -len(x[0])):
-            if re.fullmatch(rf"{conn}(?:서|고)?", last):
-                t = t[: len(t) - len(last)] + pst
-                break
+        t = _past_connective(t[: m.start()].rstrip(" ,."))
     t = _ACTOR.sub("징계혐의자", t)
     t = re.sub(r"(?<=[가-힣A-Z)])한테(?=\s|$)", "에게", t)  # 구어 조사 → 문어 조사
     for pat, rep in _LEX:
@@ -213,15 +226,8 @@ def written(text: str, label: str | None = None) -> str:
     if m:
         return t[: m.start()] + f"{m.group(1)} 부적절한 발언을 하였다."
     m = _SAY.search(t)
-    if m:  # 말한 동사는 그대로 두고(소리쳤다 등), 사용자가 쓴 평가 낱말이 있을 때만 성격을 붙인다
-        head = t[: m.start()] + m.group(1)
-        verb = t[m.end(1):].strip()
-        if verb == "하였다":
-            verb = "말하였다"
-        if label in ("폭언", "욕설", "모욕", "협박", "위협"):
-            conn = _SAY_CONN.get(verb.replace(" ", ""), "말하여")
-            return f"{head} {conn} {label}하였다."
-        return f"{head} {verb}."
+    if m:
+        return _said_act(t, m, label)
     for verb, conn in _VIOLENT.items():
         if t.endswith(verb) and (verb in ("때렸다", "밀쳤다", "걷어찼다", "꼬집었다", "할퀴었다", "집어던졌다", "내던졌다")
                                  or _VIOLENT_HINT.search(t) or re.search(r"(?:에게|한테|향해)", t) and "던" in verb or label in ("폭행",) or injury):
@@ -230,7 +236,7 @@ def written(text: str, label: str | None = None) -> str:
     return t + ("" if t.endswith(".") else ".")
 
 
-_OBJ = re.compile(r"(?<![가-힣])(피해자|상대방|후임|선임|동기|그\s*병사|그\s*친구|그\s*인원|걔)\s*(을|를|에게|한테|의)(?![가-힣])")
+_OBJ = re.compile(r"(?<![가-힣])(피해자|상대방|후임|선임|동기|그\s*병사|그\s*친구|그\s*인원|걔)(\([^()]*\))?\s*(을|를|에게|한테|의)(?![가-힣])")
 _LATIN_CLOSED = set("LMNR")  # 엘·엠·엔·알: 받침이 있는 소리
 
 
@@ -244,11 +250,11 @@ def _josa(word: str, kind: str) -> str:
     base = re.sub(r"\([^)]*\)$", "", word).strip()
     last = base[-1:]
     if "가" <= last <= "힣":
-        closed = (ord(last) - 0xAC00) % 28 != 0
+        shut = closed(last)
     else:
-        closed = last.upper() in _LATIN_CLOSED
+        shut = last.upper() in _LATIN_CLOSED
     if kind in ("을", "를"):
-        return "을" if closed else "를"
+        return "을" if shut else "를"
     return kind if kind in ("에게", "의") else "에게"
 
 
@@ -260,9 +266,11 @@ def place_target(sentence: str, target: str | None, body_part: str | None = None
     m = _OBJ.search(sentence)
     if not m:
         return sentence, False
-    if body_part and m.group(2) in ("을", "를") and body_part not in sentence:
+    if m.group(2) and "(" not in tp:  # '피해자(후임 일병)의': 그 사람의 관계를 함께 쓴다. 상대방에 관계가 적혀 있으면 그것을 쓴다(2027-01-01)
+        tp += m.group(2)
+    if body_part and m.group(3) in ("을", "를") and body_part not in sentence:
         return sentence[: m.start()] + f"{tp}의 {body_part}{_eul(body_part)}" + sentence[m.end():], True
-    return sentence[: m.start()] + tp + _josa(tp, m.group(2)) + sentence[m.end():], True
+    return sentence[: m.start()] + tp + _josa(tp, m.group(3)) + sentence[m.end():], True
 
 
 _DRIVE = re.compile(r"(?:술\S*\s*(?:을|를)?\s*(?:마시|먹)\S*\s*)?(?:\S*(?:차|차량|오토바이)\S*\s*(?:을|를)?\s*)?운전하였(?:다|고)")
@@ -272,23 +280,39 @@ def _base(word: str) -> str:
     return re.sub(r"\([^)]*\)$", "", word).strip()
 
 
+def _drunk_driving(before: str, f: dict) -> str:
+    """음주운전 틀. before는 '…운전하였다'(탄 것·거리 포함) 앞의 글."""
+    veh, dist = f.get("means") or "차량", f.get("distance")
+    head = re.sub(r"\s*혈중\s*알코올\s*농도.*$", "", before).rstrip(" ,")
+    route = f"{dist} " if dist and "까지" in dist else ""
+    far = f"{dist} " if dist and "까지" not in dist else ""
+    return (head + " " if head else "") + f"{route}혈중알코올농도 {f['bac']}%의 술에 취한 상태로 {veh}{_eul(_base(veh))} {far}운전하였다."
+
+
+def _forgery(sentence: str, raw: str, f: dict) -> str:
+    """문서 위조·변조 틀."""
+    doc, before, after = f.get("document"), f.get("before_text"), f.get("after_text")
+    name = doc or _doc_in(raw)
+    if before and after and name:  # 변조: '휴가증에 기재된 ‘11월 3일’을 ‘11월 5일’로 고쳐 변조하였다'
+        return f"{name}에 기재된 ‘{before}’{_eul(before)} ‘{after}’{_ro(after)} 고쳐 변조하였다."
+    author = f.get("doc_author")
+    head = ""
+    if author:  # 위조: '작성권자인 중대장의 허락 없이 외출증을 …만들어 위조하였다'
+        head = f"작성권자인 {author}의 허락 없이 " if "없" in (f.get("doc_permission") or "") else f"작성권자가 {author}인 문서와 관련하여 "
+        sentence = re.sub(r"(만들었다|작성하였다)\.?$", lambda m: ("만들어" if m.group(1) == "만들었다" else "작성하여") + " 위조하였다.", sentence)
+    return head + (f"{doc}에 관하여 " if doc and doc not in sentence else "") + sentence
+
+
 def frame(sentence: str, raw: str, f: dict, kind: str | None = None) -> str:
     """비위 유형별 기재례 틀(사용자가 말한 값만 넣는다).
     음주운전: ‘혈중알코올농도 0.080%의 술에 취한 상태로 승용차량을 약 3km 운전하였다’
     보안위규: ‘개인 휴대폰으로 작전계획 문서(군사 3급 비밀)를 촬영하였다’ / 도박: ‘…, 그 금액은 합계 30만 원이다’"""
-    bac = f.get("bac")
-    if bac and "운전하였" in sentence:
-        veh = f.get("means") or "차량"
-        dist = f.get("distance")
-        m = _DRIVE.search(sentence)
-        if m:
-            head = re.sub(r"\s*혈중\s*알코올\s*농도.*$", "", sentence[: m.start()]).rstrip(" ,")
-            route = f"{dist} " if dist and "까지" in dist else ""
-            far = f"{dist} " if dist and "까지" not in dist else ""
-            return (head + " " if head else "") + f"{route}혈중알코올농도 {bac}%의 술에 취한 상태로 {veh}{_eul(_base(veh))} {far}운전하였다."
+    m = _DRIVE.search(sentence) if f.get("bac") and "운전하였" in sentence else None
+    if m:
+        return _drunk_driving(sentence[: m.start()], f)
     cl, means = f.get("classified"), f.get("means")
     if kind == "security" and cl and cl not in sentence:
-        tool = f"{means}{'로' if not _closed(_base(means)) or _base(means).endswith('ㄹ') else '으로'} " if means and means not in sentence else ""
+        tool = f"{means}{'로' if not closed(_base(means)) or _base(means).endswith('ㄹ') else '으로'} " if means and means not in sentence else ""
         new = re.sub(r"사진\s*(?:을|를)?\s*(?:찍었다|촬영하였다)\.?$", f"{tool}{cl}{_eul(_base(cl))} 촬영하였다.", sentence)
         if new != sentence:
             return new
@@ -297,23 +321,7 @@ def frame(sentence: str, raw: str, f: dict, kind: str | None = None) -> str:
     if kind == "gambling" and amt and amt not in sentence:
         total = re.sub(r"^합계\s*", "", amt)
         return join_sentences([sentence, f"그 금액은 합계 {total}이다."])
-    doc = f.get("document")
-    if kind == "forgery":
-        before, after = f.get("before_text"), f.get("after_text")
-        name = doc or _doc_in(raw)
-        if before and after and name:  # 변조: '휴가증에 기재된 ‘11월 3일’을 ‘11월 5일’로 고쳐 변조하였다'
-            return f"{name}에 기재된 ‘{before}’{_eul(before)} ‘{after}’{_ro(after)} 고쳐 변조하였다."
-        author = f.get("doc_author")
-        if author:  # 위조: '작성권자인 중대장의 허락 없이 외출증을 …만들어 위조하였다'
-            perm = f.get("doc_permission") or ""
-            head = f"작성권자인 {author}의 허락 없이 " if "없" in perm else f"작성권자가 {author}인 문서와 관련하여 "
-            body = re.sub(r"(만들었다|작성하였다)\.?$", lambda m: ("만들어" if m.group(1) == "만들었다" else "작성하여") + " 위조하였다.", sentence)
-            if doc and doc not in body:
-                body = f"{doc}에 관하여 " + body
-            return head + body
-        if doc and doc not in sentence:
-            return f"{doc}에 관하여 " + sentence
-    return sentence
+    return _forgery(sentence, raw, f) if kind == "forgery" else sentence
 
 
 _DOCWORD = re.compile(r"(\S*(?:증|일지|문서|대장|보고서|명부|서류|기록|장부|확인서|신청서|일보))")
@@ -325,11 +333,7 @@ def _doc_in(raw: str) -> str | None:
 
 
 def _ro(w: str) -> str:
-    ch = (w or "")[-1:]
-    if not ("가" <= ch <= "힣"):
-        return "로"
-    jong = (ord(ch) - 0xAC00) % 28
-    return "로" if jong in (0, 8) else "으로"
+    return "로" if jong((w or "")[-1:]) in (-1, 0, RIEUL) else "으로"
 
 
 def join_sentences(parts: list[str]) -> str:
@@ -340,9 +344,8 @@ def insert_means(sentence: str, means: str) -> str:
     """폭행: 유형력의 행사 수단이 문장에 없으면 동사 앞에 넣는다(‘등을 때려’ → ‘등을 손바닥으로 때려’)."""
     if means in sentence:
         return sentence
-    ro = "로" if not _closed(means) or (ord(means[-1]) - 0xAC00) % 28 == 8 else "으로"
     return re.sub(r"(\S+)\s+(폭행하였다|전치 \d+주의 상해를 가하였다)\.$",
-                  lambda m: f"{means}{ro} {m.group(1)} {m.group(2)}.", sentence, count=1)
+                  lambda m: f"{means}{_ro(means)} {m.group(1)} {m.group(2)}.", sentence, count=1)
 
 
 def duration(count: str, sentence: str) -> str | None:
@@ -355,6 +358,7 @@ def duration(count: str, sentence: str) -> str | None:
 
 # ---------- 상대방·동기(2026-12-04 사용자 지적) ----------
 from ..domain.ranks import ALT as _RANKS, BARE as _RANKS_BARE  # noqa: E402  계급 목록 하나(domain/ranks, 진·임 표기 포함)
+from .concrete import has_word  # noqa: E402  '목욕을'의 '욕을'은 평가 낱말이 아님(2026-12-13)
 # '후임병 이서현을', '후임 일병 이서현에게', '일병 이서현의' — 관계나 계급에 이름까지 있어야 상대방으로 본다(장소·물건과 구별).
 # '후임을'처럼 이름이 없으면 누구인지 특정되지 않으므로 상대방 질문으로 묻는다.
 PERSON_OBJ = re.compile(
@@ -381,10 +385,7 @@ _QUOTED_REASON = re.compile(r"^(.+?)(?:다고|라고)\s*(?:그랬|했|하더|그
 
 def _add_ss(syl: str) -> str | None:
     """받침 없는 글자에 'ㅆ' 받침(들어 → 들었, 해 → 했, 때려 → 때렸). 받침이 있으면 None."""
-    code = ord(syl) - 0xAC00
-    if not (0 <= code < 11172) or code % 28:
-        return None
-    return chr(ord(syl) + 20)
+    return chr(ord(syl) + SSANG_SIOT) if jong(syl) == 0 else None
 
 
 # 감정·상태로 끝나는 동기(2026-12-06 사용자 점검: '보고서를 반복해서 수정하라고 해서 화가났대'
@@ -429,6 +430,9 @@ def _purpose_motive(t: str) -> str | None:
     return m.group(1) if m else None
 
 
+_SAID_BE = r"(?:입니다|이?에요|예요|임|였\S{1,3}|이었\S{1,3})"  # 까닭 뒤의 맺음('…라는 이유였어요')
+
+
 def motive(text: str | None) -> str | None:
     """동기·경위를 기재례 문체로(2026-12-04 사용자 지적: '말을 안들어서 그랬대' → '말을 안들었다는 이유로').
     사용자가 쓴 낱말만 쓴다(새 내용을 보태지 않음). 모양을 알 수 없으면 원문 그대로."""
@@ -436,12 +440,20 @@ def motive(text: str | None) -> str | None:
     if not t:
         return text
     t = re.sub(r"이유로\s*요$", "이유로", t)
+    t = re.sub(r"(?<=[다라]는 )이유" + _SAID_BE + "?$", "이유로", t)  # '…안 했다는 이유였어요' → '…안 했다는 이유로'
+    t = re.sub(r"(?<=서)" + _SAID_BE + "$", "", t)  # '…안 들어서였어요' → '…안 들어서'(아래에서 이유 꼴로)
+    done = re.match(r"^(.*[다라]는 이유로)(?=\s|$)(.*)$", t)
+    if done and (not done.group(2).strip() or _REPORT_TAIL.fullmatch(done.group(2))):
+        return done.group(1)  # 이미 기재례 문체다: '청소를 안 했다는 이유로'의 '했다는 …'을 전하는 말끝으로 보고 지우지 않는다(2027-01-01)
     emo = _emotion_motive(t)
     if emo:
         return emo
     pur = _purpose_motive(t)
     if pur:
         return pur
+    neg = re.search(r"지\s*(않|못하|못함|아니하|아니함|않음)\S{0,2}$", t)  # 메모체: '말을 듣지 않음' → '말을 듣지 않았다는 이유로'(2027-01-01)
+    if neg and re.search(r"(?:않|못하|아니하)(?:음)?$|(?:못|아니)함$", t):
+        return re.sub(r"(?:않음?|(못|아니)(?:함|하))$", lambda x: (x.group(1) + "하였" if x.group(1) else "않았"), t) + "다는 이유로"
     m = re.search(r"^(.*[가-힣])서(?=\s|$)(.*)$", t)  # 마지막 '…어서/아서/해서/여서' + (그랬대 등 전하는 말)
     if m and (not m.group(2).strip() or _REPORT_TAIL.fullmatch(m.group(2))):
         head = m.group(1)
@@ -453,5 +465,5 @@ def motive(text: str | None) -> str | None:
     q = _QUOTED_REASON.match(t)
     if q and not t.endswith("이유로"):  # '말을 안 듣는다고 그랬대' → '말을 안 듣는다는 이유로'
         return q.group(1) + ("다는 이유로" if t[len(q.group(1)):].startswith("다고") else "라는 이유로")
-    t = _REPORT_TAIL.sub("", t) if re.search(r"(?:때문에|이유로)\s", t + " ") else t
-    return t
+    tail = re.match(r"^(.*(?:때문에|이유로))(?=\s)(.*)$", t)
+    return tail.group(1) if tail and _REPORT_TAIL.fullmatch(tail.group(2)) else t

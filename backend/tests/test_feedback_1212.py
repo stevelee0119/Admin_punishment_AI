@@ -2,28 +2,30 @@
 1단계 혐의사실 규칙 문장(장소 옮기기·이음 어미 끝·소수점 띄움)과 AI 정리 뒤 날짜의 '에'."""
 import pytest
 
-from app.dialogue import engine as E
 from app.dialogue import late as L
 from app.dialogue import polish as P
 from app.dialogue import style as ST
 from app.services.allegation import join_decimal, to_past
+from app.dialogue import engine_msgs
+from app.dialogue import read_place
+from app.dialogue import late_attend
 
 
 # 6단계 출석: 출석·변호인 말고 다른 사람을 말하면 정해진 문장으로 바꾸지 않는다(개발 D115)
 @pytest.mark.parametrize("text", ["대상자가 출석했고 중대장이 도움을 줬습니다.", "출석했어요. 소대장이 같이 왔어요"])
 def test_other_participant_is_kept(text):
-    assert L.participation_other(text)
+    assert late_attend.participation_other(text)
 
 
 @pytest.mark.parametrize("text", ["본인이 출석했고 변호인은 없었어요", "대상자 본인이 출석했어요, 변호인은 없었고요", "네 출석했어요",
                                   "2026년 12월 15일 14시에 열렸고 대상자 본인이 출석했어요, 변호인은 없었고요"])
 def test_plain_attendance_uses_fixed_sentence(text):
-    assert not L.participation_other(text)
+    assert not late_attend.participation_other(text)
 
 
 def test_enum_values_are_shown_in_korean():
     for v in ("applicable", "not_applicable", "reduced"):
-        assert v in E._WORD and not E._WORD[v].isascii()  # noqa: SLF001
+        assert v in engine_msgs._WORD and not engine_msgs._WORD[v].isascii()  # noqa: SLF001
 
 
 # 장소 찾기: 날짜 조각·조사 붙은 앞 낱말·둘째 날짜 뒤 마디는 장소가 아니다
@@ -41,7 +43,7 @@ def test_enum_values_are_shown_in_korean():
     ("2026년 11월 20일 16시경 인사기획과 사무실에서 피해자 B의 허리를 감쌌다", "인사기획과 사무실"),  # '과'는 부서 이름 끝
 ])
 def test_place_from_act_sentence(text, place):
-    assert E._loc(text) == place  # noqa: SLF001
+    assert read_place._loc(text) == place  # noqa: SLF001
 
 
 @pytest.mark.parametrize("raw,want", [

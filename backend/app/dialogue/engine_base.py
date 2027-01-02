@@ -10,7 +10,6 @@ from ..domain import ranks as _ranks
 from ..inference.base import Candidate
 from ..repositories.db import Database
 from ..services import cases as case_svc
-from . import concrete, late, plan, when  # noqa: F401
 
 
 Extractor = Callable[[str, dict, str | None], list[Candidate]]
@@ -51,14 +50,12 @@ _NO = re.compile(r"없어|없습니다|없음|없고|없었|아니요|아뇨|해
 _SNAP_NO = re.compile(r"확정\s*(?:하지|안|은\s*아직|말|못|보류|미루)|안\s*확정|아직\s*(?:확정|아니|안)|보류|나중에|아니(?:요|오)|아뇨")
 
 
-_NEG = re.compile(r"없|아니|아닙|아뇨|않|안\s*(?:했|받|줬|주|줄|할|하|됐|되|원|해)|못\s*받|싫|거부|말아|마세요|하지\s*마")
-
-
 _YES = re.compile(r"^\s*(?:네|예|응|맞아|그래|좋아|확정)|있어요|있습니다|할\s*예정|주기로|줄\s*거")
 
 
 # 항목 이름 뒤에 조사나 쌍점이 있어야 고쳐 말하기로 본다('이름 대신 …'은 아님).
-_LABEL = re.compile(r"^\s*(?:아\s*)?(소속|계급|성명|이름|직책|군번|장소|상대방|징계번호)\s*(?:(?:은|는|이|가|을|를|:)\s*|\s+(?=\d))(.+)$")
+_LABEL = re.compile(r"^\s*(?:아\s*)?(소속|계급|성명|이름|직책|군번|장소|상대방|징계번호)(?:(?:은|는|가|을|를)\s*|이\s+|\s*[:：]\s*|\s+(?=\d))(.+)$")  # '성명 이가상'의 '이'는 조사가 아니라 성씨다
+_SHEET = re.compile(r"(?:[,/;\n]|(?<=[고며]))\s*(?:\d{1,2}[.)]\s*)?(?:소속|계급|성명|이름|직책|보직|군번)\s*(?:[:：]|은\s|는\s|이\s|도\s|\s)")  # 항목을 이어 적은 말('소속: …, 계급: …'·'이름이 …이고 계급은 …')
 
 
 # 'X 아니고/아니라 Y' — 앞의 값을 뒤의 값으로 고친다.
@@ -95,9 +92,6 @@ _LABEL_PATH = {"소속": "/subject/unit", "계급": "/subject/rank", "성명": "
                "징계번호": "/case/official_number"}
 
 
-_ALIAS = re.compile(r"(피해자|목격자|참고인|관련자)\s?([A-Z]|갑|을|병|정)(?![A-Za-z])")
-
-
 _RANK = re.compile(r"(?<![가-힣])(" + _ranks.ALT + ")")  # 계급 목록 하나(domain/ranks)
 
 
@@ -105,15 +99,6 @@ _ORD = {"첫": 1, "두": 2, "세": 3, "네": 4, "다섯": 5, "1": 1, "2": 2, "3"
 
 
 _WHICH = re.compile(r"(첫|두|세|네|다섯)\s*번째|행위\s*(\d)|(\d)\s*번(?:째)?\s*(?:일|행위)")
-
-
-_LEGACY = plan.SLOT_GUIDE  # 칸 → 안내 항목 id 표 하나(plan.SLOT_GUIDE)
-
-
-# 유의사항만 고르는 칸(AI 추출 틀은 붙이지 않음). 3단계 자료 질문의 조사·조사시간 안내가 한 번도 나오지 않던 오류(2026-12-06 감사)
-_ADVICE_ONLY = {"materials": "s03_materials", "acts": "s01_privacy",  # 행위 질문: 개인정보 안내(2026-12-06)
-                # 징계의결불요구(서면경고) 경로(2026-12-13): 사전통지·철회 방법·경고장 수여 유의사항
-                "prenotice_date": "w05_prenotice", "opinion": "w07_opinion", "subject_duty": "w08_warning"}
 
 
 _CLOSE_REQ = re.compile(r"종결|보관\s*처리|사건\s*(?:을\s*)?(?:닫|끝내|마무리)")

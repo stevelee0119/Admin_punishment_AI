@@ -1,0 +1,2028 @@
+{
+ "검수 기준": "작성_지시문.md 4·6장",
+ "건수": 400,
+ "판정": {
+  "A001": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A002": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A003": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A004": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A005": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A006": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A007": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A008": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A009": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A010": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A011": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A012": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A013": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A014": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A015": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A016": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A017": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A018": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A019": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A020": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A021": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A022": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A023": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A024": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A025": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A026": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A027": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A028": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A029": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A030": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A031": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A032": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A033": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A034": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A035": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A036": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A037": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A038": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A039": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A040": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A041": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A042": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A043": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A044": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A045": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A046": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A047": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A048": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A049": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A050": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A051": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A052": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A053": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A054": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A055": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A056": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A057": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A058": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A059": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A060": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A061": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A062": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A063": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A064": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A065": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A066": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A067": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A068": {
+   "verdict": "suspect",
+   "code": "FORMAT",
+   "paths": [
+    "act1/content"
+   ]
+  },
+  "A069": {
+   "verdict": "suspect",
+   "code": "FORMAT",
+   "paths": [
+    "act1/content"
+   ]
+  },
+  "A070": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A071": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A072": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A073": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A074": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A075": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A076": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A077": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A078": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A079": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A080": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A081": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A082": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A083": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A084": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A085": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A086": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A087": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A088": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A089": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A090": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A091": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A092": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A093": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A094": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A095": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A096": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A097": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A098": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A099": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A100": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A101": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A102": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A103": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A104": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A105": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A106": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A107": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A108": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A109": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A110": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A111": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A112": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A113": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A114": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A115": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A116": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A117": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A118": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A119": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A120": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A121": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A122": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A123": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A124": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A125": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A126": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A127": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A128": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A129": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A130": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A131": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A132": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A133": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A134": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A135": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A136": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A137": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A138": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A139": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A140": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A141": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A142": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A143": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A144": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A145": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A146": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A147": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A148": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A149": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A150": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A151": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A152": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A153": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A154": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A155": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A156": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A157": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A158": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A159": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A160": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A161": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A162": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A163": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A164": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A165": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A166": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A167": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A168": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A169": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A170": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A171": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A172": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A173": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A174": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A175": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A176": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A177": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A178": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A179": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A180": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A181": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A182": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A183": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A184": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A185": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A186": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A187": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A188": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A189": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A190": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A191": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A192": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A193": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A194": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A195": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A196": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A197": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A198": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A199": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "A200": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B001": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B002": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B003": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B004": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B005": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B006": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B007": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B008": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B009": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B010": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B011": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B012": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B013": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B014": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B015": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B016": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B017": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B018": {
+   "verdict": "suspect",
+   "code": "MISSING_PATH",
+   "paths": [
+    "act1/target"
+   ]
+  },
+  "B019": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B020": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B021": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B022": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B023": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B024": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B025": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B026": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B027": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B028": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B029": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B030": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B031": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B032": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B033": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B034": {
+   "verdict": "suspect",
+   "code": "AMBIGUOUS",
+   "paths": [
+    "act1/leave_to"
+   ]
+  },
+  "B035": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B036": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B037": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B038": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B039": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B040": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B041": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B042": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B043": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B044": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B045": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B046": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B047": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B048": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B049": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B050": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B051": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B052": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B053": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B054": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B055": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B056": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B057": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B058": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B059": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B060": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B061": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B062": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B063": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B064": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B065": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B066": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B067": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B068": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B069": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B070": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B071": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B072": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B073": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B074": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B075": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B076": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B077": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B078": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B079": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B080": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B081": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B082": {
+   "verdict": "suspect",
+   "code": "FORMAT",
+   "paths": [
+    "case/authority_referral",
+    "case/warning_planned"
+   ]
+  },
+  "B083": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B084": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B085": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B086": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B087": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B088": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B089": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B090": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B091": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B092": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B093": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B094": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B095": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B096": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B097": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B098": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B099": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B100": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B101": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B102": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B103": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B104": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B105": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B106": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B107": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B108": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B109": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B110": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B111": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B112": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B113": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B114": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B115": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B116": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B117": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B118": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B119": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B120": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B121": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B122": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B123": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B124": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B125": {
+   "verdict": "suspect",
+   "code": "VALUE_MISMATCH",
+   "paths": [
+    "case/participation"
+   ]
+  },
+  "B126": {
+   "verdict": "suspect",
+   "code": "VALUE_MISMATCH",
+   "paths": [
+    "case/participation",
+    "case/fact_admission"
+   ]
+  },
+  "B127": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B128": {
+   "verdict": "suspect",
+   "code": "VALUE_MISMATCH",
+   "paths": [
+    "case/participation"
+   ]
+  },
+  "B129": {
+   "verdict": "suspect",
+   "code": "VALUE_MISMATCH",
+   "paths": [
+    "case/fact_admission"
+   ]
+  },
+  "B130": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B131": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B132": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B133": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B134": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B135": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B136": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B137": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B138": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B139": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B140": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B141": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B142": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B143": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B144": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B145": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B146": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B147": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B148": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B149": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B150": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B151": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B152": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B153": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B154": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B155": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B156": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B157": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B158": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B159": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B160": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B161": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B162": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B163": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B164": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B165": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B166": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B167": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B168": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B169": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B170": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B171": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B172": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B173": {
+   "verdict": "wrong",
+   "code": "SAME_VALUE",
+   "paths": [
+    "case/delivery_status"
+   ]
+  },
+  "B174": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B175": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B176": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B177": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B178": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B179": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B180": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B181": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B182": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B183": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B184": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B185": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B186": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B187": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B188": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B189": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B190": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B191": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B192": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B193": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B194": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B195": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B196": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B197": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B198": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B199": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  },
+  "B200": {
+   "verdict": "ok",
+   "code": "",
+   "paths": []
+  }
+ }
+}

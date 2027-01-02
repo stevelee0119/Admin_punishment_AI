@@ -13,10 +13,10 @@ from __future__ import annotations
 
 import re
 
-from . import hwpx
+from . import package
 
 _TOKEN = re.compile(r"<hp:tbl\b[^>]*>|</hp:tbl>|<hp:tc\b[^>]*>|</hp:tc>|<hp:pos\b[^>]*?/?>|<hp:p\b[^>]*>")
-_SECTION = hwpx._SECTION  # 본문 구역 파일 이름(한 곳 정의: documents/hwpx)
+_SECTION = package._SECTION  # 본문 구역 파일 이름
 
 
 def _attr(tag: str, name: str) -> str | None:
@@ -109,7 +109,7 @@ def paginate_section(section: str, header: str) -> tuple[str, str]:
 
 def paginate(data: bytes) -> bytes:
     """HWPX 묶음의 모든 본문(section) 맨 바깥 표에 쪽 나눔 설정을 적용한다."""
-    entries = hwpx.read_package(data)
+    entries = package.read_package(data)
     header = entries["Contents/header.xml"].decode("utf-8")
     changed = False
     for name in sorted(n for n in entries if _SECTION.match(n)):
@@ -121,6 +121,6 @@ def paginate(data: bytes) -> bytes:
     if not changed:
         return data
     entries["Contents/header.xml"] = header.encode("utf-8")
-    out = hwpx.write_package(entries)
-    hwpx.read_package(out)
+    out = package.write_package(entries)
+    package.read_package(out)
     return out

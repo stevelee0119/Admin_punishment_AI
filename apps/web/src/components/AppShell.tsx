@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useMatch, useNavigate } from 'react
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { invoke, newKey } from '../lib/api';
 import { useUi } from '../lib/store';
-import type { AuthStatus } from '../App';
+import type { AuthStatus } from '../lib/auth';
 import type { Case } from '../lib/types';
 import { BookIcon, CaseIcon, ClockIcon, GearIcon, HelpIcon, ListIcon, LockIcon, PanelIcon, Plus, SearchIcon } from './icons';
 import { CommandPalette } from './CommandPalette';
@@ -49,7 +49,7 @@ function useIdleLock(minutes: number) {
 type BackupHealth = { failed_at: string | null; export_due: boolean };
 
 /** 30분 자동 백업(2026-12-04 사용자 결정): 잠금 해제된 동안 몇 분마다 백엔드에 묻는다. 백엔드가 잠금 해제(또는 마지막 자동 백업) 뒤
- * 30분이 지났고 바뀐 내용이 있을 때만 백업하고 직전 백업을 지운다. 이 확인은 자동 잠금 시간을 늘리지 않는다. 실패하면 화면 위에 알리되 사용은 막지 않는다. */
+ * 30분이 지났고 바뀐 내용이 있을 때만 백업하고 이전 백업을 정리한다. 이 확인은 자동 잠금 시간을 늘리지 않는다. 실패하면 화면 위에 알리되 사용은 막지 않는다. */
 function useAutoBackup() {
   const qc = useQueryClient();
   useEffect(() => {

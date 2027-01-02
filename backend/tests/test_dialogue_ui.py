@@ -6,13 +6,14 @@ from app.dialogue import engine as E
 from tests.conftest import new_case
 from tests.test_dialogue_engine import _case, _db
 from tests.test_dialogue_review import _new, f, q, say
+from tests.tone import lint
 
 
 def test_question_has_example(api):
     c = new_case(api)
     msgs = E.start_step(_db(api), _case(api, c), 1, None)
     assert q(msgs)["example"]
-    assert all(not C.lint(t) for t in C.EXAMPLE.values())
+    assert all(not lint(t) for t in C.EXAMPLE.values())
     for slot in ("subject", "acts", "specific", "target", "when", "location", "notice", "duty", "charge", "materials", "decision"):  # 목격자·상벌·조사 의견 질문은 삭제(2026-12-05)
         assert C.EXAMPLE.get(slot), slot
 

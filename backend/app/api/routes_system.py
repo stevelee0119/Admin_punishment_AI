@@ -7,17 +7,17 @@ from __future__ import annotations
 
 import logging
 import sys
-import time
-from pathlib import Path
 
-from ..domain.errors import ApiError
 from ..services import diagnostics
 from ..services import system
 from ..updates.service import APP_VERSION
 from fastapi import Request
 from starlette.concurrency import run_in_threadpool
-from .app import _ok
+from .reply import _ok
 from . import schemas
+from ..inference import explainer
+from ..retrieval import rerank, semantic
+from ..dialogue import morph
 
 log = logging.getLogger("da")
 MAX_CLIENT_ERRORS = 100  # 한 번 켠 동안 적는 화면 오류 수
@@ -29,11 +29,8 @@ def register(app, ctx) -> None:
     async def system_check(request: Request):
         st = ctx.adapter.status()
         d = system.check(ctx.settings.data_dir, {"available": st.available, "kind": st.kind, "build_id": st.build_id, "reason": st.reason})
-        from ..inference import explainer  # noqa: PLC0415
-        from ..retrieval import rerank, semantic  # noqa: PLC0415
         ex, sem = await run_in_threadpool(explainer.get), await run_in_threadpool(semantic.get)  # 첫 호출은 모델 파일 확인값 계산(수 초)
         rr = await run_in_threadpool(rerank.get)
-        from ..dialogue import morph  # noqa: PLC0415
         mo = await run_in_threadpool(morph.available)  # 처음이면 분석기를 올린다(약 1.6초)
         d["models"] = [
             {"key": "explain", "label": "AI 설명(A.X 4.0 Light)", "available": ex is not None and not ctx.ai_off,
@@ -41,8 +38,8 @@ def register(app, ctx) -> None:
                      else None if ex is not None else "모델 묶음이 없거나 확인값이 맞지 않아요. 규정 질문에 원문과 강조만 보여요."},
             {"key": "semantic", "label": "의미 검색(e5)", "available": sem is not None,
              "note": ("낱말 검색만 써요." if sem is None else
-                      f"바뀐 자료의 검색 색인을 보충하고 있어요(남은 조각 {ctx._semantic.sync_state()['pending']}개). 끝날 때까지 새 내용은 낱말로만 찾아요."
-                      if ctx._semantic.sync_state()["running"] and ctx._semantic.sync_state()["pending"] else None)},
+                      f"바뀐 자료의 검색 색인을 보충하고 있어요(남은 조각 {semantic.sync_state()['pending']}개). 끝날 때까지 새 내용은 낱말로만 찾아요."
+                      if semantic.sync_state()["running"] and semantic.sync_state()["pending"] else None)},
             {"key": "rerank", "label": "근거 재정렬", "available": rr is not None,
              "note": None if rr is not None else "찾은 조문을 다시 줄 세우지 않고 검색 순서대로 보여요."},
             {"key": "morph", "label": "형태소 분석(Kiwi)", "available": mo,
@@ -86,13 +83,5 @@ def register(app, ctx) -> None:
         ctx.session(request)
         b = await ctx.body_of(request)
         schemas.check(b, schemas.CapabilityExport)
-        if b.get("capability_id"):
-            cap = ctx.capabilities.get(b["capability_id"])
-            if not cap or cap["expires"] < time.time() or cap["kind"] != "export_file":
-                raise ApiError(409, "CAPABILITY_EXPIRED", "저장 위치를 다시 선택해 주세요.")
-            dest = Path(cap["path"])
-        elif ctx.settings.is_development:
-            dest = ctx.settings.exports_dir / diagnostics.file_name()
-        else:
-            raise ApiError(400, "CAPABILITY_REQUIRED", "저장 위치를 먼저 선택해 주세요.")
+        dest = ctx.save_path(b.get("capability_id"), ("export_file",), lambda: ctx.settings.exports_dir / diagnostics.file_name())
         return _ok(await ctx.off(diagnostics.save, b.get("diagnostic_id"), dest), request.state.rid)

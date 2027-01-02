@@ -4,7 +4,11 @@ import { PEOPLE_FIELDS, PeopleFields, peopleChanges, type People } from '../comp
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { invoke } from '../lib/api';
 import { Chip, ErrorBanner, Skeleton } from '../components/ui';
-import { BackupCard, RestoreCard, RoutesCard, SystemCard, UpdateCard } from '../components/settings/DataSections';
+import { BackupCard } from '../components/settings/BackupCard';
+import { RestoreCard } from '../components/settings/RestoreCard';
+import { RoutesCard } from '../components/settings/RoutesCard';
+import { SystemCard } from '../components/settings/SystemCard';
+import { UpdateCard } from '../components/settings/UpdateCard';
 import { DiagnosticsCard } from '../components/settings/DiagnosticsCard';
 import { UpdateManual } from '../components/settings/UpdateManual';
 import { QuestionsCard } from '../components/settings/QuestionsCard';

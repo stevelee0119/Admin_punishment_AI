@@ -13,8 +13,10 @@ from __future__ import annotations
 import pytest
 
 from app.dialogue import engine as E
-from app.dialogue import late
 from app.dialogue import place as P
+from app.dialogue import questions as QS
+from app.dialogue import cells
+from app.dialogue import turn_send
 from tests.test_dialogue_engine import _case, _db, fake_extractor, new_case
 from tests.test_dialogue_s5_10 import _patch, cf, q, start
 from tests.test_place_1205 import fake_placer, notices, say
@@ -78,8 +80,8 @@ def test_slot_table_matches_the_questions():
     assert set(P.SLOT_OF) == set(P.FIELDS)
     for k, slots in P.SLOT_OF.items():
         for s in slots:
-            assert s in late.SLOTS, (k, s)
-            items, _flags = late.unknown(s, empty, {})
+            assert QS.of(s).late, (k, s)
+            items, _flags = QS.unknown_items(cells.Question(s, ""), empty, {})
             if items:
                 keys = {i["path"].split("/")[-1] for i in items}
                 assert k in keys or P._STATUS.get(k) in keys, (k, s, keys)
@@ -272,7 +274,7 @@ def test_date_for_another_field_at_step7(api):
     c = new_case(api)
     _patch(api, c, [{"path": "/case/decision_disposition", "value": "군기교육"}, {"path": "/case/decision_period", "value": "10일"}])
     start(api, 7, c)
-    assert E._current(_case(api, c), 7, {}).slot == "legality"
+    assert turn_send._current(_case(api, c), 7, {}).slot == "legality"
     pl = fake_placer([("징계권자 조치일", "2026년 12월 16일")])
     m = say(api, c, "징계권자는 2026년 12월 16일에 확인했어요", 7, pl)
     assert cf(api, c, "action_date")["value"] == "2026-12-16"

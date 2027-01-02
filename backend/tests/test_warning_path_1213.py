@@ -10,8 +10,12 @@ import io
 import re
 import zipfile
 
-from app.documents import hwpx, service as S
+from app.documents import service as S
 from app.services import advice
+from app.dialogue import engine_slots
+from app.documents import package
+from app.documents import templates
+from app.documents import versions
 from tests.test_b2 import _case_with_act, _patch
 from tests.test_c import _advance
 from tests.test_dialogue_engine import _case, _db
@@ -49,7 +53,7 @@ def test_warning_doc_only_at_step8_not_step4(api):
     assert c["current_step"] == 4
     assert "D33" not in _docs(api, c, 4)  # 4단계에는 경고장이 없다(중복·충돌 방지)
     assert _docs(api, c, 8)["D33"]["available"] is True
-    assert S.CATALOG["D33"].step == 8 and S.CATALOG["D33"].also_steps == ()
+    assert templates.CATALOG["D33"].step == 8 and templates.CATALOG["D33"].also_steps == ()
 
 
 def test_plain_nonreferral_still_closes_at_step4(api):
@@ -73,7 +77,10 @@ def test_flow_skips_committee_and_ends_at_step8(api):
     from app.dialogue import engine as E
     E.start_step(_db(api), _case(api, c), 5, None)
     m = say(api, c, "2026년 12월 10일에 보냈어요", 5)
-    assert cf(api, c, "prenotice_date")["value"] == "2026-12-10" and q(m)["slot"] == "opinion_deadline"
+    # 법무 검토(2026-12-31 Q5-1): 의견제출 기간은 통지서가 도달한 날부터 세므로 받은 날을 묻는다
+    assert cf(api, c, "prenotice_date")["value"] == "2026-12-10" and q(m)["slot"] == "prenotice_received"
+    m = say(api, c, "2026년 12월 10일에 직접 줬어요", 5)
+    assert cf(api, c, "prenotice_received_date")["value"] == "2026-12-10" and q(m)["slot"] == "opinion_deadline"
     m = say(api, c, "2026년 12월 21일까지요", 5)
     assert cf(api, c, "opinion_deadline")["value"] == "2026-12-21" and q(m)["slot"] == "opinion_office"
     say(api, c, "대대 인사과, 전화 02-000-0000", 5)
@@ -105,11 +112,11 @@ def test_flow_skips_committee_and_ends_at_step8(api):
     assert cf(api, c, "warning_date")["value"] == "2026-12-23" and cf(api, c, "warning_serial")["value"] == "3"
     c = api.get(f"/v1/cases/{c['id']}").json()["data"]
     # 경고장 서식: 일련번호·수여일
-    ctx = S._with_context(_db(api), _case(api, c))
-    T = S.CATALOG["D33"]
+    ctx = versions._with_context(_db(api), _case(api, c))
+    T = templates.CATALOG["D33"]
     vals, _missing = T.build_values(ctx)
-    data = S._render(T, vals)
-    hwpx.read_package(data)
+    data = versions._render(T, vals)
+    package.read_package(data)
     t = _text(data)
     assert "제 3 호" in t or "제3호" in t.replace(" ", "")
     assert "2026. 12. 23." in t
@@ -156,21 +163,21 @@ def test_prenotice_form_fills(api):
     _act, c = _to_step4(api)
     c = _patch(api, c, [{"path": "/case/opinion_deadline", "value": "2026-12-21"},
                         {"path": "/case/opinion_office", "value": "대대 인사과, 전화 02-000-0000"}])
-    ctx = S._with_context(_db(api), _case(api, c))
-    T = S.CATALOG["D32P"]
+    ctx = versions._with_context(_db(api), _case(api, c))
+    T = templates.CATALOG["D32P"]
     assert T.label == "행정절차법 시행규칙 별지 제8호서식" and T.origin == "official_public"
     vals, missing = T.build_values(ctx)
-    data = S._render(T, vals)
-    hwpx.read_package(data)
+    data = versions._render(T, vals)
+    package.read_package(data)
     t = _text(data)
     assert "서면경고(경고장 수여)" in t and "가상대상자" in t and "2026. 12. 21.까지" in t
     assert "제21조" in t and "대대 인사과" in t and "02-000-0000" in t
     assert any(x.get("label") == "당사자 주소" for x in missing)
     # 불요구 사유서: 육군규정 서식 자리(공식 서식 아님) + 4단계 사유
-    T = S.CATALOG["D32"]
+    T = templates.CATALOG["D32"]
     assert T.origin == "pending_form"
     vals, _ = T.build_values(ctx)
-    assert "초범이고 깊이 반성하고 있음" in _text(S._render(T, vals))
+    assert "초범이고 깊이 반성하고 있음" in _text(versions._render(T, vals))
 
 
 def test_advice_on_warning_path_hides_committee_advice(api):
@@ -220,7 +227,6 @@ def test_proposal_only_keeps_standard_path_and_adds_reason_form(api):
 
 
 def test_authority_question_and_answers(api):
-    from app.dialogue import engine as E
     from app.dialogue import plan
     _act, c = _to_step4(api, decide=False)
     c = _patch(api, c, [{"path": "/case/allegation_change", "value": "none"}])
@@ -232,10 +238,10 @@ def test_authority_question_and_answers(api):
     # 나중에 알려 준 결정도 받는다
     say(api, c, "징계권자가 징계의결불요구(서면경고)로 결정했어요", 4)
     assert cf(api, c, "authority_referral")["value"] == "warning"
-    assert E.authority_choice("대대장님이 불요구로 결정하셨어요") == "not_required"
-    assert E.authority_choice("경고 없이 불요구로 하신대요") == "not_required"
-    assert E.authority_choice("위원회에 넘기기로 했어요") == "request"
-    assert E.authority_choice("서면경고로 하기로 했어요") == "warning"
+    assert engine_slots.authority_choice("대대장님이 불요구로 결정하셨어요") == "not_required"
+    assert engine_slots.authority_choice("경고 없이 불요구로 하신대요") == "not_required"
+    assert engine_slots.authority_choice("위원회에 넘기기로 했어요") == "request"
+    assert engine_slots.authority_choice("서면경고로 하기로 했어요") == "warning"
 
 
 def test_authority_request_overrides_proposal(api):
@@ -269,3 +275,15 @@ def test_next_step_confirms_allegation_without_asking(api):
                           {"path": "/case/violation_types", "value": []}, {"path": "/case/criminal_status", "value": "없음"},
                           {"path": "/case/execution_check", "value": "ok"}])
     assert plan.next_question(_case(api, c2), 4, {"flags": []}) is None
+
+
+def test_prenotice_received_day_can_wait(api):
+    """통지서를 아직 전하지 않았으면 도달일은 '모름'으로 두고 다음 질문으로 간다(되풀이하지 않음)."""
+    from app.dialogue import engine as E
+    _act, c = _to_step4(api)
+    r, c = _advance(api, c, "가상 시험")
+    assert r.status_code == 200, r.text
+    E.start_step(_db(api), _case(api, c), 5, None)
+    say(api, c, "2026년 12월 10일에 보낼 거예요", 5)
+    m = say(api, c, "아직 안 줬어요", 5)
+    assert cf(api, c, "prenotice_received_date")["knowledge_state"] == "unknown" and q(m)["slot"] == "opinion_deadline"

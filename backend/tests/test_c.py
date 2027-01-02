@@ -4,7 +4,8 @@ from __future__ import annotations
 import zipfile
 import io
 
-from app.documents import hwpx
+from app.documents import package
+from app.inference import extract_fields
 from tests.conftest import new_case
 from tests.test_b2 import _add, _case_with_act, _patch
 
@@ -60,7 +61,7 @@ def test_step5_blocks_until_delivery_and_allows_exception(api):
     ev = api.post(f"/v1/cases/{c['id']}/evaluate", {"purpose": "transition"}, mutate=False).json()["data"]
     st = {r["rule_id"]: r["status"] for r in ev["results"]}
     assert st["P05_HEARING"] == "fail" and st["P05_DELIVERY"] == "fail"
-    assert st["R05_NOTICE_PERIOD"] == "needs_confirmation"  # 법무 검토 전: 계산·판정하지 않음
+    assert st["R05_NOTICE_PERIOD"] == "needs_confirmation"  # 개최 일시를 아직 모름: 계산할 수 없음
     # 사유 없는 예외 진행 거절
     body = {"target_step": 6, "expected_revision": c["revision"], "evaluation_id": ev["evaluation_id"],
             "exception": {"result_ids": ev["blockers"], "reason": "   "}}
@@ -152,7 +153,8 @@ def test_vote_calculation_follows_article14(api):
     assert c["case_fields"]["decision_disposition"]["value"] == "근신" and c["case_fields"]["decision_period"]["value"] == "7일"
     ev = api.post(f"/v1/cases/{c['id']}/evaluate", {"purpose": "transition"}, mutate=False).json()["data"]
     st = {r["rule_id"]: r for r in ev["results"]}
-    assert st["R06_QUORUM"]["status"] == "needs_confirmation" and "출석 5명" in st["R06_QUORUM"]["message"]
+    # 2026-12-31 법무 검토 반영: 구성·출석이 조문에 맞으면 '확인됨'(예전에는 검토 전이라 늘 확인 필요)
+    assert st["R06_QUORUM"]["status"] == "pass" and "출석 5명" in st["R06_QUORUM"]["message"]
     assert st["P06_RECORD"]["status"] == "fail" and st["P06_DECISION"]["status"] == "pass"
 
 
@@ -225,7 +227,7 @@ def test_step8_documents_and_undeliverable(api):
 def test_official_forms_render_valid_hwpx_with_values(api):
     """공식 원본에 채운 결과가 유효한 HWPX이고 값이 들어갔는지(서식 고정 문구 보존)."""
     from app.documents import official
-    from app.documents.service import CATALOG, _template_bytes
+    from app.documents.templates import CATALOG, _template_bytes
     v, c = _full_to(api, 8)
     c = _patch(api, c, [{"path": "/case/disposition_date", "value": "2026-12-20"}, {"path": "/case/delivery_status", "value": "delivered"},
                         {"path": "/case/delivered_at", "value": "2026-12-21 09:30"}, {"path": "/subject/service_number", "value": "00-00000000"}])
@@ -234,11 +236,11 @@ def test_official_forms_render_valid_hwpx_with_values(api):
                       ("D21", "군기교육 10일에 처함"), ("D22", "징계처분서 1부를  20  .   .   .      :   에 정히 수령하였음."), ("D23", "2026. 12. 20.")):
         vals, _ = CATALOG[tid].build_values(full)
         out = official.render(_template_bytes(CATALOG[tid]), vals["__ops__"])
-        xml = hwpx.read_package(out)["Contents/section0.xml"].decode("utf-8")
+        xml = package.read_package(out)["Contents/section0.xml"].decode("utf-8")
         assert must in xml, tid
         assert "가상대상자" in xml, tid
     vals, _ = CATALOG["D21"].build_values(full)
-    xml = hwpx.read_package(official.render(_template_bytes(CATALOG["D21"]), vals["__ops__"]))["Contents/section0.xml"].decode()
+    xml = package.read_package(official.render(_template_bytes(CATALOG["D21"]), vals["__ops__"]))["Contents/section0.xml"].decode()
     assert "항고할 수 있습니다" in xml  # 고정 안내 문구 보존
 
 
@@ -275,17 +277,17 @@ def test_suspend_waiting_transfer_resume_and_events(api):
 
 def test_extraction_specs_for_later_steps():
     from app.inference import extract as X
-    from app.services.conversation import _valid_candidate
+    from app.services.evidence import _valid_candidate
     t = "2026년 12월 1일에 요구했고 2026년 12월 10일 오후 2시에 대대 본부 회의실에서 열립니다."
-    cands = X.rule_extract(t, X.SPECS["s05_hearing"], {})
+    cands = X.rule_extract(t, extract_fields.SPECS["s05_hearing"], {})
     got = {c.path: c.value for c in cands if _valid_candidate(t, c)}
     assert got == {"/case/referral_date": "2026-12-01", "/case/hearing_datetime": "2026-12-10 14:00"}
     t = "2026년 12월 20일 처분했고 2026년 12월 21일 9시 30분에 교부했습니다."
-    got = {c.path: c.value for c in X.rule_extract(t, X.SPECS["s08_delivery"], {}) if _valid_candidate(t, c)}
+    got = {c.path: c.value for c in X.rule_extract(t, extract_fields.SPECS["s08_delivery"], {}) if _valid_candidate(t, c)}
     assert got["/case/delivered_at"] == "2026-12-21 09:30" and got["/case/delivery_status"] == "delivered"
     # LLM 인용 경로: 표결 표 수
     t = "군기교육 10일 2표, 근신 7일 1표입니다."
     items = [{"field": "disposition", "entity": "1", "quote": "군기교육"}, {"field": "period", "entity": "1", "quote": "10일"},
              {"field": "count", "entity": "1", "quote": "2표"}]
-    got = {c.path: c.value for c in X.from_llm_items(t, X.SPECS["s06_vote"], items, {}) if _valid_candidate(t, c)}
+    got = {c.path: c.value for c in X.from_llm_items(t, extract_fields.SPECS["s06_vote"], items, {}) if _valid_candidate(t, c)}
     assert got == {"/votes/+1/disposition": "군기교육", "/votes/+1/period": "10일", "/votes/+1/count": "2"}

@@ -7,8 +7,9 @@
 """
 from __future__ import annotations
 
-from app.dialogue import engine as E
-from app.dialogue import plan
+from app.dialogue import engine_base
+from app.dialogue import read_topic
+from app.dialogue import turn_send
 from tests.test_dialogue_engine import _case, _db
 from tests.test_dialogue_s5_10 import cf, q, say, start
 
@@ -52,18 +53,18 @@ def test_topic_sentence_the_other_rule_cannot_read_falls_back(api):
 def test_topic_reading_shape(api):
     c = _to_referral(api)
     case = _case(api, c)
-    st = E._state(_db(api), case["id"], 5)  # noqa: SLF001
-    cur = E._current(case, 5, st)  # noqa: SLF001
+    st = engine_base._state(_db(api), case["id"], 5)  # noqa: SLF001
+    cur = turn_send._current(case, 5, st)  # noqa: SLF001
     assert cur.slot == "referral_date"
-    rd = E._topic_reading(case, 5, st, cur, "위원회는 2026년 12월 15일 14시에 대대 본부 회의실에서 열려요")  # noqa: SLF001
-    assert rd and [p.target.kind for p in rd.parts] == ["next"] and rd.parts[0].target.key == "hearing"
-    assert rd.parts[0].quote == "2026년 12월 15일 14시에 대대 본부 회의실에서 열려요"
+    rd = read_topic._topic_parts(case, 5, st, cur, "위원회는 2026년 12월 15일 14시에 대대 본부 회의실에서 열려요")  # noqa: SLF001
+    assert [p.target.kind for _, p in rd] == ["next"] and rd[0][1].target.key == "hearing"
+    assert rd[0][1].quote == "2026년 12월 15일 14시에 대대 본부 회의실에서 열려요"
     # 지금 질문의 낱말이 주제어면 표시하지 않는다
-    assert E._topic_reading(case, 5, st, cur, "의결요구는 2026년 12월 1일에 했어요") is None  # noqa: SLF001
+    assert not read_topic._topic_parts(case, 5, st, cur, "의결요구는 2026년 12월 1일에 했어요")  # noqa: SLF001
     # 주제어가 없으면 표시하지 않는다
-    assert E._topic_reading(case, 5, st, cur, "2026년 12월 1일이요") is None  # noqa: SLF001
+    assert not read_topic._topic_parts(case, 5, st, cur, "2026년 12월 1일이요")  # noqa: SLF001
     # 어느 질문의 낱말도 아니면 표시하지 않는다
-    assert E._topic_reading(case, 5, st, cur, "날씨는 맑았어요") is None  # noqa: SLF001
+    assert not read_topic._topic_parts(case, 5, st, cur, "날씨는 맑았어요")  # noqa: SLF001
 
 
 def test_free_narrative_slot_is_not_split(api):
@@ -71,10 +72,10 @@ def test_free_narrative_slot_is_not_split(api):
     from tests.test_dialogue_review import _new
     c = _new(api)
     case = _case(api, c)
-    st = E._state(_db(api), case["id"], 1)  # noqa: SLF001
-    cur = E._current(case, 1, st)  # noqa: SLF001
+    st = engine_base._state(_db(api), case["id"], 1)  # noqa: SLF001
+    cur = turn_send._current(case, 1, st)  # noqa: SLF001
     assert cur.slot == "acts"
-    assert E._topic_reading(case, 1, st, cur, "통보는 아직 없고 12월 1일에 생활관에서 후임을 때렸어요") is None  # noqa: SLF001
+    assert not read_topic._topic_parts(case, 1, st, cur, "통보는 아직 없고 12월 1일에 생활관에서 후임을 때렸어요")  # noqa: SLF001
 
 
 def test_only_the_readable_topic_sentence_is_moved(api):
@@ -91,7 +92,7 @@ def test_flags_untouched_when_nothing_is_moved(api):
     """옮길 수 있는 문장이 없으면 단계 상태(물었던 질문 표시)는 그대로다."""
     c = _to_referral(api)
     db = _db(api)
-    before = sorted(E._state(db, _case(api, c)["id"], 5).get("flags", []))  # noqa: SLF001
+    before = sorted(engine_base._state(db, _case(api, c)["id"], 5).get("flags", []))  # noqa: SLF001
     say(api, c, "고지서는 다음 주쯤에요", 5)
-    after = sorted(E._state(db, _case(api, c)["id"], 5).get("flags", []))  # noqa: SLF001
+    after = sorted(engine_base._state(db, _case(api, c)["id"], 5).get("flags", []))  # noqa: SLF001
     assert before == after
