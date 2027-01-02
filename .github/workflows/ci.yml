@@ -383,7 +383,7 @@ jobs:
           # 서명 전 반입 목록(docs/배포_반입_정책.md). 서명은 발행 담당 PC에서 한다.
           backend\.venv\Scripts\python -I scripts\release_manifest.py --files "dist-pkg\$name.exe" --out "dist-pkg\release-unsigned.json"
           if ($LASTEXITCODE -ne 0) { throw "release_manifest failed" }
-          backend\.venv\Scripts\python -I scripts\package_release.py installer --exe "dist-pkg\$name.exe" --name $name --out dist-pkg\out --licenses apps\web\licenses --extra dist-pkg\release-unsigned.json
+          backend\.venv\Scripts\python -I scripts\package_release.py installer --exe "dist-pkg\$name.exe" --name $name --out dist-pkg\out --licenses apps\web\licenses --extra dist-pkg\release-unsigned.json --models models
           if ($LASTEXITCODE -ne 0) { throw "package_release installer failed" }
           "PKG_TAG=$tag" >> $env:GITHUB_ENV; "PKG_NAME=$name" >> $env:GITHUB_ENV
           Get-ChildItem dist-pkg\out | Format-Table Name, Length
@@ -439,8 +439,12 @@ jobs:
           if ($LASTEXITCODE -eq 0) { throw "corrupted part was accepted" }
           # ⑦ 설치본 묶음 zip 구성
           Expand-Archive "dist-pkg\out\$env:PKG_NAME.zip" -DestinationPath "$t\pkg"
-          foreach ($f in "$env:PKG_NAME.exe",'README.txt','install_all.cmd','install_all.ps1','install_model.cmd','install_model.ps1','release-unsigned.json','licenses\README.txt') { if (-not (Test-Path "$t\pkg\$f")) { throw "installer zip missing $f" } }
-          Write-Host "install_model.ps1 / packages OK"
+          foreach ($f in "$env:PKG_NAME.exe",'README.txt','install_all.cmd','install_all.ps1','install_model.cmd','install_model.ps1','update-server.txt','release-unsigned.json','licenses\README.txt') { if (-not (Test-Path "$t\pkg\$f")) { throw "installer zip missing $f" } }
+          if (@(Get-ChildItem "$t\pkg\models" -Recurse -Filter *.gguf).Count -ne 2) { throw "installer zip must contain two search models" }
+          # ⑧ 설치 명령의 검색용 모델·서버 주소 부분(가짜 모델, 프로그램 설치는 건너뜀)
+          & powershell -NoProfile -ExecutionPolicy Bypass -File tests\smoke\install_all_test.ps1 -Work "$t\all"
+          if ($LASTEXITCODE -ne 0) { throw "install_all test failed" }
+          Write-Host "install_model.ps1 / install_all.ps1 / packages OK"
           exit 0  # 위 실패 기대 시험의 종료 코드(1)가 단계 결과로 남지 않게
       - name: publish GitHub Release (version tag, [release] in commit message, or manual run with release=true)
         if: startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[release]') || (github.event_name == 'workflow_dispatch' && inputs.release)

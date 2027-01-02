@@ -47,30 +47,12 @@
         "to": "contracts/trusted_keys.json"
       },
       {
+        "from": "../../packages/content/models.json",
+        "to": "contracts/models.json"
+      },
+      {
         "from": "../../backend/dist/DisciplineAssistantBackend",
         "to": "backend"
-      },
-      {
-        "from": "../../models/e5",
-        "to": "embed",
-        "filter": [
-          "*Q8_0.gguf",
-          "model-manifest.json",
-          "SOURCE_LICENSE",
-          "SOURCE_README.md",
-          "NOTICE"
-        ]
-      },
-      {
-        "from": "../../models/rerank",
-        "to": "rerank",
-        "filter": [
-          "*.gguf",
-          "model-manifest.json",
-          "SOURCE_LICENSE",
-          "SOURCE_README.md",
-          "NOTICE"
-        ]
       },
       {
         "from": "../web/licenses",
@@ -91,7 +73,7 @@
     "nsis": {
       "oneClick": false,
       "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
+      "allowToChangeInstallationDirectory": false,
       "installerIcon": "build/installerIcon.ico",
       "uninstallerIcon": "build/installerIcon.ico",
       "installerHeaderIcon": "build/installerIcon.ico",

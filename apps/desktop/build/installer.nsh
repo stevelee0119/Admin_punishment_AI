@@ -10,6 +10,23 @@
 ; 제거 목록 키(UNINSTALL_REGISTRY_KEY)를 지운다. 예전에는 'SetShellVarContext current'로 바꾼 뒤 되돌리지 않아,
 ; '모든 사용자'로 설치한 경우 HKLM의 키 대신 HKCU를 지워 Windows '설치된 앱' 목록에 프로그램이 남았다.
 ; 그래서 경로는 SetShellVarContext 없이 환경 변수로 읽고, 문맥은 바꾸지 않는다.
+; 현재 사용자용으로만 설치한다(2027-01-03 자동 업데이트 설계 9절). '모든 사용자' 선택 화면을 건너뛴다.
+; 사용자 폴더(%LOCALAPPDATA%\Programs)에 설치해야 업데이트 때마다 관리자 확인이 뜨지 않는다.
+!macro customInstallMode
+  StrCpy $isForceCurrentInstall "1"
+!macroend
+
+; 예전에 '모든 사용자'로 설치한 PC에서 설치 파일을 직접 열면 두 벌이 된다. 옛 판을 먼저 제거하는 install_all.cmd로 안내한다.
+!macro customInit
+  ReadRegStr $R0 HKLM "${INSTALL_REGISTRY_KEY}" InstallLocation
+  ${If} $R0 != ""
+  ${AndIf} ${FileExists} "$R0\${APP_EXECUTABLE_FILENAME}"
+  ${AndIfNot} ${Silent}
+    MessageBox MB_OK|MB_ICONEXCLAMATION "이 PC에는 예전 방식(모든 사용자용)으로 설치한 프로그램이 있습니다.$\r$\n$\r$\n설치본 폴더의 install_all.cmd를 실행해 주세요. 옛 판을 제거하고 새로 설치합니다. 사건 자료와 AI 모델은 그대로 둡니다."
+    Quit
+  ${EndIf}
+!macroend
+
 !macro customUnInstall
   ${ifNot} ${isUpdated}
     ; 백엔드가 남아 있으면 DB·모델 파일이 잠겨 지워지지 않으므로 먼저 끝낸다.

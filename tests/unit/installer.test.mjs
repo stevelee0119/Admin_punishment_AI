@@ -50,6 +50,34 @@ test('makensis로 컴파일된다(있을 때만)', (t) => {
   assert.ok(existsSync(path.join(dir, 't.exe')));
 });
 
+// 현재 사용자용으로만 설치(2027-01-03 자동 업데이트 설계 9절): 업데이트 때 관리자 확인이 뜨지 않게.
+const macro = (name) => code.match(new RegExp(`!macro ${name}\\b([\\s\\S]*?)!macroend`))?.[1] ?? '';
+
+test('설치 범위는 현재 사용자로 고정하고 설치 위치를 묻지 않는다', () => {
+  assert.match(macro('customInstallMode'), /StrCpy \$isForceCurrentInstall "1"/);
+  assert.equal(build.nsis.perMachine, false);
+  assert.equal(build.nsis.allowToChangeInstallationDirectory, false);
+});
+
+test('모든 사용자용 설치본이 남아 있으면 설치 파일을 직접 열지 않고 install_all.cmd로 안내한다', () => {
+  const m = macro('customInit');
+  assert.match(m, /ReadRegStr \$R0 HKLM "\$\{INSTALL_REGISTRY_KEY\}" InstallLocation/);
+  assert.match(m, /install_all\.cmd/);
+  assert.match(m, /Quit/);
+});
+
+test('설치 매크로가 실제 틀과 같은 이름·변수로 컴파일된다(있을 때만)', (t) => {
+  if (!MAKENSIS) { t.skip('makensis 없음'); return; }
+  const dir = mkdtempSync(path.join(tmpdir(), 'nsis-'));
+  const nsi = path.join(dir, 't.nsi');
+  writeFileSync(nsi, ['Unicode true', '!include LogicLib.nsh', '!define INSTALL_REGISTRY_KEY "Software\\t"', '!define APP_EXECUTABLE_FILENAME "a.exe"',
+    `!include "${nsh}"`, 'Var isForceCurrentInstall', `OutFile "${path.join(dir, 't.exe')}"`, 'RequestExecutionLevel user',
+    'Function .onInit', '  !insertmacro customInit', '  !ifmacrodef customInstallmode', '    !insertmacro customInstallMode', '  !endif',
+    '  DetailPrint $isForceCurrentInstall', 'FunctionEnd', 'Section', 'SectionEnd'].join('\n'));
+  execFileSync(MAKENSIS, ['-V2', '-WX', nsi], { stdio: 'pipe' });
+  assert.ok(existsSync(path.join(dir, 't.exe')));
+});
+
 // 설치 창 그림(2026-12-06 사용자 요청): 설치·제거 창의 아이콘·머리 그림·왼쪽 그림은 금색 휘장, 프로그램 아이콘(win.icon)은 그대로.
 const desktop = path.join(root, 'apps/desktop');
 const build = JSON.parse(readFileSync(path.join(desktop, 'package.json'), 'utf8')).build;

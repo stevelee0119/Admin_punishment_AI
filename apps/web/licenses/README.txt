@@ -34,7 +34,7 @@
 
 - multilingual-e5-base (intfloat), 원본 리비전 d128750597153bb5987e10b1c3493a34e5a4502a
   라이선스: MIT (모델 카드 표기). 출처: https://huggingface.co/intfloat/multilingual-e5-base
-  라이선스 전문: licenses\models\e5\SOURCE_LICENSE.txt (설치본 resources\embed\SOURCE_LICENSE에도 있음)
+  라이선스 전문: licenses\models\e5\SOURCE_LICENSE.txt (모델 폴더 C:\ProgramData\DisciplineAssistant\models\embed-…에도 있음)
   사용 방식: 근거 조문을 의미로 찾는 데만 씀(답 문장을 만들지 않음). 원본 가중치를 GGUF로 바꾸고 Q8_0으로 양자화한 뒤
   다국어 낱말 표에서 한글·영문·숫자·기호·한자 밖의 글자가 든 낱말의 행을 뺌(남긴 값은 바꾸지 않음).
 
