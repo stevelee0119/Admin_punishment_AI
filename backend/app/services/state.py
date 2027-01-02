@@ -38,6 +38,7 @@ class AppState:
         # 비밀번호 확인은 작업 스레드에서 돈다(2026-12-12 감사 T1). 시도를 하나씩만 받아 실패 지연이 겹치지 않게 한다.
         self._attempt = threading.Lock()
         self._failed_attempts = 0
+        self._migrate_backup: dict | None = None
         self._forget_answers()
 
     def _forget_answers(self) -> None:
@@ -60,6 +61,7 @@ class AppState:
     # --- 잠금/해제 ---
     def _open_vault(self, dek: bytes) -> str:
         keys = derive_subkeys(dek)
+        self._migrate_backup = None
         db = Database(self.settings.vault_dir / "cases.db", keys["db"], lambda d, *_: self._backup_before_migrate(d, keys))
         _prune_idempotency(db)
         sid = secrets.token_urlsafe(32)
@@ -69,10 +71,18 @@ class AppState:
             self._open = OpenVault(db=db, keys=keys, session_id=sid)
         return sid
 
+    def _pre_update_backup(self, db: Database, keys: dict[str, bytes]) -> dict:
+        return backup_svc.backup_and_prune(db, self.header, keys, self.settings.blobs_dir, self.settings.backups_dir, "pre_update")
+
+    def safety_backup(self, ov: OpenVault) -> dict:
+        """자료를 바꾸기 전 안전 백업. 이번에 열면서 구조를 바꾸기 전 백업을 만들었으면 그것을 함께 쓴다
+        (안전 백업은 하나만 남기므로 새로 만들면 구조를 바꾸기 전 백업이 지워진다)."""
+        return self._migrate_backup or self._pre_update_backup(ov.db, ov.keys)
+
     def _backup_before_migrate(self, db: Database, keys: dict[str, bytes]) -> None:
         """새 판이 저장소 구조를 바꾸기 직전의 안전 백업(2027-01-02 자동 업데이트 설계 6절). 못 만들면 바꾸지 않고 열지 않는다."""
         try:
-            backup_svc.backup_and_prune(db, self.header, keys, self.settings.blobs_dir, self.settings.backups_dir, "pre_update")
+            self._migrate_backup = self._pre_update_backup(db, keys)
         except Exception as exc:  # noqa: BLE001 — 어떤 까닭이든 백업 없이 구조를 바꾸지 않는다
             logs.once("구조를 바꾸기 전 백업 실패", exc)
             raise ApiError(507, "PRE_UPDATE_BACKUP_FAILED", "새 판에 맞게 자료를 바꾸기 전에 백업하지 못해 열지 않았어요. "

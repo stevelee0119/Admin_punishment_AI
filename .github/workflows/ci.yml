@@ -53,6 +53,8 @@ jobs:
             if wait "${pids[$i]}"; then tail -n 1 "$RUNNER_TEMP/tests$i.log"; else rc=1; tail -n 200 "$RUNNER_TEMP/tests$i.log"; fi
           done
           exit $rc
+      - name: content bundle number (자료를 바꾸면 번호도 올렸는지)
+        run: backend/.venv/bin/python -I scripts/bump_content.py --check
       - name: bridge tests
         run: node --test tests/unit/*.test.mjs
       - name: web typecheck + unit tests + build

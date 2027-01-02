@@ -231,7 +231,7 @@ def _answer_msg(db, case, step, qtext, rid, can_summarize: bool = False, search_
         extra["on_date"] = {"date": on_date, "basis": "행위일"}
     if sources:  # 근거 인용 답변(RAG 검색 단계). 답하는 문장 강조는 별도 요청(/messages/{id}/highlight)으로 만든다.
         # 참고 판례(사용자 제공 정리): 근거(sources)와 따로 두어 AI 강조·설명이 판례 요지를 원문처럼 쓰지 않게 한다.
-        precs = precedents.for_question(f"{query} {qtext}", sources)
+        precs = precedents.for_question(db, f"{query} {qtext}", sources)
         if precs:
             extra["precedents"] = {"label": precedents.LABEL, "items": precs}
         # 법령 조문 없이 참고자료(교재)만 찾았으면 그렇게 밝힌다. 교재 글로도 AI 설명을 만든다(2026-12-09 사용자 결정) —

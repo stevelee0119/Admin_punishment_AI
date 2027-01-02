@@ -37,6 +37,7 @@ a = Analysis(
         ('../packages/content/form-candidates.json', 'content'),
         ('../packages/content/models.json', 'content'),
         ('../packages/content/app-version.json', 'content'),
+        ('../packages/content/bundle.json', 'content'),
         ('../packages/content/trusted_keys.json', 'content'),
         ('../packages/content/form-sets', 'content/form-sets'),
         ('../packages/content/interpretations', 'content/interpretations'),

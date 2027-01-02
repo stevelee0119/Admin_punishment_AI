@@ -1,0 +1,12 @@
+{
+  "version": "2027.102.1",
+  "min_app_version": "0.1.0",
+  "packages": {
+    "dev-public-law-2026-11-29": "dev-package",
+    "dev-public-forms-2026-11-29": "dev-package-forms",
+    "dev-reference-yegyu-225": "dev-package-yegyu",
+    "dev-reference-mpm-2022": "dev-package-manual",
+    "dev-stats-dismissal-20251231": "dev-package-stats"
+  },
+  "sha256": "fc03cfa5452496dbc21f5505f53c9c74f8531e68ea9d350c0c674d73afb7a344"
+}

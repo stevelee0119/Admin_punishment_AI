@@ -83,7 +83,7 @@ def register(app, ctx) -> None:
             # 절차별 유의사항(근거 조문 발췌 포함, 법무 검토 전 원문)
             "advice": [{**a, "sources": knowledge.get_articles(ov.db, a["source_ids"])} for a in advice.for_step(c, step)],
             # 참고 판례(사용자 제공 정리, 판결 원문 아님·이 사건 판단에 쓰지 않음)
-            "precedents": {"label": precedents.LABEL, "notice": precedents.notice(), "items": precedents.for_step(step)},
+            "precedents": {"label": precedents.LABEL, "notice": precedents.notice(ov.db), "items": precedents.for_step(ov.db, step)},
         }, request.state.rid, c["revision"])
 
     @app.post("/v1/cases/{case_id}/evaluate")

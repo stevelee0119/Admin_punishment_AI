@@ -15,6 +15,7 @@ import json
 import re
 from datetime import date
 from pathlib import Path
+from typing import NamedTuple
 
 from .passages import in_force, locator
 from ..domain.errors import ApiError, not_found
@@ -29,10 +30,6 @@ from .passages import ARTICLE_NO as _LOCATOR
 from ..documents import package
 
 _CONTENT = content_root()
-# development 프로필에서 설치하는 패키지: 공개 법령 원문, 인사혁신처 편람(참고), 사용자 제공 통계(참고)
-DEV_PACKAGE_DIRS = [_CONTENT / "dev-package", _CONTENT / "dev-package-forms", _CONTENT / "dev-package-yegyu",
-                    _CONTENT / "dev-package-manual", _CONTENT / "dev-package-stats",
-                    _CONTENT / "dev-package-guide"]  # 교재(scripts/build_guide_package.py)는 받은 뒤에 생긴다 — 없으면 건너뛴다
 FORM_CANDIDATES = _CONTENT / "form-candidates.json"
 # 별지·별표 번호: '별지 제1호서식', '별지1', '별지 16의2' — DB 위치값은 '별지 1'과 '별지 제1호서식' 두 형식이 섞여 있다.
 # 법령·서식 목록·검색에서 숨기는 자료(근거 법령이 아닌 참고 자료, 2026-12-02 사용자 의견). 자료 자체는 설치·사용한다.
@@ -45,10 +42,16 @@ def _compact(t: str) -> str:
     return re.sub(r"\s+", "", t or "")
 
 
-def package_files(pkg_dir: Path) -> tuple[dict, list[dict], list[dict], str]:
-    raw = [(pkg_dir / n).read_bytes() for n in ("package.json", "articles.json", "attachments.json")]
-    digest = hashlib.sha256(b"".join(raw)).hexdigest()
-    return json.loads(raw[0]), json.loads(raw[1]), json.loads(raw[2]), digest
+class Package(NamedTuple):
+    meta: dict
+    articles: list[dict]
+    attachments: list[dict]
+    digest: str
+
+
+def parse_package(raw: list[bytes]) -> Package:
+    """raw: package.json·articles.json·attachments.json의 내용."""
+    return Package(json.loads(raw[0]), json.loads(raw[1]), json.loads(raw[2]), hashlib.sha256(b"".join(raw)).hexdigest())
 
 
 def _vt(v: str) -> tuple:
@@ -59,20 +62,31 @@ def _vt(v: str) -> tuple:
 
 
 def install_package(db: Database, pkg_dir: Path, issuer: str = "development") -> dict:
-    pkg, articles, attachments, digest = package_files(pkg_dir)
-    existing = db.q1("SELECT * FROM content_packages WHERE id = ?", (pkg["package_id"],))
-    if existing and existing["digest"] == digest:
-        return {"package_id": pkg["package_id"], "installed": False}
-    if existing and _vt(existing["version"]) > _vt(pkg["version"]):
-        return {"package_id": pkg["package_id"], "installed": False, "reason": "newer_installed"}  # 하위 버전으로 덮어쓰지 않음
+    """자료 패키지 하나를 넣는다. 같은 내용이거나 이미 더 높은 버전이 있으면 그대로 둔다."""
+    p = parse_package([(pkg_dir / n).read_bytes() for n in ("package.json", "articles.json", "attachments.json")])
+    existing = db.q1("SELECT version FROM content_packages WHERE id = ?", (p.meta["package_id"],))
+    if existing and _vt(existing["version"]) > _vt(p.meta["version"]):
+        return {"package_id": p.meta["package_id"], "installed": False, "reason": "newer_installed"}  # 하위 버전으로 덮어쓰지 않음
+    return replace_package(db, p, issuer)
+
+
+def remove_package(db: Database, package_id: str) -> None:
+    for sql in ("DELETE FROM source_articles_fts WHERE article_id IN (SELECT id FROM source_articles WHERE package_id = ?)",
+                "DELETE FROM source_articles_compact_fts WHERE article_id IN (SELECT id FROM source_articles WHERE package_id = ?)",
+                "DELETE FROM source_articles WHERE package_id = ?",
+                "DELETE FROM source_attachments WHERE package_id = ?",
+                "DELETE FROM content_packages WHERE id = ?"):
+        db.x(sql, (package_id,))
+
+
+def replace_package(db: Database, p: Package, issuer: str) -> dict:
+    """버전을 보지 않고 이 내용으로 바꾼다(번호는 부르는 쪽이 견줌). 같은 내용이면 그대로 둔다."""
+    pkg, articles, attachments, digest = p
+    pid = pkg["package_id"]
+    if db.q1("SELECT 1 FROM content_packages WHERE id = ? AND digest = ?", (pid, digest)):
+        return {"package_id": pid, "installed": False}
     with db.tx():
-        if existing:
-            # 같은 ID의 내용이 바뀌었으면 교체한다(개발 패키지 한정). 운영 패키지는 새 버전 ID로 설치한다.
-            db.x("DELETE FROM source_articles_fts WHERE article_id IN (SELECT id FROM source_articles WHERE package_id = ?)", (pkg["package_id"],))
-            db.x("DELETE FROM source_articles_compact_fts WHERE article_id IN (SELECT id FROM source_articles WHERE package_id = ?)", (pkg["package_id"],))
-            db.x("DELETE FROM source_articles WHERE package_id = ?", (pkg["package_id"],))
-            db.x("DELETE FROM source_attachments WHERE package_id = ?", (pkg["package_id"],))
-            db.x("DELETE FROM content_packages WHERE id = ?", (pkg["package_id"],))
+        remove_package(db, pid)
         db.x("INSERT INTO content_packages(id, version, digest, issuer, installed_at, review_state, effective_metadata_json) "
              "VALUES (?, ?, ?, ?, ?, ?, ?)",
              (pkg["package_id"], pkg["version"], digest, issuer, now_utc(), pkg["review_state"], dumps(pkg)))

@@ -11,7 +11,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat, PublicFormat
 
-from app.updates import service as U
+from app.updates import package as U
 from tests.conftest import make_api
 from tests.test_release_manifest import RM, VERS, VR, _load
 

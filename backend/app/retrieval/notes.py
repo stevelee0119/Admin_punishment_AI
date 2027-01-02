@@ -1,28 +1,24 @@
 """검토된 해석 메모(2026-12-02 사용자 요청).
 
 AI가 조문 단서를 다르게 읽는 오류를, 사용자(법무 담당)가 확인한 해석으로 바로잡아 명확하게 답하게 한다.
-- 메모 두 곳: 자료 패키지 `packages/content/interpretations/notes.json`(배포 때 함께 감), 이 PC의 암호화 DB `interpretation_notes`(사용자가 화면에서 저장).
+- 메모 두 곳: 자료 묶음의 `packages/content/interpretations/notes.json`(자료 업데이트로 바뀐다), 이 PC의 암호화 DB `interpretation_notes`(사용자가 화면에서 저장).
 - 근거로 찾은 조문 id가 메모의 article_ids에 있으면 그 메모를 근거 목록 끝에 '검토된 해석'으로 붙인다(조문 원문이 아님을 표시).
   문장 강조·AI 설명은 이 메모도 근거로 쓴다(설명 검사도 메모 글을 근거로 본다).
 """
 from __future__ import annotations
 
-import json
 import uuid
 
 from ..domain.util import dumps, loads, now_utc
 from ..repositories.db import Database
-from ..resources import content_root
+from . import content_docs
 
 DOC_ID = "NOTE"
 MAX_NOTES = 2
 
 
-def package_notes() -> list[dict]:
-    p = content_root() / "interpretations" / "notes.json"
-    if not p.is_file():
-        return []
-    return [{**n, "active": True, "kind": "package"} for n in json.loads(p.read_text("utf-8")).get("notes", [])]
+def package_notes(db: Database) -> list[dict]:
+    return [{**n, "active": True, "kind": "package"} for n in content_docs.load(db, "notes")["notes"]]
 
 
 def user_notes(db: Database, include_inactive: bool = False) -> list[dict]:
@@ -33,7 +29,7 @@ def user_notes(db: Database, include_inactive: bool = False) -> list[dict]:
 
 
 def all_notes(db: Database, include_inactive: bool = False) -> list[dict]:
-    return user_notes(db, include_inactive) + package_notes()
+    return user_notes(db, include_inactive) + package_notes(db)
 
 
 def as_source(n: dict) -> dict:

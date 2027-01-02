@@ -23,9 +23,10 @@ from ..documents import opencopies
 from ..domain.errors import ApiError
 from ..domain.util import clean_text, dumps, is_uuid, loads, new_id, now_utc
 from ..inference.base import InferenceAdapter, UnavailableAdapter
-from ..retrieval import knowledge, semantic
+from ..retrieval import semantic
 from ..services import deletion
 from ..services.state import AppState, OpenVault
+from ..updates import bundle
 from ..version import APP_VERSION
 from . import (
     routes_auth, routes_cases, routes_deletion, routes_dialogue, routes_documents, routes_events, routes_laws, routes_main,
@@ -168,10 +169,8 @@ def _lock_hooks(ctx, state, settings: Settings, open_copies: dict) -> None:
 
     def after_unlock(ov_session: str) -> None:
         ov = state.require(ov_session)
-        # 설치본에 포함된 초기 자료 패키지(공개 법령·훈령 원문, 법무 검토 전)를 설치한다(§13.1). 같은 내용이면 건너뛴다.
-        for d in knowledge.DEV_PACKAGE_DIRS:
-            if d.exists():
-                knowledge.install_package(ov.db, d)
+        # 자료 묶음(법령·참고자료·판례·해석): 프로그램에 든 것과 서버에서 받아 둔 것 중 번호가 높은 것. 이미 적용했으면 건너뛴다.
+        bundle.apply_best(ov.db, settings.data_dir / "update" / "content", lambda: state.safety_backup(ov), settings.is_development)
         _sync_index(ov.db)  # 색인에 없는 조각(자료 업데이트 뒤 등)이 있으면 뒤에서 보충한다. 없으면 모델을 열지 않는다.
         deletion.cleanup_blobs(ov.db, settings.data_dir, settings.blobs_dir)  # 중단된 삭제 정리
         for job in (
