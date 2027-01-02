@@ -317,9 +317,12 @@ def patch_facts(db: Database, case_id: str, expected_revision: int, changes: lis
 
 
 def _skipped_step(db: Database, case_id: str, step: int) -> bool:
-    """확인할 항목이 남은 채 예외로 넘어간 단계인가(2026-12-03 사용자 결정: 남은 항목은 보완하면 사라진다)."""
+    """빈 칸을 처음 채우는 것이 보완인 단계인가: 확인할 항목이 남은 채 예외로 넘어갔거나(2026-12-03 사용자 결정: 남은 항목은 보완하면 사라진다)."""
     r = db.q1("SELECT state FROM case_step_states WHERE case_id = ? AND step = ?", (case_id, step))
-    return r is not None and r["state"] == "advanced_with_exception"
+    if r is not None and r["state"] == "advanced_with_exception":
+        return True
+    # 프로그램이 업데이트되어 마친 단계에 새로 생긴 질문에 답하는 중(dialogue/resume.py)이면 처음 채우는 것이라 보완이다
+    return bool((get_drafts(db, case_id, step).get("dialogue") or {}).get("content", {}).get("resumed"))
 
 
 def _mark_steps_review(db: Database, case_id: str, steps: set[int]) -> None:

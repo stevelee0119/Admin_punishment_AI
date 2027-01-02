@@ -42,6 +42,21 @@ def find(text: str) -> list[str]:
     return out
 
 
+def places(text: str) -> list[str]:
+    """문장이 말하는 자리를 항까지('징계령 제9조제1항' → 'DEC_MDD:제9조①'). 항을 말하지 않으면 조문."""
+    out: list[str] = []
+    last = None
+    for m in _TOKEN.finditer(text or ""):
+        doc = next((_DOCS[i][1] for i in range(len(_DOCS)) if m.group(f"d{i}")), None) or (last if m.group("same") else None)
+        if doc is None:
+            continue
+        last = doc
+        after = re.match(r"\s*제\s*(\d+)\s*항|\s*([①-⑳])", text[m.end():])
+        unit = (after.group(2) or chr(0x245F + int(after.group(1)))) if after and int(after.group(1) or 1) <= 20 else ""
+        out.append(f"{doc}:{knowledge.locator(m.group('n'), re.sub(r'[의\s]', '', m.group('sub') or '') or None)}{unit}")
+    return list(dict.fromkeys(out))
+
+
 def refs(db, *texts: str) -> list[dict]:
     """여러 문장의 조문 표기를 자료 패키지 조문으로(있는 것만). [{'id','document_name','article_locator','title'}]"""
     ids: list[str] = []

@@ -1,0 +1,9 @@
+/* 로그인 전 복구 화면(2027-01-02) */
+.rc-wrap { flex: 0 1 760px; min-width: 0; margin: 0 auto; padding: 48px 24px; display: flex; flex-direction: column; gap: 16px; overflow-y: auto; }
+.rc-wrap > header h1 { margin: 0; font-size: 26px; letter-spacing: -.01em; }
+.rc-wrap > header p { margin: 8px 0 0; font-size: 15px; line-height: 1.7; max-width: 38em; }
+.rc-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-top: 8px; }
+.rc-row .f { flex: 1 1 260px; }
+.rc-row + * { margin-top: 10px; }
+.rc-ack { display: flex; gap: 6px; margin: 8px 0; }
+.rc-over summary { cursor: pointer; }

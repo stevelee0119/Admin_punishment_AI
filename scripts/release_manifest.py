@@ -37,9 +37,11 @@ def build(files: list[Path], versions: dict) -> dict:
             "created_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
 
 
-def sign(manifest: dict, key_pem: bytes, key_id: str) -> dict:
-    from cryptography.hazmat.primitives.serialization import load_pem_private_key
-    key = load_pem_private_key(key_pem, password=None)
+def sign(manifest: dict, key, key_id: str) -> dict:
+    """key는 열어 둔 Ed25519 개인키 또는 암호 없는 PEM 글."""
+    if isinstance(key, bytes):
+        from cryptography.hazmat.primitives.serialization import load_pem_private_key
+        key = load_pem_private_key(key, password=None)
     return {"manifest": manifest, "signing_key_id": key_id, "signature": base64.b64encode(key.sign(canonical(manifest))).decode()}
 
 
@@ -63,10 +65,9 @@ def main() -> int:
         if not a.key_id:
             print("--key-id가 필요합니다.", file=sys.stderr)
             return 2
-        if ROOT in Path(a.key).resolve().parents:
-            print("개인키를 저장소 안에 둘 수 없습니다.", file=sys.stderr)
-            return 2
-        out = sign(m, Path(a.key).read_bytes(), a.key_id)
+        sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I로 실행해도 옆의 signing.py를 찾게
+        from signing import load_private
+        out = sign(m, load_private(Path(a.key)), a.key_id)
     else:
         out = {"manifest": m, "signing_key_id": None, "signature": None, "note": "서명 전 목록입니다. 발행 담당 PC에서 서명해야 반입할 수 있어요."}
     Path(a.out).write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")

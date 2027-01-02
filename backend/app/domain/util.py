@@ -78,6 +78,28 @@ def write_synced(path, data: bytes) -> None:
         os.fsync(fh.fileno())
 
 
+def replace_synced(path, data: bytes | str) -> None:
+    """작은 상태 파일을 통째로 바꿔 쓴다: 옆에 쓰고 디스크에 내린 뒤 이름을 바꾼다. 도중에 꺼져도 앞 내용이나 새 내용 중 하나다."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    write_synced(tmp, data.encode("utf-8") if isinstance(data, str) else data)
+    os.replace(tmp, path)
+
+
+def load_json(path, kind: type):
+    """상태 파일을 읽는다. 없으면 (None, False). 깨졌거나 모양이 다르면 옆으로 치우고('.damaged') (None, True)."""
+    try:
+        value = json.loads(path.read_bytes().decode("utf-8"))
+    except FileNotFoundError:
+        return None, False
+    except ValueError:
+        value = None
+    if isinstance(value, kind):
+        return value, False
+    os.replace(path, path.with_name(path.name + ".damaged"))
+    return None, True
+
+
 def free_path(folder, base: str, suffix: str):
     """폴더에서 비어 있는 이름: '이름.확장자', 이미 있으면 '이름(2).확장자'… 기존 파일(열려 있을 수 있음)을 덮어쓰지 않는다."""
     path, i = folder / f"{base}{suffix}", 2

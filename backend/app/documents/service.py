@@ -14,10 +14,10 @@ from ..domain.util import dumps, loads
 from ..repositories.db import Database
 from ..retrieval import knowledge
 from ..services import allegation as AL, consistency
-from . import aimark, catalog_forms as F, layout, package
-from .hangul import HANGUL_MARK, hangul_version
+from . import agree, aimark, catalog_forms as F, layout, package
+from .hangul import hangul_version
 from .templates import CATALOG, ROLES, TemplateDef, _template_of, doc_overrides, editable_keys, form_label, templates_for_step
-from .versions import _render, _version_dto, _version_row, _with_context, load_blob, store_version
+from .versions import HANGUL_MARK, _render, _version_dto, _version_row, _with_context, load_blob, store_version
 
 
 def _usable(type_id: str, development: bool):
@@ -57,6 +57,7 @@ def layout_for(db: Database, case: dict, type_id: str, development: bool,
     ai_marked = 1 in (t.step, *t.also_steps) and _mark_polished(lay, case)
     return {"type_id": type_id, "title": t.title, "available": available, "reason": why, "form_label": form_label(t),
             "layout": lay, "missing": missing, "case_revision": case["revision"], "ai_marked": ai_marked, "hangul": hangul,
+            "disagree": agree.disagree(case, t),  # 직접 고친 칸이 지금 사건 정보와 어긋나면 초안 위에 알린다(2027-01-02)
             # 초안에서 바로 고칠 수 있는 칸(작성자란, 대본 §3.2)과 지금 쓰는 작성자 정보
             "editable": ["writer"] if any(k == "writer" for _l, k in t.lines) else [], "writer": F.writer(case),
             # 직접 고칠 수 있는 칸: 칸 키·이름표·지금 값(자동으로 채운 값 또는 사용자가 고친 값)·고쳤는지
@@ -146,19 +147,21 @@ def generate(db: Database, blobs_dir: Path, blob_key: bytes, case: dict, type_id
         return store_version(db, blobs_dir, blob_key, case["id"], t, cur, data, values, missing)
 
 
-def _stop_on_mismatch(db: Database, case: dict, v, confirms_allegation: bool) -> None:
+def _stop_on_mismatch(db: Database, case: dict, v, confirms_allegation: bool, data: bytes) -> None:
     """직접 고친 글과 사건 정보의 남은 불일치·지금 계급에 없는 건명은 반드시 알린다(2027-01-01 사용자 결정).
     담당자가 확인하고 '그대로 작성 완료'를 누르면 완료한다(2026-12-03 '작성 완료를 막지 않는다'와 함께 지킴)."""
     blob = v["snapshot_json"] or ""
-    if HANGUL_MARK in blob:  # 한글에서 저장한 판은 값 묶음이 없어 지금 값으로 본다
+    from_hangul = HANGUL_MARK in blob
+    if from_hangul:  # 한글에서 저장한 판은 값 묶음이 없어 지금 값으로 본다
         blob = dumps({k: x for k, x in _template_of(v["type_id"]).build_values(_with_context(db, case))[0].items() if k != "__ops__"})
     texts = [m["text"] for m in consistency.in_document(case, None if confirms_allegation else blob)]
+    texts += agree.before_completion(db, case, _template_of(v["type_id"]), data, from_hangul)
     if texts:
         raise ApiError(422, "MISMATCH_UNRESOLVED", " ".join(texts) + " 대화나 한글에서 고치거나, 확인한 내용이면 ‘그대로 작성 완료’를 눌러 주세요.",
                        details={"mismatches": texts})
 
 
-def complete(db: Database, version_id: str, case: dict, body: dict, confirms_allegation: bool = False) -> dict:
+def complete(db: Database, blobs_dir: Path, blob_key: bytes, version_id: str, case: dict, body: dict, confirms_allegation: bool = False) -> dict:
     """confirms_allegation: 이 완료로 혐의사실을 확정하는 경우(별지 제1호·붙임, app.doc_complete) '혐의사실 확정' 빈 항목은 막지 않는다."""
     v = _version_row(db, version_id)
     if case["id"] != v["case_id"]:
@@ -185,6 +188,6 @@ def complete(db: Database, version_id: str, case: dict, body: dict, confirms_all
     if reasons:
         raise ApiError(422, "COMPLETION_BLOCKED", " ".join(reasons), details={"reasons": reasons, "missing": missing})
     if body.get("accept_mismatch") is not True:
-        _stop_on_mismatch(db, case, v, confirms_allegation)
+        _stop_on_mismatch(db, case, v, confirms_allegation, load_blob(db, blobs_dir, blob_key, v["blob_id"]))
     db.x("UPDATE document_versions SET status = 'completed' WHERE id = ?", (version_id,))
     return _version_dto(db.q1("SELECT * FROM document_versions WHERE id = ?", (version_id,)))

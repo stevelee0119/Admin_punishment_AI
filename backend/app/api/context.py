@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 
 from ..domain.errors import ApiError
+from ..domain.util import replace_synced
 from ..inference.base import UnavailableAdapter
 
 
@@ -60,5 +61,4 @@ def load_ai_off(data_dir: Path) -> bool:
 
 
 def save_ai_off(data_dir: Path, off: bool) -> None:
-    data_dir.mkdir(parents=True, exist_ok=True)
-    (data_dir / PREFS_FILE).write_text(json.dumps({"ai_off": bool(off)}), "utf-8")
+    replace_synced(data_dir / PREFS_FILE, json.dumps({"ai_off": bool(off)}))

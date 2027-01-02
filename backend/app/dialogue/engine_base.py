@@ -117,6 +117,8 @@ def _state(db: Database, case_id: str, step: int) -> dict:
 
 
 def _save(db: Database, case_id: str, step: int, st: dict) -> None:
+    if st.get("done"):
+        st.pop("resumed", None)  # 업데이트로 다시 연 단계를 마쳤다(resume.py)
     case_svc.save_draft(db, case_id, step, "dialogue", st)
 
 

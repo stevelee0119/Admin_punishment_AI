@@ -13,9 +13,9 @@ export function UpdateCard() {
   const pick = () => { commit.reset(); inspect.mutate(); };
   return (
     <div className="card">
-      <b>자료 업데이트(법령·서식 원문)</b>
-      <p className="nt">운영자에게 받은 업데이트 파일(.daup)을 <b>[파일 선택]</b>으로 고르면 발행자 서명과 내용을 먼저 검사해요. 검사 결과를 보고 <b>[업데이트 적용]</b>을 누르면 반영돼요.
-        적용 전에 자동으로 안전 백업하고, 이미 만든 문서와 사건별 수신처는 바꾸지 않아요. 앱 실행파일 업데이트는 설치 프로그램으로 해요.</p>
+      <b>파일로 자료 업데이트(법령·참고자료)</b>
+      <p className="nt">업데이트 서버에 연결되지 않는 PC에서 써요. 운영자에게 받은 업데이트 파일(.daup)을 <b>[파일 선택]</b>으로 고르면 발행자 서명과 내용을 먼저 검사해요. 검사 결과를 보고 <b>[업데이트 적용]</b>을 누르면 반영돼요.
+        적용 전에 자동으로 안전 백업하고, 이미 만든 문서와 사건별 수신처는 바꾸지 않아요.</p>
       {IS_DESKTOP ? (
         <div><button className="btn pri" disabled={inspect.isPending} onClick={pick}>{inspect.isPending ? '검사 중…' : '파일 선택'}</button></div>
       ) : (

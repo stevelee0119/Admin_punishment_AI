@@ -12,14 +12,13 @@
 """
 from __future__ import annotations
 
-from datetime import date
 import math
 import re
 
 from .passages import doc_frequency, in_force
 from .. import logs
 from ..repositories.db import Database
-from . import ranges
+from . import asof, ranges
 from .passages import QUOTE_MAX, _AMEND, _HANG, _HO, _MOK, _paragraphs, keywords
 from .synonyms import expand
 
@@ -94,11 +93,10 @@ def first_paragraph(text: str) -> str | None:
 
 
 def legal_rows(db: Database, on_date: str | None = None) -> list:
-    """on_date(기본: 오늘)에 시행 중인 조문만. 시행 전·실효된 판(같은 조문의 다른 시행일 판)은 근거로 쓰지 않는다."""
-    day = on_date or date.today().isoformat()
+    """조문마다 한 판만. 행위를 평가하는 조문(의무·양정·시효 등)은 행위일(on_date)의 글, 절차 조문은 지금 시행 중인 글(retrieval/asof.py)."""
     return [r for r in db.q(f"SELECT * FROM source_articles WHERE doc_id IN ({','.join('?' * len(LEGAL_DOCS))})", LEGAL_DOCS)
             if (r["chapter"] or "") not in EXCLUDED_CHAPTERS
-            and in_force(r, day)]
+            and in_force(r, asof.text_day(r, on_date))]
 
 
 def _idf(kws: list[str], rows: list) -> dict[str, float]:
@@ -238,7 +236,7 @@ def find_sources(db: Database, question: str, k: int = 3, on_date: str | None = 
             texts[r["id"]] = r["text"]
         out.append({"id": r["id"], "doc_id": r["doc_id"], "document_name": r["document_name"], "document_kind": r["document_kind"],
                     "article_locator": r["article_locator"], "title": r["title"], "chapter": r["chapter"], "review_state": r["review_state"],
-                    "quotes": quotes, "score": round(s, 3)})
+                    "quotes": quotes, "score": round(s, 3), **({"as_of": n} if (n := asof.note(db, r, on_date)) else {})})
     _add_leads(out, texts, used)
     if reference:
         out.extend(_references(db, question, semantic, alone=not out))

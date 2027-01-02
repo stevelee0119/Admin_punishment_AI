@@ -10,12 +10,14 @@ from ..domain.util import dumps, loads, new_id, now_utc, write_synced
 from ..repositories.db import Database
 from ..security import crypto
 from ..rules.engine import RULESET_VERSION
+from ..version import made_by
 from . import hwpx, numbering, official, part, tablebreak, textsize
 from .catalog_forms import REF_ARTICLES
 from .templates import TemplateDef, _template_bytes, _template_of
 
 
 BLOB_FORMAT = b"da-blob-v1"
+HANGUL_MARK = "__hangul__"  # 판(version) 값 묶음에 이 표지가 있으면 한글에서 저장한 파일로 만든 판
 
 
 def _render(t: TemplateDef, values: dict) -> bytes:
@@ -55,11 +57,19 @@ def store_version(db: Database, blobs_dir: Path, blob_key: bytes, case_id: str, 
     blob_id, digest = _store_blob(db, blobs_dir, blob_key, data, "application/hwp+zip")
     vid = new_id()
     db.x("INSERT INTO document_versions(id, document_id, version_no, case_revision, snapshot_json, template_id, template_version, "
-         "ruleset_version, status, missing_json, review_required, blob_id, digest, created_at) "
-         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, 0, ?, ?, ?)",
-         (vid, did, n, revision, dumps(snapshot), t.type_id, t.version, RULESET_VERSION, dumps(missing), blob_id, digest, now_utc()))
+         "ruleset_version, status, missing_json, review_required, blob_id, digest, created_at, made_by) "
+         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, 0, ?, ?, ?, ?)",
+         (vid, did, n, revision, dumps(snapshot), t.type_id, t.version, RULESET_VERSION, dumps(missing), blob_id, digest, now_utc(), made_by(db)))
     db.x("UPDATE documents SET latest_version_id = ? WHERE id = ?", (vid, did))
     return _version_dto(db.q1("SELECT * FROM document_versions WHERE id = ?", (vid,)))
+
+
+def renew_drafts(db: Database) -> None:
+    """프로그램·자료가 업데이트된 뒤: 예전 것으로 만든 초안은 다음에 쓸 때 새로 만들게 표시한다(2027-01-02 사용자 결정: 처리 중인 사건에도 새 절차·자료).
+    작성 완료한 문서와 한글에서 고친 판은 사람이 확정한 글이라 두고, 지금 값과 다르면 완료 전 대조(agree)가 알린다."""
+    db.x("UPDATE document_versions SET review_required = 1 WHERE status = 'draft' AND review_required = 0 AND made_by IS NOT ? "
+                "AND instr(snapshot_json, ?) = 0 AND document_id IN (SELECT d.id FROM documents d JOIN cases c ON c.id = d.case_id WHERE c.lifecycle = 'active')",
+         (made_by(db), HANGUL_MARK))
 
 
 def load_blob(db: Database, blobs_dir: Path, blob_key: bytes, blob_id: str) -> bytes:

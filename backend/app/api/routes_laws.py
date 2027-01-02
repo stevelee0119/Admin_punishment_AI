@@ -5,7 +5,7 @@ ctx는 create_app이 만든 공용 상태(설정·잠금 해제 상태·지금 A
 """
 from __future__ import annotations
 
-from ..retrieval import knowledge
+from ..retrieval import knowledge, relies
 from fastapi import Request
 from starlette.concurrency import run_in_threadpool
 import json
@@ -15,6 +15,13 @@ from ..retrieval import terms
 
 def register(app, ctx) -> None:
     # ---------- 법령·서식 ----------
+    @app.get("/v1/knowledge/law-status")
+    async def law_status(request: Request):
+        """법령 자료만 먼저 바뀌어 이 프로그램의 기준·안내가 확인하지 못한 조문(없으면 빈 목록)."""
+        ov = ctx.session(request)
+        gone = await ctx.off(relies.changed, ov.db)
+        return _ok({"changed": [{"id": i, "name": n} for i, us in gone.items() for n in relies.names(ov.db, [i + u for u in us])]}, request.state.rid)
+
     @app.get("/v1/knowledge/documents")
     async def kn_docs(request: Request):
         ov = ctx.session(request)

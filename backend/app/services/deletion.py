@@ -13,12 +13,12 @@ import hashlib
 import hmac
 import json
 import logging
-import os
 import secrets
 import time
 from pathlib import Path
 
 from ..domain.errors import ApiError, revision_conflict
+from ..domain.util import load_json, replace_synced
 from ..config import OPEN_COPIES
 from ..documents import opencopies
 from ..repositories.db import Database
@@ -176,20 +176,18 @@ def delete_many(db: Database, data_dir: Path, blobs_dir: Path, body: dict) -> di
 
 def _write_journal(data_dir: Path, rels: list[str]) -> None:
     jp = data_dir / JOURNAL
-    pending = json.loads(jp.read_text("utf-8")) if jp.exists() else []
-    tmp = jp.with_suffix(".tmp")
-    tmp.write_text(json.dumps(sorted(set(pending + rels))), "utf-8")
-    os.replace(tmp, jp)
+    replace_synced(jp, json.dumps(sorted({*(load_json(jp, list)[0] or []), *rels})))
 
 
 def cleanup_blobs(db: Database, data_dir: Path, blobs_dir: Path) -> int:
     """정리 journal에 남은 blob 파일을 지운다. DB에 더 이상 기록이 없는 파일만 지운다
     (삭제 트랜잭션이 실패해 기록이 남아 있으면 파일도 남긴다)."""
     jp = data_dir / JOURNAL
-    if not jp.exists():
-        return 0
+    rels, broken = load_json(jp, list)
+    if broken:  # 어느 파일이었는지 모르므로 모두 살핀다
+        rels = [p.name for p in blobs_dir.glob("*") if p.is_file()]
     n = 0
-    for rel in json.loads(jp.read_text("utf-8")):
+    for rel in rels or []:
         p = blobs_dir / rel
         if db.q1("SELECT 1 FROM managed_blobs WHERE relative_path = ?", (rel,)):
             continue
@@ -197,6 +195,7 @@ def cleanup_blobs(db: Database, data_dir: Path, blobs_dir: Path) -> int:
             p.unlink()
             n += 1
     jp.unlink(missing_ok=True)
+    jp.with_name(jp.name + ".damaged").unlink(missing_ok=True)
     return n
 
 

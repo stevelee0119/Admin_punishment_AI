@@ -44,7 +44,7 @@ export function DocEditDialog({ c, typeId, title, fields, onClose }: { c: Case; 
           <h3 className="tt" style={{ flex: 1 }}>{title} — 내용 고치기</h3>
           <button type="button" className="btn sm ghost" aria-label="닫기" onClick={onClose}>×</button>
         </div>
-        <p className="nt">이 사건의 이 문서에만 반영돼요. 사건 정보가 바뀌어도 직접 고친 칸은 그대로 남아요. 혐의사실은 대화에서 고치고, 결재칸·징계권자의 조치란은 고칠 수 없어요.</p>
+        <p className="nt">이 사건의 이 문서에만 반영돼요. 사건 정보가 바뀌어도 직접 고친 칸은 그대로 남고, 어긋나면 초안 위와 작성 완료 때 알려 드려요. 혐의사실은 대화에서 고치고, 결재칸·징계권자의 조치란은 고칠 수 없어요.</p>
         <form onSubmit={(e) => { e.preventDefault(); submit(); }} style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: '60vh', overflowY: 'auto' }}>
           {fields.map((f, i) => (
             <div className="f" key={f.key}>

@@ -3,7 +3,7 @@ export type KnowledgeState = 'known' | 'explicitly_none' | 'not_applicable' | 'u
 export type Cell = { value: any; knowledge_state: KnowledgeState; revision: number };
 export type Entity = { id: string; position: number; fields: Record<string, Cell> };
 export type Act = Entity;
-export type StepState = { step: number; state: string; needs_review: boolean; open_items?: string[] };
+export type StepState = { step: number; state: string; needs_review: boolean; open_items?: string[]; resume?: boolean };
 
 export type Case = {
   id: string;
@@ -123,6 +123,8 @@ export type StepInfo = {
   implemented: boolean;
   milestone: string | null;
   documents: DocEntry[];
+  /** 전달한 뒤 내용이 달라진 문서(모든 단계의 문서, 다시 전달하고 일시를 적으면 사라짐) */
+  delivered_changed?: string[];
   briefing?: { purpose: string; tasks: { id: string; text: string; status: 'done' | 'todo' | 'info'; docs: string[]; sources: Article[] }[] };
   drafts: Record<string, { content: any; saved_at: string }>;
   can_enter: boolean;

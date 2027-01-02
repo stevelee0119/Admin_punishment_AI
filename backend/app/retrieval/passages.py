@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from datetime import date
 
 
 ARTICLE_NO = re.compile(r"제\s*(\d+)\s*조(?:\s*의\s*(\d+))?")  # 조문 번호
@@ -84,6 +85,11 @@ def _ref_paragraphs(text: str) -> list[str]:
 def in_force(r, day: str) -> bool:
     """그날 시행 중인 조문인가(시행일이 적히지 않은 쪽은 제한이 없는 것으로 본다)."""
     return (not r["effective_from"] or r["effective_from"] <= day) and (not r["effective_to"] or r["effective_to"] >= day)
+
+
+def ended(r) -> bool:
+    """이미 바뀌어 더는 시행되지 않는 옛 판인가. 법령 목록·검색에서는 빼고, 행위 당시 글을 볼 때만 쓴다."""
+    return bool(r["effective_to"]) and r["effective_to"] < date.today().isoformat()
 
 
 def locator(number, sub=None) -> str:

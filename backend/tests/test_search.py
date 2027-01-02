@@ -2,20 +2,21 @@
 from __future__ import annotations
 
 from app.retrieval import knowledge as K
+from app.retrieval.passages import ended
 from tests.test_dialogue_engine import _db
 
 ALL = 100000
 
 
 def _truth(db, *terms) -> set:
-    rows = db.q("SELECT id, title || char(10) || text AS hay FROM source_articles")
-    return {r["id"] for r in rows if all(t in r["hay"] for t in terms)}
+    rows = db.q("SELECT id, effective_to, title || char(10) || text AS hay FROM source_articles")
+    return {r["id"] for r in rows if not ended(r) and all(t in r["hay"] for t in terms)}  # 끝난 옛 판은 행위 때의 글을 볼 때만 쓴다
 
 
 def _compact_truth(db, phrase) -> set:
     p = phrase.replace(" ", "")
-    rows = db.q("SELECT id, title || text AS hay FROM source_articles")
-    return {r["id"] for r in rows if p in "".join(r["hay"].split())}
+    rows = db.q("SELECT id, effective_to, title || text AS hay FROM source_articles")
+    return {r["id"] for r in rows if not ended(r) and p in "".join(r["hay"].split())}
 
 
 def _ids(db, q):

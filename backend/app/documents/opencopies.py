@@ -14,10 +14,9 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-import os
 from pathlib import Path
 
-from ..domain.util import now_utc
+from ..domain.util import now_utc, replace_synced
 from ..repositories.db import Database
 from ..services import cases as case_svc
 from .hangul import hangul_version
@@ -56,9 +55,7 @@ def _write_journal(data_dir: Path, entries: list[dict]) -> None:
     if not entries:
         jp.unlink(missing_ok=True)
         return
-    tmp = jp.with_suffix(".tmp")
-    tmp.write_text(json.dumps(entries, ensure_ascii=False), "utf-8")
-    os.replace(tmp, jp)
+    replace_synced(jp, json.dumps(entries, ensure_ascii=False))
 
 
 def pending(data_dir: Path) -> int:

@@ -143,7 +143,7 @@ def _ai_duty_option(db, art: str, act_date: str | None) -> dict | None:
 
 
 def fallback_duty(db, act_date: str | None) -> dict | None:
-    b = DU._build(db, [(FALLBACK_DUTY, 1, 4)], act_date)  # noqa: SLF001
+    b = DU._fixed(db, [(FALLBACK_DUTY, 1, 4)], act_date)  # noqa: SLF001
     return {**b, "reason": FALLBACK_REASON, "fallback": True} if b else None
 
 

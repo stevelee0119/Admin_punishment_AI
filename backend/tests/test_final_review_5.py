@@ -10,7 +10,9 @@ from tests.test_dialogue_review import _new
 
 def test_sources_only_effective_and_unique(api):
     db = _db(api)
-    for day, bad in (("2026-11-30", "LAW_MPA:제59조@2026-12-10"), ("2026-12-15", "LAW_MPA:제59조")):
+    # 제59조는 절차 조문이라 행위일이 개정 앞이어도 지금 시행 중인 판 하나만 보인다(2027-01-02 사용자 결정: 판정은 새 자료 기준).
+    # 행위 때의 글로 답하는 조문은 test_asof_0102가 본다.
+    for day, bad in (("2026-11-30", "LAW_MPA:제59조"), ("2026-12-15", "LAW_MPA:제59조")):
         s = A.find_sources(db, "징계의 절차는 어떻게 되나요?", on_date=day)
         keys = [(x["doc_id"], x["article_locator"]) for x in s]
         assert len(keys) == len(set(keys)) and bad not in [x["id"] for x in s], (day, keys)

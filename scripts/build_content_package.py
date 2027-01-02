@@ -21,6 +21,10 @@ from pathlib import Path
 from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import law_changes  # noqa: E402
+from check_law_updates import squash  # noqa: E402
+
 RAW = ROOT / "packages/content/raw"
 OUT = ROOT / "packages/content/dev-package"
 RETRIEVED_AT = "2026-11-29"
@@ -161,6 +165,43 @@ def byeolpyo_articles(src: dict) -> list[dict]:
     return out
 
 
+HISTORY = RAW / "history"  # 옛 판: scripts/build_law_history.py(조문)·build_byeolpyo_text.py --history(별표)
+
+
+def with_history(src: dict, arts: list[dict], in_force: str) -> list[dict]:
+    """조문마다 개정·부칙을 붙이고(history.changes), 행위 당시 글을 따르는 조문은 옛 판도 함께 넣는다.
+    history.since: 이 자료가 글을 확실히 아는 첫날. 그 전 행위면 화면이 '그때 글을 확인하지 못했다'고 밝힌다."""
+    f = HISTORY / f"{src['doc_id']}.json"
+    old = json.loads(f.read_text("utf-8")) if f.exists() else {"versions": [], "articles": {}, "supplements": []}
+    sups = law_changes.supplements((RAW / src["file"]).read_text("utf-8").splitlines())
+    sups += [s for s in law_changes.supplements(old["supplements"]) if s["law"] not in {x["law"] for x in sups}]
+    marked = any(law_changes.amended(a["text"]) for a in arts if not a["article_locator"].startswith("별표"))  # 개정 표시를 다는 문서인가(훈령은 아님)
+    first = {loc: old["versions"][0]["effective"] for loc in old["articles"]}
+    for b in sorted((HISTORY / "byeolpyo").glob(f"{src['doc_id']}_*.json")):
+        rec = json.loads(b.read_text("utf-8"))
+        first[rec["number"]] = min(rec["effective_from"], first.get(rec["number"], "9999"))
+        if not rec.get("same_as_current"):
+            old["articles"].setdefault(rec["number"], []).append({"seen": rec["effective_from"], "text": "\n".join(rec["lines"])})
+    out = []
+    for a in arts:
+        loc = a["article_locator"]
+        rows = [{**a, "history": {"since": None, "changes": law_changes.changes(a, sups)}}]
+        if not a["effective_from"]:  # 아직 시행 전인 판(@시행일)은 이력을 붙이지 않는다
+            texts = old["articles"].get(loc, [])
+            if loc.startswith("별표") and texts:
+                texts = [*texts, {"seen": in_force, "text": a["text"]}]
+            vs = law_changes.versions(a, texts, sups, squash, marked)
+            for v in vs[:-1]:
+                rec = {**a, "id": f"{a['id']}@{v['effective_from']}", **v, "deleted": False}
+                rows.insert(-1, {**rec, "history": {"since": None, "changes": law_changes.changes(rec, sups)}})
+            if len(vs) > 1:
+                rows[-1]["effective_from"] = vs[-1]["effective_from"]
+            for r in rows:
+                r["history"]["since"] = vs[0]["effective_from"] or first.get(loc)
+        out += rows
+    return out
+
+
 def main() -> int:
     import argparse  # noqa: PLC0415
     ap = argparse.ArgumentParser()
@@ -170,7 +211,7 @@ def main() -> int:
     docs, arts, atts = [], [], []
     for s in SOURCES:
         m, a, t = parse(s)
-        a += byeolpyo_articles(s)
+        a = with_history(s, a + byeolpyo_articles(s), m["in_force_as_of"])
         docs.append({**m, "article_count": len(a), "attachment_count": len(t)})
         arts += a
         atts += t

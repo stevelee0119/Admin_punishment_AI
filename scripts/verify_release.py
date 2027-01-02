@@ -1,6 +1,6 @@
 """설치본 반입 목록 검증(계획 4 Task 2). 반입 PC 또는 정보보호 담당 PC에서 실행한다(인터넷 불필요).
 
-서명 키는 앱에 내장된 신뢰 공개키(backend/app/updates/trusted_keys.json, 자료 업데이트와 같은 키 체계)를 쓴다.
+서명 키는 앱에 내장된 신뢰 공개키(packages/content/trusted_keys.json, 자료 업데이트와 같은 키 체계)를 쓴다.
 사용: python3 -I scripts/verify_release.py --signed release.json --dir <설치 파일이 있는 폴더>
 문제가 없으면 '검증 통과'와 종료 코드 0, 있으면 문제 목록과 종료 코드 1.
 """
@@ -61,7 +61,7 @@ def verify(signed: dict, public_keys: dict[str, bytes], files_dir: Path) -> list
 
 
 def trusted_keys() -> dict[str, bytes]:
-    raw = json.loads((ROOT / "backend/app/updates/trusted_keys.json").read_text(encoding="utf-8"))
+    raw = json.loads((ROOT / "packages/content/trusted_keys.json").read_text(encoding="utf-8"))
     keys = raw.get("keys", raw) if isinstance(raw, dict) else {}
     return {k: base64.b64decode(v) for k, v in keys.items() if isinstance(v, str)}
 

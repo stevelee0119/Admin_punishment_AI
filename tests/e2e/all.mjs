@@ -14,7 +14,7 @@ process.chdir(path.join(root, 'apps/web'));
 const server = await createServer({ server: { port: 5173, strictPort: true } });
 await server.listen();
 let failed = 0;
-for (const name of ['walkthrough', 'forms', 'recover', 'later', 'errors']) {  // 뒤 시험이 앞 시험이 만든 비밀번호·사건을 쓴다
+for (const name of ['walkthrough', 'forms', 'recover', 'later', 'errors', 'broken']) {  // 뒤 시험이 앞 시험이 만든 비밀번호·사건을 쓴다
   const code = await new Promise((r) => spawn(process.execPath, [path.join(root, 'tests/e2e', name + '.mjs'), path.join(out, name)], { stdio: 'inherit' }).on('exit', r));
   console.log(`== ${name}: ${code === 0 ? '통과' : '실패'}`);
   if (code !== 0) failed++;

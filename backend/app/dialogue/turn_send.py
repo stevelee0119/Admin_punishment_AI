@@ -5,20 +5,31 @@ from ..domain.casefields import act_day
 from .. import logs
 from ..domain.util import loads
 from ..repositories.db import Database
-from ..retrieval import answer, cite, knowledge, notes, precedents, rerank, semantic, terms
+from ..retrieval import answer, asof, cite, knowledge, notes, precedents, relies, rerank, semantic, terms
 from ..services import allegation as A_, advice, procedure
 from ..services.conversation import _add_message, _procedure_q, _related_articles
 from . import ahead as AH, charges as CH, copy as C, duty as DU, place as P, plan, questions as QS, recommend as RC
 from .engine_base import _CITE_TYPES, _STORE_AS
 from .engine_ctx import _RECOMMENDER, _RECOMMEND_LATER, _act, _act_label, _rec_shown, _rec_sig
-from .engine_interp import _act_date
-from .engine_msgs import _example, _preview
+from .engine_interp import _act_days
+from .engine_msgs import _WORD, _example, _preview, _show
 from .questions.step2 import _duty_options
 from .engine_public import _shown_changes
 from .engine_slots import _charge_options
 from .engine_slots import charge_sig
 from . import cells
 from . import directedit as DE
+
+
+def law_changed(db: Database, payload: dict, slot: str | None = None) -> list[str]:
+    """이 안내·질문이 기대는 조문 가운데 글이 바뀐 것의 이름. 글에 적힌 조문, 함께 보이는 원문, 그 질문의 유의사항 근거를 본다."""
+    if not relies.changed(db):
+        return []
+    said = cite.places(" ".join(str(payload.get(k) or "") for k in ("title", "text", "why")))
+    shown = [str(s.get("id")) for s in payload.get("sources") or [] if isinstance(s, dict)]
+    gi = (QS.of(slot).guide or QS.of(slot).advice) if slot else None
+    behind = [i for a in advice.ADVICE if gi and a.guide_item == gi for i in a.source_ids]
+    return relies.names(db, relies.lapsed(db, [*said, *shown, *behind]))
 
 
 def _msg(db: Database, case: dict, step: int, role: str, mtype: str, payload: dict, rid) -> dict:
@@ -28,6 +39,8 @@ def _msg(db: Database, case: dict, step: int, role: str, mtype: str, payload: di
         found = [r for r in cite.refs(db, str(payload.get("text") or ""), str(payload.get("why") or "")) if r["id"] not in shown]
         if found:
             payload = {**payload, "refs": found}
+    if role == "assistant" and mtype in _CITE_TYPES and (gone := law_changed(db, payload, payload.get("slot") if mtype == "question" else None)):
+        payload = {**payload, "law_changed": gone}  # 프로그램의 글은 바뀌기 전 조문에 맞춘 것이라고 함께 알린다(2027-01-02)
     if mtype in _STORE_AS:
         m = _add_message(db, case["id"], step, role, _STORE_AS[mtype], {**payload, "kind": mtype}, rid)
         return {**m, "type": mtype}
@@ -188,9 +201,15 @@ def _current(case: dict, step: int, st: dict) -> cells.Question | None:
     return plan.next_question(case, step, st)
 
 
+def _named(c: dict) -> dict:
+    """고르는 값('request', ['harassment'])에는 화면에 보일 우리말 이름을 함께 준다."""
+    chosen = c["new"] if isinstance(c["new"], list) else [c["new"]]
+    return {**c, "shown": _show(c["new"])} if chosen and all(str(x) in _WORD for x in chosen) else c
+
+
 def _applied_msg(db, case, step, text: str, changes: list[dict], u, rid) -> dict:
     """반영 알림: 바뀐 값·되돌릴 메시지·(1~4단계) 혐의사실 문장 미리 보기."""
-    payload = {"text": text, "changes": _shown_changes(changes, step), "undo_message_id": u["id"]}
+    payload = {"text": text, "changes": [_named(c) for c in _shown_changes(changes, step)], "undo_message_id": u["id"]}
     pv = _preview(case, changes) if step <= 4 else None
     if pv:
         payload.update(preview=pv, preview_head=C.PREVIEW)
@@ -217,7 +236,8 @@ def _answer_msg(db, case, step, qtext, rid, can_summarize: bool = False, search_
         return guided()
     prev = _prev_question(db, case["id"])
     joined = answer.follow_up(prev, qtext)  # 이어 묻기: 짧은 후속 질문은 앞 질문과 합쳐 찾는다
-    on_date = _act_date(case)  # 행위일에 시행 중인 조문(없으면 오늘). 화면에 기준일을 함께 보인다.
+    days = _act_days(case)  # 행위를 평가하는 조문은 행위일의 글, 절차 조문은 지금 글(retrieval/asof.py). 여러 건이면 가장 이른 날로 찾고 다른 날의 글을 곁들인다
+    on_date = days[0] if days else None
     # AI가 고른 핵심어(원문 구절)는 문장 앞에 붙여 무게를 더한다. 핵심어만으로 찾으면 문장의 다른 뜻('승인은 누가')을 잃는다(실측).
     query = joined or (f"{search_query} {qtext}" if search_query else qtext)
     # 의미 검색 모델이 있으면 혼합 검색, 재정렬 모델이 있으면 상위 후보를 다시 줄 세운다
@@ -227,11 +247,12 @@ def _answer_msg(db, case, step, qtext, rid, can_summarize: bool = False, search_
     if sources:  # 사용자가 확인한 해석 메모(조문 원문 아님)를 근거 끝에 붙인다(2026-12-02 사용자 요청)
         sources = sources + notes.for_sources(db, sources)
     extra = ({"search_question": joined, "follow_up_of": prev} if joined != search_query else {"search_question": joined, "search_keywords": True}) if joined else {}
-    if on_date:
-        extra["on_date"] = {"date": on_date, "basis": "행위일"}
+    if any("as_of" in s for s in sources):
+        extra["on_date"] = {"date": on_date, "several": len(days) > 1}
+        asof.add_others(db, sources, days[1:])
     if sources:  # 근거 인용 답변(RAG 검색 단계). 답하는 문장 강조는 별도 요청(/messages/{id}/highlight)으로 만든다.
         # 참고 판례(사용자 제공 정리): 근거(sources)와 따로 두어 AI 강조·설명이 판례 요지를 원문처럼 쓰지 않게 한다.
-        precs = precedents.for_question(f"{query} {qtext}", sources)
+        precs = precedents.for_question(db, f"{query} {qtext}", sources)
         if precs:
             extra["precedents"] = {"label": precedents.LABEL, "items": precs}
         # 법령 조문 없이 참고자료(교재)만 찾았으면 그렇게 밝힌다. 교재 글로도 AI 설명을 만든다(2026-12-09 사용자 결정) —

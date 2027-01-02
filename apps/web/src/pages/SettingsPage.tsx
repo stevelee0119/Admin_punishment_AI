@@ -8,6 +8,7 @@ import { BackupCard } from '../components/settings/BackupCard';
 import { RestoreCard } from '../components/settings/RestoreCard';
 import { RoutesCard } from '../components/settings/RoutesCard';
 import { SystemCard } from '../components/settings/SystemCard';
+import { AppUpdateCard } from '../components/settings/AppUpdateCard';
 import { UpdateCard } from '../components/settings/UpdateCard';
 import { DiagnosticsCard } from '../components/settings/DiagnosticsCard';
 import { UpdateManual } from '../components/settings/UpdateManual';
@@ -26,7 +27,7 @@ type SettingsDto = {
 };
 
 // 'AI 설명 검토'는 개발자·운영자에게만 보인다(2026-12-04 사용자 결정). '한글 열기' 설명 항목은 없앴다(문서마다 버튼이 있음).
-const SECTIONS = ['자료·백업', '부대 정보', '수신처', 'AI·PC 사양', 'AI 설명 검토', '자료 업데이트', '비밀번호·본인 확인'] as const;
+const SECTIONS = ['자료·백업', '부대 정보', '수신처', 'AI·PC 사양', 'AI 설명 검토', '업데이트', '비밀번호·본인 확인'] as const;
 const OPERATOR_ONLY: readonly string[] = ['AI 설명 검토'];
 
 /** /settings 설정 (시안 I, PRD §12). */
@@ -75,8 +76,9 @@ export function SettingsPage() {
             <RoutesCard values={(d.values['recipient.routes'] as { purpose: string; destination: string }[]) ?? []}
               onSave={(v) => saveSetting.mutate({ 'recipient.routes': v })} pending={saveSetting.isPending} error={saveSetting.error} />
           )}
-          {sec === '자료 업데이트' && <UpdateCard />}
-          {sec === '자료 업데이트' && <UpdateManual />}
+          {sec === '업데이트' && <AppUpdateCard />}
+          {sec === '업데이트' && <UpdateCard />}
+          {sec === '업데이트' && <UpdateManual />}
           {sec === '부대 정보' && (
             <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div className="f"><label htmlFor="unit">부대명</label>

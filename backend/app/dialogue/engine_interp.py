@@ -241,14 +241,10 @@ def _last_question(db, case_id: str, step: int) -> str | None:
     return str((loads(r["payload_json"]) or {}).get("text") or "") if r else None
 
 
-def _act_date(case) -> str | None:
-    """규정 질문 근거 조문을 고를 기준일: 사건의 행위일(여러 건이면 가장 이른 날, dialogue/duty와 같음). 없으면 None(오늘)."""
-    days = []
-    for a in case.get("acts") or []:
-        v = act_day(a)
-        if isinstance(v, str) and re.match(r"^\d{4}-\d{2}-\d{2}", v):
-            days.append(v[:10])
-    return min(days) if days else None
+def _act_days(case) -> list[str]:
+    """사건의 행위일들(이른 날부터, 같은 날은 한 번). 행위를 평가하는 조문은 이 날의 글을 따른다(retrieval/asof.py)."""
+    days = {v[:10] for a in case.get("acts") or [] if isinstance(v := act_day(a), str) and re.match(r"^\d{4}-\d{2}-\d{2}", v)}
+    return sorted(days)
 
 
 def _defers_current(case: dict, st: dict, cur: cells.Question, text: str) -> bool:

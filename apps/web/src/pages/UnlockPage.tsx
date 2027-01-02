@@ -120,7 +120,7 @@ export function UnlockPage() {
               {errLine}
               <button className="btn pri lg" type="submit" disabled={busy || !pw}>로그인</button>
               <div className="login-foot">
-                <span className="nt login-safe"><LockIcon /> 오프라인·암호화 저장</span>
+                <span className="nt login-safe"><LockIcon /> 이 PC에만 암호화 저장</span>
                 {method === 'questions' ? <button className="btn plain sm" type="button" onClick={openQuestions}>비밀번호를 잊으셨나요?</button>
                   : method === 'recovery_key' ? <button className="btn plain sm" type="button" onClick={() => { setMode('rk'); setErr(null); }}>복구키로 재설정</button>
                   : null}

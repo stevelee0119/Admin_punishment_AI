@@ -127,3 +127,14 @@ test('connection failures are still thrown to the host (it answers BACKEND_UNAVA
     await assert.rejects(b.invoke('cases.list', {}), /fetch failed/);
   } finally { globalThis.fetch = saved; }
 });
+
+test('업데이트 작업은 백엔드로 보내지 않고 데스크톱이 처리한다(2027-01-03)', async () => {
+  const n = calls.length;
+  const b = createBridge({ operations, getBackend: async () => { throw new Error('백엔드를 부르면 안 됨'); }, local: { 'update.status': async () => ({ phase: 'idle' }), 'update.setServer': async (body) => body } });
+  assert.deepEqual(await b.invoke('update.status'), { status: 200, body: { data: { phase: 'idle' } } });
+  assert.deepEqual((await b.invoke('update.setServer', { body: { server: 'http://x' } })).body.data, { server: 'http://x' });
+  assert.equal(calls.length, n);
+  const web = await bridge.invoke('update.status'); // 개발용 웹 화면에는 데스크톱이 없다
+  assert.deepEqual([web.status, web.body.error.code], [501, 'DESKTOP_ONLY']);
+  for (const op of ['update.status', 'update.check', 'update.installNow', 'update.setServer']) assert.equal(operations[op]?.bridge, 'local', op);
+});

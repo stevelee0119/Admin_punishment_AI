@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter, defaultdict
+from ..domain.fields import VIOLATION_LABELS
 from ..services import cases as case_svc
 from . import questions as QS
 from . import copy as C
@@ -46,7 +47,7 @@ def _example(case: dict, slot: str) -> str:
 _WORD = {"unknown": "모름", "exact": "하루", "range": "기간", "free_text": "원문 그대로", "yes": "예", "no": "아니요", "none": "없음",
          "changed": "바뀜", "request": "징계의결요구", "not_required": "징계의결불요구", "warning": "징계의결불요구(서면경고)",
          "withdraw": "철회", "keep": "유지", "not_proceed": "진행하지 않음", "proceed": "진행",
-         "exists": "있음", "ok": "이상 없음", "issue": "확인할 사정 있음", "applicable": "해당", "not_applicable": "해당 없음", "reduced": "감경", "delivered": "교부함", "not_yet": "아직 교부 안 함", "undeliverable": "교부하지 못함"}
+         "exists": "있음", "ok": "이상 없음", "issue": "확인할 사정 있음", "applicable": "해당", "not_applicable": "해당 없음", "reduced": "감경", "delivered": "교부함", "not_yet": "아직 교부 안 함", "undeliverable": "교부하지 못함", **VIOLATION_LABELS}
 
 
 _HIDE = ("/title", "/linked_act_ids", "/date_mode", "/late_arrival")
@@ -163,7 +164,7 @@ def _show(v) -> str:
     if isinstance(v, str) and ISO_DAY_TIME.fullmatch(v):
         return f"{AL.fmt_date(v[:10])} {v[11:]}"
     if isinstance(v, list):
-        return ", ".join(map(str, v)) or "해당 없음"
+        return ", ".join(_WORD.get(str(x), str(x)) for x in v) or "해당 없음"
     return _WORD.get(str(v), str(v))
 
 

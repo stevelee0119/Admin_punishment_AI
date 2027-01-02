@@ -2,7 +2,7 @@
 import { app, dialog } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
-import { createBridge, log, operations, packaged, repo, safeStderr, shell, startBackend } from './env.mjs';
+import { DATA_DIR, OPERATOR, commonDir, createBridge, dataDir, log, modelCandidates, modelManifest, operations, packaged, pins, repo, safeStderr, shell, startBackend } from './env.mjs';
 import { fileDialogs } from './fileDialogs.mjs';
 
 function backendCommand() {
@@ -11,26 +11,27 @@ function backendCommand() {
   return { python: py, args: ['-m', 'app.main'], cwd: path.join(repo, 'backend') };
 }
 
-/** 설치된 모델의 위치를 백엔드에 넘길 환경 변수로. */
+// 모델을 찾을 폴더: 설치 폴더, C:\\ProgramData\\DisciplineAssistant(설치 명령과 자동 업데이트가 넣는 곳)
+export const modelRoots = packaged
+  ? [path.dirname(process.execPath), commonDir(dataDir)]
+  : [repo];
+
+/** 설치된 모델의 위치를 백엔드에 넘길 환경 변수로. 이 버전에 고정한 모델만 넘긴다. */
 function modelEnv() {
   const env = {};
   // AI 모델(2026-12-01 사용자 결정: A.X 4.0 Light 하나로 통합 — 추출·문장 고르기·AI 설명). 약 4.4GB라 설치 파일(NSIS 2GB 한도)에
-  // 넣지 못하고 별도 모델 묶음으로 배포한다. 찾는 순서: 설치 폴더의 models\ax4 → C:\ProgramData\DisciplineAssistant\models\ax4.
-  const modelCandidates = packaged
-    ? [path.join(path.dirname(process.execPath), 'models', 'ax4', 'model-manifest.json'),
-       path.join(process.env.ProgramData || 'C:\\ProgramData', 'DisciplineAssistant', 'models', 'ax4', 'model-manifest.json')]
-    : [path.join(repo, 'models/ax4/model-manifest.json')];
-  const manifest = modelCandidates.find((p) => fs.existsSync(p));
-  if (manifest) env.DA_MODEL_MANIFEST = manifest;
+  // 넣지 못하고 별도 모델 묶음으로 배포한다.
+  const llm = modelManifest('llm', pins.llm.sha256, modelRoots, fs);
+  if (llm) env.DA_MODEL_MANIFEST = llm;
   // 시작할 때 모델이 없으면 백엔드가 요청마다 같은 곳을 다시 찾는다(설치 마지막 화면이 프로그램을 먼저 켜고 모델은 그 뒤에
   // 설치되는 경우, 2026-12-07). 설치 폴더는 백엔드 실행 파일 위치로 알 수 없어 찾을 곳을 넘긴다.
-  else env.DA_MODEL_CANDIDATES = modelCandidates.join(path.delimiter);
+  else env.DA_MODEL_CANDIDATES = modelCandidates('llm', pins.llm.sha256, modelRoots).join(path.delimiter);
   // 의미 검색 모델(e5, 근거 찾기 보조). 없으면 낱말 검색만 쓴다.
-  const embed = packaged ? path.join(process.resourcesPath, 'embed', 'model-manifest.json') : path.join(repo, 'models/e5/model-manifest.json');
-  if (fs.existsSync(embed)) env.DA_EMBED_MANIFEST = embed;
+  const embed = modelManifest('embed', pins.embed.sha256, modelRoots, fs);
+  if (embed) env.DA_EMBED_MANIFEST = embed;
   // 근거 재정렬 모델(찾은 조문을 질문과 함께 읽어 다시 줄 세움, 2026-12-20). 없으면 검색 순서 그대로 쓴다.
-  const rerank = packaged ? path.join(process.resourcesPath, 'rerank', 'model-manifest.json') : path.join(repo, 'models/rerank/model-manifest.json');
-  if (fs.existsSync(rerank)) env.DA_RERANK_MANIFEST = rerank;
+  const rerank = modelManifest('rerank', pins.rerank.sha256, modelRoots, fs);
+  if (rerank) env.DA_RERANK_MANIFEST = rerank;
   return env;
 }
 
@@ -79,18 +80,24 @@ function onBackendExit(code, signal) {
 /** 백엔드 실행 방법을 정하고 bridge를 만든다. 실제로 띄우는 것은 startBackendOnce(화면을 불러온 뒤). */
 export function launchBackend() {
   const cmd = backendCommand();
-  const env = { DA_PROFILE: process.env.DA_PROFILE || (packaged ? 'production' : 'development') };
-  if (process.env.DA_DATA_DIR) env.DA_DATA_DIR = process.env.DA_DATA_DIR;
-  // 개발자·운영자 화면(AI 설명 검토 등, 2026-12-04 사용자 결정): 실행 파일을 --operator로 열거나 DA_OPERATOR=1일 때만.
-  if (process.argv.includes('--operator') || process.env.DA_OPERATOR === '1') env.DA_OPERATOR = '1';
+  const env = { DA_PROFILE: packaged ? 'production' : process.env.DA_PROFILE || 'development', DA_DATA_DIR: DATA_DIR };
+  if (OPERATOR) env.DA_OPERATOR = '1';
   Object.assign(env, modelEnv());
   backendSpec = { ...cmd, env };
   shell.bridge = createBridge({
     operations,
     getBackend: async () => { await backendStarted; return backend.ready; },
     ...fileDialogs,
+    local: shell.local,
   });
 }
 
 export const hasBackend = () => !!backend;
-export function stopBackend() { backend?.stop(); }
+/** 백엔드를 끈다. 돌려준 약속은 프로세스가 정말 끝났을 때 이뤄진다(새 판 설치가 파일을 바꾸려면 끝나 있어야 함). */
+export function stopBackend() {
+  if (!backend) return Promise.resolve();
+  const { child } = backend;
+  const gone = child.exitCode !== null || child.signalCode !== null ? Promise.resolve() : new Promise((r) => { child.once('exit', r); });
+  backend.stop();
+  return gone;
+}

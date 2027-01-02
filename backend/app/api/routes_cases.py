@@ -5,12 +5,21 @@ ctx는 create_app이 만든 공용 상태(설정·잠금 해제 상태·지금 A
 """
 from __future__ import annotations
 
-from ..documents import opencopies
+from ..dialogue import resume
+from ..documents import agree, opencopies
 from ..services import cases as case_svc
 from fastapi import Request
 from .reply import _ok
 from . import schemas
 from ..services import reminders
+
+
+def _kept_basis(db, case_id: str, ch: dict) -> dict:
+    """'내용 고치기'로 고친 칸이면 고칠 때의 자동 값을 함께 저장한다(documents/agree.py)."""
+    if ch.get("path") != "/case/doc_overrides" or not isinstance(ch.get("value"), str):
+        return ch
+    kept = agree.with_basis(db, case_svc.get_case(db, case_id), ch["value"])
+    return {**ch, "value": kept, "knowledge_state": "known" if kept else "unknown"}
 
 
 def register(app, ctx) -> None:
@@ -43,6 +52,10 @@ def register(app, ctx) -> None:
     async def cases_get(request: Request, case_id: str):
         ov = ctx.session(request)
         c = case_svc.get_case(ov.db, case_id)
+        for n, note in resume.step_notes(ov.db, c).items():  # 업데이트 뒤: 이어 줄 단계와, 지난 단계에 새로 생긴 질문
+            s = next(x for x in c["steps"] if x["step"] == n)
+            s["resume"] = note["resume"]
+            s["open_items"] = s["open_items"] + ([note["asks"]] if note["asks"] else [])
         return _ok(c, request.state.rid, c["revision"])
 
     @app.get("/v1/cases/{case_id}/history")
@@ -58,7 +71,8 @@ def register(app, ctx) -> None:
         schemas.check(b, schemas.FactsPatch)  # 값 종류 검사(틀리면 400)
 
         def run():
-            rev = case_svc.patch_facts(ov.db, case_id, b.get("expected_revision"), b.get("changes") or [])
+            changes = [_kept_basis(ov.db, case_id, ch) for ch in b.get("changes") or []]
+            rev = case_svc.patch_facts(ov.db, case_id, b.get("expected_revision"), changes)
             return case_svc.get_case(ov.db, case_id), rev
         return ctx.idem(request, ov, "cases.patchFacts", b, run)
 

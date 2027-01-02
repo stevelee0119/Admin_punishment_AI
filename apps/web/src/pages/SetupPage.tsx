@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { PeopleFields, peopleChanges, type People } from '../components/settings/PeopleFields';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApiError, invoke } from '../lib/api';
 import { useAuthStatus } from '../lib/auth';
@@ -80,6 +80,7 @@ export function SetupPage() {
               <p className="nt">담당자가 바뀌어도 같은 비밀번호와 자료를 이어서 사용합니다.</p>
               <p className="nt w-t" style={{ display: 'flex', gap: 6 }}><Warn /> 비밀번호를 잊으면 오른쪽 질문에 답해 다시 정할 수 있어요. 허가된 담당자만 아는 내용으로 정하세요.</p>
               <button className="btn pri" type="submit" disabled={busy || pw.length < 12}>다음: 부대 기본정보</button>
+              <p className="nt">다른 PC에서 쓰던 자료가 있나요? <Link to="/recover">백업 파일로 시작하기</Link></p>
             </div>
             <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <b>본인 확인 질문</b>

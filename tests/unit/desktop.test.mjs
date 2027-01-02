@@ -24,3 +24,9 @@ test('main restarts a backend that exits unexpectedly, with a limit (2026-12-12 
   const p = fs.readFileSync('packages/bridge/backend-process.mjs', 'utf8');
   assert.match(p, /START_TIMEOUT_MS = 120_000/);
 });
+
+test('검색용 모델은 설치 파일에 넣지 않고, 모델 고정값 파일은 넣는다(2027-01-03)', () => {
+  const { extraResources: extra, files } = JSON.parse(fs.readFileSync('apps/desktop/package.json', 'utf8')).build;
+  assert.deepEqual(extra.filter((e) => e.from.startsWith('../../models')), []);
+  assert.ok(files.some((e) => e.to === 'contracts' && e.filter?.includes('models.json')));
+});

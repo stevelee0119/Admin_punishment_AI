@@ -17,18 +17,23 @@ import threading
 import time
 import weakref
 
+from .. import logs
+from ..backup import recovery
 from ..backup import service as backup_svc
 from ..config import Settings, env_str, is_mock_mode
-from ..documents import opencopies
+from ..documents import opencopies, versions
+from ..dialogue import turn_guard
 from ..domain.errors import ApiError
 from ..domain.util import clean_text, dumps, is_uuid, loads, new_id, now_utc
 from ..inference.base import InferenceAdapter, UnavailableAdapter
-from ..retrieval import knowledge, semantic
+from ..retrieval import semantic
 from ..services import deletion
 from ..services.state import AppState, OpenVault
+from ..updates import bundle
+from ..version import APP_VERSION
 from . import (
     routes_auth, routes_cases, routes_deletion, routes_dialogue, routes_documents, routes_events, routes_laws, routes_main,
-    routes_settings, routes_system, routes_updates,
+    routes_recovery, routes_settings, routes_system, routes_updates,
 )
 from .context import ApiContext, load_ai_off, log
 from .models import LOADING_REASON, _late_model, _prepare_models, select_adapter
@@ -38,7 +43,7 @@ LOOPBACK = ("127.0.0.1", "localhost")
 SLOW_REQUEST_SECONDS = 2.0  # 이보다 오래 걸린 요청은 로그에 남긴다(경로·상태·시간만, 사건 내용 없음)
 
 
-def _install_guard(app, process_token: str, rediscover: bool, find_late_model) -> None:
+def _install_guard(app, state, process_token: str, rediscover: bool, find_late_model) -> None:
     """모든 요청 앞의 보안 검사(호스트·프로세스 토큰·origin)와 오류 응답."""
     @app.middleware("http")
     async def guard(request: Request, call_next):
@@ -59,7 +64,10 @@ def _install_guard(app, process_token: str, rediscover: bool, find_late_model) -
             resp = await call_next(request)
         except ApiError as e:
             resp = _err(e, rid)
-        except Exception:
+        except Exception as exc:
+            if state.note_damage(exc):
+                logs.once("저장소 파일이 깨진 것을 발견", exc)
+                return _err(recovery.damaged("저장소 일부가 깨져 읽지 못했어요. 백업에서 되살릴 수 있어요."), rid)
             # 경로만 남긴다(쿼리 문자열에는 검색어가 들어 있을 수 있음). 응답은 예전처럼 서버 오류로 둔다.
             log.exception("요청 처리 오류 %s %s (%.1f초)", request.method, request.url.path, time.monotonic() - started)
             raise
@@ -70,6 +78,7 @@ def _install_guard(app, process_token: str, rediscover: bool, find_late_model) -
 
     @app.exception_handler(ApiError)
     async def api_error(request: Request, e: ApiError):
+        state.note_damage(e)
         return _err(e, getattr(request.state, "rid", new_id()))
 
 
@@ -167,13 +176,17 @@ def _lock_hooks(ctx, state, settings: Settings, open_copies: dict) -> None:
 
     def after_unlock(ov_session: str) -> None:
         ov = state.require(ov_session)
-        # 설치본에 포함된 초기 자료 패키지(공개 법령·훈령 원문, 법무 검토 전)를 설치한다(§13.1). 같은 내용이면 건너뛴다.
-        for d in knowledge.DEV_PACKAGE_DIRS:
-            if d.exists():
-                knowledge.install_package(ov.db, d)
+        # 자료 묶음(법령·참고자료·판례·해석): 프로그램에 든 것과 서버에서 받아 둔 것 중 번호가 높은 것. 이미 적용했으면 건너뛴다.
+        # 어떤 까닭으로든 바꾸지 못하면 앞 자료를 그대로 쓴다. 사건 자료를 여는 것을 막지 않는다.
+        try:
+            bundle.apply_best(ov.db, settings.data_dir / "update" / "content", lambda: state.safety_backup(ov), settings.is_development)
+        except Exception as exc:  # noqa: BLE001
+            logs.once("자료 묶음 적용을 건너뜀", exc)
         _sync_index(ov.db)  # 색인에 없는 조각(자료 업데이트 뒤 등)이 있으면 뒤에서 보충한다. 없으면 모델을 열지 않는다.
-        deletion.cleanup_blobs(ov.db, settings.data_dir, settings.blobs_dir)  # 중단된 삭제 정리
         for job in (
+            lambda: turn_guard.recover(ov.db),  # 도중에 꺼진 대화
+            lambda: deletion.cleanup_blobs(ov.db, settings.data_dir, settings.blobs_dir),  # 중단된 삭제 정리
+            lambda: versions.renew_drafts(ov.db),  # 업데이트 뒤 예전 판으로 만든 초안
             lambda: opencopies.finish_delete(ov.db, settings.data_dir, settings.open_copies_dir),  # 삭제할 때 한글에서 열려 있던 사본
             lambda: opencopies.sweep(ov.db, settings.blobs_dir, ov.keys["blob"], settings.open_copies_dir, open_copies),
             lambda: backup_svc.prune_old_vaults(settings.data_dir),  # 복원 때 남긴 이전 자료는 30일 뒤 지운다
@@ -205,7 +218,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
     """background_model: 지정한 모델의 확인값 계산(처음 한 번, 4.4GB)과 로딩을 뒤 스레드에서 한다(설치본 실행, main.py).
     앞에서 하면 끝날 때까지 준비 신호(DA_READY)를 못 보내 데스크톱이 시작 실패로 처리할 수 있다(2026-12-12 감사 T2).
     불러오는 동안 AI는 '준비 중'이고 대화는 규칙으로 처리한다(AI가 없을 때와 같음)."""
-    app = FastAPI(title="DisciplineAssistant local API", version="0.1.0", docs_url=None, redoc_url=None, openapi_url="/v1/openapi.json")
+    app = FastAPI(title="DisciplineAssistant local API", version=APP_VERSION, docs_url=None, redoc_url=None, openapi_url="/v1/openapi.json")
     state = AppState(settings, kdf_overrides)
     # 시작할 때 모델이 없었으면(설치 마지막 화면이 프로그램을 먼저 켜고 모델은 그 뒤에 설치되는 경우 등, 2026-12-07 사용자 보고)
     # 요청이 올 때 찾을 곳을 다시 보고, 찾으면 뒤에서 확인값을 검사한 뒤 바로 쓴다(프로그램을 다시 켜지 않아도 됨).
@@ -226,14 +239,14 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
     backup_svc.rollback_restore(settings.data_dir)  # 중단된 복원이 있으면 이전 vault로 되돌린다(§12.4)
     backup_svc.clear_staging(settings.data_dir)  # 검사만 하고 끝낸 복원 준비 폴더(토큰은 메모리에만 있어 다시 켜면 쓸 수 없음)
     open_copies: dict[str, dict] = {}  # 한글로 연 사본 경로 → {사건, 판, 마지막으로 읽은 수정 시각}
-    _install_guard(app, process_token, rediscover, find_late_model)
+    _install_guard(app, state, process_token, rediscover, find_late_model)
     _request_helpers(ctx, state, settings)
     _lock_hooks(ctx, state, settings, open_copies)
     # 경로는 구역별 모듈에 둔다(2026-12-15 구조 정리). 등록 순서는 예전 정의 순서와 같다.
     ctx.capabilities = capabilities
     ctx.open_copies = open_copies
     ctx.restore_tokens = restore_tokens
-    for mod in (routes_auth, routes_cases, routes_events, routes_dialogue, routes_documents, routes_main, routes_laws,
+    for mod in (routes_auth, routes_recovery, routes_cases, routes_events, routes_dialogue, routes_documents, routes_main, routes_laws,
                 routes_settings, routes_updates, routes_deletion, routes_system):
         mod.register(app, ctx)
 

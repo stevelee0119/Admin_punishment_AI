@@ -138,6 +138,10 @@
    "method": "GET",
    "path": "/v1/knowledge/documents"
   },
+  "knowledge.lawStatus": {
+   "method": "GET",
+   "path": "/v1/knowledge/law-status"
+  },
   "knowledge.search": {
    "method": "GET",
    "path": "/v1/knowledge/search",
@@ -229,6 +233,19 @@
    "method": "POST",
    "path": "/v1/restores/commit"
   },
+  "recovery.view": {
+   "method": "GET",
+   "path": "/v1/recovery"
+  },
+  "recovery.reopen": {
+   "method": "POST",
+   "path": "/v1/recovery/reopen",
+   "session": "capture"
+  },
+  "recovery.startOver": {
+   "method": "POST",
+   "path": "/v1/recovery/start-over"
+  },
   "updates.inspect": {
    "method": "POST",
    "path": "/v1/updates/inspect",
@@ -239,6 +256,18 @@
    "method": "POST",
    "path": "/v1/updates/commit",
    "idem": true
+  },
+  "update.status": {
+   "bridge": "local"
+  },
+  "update.check": {
+   "bridge": "local"
+  },
+  "update.installNow": {
+   "bridge": "local"
+  },
+  "update.setServer": {
+   "bridge": "local"
   },
   "cases.deletionPreviewMany": {
    "method": "POST",

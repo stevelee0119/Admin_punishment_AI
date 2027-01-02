@@ -10,16 +10,15 @@ from ..domain.errors import not_found
 from ..domain.util import loads
 from ..repositories.db import Database
 from ..services import allegation as AL
-from . import facts, hwpimport, official
+from . import agree, facts, hwpimport, official
 from .templates import ROLES, TemplateDef, _apply_overrides, _template_of, doc_overrides, editable_keys
-from .versions import _render, _version_row, _with_context, load_blob, store_version
+from .versions import HANGUL_MARK, _render, _version_row, _with_context, load_blob, store_version
 
 
 # --- 한글에서 고쳐 저장한 파일 되가져오기(2026-12-12 사용자 요청) ---
 # 사용자 결정: ① 혐의사실 문장을 고치면 혐의사실 자체를 고친다(이후 모든 문서에 반영) ② 여러 문서에 쓰이는 값(징계혐의자 계급·성명·
 # 소속·직책·군번)은 사건 정보를 고친다 ③ 그 밖의 칸은 그 문서에만(문서 초안 직접 고치기와 같은 doc_overrides)
 # ④ 서식 칸 밖의 수정(문구·줄·글자 모양)은 저장한 파일을 그 문서로 쓴다(사건 정보가 바뀌면 새 초안, 화면에서 되살릴 수 있음).
-HANGUL_MARK = "__hangul__"  # 판(version) 값 묶음에 이 표지가 있으면 한글에서 저장한 파일로 만든 판
 SUBJECT_KEYS = {"rank": "rank", "name": "name", "unit": "unit", "position": "position", "service_number": "service_number"}
 
 
@@ -114,7 +113,7 @@ def _fact_items(case: dict, rb) -> tuple[list[dict], list[str]]:
     return items, labels
 
 
-def _cell_items(case: dict, t: TemplateDef, edited: dict, vals: dict, keys: dict) -> tuple[list[dict], list[str]]:
+def _cell_items(db: Database, case: dict, t: TemplateDef, edited: dict, vals: dict, keys: dict) -> tuple[list[dict], list[str]]:
     """고친 서식 칸 → (넣을 항목, 알림에 쓸 이름). 징계혐의자 칸은 사건 정보로, 그 밖은 이 문서에만."""
     items, labels = [], []
     ov = dict(doc_overrides(case))
@@ -133,7 +132,7 @@ def _cell_items(case: dict, t: TemplateDef, edited: dict, vals: dict, keys: dict
         labels.append(name)
     if mine != (ov.get(t.type_id) or {}):
         ov[t.type_id] = mine
-        items.append({"path": "/case/doc_overrides", "value": json.dumps(ov, ensure_ascii=False)})
+        items.append({"path": "/case/doc_overrides", "value": agree.with_basis(db, case, json.dumps(ov, ensure_ascii=False))})
     return items, labels
 
 
@@ -153,9 +152,10 @@ def import_hangul(db: Database, blobs_dir: Path, blob_key: bytes, case: dict, ve
             for k in keys}
     rb = hwpimport.read_back(orig, edited, vals, _marked(t, fields) if keys else None, _act_lines(case))
     items, labels = _fact_items(case, rb)
-    more, named = _cell_items(case, t, rb.values, vals, keys)
+    more, named = _cell_items(db, case, t, rb.values, vals, keys)
     items, labels = items + more, labels + named
-    return {"items": items, "labels": labels, "free": rb.free, "changed": rb.changed, "type_id": t.type_id, "title": t.title}
+    return {"items": items, "labels": labels, "free": rb.free, "changed": rb.changed, "type_id": t.type_id, "title": t.title,
+            "cells": list(rb.values)}
 
 
 def store_hangul_version(db: Database, blobs_dir: Path, blob_key: bytes, case_id: str, type_id: str, data: bytes) -> dict:

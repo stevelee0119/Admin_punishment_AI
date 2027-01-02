@@ -5,6 +5,7 @@ ctx는 create_app이 만든 공용 상태(설정·잠금 해제 상태·지금 A
 """
 from __future__ import annotations
 
+from ..backup import recovery
 from ..backup import service as backup_svc
 from ..domain.errors import ApiError
 from ..domain.errors import not_found
@@ -45,7 +46,8 @@ def _register_settings(app, ctx) -> None:
         b = await ctx.body_of(request)
         schemas.check(b, schemas.SettingsPatch)  # 값 종류 검사(틀리면 400)
         # ai.enabled: AI 사용 여부(이 PC의 사용 설정 파일에 적음) · notice.ai_ack: 'AI 사용 안내'를 확인한 판(시작 화면이 한 번 받음)
-        allowed = {"recipient.routes": list, "ai.enabled": bool, "notice.ai_ack": str, **{k: str for k in versions.SETTINGS_KEYS}}
+        # notice.content_ack: '법령·자료가 바뀌었어요' 알림을 확인한 자료 번호
+        allowed = {"recipient.routes": list, "ai.enabled": bool, "notice.ai_ack": str, "notice.content_ack": str, **{k: str for k in versions.SETTINGS_KEYS}}
         if ctx.settings.is_development:
             allowed["dev.demo_block_step"] = (int, type(None))
         for k, v in (b.get("values") or {}).items():
@@ -131,19 +133,21 @@ def _register_backups(app, ctx) -> None:
     ctx._import_path = _import_path  # 자료 업데이트(routes_updates)·복원이 함께 쓴다
 
 
+SWAP_NOTICE = {  # 지금 저장소의 상태(AppState.vault)마다 복원하면 현재 자료가 어떻게 되는지
+    "ok": "복원하면 현재 자료를 이 백업으로 바꿉니다. 바꾸기 전에 현재 자료를 자동으로 안전 백업합니다.",
+    "damaged": "복원하면 현재 자료를 이 백업으로 바꿉니다. 깨진 저장소는 백업할 수 없어, 있던 파일을 30일 동안 옆에 둡니다.",
+    "new": "이 백업의 사건과 설정으로 시작합니다.",
+}
+
+
 def _register_restores(app, ctx) -> None:
     # ---------- 복원 ----------
     @app.post("/v1/restores/inspect")
     async def restore_inspect(request: Request):
-        ov_ = ctx.session(request)
+        ctx.recovering(request)  # 저장소가 깨졌거나 새 PC면 로그인 전에도 쓴다
         b = await ctx.body_of(request)
-        if b.get("backup_id"):  # 이 PC 백업 목록에서 고른 백업(파일 선택 창 없이)
-            row = ov_.db.q1("SELECT id, created_at FROM backup_history WHERE id = ?", (str(b["backup_id"]),))
-            if row is None:
-                raise not_found("백업")
-            p = ctx.settings.backups_dir / backup_svc.file_name_for(row["created_at"], row["id"])
-            if not p.exists():
-                raise ApiError(404, "BACKUP_FILE_MISSING", "백업 파일이 없습니다.")
+        if b.get("backup_id"):  # 이 PC 백업 목록에서 고른 백업(파일 선택 창 없이). 저장소를 열 수 없어도 되게 파일에서 찾는다
+            p = recovery.path_of(ctx.settings.backups_dir, str(b["backup_id"]))
         else:  # 내보낸 백업 등 다른 곳의 .dabk 파일(데스크톱: 파일 선택 창)
             p = ctx._import_path(b, ".dabk", ctx.settings.backups_dir)
         staging = ctx.settings.data_dir / backup_svc.STAGING
@@ -157,7 +161,7 @@ def _register_restores(app, ctx) -> None:
         if res["schema_version"] > state_schema():
             raise ApiError(422, "BACKUP_SCHEMA_NEWER", "이 앱보다 새 버전에서 만든 백업이라 복원할 수 없습니다.")
         return _ok({**out, "commit_available": True,
-                    "notices": ["복원하면 현재 자료를 이 백업으로 바꿉니다. 바꾸기 전에 현재 자료를 자동으로 안전 백업합니다.",
+                    "notices": [SWAP_NOTICE[ctx.state.vault()["state"]],
                                 "복원 후에는 백업 당시 비밀번호로 잠금 해제해야 합니다(잊었다면 백업 당시 본인 확인 질문으로 초기화).",
                                 "백업 이후 삭제한 사건이 다시 나타날 수 있습니다."]}, request.state.rid)
 
@@ -166,19 +170,15 @@ def _register_restores(app, ctx) -> None:
 
     @app.post("/v1/restores/commit")
     async def restore_commit(request: Request):
-        ov = ctx.session(request)
+        ctx.recovering(request)
         b = await ctx.body_of(request)
         if b.get("replace_ack") is not True:
             raise ApiError(422, "ACK_REQUIRED", "‘현재 자료 대체’를 확인해 주세요.")
         tok = ctx.restore_tokens.pop(str(b.get("inspect_token", "")), None)
         if not tok or tok["expires"] < time.time():
             raise ApiError(409, "RESTORE_TOKEN_EXPIRED", "백업 검사를 다시 해 주세요.")
-        def work():
-            safety_ = backup_svc.backup_and_prune(ov.db, ctx.state.header, ov.keys, ctx.settings.blobs_dir, ctx.settings.backups_dir, "pre_restore")
-            ctx.state.lock()  # 복원 중 일반 변경 금지: DB를 닫고 세션을 끝낸다
-            return safety_, backup_svc.commit_restore(ctx.settings.data_dir, tok)
-        safety, res = await ctx.off(work)
-        return _ok({**res, "safety_backup": safety["file_name"], "locked": True}, request.state.rid)
+        safety, res = await ctx.off(lambda: ctx.state.restore(tok))
+        return _ok({**res, "safety_backup": safety and safety["file_name"], "locked": True}, request.state.rid)
 
 
 def register(app, ctx) -> None:

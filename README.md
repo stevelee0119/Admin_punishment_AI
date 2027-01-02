@@ -8,7 +8,7 @@ cd backend && python3.14 -m venv .venv && .venv/bin/pip install -r requirements.
 cd ../apps/web && npm install && DA_USE_MOCK=1 npx vite          # http://127.0.0.1:5173 (개발 bridge 포함)
 cd ../desktop && npm install && npx electron .                    # 데스크톱 셸(먼저 apps/web에서 vite build)
 ```
-10단계 전체(사건 등록→조사→조사결과보고→의결요구·통지→위원회 심의·표결 집계→징계권자 조치→처분서 교부→집행 문서→결과 정리·종결)를 챗봇 질문 순서로 진행한다. 백업·복원·사건 삭제·서명된 자료 업데이트·PC 권장 사양 점검은 설정 화면에 있다.
+10단계 전체(사건 등록→조사→조사결과보고→의결요구·통지→위원회 심의·표결 집계→징계권자 조치→처분서 교부→집행 문서→결과 정리·종결)를 챗봇 질문 순서로 진행한다. 백업·복원·사건 삭제·인트라넷 서버 자동 업데이트(서명 확인)·PC 권장 사양 점검은 설정 화면에 있다.
 
 AI 모델은 A.X 4.0 Light(skt, Apache-2.0) GGUF Q4_K_M 하나다. `scripts/prepare_llama_tools.sh --with-engine`으로 변환 도구를 준비한 뒤 `scripts/build_ax4_gguf.sh`로 공식 리비전을 내려받아 변환한다(`models/ax4/model-manifest.json`). 설치 파일에는 넣지 않고 별도 모델 묶음(설치 폴더 `models\ax4` 또는 `C:\ProgramData\DisciplineAssistant\models\ax4`)으로 배포한다. 모델이 없거나 실패하면 입력·저장·규칙·서식 기능은 유지된다(개발 프로필은 Mock 표시).
 

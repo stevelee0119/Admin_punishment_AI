@@ -11,7 +11,7 @@ const PARAM_RE = /^[0-9A-Za-z가-힣:_\-.@]{1,128}$/;
 // AI 설명(차례 기다리기 최대 2분 + 생성)·백업·복원처럼 오래 걸리는 정상 요청보다 넉넉하게 둔다.
 export const REQUEST_TIMEOUT_MS = 10 * 60_000;
 
-export function createBridge({ operations, getBackend, chooseExportDir, chooseExportFile, chooseImportFile, openPath, timeoutMs = REQUEST_TIMEOUT_MS }) {
+export function createBridge({ operations, getBackend, chooseExportDir, chooseExportFile, chooseImportFile, openPath, local, timeoutMs = REQUEST_TIMEOUT_MS }) {
   let session = null;
 
   async function call(method, path, { query, body, idem } = {}) {
@@ -53,6 +53,11 @@ export function createBridge({ operations, getBackend, chooseExportDir, chooseEx
     for (const k of Object.keys(query)) if (!(spec.query || []).includes(k)) return badPayload();
     if (body !== undefined && (body === null || typeof body !== 'object' || Array.isArray(body))) return badPayload();
     if (spec.idem && !(typeof idempotencyKey === 'string' && /^[0-9a-f-]{36}$/.test(idempotencyKey))) return badPayload();
+    // 프로그램 업데이트: 백엔드와 상관없이 데스크톱이 맡는다(2027-01-03).
+    if (spec.bridge === 'local') {
+      if (!local?.[op]) return { status: 501, body: { error: { code: 'DESKTOP_ONLY', message: '데스크톱 앱에서 확인할 수 있습니다.' } } };
+      return { status: 200, body: { data: await local[op](body ?? {}) } };
+    }
     let path;
     try { path = buildPath(spec.path, params); } catch { return badPayload(); }
 

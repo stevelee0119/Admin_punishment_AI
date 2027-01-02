@@ -49,3 +49,12 @@ test('데스크톱 조각은 모두 설치본에 들어간다', () => {
   assert.ok(files.includes('main.mjs') && files.includes('main/*.mjs'));
   assert.ok(fs.readdirSync('apps/desktop/main').every((f) => f.endsWith('.mjs')));
 });
+
+test('업데이트 검증 코드와 공개키는 확인값이 걸린 프로그램 묶음 안에 둔다', () => {
+  const { files, extraResources, electronFuses: fuse } = JSON.parse(fs.readFileSync('apps/desktop/package.json', 'utf8')).build;
+  const inside = files.filter((f) => f.from).map((f) => `${f.from} → ${f.to}`);
+  assert.deepEqual(inside, ['../../packages/bridge → bridge', '../../packages/contracts → contracts', '../../packages/content → contracts']);
+  assert.ok(extraResources.every((r) => !['bridge', 'contracts'].includes(r.to.split('/')[0])));
+  assert.deepEqual(fuse, { runAsNode: false, enableNodeOptionsEnvironmentVariable: false, enableNodeCliInspectArguments: false,
+    enableEmbeddedAsarIntegrityValidation: true, onlyLoadAppFromAsar: true });
+});

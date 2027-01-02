@@ -19,7 +19,7 @@ from ..dialogue import apply as A
 from ..domain import route
 from starlette.concurrency import run_in_threadpool
 from ..dialogue import turn_gap, turn_send
-from ..documents import package
+from ..documents import agree, package, templates
 from ..documents import exports
 from ..documents import hangul
 from ..documents import versions
@@ -96,7 +96,7 @@ def _register_versions(app, ctx) -> None:
             snap = c.get("allegation_snapshot")
             confirm = bool(type_id in ("D09", "D09A") and route.requested(c)
                            and not (snap and snap["is_current"]) and c["acts"])
-            out = doc_svc.complete(ov.db, version_id, c, b, confirms_allegation=confirm)
+            out = doc_svc.complete(ov.db, ctx.settings.blobs_dir, ov.keys["blob"], version_id, c, b, confirms_allegation=confirm)
             rev = c["revision"]
             if confirm:
                 s = case_svc.create_allegation_snapshot(ov.db, c["id"], rev)
@@ -167,6 +167,9 @@ def _register_hangul(app, ctx) -> None:
                     case_svc.create_allegation_snapshot(ov.db, case_id, c["revision"])  # 이후 단계 문서가 고친 혐의사실을 쓰게
                     c = case_svc.get_case(ov.db, case_id)
                 _tell_mismatch(ov.db, c, got["items"], step, rid)
+                for text in agree.disagree(versions._with_context(ov.db, c), templates.CATALOG[got["type_id"]], got["cells"]):  # noqa: SLF001
+                    turn_send._msg(ov.db, c, step, "assistant", "notice", {"level": "warning", "text": f"「{got['title']}」의 {text} "  # noqa: SLF001
+                                   "이 문서만 바뀌고 사건 정보와 다른 문서는 그대로예요. 사건 정보도 바꾸려면 바뀐 내용을 대화로 말씀해 주세요."}, rid)
             if got["free"] or got["items"]:
                 version_id = hangul.store_hangul_version(ov.db, ctx.settings.blobs_dir, ov.keys["blob"], case_id, got["type_id"], data)["id"]
             if got["free"]:
@@ -191,8 +194,9 @@ def _register_hangul(app, ctx) -> None:
     @app.post("/v1/cases/{case_id}/hangul-sync")
     async def hangul_sync(request: Request, case_id: str):
         """한글로 연 사본이 저장되었으면 읽어 반영한다(화면이 몇 초마다 부름). 바뀐 칸은 사건 정보·혐의사실·이 문서 칸에 넣고
-        (반영 알림·'취소해 주세요'로 되돌림), 저장한 파일은 이 문서의 새 판으로 둔다. 바뀐 것이 없으면 아무것도 하지 않는다."""
-        ov = ctx.session(request)
+        (반영 알림·'취소해 주세요'로 되돌림), 저장한 파일은 이 문서의 새 판으로 둔다. 바뀐 것이 없으면 아무것도 하지 않는다.
+        사용자가 한 일이 아니므로 자동 잠금 시간을 늘리지 않는다(touch=False)."""
+        ov = ctx.state.require(request.headers.get("X-DA-Session"), touch=False)
         b = await ctx.body_of(request)
         schemas.check(b, schemas.StepBody)  # 값 종류 검사(틀리면 400)
         step = int(b["step"]) if b.get("step") else None

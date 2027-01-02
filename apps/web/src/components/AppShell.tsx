@@ -11,7 +11,9 @@ import { LogoMark, OutpostScene } from './illustrations';
 import { appVersion } from '../lib/version';
 import { ErrorBoundary } from './ErrorBoundary';
 import { AiNotice } from './AiNotice';
+import { LawNotice } from './LawNotice';
 import { ErrorBanner } from './ui';
+import { UpdateNotice } from './UpdateNotice';
 
 /** 신규 사건: 서버에서 임시 사건을 즉시 만든다. 재클릭 방지 + Idempotency-Key(PRD §3.1). */
 export function useCreateCase() {
@@ -62,6 +64,16 @@ function useAutoBackup() {
     const t = window.setInterval(tick, 5 * 60_000);
     return () => window.clearInterval(t);
   }, [qc]);
+}
+
+/** 쓰다가 저장소 일부가 깨진 것을 알았을 때(2027-01-02). 백업은 만들 수 없으므로 백업 알림 대신 보인다. */
+function DamageNotice() {
+  return (
+    <div className="banner e" role="alert">
+      <span style={{ flex: 1 }}>사건 자료 일부가 깨졌어요. 읽히는 사건의 문서를 먼저 저장하고, 백업에서 복원해 주세요.</span>
+      <Link className="btn sm" to="/recover">복원하기</Link>
+    </div>
+  );
 }
 
 /** 백업 알림(2026-12-17): 실패는 고칠 때까지, 외부 보관 권유(30일)는 '나중에'를 누르면 다음에 잠금을 풀 때까지 숨긴다. */
@@ -138,14 +150,16 @@ export function AppShell({ auth }: { auth: AuthStatus }) {
         <OutpostScene />
         <div className="foot">
           <button type="button" className="nb" aria-label="잠금" title="잠금" onClick={lock}><LockIcon /><span className="lbl">잠금</span></button>
-          <div className="sb-status lbl"><span className="live" aria-hidden="true" />오프라인, 암호화 저장<br />{auth.auto_lock_minutes}분 동안 쓰지 않으면 잠금
+          <div className="sb-status lbl"><span className="live" aria-hidden="true" />이 PC에만 암호화 저장<br />{auth.auto_lock_minutes}분 동안 쓰지 않으면 잠금
             {auth.profile === 'development' && <span className="dev">개발 프로필</span>}</div>
           <div className="sb-ver lbl" aria-label="프로그램 버전">{appVersion()}</div>
         </div>
       </nav>
       {err ? <div style={{ position: 'absolute', left: 220, top: 8, zIndex: 60 }}><ErrorBanner error={err} /></div> : null}
       <div className="app-main">
-        <BackupNotice />
+        {auth.vault?.state === 'damaged' ? <DamageNotice /> : <BackupNotice />}
+        <UpdateNotice />
+        <LawNotice />
         <AiNotice />
         <div className="app-page"><ErrorBoundary resetKey={loc.pathname}><Outlet /></ErrorBoundary></div>
       </div>

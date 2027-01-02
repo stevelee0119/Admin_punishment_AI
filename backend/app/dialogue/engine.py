@@ -10,7 +10,9 @@ from __future__ import annotations
 from ..domain import route
 from ..repositories.db import Database
 from ..services import procedure
+from ..version import APP_VERSION
 from . import copy as C, intent as I, interpret as R, place as P, plan, structure as SU, trace as TR
+from . import resume
 from .engine_base import Extractor, _fresh, _save, _state
 from .engine_ctx import _CHANGER, _DB, _KINDER, _LOCATOR, _POLISHER, _POLISH_LATER, _RECOMMENDER, _RECOMMEND_LATER
 from .turn_answer import _turn_settle, _turn_slot
@@ -37,8 +39,8 @@ def start_step(db: Database, case: dict, step: int, rid, recommender=None, recom
         fixable = step == 5 and cells.rec(cf0, "committee_name") and cells.rec(cf0, "authority_title")
         last = db.q1("SELECT id FROM chat_messages WHERE case_id = ? AND step = ? ORDER BY rowid DESC LIMIT 1", (case["id"], step)) if fixable else None
         fix = _prefill_from_settings(db, case, step, last["id"], rid) if last else None
-        return [fix] if fix else []
-    st["started"] = True
+        return ([fix] if fix else []) + resume.catch_up(db, _fresh(db, case["id"]) if fix else case, step, st, rid)
+    st["started"], st["program"] = True, APP_VERSION
     b = procedure.briefing(case, step)
     out = [_msg(db, case, step, "assistant", "intro", {
         "text": C.INTRO_WARNING[step] if step in C.INTRO_WARNING and route.warning_path(case) else C.INTRO[step], "tasks_head": C.TASKS_HEAD, "tasks": [t["text"] for t in b["tasks"]], "note": C.DOC_NOTE}, rid)]
