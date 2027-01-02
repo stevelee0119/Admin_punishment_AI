@@ -59,6 +59,13 @@ class Lifecycle(_Body):
     action: str | None = None
 
 
+class Feedback(_Body):
+    """AI 설명의 맞음/틀림: 글 칸은 글자여야 한다(수·목록이 오면 예전에는 500). 판정 값과 글 길이는 경로가 예전처럼 본다."""
+    verdict: str | None = None
+    note: str | None = None
+    note_title: str | None = None
+
+
 class ClientError(_Body):
     """화면 오류 보고: 종류·위치만 받는다(오류 문장에는 사건 내용이 섞일 수 있어 꼴이 다르면 거절)."""
     model_config = ConfigDict(extra="forbid")

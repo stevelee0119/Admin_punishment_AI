@@ -15,6 +15,8 @@ from fastapi.routing import APIRoute
 from .conftest import PASSWORD, new_case
 
 WRONG = (5, [1], {"a": 1}, None, -1.5)
+# 먼저 걸리는 값 검사를 지나가게 채우는 바른 값: 없으면 그 뒤의 코드가 시험되지 않는다(2027-01-02, 평가의 note가 이 까닭으로 빠져 있었다)
+PASSES = {"/v1/cases/{case_id}/messages/{message_id}/feedback": {"verdict": "right"}}
 _GET = re.compile(r'\bb\.get\(\s*"(\w+)"|\bb\["(\w+)"\]')
 _WHOLE = re.compile(r"[(,]\s*b\s*[,)]")  # 본문을 통째로 서비스에 넘김: f(db, case_id, b)
 _NOT_FORWARD = re.compile(r"\b(?:ctx\.idem\w*|(?:schemas\.)?check)\([^\n]*")  # 요청 기록·값 종류 검사에 넘기는 것은 서비스가 읽는 것이 아니다
@@ -61,7 +63,7 @@ def test_wrong_typed_body_values_never_cause_server_error(api):
         for k in keys:
             for v in WRONG:
                 rev = api.get(f"/v1/cases/{case['id']}").json()
-                body = {k: v, "expected_revision": (rev.get("data") or {}).get("revision", 1)}
+                body = {**PASSES.get(r.path, {}), k: v, "expected_revision": (rev.get("data") or {}).get("revision", 1)}
                 res = client.request(method, url, json=body, headers=api._h(str(uuid.uuid4()), True))  # noqa: SLF001
                 sent += 1
                 if res.status_code >= 500:
@@ -88,3 +90,28 @@ def test_named_routes_answer_400_and_keep_valid_requests(api):
     assert r.status_code == 400 and r.json()["error"]["code"] == "BAD_ACTION"
     r = api.post(f"/v1/cases/{case['id']}/lifecycle", {"action": "waiting", "reason": "회신 대기(시험)", "expected_revision": case["revision"]})
     assert r.status_code == 200 and r.json()["data"]["lifecycle"] == "waiting", r.text
+
+
+def test_feedback_note_of_a_wrong_kind_is_named(api):
+    case = new_case(api)
+    url = f"/v1/cases/{case['id']}/messages/x1/feedback"
+    for key, v in (("note", 5), ("note", [1]), ("note_title", {"a": 1}), ("verdict", [1])):
+        r = api.post(url, {"verdict": "right", key: v})
+        assert r.status_code == 400 and r.json()["error"]["code"] == "BAD_REQUEST", (key, v, r.text)
+        assert r.json()["error"]["field_errors"][0]["path"] == f"/{key}"
+    assert api.post(url, {"verdict": "글쎄요"}).json()["error"]["code"] == "BAD_VERDICT"
+    short = api.post(url, {"verdict": "wrong", "note": "짧음", "save_note": True})
+    assert short.json()["error"]["code"] == "NOTE_TOO_SHORT"
+
+
+def test_undo_with_a_wrong_step_changes_nothing(api):
+    """단계 번호가 틀려 거절할 요청이면 되돌리지도 않는다(422라고 답하고 이미 되돌려 놓던 것)."""
+    cid = new_case(api)["id"]
+    api.post(f"/v1/cases/{cid}/dialogue/start", {"step": 1})
+    revision = lambda: api.get(f"/v1/cases/{cid}").json()["data"]["revision"]  # noqa: E731
+    said = api.post(f"/v1/cases/{cid}/dialogue/messages",
+                    {"step": 1, "text": "제3보병대대 1중대 상병 김가상이에요.", "expected_revision": revision()}).json()["data"]
+    url, before = f"/v1/cases/{cid}/messages/{said[0]['id']}/undo", revision()
+    r = api.post(url, {"step": "x", "expected_revision": before})
+    assert r.status_code == 422 and revision() == before
+    assert api.post(url, {"step": 1, "expected_revision": before}).status_code == 200 and revision() > before

@@ -17,6 +17,15 @@ import urllib.request
 import uuid
 
 
+def busy_waits(data: str) -> int:
+    """운영 로그에 적힌 'AI 차례 기다리기 시간 초과' 횟수."""
+    try:
+        with open(os.path.join(data, "logs", "backend.log"), encoding="utf-8") as f:
+            return f.read().count("AI 차례 기다리기 시간 초과")
+    except OSError:
+        return 0
+
+
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # Windows 콘솔(cp1252)에서 한글 출력 오류 방지
     exe, data = sys.argv[1], sys.argv[2]
@@ -88,11 +97,20 @@ def main() -> int:
             assert r["data"]["ai"]["available"] and r["data"]["ai"]["kind"] == "llm", r["data"]["ai"]  # 모델을 지정했으면 반드시 로딩
         if r["data"]["ai"]["available"] and os.environ.get("SMOKE_EXTRACT", "1") == "1":
             t1 = time.time()
-            st, r = call("POST", f"/v1/cases/{cid}/messages", {"text": "제3보병대대 병장 홍가상인데 평소에는 성실하다는 평을 들었습니다.", "mode": "auto", "step": 1,
-                                                              "guide_item": "s01_subject"}, idem=True)
-            assert st == 201, r
             # 규칙이 모든 낱말을 읽은 답은 AI를 부르지 않으므로(2026-12-09) 규칙이 다 읽지 못하는 문장으로 AI 추출을 확인한다
-            cand = next(m for m in r["data"] if m["type"] == "candidate_review")["payload"]
+            busy = 0
+            while True:
+                waits = busy_waits(data)
+                st, r = call("POST", f"/v1/cases/{cid}/messages", {"text": "제3보병대대 병장 홍가상인데 평소에는 성실하다는 평을 들었습니다.", "mode": "auto", "step": 1,
+                                                                  "guide_item": "s01_subject"}, idem=True)
+                assert st == 201, r
+                cand = next(m for m in reversed(r["data"]) if m["type"] == "candidate_review")["payload"]
+                # 느린 PC에서는 켠 직후의 예열이 모델을 잡고 있어 앱이 기다리기 상한(llm.WAIT_SECONDS) 뒤 규칙 결과를 낸다(설계된 동작).
+                # 운영 로그에 그 기록이 새로 생겼을 때만 다시 묻는다 — 다른 까닭의 규칙 결과는 바로 실패다(2027-01-02, CI가 2코어로 줄며 드러남)
+                if cand["model_kind"] == "llm" or busy_waits(data) == waits or time.time() - t1 > float(os.environ.get("SMOKE_MODEL_WAIT", "900")):
+                    break
+                busy += 1
+            print(f"busy waits before first AI answer: {busy}")
             assert cand["model_kind"] == "llm" and cand["fields"], cand
             print(f"llm extraction {time.time() - t1:.1f}s:", cand["model_kind"], [(f["path"], f["proposed_value"]) for f in cand["fields"]])
             times = []

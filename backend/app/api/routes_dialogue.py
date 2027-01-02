@@ -287,10 +287,11 @@ def _register_turns(app, ctx, _hl_lock) -> None:
         b = await ctx.body_of(request)
 
         def run():
+            step = None if b.get("step") is None else _dialogue_step(b, case_svc.get_case(ov.db, case_id))  # 틀리면 되돌리기 전에 거절
             rev = dlg_apply.undo(ov.db, case_id, message_id, b.get("expected_revision"))
             c = case_svc.get_case(ov.db, case_id)
-            if b.get("step") is not None:  # 대화 화면에서 되돌리면 비게 된 칸을 다시 묻는다
-                turn_edit.reask(ov.db, c, _dialogue_step(b, c), request.state.rid, recommender=_recommender())
+            if step is not None:  # 대화 화면에서 되돌리면 비게 된 칸을 다시 묻는다
+                turn_edit.reask(ov.db, c, step, request.state.rid, recommender=_recommender())
             return c, rev
         return await ctx.idem_off(request, ov, "messages.undo", b, run)
 
@@ -426,7 +427,7 @@ def _register_answers(app, ctx, _hl_lock) -> None:
         """AI 설명 사용자 검증(2026-12-02 사용자 요청): 맞음/틀림과 바른 해석을 기록한다.
         save_note이면 바른 해석을 '검토된 해석' 메모로 저장해, 같은 조문이 찾아질 때 근거로 함께 보이고 AI 설명에도 쓰인다."""
         ov = ctx.session(request)
-        b = await ctx.body_of(request)
+        b = schemas.check(await ctx.body_of(request), schemas.Feedback)
         verdict = b.get("verdict")
         if verdict not in ("right", "wrong"):
             raise ApiError(400, "BAD_VERDICT", "판정은 맞음 또는 틀림이어야 해요.")
