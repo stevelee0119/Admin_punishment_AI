@@ -4,10 +4,11 @@
 # 3) 설치 파일(DisciplineAssistant-Setup-…exe)을 현재 사용자용으로 실행하고 끝날 때까지 기다린다.
 # 4) 같은 폴더(또는 상위 폴더)에 AI 모델 묶음 zip이 있으면 install_model.ps1로 모델을 넣는다. 없으면 건너뛴다.
 # 모델을 프로그램보다 먼저 넣는 까닭: 설치 마지막 화면이 프로그램을 바로 켜는데, 검색용 모델은 켤 때 한 번만 찾는다.
-# -Data: 자료를 넣을 곳(시험용), -SkipSetup: 1)과 3)을 건너뜀(시험용)
+# -Data: 자료를 넣을 곳(시험용), -SkipSetup: 1)과 3)을 건너뜀(시험용), -Silent: 설치 화면 없이 설치(시험용)
 param(
   [string]$Data = (Join-Path $env:ProgramData 'DisciplineAssistant'),
-  [switch]$SkipSetup
+  [switch]$SkipSetup,
+  [switch]$Silent
 )
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -100,7 +101,8 @@ try {
     Write-Host "[2/3] 프로그램 설치 화면을 엽니다: $($setup.Name)"
     Write-Host "      Windows가 'PC 보호' 경고를 띄우면 '추가 정보' → '실행'을 누릅니다."
     # Start-Process -Wait는 설치 뒤 실행된 프로그램까지 기다리므로 설치 파일 자체만 기다린다
-    $p = Start-Process -FilePath $setup.FullName -ArgumentList '/currentuser' -PassThru
+    $setupArgs = @('/currentuser'); if ($Silent) { $setupArgs += '/S' }
+    $p = Start-Process -FilePath $setup.FullName -ArgumentList $setupArgs -PassThru
     $p.WaitForExit()
     if ($p.ExitCode -ne 0) { throw "프로그램 설치가 끝나지 않았습니다(취소 또는 오류, 코드 $($p.ExitCode))." }
   }

@@ -257,7 +257,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[build]') || contains(github.event.head_commit.message, '[release]')
     # Windows 설치본 빌드와 설치본 백엔드 실행 점검(A.X 포함). 모델은 model 작업의 캐시에서 받는다.
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     needs: [release-source, windows, embed-model, rerank-model, explain-model]
     permissions:
       contents: write
@@ -373,6 +373,22 @@ jobs:
           Write-Host "exit=$($p.ExitCode) $out"
           Get-ChildItem $env:DA_DATA_DIR -Recurse -Filter *.log -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "== $($_.Name)"; Get-Content $_.FullName -Tail 20 }
           if ($out -notmatch 'DA_SMOKE_OK') { throw "Electron smoke failed" }
+      # 자동 업데이트 전체 흐름(2027-01-03): 시험용 사본으로 앞 판 → 새 판, 끊긴 설치 되살리기, 자료만 바뀐 때, 모든 사용자용에서 옮기기
+      - name: update flow on Windows (시험용 키와 번호로 만든 사본)
+        timeout-minutes: 30
+        shell: pwsh
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1", GH_TOKEN: "${{ github.token }}" }
+        run: |
+          Push-Location tests\e2e; npm ci; Pop-Location
+          # '모든 사용자용'을 고를 수 있던 마지막 릴리스(v0.1.0-pilot.*)가 남아 있으면 옮기기도 확인한다
+          $old = gh release list --limit 100 --json tagName --jq '.[].tagName' | Where-Object { $_ -like 'v0.1.0-pilot.*' } | Select-Object -First 1
+          if ($old) {
+            gh release download $old --pattern 'DisciplineAssistant-Setup-*.zip' --dir $env:RUNNER_TEMP\old
+            Expand-Archive (Get-ChildItem $env:RUNNER_TEMP\old\*.zip | Select-Object -First 1).FullName -DestinationPath $env:RUNNER_TEMP\old\x
+            $env:OLD_SETUP = (Get-ChildItem $env:RUNNER_TEMP\old\x -Recurse -Filter 'DisciplineAssistant-Setup-*.exe' | Select-Object -First 1).FullName
+          }
+          node tests\smoke\update_windows.mjs $env:RUNNER_TEMP\update-flow
+          if ($LASTEXITCODE -ne 0) { throw "update flow failed" }
       # 설치본 묶음(2026-12-04 사용자 요청): 설치 파일·안내(README.txt)·라이선스·설치 명령(install_all.cmd, install_model.cmd)을 zip 하나로.
       - name: installer package (zip)
         shell: pwsh
