@@ -128,8 +128,11 @@ def _ready(ready_dir: Path, development: bool) -> list[tuple[Path, Bundle]]:
     for f in sorted(ready_dir.glob("*.daup")):
         try:
             b = received(f, development)
-        except ApiError as exc:
-            logs.once(f"받은 자료 묶음을 쓰지 않음({exc.code})")
+        except OSError as exc:  # 백신 등이 잠시 잡고 있음: 남겨 두고 다음에 쓴다
+            logs.once("받은 자료 묶음을 읽지 못함", exc)
+            continue
+        except Exception as exc:  # noqa: BLE001 — 서명·내용이 틀렸거나 깨진 파일(압축 오류 등)
+            logs.once(f"받은 자료 묶음을 쓰지 않음({getattr(exc, 'code', type(exc).__name__)})")
             f.unlink(missing_ok=True)
             continue
         if parts(b.min_app_version) <= parts(APP_VERSION):

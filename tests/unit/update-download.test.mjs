@@ -184,3 +184,14 @@ test('오래 아무것도 오지 않으면 기다리지 않고 offline', async (
   s.hook = (_q, res, body) => { res.writeHead(200, { 'content-length': body.length }); res.write(body.subarray(0, 1000)); return true; };
   await assert.rejects(get(s, x, { stallMs: 200 }), code('offline'));
 });
+
+test('받아 둔 부분이 커서 확인에 오래 걸려도 이어받는다', async (t) => {
+  const big = Buffer.alloc(400 * 1024 * 1024);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'da-dl-'));
+  const file = fileEntry('big.bin', big, 'x');
+  const s = await serve(t, { 'x/big.bin': big });
+  fs.writeFileSync(path.join(dir, 'big.bin.part1.tmp'), big.subarray(0, big.length - 50 * 1024 * 1024));
+  const out = await get(s, { file, dir }, { stallMs: 150 });
+  assert.equal(fs.statSync(out).size, big.length);
+  assert.match(s.requests[0].range, /^bytes=\d+-$/);
+});

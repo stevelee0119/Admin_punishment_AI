@@ -29,7 +29,10 @@
 
 ; 설치가 끝난 뒤(자동 업데이트, packages/bridge/update-install.mjs): 되살리기용 바로 가기와 예약, 설치 틀이 남긴 설치 파일 사본을 지운다.
 ; 예약(RunOnce)으로 실행된 설치(--da-resume)는 자기를 실행한 예약을 지우지 않는다. Windows가 실행이 끝난 뒤 지운다.
+; 파일을 풀지 못했는데도 설치 틀이 계속한 경우에는 되살릴 수단을 남긴다.
 !macro customInstall
+  ${If} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+  ${AndIf} ${FileExists} "$INSTDIR\resources\app.asar"
   Delete "$DESKTOP\징계업무보조 AI 설치 이어서 하기.lnk"
   Push $R0
   Push $R1
@@ -45,6 +48,7 @@
   !ifdef APP_INSTALLER_STORE_FILE
     Delete "$LOCALAPPDATA\${APP_INSTALLER_STORE_FILE}"
   !endif
+  ${EndIf}
 !macroend
 
 !macro customUnInstall

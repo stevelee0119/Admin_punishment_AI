@@ -29,6 +29,8 @@ export function createInstaller({ os, store, log, now = Date.now, alive }) {
   /** 프로그램이 끝나기 직전에 부른다. 돌려줌: 설치를 시작했는지. */
   async function begin({ version, setup, relaunch }) {
     const command = `"${setup}" ${resumeArgs(false)}`;
+    const { attempts } = store.get();
+    store.set({ attempts: { ...attempts, [version]: (attempts[version] ?? 0) + 1 } }); // 시작하지 못한 것도 센다: 막힌 PC에서 끝없이 되묻지 않게
     try {
       if (command.length > RUN_ONCE_MAX) throw new Error('command too long');
       await os.reserve(RESUME_NAME, command);
@@ -37,8 +39,6 @@ export function createInstaller({ os, store, log, now = Date.now, alive }) {
       return false;
     }
     try { await os.shortcut(RESUME_SHORTCUT, setup, resumeArgs(true)); } catch { log('이어서 하기 바로 가기를 만들지 못함'); }
-    const { attempts } = store.get();
-    store.set({ attempts: { ...attempts, [version]: (attempts[version] ?? 0) + 1 } });
     try {
       const pid = await os.run(setup, installArgs(relaunch));
       store.set({ installing: { version, pid, at: now() } });
@@ -69,7 +69,7 @@ export function createInstaller({ os, store, log, now = Date.now, alive }) {
     }
     // 설치 파일은 막 끝나는 중이라 잠겨 있을 수 있다. 남으면 다음 확인 때 지운다(updater.clean).
     try { fs.rmSync(path.join(store.dir, 'app', installing.version), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* 다음 확인 때 */ }
-    store.set({ installing: null, attempts: {}, ready: null });
+    store.set({ installing: null, attempts: {}, ready: null, readySha: null });
     log(`새 판으로 켜짐: ${current}`);
   }
 

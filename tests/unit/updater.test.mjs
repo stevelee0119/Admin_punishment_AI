@@ -358,3 +358,99 @@ test('기록 파일이 깨졌어도 처음부터 다시 한다', async () => {
   await x.clock.advance(0);
   assert.equal(up.ready().version, '0.1.5');
 });
+
+test('예비 키로 바꾼 뒤에는 새어 나간 키로 받은 같은 번호의 파일을 설치하지 않는다', async () => {
+  const spare = newKey();
+  const x = setup({ opts: { trusted: { keys: { main: K.pub, spare: spare.pub }, spare: ['spare'] } } });
+  x.s.publish({ app: '0.1.5', content: '2099.1.1', text: '나쁜 파일' });
+  await x.up.check({ soon: true });
+  await x.clock.advance(0);
+  assert.equal(x.up.ready().version, '0.1.5');
+  x.s.publish({ app: '0.1.5', content: '2027.2.1', text: '진짜 파일', key: spare, id: 'spare' });
+  assert.equal(await x.up.recheck(), null);
+  await x.up.check({ soon: true });
+  await x.clock.advance(0);
+  assert.equal(fs.readFileSync((await x.up.recheck()).setup, 'utf8'), '진짜 파일');
+  assert.deepEqual(fs.readdirSync(path.join(x.dir, 'content')), ['2027.2.1.daup']);
+});
+
+test('은퇴한 키로 서명한 목록과 함께 받은 것은 서버가 꺼져 있어도 설치하지 않는다', async () => {
+  const x = setup({ opts: { trusted: { keys: { main: K.pub, spare: newKey().pub }, spare: ['spare'] } } });
+  x.s.publish({ app: '0.1.5' });
+  await x.up.check({ soon: true });
+  await x.clock.advance(0);
+  x.store.set({ seen: { sequence: 9, spareUsed: 'spare' } });
+  x.s.down = true;
+  assert.equal(await x.up.recheck(), null);
+});
+
+test('같은 파일을 예비 키로 다시 서명해 올리면 다시 받지 않고 그대로 설치한다', async () => {
+  const spare = newKey();
+  const x = setup({ opts: { trusted: { keys: { main: K.pub, spare: spare.pub }, spare: ['spare'] } } });
+  x.s.publish({ app: '0.1.5' });
+  await x.up.check({ soon: true });
+  await x.clock.advance(0);
+  x.s.publish({ app: '0.1.5', key: spare, id: 'spare' });
+  await x.up.check({ soon: true });
+  await x.clock.advance(0);
+  x.s.down = true;
+  assert.equal((await x.up.recheck()).version, '0.1.5');
+  assert.equal(appFiles(x).length, 1);
+});
+
+test('설치 직전에 더 새 판이 있으면 까닭을 알려 주고 새 판을 받기 시작한다', async () => {
+  const x = setup();
+  x.s.publish({ app: '0.1.5' });
+  await x.up.check({ soon: true });
+  await x.clock.advance(0);
+  x.s.publish({ app: '0.1.6' });
+  assert.equal(await x.up.recheck(), null);
+  assert.equal(x.up.refusal, 'newer');
+  await x.clock.advance(0);
+  assert.equal(x.up.ready().version, '0.1.6');
+  x.s.publish({ app: '0.1.1' });
+  assert.equal(await x.up.recheck(), null);
+  assert.equal(x.up.refusal, 'gone');
+});
+
+test('서버의 파일이 목록과 계속 다르면 매시간 다시 받지 않는다', async () => {
+  const x = setup();
+  x.s.publish({ app: '0.1.5' });
+  x.s.files['app/0.1.5/0.1.5.bin'] = Buffer.from('다른 것 '.repeat(20));
+  x.up.start();
+  await x.clock.advance(DAY);
+  assert.ok(appFiles(x).length <= 3, String(appFiles(x).length));
+});
+
+test('지금 판의 설치 파일이 남아 있으면 확인할 때 지운다', async () => {
+  const x = setup();
+  const left = path.join(x.dir, 'app', '0.1.1');
+  fs.mkdirSync(left, { recursive: true });
+  await x.up.check();
+  assert.ok(!fs.existsSync(left));
+});
+
+test('받아 둔 설치 파일을 누가 지웠으면 다시 받는다', async () => {
+  const x = setup();
+  x.s.publish({ app: '0.1.5' });
+  await x.up.check({ soon: true });
+  await x.clock.advance(0);
+  fs.rmSync(path.join(x.dir, 'app'), { recursive: true });
+  await x.up.check({ soon: true });
+  await x.clock.advance(0);
+  assert.equal(x.up.ready().version, '0.1.5');
+});
+
+test('꺼져 있으면 예전에 본 새 판을 말하지 않는다', async () => {
+  const x = setup({ opts: { trusted: { keys: {}, spare: [] } } });
+  x.store.set({ target: '0.1.9' });
+  assert.equal(x.up.status().target, null);
+});
+
+test('상태를 파일에 쓰지 못해도 프로그램은 계속한다', async () => {
+  const x = setup();
+  fs.mkdirSync(x.dir, { recursive: true });
+  fs.mkdirSync(path.join(x.dir, 'state.json', 'x'), { recursive: true }); // 이름을 바꿔 넣을 수 없음
+  x.store.set({ target: '0.1.9' });
+  assert.equal(x.store.get().target, '0.1.9');
+});

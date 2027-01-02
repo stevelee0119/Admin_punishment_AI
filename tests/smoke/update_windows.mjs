@@ -83,16 +83,15 @@ const server = http.createServer((req, res) => {
 /** 설치된(또는 file) 프로그램을 켜서 일을 시키고, 창을 닫아 끝낸다. 대화상자는 늘 첫 번째 단추를 누른 것으로 한다. */
 async function use(job, file = exe()) {
   const app = await _electron.launch({ executablePath: file, timeout: 120_000 });
-  const asked = [];
+  const asked = []; // 끝날 때까지 뜬 대화상자
+  app.on('console', (m) => { if (m.text().startsWith('DLG ')) asked.push(m.text().slice(4)); });
   await app.evaluate(({ dialog }) => {
-    globalThis.asked = [];
-    dialog.showMessageBox = async (...a) => { globalThis.asked.push((a[1] ?? a[0]).message); return { response: 0 }; };
-    dialog.showErrorBox = (...a) => { globalThis.asked.push(`오류 창: ${a.join(' ')}`); };
+    dialog.showMessageBox = async (...a) => { console.log(`DLG ${(a[1] ?? a[0]).message}`); return { response: 0 }; };
+    dialog.showErrorBox = (...a) => { console.log(`DLG 오류 창: ${a.join(' ')}`); };
   });
   const page = await app.firstWindow();
   const call = async (op, body, more = {}) => (await page.evaluate(([o, p]) => window.da.invoke(o, p), [op, { ...(body ? { body } : {}), ...more }])).body;
   await job(call, page);
-  asked.push(...await app.evaluate(() => globalThis.asked));
   const gone = new Promise((r) => { app.process().once('exit', r); });
   await page.evaluate(() => window.close()).catch(() => {});
   await Promise.race([gone, sleep(60_000).then(() => { throw new Error('프로그램이 1분 안에 끝나지 않음'); })]);
@@ -126,7 +125,7 @@ async function updateOnQuit({ a, b, first }) {
     await call('auth.setup', { password });
     made = (await call('cases.create', {}, key())).data.id;
     await getNew(call, b);
-  });
+  }).then((asked) => { assert.ok(asked.includes('새 판을 설치하고 종료할까요?'), asked.join()); });
   await until('새 판 설치', () => version() === b && !running('setup.exe'));
   assert.equal(reg('query', `HKLM\\Software\\${KEY}`), null, '현재 사용자용으로만 설치됨(관리자 확인 없음)');
   await use(async (call) => {
@@ -189,10 +188,13 @@ async function serverOff() {
 
 /** 배포할 판은 시험 키로 서명한 목록을 받지 않는다. */
 async function refusesTestKey() {
+  const { keys } = JSON.parse(fs.readFileSync(path.join(built, 'resources/contracts/trusted_keys.json'), 'utf8'));
+  if (!Object.keys(keys).length) { say('미실시: 배포할 판이 시험 키를 거절하는지(등록된 공개키가 없어 업데이트가 꺼져 있음)'); return; }
+  fs.rmSync(path.join(data, 'update/state.json')); // 앞 단계가 본 목록을 잊는다
   await use(async (call) => {
     const s = (await call('update.check')).data;
     assert.deepEqual([s.phase, s.target], ['idle', null]);
-    assert.ok(s.reason === 'no_key' || fs.readFileSync(path.join(data, 'logs/desktop.log'), 'utf8').includes('unknown_key'));
+    assert.ok(fs.readFileSync(path.join(data, 'logs/desktop.log'), 'utf8').includes('unknown_key'));
   }, path.join(built, 'DisciplineAssistant.exe'));
   say('통과: 배포할 판은 시험 키를 거절');
 }

@@ -170,7 +170,7 @@ def _models(site: Site, roots: list[Path], skip_llm: bool) -> dict:
 
 
 def _add_app(site: Site, a) -> dict:
-    """새 판. 돌려줌: {"app", "models"}"""
+    """새 판. 돌려줌: {"app", "models", "llm": 이 판이 쓰는 AI 모델의 확인값}"""
     version = _release_version(a.setup, a.version)
     if not VERSION.fullmatch(version):
         raise SystemExit(f"버전 꼴이 올바르지 않습니다: {version}")
@@ -183,7 +183,11 @@ def _add_app(site: Site, a) -> dict:
         raise SystemExit(f"서버에 더 새 판({newest})이 있습니다. 이전 판으로 되돌리려면 --withdraw를 쓰세요.")
     notes = [x.strip() for x in a.notes.read_text(encoding="utf-8-sig").splitlines() if x.strip()] if a.notes else []
     models = _models(site, a.models or [a.setup.parent / "models"], a.skip_llm)
-    return {"app": {"version": version, "notes": notes, "file": site.put(a.setup, f"app/{version}/setup", "setup.exe")}, "models": models}
+    llm = pins()["llm"]["sha256"]
+    before = site.kept()[newest].get("llm") if newest else None
+    if before and before != llm and "llm" not in models:
+        raise SystemExit("앞 판과 AI 모델이 달라졌습니다. 모델을 함께 올리지 않으면 업데이트한 PC의 AI가 꺼집니다. --skip-llm을 빼고 --models로 새 모델 폴더를 알려 주세요.")
+    return {"app": {"version": version, "notes": notes, "file": site.put(a.setup, f"app/{version}/setup", "setup.exe")}, "models": models, "llm": llm}
 
 
 def _content(site: Site, key, key_id: str) -> dict:
@@ -273,7 +277,7 @@ def _body(site: Site, a, key) -> dict:
     if a.setup:
         entry = _add_app(site, a)
         site.write(f"app/{entry['app']['version']}/entry.json", json.dumps(entry, ensure_ascii=False))
-        return {**entry, "content": _content(site, key, a.key_id)}
+        return {"app": entry["app"], "models": entry["models"], "content": _content(site, key, a.key_id)}
     if not site.feed:
         raise SystemExit("--site에 latest.json이 없습니다. 처음에는 --setup으로 새 판을 올려 주세요.")
     body = {k: site.feed[k] for k in ("app", "models", "content")}
@@ -285,7 +289,7 @@ def _body(site: Site, a, key) -> dict:
     entry = site.kept().get(a.withdraw)
     if not entry:
         raise SystemExit(f"서버 폴더에 {a.withdraw} 판이 없습니다. 남아 있는 판: {', '.join(sorted(site.kept(), key=_num))}")
-    return {**body, **entry}
+    return {**body, "app": entry["app"], "models": entry["models"]}
 
 
 def main(argv: list[str] | None = None) -> int:

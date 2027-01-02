@@ -16,7 +16,7 @@ const ROLES = ['embed', 'rerank', 'llm'];
 const RUN_ONCE = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce';
 const common = commonDir(dataDir);
 const serverFile = path.join(common, 'update.json');
-const store = createStore(path.join(dataDir, 'update'));
+const store = createStore(path.join(dataDir, 'update'), log);
 // 개발 실행은 업데이트를 하지 않는다. 확인해 볼 때만 DA_UPDATE_TEST에 시험용 공개키 파일을 준다(설치본은 이 값을 읽지 않는다).
 const testKeys = packaged ? null : process.env.DA_UPDATE_TEST;
 let modelsLeft = false; // 설치 폴더 안에 옮기지 못한 모델이 있다: 설치하면 지워지므로 미룬다
@@ -76,18 +76,24 @@ const installer = createInstaller({
 export const startUpdates = () => updater.start();
 export const stopUpdates = () => updater.stop();
 export const readyUpdate = () => (packaged ? updater.ready() : null);
-export const recheckUpdate = () => updater.recheck();
+/** 설치 직전 확인. 돌려줌: {version, setup} 또는 {refusal: 'newer'|'gone'} */
+export const recheckUpdate = async () => (await updater.recheck()) ?? { refusal: updater.refusal };
 
 /** 프로그램이 끝나기 직전(백엔드까지 끝난 뒤): 사용자가 고른 새 판 설치를 시작한다. 한 번만. */
 export async function installIfChosen() {
   const { install } = shell;
   shell.install = null;
-  if (install && !shell.sessionEnding) await installer.begin(install);
+  if (!install || shell.sessionEnding) return;
+  if (!(await installer.begin(install)) && install.relaunch) app.relaunch(); // 시작하지 못했으면 지금 판을 다시 켠다
 }
 
-/** 켠 직후(백엔드를 띄우기 전). 참이면 프로그램을 켜지 않고 끝낸다. */
+/** 켠 직후(백엔드를 띄우기 전). 참이면 프로그램을 켜지 않고 끝낸다. 업데이트가 잘못되어도 프로그램은 켠다. */
 export async function updateOnLaunch() {
   if (!packaged) return false;
+  try { return await onLaunch(); } catch (e) { log(`업데이트 준비 오류: ${e.name}`); return false; }
+}
+
+async function onLaunch() {
   if (installer.running(app.getVersion())) {
     await dialog.showMessageBox({ type: 'info', title: '징계업무보조 AI', message: '새 판을 설치하고 있어요.', detail: '1분쯤 뒤에 다시 켜 주세요.', buttons: ['확인'], noLink: true });
     return true;

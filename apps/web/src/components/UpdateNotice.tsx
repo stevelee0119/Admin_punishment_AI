@@ -9,6 +9,12 @@ const PROBLEM: Partial<Record<UpdateStatus['phase'], (v: string) => string>> = {
   blocked: () => '설치 폴더 안의 AI 모델을 옮기지 못해 새 판 설치를 미뤘어요. 프로그램을 모두 끄고 다시 켜 주세요. 계속 보이면 담당자에게 알려 주세요.',
 };
 
+const REFUSED = {
+  backup: '백업하지 못해 설치하지 않았어요.',
+  newer: '그사이 더 새 판이 나와 새로 받고 있어요. 다 받으면 다시 알려 드려요.',
+  gone: '서버에서 이 판을 거둬들였거나 받아 둔 파일이 바뀌어 설치하지 않았어요.',
+};
+
 function Ready({ s }: { s: UpdateStatus }) {
   const [open, setOpen] = useState(false);
   const go = useMutation({ mutationFn: async () => (await invoke<InstallResult>('update.installNow')).data });
@@ -18,7 +24,7 @@ function Ready({ s }: { s: UpdateStatus }) {
       <div style={{ flex: 1 }}>
         <div>{`새 판(${s.target})이 준비됐어요. 프로그램을 끄면 설치돼요.`}</div>
         {open && <ul>{s.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
-        {r && !r.started && <div>{r.reason === 'backup' ? `백업하지 못해 설치하지 않았어요. ${r.why ?? ''}` : '서버에서 이 판을 거둬들여 설치하지 않았어요.'}</div>}
+        {r && !r.started && <div>{REFUSED[r.reason ?? 'gone']}{r.why ? ` ${r.why}` : ''}</div>}
         {go.error ? <div>설치를 시작하지 못했어요. 프로그램을 끄면 다시 물어요.</div> : null}
       </div>
       {s.notes.length > 0 && <button type="button" className="btn sm" aria-expanded={open} onClick={() => setOpen(!open)}>바뀐 점</button>}

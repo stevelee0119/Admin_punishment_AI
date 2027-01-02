@@ -38,17 +38,19 @@ function startAt(res, have) {
   throw new UpdateError(res.status === 404 ? 'missing' : 'offline');
 }
 
-async function request(ctx, part, tmp) {
-  const have = sizeOf(tmp);
+async function request(ctx, part, have) {
   const res = await ctx.fetch(new URL(part.path, ctx.base), { redirect: 'error', cache: 'no-store', signal: ctx.dog.signal, headers: have ? { range: `bytes=${have}-` } : {} });
   return { res, from: startAt(res, have) };
 }
 
 /** 조각 하나를 tmp에 이어 쓰고 확인값을 본다. */
 async function receive(ctx, part, tmp, done) {
-  const { res, from } = await request(ctx, part, tmp);
-  const hash = crypto.createHash('sha256');
-  if (from) await hashInto(hash, tmp);
+  const have = sizeOf(tmp);
+  const before = crypto.createHash('sha256');
+  if (have) await hashInto(before, tmp); // 몇 GB면 오래 걸린다. 연결한 뒤에 하면 그동안 조용하다고 끊긴다
+  ctx.dog = watchdog(ctx.signal, ctx.stallMs);
+  const { res, from } = await request(ctx, part, have);
+  const hash = from ? before : crypto.createHash('sha256');
   const out = await fs.promises.open(tmp, from ? 'a' : 'w');
   let size = from;
   const reader = res.body.getReader();
@@ -76,7 +78,6 @@ async function fetchPart(ctx, part, target, done) {
   if (await matches(target, part)) return;
   const tmp = `${target}.tmp`;
   if (sizeOf(tmp) >= part.size) fs.rmSync(tmp); // 다 받았는데 이름을 바꾸기 전에 꺼진 경우 등
-  ctx.dog = watchdog(ctx.signal, ctx.stallMs);
   try {
     await receive(ctx, part, tmp, done);
   } catch (e) {
@@ -84,7 +85,7 @@ async function fetchPart(ctx, part, target, done) {
     if (code === 'mismatch') fs.rmSync(tmp, { force: true });
     throw new UpdateError(code);
   } finally {
-    ctx.dog.end();
+    ctx.dog?.end();
   }
   fs.renameSync(tmp, target);
 }

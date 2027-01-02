@@ -17,6 +17,7 @@ import threading
 import time
 import weakref
 
+from .. import logs
 from ..backup import service as backup_svc
 from ..config import Settings, env_str, is_mock_mode
 from ..documents import opencopies
@@ -170,7 +171,11 @@ def _lock_hooks(ctx, state, settings: Settings, open_copies: dict) -> None:
     def after_unlock(ov_session: str) -> None:
         ov = state.require(ov_session)
         # 자료 묶음(법령·참고자료·판례·해석): 프로그램에 든 것과 서버에서 받아 둔 것 중 번호가 높은 것. 이미 적용했으면 건너뛴다.
-        bundle.apply_best(ov.db, settings.data_dir / "update" / "content", lambda: state.safety_backup(ov), settings.is_development)
+        # 어떤 까닭으로든 바꾸지 못하면 앞 자료를 그대로 쓴다. 사건 자료를 여는 것을 막지 않는다.
+        try:
+            bundle.apply_best(ov.db, settings.data_dir / "update" / "content", lambda: state.safety_backup(ov), settings.is_development)
+        except Exception as exc:  # noqa: BLE001
+            logs.once("자료 묶음 적용을 건너뜀", exc)
         _sync_index(ov.db)  # 색인에 없는 조각(자료 업데이트 뒤 등)이 있으면 뒤에서 보충한다. 없으면 모델을 열지 않는다.
         deletion.cleanup_blobs(ov.db, settings.data_dir, settings.blobs_dir)  # 중단된 삭제 정리
         for job in (

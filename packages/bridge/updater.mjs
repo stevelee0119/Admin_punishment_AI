@@ -1,4 +1,5 @@
 // 새 판 확인·내려받기·준비(2027-01-03 자동 업데이트 설계 8절). 설치는 update-install.mjs, 화면·창과의 연결은 apps/desktop/main/updates.mjs.
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { modelFolder } from './model-paths.mjs';
@@ -27,12 +28,14 @@ async function readText(res) {
   return Buffer.concat(chunks).toString('utf8');
 }
 
+function shaOf(file) { try { return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'); } catch { return null; } }
+
 class Updater {
   /**
    * o: {fetch, store, modelsDir, trusted, serverUrl(): 주소|null, local(): plan()의 local, freeBytes(dir), clock: {now, setTimeout, clearTimeout},
    *     random, log, blocked(): 설치를 미뤄야 하는지, inUse(): 지금 판이 쓰는 모델의 확인값 Set}
    */
-  constructor(o) { Object.assign(this, { blocked: () => false, inUse: () => new Set() }, o); this.job = null; this.timer = null; this.problem = null; }
+  constructor(o) { Object.assign(this, { blocked: () => false, inUse: () => new Set() }, o); this.job = null; this.timer = null; this.problem = null; this.refusal = null; this.mismatches = 0; }
 
   get reason() { return !this.serverUrl() ? 'no_server' : !Object.keys(this.trusted.keys).length ? 'no_key' : null; }
 
@@ -87,6 +90,7 @@ class Updater {
   /** 목록에 맞춰 받을 일을 정한다. */
   settle({ text, feed }, soon) {
     this.clean(feed);
+    if (this.state.ready) this.saveList(this.state.ready, text); // 같은 파일을 다른 키로 다시 서명했을 수 있다
     const items = this.items(feed);
     const key = JSON.stringify(items.map((i) => i.file.sha256));
     if (this.job?.key !== key) {
@@ -120,16 +124,32 @@ class Updater {
 
   gaveUp(version) { return (this.state.attempts[version] ?? 0) >= MAX_ATTEMPTS; }
 
-  /** 목록의 판이 아닌 받은 설치 파일과, 지금 판도 목록의 판도 쓰지 않는 받은 모델을 지운다. */
+  /** 받아 둔 설치 파일이 목록의 것과 같은 파일인지. 번호만 같고 내용이 다르면(새어 나간 키로 올린 것 등) 아니다. */
+  isListed({ app: a }) { return this.state.ready === a.version && this.state.readySha === a.file.sha256; }
+
+  /** 목록에 없는 받은 설치 파일·자료와, 지금 판도 목록의 판도 쓰지 않는 받은 모델을 지운다. */
   clean(feed) {
     const { ready, models } = this.state;
-    if (ready && ready !== feed.app.version) this.store.set({ ready: null });
-    if (this.job && this.job.feed.app.version !== feed.app.version) this.cancel();
-    for (const d of this.listed(this.appDir)) if (d !== feed.app.version) this.remove(path.join(this.appDir, d));
+    if (this.job && this.job.feed.app.file.sha256 !== feed.app.file.sha256) this.cancel();
+    if (ready && !(this.isListed(feed) && fs.existsSync(path.join(this.appDir, ready, 'setup.exe')))) this.drop(ready);
+    const wanted = isNewer(feed.app.version, this.local().appVersion) ? feed.app.version : null;
+    for (const d of this.listed(this.appDir)) if (d !== wanted) this.remove(path.join(this.appDir, d));
+    this.cleanContent(feed.content.file);
     const keep = new Set([...this.inUse(), ...Object.values(feed.models).map((m) => m.sha256)].map((s) => s.slice(0, 12)));
     const gone = models.filter((m) => !keep.has(m.split('-')[1]));
     gone.forEach((m) => this.remove(path.join(this.modelsDir, m)));
     if (gone.length) this.store.set({ models: models.filter((m) => !gone.includes(m)) });
+  }
+
+  /** 백엔드는 받아 둔 자료 가운데 번호가 가장 높은 것을 쓴다. 목록에 없는 것을 남기지 않는다. */
+  cleanContent(file) {
+    const dir = path.join(this.store.dir, 'content');
+    for (const f of this.listed(dir)) if (!f.startsWith(file.name) || (f === file.name && shaOf(path.join(dir, f)) !== file.sha256)) this.remove(path.join(dir, f));
+  }
+
+  drop(version) {
+    this.store.set({ ready: null, readySha: null });
+    this.remove(path.join(this.appDir, version));
   }
 
   listed(dir) { try { return fs.readdirSync(dir); } catch { return []; } }
@@ -153,20 +173,24 @@ class Updater {
       return;
     }
     if (this.job === job) this.job = null;
+    this.mismatches = 0;
   }
 
   /** 다 받았다. 설치 직전에 서명을 다시 볼 수 있게 목록도 함께 둔다. */
   keep(item, job) {
-    fs.writeFileSync(path.join(item.dir, 'latest.json'), job.text, 'utf8');
-    this.store.set({ ready: item.app });
+    this.saveList(item.app, job.text);
+    this.store.set({ ready: item.app, readySha: item.file.sha256 });
     this.log(`새 판 준비됨: ${item.app}`);
   }
+
+  saveList(version, text) { fs.writeFileSync(path.join(this.appDir, version, 'latest.json'), text, 'utf8'); }
 
   failed(e) {
     this.job = null;
     this.problem = e.code === 'space' ? 'no_space' : null;
     this.log(`업데이트를 받지 못함: ${e.code ?? e.name}`);
-    this.schedule(RETRY);
+    if (e.code === 'mismatch') this.mismatches += 1;
+    this.schedule(this.mismatches > 1 ? EVERY : RETRY); // 서버의 파일이 잘못 올라가 있으면 몇 GB를 매시간 다시 받지 않게
   }
 
   /** 설치할 수 있는 판 {version, notes} 또는 null. */
@@ -176,24 +200,26 @@ class Updater {
     return fs.existsSync(path.join(this.appDir, ready, 'setup.exe')) ? { version: ready, notes } : null;
   }
 
-  /** 설치 직전: 거둬들인 판인지(5초까지만 기다림), 서명과 파일이 그대로인지 본다. 돌려줌: {version, setup} 또는 null(받은 것도 지움). */
+  /** 설치 직전: 거둬들인 판인지(5초까지만 기다림), 서명과 파일이 그대로인지 본다. 돌려줌: {version, setup}.
+   * 안 되면 받은 것을 지우고 null, 까닭은 refusal: 'newer'(더 새 판이 있어 새로 받는 중) | 'gone'(거둬들였거나 파일이 바뀜). */
   async recheck() {
     const r = this.ready();
+    this.refusal = 'gone';
     if (!r) return null;
     const now = this.reason ? null : await this.latest(LAST_LOOK);
     const dir = path.join(this.appDir, r.version);
     const setup = path.join(dir, 'setup.exe');
-    if ((!now || now.feed.app.version === r.version) && await this.intact(dir, setup, r.version)) return { version: r.version, setup };
+    if ((!now || this.isListed(now.feed)) && await this.intact(dir, setup, r.version)) return { version: r.version, setup };
     this.log(`받아 둔 판을 설치하지 않음: ${r.version}`);
-    this.store.set({ ready: null });
-    this.remove(dir);
+    this.drop(r.version);
+    if (now && isNewer(now.feed.app.version, r.version)) { this.refusal = 'newer'; this.settle(now, true); }
     return null;
   }
 
   async intact(dir, setup, version) {
     let text;
     try { text = fs.readFileSync(path.join(dir, 'latest.json'), 'utf8'); } catch { return false; }
-    const r = readFeed(text, this.trusted, { sequence: 0, spareUsed: null });
+    const r = readFeed(text, this.trusted, { sequence: 0, spareUsed: this.state.seen.spareUsed });
     return r.ok && r.feed.app.version === version && matches(setup, r.feed.app.file);
   }
 
@@ -209,7 +235,7 @@ class Updater {
   status() {
     const { checkedAt, target, notes } = this.state;
     const { appVersion, contentVersion } = this.local();
-    const newer = target && isNewer(target, appVersion);
+    const newer = !this.reason && target && isNewer(target, appVersion);
     return { enabled: !this.reason, reason: this.reason, server: this.serverUrl(), current: appVersion, content: contentVersion, checkedAt, phase: this.phase(),
       target: newer ? target : null, notes: newer ? notes : [], percent: this.job?.running ? Math.floor((this.job.done / this.job.total) * 100) : null };
   }

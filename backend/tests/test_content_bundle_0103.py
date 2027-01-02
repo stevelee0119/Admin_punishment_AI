@@ -278,3 +278,26 @@ def test_seen_notice_is_remembered(api):
     """'법령·자료가 새 판으로 바뀌었어요' 알림은 확인한 번호를 저장소에 남겨 한 번만 보인다(화면 UpdateNotice)."""
     assert api.patch("/v1/settings", {"values": {"notice.content_ack": "2027.201.1"}}).status_code == 200
     assert api.get("/v1/settings").json()["data"]["values"]["notice.content_ack"] == "2027.201.1"
+
+
+def test_broken_download_never_blocks_unlock(tmp_path, world, monkeypatch):
+    """받아 둔 묶음이 깨졌거나 읽을 수 없어도 사건 자료는 열린다(2027-01-03 검토)."""
+    world.own("2027.110.1", {"law": {"A": "갑"}})
+    api = make_api(tmp_path / "data")
+    assert api.post("/v1/auth/setup", {"password": PASSWORD}).status_code == 201
+    f = world.got("2027.201.1", {"law": {"A": "을" * 500}})
+    raw = bytearray(f.read_bytes())
+    at = raw.find(b"law/articles.json", raw.find(b"files/")) + len("law/articles.json") + 5
+    raw[at] ^= 0xFF
+    f.write_bytes(raw)
+    def reopen():
+        api.post("/v1/auth/lock", {})
+        return api.post("/v1/auth/unlock", {"password": PASSWORD})
+
+    assert reopen().status_code == 200 and not f.exists()
+    f = world.got("2027.202.1", {"law": {"A": "병"}})
+    real = Path.read_bytes
+    monkeypatch.setattr(Path, "read_bytes", lambda p: (_ for _ in ()).throw(PermissionError(13, "잠김")) if p == f else real(p))
+    assert reopen().status_code == 200 and f.exists()  # 잠시 잡혀 있는 파일은 남겨 다음에 쓴다
+    monkeypatch.setattr(B, "apply_best", lambda *a, **k: (_ for _ in ()).throw(OSError(28, "가득 참")))
+    assert reopen().status_code == 200

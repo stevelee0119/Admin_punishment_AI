@@ -46,6 +46,7 @@ test('예약하지 못하면 설치하지 않는다(끊기면 되살릴 수 없�
   const x = setup({ reserve: true });
   assert.equal(await x.inst.begin(x.job()), false);
   assert.ok(!names(x).includes('run'));
+  assert.deepEqual(x.store.get().attempts, { '0.1.5': 1 }); // 보안 정책이 막은 PC에서 끝없이 되묻지 않게 실패로 센다
 });
 
 test('예약 명령이 Windows 한도(260자)를 넘으면 설치하지 않는다', async () => {
@@ -136,5 +137,6 @@ test('설치가 끝나면 설치 파일이 바로 가기·예약·설치 틀 사
   assert.ok(m.includes(`Delete "$DESKTOP\\${RESUME_SHORTCUT}.lnk"`));
   assert.match(m, /--da-resume[\s\S]*?\$\{If\} \$\{Errors\}[\s\S]*?DeleteRegValue HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce"/);
   assert.ok(m.includes(`"${RESUME_NAME}"`));
+  assert.match(m, /^\s*\$\{If\} \$\{FileExists\} "\$INSTDIR\\\$\{APP_EXECUTABLE_FILENAME\}"\s*\n\s*\$\{AndIf\} \$\{FileExists\} "\$INSTDIR\\resources\\app\.asar"/); // 파일을 풀지 못했으면 되살리기 수단을 남긴다
   assert.ok(m.includes('Delete "$LOCALAPPDATA\\${APP_INSTALLER_STORE_FILE}"'));
 });

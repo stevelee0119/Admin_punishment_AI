@@ -7,6 +7,7 @@ import { SMOKE, log, shell } from './env.mjs';
 import { readyUpdate, recheckUpdate } from './updates.mjs';
 
 const TITLE = '징계업무보조 AI 종료';
+const NOT_NOW = { newer: '그사이 더 새 판이 나왔어요. 다음에 켜면 새로 받아 둘게요.', gone: '서버에서 이 판을 거둬들였거나 받아 둔 파일이 바뀌었어요.' };
 let closeConfirmed = false;
 
 /** 마지막 백업 뒤에 바뀐 내용이 있는지. 잠겨 있거나 백엔드가 없으면 거짓. */
@@ -49,7 +50,7 @@ async function prepareInstall(relaunch) {
   const why = (await hasChanges()) ? await backup() : null;
   if (why) return { started: false, reason: 'backup', why };
   const r = await recheckUpdate();
-  if (!r) return { started: false, reason: 'gone' };
+  if (r.refusal) return { started: false, reason: r.refusal };
   shell.install = { ...r, relaunch };
   return { started: true };
 }
@@ -63,7 +64,9 @@ async function confirmInstall(changed) {
   if (r.response === 2) return false;
   if (r.response === 1) return changed ? confirmBackup() : true;
   const p = await prepareInstall(false);
-  return p.reason === 'backup' ? askAfterFailure(p.why, '이번에는 새 판을 설치하지 않습니다. ') : true;
+  if (p.reason === 'backup') return askAfterFailure(p.why, '이번에는 새 판을 설치하지 않습니다. ');
+  if (!p.started) await dialog.showMessageBox(shell.win, { type: 'info', title: TITLE, message: '이번에는 설치하지 않고 종료해요.', detail: NOT_NOW[p.reason], buttons: ['확인'], noLink: true });
+  return true;
 }
 
 async function confirmClose() {

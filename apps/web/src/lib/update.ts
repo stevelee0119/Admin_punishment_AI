@@ -15,7 +15,7 @@ export type UpdateStatus = {
   percent: number | null;
   operator: boolean;
 };
-export type InstallResult = { started: boolean; reason?: 'backup' | 'gone'; why?: string };
+export type InstallResult = { started: boolean; reason?: 'backup' | 'newer' | 'gone'; why?: string };
 
 /** 데스크톱 앱에만 있다. 개발용 웹 화면에서는 묻지 않는다. fast: 받는 정도를 자주 본다(설정 화면). */
 export const useUpdateStatus = (fast = false) => useQuery({

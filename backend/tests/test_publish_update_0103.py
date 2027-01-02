@@ -271,3 +271,13 @@ def test_old_folders_are_cleaned_but_two_versions_stay(site):
 def test_verify_explains_an_empty_folder(site):
     site.dir.mkdir()
     assert site.run("--verify") == 1 and "latest.json" in site.out and "Traceback" not in site.out
+
+
+def test_skip_llm_is_refused_when_the_ai_model_changed(site):
+    """AI 모델이 바뀐 판을 모델 없이 내면 업데이트한 PC의 AI가 꺼진다."""
+    assert site.release("0.1.530", "--skip-llm") == 0, site.out
+    assert site.release("0.1.531", "--skip-llm") == 0, site.out
+    for f in (site.models / "ax4").iterdir():
+        f.unlink()
+    site.pins["llm"] = {"model_id": "new", "sha256": "ab" * 32}
+    assert site.release("0.1.532", "--skip-llm") == 1 and "AI 모델" in site.out and site.feed()["app"]["version"] == "0.1.531"
