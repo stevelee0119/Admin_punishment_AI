@@ -11,14 +11,24 @@ const MAX_DAYS = 20;
 /** 뒤에서 받는 속도 상한(초당 비트): 부대 회선을 독차지하지 않게. 사용자가 '지금 확인'을 누르면 상한이 없다. */
 export const SPEED = 5_000_000;
 
-/** 받기 시작할 때까지 기다릴 시간. 큰 것은 이 PC가 받을 날을 한 번 정해 기억한다(껐다 켜도 같은 날). */
+const LATE = 10 * MIN;         // 정한 때가 지난 뒤 켰으면 이 안에(아침에 함께 켜는 PC가 한순간에 몰리지 않을 만큼만)
+const BUSY_MIN = 5 * MIN;
+
+/** 받기 시작할 때까지 기다릴 시간. 이 PC가 받을 때를 판마다 한 번만 정해 기억한다 — 켤 때마다 다시 뽑으면 하루에 잠깐 켜는 PC는 몇 주씩 못 받는다. */
 export function waitFor({ key, total }, { random, clock, store }) {
-  if (total < SMALL) return random() * SMALL_SPREAD;
   let { turn } = store.get();
   if (turn?.key !== key) {
     const days = Math.min(Math.ceil(total / PER_DAY), MAX_DAYS);
-    turn = { key, at: clock.now() + Math.floor(random() * days) * DAY };
+    const spread = total < SMALL ? random() * SMALL_SPREAD : Math.floor(random() * days) * DAY + random() * BIG_SPREAD;
+    turn = { key, at: clock.now() + spread };
     store.set({ turn });
   }
-  return Math.max(0, turn.at - clock.now()) + random() * BIG_SPREAD;
+  const left = turn.at - clock.now();
+  return left > 0 ? left : random() * LATE;
+}
+
+/** 서버가 바쁘다고(429·503) 답했을 때 다시 물을 때까지. 서버가 적은 시간(Retry-After 초)을 지키되, 하루보다 길게는 믿지 않는다. */
+export function busyWait(header, random) {
+  const said = Number.parseInt(header ?? '', 10) * 1000;
+  return Math.min(Math.max(Number.isFinite(said) ? said : 60 * MIN, BUSY_MIN), DAY) + random() * LATE;
 }

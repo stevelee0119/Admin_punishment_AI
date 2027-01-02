@@ -5,6 +5,7 @@ ctx는 create_app이 만든 공용 상태(설정·잠금 해제 상태·지금 A
 """
 from __future__ import annotations
 
+from ..backup import recovery
 from ..backup import service as backup_svc
 from ..domain.errors import ApiError
 from ..domain.errors import not_found
@@ -136,15 +137,10 @@ def _register_restores(app, ctx) -> None:
     # ---------- 복원 ----------
     @app.post("/v1/restores/inspect")
     async def restore_inspect(request: Request):
-        ov_ = ctx.session(request)
+        ctx.recovering(request)  # 저장소가 깨졌거나 새 PC면 로그인 전에도 쓴다
         b = await ctx.body_of(request)
-        if b.get("backup_id"):  # 이 PC 백업 목록에서 고른 백업(파일 선택 창 없이)
-            row = ov_.db.q1("SELECT id, created_at FROM backup_history WHERE id = ?", (str(b["backup_id"]),))
-            if row is None:
-                raise not_found("백업")
-            p = ctx.settings.backups_dir / backup_svc.file_name_for(row["created_at"], row["id"])
-            if not p.exists():
-                raise ApiError(404, "BACKUP_FILE_MISSING", "백업 파일이 없습니다.")
+        if b.get("backup_id"):  # 이 PC 백업 목록에서 고른 백업(파일 선택 창 없이). 저장소를 열 수 없어도 되게 파일에서 찾는다
+            p = recovery.path_of(ctx.settings.backups_dir, str(b["backup_id"]))
         else:  # 내보낸 백업 등 다른 곳의 .dabk 파일(데스크톱: 파일 선택 창)
             p = ctx._import_path(b, ".dabk", ctx.settings.backups_dir)
         staging = ctx.settings.data_dir / backup_svc.STAGING
@@ -167,19 +163,15 @@ def _register_restores(app, ctx) -> None:
 
     @app.post("/v1/restores/commit")
     async def restore_commit(request: Request):
-        ov = ctx.session(request)
+        ctx.recovering(request)
         b = await ctx.body_of(request)
         if b.get("replace_ack") is not True:
             raise ApiError(422, "ACK_REQUIRED", "‘현재 자료 대체’를 확인해 주세요.")
         tok = ctx.restore_tokens.pop(str(b.get("inspect_token", "")), None)
         if not tok or tok["expires"] < time.time():
             raise ApiError(409, "RESTORE_TOKEN_EXPIRED", "백업 검사를 다시 해 주세요.")
-        def work():
-            safety_ = backup_svc.backup_and_prune(ov.db, ctx.state.header, ov.keys, ctx.settings.blobs_dir, ctx.settings.backups_dir, "pre_restore")
-            ctx.state.lock()  # 복원 중 일반 변경 금지: DB를 닫고 세션을 끝낸다
-            return safety_, backup_svc.commit_restore(ctx.settings.data_dir, tok)
-        safety, res = await ctx.off(work)
-        return _ok({**res, "safety_backup": safety["file_name"], "locked": True}, request.state.rid)
+        safety, res = await ctx.off(lambda: ctx.state.restore(tok))
+        return _ok({**res, "safety_backup": safety and safety["file_name"], "locked": True}, request.state.rid)
 
 
 def register(app, ctx) -> None:

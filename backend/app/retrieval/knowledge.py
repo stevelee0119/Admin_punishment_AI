@@ -17,7 +17,7 @@ from datetime import date
 from pathlib import Path
 from typing import NamedTuple
 
-from .passages import in_force, locator
+from .passages import ended, in_force, locator
 from ..domain.errors import ApiError, not_found
 from ..domain.util import dumps, loads, now_utc
 from ..repositories.db import Database
@@ -92,11 +92,11 @@ def replace_package(db: Database, p: Package, issuer: str) -> dict:
              (pkg["package_id"], pkg["version"], digest, issuer, now_utc(), pkg["review_state"], dumps(pkg)))
         for a in articles:
             db.x("INSERT INTO source_articles(id, package_id, doc_id, document_name, document_kind, article_locator, title, chapter, "
-                 "text, effective_from, effective_to, source_url, source_origin, retrieved_at, review_state) "
-                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 "text, effective_from, effective_to, source_url, source_origin, retrieved_at, review_state, history_json) "
+                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                  (a["id"], pkg["package_id"], a["doc_id"], a["document_name"], a["document_kind"], a["article_locator"],
                   a["title"], a["chapter"], a["text"], a["effective_from"], a["effective_to"], a["source_url"],
-                  a["source_origin"], a["retrieved_at"], a["review_state"]))
+                  a["source_origin"], a["retrieved_at"], a["review_state"], dumps(a["history"]) if a.get("history") else None))
             db.x("INSERT INTO source_articles_fts(article_id, document_name, title, text) VALUES (?, ?, ?, ?)",
                  (a["id"], a["document_name"], a["title"], a["text"]))
             db.x("INSERT INTO source_articles_compact_fts(article_id, body) VALUES (?, ?)", (a["id"], _compact(a["title"] + a["text"])))
@@ -234,8 +234,8 @@ def _search_core(db: Database, q: str, doc_id: str | None, on_date: str | None, 
     results = hits.results()
     if expand:
         results += _by_old_terms(db, q, doc_id, hits.seen)
-    if on_date:
-        results = [r for r in results if in_force(r, on_date)]
+    # 날을 정하지 않았으면 이미 끝난 옛 판만 뺀다(시행 예정인 판은 보인다)
+    results = [r for r in results if (in_force(r, on_date) if on_date else not ended(r))]
     return results[:limit]
 
 
@@ -244,6 +244,7 @@ def list_articles(db: Database, doc_id: str, full: bool = False) -> list[dict]:
     rows = db.q("SELECT * FROM source_articles WHERE doc_id = ? ORDER BY rowid", (doc_id,))
     if not rows and db.q1("SELECT 1 AS x FROM source_articles LIMIT 1") is not None and not any(d["doc_id"] == doc_id for d in list_documents(db)):
         raise not_found("자료")
+    rows = [r for r in rows if not ended(r)]
     if full:
         return [_article_dto(r) for r in rows]
     return [{k: r[k] for k in ("id", "doc_id", "article_locator", "title", "chapter")} for r in rows]

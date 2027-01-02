@@ -17,10 +17,10 @@ def register(app, ctx) -> None:
     # ---------- main 전용(renderer 허용 목록에 없음) ----------
     @app.post("/v1/internal/capabilities")
     async def cap_issue(request: Request):
-        ctx.session(request)
         b = await ctx.body_of(request)
         p = Path(str(b.get("path", "")))
         kind = b.get("kind")
+        (ctx.recovering if kind == "import_file" else ctx.session)(request)  # 백업 파일 고르기는 복구 화면(로그인 전)에서도 쓴다
         if kind == "export_dir":
             if not p.is_absolute() or not p.is_dir():
                 raise ApiError(400, "BAD_CAPABILITY", "저장 위치가 올바르지 않습니다.")

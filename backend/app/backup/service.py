@@ -9,31 +9,30 @@ E 마일스톤: 자동 백업(보관 규칙은 아래 prune_previous), 수동 �
 from __future__ import annotations
 
 import hashlib
-import io
 import json
 import logging
 import os
 import re
 import shutil
-import struct
 import tempfile
 import time
 import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from contextlib import contextmanager
+
 from cryptography.exceptions import InvalidTag
 
 from ..domain.errors import ApiError
-from ..domain.util import free_path, new_id, now_utc, write_synced
-from ..repositories.db import Database
+from ..domain.util import free_path, load_json, new_id, now_utc, replace_synced
+from ..repositories.db import Database, is_damaged
 from ..security import crypto
 from ..version import APP_VERSION
+from . import container
 from ..security.vault import _AAD_PW, _AAD_RK, VaultHeader, derive_subkeys, unwrap_questions  # noqa: PLC2701
 
 log = logging.getLogger("da")
-MAGIC = b"DABK"
-FORMAT_VERSION = 1
 
 
 def file_name_for(created_at: str, backup_id: str) -> str:
@@ -57,63 +56,52 @@ def create_backup(db: Database, header: VaultHeader, keys: dict[str, bytes], blo
             db.backup_to(snap, keys["db"])
             blobs = [r["relative_path"] for r in db.q("SELECT relative_path FROM managed_blobs")]
             schema = db.schema_version
-        buf = io.BytesIO()
-        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-            zf.write(snap, "vault/cases.db")
-            for rel in blobs:
-                zf.write(blobs_dir / rel, f"vault/blobs/{rel}")
-        payload_plain = buf.getvalue()
-    backup_key = os.urandom(32)
-    bid = new_id()
-    hdr = {
-        "format_version": FORMAT_VERSION, "backup_id": bid, "kind": kind, "created_at": now_utc(),
-        "app_version": APP_VERSION, "schema_version": schema,
-        "envelopes": header.envelopes(),
-        "wrapped_backup_key": crypto.seal(keys["backup_wrap"], backup_key, b"da-backup-key|" + bid.encode()),
-    }
-    hdr_bytes = json.dumps(hdr, ensure_ascii=False, sort_keys=True).encode("utf-8")
-    aad = b"da-backup-v1|" + hashlib.sha256(hdr_bytes).digest()  # 헤더 변조 검출
-    payload = crypto.seal_bytes(backup_key, payload_plain, aad)
-    data = MAGIC + struct.pack(">I", len(hdr_bytes)) + hdr_bytes + payload
-    digest = hashlib.sha256(data).hexdigest()
-    name = file_name_for(hdr["created_at"], bid)
-    final = out_dir / name
-    tmp = out_dir / (name + ".partial")
-    try:
-        write_synced(tmp, data)
-        _verify_written(tmp, digest, keys)
-        os.replace(tmp, final)
-    except BaseException:  # 읽지 못하는 새 백업은 남기지 않는다(이전 백업은 아직 지우지 않았음)
-        tmp.unlink(missing_ok=True)
-        raise
+        backup_key = os.urandom(32)
+        bid = new_id()
+        hdr = {
+            "backup_id": bid, "kind": kind, "created_at": now_utc(),
+            "app_version": APP_VERSION, "schema_version": schema,
+            "envelopes": header.envelopes(),
+            "wrapped_backup_key": crypto.seal(keys["backup_wrap"], backup_key, _key_aad(bid)),
+        }
+        name = file_name_for(hdr["created_at"], bid)
+        final, tmp = out_dir / name, out_dir / (name + ".partial")
+        try:
+            container.write(tmp, hdr, backup_key, [("vault/cases.db", snap), *((f"vault/blobs/{rel}", blobs_dir / rel) for rel in blobs)])
+            digest, size = container.digest(tmp), tmp.stat().st_size
+            _verify_written(tmp, keys)
+            os.replace(tmp, final)
+        except BaseException:  # 읽지 못하는 새 백업은 남기지 않는다(이전 백업은 아직 지우지 않았음)
+            tmp.unlink(missing_ok=True)
+            raise
     db.x("INSERT INTO backup_history(id, created_at, kind, format_version, app_version, schema_version, digest, verified_state) "
-         "VALUES (?, ?, ?, ?, ?, ?, ?, 'verified')", (bid, hdr["created_at"], kind, FORMAT_VERSION, APP_VERSION, schema, digest))
-    return {"backup_id": bid, "file_name": name, "path": str(final), "size": len(data), "digest": digest}
+         "VALUES (?, ?, ?, ?, ?, ?, ?, 'verified')", (bid, hdr["created_at"], kind, container.VERSION, APP_VERSION, schema, digest))
+    return {"backup_id": bid, "file_name": name, "path": str(final), "size": size, "digest": digest}
 
 
-def _verify_written(path: Path, digest: str, keys: dict[str, bytes]) -> None:
+def _key_aad(backup_id: str) -> bytes:
+    return b"da-backup-key|" + backup_id.encode()
+
+
+def _verify_written(path: Path, keys: dict[str, bytes]) -> None:
     """저장한 파일을 다시 읽어 복원할 때와 같은 검사(풀기·저장소 열기·무결성)를 한다(2026-12-31 사용자 결정)."""
-    data = path.read_bytes()
-    if hashlib.sha256(data).hexdigest() != digest:
-        raise ApiError(500, "BACKUP_VERIFY_FAILED", "저장한 백업 파일이 만든 내용과 달라요. 이전 백업은 그대로 두었어요.")
     try:
-        _check_contents(data, keys)
+        _check_contents(path, keys)
     except Exception as exc:  # noqa: BLE001 — 어떤 까닭이든 열리지 않는 백업은 쓰지 않는다
         raise ApiError(500, "BACKUP_VERIFY_FAILED", "새 백업을 다시 열어 보니 읽을 수 없어요. 이전 백업은 그대로 두었어요.") from exc
 
 
-def _parse(data: bytes) -> tuple[dict, bytes, int]:
-    if data[:4] != MAGIC or len(data) < 8:
-        raise ApiError(422, "BACKUP_FORMAT", "백업 파일 형식이 아닙니다.")
-    (hlen,) = struct.unpack(">I", data[4:8])
-    if hlen > 1_000_000 or 8 + hlen > len(data):
-        raise ApiError(422, "BACKUP_FORMAT", "백업 파일이 손상되었습니다.")
-    hdr_bytes = data[8 : 8 + hlen]
-    try:
-        hdr = json.loads(hdr_bytes)
-    except ValueError as exc:
-        raise ApiError(422, "BACKUP_FORMAT", "백업 파일이 손상되었습니다.") from exc
-    return hdr, hdr_bytes, hlen
+@contextmanager
+def _opened(path: Path, keys: dict[str, bytes], folder: Path | None = None):
+    """(머리글, 백업 속 묶음). 푼 묶음은 임시 파일에 두고 끝나면 지운다."""
+    head = container.read_header(path)
+    with tempfile.TemporaryFile(dir=folder) as tmp:
+        try:
+            key = crypto.open_sealed(keys["backup_wrap"], head.info["wrapped_backup_key"], _key_aad(head.info["backup_id"]))
+            zf = container.open_payload(path, head, key, tmp)
+        except InvalidTag as exc:
+            raise ApiError(422, "BACKUP_TAMPERED", "백업 파일의 무결성 확인에 실패했습니다. 현재 자료는 바뀌지 않았습니다.") from exc
+        yield head.info, zf
 
 
 # 백업 보관(2026-12-31 사용자 결정 — 12-04 '하나만'을 대신함): 일상 백업(자동·수동·종료 시)은 가장 새 것과 앞선 날(PC 날짜)의
@@ -223,6 +211,8 @@ def auto_backup_if_due(db: Database, header: VaultHeader, keys: dict[str, bytes]
     try:
         res = backup_and_prune(db, header, keys, blobs_dir, out_dir, "auto")
     except Exception as exc:  # noqa: BLE001 — 자동 백업 실패로 사용을 막지 않는다(화면에 알리고 다음 확인 때 다시 한다)
+        if is_damaged(exc):  # 저장소가 깨진 것이면 알려서 복구로 안내한다
+            raise
         log.error("자동 백업 실패: %s", type(exc).__name__)
         return {"ok": False}
     return {"ok": True, **{k: res[k] for k in ("backup_id", "file_name", "removed_previous")}}
@@ -236,19 +226,21 @@ def export_backup(db: Database, backups_dir: Path, backup_id: str, dest_dir: Pat
     src = backups_dir / file_name_for(row["created_at"], row["id"])
     if not src.exists():
         raise ApiError(404, "BACKUP_FILE_MISSING", "백업 파일이 없습니다.")
-    data = src.read_bytes()
-    if hashlib.sha256(data).hexdigest() != row["digest"]:
+    if container.digest(src) != row["digest"]:
         raise ApiError(422, "BACKUP_TAMPERED", "백업 파일의 무결성 확인에 실패했습니다.")
     dest_dir.mkdir(parents=True, exist_ok=True)
     name = free_path(dest_dir, src.stem, src.suffix).name
     tmp = dest_dir / (name + ".partial")
-    write_synced(tmp, data)
-    if hashlib.sha256(tmp.read_bytes()).hexdigest() != row["digest"]:
+    with open(src, "rb") as fin, open(tmp, "wb") as fout:
+        shutil.copyfileobj(fin, fout, container.CHUNK)
+        fout.flush()
+        os.fsync(fout.fileno())
+    if container.digest(tmp) != row["digest"]:
         tmp.unlink(missing_ok=True)
         raise ApiError(500, "EXPORT_VERIFY_FAILED", "내보낸 파일 확인에 실패했습니다. 다시 시도해 주세요.")
     os.replace(tmp, dest_dir / name)
     _set(db, EXPORTED_KEY, now_utc())
-    return {"file_name": name, "path": str(dest_dir / name), "size": len(data),
+    return {"file_name": name, "path": str(dest_dir / name), "size": (dest_dir / name).stat().st_size,
             "notice": "내보낸 백업은 앱이 자동으로 지우지 않습니다. 같은 디스크 백업은 디스크 고장 대비 별도 보관을 대신하지 않습니다."}
 
 
@@ -256,34 +248,32 @@ def stage_restore(path: Path, staging_root: Path, *, password: str | None = None
                   answers: list | None = None) -> dict:
     """복원 미리보기와 staging 준비. 풀어 둔 DB·blob은 백업 당시 키로 암호화된 상태 그대로다(평문 없음)."""
     info = inspect_backup(path, password=password, recovery_key=recovery_key, answers=answers)
-    data = path.read_bytes()
-    hdr, hdr_bytes, hlen = _parse(data)
-    dek = _unwrap_any(hdr, password, recovery_key, answers)
-    keys = derive_subkeys(dek)
-    bkey = crypto.open_sealed(keys["backup_wrap"], hdr["wrapped_backup_key"], b"da-backup-key|" + hdr["backup_id"].encode())
-    plain = crypto.open_bytes(bkey, data[8 + hlen :], b"da-backup-v1|" + hashlib.sha256(hdr_bytes).digest())
+    envelopes = container.read_header(path).info["envelopes"]
+    keys = derive_subkeys(_unwrap_any({"envelopes": envelopes}, password, recovery_key, answers))
     token = new_id()
     stage = staging_root / token
     stage.mkdir(parents=True)
-    zf = zipfile.ZipFile(io.BytesIO(plain))
+    try:
+        with _opened(path, keys, staging_root) as (_info, zf):
+            inventory = _unpack(zf, stage)
+    except BaseException:
+        shutil.rmtree(stage, ignore_errors=True)
+        raise
+    return {**info, "inspect_token": token, "staging": str(stage), "inventory": inventory, "envelopes": envelopes,
+            "expires": time.time() + 900}
+
+
+def _unpack(zf: zipfile.ZipFile, stage: Path) -> dict[str, str]:
+    """묶음의 파일을 stage에 풀고 {이름: 확인값}을 준다."""
     names = zf.namelist()
     if len(names) != len(set(names)) or len(names) > 100_000:
-        shutil.rmtree(stage, ignore_errors=True)
         raise ApiError(422, "BACKUP_TAMPERED", "백업 내용 목록이 올바르지 않습니다.")
-    total = 0
-    inventory = {}
-    for n in names:
-        if n.startswith("/") or ".." in n.split("/") or not n.startswith("vault/"):
-            shutil.rmtree(stage, ignore_errors=True)
-            raise ApiError(422, "BACKUP_TAMPERED", "백업 내용 경로가 올바르지 않습니다.")
-        total += zf.getinfo(n).file_size
-        if total > 20 * 1024**3:
-            shutil.rmtree(stage, ignore_errors=True)
-            raise ApiError(422, "BACKUP_TOO_LARGE", "백업 내용이 너무 큽니다.")
-        zf.extract(n, stage)
-        inventory[n] = hashlib.sha256((stage / n).read_bytes()).hexdigest()
-    return {**info, "inspect_token": token, "staging": str(stage), "inventory": inventory, "envelopes": hdr["envelopes"],
-            "expires": time.time() + 900}
+    if any(n.startswith("/") or ".." in n.split("/") or not n.startswith("vault/") for n in names):
+        raise ApiError(422, "BACKUP_TAMPERED", "백업 내용 경로가 올바르지 않습니다.")
+    if sum(zf.getinfo(n).file_size for n in names) > 20 * 1024**3:
+        raise ApiError(422, "BACKUP_TOO_LARGE", "백업 내용이 너무 큽니다.")
+    zf.extractall(stage)
+    return {n: container.digest(stage / n) for n in names}
 
 
 def _unwrap_any(hdr: dict, password, recovery_key, answers=None) -> bytes:
@@ -301,33 +291,32 @@ STAGING = "restore-staging"
 
 
 def _journal_write(data_dir: Path, j: dict) -> None:
-    tmp = data_dir / (JOURNAL + ".tmp")
-    tmp.write_text(json.dumps(j, ensure_ascii=False), "utf-8")
-    os.replace(tmp, data_dir / JOURNAL)
+    replace_synced(data_dir / JOURNAL, json.dumps(j, ensure_ascii=False))
 
 
 def commit_restore(data_dir: Path, staged: dict) -> dict:
-    """vault 디렉터리 원자적 교체(§12.4). 호출 전에 현재 자료의 안전 백업을 만들고 DB를 닫아야 한다.
-    journal: prepared → old_saved → new_installed → verified. 실패하면 이전 vault로 되돌린다."""
+    """vault 디렉터리 원자적 교체(§12.4). 호출 전에 현재 자료의 안전 백업을 만들고 DB를 닫아야 한다
+    (깨진 저장소·새 PC에서는 안전 백업 없이 부른다. 있던 것은 그대로 옆에 남는다). journal: prepared → old_saved → new_installed → verified. 실패하면 이전 vault로 되돌린다."""
     ts = time.strftime("%Y%m%d%H%M%S")
-    vault, header = data_dir / "vault", data_dir / "vault-header.json"
+    vault, header = data_dir / "vault", VaultHeader(data_dir / "vault-header.json")
     old_vault, old_header = data_dir / f"vault.old-{ts}", data_dir / f"vault-header.old-{ts}.json"
     stage = Path(staged["staging"])
-    j = {"state": "prepared", "old_vault": old_vault.name, "old_header": old_header.name, "staging": str(stage), "at": now_utc()}
+    j = {"state": "prepared", "old_vault": old_vault.name, "old_header": old_header.name, "staging": str(stage), "at": now_utc(),
+         "had_vault": vault.exists(), "had_header": header.path.exists()}
     _journal_write(data_dir, j)
     try:
-        os.replace(vault, old_vault)
-        shutil.copy2(header, old_header)
+        if j["had_vault"]:
+            os.replace(vault, old_vault)
+        if j["had_header"]:
+            shutil.copy2(header.path, old_header)
         j["state"] = "old_saved"
         _journal_write(data_dir, j)
         os.replace(stage / "vault", vault)
-        hdr_tmp = header.with_suffix(".restore.tmp")
-        hdr_tmp.write_text(json.dumps({"format_version": 1, **staged["envelopes"]}, ensure_ascii=False, indent=2), "utf-8")
-        os.replace(hdr_tmp, header)
+        header.install(staged["envelopes"])
         j["state"] = "new_installed"
         _journal_write(data_dir, j)
         for n, h in staged["inventory"].items():
-            if hashlib.sha256((data_dir / n).read_bytes()).hexdigest() != h:
+            if container.digest(data_dir / n) != h:
                 raise ApiError(500, "RESTORE_VERIFY_FAILED", "복원한 파일 확인에 실패했습니다.")
         j["state"] = "verified"
         _journal_write(data_dir, j)
@@ -336,8 +325,9 @@ def commit_restore(data_dir: Path, staged: dict) -> dict:
         raise
     (data_dir / JOURNAL).unlink(missing_ok=True)
     clear_staging(data_dir)
-    return {"restored": True, "previous_vault": old_vault.name,
-            "notice": f"복원을 마쳤습니다. 백업 당시 비밀번호로 다시 잠금 해제해 주세요. 이전 자료는 {OLD_VAULT_DAYS}일 동안 보관한 뒤 지웁니다."}
+    kept = f" 이전 자료는 {OLD_VAULT_DAYS}일 동안 보관한 뒤 지웁니다." if j["had_vault"] else ""
+    return {"restored": True, "previous_vault": old_vault.name if j["had_vault"] else None,
+            "notice": "복원을 마쳤습니다. 백업 당시 비밀번호로 다시 잠금 해제해 주세요." + kept}
 
 
 OLD_VAULT_DAYS = 30  # 복원 때 남긴 이전 자료를 보관하는 기간(2026-12-17 사용자 결정)
@@ -378,29 +368,43 @@ def clear_staging(data_dir: Path, keep: set[str] | None = None) -> None:
 
 def rollback_restore(data_dir: Path) -> bool:
     """중단된 복원을 되돌린다(시작 시에도 호출). verified 전 상태면 이전 vault·봉투로 복귀한다."""
-    jp = data_dir / JOURNAL
-    if not jp.exists():
+    jp, vault, header = data_dir / JOURNAL, data_dir / "vault", VaultHeader(data_dir / "vault-header.json")
+    j, broken = load_json(jp, dict)
+    if broken:
+        j = _guess_journal(data_dir)
+    if not j:
         return False
-    j = json.loads(jp.read_text("utf-8"))
     if j["state"] == "verified":
         jp.unlink(missing_ok=True)
         return False
     old_vault, old_header = data_dir / j["old_vault"], data_dir / j["old_header"]
     if old_vault.exists():
-        if (data_dir / "vault").exists():
-            shutil.rmtree(data_dir / "vault", ignore_errors=True)
-        os.replace(old_vault, data_dir / "vault")
+        if vault.exists():
+            shutil.rmtree(vault, ignore_errors=True)
+        os.replace(old_vault, vault)
+    elif j.get("had_vault") is False:  # 저장소가 없던 PC(새 PC·없어진 저장소)
+        shutil.rmtree(vault, ignore_errors=True)
     if old_header.exists():
-        os.replace(old_header, data_dir / "vault-header.json")
+        os.replace(old_header, header.path)
+        header.copy_path.unlink(missing_ok=True)  # 사본은 복원하던 백업의 것일 수 있다. 다음에 열 때 다시 만든다
+    elif j.get("had_header") is False:
+        header.path.unlink(missing_ok=True)
+        header.copy_path.unlink(missing_ok=True)
     jp.unlink(missing_ok=True)
     return True
 
 
+def _guess_journal(data_dir: Path) -> dict | None:
+    """진행 기록이 깨졌을 때: 저장소를 옮겨 둔 채 멈췄으면(저장소가 없고 옮겨 둔 것이 있음) 가장 최근 것을 되돌린다.
+    저장소가 있으면 어느 쪽인지 파일만으로 가릴 수 없어 그대로 둔다(열리지 않으면 복구 화면이 이어받는다)."""
+    olds = sorted(p.name for p in data_dir.glob("vault.old-*") if _OLD_VAULT.match(p.name))
+    if (data_dir / "vault").exists() or not olds:
+        return None
+    return {"state": "old_saved", "old_vault": olds[-1], "old_header": f"vault-header.old-{olds[-1].removeprefix('vault.old-')}.json"}
+
+
 def inspect_backup(path: Path, *, password: str | None = None, recovery_key: str | None = None, answers: list | None = None) -> dict:
-    data = path.read_bytes()
-    hdr, hdr_bytes, hlen = _parse(data)
-    if hdr.get("format_version") != FORMAT_VERSION:
-        raise ApiError(422, "BACKUP_UNSUPPORTED", "지원하지 않는 백업 형식입니다.")
+    hdr = container.read_header(path).info
     if password is None and recovery_key is None and answers is None:
         raise ApiError(400, "SECRET_REQUIRED", "백업 당시 비밀번호 또는 본인 확인 답이 필요합니다.")
     env = hdr.get("envelopes", {})
@@ -415,20 +419,12 @@ def inspect_backup(path: Path, *, password: str | None = None, recovery_key: str
             raise ApiError(401, "BACKUP_SECRET_WRONG", "백업 당시 본인 확인 답이 맞지 않습니다.",
                            details={"questions": list(env.get("questions") or [])}) from exc
         raise ApiError(401, "BACKUP_SECRET_WRONG", "백업 당시 비밀번호 또는 복구키가 맞지 않습니다.") from exc
-    return _check_contents(data, derive_subkeys(dek))
+    return _check_contents(path, derive_subkeys(dek))
 
 
-def _check_contents(data: bytes, keys: dict[str, bytes]) -> dict:
+def _check_contents(path: Path, keys: dict[str, bytes]) -> dict:
     """백업 내용을 풀어 경로·저장소 무결성을 확인하고 요약을 돌려준다(복원 미리보기와 새 백업 확인이 함께 씀)."""
-    hdr, hdr_bytes, hlen = _parse(data)
-    try:
-        bkey = crypto.open_sealed(keys["backup_wrap"], hdr["wrapped_backup_key"], b"da-backup-key|" + hdr["backup_id"].encode())
-        aad = b"da-backup-v1|" + hashlib.sha256(hdr_bytes).digest()
-        plain = crypto.open_bytes(bkey, data[8 + hlen :], aad)
-    except InvalidTag as exc:
-        raise ApiError(422, "BACKUP_TAMPERED", "백업 파일의 무결성 확인에 실패했습니다. 현재 자료는 바뀌지 않았습니다.") from exc
-    with tempfile.TemporaryDirectory() as td:
-        zf = zipfile.ZipFile(io.BytesIO(plain))
+    with tempfile.TemporaryDirectory() as td, _opened(path, keys, Path(td)) as (hdr, zf):
         for n in zf.namelist():
             if n.startswith("/") or ".." in n.split("/"):
                 raise ApiError(422, "BACKUP_TAMPERED", "백업 내용 경로가 올바르지 않습니다.")
@@ -441,9 +437,10 @@ def _check_contents(data: bytes, keys: dict[str, bytes]) -> dict:
             schema = restored.schema_version
         finally:
             restored.close()
+        names = zf.namelist()
     if not (ok and fk_ok):
         raise ApiError(422, "BACKUP_DB_INVALID", "백업 안의 저장소 검사에 실패했습니다. 현재 자료는 바뀌지 않았습니다.")
     return {"backup_id": hdr["backup_id"], "created_at": hdr["created_at"], "app_version": hdr["app_version"],
             "schema_version": schema, "case_count": count, "integrity_ok": ok,
-            "blob_count": sum(1 for n in zf.namelist() if n.startswith("vault/blobs/")),
+            "blob_count": sum(1 for n in names if n.startswith("vault/blobs/")),
             "notice": "복원하면 이후 삭제한 사건이 다시 나타날 수 있습니다."}

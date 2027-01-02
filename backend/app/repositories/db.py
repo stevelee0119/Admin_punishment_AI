@@ -19,6 +19,21 @@ MIGRATIONS_DIR = Path(__file__).resolve().parents[2] / "migrations"
 _HEX = re.compile(r"^[0-9a-f]{64}$")
 
 
+def is_damaged(exc: BaseException | None) -> bool:
+    """저장소 파일이 깨져서 난 오류인가(쪽 확인값 불일치·형식 아님·백업 사본의 무결성 실패). 까닭의 사슬을 따라 본다.
+    디스크 가득 참·잠김 같은 일시적 오류는 아니다."""
+    seen: set[int] = set()
+    while exc is not None and id(exc) not in seen:
+        seen.add(id(exc))
+        code = getattr(exc, "sqlite_errorcode", None)
+        if isinstance(exc, sqlcipher3.DatabaseError) and code is not None and code & 0xFF in (11, 26):  # SQLITE_CORRUPT, SQLITE_NOTADB
+            return True
+        if isinstance(exc, ApiError) and exc.code == "BACKUP_DB_INVALID":
+            return True
+        exc = exc.__cause__ or exc.__context__
+    return False
+
+
 class Database:
     def __init__(self, path: Path, key: bytes, before_migrate: Callable[[Database, int, int], None] | None = None):
         """before_migrate(db, 지금 구조, 바꿀 구조): 이미 쓰던 저장소의 구조를 바꾸기 직전에 부른다(안전 백업). 예외를 내면 바꾸지 않고 닫는다."""
@@ -30,20 +45,33 @@ class Database:
         self._lock = threading.RLock()
         self._conn = sqlcipher3.connect(str(path), check_same_thread=False, isolation_level=None)
         self._conn.row_factory = sqlcipher3.Row
-        # raw key 형식. hexkey는 위에서 형식을 검증했으므로 문자열 결합이 안전하다.
-        self._conn.execute(f"PRAGMA key = \"x'{hexkey}'\"")
-        self._conn.execute("PRAGMA cipher_memory_security = ON")
-        self._conn.execute("PRAGMA temp_store = MEMORY")
-        self._conn.execute("PRAGMA foreign_keys = ON")
-        self._conn.execute("PRAGMA secure_delete = ON")  # 지운 행의 자리를 0으로 덮는다(키가 있어도 지운 사건을 되살리지 못하게, 2026-12-17)
-        self._conn.execute("PRAGMA journal_mode = WAL")
-        # 잘못된 키면 여기서 실패한다.
-        self._conn.execute("SELECT count(*) FROM sqlite_master").fetchone()
-        try:
+        try:  # 실패하면 연결을 닫는다(Windows에서 열린 파일은 옮기거나 지울 수 없어 복원이 막힌다)
+            # raw key 형식. hexkey는 위에서 형식을 검증했으므로 문자열 결합이 안전하다.
+            self._conn.execute(f"PRAGMA key = \"x'{hexkey}'\"")
+            self._conn.execute("PRAGMA cipher_memory_security = ON")
+            self._conn.execute("PRAGMA temp_store = MEMORY")
+            self._conn.execute("PRAGMA foreign_keys = ON")
+            self._conn.execute("PRAGMA secure_delete = ON")  # 지운 행의 자리를 0으로 덮는다(키가 있어도 지운 사건을 되살리지 못하게, 2026-12-17)
+            self._conn.execute("PRAGMA journal_mode = WAL")
+            self._conn.execute("SELECT count(*) FROM sqlite_master").fetchone()  # 잘못된 키면 여기서 실패한다
             self._migrate(before_migrate)
         except BaseException:
             self._conn.close()
             raise
+
+    @staticmethod
+    def opens(path: Path, key: bytes) -> bool:
+        """이 열쇠로 열리는 저장소인가(구조를 바꾸지 않고 읽기만 한다)."""
+        if not path.exists() or not path.stat().st_size:
+            return False
+        conn = sqlcipher3.connect(str(path), isolation_level=None)
+        try:
+            conn.execute(f"PRAGMA key = \"x'{key.hex()}'\"")
+            return conn.execute("SELECT count(*) FROM sqlite_master").fetchone()[0] > 0
+        except sqlcipher3.DatabaseError:
+            return False
+        finally:
+            conn.close()
 
     def cipher_version(self) -> str:
         return self._conn.execute("PRAGMA cipher_version").fetchone()[0]

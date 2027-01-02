@@ -15,7 +15,7 @@
       "promulgation": "법률 제21857호, 2026. 8. 4., 타법개정",
       "raw_sha256": "a00b471c6b42076dbdbee856cd4e4b463e84b6d25c4cbbc224bc17830f80df60",
       "retrieved_at": "2026-11-29",
-      "article_count": 114,
+      "article_count": 115,
       "attachment_count": 0
     },
     {
@@ -41,7 +41,7 @@
       "promulgation": "법률 제22067호, 2026. 10. 13., 일부개정",
       "raw_sha256": "6a63d6c1b817b16bc1c132140849a4efd515a5cb8fd39079491c2cd3ed2c32da",
       "retrieved_at": "2026-12-01",
-      "article_count": 2,
+      "article_count": 5,
       "attachment_count": 0
     },
     {
@@ -67,7 +67,7 @@
       "promulgation": "대통령령 제36911호, 2026. 12. 8., 일부개정",
       "raw_sha256": "51ee665607038938be5e1362b361175d83a536972ff3c5cb763cac2f19a13fc5",
       "retrieved_at": "2027-01-01",
-      "article_count": 42,
+      "article_count": 44,
       "attachment_count": 0
     },
     {
@@ -80,7 +80,7 @@
       "promulgation": "국방부령 제1203호, 2026. 1. 28., 일부개정",
       "raw_sha256": "95a55609fd952f2b624a56074fa8f66421cd4e6e66f8e0bad65c6b79340d610d",
       "retrieved_at": "2026-11-29",
-      "article_count": 15,
+      "article_count": 24,
       "attachment_count": 18
     },
     {
@@ -93,7 +93,7 @@
       "promulgation": "국방부훈령 제3084호, 2025. 9. 19., 일부개정",
       "raw_sha256": "83398ca5b5f1503720e4ba616e92cdb15a780e7b6aff1552122fadd62691861b",
       "retrieved_at": "2026-11-29",
-      "article_count": 112,
+      "article_count": 130,
       "attachment_count": 47
     },
     {

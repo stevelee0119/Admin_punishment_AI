@@ -16,7 +16,7 @@ from typing import Callable
 from .. import logs
 from . import package as P
 from ..domain.errors import ApiError
-from ..domain.util import dumps, now_utc
+from ..domain.util import dumps, now_utc, replace_synced
 from ..repositories.db import Database
 from ..resources import content_root
 from ..retrieval import knowledge
@@ -160,6 +160,5 @@ def apply_best(db: Database, ready_dir: Path, safety: Callable[[], dict], develo
         if done and parts(b.version) <= parts(done):
             f.unlink(missing_ok=True)
     if done:  # 프로그램 본체는 DB를 열 수 없으므로 지금 번호를 파일로 알린다(서버에서 받을 것을 정하는 데 씀)
-        ready_dir.parent.mkdir(parents=True, exist_ok=True)
-        (ready_dir.parent / "content.json").write_text(json.dumps({"version": done}), "utf-8")
+        replace_synced(ready_dir.parent / "content.json", json.dumps({"version": done}))
     return res

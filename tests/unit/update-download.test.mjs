@@ -130,15 +130,17 @@ test('서버의 파일이 적힌 크기보다 짧으면 다음 번에 지우고 
   assert.deepEqual(left(x), []);
 });
 
-test('조각이 아직 없으면 missing(서버에 올리는 중), 서버 오류·꺼짐은 offline', async (t) => {
+test('조각이 아직 없으면 missing(서버에 올리는 중), 서버 오류·꺼짐은 offline, 바쁘다는 답은 busy', async (t) => {
   const x = setup(100_000);
   const s = await serve(t, { [x.file.parts[0].path]: data.subarray(0, 100_000) });
   await assert.rejects(get(s, x), code('missing'));
   s.files = x.files;
   assert.ok(fs.readFileSync(await get(s, x)).equals(data));
   const y = setup();
-  s.hook = (_q, res) => { res.writeHead(503).end(); return true; };
+  s.hook = (_q, res) => { res.writeHead(500).end(); return true; };
   await assert.rejects(get(s, y), code('offline'));
+  s.hook = (_q, res) => { res.writeHead(503, { 'retry-after': '120' }).end(); return true; };
+  await assert.rejects(get(s, y), (e) => e.code === 'busy' && e.after === '120');
   await assert.rejects(get({ base: 'http://127.0.0.1:9/' }, y), code('offline'));
 });
 

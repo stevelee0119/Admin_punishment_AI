@@ -19,6 +19,7 @@ from pathlib import Path
 
 from cryptography.exceptions import InvalidTag
 
+from ..domain.util import replace_synced
 from . import crypto
 
 FORMAT_VERSION = 1
@@ -91,22 +92,51 @@ class VaultHeader:
         self._kdf_overrides = kdf_overrides or {}
 
     def exists(self) -> bool:
-        return self.path.exists()
+        return self._load() is not None
+
+    @property
+    def copy_path(self) -> Path:
+        """같은 내용의 사본. 원본이 깨지면 이것으로 되살린다(봉투가 없으면 저장소를 열 방법이 없다)."""
+        return self.path.with_name("vault-header.copy.json")
+
+    def _load(self) -> dict | None:
+        """원본, 못 읽으면 사본. 둘 다 없거나 깨졌으면 None."""
+        for p in (self.path, self.copy_path):
+            try:
+                d = json.loads(p.read_bytes().decode("utf-8"))
+            except (OSError, ValueError):
+                continue
+            if isinstance(d, dict) and isinstance(d.get("format_version"), int) and isinstance(d.get("password_envelope"), dict):
+                return d
+        return None
 
     def _read(self) -> dict:
-        data = json.loads(self.path.read_text("utf-8"))
-        if data.get("format_version") != FORMAT_VERSION:
+        data = self._load()
+        if data is None:
+            raise VaultError("VAULT_DAMAGED", "저장소를 여는 파일이 없거나 깨졌습니다.")
+        if data["format_version"] != FORMAT_VERSION:
             raise VaultError("VAULT_UNSUPPORTED", "지원하지 않는 저장소 형식입니다.")
         return data
 
+    def settle(self) -> None:
+        """원본과 사본을 같게 맞춘다(사본이 없던 예전 저장소, 한쪽만 깨진 저장소). 저장소가 열린 것을 확인한 뒤 부른다."""
+        data = self._read()
+        body = self._body(data)
+        for p in (self.path, self.copy_path):
+            if not p.exists() or p.read_bytes() != body:
+                replace_synced(p, body)
+
+    def install(self, envelopes: dict) -> None:
+        """백업에 든 봉투로 바꾼다."""
+        self._write_atomic({"format_version": FORMAT_VERSION, **envelopes})
+
+    @staticmethod
+    def _body(data: dict) -> bytes:
+        return json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8")
+
     def _write_atomic(self, data: dict) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(".tmp")
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(tmp, self.path)
+        for p in (self.path, self.copy_path):
+            replace_synced(p, self._body(data))
 
     def _wrap(self, secret: str, dek: bytes, aad: bytes) -> dict:
         params = crypto.KdfParams.new(**self._kdf_overrides)

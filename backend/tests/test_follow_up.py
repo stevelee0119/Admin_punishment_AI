@@ -60,5 +60,5 @@ def test_act_date_is_basis_for_regulation_questions():
     def act(d):
         return {"fields": {"date_exact": {"value": d, "knowledge_state": "known"}}}
     case = {"acts": [act("2026-03-05 21:00"), act("2025-11-02")]}
-    assert engine_interp._act_date(case) == "2025-11-02"
-    assert engine_interp._act_date({"acts": []}) is None
+    assert engine_interp._act_days(case)[0] == "2025-11-02"  # 가장 이른 행위일
+    assert engine_interp._act_days({"acts": []}) == []

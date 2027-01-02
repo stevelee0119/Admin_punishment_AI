@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 import datetime as _dt
-from ..retrieval import relies
+from ..retrieval import asof, relies
 from ..retrieval.passages import in_force, locator
 from ..domain.hangul import particle
 
@@ -223,7 +223,7 @@ def recommend(db, category: str | None, act_date: str | None, hint: str | None =
         category = f"{category} {hint}"
     for pat, art, text in FIXED:
         if re.search(pat, category):
-            return [{"label": "도로교통법 제44조 제1항", "reason": "음주운전에 쓰기로 정한 금지 규정이에요.", "text": text, "articles": [art]}]
+            return [{"label": "도로교통법 제44조 제1항", "reason": "음주운전에 쓰기로 정한 금지 규정이에요.", "text": text, "articles": [asof.pick(db, art, act_date)]}]
     # 건명이 내용을 말하면(폭행·성희롱 등) 건명으로, 아니면(건명 없음·'그 밖의 비행사실') 행위 문장으로 먼저 찾는다(2026-12-06)
     generic = not category or category == (hint or "") or re.search(r"\((?:그 밖의 비행사실|기타)\)", category)
     tables = ([(ACT_RECS, hint or category)] if generic else []) + [(RECS, category)] + ([] if generic else [(ACT_RECS, hint or "")])

@@ -11,12 +11,14 @@ import time
 from dataclasses import dataclass, field
 
 from .. import logs
+from ..backup import recovery
 from ..backup import service as backup_svc
 from ..config import Settings
 from ..domain.errors import ApiError, locked
-from ..repositories.db import Database
+from ..repositories.db import Database, is_damaged
 from ..security.vault import VaultError, VaultHeader, derive_subkeys
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 
 @dataclass
@@ -39,6 +41,7 @@ class AppState:
         self._attempt = threading.Lock()
         self._failed_attempts = 0
         self._migrate_backup: dict | None = None
+        self._damage: str | None = None  # 열어 본 뒤에 안 이상(파일만 봐서는 모르는 것)
         self._forget_answers()
 
     def _forget_answers(self) -> None:
@@ -54,15 +57,91 @@ class AppState:
             "setup_done": self.header.exists(),
             "unlocked": self._open is not None,
             "recovery_method": self.header.recovery_method(),
+            "vault": self.vault(),
             "profile": self.settings.profile,
             "auto_lock_minutes": self.settings.auto_lock_minutes,
         }
 
+    # --- 저장소의 이상(2027-01-02) ---
+    @property
+    def db_path(self) -> Path:
+        return self.settings.vault_dir / "cases.db"
+
+    def damage(self) -> str | None:
+        """지금 저장소의 이상. 열려 있는 동안에는 쓰다가 알게 된 것만 본다."""
+        if self._damage or self._open:
+            return self._damage
+        return recovery.condition(self.header, self.db_path, self.settings.backups_dir)
+
+    def vault(self) -> dict:
+        code = self.damage()
+        return {"state": "damaged", "code": code} if code else {"state": "ok" if self.header.exists() else "new"}
+
+    def can_recover(self) -> bool:
+        """로그인 전에 복구 기능을 써도 되는가: 저장소가 깨졌거나 아직 아무것도 없을 때만."""
+        return self.vault()["state"] != "ok"
+
+    def note_damage(self, exc: BaseException) -> bool:
+        """쓰다가 난 오류가 저장소 파일이 깨진 탓이면 기억한다(화면이 복구를 안내한다)."""
+        if not is_damaged(exc):
+            return False
+        self._damage = self._damage or "pages_damaged"
+        return True
+
+    def reopen(self, password: str) -> str:
+        """여는 파일만 깨졌을 때: 백업에 든 봉투로 지금 저장소를 다시 연다."""
+        with self._attempt:
+            try:
+                dek = recovery.reopen(self.header, self.db_path, self.settings.backups_dir, password)
+            except ApiError as e:
+                if e.status == 401:
+                    self._slow_down()
+                raise
+            return self._open_vault(dek)
+
+    def restore(self, staged: dict) -> tuple[dict | None, dict]:
+        """검사한 백업으로 바꾼다. 지금 자료는 먼저 안전 백업한다(깨져서 백업할 수 없거나 아직 없으면 건너뛴다 — 있던 파일은 옆에 남는다)."""
+        ov, safety = self._open, None
+        if ov:
+            try:
+                safety = backup_svc.backup_and_prune(ov.db, self.header, ov.keys, self.settings.blobs_dir, self.settings.backups_dir, "pre_restore")
+            except Exception as exc:
+                if not is_damaged(exc):
+                    raise
+        self.lock()  # 복원 중 일반 변경 금지: DB를 닫고 세션을 끝낸다
+        res = backup_svc.commit_restore(self.settings.data_dir, staged)
+        self._damage = None
+        return safety, res
+
+    def start_over(self) -> str:
+        """남은 파일을 옆으로 옮기고 처음 상태로 만든다. 열려 있거나 멀쩡한 저장소에는 하지 않는다."""
+        with self._attempt:
+            if self._open or self.vault()["state"] != "damaged":
+                raise ApiError(409, "VAULT_IN_USE", "저장소가 열려 있거나 멀쩡해서 새로 시작할 수 없어요.")
+            folder = recovery.start_over(self.settings.data_dir)
+            self._damage = None
+            return folder
+
+    def _slow_down(self) -> None:
+        """틀린 비밀번호 뒤의 지연. 자료 파기·영구 잠금은 없다(PRD §12.1)."""
+        self._failed_attempts += 1
+        time.sleep(min(0.25 * self._failed_attempts, 3.0))
+
     # --- 잠금/해제 ---
-    def _open_vault(self, dek: bytes) -> str:
+    def _open_vault(self, dek: bytes, *, new: bool = False) -> str:
         keys = derive_subkeys(dek)
         self._migrate_backup = None
-        db = Database(self.settings.vault_dir / "cases.db", keys["db"], lambda d, *_: self._backup_before_migrate(d, keys))
+        if not new and self.damage() == "db_missing":  # 그대로 열면 빈 저장소를 새로 만들어 사건이 모두 사라진 것처럼 보인다
+            raise recovery.damaged()
+        try:
+            db = Database(self.db_path, keys["db"], lambda d, *_: self._backup_before_migrate(d, keys))
+        except Exception as exc:
+            if is_damaged(exc):
+                self._damage = "db_damaged"
+                raise recovery.damaged() from exc
+            raise
+        self._damage = None
+        self.header.settle()
         _prune_idempotency(db)
         sid = secrets.token_urlsafe(32)
         with self._lock:
@@ -84,17 +163,21 @@ class AppState:
         try:
             self._migrate_backup = self._pre_update_backup(db, keys)
         except Exception as exc:  # noqa: BLE001 — 어떤 까닭이든 백업 없이 구조를 바꾸지 않는다
+            if is_damaged(exc):
+                raise  # 디스크 공간 문제가 아니라 저장소가 깨진 것이다(_open_vault가 복구로 안내한다)
             logs.once("구조를 바꾸기 전 백업 실패", exc)
             raise ApiError(507, "PRE_UPDATE_BACKUP_FAILED", "새 판에 맞게 자료를 바꾸기 전에 백업하지 못해 열지 않았어요. "
                            "자료는 그대로 있어요. 디스크에 빈 공간이 있는지 확인하고 다시 열어 주세요.") from exc
 
     def setup(self, password: str, questions=None) -> str:
         _check_password_policy(password)
+        if self.damage():  # 남은 자료가 있는데 처음부터 시작하면 그 자료를 여는 파일을 덮어쓴다
+            raise recovery.damaged()
         try:
             res = self.header.setup(password, questions)
         except VaultError as e:
             raise ApiError(409 if e.code == "ALREADY_SETUP" else 422, e.code, e.message) from e
-        return self._open_vault(res.dek)
+        return self._open_vault(res.dek, new=True)
 
     def unlock(self, password: str) -> str:
         with self._attempt:
@@ -102,13 +185,11 @@ class AppState:
 
     def _unlock(self, password: str) -> str:
         if not self.header.exists():
-            raise ApiError(400, "SETUP_REQUIRED", "최초 설정이 필요합니다.")
+            raise recovery.damaged() if self.damage() else ApiError(400, "SETUP_REQUIRED", "최초 설정이 필요합니다.")
         try:
             dek = self.header.unlock(password)
         except VaultError as e:
-            # 실패 시 지연만 적용. 자료 파기·영구 잠금 없음(PRD §12.1).
-            self._failed_attempts += 1
-            time.sleep(min(0.25 * self._failed_attempts, 3.0))
+            self._slow_down()
             raise ApiError(401, e.code, e.message) from e
         self._failed_attempts = 0
         self._forget_answers()

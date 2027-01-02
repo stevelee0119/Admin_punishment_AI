@@ -18,9 +18,10 @@ import time
 import weakref
 
 from .. import logs
+from ..backup import recovery
 from ..backup import service as backup_svc
 from ..config import Settings, env_str, is_mock_mode
-from ..documents import opencopies
+from ..documents import opencopies, versions
 from ..domain.errors import ApiError
 from ..domain.util import clean_text, dumps, is_uuid, loads, new_id, now_utc
 from ..inference.base import InferenceAdapter, UnavailableAdapter
@@ -31,7 +32,7 @@ from ..updates import bundle
 from ..version import APP_VERSION
 from . import (
     routes_auth, routes_cases, routes_deletion, routes_dialogue, routes_documents, routes_events, routes_laws, routes_main,
-    routes_settings, routes_system, routes_updates,
+    routes_recovery, routes_settings, routes_system, routes_updates,
 )
 from .context import ApiContext, load_ai_off, log
 from .models import LOADING_REASON, _late_model, _prepare_models, select_adapter
@@ -41,7 +42,7 @@ LOOPBACK = ("127.0.0.1", "localhost")
 SLOW_REQUEST_SECONDS = 2.0  # 이보다 오래 걸린 요청은 로그에 남긴다(경로·상태·시간만, 사건 내용 없음)
 
 
-def _install_guard(app, process_token: str, rediscover: bool, find_late_model) -> None:
+def _install_guard(app, state, process_token: str, rediscover: bool, find_late_model) -> None:
     """모든 요청 앞의 보안 검사(호스트·프로세스 토큰·origin)와 오류 응답."""
     @app.middleware("http")
     async def guard(request: Request, call_next):
@@ -62,7 +63,10 @@ def _install_guard(app, process_token: str, rediscover: bool, find_late_model) -
             resp = await call_next(request)
         except ApiError as e:
             resp = _err(e, rid)
-        except Exception:
+        except Exception as exc:
+            if state.note_damage(exc):
+                logs.once("저장소 파일이 깨진 것을 발견", exc)
+                return _err(recovery.damaged("저장소 일부가 깨져 읽지 못했어요. 백업에서 되살릴 수 있어요."), rid)
             # 경로만 남긴다(쿼리 문자열에는 검색어가 들어 있을 수 있음). 응답은 예전처럼 서버 오류로 둔다.
             log.exception("요청 처리 오류 %s %s (%.1f초)", request.method, request.url.path, time.monotonic() - started)
             raise
@@ -73,6 +77,7 @@ def _install_guard(app, process_token: str, rediscover: bool, find_late_model) -
 
     @app.exception_handler(ApiError)
     async def api_error(request: Request, e: ApiError):
+        state.note_damage(e)
         return _err(e, getattr(request.state, "rid", new_id()))
 
 
@@ -177,8 +182,9 @@ def _lock_hooks(ctx, state, settings: Settings, open_copies: dict) -> None:
         except Exception as exc:  # noqa: BLE001
             logs.once("자료 묶음 적용을 건너뜀", exc)
         _sync_index(ov.db)  # 색인에 없는 조각(자료 업데이트 뒤 등)이 있으면 뒤에서 보충한다. 없으면 모델을 열지 않는다.
-        deletion.cleanup_blobs(ov.db, settings.data_dir, settings.blobs_dir)  # 중단된 삭제 정리
         for job in (
+            lambda: deletion.cleanup_blobs(ov.db, settings.data_dir, settings.blobs_dir),  # 중단된 삭제 정리
+            lambda: versions.renew_drafts(ov.db),  # 업데이트 뒤 예전 판으로 만든 초안
             lambda: opencopies.finish_delete(ov.db, settings.data_dir, settings.open_copies_dir),  # 삭제할 때 한글에서 열려 있던 사본
             lambda: opencopies.sweep(ov.db, settings.blobs_dir, ov.keys["blob"], settings.open_copies_dir, open_copies),
             lambda: backup_svc.prune_old_vaults(settings.data_dir),  # 복원 때 남긴 이전 자료는 30일 뒤 지운다
@@ -231,14 +237,14 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
     backup_svc.rollback_restore(settings.data_dir)  # 중단된 복원이 있으면 이전 vault로 되돌린다(§12.4)
     backup_svc.clear_staging(settings.data_dir)  # 검사만 하고 끝낸 복원 준비 폴더(토큰은 메모리에만 있어 다시 켜면 쓸 수 없음)
     open_copies: dict[str, dict] = {}  # 한글로 연 사본 경로 → {사건, 판, 마지막으로 읽은 수정 시각}
-    _install_guard(app, process_token, rediscover, find_late_model)
+    _install_guard(app, state, process_token, rediscover, find_late_model)
     _request_helpers(ctx, state, settings)
     _lock_hooks(ctx, state, settings, open_copies)
     # 경로는 구역별 모듈에 둔다(2026-12-15 구조 정리). 등록 순서는 예전 정의 순서와 같다.
     ctx.capabilities = capabilities
     ctx.open_copies = open_copies
     ctx.restore_tokens = restore_tokens
-    for mod in (routes_auth, routes_cases, routes_events, routes_dialogue, routes_documents, routes_main, routes_laws,
+    for mod in (routes_auth, routes_recovery, routes_cases, routes_events, routes_dialogue, routes_documents, routes_main, routes_laws,
                 routes_settings, routes_updates, routes_deletion, routes_system):
         mod.register(app, ctx)
 

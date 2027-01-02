@@ -5,7 +5,7 @@ import path from 'node:path';
 import { modelFolder } from './model-paths.mjs';
 import { fetchFile, matches } from './update-download.mjs';
 import { isNewer, plan, readFeed } from './update-feed.mjs';
-import { SPEED, waitFor } from './update-pace.mjs';
+import { SPEED, busyWait, waitFor } from './update-pace.mjs';
 
 const MIN = 60_000;
 const FIRST = MIN;
@@ -193,7 +193,7 @@ class Updater {
     this.problem = e.code === 'space' ? 'no_space' : null;
     this.log(`업데이트를 받지 못함: ${e.code ?? e.name}`);
     if (e.code === 'mismatch') this.mismatches += 1;
-    this.schedule(this.mismatches > 1 ? EVERY : RETRY); // 서버의 파일이 잘못 올라가 있으면 몇 GB를 매시간 다시 받지 않게
+    this.schedule(e.code === 'busy' ? busyWait(e.after, this.random) : this.mismatches > 1 ? EVERY : RETRY); // 서버의 파일이 잘못 올라가 있으면 몇 GB를 매시간 다시 받지 않게
   }
 
   /** 설치할 수 있는 판 {version, notes} 또는 null. */

@@ -5,13 +5,13 @@ from ..domain.casefields import act_day
 from .. import logs
 from ..domain.util import loads
 from ..repositories.db import Database
-from ..retrieval import answer, cite, knowledge, notes, precedents, relies, rerank, semantic, terms
+from ..retrieval import answer, asof, cite, knowledge, notes, precedents, relies, rerank, semantic, terms
 from ..services import allegation as A_, advice, procedure
 from ..services.conversation import _add_message, _procedure_q, _related_articles
 from . import ahead as AH, charges as CH, copy as C, duty as DU, place as P, plan, questions as QS, recommend as RC
 from .engine_base import _CITE_TYPES, _STORE_AS
 from .engine_ctx import _RECOMMENDER, _RECOMMEND_LATER, _act, _act_label, _rec_shown, _rec_sig
-from .engine_interp import _act_date
+from .engine_interp import _act_days
 from .engine_msgs import _WORD, _example, _preview, _show
 from .questions.step2 import _duty_options
 from .engine_public import _shown_changes
@@ -236,7 +236,8 @@ def _answer_msg(db, case, step, qtext, rid, can_summarize: bool = False, search_
         return guided()
     prev = _prev_question(db, case["id"])
     joined = answer.follow_up(prev, qtext)  # 이어 묻기: 짧은 후속 질문은 앞 질문과 합쳐 찾는다
-    on_date = _act_date(case)  # 행위일에 시행 중인 조문(없으면 오늘). 화면에 기준일을 함께 보인다.
+    days = _act_days(case)  # 행위를 평가하는 조문은 행위일의 글, 절차 조문은 지금 글(retrieval/asof.py). 여러 건이면 가장 이른 날로 찾고 다른 날의 글을 곁들인다
+    on_date = days[0] if days else None
     # AI가 고른 핵심어(원문 구절)는 문장 앞에 붙여 무게를 더한다. 핵심어만으로 찾으면 문장의 다른 뜻('승인은 누가')을 잃는다(실측).
     query = joined or (f"{search_query} {qtext}" if search_query else qtext)
     # 의미 검색 모델이 있으면 혼합 검색, 재정렬 모델이 있으면 상위 후보를 다시 줄 세운다
@@ -246,8 +247,9 @@ def _answer_msg(db, case, step, qtext, rid, can_summarize: bool = False, search_
     if sources:  # 사용자가 확인한 해석 메모(조문 원문 아님)를 근거 끝에 붙인다(2026-12-02 사용자 요청)
         sources = sources + notes.for_sources(db, sources)
     extra = ({"search_question": joined, "follow_up_of": prev} if joined != search_query else {"search_question": joined, "search_keywords": True}) if joined else {}
-    if on_date:
-        extra["on_date"] = {"date": on_date, "basis": "행위일"}
+    if any("as_of" in s for s in sources):
+        extra["on_date"] = {"date": on_date, "several": len(days) > 1}
+        asof.add_others(db, sources, days[1:])
     if sources:  # 근거 인용 답변(RAG 검색 단계). 답하는 문장 강조는 별도 요청(/messages/{id}/highlight)으로 만든다.
         # 참고 판례(사용자 제공 정리): 근거(sources)와 따로 두어 AI 강조·설명이 판례 요지를 원문처럼 쓰지 않게 한다.
         precs = precedents.for_question(db, f"{query} {qtext}", sources)

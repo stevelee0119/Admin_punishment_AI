@@ -103,7 +103,7 @@ def test_second_unlock_makes_no_more_backup(first_release):
 def test_failed_backup_leaves_database_untouched(first_release, monkeypatch):
     a = first_release()
     with monkeypatch.context() as m:
-        m.setattr(B, "write_synced", lambda *_: (_ for _ in ()).throw(OSError(28, "No space left on device")))
+        m.setattr(B.container, "write", lambda *_: (_ for _ in ()).throw(OSError(28, "No space left on device")))
         with pytest.raises(ApiError) as e:
             _state(a).unlock(PASSWORD)
         assert e.value.code == "PRE_UPDATE_BACKUP_FAILED" and not _state(a).status()["unlocked"]

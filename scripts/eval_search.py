@@ -24,7 +24,7 @@ def truth(db, q: str) -> set:
     terms = [t for t in q.split() if t]
     whole = re.sub(r"\s+", "", q)
     out = set()
-    for r in db.q("SELECT id, title, text FROM source_articles"):
+    for r in db.q("SELECT id, title, text FROM source_articles WHERE effective_to IS NULL OR effective_to >= date('now')"):  # 끝난 옛 판은 검색 대상이 아니다
         hay = r["title"] + "\n" + r["text"]
         # 띄어쓰기 무시는 3글자 이상만: 2글자는 '것의 결과'가 '의결'로 잡히는 오탐이 생긴다
         if all(t in hay for t in terms) or (len(whole) >= 3 and whole in re.sub(r"\s+", "", r["title"] + r["text"])):

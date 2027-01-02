@@ -2,6 +2,7 @@ import type { ReactElement, ReactNode } from 'react';
 import type { Case, Message } from '../../lib/types';
 import { SparkIcon } from '../illustrations';
 import { Chip } from '../ui';
+import { AsOfChip, AsOfNote } from './AsOfNote';
 import { ExplainReview, markFlags } from './ExplainReview';
 import { ExplainStopped, ExplainWait } from './ExplainWait';
 import { highlightFor, sentenceList } from './messages';
@@ -51,7 +52,7 @@ export function CitedAnswer({ c, m, messages, failed, exFailed }: { c: Case; m: 
   return (
     <div>
       <p style={{ margin: 0 }}>{p.text}</p>
-      {p.on_date?.date && <p className="nt" style={{ margin: '2px 0 0' }}>{pillValue(p.on_date.date)} {p.on_date.basis ?? ''}에 시행 중인 조문으로 찾았어요.</p>}
+      {p.on_date?.date && <p className="nt" style={{ margin: '2px 0 0' }}>징계사유·양정을 정한 조문은 {p.on_date.several ? '가장 이른 ' : ''}행위일({pillValue(p.on_date.date)})의 글로, 절차 조문은 지금 시행 중인 글로 찾았어요.</p>}
       {pending && !refOnly && <p className="nt" role="status" style={{ margin: '4px 0 0' }}>답이 되는 문장을 고르는 중이에요… (잠시 걸릴 수 있어요)</p>}
       {pending && refOnly && <p className="nt" role="status" style={{ margin: '4px 0 0' }}>교재 대목으로 설명을 준비하는 중이에요… (아래 교재 원문은 먼저 볼 수 있어요)</p>}
       <Explanation c={c} m={m} ex={ex} refOnly={refOnly} exFailed={exFailed} />
@@ -139,7 +140,8 @@ function SourceList({ sources, sents, picked, question, collapsed }: { sources: 
         const open = collapsed ? false : picked.size ? mine.some((x) => picked.has(x.label)) : i === 0;
         return (
           <details key={s.id} open={open} style={{ marginTop: 6 }} data-source={`${s.doc_id}:${s.article_locator}`}>
-            <summary className="nt" style={{ cursor: 'pointer' }}><span className="src-no">{i + 1}</span><b>{s.document_name} {s.article_locator}{s.title ? `(${s.title})` : ''}{s.reference && s.page ? ` · ${s.page_estimated ? '약 ' : ''}${s.page}쪽` : ''}</b> {s.note ? <Chip tone="ok">사용자 확인 해석 · 조문 원문 아님</Chip> : s.reference ? <Chip tone="w">{s.reference_label || '참고자료 · 근거 법령 아님'}</Chip> : <Chip>{String(s.document_kind || '법령 원문').replace(/\s*\(.*\)\s*$/, '')}</Chip>}</summary>
+            <summary className="nt" style={{ cursor: 'pointer' }}><span className="src-no">{i + 1}</span><b>{s.document_name} {s.article_locator}{s.title ? `(${s.title})` : ''}{s.reference && s.page ? ` · ${s.page_estimated ? '약 ' : ''}${s.page}쪽` : ''}</b> {s.note ? <Chip tone="ok">사용자 확인 해석 · 조문 원문 아님</Chip> : s.reference ? <Chip tone="w">{s.reference_label || '참고자료 · 근거 법령 아님'}</Chip> : <Chip>{String(s.document_kind || '법령 원문').replace(/\s*\(.*\)\s*$/, '')}</Chip>} <AsOfChip a={s.as_of} /></summary>
+            <AsOfNote a={s.as_of} source={s} />
             {/* 함께 보는 제1항(2026-12-06): 고른 항이 '제1항에 따라 …'로 가리키는 제1항 본문. 발췌와 따로 두어 강조 번호·AI 입력에 들지 않는다. */}
             {s.lead && <div className="quote quote-lead"><span className="lead-tag">함께 보는 제1항</span>{s.lead}</div>}
             <div className="quote" style={{ fontSize: 13 }}>

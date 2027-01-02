@@ -496,8 +496,38 @@ test('더 큰 것은 여러 날에 나누고, 껐다 켜도 정한 날을 지킨
   await x.clock.advance(20 * HOUR);
   assert.equal(appFiles(x).length, 0);
   await again.check();
-  await x.clock.advance(9 * HOUR);
+  await x.clock.advance(12 * HOUR); // 이틀 뒤 3.6시간
   assert.ok(appFiles(x).length > 0);
+});
+
+test('하루에 20분만 켜는 PC도 정한 때가 지나면 다음에 켤 때 받는다', async () => {
+  const x = setup({ opts: { random: () => 0.9 } }); // 첫날 3.6시간 뒤로 정해진다
+  bigRelease(x, 250_000_000);
+  let days = 0;
+  let up = x.up;
+  for (; days < 10 && !appFiles(x).length; days += 1) {
+    await up.check();
+    await x.clock.advance(20 * MIN);
+    up.stop();
+    await x.clock.advance(23 * HOUR + 40 * MIN);
+    up = x.make({ random: () => 0.9 });
+  }
+  assert.equal(days, 2);
+});
+
+test('서버가 바쁘다고 하면 서버가 적은 시간 뒤에 다시 받는다', async () => {
+  const x = setup();
+  x.s.publish({ app: '0.1.5' });
+  let asked = 0;
+  const { fetch } = x.s;
+  x.up.fetch = (url, o) => (String(url).endsWith('latest.json') ? fetch(url, o) : (asked += 1, Promise.resolve(new Response('', { status: 503, headers: { 'retry-after': '7200' } }))));
+  await x.up.check({ soon: true });
+  await x.clock.advance(0);
+  assert.equal(asked, 1);
+  await x.clock.advance(119 * MIN);
+  assert.equal(asked, 1);
+  await x.clock.advance(41 * MIN);
+  assert.ok(asked > 1);
 });
 
 test('사용자가 지금 확인을 누르면 큰 것도 바로 받고, 속도도 늦추지 않는다', async () => {

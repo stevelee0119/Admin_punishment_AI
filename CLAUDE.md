@@ -215,6 +215,13 @@
   - **번호**: 프로그램 `0.1.<CI 실행 번호>`(태그 `v0.1.<번호>`, `packages/content/app-version.json`을 CI가 적음), 자료 `YYYY.MMDD.n`(`packages/content/bundle.json`). **`packages/content`의 법령·참고자료·판례·해석을 고치면 `scripts/bump_content.py`를 실행해 함께 커밋한다**(안 하면 CI 실패).
   - **지킬 것**: ① 목록(latest.json) 형식은 더하기만 한다 — 오래 꺼 둔 PC의 옛 판도 읽어야 한다(고정 시험 자료 `tests/fixtures/feed-v1`은 고치지 않음). ② 개인키·실제 서버 주소를 저장소·CI·대화창에 두지 않는다. ③ 판단은 `packages/bridge/updat*.mjs`, Electron 연결은 `apps/desktop/main/updates.mjs`·`closing.mjs`, 발행은 `scripts/publish_update.py`. ④ 현재 사용자용으로만 설치하고, 검색용 모델은 설치 파일이 아니라 `C:\ProgramData\DisciplineAssistant\models\<역할>-<확인값 앞 12자>`에 둔다. ⑤ 데이터베이스를 바꾸기 전에 안전 백업하고, 더 새 판이 만든 자료는 열지 않는다(`DATA_TOO_NEW`).
   - 시험: `node --test tests/unit/updat*.test.mjs`, 실제 Electron `xvfb-run -a node tests/smoke/update_desktop.mjs`, Windows 전체 흐름 `tests/smoke/update_windows.mjs`(CI 설치본 빌드에서만, 실제 설치를 바꾸므로 사용자 PC에서 돌리지 않음). **Windows 실행은 미실시**(시험 빌드 승인 뒤).
+- (2027-01-02, 사용자 결정) **서버는 업데이트에만 쓴다**: 프로그램·AI·사건 자료는 모두 PC에 있고 서버로 보내지 않는다. 전제는 PC 약 200대·연 약 4만 건·가장 낮은 사양, 서버로 나가는 것은 법령·자료와 기능 개선뿐이다(AI 모델 제외).
+- (2027-01-02, 사용자 결정 '새 업무 절차를 처리 중인 사건에도 적용·판정은 새 자료 기준·행위시 법령 적용') **업데이트와 처리 중인 사건**:
+  - **새 자료 기준**(`retrieval/relies.py`·`relies_table.py`): 코드가 기대는 조문의 글이 자료에서 바뀌면 그 기준으로 판정하지 않는다. 자료를 고치면 `scripts/law_links.py`로 달라진 자리의 코드·문구를 확인한 뒤 `--accept`로 지문을 적는다.
+  - **행위시 법령**(`retrieval/asof.py`): 의무·징계사유·양정·시효 조문은 행위일의 글, 절차 조문은 지금 글로 답한다. 부칙이 먼저이고, 행위 때의 글이 자료에 없으면 없다고 밝힌다. 옛 글과 부칙은 `packages/content/raw/history`(만들기 `scripts/build_law_history.py`, 시행일 계산 `scripts/law_changes.py`)에서 온다. 조문을 개정본으로 바꿀 때는 **바뀌기 전 글을 이력에 남긴다.** 적용 시점 표(`BY_ACT`)는 법무 검토 전이다(`docs/법무검토_대상_목록.md` 1-3절).
+  - **새 절차**(`dialogue/resume.py`): 마친 단계에 새 질문이 생기면 상단 단계에 '확인'으로 보이고 열면 묻는다. 들은 내용은 지우지 않는다. 질문·칸·선택지의 이름을 없애거나 바꾸면 저장된 사건을 이어 주는 처리(마이그레이션)를 함께 넣는다.
+  - 판정과 문서 판에는 만든 프로그램·자료 번호(`made_by`)를 남기고, 업데이트 뒤에는 초안을 새로 만든다(작성 완료한 문서·한글 수정본은 그대로).
+  - **배포하는 릴리스마다** 그 커밋으로 `scripts/make_saved_cases.py`를 한 번 돌려 `tests/fixtures/saved-cases/`에 넣는다. 시험 `test_saved_cases_0102.py`가 깨지면 묶음이 아니라 프로그램을 고친다.
 ## 문서 우선순위
 사용자 최신 결정 > `docs/PRD_상세설계_v5.0.md` > `docs/의견반영표.md` > `docs/개발계획_v1.0.md` > `docs/PRD_v4.0_참고용.md`.
 v4.0의 고정 수치(시효 3년, 통지 3일, 위원 수 등)와 판례 번호는 검증된 근거가 아니다. 규칙 파라미터로 옮기지 않는다.

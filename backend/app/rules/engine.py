@@ -17,6 +17,7 @@ from ..domain import route
 from ..domain.util import dumps, fingerprint, loads, new_id, now_utc
 from ..repositories.db import Database
 from ..retrieval import relies
+from ..version import made_by
 from . import legal
 from .legal import Outcome, _focus
 
@@ -313,7 +314,7 @@ def evaluate(db: Database, case: dict, step: int, purpose: str, *, development: 
     rules = [r for r in (registry or REGISTRY) if step in r.steps and (development or not r.development_only)]
     inputs = {"revision": case["revision"], "subject": case["subject"], "acts": case["acts"],
               "parties": case.get("parties"), "members": case.get("members"), "votes": case.get("votes"),
-              "case_fields": case["case_fields"], "step": step, "ctx": ctx}
+              "case_fields": case["case_fields"], "step": step, "ctx": ctx, "made_by": (maker := made_by(db))}  # 업데이트 뒤에는 새 기준으로 다시 확인한다
     fp = fingerprint(inputs)
     eid = new_id()
     results = []
@@ -331,9 +332,9 @@ def evaluate(db: Database, case: dict, step: int, purpose: str, *, development: 
             "exception_allowed": r.exception_allowed,
         })
     with db.tx():
-        db.x("INSERT INTO rule_evaluations(id, case_id, case_revision, step, purpose, ruleset_version, input_fingerprint, evaluated_at) "
-             "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-             (eid, case["id"], case["revision"], step, purpose, RULESET_VERSION, fp, now_utc()))
+        db.x("INSERT INTO rule_evaluations(id, case_id, case_revision, step, purpose, ruleset_version, input_fingerprint, evaluated_at, made_by) "
+             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             (eid, case["id"], case["revision"], step, purpose, RULESET_VERSION, fp, now_utc(), maker))
         for res in results:
             db.x("INSERT INTO rule_results(id, evaluation_id, rule_id, rule_version, category, review_state, status, severity, "
                  "input_fingerprint, source_ids_json, title, message, remediation_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",

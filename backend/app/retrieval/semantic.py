@@ -20,6 +20,7 @@ from pathlib import Path
 from .passages import article_head
 from .. import logs
 from ..config import env_str, is_mock_mode
+from ..domain.util import load_json, replace_synced
 from . import answer as A
 from .passages import _paragraphs
 from . import idle as _idle
@@ -132,9 +133,7 @@ class SemanticSearch:
         tmp = d / "vectors.tmp.npy"
         np.save(tmp, np.stack([self.vectors[k] for k in keys]).astype("float16"))
         os.replace(tmp, d / "vectors.npy")
-        t2 = d / "index.tmp.json"
-        t2.write_text(json.dumps({"model": self._ident(), "keys": keys}), "utf-8")
-        os.replace(t2, d / "index.json")
+        replace_synced(d / "index.json", json.dumps({"model": self._ident(), "keys": keys}))
 
     def missing(self, texts: dict[str, str]) -> list[str]:
         return [k for k in texts if k not in self.vectors]
@@ -152,7 +151,7 @@ class SemanticSearch:
                 progress(len(todo) - done)
             if done % (batch * 25) == 0:  # 중간 저장(도중에 꺼도 이어서)
                 self._save_extra(set(texts))
-        have = set(json.loads((self.extra_dir / "index.json").read_text("utf-8"))["keys"]) if self.extra_dir and (self.extra_dir / "index.json").exists() else set()
+        have = set((load_json(self.extra_dir / "index.json", dict)[0] or {}).get("keys", ())) if self.extra_dir else set()
         want = {k for k in texts if k in self.vectors and k not in self.base_keys}
         if done or have != want:  # 새로 계산했거나, 지워진 조각의 벡터가 남아 있으면 다시 쓴다
             self._save_extra(set(texts))

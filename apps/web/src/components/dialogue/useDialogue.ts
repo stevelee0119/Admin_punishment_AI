@@ -7,7 +7,7 @@ import { needsHighlight } from './messages';
 
 /**
  * 1~4단계 대화: 단계 시작(한 번), 보내기, 되돌리기.
- * - 종결·보관 사건이거나 이미 대화가 있으면 시작을 부르지 않는다. StrictMode에서 effect가 두 번 돌아도 한 번만 부른다.
+ * - 종결·보관 사건이거나 이미 대화가 있으면 시작을 부르지 않는다. 다만 프로그램이 업데이트된 뒤 처음 여는 단계(resume)는 새 절차로 이어 달라고 한 번 부른다. StrictMode에서 effect가 두 번 돌아도 한 번만 부른다.
  * - 입력한 문장은 화면 상태에만 둔다(저장소에 남기지 않음).
  */
 export function useDialogue(c: Case, step: number) {
@@ -18,15 +18,16 @@ export function useDialogue(c: Case, step: number) {
   const started = useRef<string | null>(null);
   const [startError, setStartError] = useState<unknown>(null);
   const active = c.lifecycle === 'active';
+  const resume = c.steps.find((s) => s.step === step)?.resume === true;
   useEffect(() => {
     const key = `${c.id}:${step}`;
-    if (!active || !msgs.isSuccess || msgs.data.length > 0 || started.current === key) return;
+    if (!active || !msgs.isSuccess || (msgs.data.length > 0 && !resume) || started.current === key) return;
     started.current = key;
     invoke('dialogue.start', { params: { caseId: c.id }, body: { step }, idempotencyKey: newKey() })
       // 시작 때 자동으로 값을 넣을 수 있어(5단계 징계부가금 자동 판단, 2026-12-05) 사건도 다시 읽는다 — 첫 답이 옛 버전으로 거절되지 않게
       .then(() => Promise.all([qc.invalidateQueries({ queryKey: ['messages', c.id, step] }), refresh()]))
       .catch((e) => { started.current = null; setStartError(e); });
-  }, [active, c.id, step, msgs.isSuccess, msgs.data?.length, qc]);
+  }, [active, c.id, step, msgs.isSuccess, msgs.data?.length, resume, qc]);
 
   // 근거 인용 답변이 오면 '답하는 문장 강조'를 한 번만 요청한다(AI가 원문 문장 번호만 고름, 수 초~수십 초).
   const asked = useRef<Set<string>>(new Set());

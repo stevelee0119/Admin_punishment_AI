@@ -19,6 +19,7 @@ import threading
 from pathlib import Path
 
 from .. import logs
+from ..domain.util import replace_synced
 from ..resources import content_root
 from ..dialogue import trace as _TR
 from .base import AdapterStatus, Candidate, Extraction, INTENTS
@@ -123,8 +124,7 @@ def verify_file(path: Path, sha256: str, verify_cache: Path | None = None) -> bo
         return False
     if verify_cache is not None:
         try:
-            verify_cache.parent.mkdir(parents=True, exist_ok=True)
-            verify_cache.write_text(json.dumps(stamp, ensure_ascii=False), "utf-8")
+            replace_synced(verify_cache, json.dumps(stamp, ensure_ascii=False))
         except OSError as exc:
             logs.once("모델 확인 기록 쓰기 실패(다음에 다시 계산)", exc, logging.INFO)
     return True

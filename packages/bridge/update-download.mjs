@@ -7,7 +7,8 @@ const GB = 1024 ** 3;
 
 /** code: offline(연결 안 됨·끊김) | missing(서버에 아직 없음) | mismatch(내용이 목록과 다름) | space(빈 공간 부족) | aborted */
 export class UpdateError extends Error {
-  constructor(code) { super(code); this.code = code; }
+  /** after: 서버가 바쁘다며(busy) 적은 다시 물을 시간(Retry-After) */
+  constructor(code, after = null) { super(code); this.code = code; this.after = after; }
 }
 
 async function hashInto(hash, file) {
@@ -35,6 +36,7 @@ function startAt(res, have) {
   if (res.status === 200) return 0; // 이어받기를 모르는 서버는 처음부터 준다
   if (res.status === 206 && res.headers.get('content-range')?.startsWith(`bytes ${have}-`)) return have;
   if (res.status === 416) throw new UpdateError('mismatch'); // 서버의 파일이 이미 받은 것보다 짧다
+  if (res.status === 429 || res.status === 503) throw new UpdateError('busy', res.headers.get('retry-after'));
   throw new UpdateError(res.status === 404 ? 'missing' : 'offline');
 }
 
@@ -86,7 +88,7 @@ async function fetchPart(ctx, part, target, done) {
   } catch (e) {
     const code = ctx.signal?.aborted ? 'aborted' : e instanceof UpdateError ? e.code : e.code === 'ENOSPC' ? 'space' : 'offline';
     if (code === 'mismatch') fs.rmSync(tmp, { force: true });
-    throw new UpdateError(code);
+    throw new UpdateError(code, e.after);
   } finally {
     ctx.dog?.end();
   }

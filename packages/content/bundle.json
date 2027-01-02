@@ -1,5 +1,5 @@
 {
-  "version": "2027.102.2",
+  "version": "2027.102.3",
   "min_app_version": "0.1.0",
   "packages": {
     "dev-public-law-2026-11-29": "dev-package",
@@ -8,5 +8,5 @@
     "dev-reference-mpm-2022": "dev-package-manual",
     "dev-stats-dismissal-20251231": "dev-package-stats"
   },
-  "sha256": "935bf62d697f95f190c73bbfe94fd997509e9212b43940fdf4f46f68df1d9c3a"
+  "sha256": "0f9dcd1828d7eb15a07662ba3c8ee1876d3b37f2c79b3797a427c62c8364d3b4"
 }

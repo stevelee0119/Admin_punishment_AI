@@ -5,6 +5,7 @@ ctx는 create_app이 만든 공용 상태(설정·잠금 해제 상태·지금 A
 """
 from __future__ import annotations
 
+from ..dialogue import resume
 from ..documents import agree, opencopies
 from ..services import cases as case_svc
 from fastapi import Request
@@ -51,6 +52,10 @@ def register(app, ctx) -> None:
     async def cases_get(request: Request, case_id: str):
         ov = ctx.session(request)
         c = case_svc.get_case(ov.db, case_id)
+        for n, note in resume.step_notes(ov.db, c).items():  # 업데이트 뒤: 이어 줄 단계와, 지난 단계에 새로 생긴 질문
+            s = next(x for x in c["steps"] if x["step"] == n)
+            s["resume"] = note["resume"]
+            s["open_items"] = s["open_items"] + ([note["asks"]] if note["asks"] else [])
         return _ok(c, request.state.rid, c["revision"])
 
     @app.get("/v1/cases/{case_id}/history")
