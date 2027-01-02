@@ -27,8 +27,8 @@ from ..config import env_str
 from ..domain.errors import ApiError
 from ..repositories.db import Database
 from ..retrieval import knowledge
+from ..version import APP_VERSION
 
-APP_VERSION = "0.1.0"
 ALLOWED_FILES = {"package.json", "articles.json", "attachments.json"}
 MAX_TOTAL = 200 * 1024 * 1024
 _TOKENS: dict[str, dict] = {}

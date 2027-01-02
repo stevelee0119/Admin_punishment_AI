@@ -9,16 +9,19 @@ import re
 import threading
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Iterator
+from typing import Callable, Iterator
 
 import sqlcipher3
+
+from ..domain.errors import ApiError
 
 MIGRATIONS_DIR = Path(__file__).resolve().parents[2] / "migrations"
 _HEX = re.compile(r"^[0-9a-f]{64}$")
 
 
 class Database:
-    def __init__(self, path: Path, key: bytes):
+    def __init__(self, path: Path, key: bytes, before_migrate: Callable[[Database, int, int], None] | None = None):
+        """before_migrate(db, 지금 구조, 바꿀 구조): 이미 쓰던 저장소의 구조를 바꾸기 직전에 부른다(안전 백업). 예외를 내면 바꾸지 않고 닫는다."""
         hexkey = key.hex()
         if not _HEX.match(hexkey):
             raise ValueError("db key must be 32 bytes")
@@ -36,14 +39,23 @@ class Database:
         self._conn.execute("PRAGMA journal_mode = WAL")
         # 잘못된 키면 여기서 실패한다.
         self._conn.execute("SELECT count(*) FROM sqlite_master").fetchone()
-        self._migrate()
+        try:
+            self._migrate(before_migrate)
+        except BaseException:
+            self._conn.close()
+            raise
 
     def cipher_version(self) -> str:
         return self._conn.execute("PRAGMA cipher_version").fetchone()[0]
 
-    def _migrate(self) -> None:
+    def _migrate(self, before: Callable[[Database, int, int], None] | None) -> None:
         cur = self._conn.execute("PRAGMA user_version").fetchone()[0]
         files = sorted(MIGRATIONS_DIR.glob("[0-9][0-9][0-9][0-9]_*.sql"))
+        latest = int(files[-1].name[:4])
+        if cur > latest:  # 더 새 판이 바꾼 자료를 옛 판이 고치면 어긋난다
+            raise ApiError(409, "DATA_TOO_NEW", "더 새 판의 프로그램에서 만든 자료예요. 프로그램을 업데이트해 주세요.")
+        if before and 0 < cur < latest:
+            before(self, cur, latest)
         for f in files:
             n = int(f.name[:4])
             if n <= cur:

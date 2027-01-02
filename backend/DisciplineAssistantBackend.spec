@@ -36,6 +36,7 @@ a = Analysis(
         *([('../packages/content/dev-package-guide', 'content/dev-package-guide')] if os.path.isdir('../packages/content/dev-package-guide') else []),
         ('../packages/content/form-candidates.json', 'content'),
         ('../packages/content/models.json', 'content'),
+        ('../packages/content/app-version.json', 'content'),
         ('../packages/content/form-sets', 'content/form-sets'),
         ('../packages/content/interpretations', 'content/interpretations'),
         ('../packages/content/precedents', 'content/precedents'),

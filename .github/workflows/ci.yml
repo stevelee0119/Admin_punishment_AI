@@ -265,6 +265,12 @@ jobs:
         with: { python-version: "3.14" }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7
         with: { node-version: "26" }
+      # 프로그램 버전(2027-01-02 사용자 결정): 0.1.<실행 번호>. 백엔드·화면·설치 파일·릴리스 태그가 모두 이 값을 쓴다.
+      - name: stamp version
+        shell: pwsh
+        run: |
+          $ver = if ("${{ github.ref }}".StartsWith("refs/tags/v")) { "${{ github.ref_name }}".Substring(1) } else { "0.1.${{ github.run_number }}" }
+          python -I scripts\stamp_version.py $ver
       - name: backend packages
         working-directory: backend
         shell: pwsh
@@ -342,8 +348,6 @@ jobs:
         working-directory: apps/web
         shell: pwsh
         run: |
-          # 좌하단 버전 표시(2026-12-12): 설치본 태그와 같은 값을 넣는다(아래 installer package와 같은 규칙)
-          $env:DA_BUILD_TAG = if ("${{ github.ref }}".StartsWith("refs/tags/")) { "${{ github.ref_name }}" } else { "v0.1.0-pilot.${{ github.run_number }}" }
           npx vite build
       - name: Electron installer (NSIS)
         working-directory: apps/desktop
@@ -371,7 +375,7 @@ jobs:
       - name: installer package (zip)
         shell: pwsh
         run: |
-          $tag = if ("${{ github.ref }}".StartsWith("refs/tags/")) { "${{ github.ref_name }}" } else { "v0.1.0-pilot.${{ github.run_number }}" }
+          $tag = "v" + (Get-Content packages\content\app-version.json -Raw | ConvertFrom-Json).version  # 'stamp version' 단계가 적은 값
           $name = "DisciplineAssistant-Setup-$tag-x64"
           $exe = Get-ChildItem apps\desktop\dist\*.exe | Select-Object -First 1
           New-Item -ItemType Directory -Force -Path dist-pkg | Out-Null
@@ -451,6 +455,6 @@ jobs:
           $notes = "## 받을 파일`n- **설치본**: 아래 Assets의 ``$name.zip`` 하나(설치 파일·안내·라이선스·설치 명령 포함)`n- **AI 모델 묶음**(처음 설치할 때만, 약 4.4GB): $modelUrl 의 zip 파일 모두`n`n두 묶음을 한 폴더에 받아 설치본 zip의 압축을 풀고 ``install_all.cmd``를 실행하면 프로그램과 AI 모델을 이어서 설치합니다. 모델이 이미 설치된 PC는 설치본 zip만 받아 같은 방법으로 실행합니다.`n`n" + (Get-Content docs\설치_안내.md -Raw -Encoding UTF8)
           Set-Content docs\설치_안내.md $notes -Encoding UTF8
           Add-Content docs\설치_안내.md "`n`n## 설치본 확인값`n$name.zip SHA-256: $hash"
-          # 저장소에는 최신 시범 설치본 하나만 남긴다(2026-12-02·12-04 사용자 결정): 앞선 v0.1.0-pilot.* 릴리스·태그 삭제
-          gh release list --limit 100 --json tagName --jq '.[].tagName' | Where-Object { $_ -like 'v0.1.0-pilot.*' -and $_ -ne $tag } | ForEach-Object { gh release delete $_ --yes --cleanup-tag }
+          # 저장소에는 최신 시범 설치본 하나만 남긴다(2026-12-02·12-04 사용자 결정): 앞선 v0.1.* 릴리스·태그 삭제(모델 릴리스 model-ax4-*는 남김)
+          gh release list --limit 100 --json tagName --jq '.[].tagName' | Where-Object { $_ -like 'v0.1.*' -and $_ -ne $tag } | ForEach-Object { gh release delete $_ --yes --cleanup-tag }
           gh release create "$tag" $zip --target "${{ github.sha }}" --latest --title "징계업무 보조 AI $tag (시범 설치본)" --notes-file docs\설치_안내.md

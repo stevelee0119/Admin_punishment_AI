@@ -11,6 +11,7 @@ import time
 from dataclasses import dataclass, field
 
 from .. import logs
+from ..backup import service as backup_svc
 from ..config import Settings
 from ..domain.errors import ApiError, locked
 from ..repositories.db import Database
@@ -59,7 +60,7 @@ class AppState:
     # --- 잠금/해제 ---
     def _open_vault(self, dek: bytes) -> str:
         keys = derive_subkeys(dek)
-        db = Database(self.settings.vault_dir / "cases.db", keys["db"])
+        db = Database(self.settings.vault_dir / "cases.db", keys["db"], lambda d, *_: self._backup_before_migrate(d, keys))
         _prune_idempotency(db)
         sid = secrets.token_urlsafe(32)
         with self._lock:
@@ -67,6 +68,15 @@ class AppState:
                 self._open.db.close()
             self._open = OpenVault(db=db, keys=keys, session_id=sid)
         return sid
+
+    def _backup_before_migrate(self, db: Database, keys: dict[str, bytes]) -> None:
+        """새 판이 저장소 구조를 바꾸기 직전의 안전 백업(2027-01-02 자동 업데이트 설계 6절). 못 만들면 바꾸지 않고 열지 않는다."""
+        try:
+            backup_svc.backup_and_prune(db, self.header, keys, self.settings.blobs_dir, self.settings.backups_dir, "pre_update")
+        except Exception as exc:  # noqa: BLE001 — 어떤 까닭이든 백업 없이 구조를 바꾸지 않는다
+            logs.once("구조를 바꾸기 전 백업 실패", exc)
+            raise ApiError(507, "PRE_UPDATE_BACKUP_FAILED", "새 판에 맞게 자료를 바꾸기 전에 백업하지 못해 열지 않았어요. "
+                           "자료는 그대로 있어요. 디스크에 빈 공간이 있는지 확인하고 다시 열어 주세요.") from exc
 
     def setup(self, password: str, questions=None) -> str:
         _check_password_policy(password)

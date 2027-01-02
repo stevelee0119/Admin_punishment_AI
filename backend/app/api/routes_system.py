@@ -10,7 +10,7 @@ import sys
 
 from ..services import diagnostics
 from ..services import system
-from ..updates.service import APP_VERSION
+from ..version import APP_VERSION
 from fastapi import Request
 from starlette.concurrency import run_in_threadpool
 from .reply import _ok

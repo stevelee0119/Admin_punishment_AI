@@ -26,6 +26,7 @@ from ..inference.base import InferenceAdapter, UnavailableAdapter
 from ..retrieval import knowledge, semantic
 from ..services import deletion
 from ..services.state import AppState, OpenVault
+from ..version import APP_VERSION
 from . import (
     routes_auth, routes_cases, routes_deletion, routes_dialogue, routes_documents, routes_events, routes_laws, routes_main,
     routes_settings, routes_system, routes_updates,
@@ -205,7 +206,7 @@ def create_app(settings: Settings, process_token: str, *, kdf_overrides: dict | 
     """background_model: 지정한 모델의 확인값 계산(처음 한 번, 4.4GB)과 로딩을 뒤 스레드에서 한다(설치본 실행, main.py).
     앞에서 하면 끝날 때까지 준비 신호(DA_READY)를 못 보내 데스크톱이 시작 실패로 처리할 수 있다(2026-12-12 감사 T2).
     불러오는 동안 AI는 '준비 중'이고 대화는 규칙으로 처리한다(AI가 없을 때와 같음)."""
-    app = FastAPI(title="DisciplineAssistant local API", version="0.1.0", docs_url=None, redoc_url=None, openapi_url="/v1/openapi.json")
+    app = FastAPI(title="DisciplineAssistant local API", version=APP_VERSION, docs_url=None, redoc_url=None, openapi_url="/v1/openapi.json")
     state = AppState(settings, kdf_overrides)
     # 시작할 때 모델이 없었으면(설치 마지막 화면이 프로그램을 먼저 켜고 모델은 그 뒤에 설치되는 경우 등, 2026-12-07 사용자 보고)
     # 요청이 올 때 찾을 곳을 다시 보고, 찾으면 뒤에서 확인값을 검사한 뒤 바로 쓴다(프로그램을 다시 켜지 않아도 됨).

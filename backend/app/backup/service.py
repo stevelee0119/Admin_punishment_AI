@@ -28,12 +28,12 @@ from ..domain.errors import ApiError
 from ..domain.util import free_path, new_id, now_utc, write_synced
 from ..repositories.db import Database
 from ..security import crypto
+from ..version import APP_VERSION
 from ..security.vault import _AAD_PW, _AAD_RK, VaultHeader, derive_subkeys, unwrap_questions  # noqa: PLC2701
 
 log = logging.getLogger("da")
 MAGIC = b"DABK"
 FORMAT_VERSION = 1
-APP_VERSION = "0.1.0-dev"
 
 
 def file_name_for(created_at: str, backup_id: str) -> str:
