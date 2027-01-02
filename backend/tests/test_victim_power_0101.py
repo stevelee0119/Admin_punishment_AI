@@ -45,15 +45,15 @@ def test_disposition_before_the_amendment_is_not_covered():
     assert advice.victim_rights(s)["result"] is True
 
 
-def test_violence_against_a_subordinate_is_only_flagged_for_check():
-    """영내 폭행·가혹행위는 우위를 이용했는지가 사실 판단이라 대상으로 단정하지 않고 확인하라고만 알린다."""
+def test_violence_against_a_subordinate_has_no_position_notice():
+    """영내 폭행·가혹행위에는 상대가 아랫사람이어도 '우위를 이용한 행위' 안내를 보이지 않는다(2027-01-02 사용자 결정).
+    훈령 제27조의 개최일시 안내는 그대로다."""
     c = _case_with("품위유지의무위반(영내 폭행·가혹행위)", "피해자 A(후임 일병)의 뺨을 때려 폭행하였다")
     assert advice.victim_rights(c) == {"result": False, "schedule": True}
-    assert "확인" in advice._victim_rights_text(c) and "제59조제8항제3호" in advice._victim_rights_text(c)
-    assert "제59조제8항제3호" in "\n".join(C.victim_rights_notice(c)[0]["body"])
     assert C.victim_result(c)[0] is False
-    peer = _case_with("품위유지의무위반(영내 폭행·가혹행위)", "동기의 뺨을 때려 폭행하였다")
-    assert "제59조제8항제3호" not in advice._victim_rights_text(peer)
+    for text in (advice._victim_rights_text(c), "\n".join(C.victim_rights_notice(c)[0]["body"])):
+        assert "우위" not in text and "제59조제8항" not in text
+        assert "훈령 제27조" in text
 
 
 def test_step2_charge_shows_advice_and_documents(api):

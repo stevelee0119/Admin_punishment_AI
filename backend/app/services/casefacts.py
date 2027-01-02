@@ -28,10 +28,9 @@ def _sexual_case(c) -> bool:
 _RESULT_WORDS = re.compile(r"성폭력|성희롱|성추행|성폭행|강제추행|성범죄|불법\s*촬영")
 # 지위나 관계의 우위를 이용한 행위(2027-01-01 사용자 결정): 군인사법 제59조제8항제3호(2026. 12. 10. 시행) → 징계령 제22조의3제1항 →
 # 제20조제2항제13호(「공무원 행동강령」 제13조의3의 부당한 행위, 피해자가 개인일 때)·제19호(직장 내 괴롭힘). 부칙(법률 제21765호) 제2조: 시행 뒤 하는 처분부터.
-# 영내 폭행·가혹행위는 대상에 넣지 않는다(사용자 결정): 상대가 아랫사람일 때 우위를 이용한 행위인지 '확인'만 권한다.
+# 영내 폭행·가혹행위는 대상에 넣지 않고, 우위를 이용한 행위인지 확인하라는 안내도 하지 않는다(2027-01-02 사용자 결정).
 _POWER_WORDS = re.compile(r"갑질|직권\s*남용|괴롭[힘히혔]|따돌[림리렸]|부당한\s*지시|(?<![가-힣])강요")
 _POWER_FROM = "2026-12-10"
-_BELOW = re.compile(r"후임|부하|하급자|후배")
 _VIOLENCE_WORDS = re.compile(r"영내\s*폭행|가혹\s*행위")
 _SCHEDULE_WORDS = re.compile(_RESULT_WORDS.pattern + r"|영내\s*폭행|가혹\s*행위")
 
@@ -56,12 +55,6 @@ def _power(c) -> bool:
     if str(case_value(c, "disposition_date") or _POWER_FROM)[:10] < _POWER_FROM:
         return False
     return _power_words(c) or "abuse_of_power" in (case_value(c, "violation_types") or [])
-
-
-def victim_power_check(c) -> bool:
-    """영내 폭행·가혹행위의 상대가 아랫사람이라, 지위·관계의 우위를 이용한 행위인지 담당자가 확인해야 하는 사건인가."""
-    words = _act_words(c)
-    return not victim_rights(c)["result"] and bool(_VIOLENCE_WORDS.search(words) and _BELOW.search(words))
 
 
 def victim_rights(c) -> dict:

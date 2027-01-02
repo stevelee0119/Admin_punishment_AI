@@ -10,7 +10,7 @@ import re
 
 from ..domain.casefields import case_value, victims, schedule_victims
 from ..domain import ranks as _ranks, route
-from ..services.casefacts import victim_power_check, victim_rights
+from ..services.casefacts import victim_rights
 from ..services.allegation import josa
 from ..services.committee import ordered_votes
 from .common import Missing, _fmt_date, _join, _set, authority
@@ -413,8 +413,6 @@ def victim_rights_notice(case):
         lines += ["  ○ 징계처분등 결과 통보 요청(군인 징계령 제22조의3제2항, 군인사법 제59조제8항)",
                   "    징계처분등의 결과를 통보해 달라고 요청할 수 있음(징계권자가 이 사실을 안내해야 함)",
                   "    대상: 성폭력범죄, 성희롱, 지위나 관계의 우위를 이용한 행위(군인사법 제59조제8항 각 호, 군인 징계령 제22조의3제1항)"]
-    elif victim_power_check(case):
-        lines += ["  ○ 확인할 것: 지위나 관계의 우위를 이용한 행위이면 징계처분등 결과 통보 요청권도 안내(군인사법 제59조제8항제3호, 군인 징계령 제22조의3제1항)"]
     names = [v(p["fields"].get("alias")) or "피해자" for p in victims(case)]
     lines += ["", BOLD_MARK + "안내 대상 피해자", "  " + (", ".join(names) if names else "")]
     return {"body": lines}, {}, []

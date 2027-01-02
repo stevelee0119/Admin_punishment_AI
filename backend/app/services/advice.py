@@ -12,7 +12,7 @@ from typing import Callable
 from ..domain.casefields import case_value, final_kind, victims, schedule_victims
 from ..documents.common import _fmt_date
 from ..domain import route
-from .casefacts import _RESULT_WORDS, _act_words, _power_words, _sexual_case, victim_power_check, victim_rights
+from .casefacts import _RESULT_WORDS, _act_words, _power_words, _sexual_case, victim_rights
 from ..documents.facts import hearing_place_text
 
 
@@ -28,9 +28,6 @@ def _victim_rights_text(c) -> str:
         parts.append("성폭력·성희롱이나 지위·관계의 우위를 이용한 행위(갑질·직장 내 괴롭힘 등) 사건이면 피해자는 징계처분등의 결과를 통보해 달라고 "
                      "요청할 수 있고, 징계권자는 이 사실을 피해자에게 안내해야 합니다(군인사법 제59조제8항 각 호, 군인 징계령 "
                      "제22조의3제1항·제2항). 지위·관계의 우위를 이용한 행위는 피해자가 개인인 경우이며 2026. 12. 10. 이후의 처분부터 해당합니다.")
-    elif victim_power_check(c):
-        parts.append("상대가 후임·부하이므로 지위나 관계의 우위를 이용한 행위인지 확인해 주세요. 해당하면 피해자에게 징계처분등의 결과 통보를 "
-                     "요청할 수 있다는 사실을 안내해야 합니다(군인사법 제59조제8항제3호, 군인 징계령 제22조의3제1항·제2항).")
     if r["schedule"]:
         parts.append("성폭력·성희롱·영내 폭행·가혹행위 사건(훈령 제2장 주요사건)의 피해자는 신청하면 징계위원회 개최일 3일 전에 개최일시를 "
                      "안내받아 징계위원회에 출석해 진술할 수 있습니다(훈령 제27조, 부득이하면 기간 단축 가능).")
