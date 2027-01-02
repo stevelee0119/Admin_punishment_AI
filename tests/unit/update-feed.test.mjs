@@ -120,6 +120,14 @@ test('검색용 모델은 없으면 받고, AI 모델은 쓰고 있는 PC에서�
   assert.deepEqual(roles(local({ haveModels: new Set(all.slice(1)), appVersion: '0.1.530' })), ['embed']); // 프로그램이 같아도 빠진 모델은 채운다
 });
 
+test('목록에 없는 모델은 받지 않는다(AI 모델을 서버에 올리지 않은 경우)', () => {
+  const p = payload();
+  delete p.models.llm;
+  const r = read(sign(p, K, 'main'));
+  assert.equal(r.ok, true);
+  assert.deepEqual(plan(r.feed, local({ haveModels: new Set() })).models.map((m) => m.role), ['embed', 'rerank']);
+});
+
 test('지금 자료 번호를 아직 모르면(한 번도 열지 않음) 자료를 받지 않는다', () => {
   assert.equal(plan(payload(), local({ contentVersion: null })).content, null);
 });

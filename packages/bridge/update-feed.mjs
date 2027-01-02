@@ -52,7 +52,7 @@ function checkFeed(feed) {
     checkFile(item.file);
   }
   need(isVersion(feed.content.min_app_version));
-  for (const role of ROLES) {
+  for (const role of ROLES.filter((r) => feed.models[r] !== undefined)) { // 쓰지 않게 된 모델은 나중 목록에서 빠질 수 있다
     const m = feed.models[role];
     need(isObject(m) && isSha(m.sha256) && Array.isArray(m.files) && m.files.length > 0);
     m.files.forEach(checkFile);
@@ -97,7 +97,7 @@ export function plan(feed, local) {
   const roles = withdrawn ? [] : local.usesLlm ? ROLES : SEARCH_ROLES;
   return {
     app: isNewer(feed.app.version, local.appVersion) ? feed.app : null,
-    models: roles.map((role) => ({ role, model: feed.models[role] })).filter(({ model }) => !local.haveModels.has(model.sha256)),
+    models: roles.map((role) => ({ role, model: feed.models[role] })).filter(({ model }) => model && !local.haveModels.has(model.sha256)),
     content: local.contentVersion !== null && isNewer(feed.content.version, local.contentVersion) ? feed.content : null,
   };
 }
