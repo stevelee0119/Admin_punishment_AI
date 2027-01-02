@@ -43,6 +43,10 @@
         "to": "contracts"
       },
       {
+        "from": "../../packages/content/trusted_keys.json",
+        "to": "contracts/trusted_keys.json"
+      },
+      {
         "from": "../../backend/dist/DisciplineAssistantBackend",
         "to": "backend"
       },

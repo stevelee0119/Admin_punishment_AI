@@ -15,6 +15,7 @@ import tempfile
 import time
 import urllib.request
 import uuid
+from pathlib import Path
 
 
 def busy_waits(data: str) -> int:
@@ -124,6 +125,10 @@ def main() -> int:
         st, r = call("GET", "/v1/system/check")
         models = {m["key"]: m["available"] for m in r["data"].get("models", [])}
         print("models:", models)
+        # 공개키 파일이 설치본에서 빠지면 업데이트가 모두 거절된다(2027-01-02에 찾은 결함) — 저장소의 등록 수와 같아야 한다
+        keys = json.loads((Path(__file__).resolve().parents[2] / "packages/content/trusted_keys.json").read_text("utf-8"))["keys"]
+        print("update keys:", r["data"]["update_keys"])
+        assert r["data"]["update_keys"] == len(keys)
         assert models.get("morph"), r["data"]["models"]  # 형태소 분석기(Kiwi)는 설치본에 함께 묶인다 — 불러오지 못하면 조용히 예전 동작이 되므로 여기서 잡는다
         if os.environ.get("DA_EMBED_MANIFEST"):
             assert models.get("semantic"), r["data"]["models"]  # 의미 검색 모델을 지정했으면 반드시 사용

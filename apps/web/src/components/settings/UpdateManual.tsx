@@ -18,8 +18,9 @@ export function UpdateManual() {
       <p style={{ margin: 0 }}>업데이트 파일은 발행자 서명이 있어야 적용돼요. 발행 담당 PC(인터넷에 연결하지 않은 PC 권장)에서 서명 키를 만들어요.</p>
       <code style={code}>python -I scripts/update_keys.py --out D:\secure\da-update-2027.key --key-id prod-2027</code>
       <ul style={{ margin: '2px 0', paddingLeft: 18 }}>
+        <li>키를 만들 때 암호를 두 번 물어요. 서명할 때마다 이 암호가 필요하고, 잊으면 그 키는 쓸 수 없어요.</li>
         <li>개인키 파일(.key)은 저장소 밖에만 만들어져요. 이 파일이 있으면 누구나 업데이트를 만들 수 있으니 보안 USB 등에 따로 보관하고, 공유 폴더·메일에 두지 마세요.</li>
-        <li>화면에 나온 <code>"prod-2027": "…"</code>(공개키)를 <code>backend/app/updates/trusted_keys.json</code>의 <code>keys</code>에 넣고 설치본을 다시 빌드·배포해요.
+        <li>화면에 나온 <code>"prod-2027": "…"</code>(공개키)를 <code>packages/content/trusted_keys.json</code>의 <code>keys</code>에 넣고 설치본을 다시 빌드·배포해요.
           공개키가 들어간 설치본을 쓰는 PC만 이 키로 서명한 업데이트를 받아들여요. 지금 배포본에는 공개키가 아직 등록되어 있지 않아요.</li>
       </ul>
 

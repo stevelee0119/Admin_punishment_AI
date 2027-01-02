@@ -10,6 +10,7 @@ import sys
 
 from ..services import diagnostics
 from ..services import system
+from ..updates.service import trusted_keys
 from ..version import APP_VERSION
 from fastapi import Request
 from starlette.concurrency import run_in_threadpool
@@ -45,6 +46,7 @@ def register(app, ctx) -> None:
             {"key": "morph", "label": "형태소 분석(Kiwi)", "available": mo,
              "note": None if mo else "분석기를 불러오지 못했어요. 말을 마디로 나눠 읽지 못해 AI에게 더 자주 묻고 답이 느려질 수 있어요."},
         ]
+        d["update_keys"] = len(trusted_keys(False))  # 0이면 업데이트 기능이 꺼진 판
         return _ok(d, request.state.rid)
 
     # ---------- 화면 오류 기록·진단 정보(2026-12-17 점검) ----------

@@ -2,7 +2,7 @@
 
 패키지(.daup, ZIP): manifest.json, manifest.sig(Ed25519 서명, base64), files/<이름>.
 manifest: package_id, type('content'), version, min_app_version, schema_from/to, files[{name,size,sha256}], signing_key_id.
-- 신뢰 공개키는 앱에 내장한다(trusted_keys.json). 서명 개인키는 앱·저장소에 넣지 않는다.
+- 신뢰 공개키는 앱에 내장한다(packages/content/trusted_keys.json, 설치본에도 들어감). 서명 개인키는 앱·저장소에 넣지 않는다.
   개발 프로필에서만 DA_UPDATE_DEV_PUBKEY(base64)로 개발 시험 키를 추가할 수 있다(배포 키와 구분).
 - 경로 탈출·ZIP 폭탄·중복 엔트리·목록에 없는 파일·실행 코드를 거절한다.
 - 적용 전 안전 백업(pre_update), staging 검증 후 설치. 같은 ID의 검토 완료 자료를 미검토 자료가 덮어쓰지 못한다.
@@ -15,6 +15,7 @@ import hashlib
 import io
 import json
 import os
+import sys
 import tempfile
 import time
 import zipfile
@@ -26,6 +27,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from ..config import env_str
 from ..domain.errors import ApiError
 from ..repositories.db import Database
+from ..resources import content_root
 from ..retrieval import knowledge
 from ..version import APP_VERSION
 
@@ -44,7 +46,8 @@ def _decode_key(v: str) -> bytes | None:
 
 
 def trusted_keys(development: bool) -> dict[str, bytes]:
-    p = Path(__file__).with_name("trusted_keys.json")
+    """등록된 공개키. 시험용 키(DA_UPDATE_DEV_PUBKEY)는 개발 실행에서만 더하고 설치본에서는 무시한다."""
+    p = content_root() / "trusted_keys.json"
     keys: dict[str, bytes] = {}
     if p.exists():
         for k, v in json.loads(p.read_text("utf-8")).get("keys", {}).items():
@@ -52,7 +55,7 @@ def trusted_keys(development: bool) -> dict[str, bytes]:
             if raw:
                 keys[k] = raw
     dev = env_str("DA_UPDATE_DEV_PUBKEY")
-    if development and dev and _decode_key(dev):
+    if development and not getattr(sys, "frozen", False) and dev and _decode_key(dev):
         keys["dev-test"] = _decode_key(dev)
     return keys
 
