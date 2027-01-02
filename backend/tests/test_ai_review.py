@@ -26,6 +26,9 @@ class _FakeDb:
     def q(self, *_a, **_k):
         return []
 
+    def q1(self, *_a, **_k):
+        return None
+
 
 def test_feedback_endpoint_saves_note_and_attaches_next_time(api):
     """틀림 판정 + 바른 해석 저장 → 설정 목록에 보이고, 같은 조문을 찾는 다음 질문에 '검토된 해석'으로 붙는다."""

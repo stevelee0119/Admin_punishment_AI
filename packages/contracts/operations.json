@@ -240,6 +240,18 @@
    "path": "/v1/updates/commit",
    "idem": true
   },
+  "update.status": {
+   "bridge": "local"
+  },
+  "update.check": {
+   "bridge": "local"
+  },
+  "update.installNow": {
+   "bridge": "local"
+  },
+  "update.setServer": {
+   "bridge": "local"
+  },
   "cases.deletionPreviewMany": {
    "method": "POST",
    "path": "/v1/case-deletions/preview"

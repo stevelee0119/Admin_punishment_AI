@@ -2,7 +2,7 @@
 import { app, dialog } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
-import { createBridge, log, modelCandidates, modelManifest, operations, packaged, pins, repo, safeStderr, shell, startBackend } from './env.mjs';
+import { OPERATOR, commonDir, createBridge, dataDir, log, modelCandidates, modelManifest, operations, packaged, pins, repo, safeStderr, shell, startBackend } from './env.mjs';
 import { fileDialogs } from './fileDialogs.mjs';
 
 function backendCommand() {
@@ -12,8 +12,8 @@ function backendCommand() {
 }
 
 // 모델을 찾을 폴더: 설치 폴더, C:\\ProgramData\\DisciplineAssistant(설치 명령과 자동 업데이트가 넣는 곳)
-const modelRoots = packaged
-  ? [path.dirname(process.execPath), path.join(process.env.ProgramData || 'C:\\ProgramData', 'DisciplineAssistant')]
+export const modelRoots = packaged
+  ? [path.dirname(process.execPath), commonDir(dataDir)]
   : [repo];
 
 /** 설치된 모델의 위치를 백엔드에 넘길 환경 변수로. 이 버전에 고정한 모델만 넘긴다. */
@@ -82,16 +82,23 @@ export function launchBackend() {
   const cmd = backendCommand();
   const env = { DA_PROFILE: process.env.DA_PROFILE || (packaged ? 'production' : 'development') };
   if (process.env.DA_DATA_DIR) env.DA_DATA_DIR = process.env.DA_DATA_DIR;
-  // 개발자·운영자 화면(AI 설명 검토 등, 2026-12-04 사용자 결정): 실행 파일을 --operator로 열거나 DA_OPERATOR=1일 때만.
-  if (process.argv.includes('--operator') || process.env.DA_OPERATOR === '1') env.DA_OPERATOR = '1';
+  if (OPERATOR) env.DA_OPERATOR = '1';
   Object.assign(env, modelEnv());
   backendSpec = { ...cmd, env };
   shell.bridge = createBridge({
     operations,
     getBackend: async () => { await backendStarted; return backend.ready; },
     ...fileDialogs,
+    local: shell.local,
   });
 }
 
 export const hasBackend = () => !!backend;
-export function stopBackend() { backend?.stop(); }
+/** 백엔드를 끈다. 돌려준 약속은 프로세스가 정말 끝났을 때 이뤄진다(새 판 설치가 파일을 바꾸려면 끝나 있어야 함). */
+export function stopBackend() {
+  if (!backend) return Promise.resolve();
+  const { child } = backend;
+  const gone = child.exitCode !== null || child.signalCode !== null ? Promise.resolve() : new Promise((r) => { child.once('exit', r); });
+  backend.stop();
+  return gone;
+}

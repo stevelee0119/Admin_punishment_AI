@@ -1,0 +1,360 @@
+// 새 판 확인·내려받기·준비(packages/bridge/updater.mjs, 2027-01-03 자동 업데이트 설계 8절). 사용: node --test tests/unit/updater.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createStore } from '../../packages/bridge/update-store.mjs';
+import { createUpdater } from '../../packages/bridge/updater.mjs';
+import { fileEntry, newKey, sha, sign } from './feed-helper.mjs';
+
+const MIN = 60_000;
+const DAY = 24 * 60 * MIN;
+const K = newKey();
+const tick = () => new Promise((r) => { setImmediate(r); });
+
+/** 손으로 움직이는 시계. */
+function fakeClock() {
+  const c = { t: 1_800_000_000_000, q: [], now: () => c.t };
+  c.setTimeout = (fn, ms) => { const e = { fn, at: c.t + ms }; c.q.push(e); return e; };
+  c.clearTimeout = (e) => { c.q = c.q.filter((x) => x !== e); };
+  c.advance = async (ms) => {
+    const end = c.t + ms;
+    for (;;) {
+      const e = c.q.filter((x) => x.at <= end).sort((a, b) => a.at - b.at)[0];
+      if (!e) break;
+      c.clearTimeout(e);
+      c.t = e.at;
+      e.fn();
+      await settle();
+    }
+    c.t = end;
+    await settle();
+  };
+  return c;
+}
+/** 내려받기(파일 쓰기 포함)가 끝날 만큼 기다린다. */
+async function settle() { for (let i = 0; i < 3; i += 1) { await new Promise((r) => { setTimeout(r, 15); }); await tick(); } }
+
+/** 서버: 파일 이름 → 내용. down이면 연결되지 않는다. */
+function server() {
+  const s = { files: {}, asked: [], down: false, hold: null, seq: 0 };
+  s.fetch = async (url, o = {}) => {
+    const rel = decodeURIComponent(new URL(url).pathname).replace('/da/', '');
+    s.asked.push(rel);
+    if (s.down) throw new TypeError('fetch failed');
+    if (s.hold?.(rel)) await new Promise((_r, no) => { o.signal.addEventListener('abort', () => no(new Error('abort')), { once: true }); });
+    return s.files[rel] === undefined ? new Response('', { status: 404 }) : new Response(s.files[rel], { status: 200 });
+  };
+  s.model = (text) => {
+    const d = Buffer.from(text);
+    const files = ['m.gguf', 'model-manifest.json'].map((n) => {
+      const body = n === 'm.gguf' ? d : Buffer.from(JSON.stringify({ sha256: sha(d), file: 'm.gguf' }));
+      const e = fileEntry(n, body, `models/${sha(d).slice(0, 12)}`);
+      s.files[e.parts[0].path] = body;
+      return e;
+    });
+    return { sha256: sha(d), files };
+  };
+  const models = { embed: s.model('embed-1'), rerank: s.model('rerank-1'), llm: s.model('llm-1') };
+  s.publish = ({ app = '0.1.1', content = '2027.1.1', models: m = models, key = K, id = 'main', text = `설치 파일 ${app}` } = {}) => {
+    const body = Buffer.from(text);
+    const file = { ...fileEntry(`${app}.bin`, body, `app/${app}`), name: 'setup.exe' };
+    s.files[file.parts[0].path] = body;
+    const data = Buffer.from(`자료 ${content}`);
+    const c = { ...fileEntry(`${content}.bin`, data, 'content'), name: `${content}.daup` };
+    s.files[c.parts[0].path] = data;
+    s.seq += 1;
+    s.files['latest.json'] = sign({ type: 'update-feed', format: 1, sequence: s.seq, created_at: 'x', app: { version: app, notes: [`${app}에서 바뀐 것`], file }, models: m,
+      content: { version: content, min_app_version: '0.1.0', file: c } }, key, id);
+  };
+  s.models = models;
+  s.publish();
+  return s;
+}
+
+function setup(over = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'da-up-'));
+  const s = over.server ?? server();
+  const clock = fakeClock();
+  const logs = [];
+  const local = { appVersion: '0.1.1', contentVersion: '2027.1.1', haveModels: new Set(Object.values(s.models).map((m) => m.sha256)), usesLlm: true };
+  const dir = path.join(root, 'update');
+  const store = createStore(dir);
+  const make = (o = {}) => createUpdater({ fetch: s.fetch, store, modelsDir: path.join(root, 'models'), trusted: { keys: { main: K.pub }, spare: [] }, serverUrl: () => 'http://srv.example/da',
+    local: () => local, freeBytes: async () => 100 * 1024 ** 3, clock, random: () => 0.5, log: (x) => logs.push(x), ...over.opts, ...o });
+  return { root, dir, s, clock, logs, local, store, make, up: make() };
+}
+const appFiles = (x) => x.s.asked.filter((a) => a.startsWith('app/'));
+const exists = (...p) => fs.existsSync(path.join(...p));
+
+test('켠 지 1분 뒤 처음, 그다음은 하루마다 확인한다', async () => {
+  const x = setup();
+  x.up.start();
+  await x.clock.advance(MIN - 1);
+  assert.equal(x.s.asked.length, 0);
+  await x.clock.advance(1);
+  assert.deepEqual(x.s.asked, ['latest.json']);
+  await x.clock.advance(DAY - 1);
+  assert.equal(x.s.asked.length, 1);
+  await x.clock.advance(1);
+  assert.equal(x.s.asked.length, 2);
+  x.up.stop();
+  await x.clock.advance(3 * DAY);
+  assert.equal(x.s.asked.length, 2);
+});
+
+test('새 판은 0~30분 사이에 받기 시작하고, 다 받아야 준비됨이 된다', async () => {
+  const x = setup();
+  x.s.publish({ app: '0.1.5' });
+  x.up.start();
+  await x.clock.advance(MIN);
+  await x.clock.advance(15 * MIN - 1);
+  assert.equal(appFiles(x).length, 0);
+  assert.equal(x.up.ready(), null);
+  await x.clock.advance(1);
+  assert.deepEqual(x.up.ready(), { version: '0.1.5', notes: ['0.1.5에서 바뀐 것'] });
+  const st = x.up.status();
+  assert.deepEqual([st.enabled, st.phase, st.current, st.target, st.notes], [true, 'ready', '0.1.1', '0.1.5', ['0.1.5에서 바뀐 것']]);
+  assert.equal((await x.up.recheck()).setup, path.join(x.dir, 'app', '0.1.5', 'setup.exe'));
+});
+
+test('직접 확인을 누르면 기다리지 않고 바로 받는다', async () => {
+  const x = setup();
+  x.s.publish({ app: '0.1.5' });
+  await x.up.check({ soon: true });
+  await x.clock.advance(0);
+  assert.equal(x.up.status().phase, 'ready');
+  assert.equal(x.up.status().checkedAt, x.clock.now());
+});
+
+test('몇 판을 건너뛰었어도 최신본 하나만 받는다', async () => {
+  const x = setup();
+  for (const v of ['0.1.2', '0.1.3', '0.1.9']) x.s.publish({ app: v });
+  await x.up.check({ soon: true });
+  await x.clock.advance(0);
+  assert.deepEqual(appFiles(x), ['app/0.1.9/0.1.9.bin']);
+  assert.equal(x.up.ready().version, '0.1.9');
+});
+
+test('자료만 바뀌면 자료만 받고 설치할 것은 없다', async () => {
+  const x = setup();
+  x.s.publish({ content: '2027.20.1' });
+  await x.up.check({ soon: true });
+  await x.clock.advance(0);
+  assert.equal(x.up.ready(), null);
+  assert.equal(x.up.status().phase, 'idle');
+  assert.equal(appFiles(x).length, 0);
+  assert.equal(fs.readFileSync(path.join(x.dir, 'content', '2027.20.1.daup'), 'utf8'), '자료 2027.20.1');
+});
+
+test('서버가 꺼져 있으면 조용히 넘어가고 다음에 다시 본다', async () => {
+  const x = setup();
+  x.s.down = true;
+  x.up.start();
+  await x.clock.advance(MIN);
+  assert.deepEqual([x.up.status().phase, x.up.status().checkedAt], ['idle', null]);
+  assert.equal(x.logs.length, 1);
+  x.s.down = false;
+  x.s.publish({ app: '0.1.5' });
+  await x.clock.advance(DAY + 30 * MIN);
+  assert.equal(x.up.ready().version, '0.1.5');
+});
+
+test('받다가 끊기면 한 시간 뒤 이어서 받는다', async () => {
+  const x = setup();
+  x.s.publish({ app: '0.1.5' });
+  const body = x.s.files['app/0.1.5/0.1.5.bin'];
+  delete x.s.files['app/0.1.5/0.1.5.bin'];
+  await x.up.check({ soon: true });
+  await x.clock.advance(0);
+  assert.equal(x.up.status().phase, 'idle');
+  x.s.files['app/0.1.5/0.1.5.bin'] = body;
+  await x.clock.advance(90 * MIN);
+  assert.equal(x.up.status().phase, 'ready');
+});
+
+test('받는 중에 더 새 판이 올라오면 새것만 준비된다', async () => {
+  const x = setup();
+  x.s.publish({ app: '0.1.5' });
+  x.s.hold = (rel) => rel.startsWith('app/0.1.5');
+  await x.up.check({ soon: true });
+  await x.clock.advance(0);
+  assert.equal(x.up.status().phase, 'downloading');
+  await x.up.check({ soon: true }); // 같은 목록이면 받던 것을 그대로 둔다
+  assert.equal(appFiles(x).length, 1);
+  x.s.publish({ app: '0.1.6' });
+  await x.up.check({ soon: true });
+  await x.clock.advance(0);
+  assert.equal(x.up.ready().version, '0.1.6');
+  assert.deepEqual(fs.readdirSync(path.join(x.dir, 'app')), ['0.1.6']);
+});
+
+test('새 판에 필요한 모델을 먼저 받고, 덜 받았으면 준비됨이 아니다', async () => {
+  const x = setup();
+  const embed = x.s.model('embed-2');
+  x.s.publish({ app: '0.1.5', models: { ...x.s.models, embed } });
+  const folder = path.join(x.root, 'models', `embed-${embed.sha256.slice(0, 12)}`);
+  const list = embed.files[1].parts[0].path;
+  const body = x.s.files[list];
+  delete x.s.files[list];
+  await x.up.check({ soon: true });
+  await x.clock.advance(0);
+  assert.equal(x.up.ready(), null);
+  assert.ok(exists(folder, 'm.gguf') && !exists(folder, 'model-manifest.json')); // 목록 파일은 맨 마지막: 있으면 다 받은 것
+  x.s.files[list] = body;
+  await x.clock.advance(2 * 60 * MIN);
+  assert.equal(x.up.ready().version, '0.1.5');
+  assert.ok(exists(folder, 'model-manifest.json'));
+});
+
+test('받은 모델 가운데 더 쓰지 않는 것만 지운다', async () => {
+  const x = setup();
+  const embed = x.s.model('embed-2');
+  x.s.publish({ app: '0.1.5', models: { ...x.s.models, embed } });
+  await x.up.check({ soon: true });
+  await x.clock.advance(0);
+  const mine = path.join(x.root, 'models', `embed-${embed.sha256.slice(0, 12)}`);
+  const other = path.join(x.root, 'models', 'embed-000000000000'); // 설치 명령이 넣은 것
+  fs.mkdirSync(other, { recursive: true });
+  x.local.haveModels.add(embed.sha256);
+  x.s.publish({ app: '0.1.6', models: { ...x.s.models, embed: x.s.model('embed-3') } });
+  await x.up.check({ soon: true });
+  await x.clock.advance(0);
+  assert.ok(!exists(mine) && exists(other));
+});
+
+test('지금 판이 쓰는 모델은 새 목록에 없어도 지우지 않는다', async () => {
+  const x = setup();
+  const embed = x.s.model('embed-2');
+  x.store.set({ models: [`embed-${embed.sha256.slice(0, 12)}`] });
+  const mine = path.join(x.root, 'models', `embed-${embed.sha256.slice(0, 12)}`);
+  fs.mkdirSync(mine, { recursive: true });
+  x.up = x.make({ inUse: () => new Set([embed.sha256]) });
+  x.s.publish({ app: '0.1.5' });
+  await x.up.check({ soon: true });
+  assert.ok(exists(mine));
+});
+
+test('거둬들인 판은 설치 직전에 지운다', async () => {
+  const x = setup();
+  x.s.publish({ app: '0.1.5' });
+  await x.up.check({ soon: true });
+  await x.clock.advance(0);
+  x.s.publish({ app: '0.1.1' });
+  assert.equal(await x.up.recheck(), null);
+  assert.equal(x.up.ready(), null);
+  assert.ok(!exists(x.dir, 'app', '0.1.5'));
+});
+
+test('설치 직전에 서버가 5초 안에 답하지 않으면 받아 둔 것을 그대로 설치한다', async () => {
+  const x = setup();
+  x.s.publish({ app: '0.1.5' });
+  await x.up.check({ soon: true });
+  await x.clock.advance(0);
+  x.s.hold = (rel) => rel === 'latest.json';
+  const going = x.up.recheck();
+  await x.clock.advance(4999);
+  let done = false;
+  going.then(() => { done = true; });
+  await tick();
+  assert.equal(done, false);
+  await x.clock.advance(1);
+  assert.equal((await going).version, '0.1.5');
+});
+
+test('받아 둔 설치 파일이나 목록이 바뀌었으면 설치하지 않는다', async () => {
+  for (const name of ['setup.exe', 'latest.json']) {
+    const x = setup();
+    x.s.publish({ app: '0.1.5' });
+    await x.up.check({ soon: true });
+    await x.clock.advance(0);
+    const f = path.join(x.dir, 'app', '0.1.5', name);
+    fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('설치', '가짜').replace('0.1.5', '0.1.6'));
+    if (name === 'setup.exe') fs.writeFileSync(f, '가짜');
+    x.s.down = true;
+    assert.equal(await x.up.recheck(), null, name);
+    assert.equal(x.up.ready(), null, name);
+  }
+});
+
+test('서명이 틀리거나 모르는 키면 아무것도 받지 않는다', async () => {
+  const x = setup();
+  x.s.publish({ app: '0.1.5', key: newKey() });
+  await x.up.check({ soon: true });
+  await x.clock.advance(0);
+  assert.deepEqual([x.up.status().phase, appFiles(x).length], ['idle', 0]);
+  assert.match(x.logs.at(-1), /signature/);
+});
+
+test('더 옛 목록을 다시 올려도 받지 않고, 껐다 켜도 기억한다', async () => {
+  const x = setup();
+  x.s.publish({ app: '0.1.5' });
+  const old = x.s.files['latest.json'];
+  x.s.publish({ app: '0.1.6' });
+  await x.up.check();
+  x.up.stop();
+  x.s.files['latest.json'] = old;
+  const again = x.make();
+  await again.check({ soon: true });
+  await x.clock.advance(0);
+  assert.equal(again.ready(), null);
+  assert.match(x.logs.at(-1), /old_sequence/);
+});
+
+test('같은 판 설치가 두 번 실패하면 멈추고, 새 번호면 다시 한다', async () => {
+  const x = setup();
+  x.s.publish({ app: '0.1.5' });
+  await x.up.check({ soon: true });
+  await x.clock.advance(0);
+  x.store.set({ attempts: { '0.1.5': 1 } });
+  assert.equal(x.up.ready().version, '0.1.5');
+  x.store.set({ attempts: { '0.1.5': 2 } });
+  assert.deepEqual([x.up.ready(), x.up.status().phase, x.up.status().target], [null, 'failed', '0.1.5']);
+  const n = appFiles(x).length;
+  await x.up.check({ soon: true });
+  await x.clock.advance(0);
+  assert.equal(appFiles(x).length, n);
+  x.s.publish({ app: '0.1.6' });
+  await x.up.check({ soon: true });
+  await x.clock.advance(0);
+  assert.equal(x.up.ready().version, '0.1.6');
+});
+
+test('빈 공간이 모자라면 받지 않고 알린다', async () => {
+  const x = setup({ opts: { freeBytes: async () => 1000 } });
+  x.s.publish({ app: '0.1.5' });
+  await x.up.check({ soon: true });
+  await x.clock.advance(0);
+  assert.equal(x.up.status().phase, 'no_space');
+  assert.equal(appFiles(x).length, 0);
+});
+
+test('주소나 등록된 공개키가 없으면 꺼지고 아무 요청도 하지 않는다', async () => {
+  for (const [o, reason] of [[{ serverUrl: () => null }, 'no_server'], [{ trusted: { keys: {}, spare: [] } }, 'no_key']]) {
+    const x = setup({ opts: o });
+    x.up.start();
+    await x.clock.advance(DAY * 2);
+    await x.up.check({ soon: true });
+    assert.deepEqual([x.up.status().enabled, x.up.status().reason, x.s.asked.length], [false, reason, 0]);
+  }
+});
+
+test('설치 폴더의 모델을 옮기지 못했으면 준비된 판도 설치하지 않는다', async () => {
+  const x = setup({ opts: { blocked: () => true } });
+  x.s.publish({ app: '0.1.5' });
+  await x.up.check({ soon: true });
+  await x.clock.advance(0);
+  assert.deepEqual([x.up.ready(), x.up.status().phase], [null, 'blocked']);
+});
+
+test('기록 파일이 깨졌어도 처음부터 다시 한다', async () => {
+  const x = setup();
+  fs.mkdirSync(x.dir, { recursive: true });
+  fs.writeFileSync(path.join(x.dir, 'state.json'), '{"seen":');
+  x.s.publish({ app: '0.1.5' });
+  const up = x.make({ store: createStore(x.dir) });
+  await up.check({ soon: true });
+  await x.clock.advance(0);
+  assert.equal(up.ready().version, '0.1.5');
+});

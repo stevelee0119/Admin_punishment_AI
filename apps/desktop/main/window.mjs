@@ -1,13 +1,12 @@
-// 창 하나: 만들기, 화면이 죽거나 멈췄을 때, 닫을 때의 백업 확인, 잠그기.
+// 창 하나: 만들기, 화면이 죽거나 멈췄을 때, 잠그기. 닫을 때의 확인은 closing.mjs.
 import { BrowserWindow, app, dialog } from 'electron';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
 import { SMOKE, here, log, shell } from './env.mjs';
 import { RESTART_MAX, RESTART_WINDOW_MS } from './backendHost.mjs';
+import { confirmBeforeClose } from './closing.mjs';
 import { watchSmoke } from './smoke.mjs';
 
 let screenRestarts = [];
-let closeConfirmed = false;
 
 export async function lockNow(reason) {
   if (!shell.bridge) return;
@@ -15,31 +14,6 @@ export async function lockNow(reason) {
   shell.bridge.clearSession();
   shell.win?.webContents.reload(); // renderer 메모리의 화면 데이터를 비운다
   console.log('locked:', reason);
-}
-
-async function confirmClose() {
-  let st;
-  try { st = await shell.bridge.invoke('backups.status', {}); } catch { return true; }
-  if (st?.status !== 200 || !st.body?.data?.has_changes) return true; // 잠김·바뀐 내용 없음
-  const r = await dialog.showMessageBox(shell.win, {
-    type: 'question', title: '징계업무보조 AI 종료',
-    message: '마지막 백업 뒤에 바뀐 내용이 있습니다. 백업하고 종료할까요?',
-    detail: '입력한 내용은 이미 이 PC에 암호화되어 저장되어 있습니다. 백업하면 저장소를 한 번 더 복사해 둡니다(가장 새 백업과 앞선 날의 마지막 백업을 보관).',
-    buttons: ['백업하고 종료', '백업하지 않고 종료', '취소'], defaultId: 0, cancelId: 2, noLink: true,
-  });
-  if (r.response === 2) return false;
-  if (r.response === 0) {
-    const b = await shell.bridge.invoke('backups.create', { body: { kind: 'exit' }, idempotencyKey: randomUUID() }).catch(() => null);
-    if (!b || b.status >= 300) {
-      const again = await dialog.showMessageBox(shell.win, {
-        type: 'warning', title: '백업 실패', message: '백업하지 못했습니다. 그래도 종료할까요?',
-        detail: b?.body?.error?.message || '로컬 서비스가 응답하지 않았습니다. 입력한 내용은 저장소에 남아 있습니다.',
-        buttons: ['종료', '취소'], defaultId: 1, cancelId: 1, noLink: true,
-      });
-      return again.response === 0;
-    }
-  }
-  return true;
 }
 
 /** 화면 프로세스가 죽으면 다시 불러온다(5분에 3번까지). */
@@ -77,16 +51,6 @@ function askWhenFrozen(win) {
   win.on('responsive', () => log('화면 응답 돌아옴'));
 }
 
-function confirmBeforeClose(win) {
-  // 종료 확인(2026-12-04 사용자 요청): 사건 내용은 입력 즉시 암호화 저장되므로, 끌 때는 '마지막 백업 뒤 바뀐 내용을 백업할지' 묻는다.
-  // 잠겨 있거나 바뀐 내용이 없으면 묻지 않는다. 백업은 가장 새 것과 앞선 날의 것 하나를 남긴다(백엔드).
-  win.on('close', (e) => {
-    if (closeConfirmed || SMOKE || !shell.bridge) return;
-    e.preventDefault();
-    confirmClose().then((ok) => { if (ok) { closeConfirmed = true; shell.win?.close(); } }).catch(() => { closeConfirmed = true; shell.win?.close(); });
-  });
-}
-
 export function createWindow() {
   const win = shell.win = new BrowserWindow({
     width: 1280, height: 800, minWidth: 1024, minHeight: 680, show: false, title: '징계업무 보조 AI',
@@ -96,6 +60,8 @@ export function createWindow() {
   win.removeMenu();
   win.once('ready-to-show', () => win.show());
   confirmBeforeClose(win);
+  // Windows가 꺼지는 중이면 새 판 설치를 시작하지 않는다(다음에 켤 때 다시 묻는다)
+  for (const e of ['query-session-end', 'session-end']) win.on(e, () => { shell.sessionEnding = true; });
   reviveOnCrash(win);
   askWhenFrozen(win);
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));

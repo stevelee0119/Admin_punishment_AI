@@ -27,6 +27,26 @@
   ${EndIf}
 !macroend
 
+; 설치가 끝난 뒤(자동 업데이트, packages/bridge/update-install.mjs): 되살리기용 바로 가기와 예약, 설치 틀이 남긴 설치 파일 사본을 지운다.
+; 예약(RunOnce)으로 실행된 설치(--da-resume)는 자기를 실행한 예약을 지우지 않는다. Windows가 실행이 끝난 뒤 지운다.
+!macro customInstall
+  Delete "$DESKTOP\징계업무보조 AI 설치 이어서 하기.lnk"
+  Push $R0
+  Push $R1
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "--da-resume" $R1
+  ${If} ${Errors}
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\RunOnce" "!DisciplineAssistantUpdate"
+  ${EndIf}
+  ClearErrors
+  Pop $R1
+  Pop $R0
+  !ifdef APP_INSTALLER_STORE_FILE
+    Delete "$LOCALAPPDATA\${APP_INSTALLER_STORE_FILE}"
+  !endif
+!macroend
+
 !macro customUnInstall
   ${ifNot} ${isUpdated}
     ; 백엔드가 남아 있으면 DB·모델 파일이 잠겨 지워지지 않으므로 먼저 끝낸다.

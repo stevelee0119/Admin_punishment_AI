@@ -70,10 +70,10 @@ test('설치 매크로가 실제 틀과 같은 이름·변수로 컴파일된다
   if (!MAKENSIS) { t.skip('makensis 없음'); return; }
   const dir = mkdtempSync(path.join(tmpdir(), 'nsis-'));
   const nsi = path.join(dir, 't.nsi');
-  writeFileSync(nsi, ['Unicode true', '!include LogicLib.nsh', '!define INSTALL_REGISTRY_KEY "Software\\t"', '!define APP_EXECUTABLE_FILENAME "a.exe"',
+  writeFileSync(nsi, ['Unicode true', '!include LogicLib.nsh', '!include FileFunc.nsh', '!define APP_INSTALLER_STORE_FILE "x-updater\\installer.exe"', '!define INSTALL_REGISTRY_KEY "Software\\t"', '!define APP_EXECUTABLE_FILENAME "a.exe"',
     `!include "${nsh}"`, 'Var isForceCurrentInstall', `OutFile "${path.join(dir, 't.exe')}"`, 'RequestExecutionLevel user',
     'Function .onInit', '  !insertmacro customInit', '  !ifmacrodef customInstallmode', '    !insertmacro customInstallMode', '  !endif',
-    '  DetailPrint $isForceCurrentInstall', 'FunctionEnd', 'Section', 'SectionEnd'].join('\n'));
+    '  DetailPrint $isForceCurrentInstall', 'FunctionEnd', 'Section', '  !insertmacro customInstall', 'SectionEnd'].join('\n'));
   execFileSync(MAKENSIS, ['-V2', '-WX', nsi], { stdio: 'pipe' });
   assert.ok(existsSync(path.join(dir, 't.exe')));
 });
