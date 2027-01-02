@@ -112,7 +112,8 @@ test('적힌 크기보다 많이 오면 끝까지 받지 않고 멈춘다', asyn
   let sent = 0;
   s.hook = (req, res) => {
     res.writeHead(200);
-    const more = () => { if (res.destroyed) return; sent += 65_536; res.write(Buffer.alloc(65_536), more); };
+    // 끊긴 뒤에는 쓰기가 오류로 바로 돌아온다. 오류를 보지 않으면 Node 26에서 쉬지 않고 맴돌아 시험이 멈춘다
+    const more = (err) => { if (err || res.destroyed) return; sent += 65_536; res.write(Buffer.alloc(65_536), more); };
     more();
     return true;
   };
@@ -186,12 +187,13 @@ test('오래 아무것도 오지 않으면 기다리지 않고 offline', async (
 });
 
 test('받아 둔 부분이 커서 확인에 오래 걸려도 이어받는다', async (t) => {
-  const big = Buffer.alloc(400 * 1024 * 1024);
+  const big = Buffer.alloc(200 * 1024 * 1024);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'da-dl-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const file = fileEntry('big.bin', big, 'x');
   const s = await serve(t, { 'x/big.bin': big });
-  fs.writeFileSync(path.join(dir, 'big.bin.part1.tmp'), big.subarray(0, big.length - 50 * 1024 * 1024));
-  const out = await get(s, { file, dir }, { stallMs: 150 });
+  fs.writeFileSync(path.join(dir, 'big.bin.part1.tmp'), big.subarray(0, big.length - 1024 * 1024));
+  const out = await get(s, { file, dir }, { stallMs: 100 });
   assert.equal(fs.statSync(out).size, big.length);
   assert.match(s.requests[0].range, /^bytes=\d+-$/);
 });

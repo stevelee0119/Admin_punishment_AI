@@ -56,6 +56,7 @@ jobs:
       - name: content bundle number (자료를 바꾸면 번호도 올렸는지)
         run: backend/.venv/bin/python -I scripts/bump_content.py --check
       - name: bridge tests
+        timeout-minutes: 10  # 시험이 쉬지 않고 맴돌면 --test-timeout으로는 끊기지 않는다(2027-01-02, 45분을 끌다 취소됨)
         run: node --test tests/unit/*.test.mjs
       - name: web typecheck + unit tests + build
         working-directory: apps/web

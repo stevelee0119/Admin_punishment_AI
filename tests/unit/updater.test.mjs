@@ -15,7 +15,7 @@ const tick = () => new Promise((r) => { setImmediate(r); });
 
 /** 손으로 움직이는 시계. */
 function fakeClock() {
-  const c = { t: 1_800_000_000_000, q: [], now: () => c.t };
+  const c = { t: 1_800_000_000_000, q: [], now: () => c.t, busy: () => false };
   c.setTimeout = (fn, ms) => { const e = { fn, at: c.t + ms }; c.q.push(e); return e; };
   c.clearTimeout = (e) => { c.q = c.q.filter((x) => x !== e); };
   c.advance = async (ms) => {
@@ -26,24 +26,30 @@ function fakeClock() {
       c.clearTimeout(e);
       c.t = e.at;
       e.fn();
-      await settle();
+      await settle(c);
     }
     c.t = end;
-    await settle();
+    await settle(c);
   };
   return c;
 }
-/** 내려받기(파일 쓰기 포함)가 끝날 만큼 기다린다. */
-async function settle() { for (let i = 0; i < 3; i += 1) { await new Promise((r) => { setTimeout(r, 15); }); await tick(); } }
+/** 내려받기(파일 쓰기 포함)가 끝날 때까지 기다린다. 디스크가 바쁘면 오래 걸리므로 시간만 세지 않는다. */
+async function settle(c) {
+  const until = Date.now() + 20_000;
+  for (let i = 0; i < 3 || (c.busy() && Date.now() < until); i += 1) { await new Promise((r) => { setTimeout(r, 15); }); await tick(); }
+}
 
 /** 서버: 파일 이름 → 내용. down이면 연결되지 않는다. */
 function server() {
-  const s = { files: {}, asked: [], down: false, hold: null, seq: 0 };
+  const s = { files: {}, asked: [], down: false, hold: null, held: 0, seq: 0 };
   s.fetch = async (url, o = {}) => {
     const rel = decodeURIComponent(new URL(url).pathname).replace('/da/', '');
     s.asked.push(rel);
     if (s.down) throw new TypeError('fetch failed');
-    if (s.hold?.(rel)) await new Promise((_r, no) => { o.signal.addEventListener('abort', () => no(new Error('abort')), { once: true }); });
+    if (s.hold?.(rel)) {
+      s.held += 1;
+      await new Promise((_r, no) => { o.signal.addEventListener('abort', () => { s.held -= 1; no(new Error('abort')); }, { once: true }); });
+    }
     return s.files[rel] === undefined ? new Response('', { status: 404 }) : new Response(s.files[rel], { status: 200 });
   };
   s.model = (text) => {
@@ -81,8 +87,10 @@ function setup(over = {}) {
   const local = { appVersion: '0.1.1', contentVersion: '2027.1.1', haveModels: new Set(Object.values(s.models).map((m) => m.sha256)), usesLlm: true };
   const dir = path.join(root, 'update');
   const store = createStore(dir);
-  const make = (o = {}) => createUpdater({ fetch: s.fetch, store, modelsDir: path.join(root, 'models'), trusted: { keys: { main: K.pub }, spare: [] }, serverUrl: () => 'http://srv.example/da',
-    local: () => local, freeBytes: async () => 100 * 1024 ** 3, clock, random: () => 0.5, log: (x) => logs.push(x), ...over.opts, ...o });
+  const ups = [];
+  clock.busy = () => !s.held && ups.some((u) => u.job?.running);
+  const make = (o = {}) => ups[ups.push(createUpdater({ fetch: s.fetch, store, modelsDir: path.join(root, 'models'), trusted: { keys: { main: K.pub }, spare: [] }, serverUrl: () => 'http://srv.example/da',
+    local: () => local, freeBytes: async () => 100 * 1024 ** 3, clock, random: () => 0.5, log: (x) => logs.push(x), ...over.opts, ...o })) - 1];
   return { root, dir, s, clock, logs, local, store, make, up: make() };
 }
 const appFiles = (x) => x.s.asked.filter((a) => a.startsWith('app/'));
