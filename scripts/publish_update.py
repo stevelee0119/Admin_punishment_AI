@@ -221,7 +221,7 @@ def _publish(site: Site, body: dict, key, key_id: str) -> None:
     site.write("latest.json", text)
     print(f"프로그램 {feed['app']['version']}, 자료 {feed['content']['version']}, 순번 {seq}")
     for g in gone:
-        print(f"서버에서 지워도 되는 것: {g}")
+        print(f"latest.json을 올린 뒤 서버에서 지워도 되는 것: {g}")
     print("서버에 올릴 것(이 차례로):")
     for w in site.written[:-1]:
         print(f"  {w}")
@@ -305,7 +305,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--part-size", type=int, metavar="MB")
     a = ap.parse_args(argv)
     if a.verify:
-        problems = verify(a.site, (a.site / "latest.json").read_text(encoding="utf-8"))
+        latest = a.site / "latest.json"
+        problems = verify(a.site, latest.read_text(encoding="utf-8")) if latest.exists() else [f"latest.json이 없습니다: {a.site}"]
         print("검증 통과" if not problems else "검증 실패:\n- " + "\n- ".join(problems))
         return 1 if problems else 0
     if not a.key or not a.key_id:

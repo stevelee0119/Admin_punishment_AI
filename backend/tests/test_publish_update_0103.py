@@ -266,3 +266,8 @@ def test_old_folders_are_cleaned_but_two_versions_stay(site):
     assert sorted(p.name for p in (site.dir / "app").iterdir()) == ["0.1.529", "0.1.530", "0.1.531"]
     assert len(list((site.dir / "content").iterdir())) == 1 and (site.dir / "내파일.txt").exists()
     assert site.run("--verify") == 0
+
+
+def test_verify_explains_an_empty_folder(site):
+    site.dir.mkdir()
+    assert site.run("--verify") == 1 and "latest.json" in site.out and "Traceback" not in site.out
