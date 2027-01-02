@@ -54,6 +54,7 @@ async function receive(ctx, part, tmp, done) {
   const out = await fs.promises.open(tmp, from ? 'a' : 'w');
   let size = from;
   const reader = res.body.getReader();
+  const t0 = performance.now();
   try {
     for (;;) {
       const { done: end, value } = await reader.read();
@@ -64,6 +65,8 @@ async function receive(ctx, part, tmp, done) {
       hash.update(value);
       await out.write(value);
       ctx.onProgress(done + size);
+      const ahead = ((size - from) * 8000) / ctx.bps - (performance.now() - t0);
+      if (ahead > 10) await new Promise((r) => { setTimeout(r, Math.min(ahead, 1000)); }); // 읽지 않는 동안 서버도 보내기를 늦춘다
     }
     await out.sync();
   } finally {
@@ -109,16 +112,16 @@ async function join(targets, file, dest) {
 
 /**
  * 목록의 파일 항목 하나를 dir에 받는다. 완성 파일의 경로를 돌려주고, 안 되면 UpdateError.
- * 도중에 그만둔 것은 dir에 남아 다음에 이어받는다.
+ * bps는 받는 속도 상한(초당 비트). 도중에 그만둔 것은 dir에 남아 다음에 이어받는다.
  */
-export async function fetchFile({ fetch, base, file, dir, freeBytes, onProgress = () => {}, signal, stallMs = 60_000 }) {
+export async function fetchFile({ fetch, base, file, dir, freeBytes, onProgress = () => {}, signal, stallMs = 60_000, bps = Infinity }) {
   const dest = path.join(dir, file.name);
   if (await matches(dest, file)) return dest;
   fs.mkdirSync(dir, { recursive: true });
   const targets = file.parts.map((_, i) => path.join(dir, `${file.name}.part${i + 1}`));
   const have = targets.reduce((n, t) => n + sizeOf(t) + sizeOf(`${t}.tmp`), 0);
   if (await freeBytes() < Math.max(0, file.size - have) * 2 + GB) throw new UpdateError('space');
-  const ctx = { fetch, base: base.endsWith('/') ? base : `${base}/`, onProgress, signal, stallMs };
+  const ctx = { fetch, base: base.endsWith('/') ? base : `${base}/`, onProgress, signal, stallMs, bps };
   let done = 0;
   for (const [i, part] of file.parts.entries()) {
     await fetchPart(ctx, part, targets[i], done);

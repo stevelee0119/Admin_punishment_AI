@@ -3,8 +3,9 @@
 --site는 서버 폴더의 사본이다. 이 폴더를 고친 뒤 서버에 그대로 복사한다(latest.json은 맨 마지막).
 새 판:       python -I scripts/publish_update.py --site D:/da-update --key D:/secure/da-update-2027.key --key-id prod-2027
                --setup <푼 설치본 폴더>/DisciplineAssistant-Setup-v0.1.530-x64.exe [--models <모델 폴더>] [--notes 바뀐점.txt]
-             검색용 모델은 설치본 폴더의 models에서 찾는다. AI 모델은 --models로 그 폴더가 있는 곳(예: C:/ProgramData/DisciplineAssistant/models)을
-             알려 주거나, 모든 PC에 이미 설치되어 있으면 --skip-llm. 서버에 이미 있는 모델은 다시 찾지 않는다.
+             검색용 모델은 설치본 폴더의 models에서 찾고, 서버에 이미 있으면 다시 찾지 않는다.
+             AI 모델(4.4GB)은 올리지 않는다(서버 업데이트는 자료와 기능 개선만, 2027-01-02 사용자 결정). 꼭 나눠 주어야 하면
+             --with-llm과 --models <모델 폴더가 있는 곳>을 준다. PC마다 날을 나누어 받는다.
 자료만:      python -I scripts/publish_update.py --site … --key … --key-id … --content-only
 거둬들이기:  python -I scripts/publish_update.py --site … --key … --key-id … --withdraw 0.1.529   (서버에 남은 이전 판을 가리키게 함)
 검사만:      python -I scripts/publish_update.py --site … --verify
@@ -151,11 +152,13 @@ def _find_model(role: str, pin: str, roots: list[Path]) -> Path | None:
     return None
 
 
-def _models(site: Site, roots: list[Path], skip_llm: bool) -> dict:
+def _models(site: Site, roots: list[Path], with_llm: bool) -> dict:
     """역할별 모델 항목. 서버에 이미 있는 것은 그대로 쓴다."""
     known = {m["sha256"]: m for e in site.kept().values() for m in e["models"].values()}
     out = {}
     for role, pin in pins().items():
+        if role == "llm" and not with_llm:
+            continue
         sha = pin["sha256"]
         d = None if sha in known else _find_model(role, sha, roots)
         if sha in known:
@@ -163,9 +166,8 @@ def _models(site: Site, roots: list[Path], skip_llm: bool) -> dict:
         elif d:
             m = json.loads((d / "model-manifest.json").read_text(encoding="utf-8-sig"))
             out[role] = {"sha256": sha, "files": [site.put(d / f, f"models/{sha[:12]}/{f}", f) for f in (m["file"], *MODEL_FILES)]}
-        elif not (role == "llm" and skip_llm):
-            more = " 모든 PC에 이미 설치되어 있으면 --skip-llm으로 건너뛸 수 있습니다." if role == "llm" else ""
-            raise SystemExit(f"{role} 모델({pin['model_id']}, 확인값 {sha[:12]}…)을 찾지 못했습니다. --models로 모델 폴더를 알려 주세요.{more}")
+        else:
+            raise SystemExit(f"{role} 모델({pin['model_id']}, 확인값 {sha[:12]}…)을 찾지 못했습니다. --models로 모델 폴더를 알려 주세요.")
     return out
 
 
@@ -182,11 +184,11 @@ def _add_app(site: Site, a) -> dict:
     if newest and _num(version) < _num(newest):
         raise SystemExit(f"서버에 더 새 판({newest})이 있습니다. 이전 판으로 되돌리려면 --withdraw를 쓰세요.")
     notes = [x.strip() for x in a.notes.read_text(encoding="utf-8-sig").splitlines() if x.strip()] if a.notes else []
-    models = _models(site, a.models or [a.setup.parent / "models"], a.skip_llm)
-    llm = pins()["llm"]["sha256"]
+    models = _models(site, a.models or [a.setup.parent / "models"], a.with_llm)
+    llm = pins().get("llm", {}).get("sha256")
     before = site.kept()[newest].get("llm") if newest else None
     if before and before != llm and "llm" not in models:
-        raise SystemExit("앞 판과 AI 모델이 달라졌습니다. 모델을 함께 올리지 않으면 업데이트한 PC의 AI가 꺼집니다. --skip-llm을 빼고 --models로 새 모델 폴더를 알려 주세요.")
+        raise SystemExit("앞 판과 AI 모델이 달라졌습니다. 이대로 내면 업데이트한 PC의 AI가 꺼집니다. 모델도 나눠 주려면 --with-llm과 --models <새 모델 폴더가 있는 곳>을 주세요.")
     return {"app": {"version": version, "notes": notes, "file": site.put(a.setup, f"app/{version}/setup", "setup.exe")}, "models": models, "llm": llm}
 
 
@@ -304,7 +306,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--key-id")
     ap.add_argument("--version")
     ap.add_argument("--models", type=Path, action="append")
-    ap.add_argument("--skip-llm", action="store_true")
+    ap.add_argument("--with-llm", action="store_true")
     ap.add_argument("--notes", type=Path)
     ap.add_argument("--part-size", type=int, metavar="MB")
     a = ap.parse_args(argv)

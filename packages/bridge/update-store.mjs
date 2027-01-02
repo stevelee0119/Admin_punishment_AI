@@ -1,10 +1,10 @@
 // 업데이트가 기억하는 것(<데이터 폴더>/update/state.json). 사건 내용은 없다.
 // seen: 마지막으로 받아들인 목록, checkedAt: 마지막 확인, target·notes: 목록의 프로그램 판, ready·readySha: 다 받은 판과 설치 파일의 확인값,
-// attempts: {판: 설치를 시작한 횟수}, installing: 시작한 설치, models: 이 프로그램이 받은 모델 폴더
+// attempts: {판: 설치를 시작한 횟수}, turn: {key, at} 큰 파일을 받을 차례(시각), installing: 시작한 설치, models: 이 프로그램이 받은 모델 폴더
 import fs from 'node:fs';
 import path from 'node:path';
 
-const EMPTY = { seen: { sequence: 0, spareUsed: null }, checkedAt: null, target: null, notes: [], ready: null, readySha: null, attempts: {}, installing: null, models: [] };
+const EMPTY = { seen: { sequence: 0, spareUsed: null }, checkedAt: null, target: null, notes: [], ready: null, readySha: null, attempts: {}, turn: null, installing: null, models: [] };
 
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 

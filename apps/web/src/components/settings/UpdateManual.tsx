@@ -41,9 +41,9 @@ python -I scripts/publish_update.py --site D:/da-update --key D:/secure/da-updat
 
       <h4 style={head}>3. 프로그램의 새 판이 나왔을 때</h4>
       <p style={{ margin: 0 }}>설치본 zip을 푼 폴더의 설치 파일을 가리켜요. 바뀐 점은 한 줄에 하나씩 적은 글 파일로 넣으면 사용자 화면에 보여요.</p>
-      <code style={code}>{`python -I scripts/publish_update.py --site D:/da-update --key D:/secure/da-update-2027.key --key-id prod-2027 --setup D:/받은폴더/DisciplineAssistant-Setup-v0.1.530-x64.exe --skip-llm --notes 바뀐점.txt`}</code>
+      <code style={code}>{`python -I scripts/publish_update.py --site D:/da-update --key D:/secure/da-update-2027.key --key-id prod-2027 --setup D:/받은폴더/DisciplineAssistant-Setup-v0.1.530-x64.exe --notes 바뀐점.txt`}</code>
       <ul style={list}>
-        <li>AI 모델이 바뀐 판이면 <code>--skip-llm</code> 대신 <code>--models C:/ProgramData/DisciplineAssistant/models</code>처럼 새 모델이 있는 폴더를 알려 줘요.</li>
+        <li>서버로는 법령·자료와 기능 개선만 나눠 줘요. AI 모델(4.4GB)이 바뀐 판이면 명령이 멈추고 방법을 알려 줘요.</li>
         <li>몇 판을 건너뛴 PC도 바로 이 판이 돼요.</li>
       </ul>
 

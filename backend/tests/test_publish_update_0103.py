@@ -107,7 +107,7 @@ def test_program_accepts_the_published_list(site):
     got = json.loads(r.stdout)
     assert got["ok"], got
     assert got["plan"]["app"]["version"] == "0.1.530" and got["plan"]["content"]["version"] == "2027.110.1"
-    assert [m["role"] for m in got["plan"]["models"]] == ["embed", "rerank", "llm"]
+    assert [m["role"] for m in got["plan"]["models"]] == ["embed", "rerank"]
 
 
 def test_files_are_whole_and_names_suit_the_web_server(site):
@@ -217,19 +217,20 @@ def test_wrong_model_is_refused(site):
     assert site.release("0.1.530") == 1 and "rerank" in site.out and not (site.dir / "latest.json").exists()
 
 
-def test_ai_model_can_be_left_out(site):
-    """AI 모델(4.4GB)은 이미 모든 PC에 있으면 올리지 않아도 된다. 말없이 빠뜨리지는 않는다."""
-    for f in (site.models / "ax4").iterdir():
-        f.unlink()
-    assert site.release("0.1.530") == 1 and "--skip-llm" in site.out
-    assert site.release("0.1.530", "--skip-llm") == 0, site.out
+def test_ai_model_is_served_only_when_asked(site):
+    """AI 모델(4.4GB)은 꼭 나눠 주어야 할 때만 올린다. 찾지 못하면 말없이 빠뜨리지 않는다."""
+    assert site.release("0.1.530") == 0, site.out
     assert set(site.feed()["models"]) == {"embed", "rerank"} and site.run("--verify") == 0
+    assert site.release("0.1.531", "--with-llm") == 0 and "llm" in site.feed()["models"]
+    (site.models / "ax4/m.gguf").unlink()
+    site.pins["llm"] = {"model_id": "new", "sha256": "cd" * 32}
+    assert site.release("0.1.532", "--with-llm") == 1 and "llm 모델" in site.out
 
 
 def test_models_already_on_the_server_need_no_local_copy(site):
     site.release("0.1.530")
     assert site.run("--setup", site.setup("0.1.531")) == 0, site.out
-    assert set(site.feed()["models"]) == {"embed", "rerank", "llm"}
+    assert set(site.feed()["models"]) == {"embed", "rerank"}
 
 
 def test_verify_finds_a_changed_or_missing_part(site):
@@ -273,11 +274,15 @@ def test_verify_explains_an_empty_folder(site):
     assert site.run("--verify") == 1 and "latest.json" in site.out and "Traceback" not in site.out
 
 
-def test_skip_llm_is_refused_when_the_ai_model_changed(site):
-    """AI 모델이 바뀐 판을 모델 없이 내면 업데이트한 PC의 AI가 꺼진다."""
-    assert site.release("0.1.530", "--skip-llm") == 0, site.out
-    assert site.release("0.1.531", "--skip-llm") == 0, site.out
-    for f in (site.models / "ax4").iterdir():
-        f.unlink()
+def test_ai_model_is_not_served_and_a_changed_one_is_refused(site):
+    """서버 업데이트는 자료와 기능 개선만(2027-01-02 사용자 결정). AI 모델이 바뀐 판을 말없이 내면 업데이트한 PC의 AI가 꺼진다."""
+    assert site.release("0.1.530") == 0, site.out
+    assert "llm" not in site.feed()["models"] and site.release("0.1.531") == 0, site.out
     site.pins["llm"] = {"model_id": "new", "sha256": "ab" * 32}
-    assert site.release("0.1.532", "--skip-llm") == 1 and "AI 모델" in site.out and site.feed()["app"]["version"] == "0.1.531"
+    assert site.release("0.1.532") == 1 and "AI 모델" in site.out and site.feed()["app"]["version"] == "0.1.531"
+
+
+def test_works_without_pinned_models(site):
+    """Windows 업데이트 흐름 시험(tests/smoke/update_site.py)은 모델 없이 발행한다."""
+    site.pins.clear()
+    assert site.release("0.1.530") == 0, site.out

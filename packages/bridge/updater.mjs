@@ -5,12 +5,12 @@ import path from 'node:path';
 import { modelFolder } from './model-paths.mjs';
 import { fetchFile, matches } from './update-download.mjs';
 import { isNewer, plan, readFeed } from './update-feed.mjs';
+import { SPEED, waitFor } from './update-pace.mjs';
 
 const MIN = 60_000;
 const FIRST = MIN;
 const EVERY = 24 * 60 * MIN;
 const RETRY = 60 * MIN;
-const SPREAD = 30 * MIN;      // PC가 한꺼번에 몰리지 않게 이 사이 아무 때나 받기 시작한다
 const LIST_WAIT = 30_000;
 const LAST_LOOK = 5_000;      // 설치 직전 확인
 const MAX_LIST = 1024 * 1024;
@@ -96,21 +96,23 @@ class Updater {
     if (this.job?.key !== key) {
       this.cancel();
       this.problem = null;
-      if (items.length) this.job = { key, items, text, feed, stop: new AbortController(), timer: null, running: false, done: 0 };
+      if (items.length) this.job = { key, items, text, feed, stop: new AbortController(), timer: null, running: false, done: 0, total: items.reduce((n, i) => n + i.file.size, 0) };
     }
     if (!this.job || this.job.running) return;
     this.clock.clearTimeout(this.job.timer);
     const { job } = this;
-    job.timer = this.clock.setTimeout(() => this.run(job), soon ? 0 : this.random() * SPREAD);
+    job.soon ||= soon;
+    job.timer = this.clock.setTimeout(() => this.run(job), job.soon ? 0 : waitFor(job, this));
   }
 
-  /** 받을 파일을 차례대로: 자료, 새 판에 필요한 모델(목록 파일은 맨 마지막), 설치 파일. */
+  /** 받을 파일을 차례대로: 새 판에 필요한 모델(목록 파일은 맨 마지막), 설치 파일. 자료는 작고 급할 수 있어 먼저 따로 받는다. */
   items(feed) {
     const todo = plan(feed, this.local());
+    const contentDir = path.join(this.store.dir, 'content');
+    if (todo.content && !fs.existsSync(path.join(contentDir, todo.content.file.name))) return [{ dir: contentDir, file: todo.content.file }];
     const skip = todo.app && (this.state.ready === todo.app.version || this.gaveUp(todo.app.version));
     const models = skip && this.gaveUp(todo.app.version) ? [] : todo.models;
     return [
-      ...(todo.content ? [{ dir: path.join(this.store.dir, 'content'), file: todo.content.file }] : []),
       ...models.flatMap(({ role, model }) => {
         const folder = modelFolder(role, model.sha256);
         const last = (f) => f.name === 'model-manifest.json';
@@ -158,12 +160,11 @@ class Updater {
 
   async run(job) {
     job.running = true;
-    job.total = job.items.reduce((n, i) => n + i.file.size, 0);
     try {
       for (const i of job.items) {
         if (i.folder && !this.state.models.includes(i.folder)) this.store.set({ models: [...this.state.models, i.folder] });
         const before = job.done;
-        await fetchFile({ fetch: this.fetch, base: this.base(), file: i.file, dir: i.dir, signal: job.stop.signal,
+        await fetchFile({ fetch: this.fetch, base: this.base(), file: i.file, dir: i.dir, signal: job.stop.signal, bps: job.soon ? undefined : SPEED,
           freeBytes: () => this.freeBytes(i.dir), onProgress: (n) => { job.done = before + n; } });
         job.done = before + i.file.size;
         if (i.app) this.keep(i, job);
@@ -172,8 +173,10 @@ class Updater {
       if (this.job === job) this.failed(e);
       return;
     }
-    if (this.job === job) this.job = null;
     this.mismatches = 0;
+    if (this.job !== job) return;
+    this.job = null;
+    if (!job.items.some((i) => i.app || i.folder)) this.settle(job, job.soon); // 자료를 받았으니 이어서 새 판
   }
 
   /** 다 받았다. 설치 직전에 서명을 다시 볼 수 있게 목록도 함께 둔다. */

@@ -462,3 +462,64 @@ test('상태를 파일에 쓰지 못해도 프로그램은 계속한다', async 
   x.store.set({ target: '0.1.9' });
   assert.equal(x.store.get().target, '0.1.9');
 });
+
+const HOUR = 60 * MIN;
+/** 목록에 적힌 크기를 크게 보이게 한 새 판(실제 내용은 작음). 받기 시작하는 때만 본다. */
+function bigRelease(x, size) {
+  x.s.publish({ app: '0.1.5' });
+  const { payload } = JSON.parse(x.s.files['latest.json']);
+  const feed = JSON.parse(payload);
+  feed.app.file.size = size;
+  feed.app.file.parts[0].size = size;
+  x.s.files['latest.json'] = sign(feed, K, 'main');
+}
+const firstAsk = async (x, hours) => { for (let h = 0; h <= hours; h += 1) { if (appFiles(x).length) return h; await x.clock.advance(HOUR); } return null; };
+
+test('큰 새 판은 네 시간에 나누어 받기 시작한다(200대가 100Mbps 서버에서 함께 받아도 몰리지 않게)', async () => {
+  for (const [r, from, to] of [[0.01, 0, 1], [0.5, 2, 3], [0.99, 3, 5]]) {
+    const x = setup({ opts: { random: () => r } });
+    bigRelease(x, 250_000_000);
+    await x.up.check();
+    const h = await firstAsk(x, 6);
+    assert.ok(h !== null && h >= from && h <= to, `${r}: ${h}`);
+  }
+});
+
+test('더 큰 것은 여러 날에 나누고, 껐다 켜도 정한 날을 지킨다', async () => {
+  const x = setup({ opts: { random: () => 0.9 } });
+  bigRelease(x, 780_000_000); // 사흘에 나눔
+  await x.up.check();
+  await x.clock.advance(20 * HOUR);
+  x.up.stop();
+  const again = x.make({ random: () => 0 });
+  await again.check();
+  await x.clock.advance(20 * HOUR);
+  assert.equal(appFiles(x).length, 0);
+  await again.check();
+  await x.clock.advance(9 * HOUR);
+  assert.ok(appFiles(x).length > 0);
+});
+
+test('사용자가 지금 확인을 누르면 큰 것도 바로 받고, 속도도 늦추지 않는다', async () => {
+  const x = setup();
+  bigRelease(x, 780_000_000);
+  await x.up.check({ soon: true });
+  await x.clock.advance(0);
+  assert.equal(appFiles(x).length, 1);
+});
+
+test('자료는 큰 새 판을 기다리지 않고 먼저 받는다', async () => {
+  const x = setup({ opts: { random: () => 0.9 } });
+  x.s.publish({ app: '0.1.5', content: '2027.2.1' });
+  const feed = JSON.parse(JSON.parse(x.s.files['latest.json']).payload);
+  feed.app.file.size = 780_000_000;
+  feed.app.file.parts[0].size = 780_000_000;
+  x.s.files['latest.json'] = sign(feed, K, 'main');
+  await x.up.check();
+  await x.clock.advance(31 * MIN);
+  assert.ok(exists(x.dir, 'content', '2027.2.1.daup'));
+  assert.equal(appFiles(x).length, 0);
+  await x.up.check();
+  await x.clock.advance(31 * MIN);
+  assert.equal(x.s.asked.filter((a) => a.startsWith('content/')).length, 1);
+});

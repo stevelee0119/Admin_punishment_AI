@@ -197,3 +197,12 @@ test('받아 둔 부분이 커서 확인에 오래 걸려도 이어받는다', a
   assert.equal(fs.statSync(out).size, big.length);
   assert.match(s.requests[0].range, /^bytes=\d+-$/);
 });
+
+test('속도 상한을 넘지 않게 받는다(부대 회선을 독차지하지 않게)', async (t) => {
+  const x = setup();
+  const s = await serve(t, x.files);
+  const t0 = performance.now();
+  assert.ok(fs.readFileSync(await get(s, x, { bps: 4_000_000 })).equals(data)); // 300KB면 0.6초
+  const took = performance.now() - t0;
+  assert.ok(took > 500 && took < 3000, String(took));
+});
