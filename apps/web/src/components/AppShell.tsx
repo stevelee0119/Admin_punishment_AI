@@ -11,6 +11,7 @@ import { LogoMark, OutpostScene } from './illustrations';
 import { appVersion } from '../lib/version';
 import { ErrorBoundary } from './ErrorBoundary';
 import { AiNotice } from './AiNotice';
+import { LawNotice } from './LawNotice';
 import { ErrorBanner } from './ui';
 import { UpdateNotice } from './UpdateNotice';
 
@@ -148,6 +149,7 @@ export function AppShell({ auth }: { auth: AuthStatus }) {
       <div className="app-main">
         <BackupNotice />
         <UpdateNotice />
+        <LawNotice />
         <AiNotice />
         <div className="app-page"><ErrorBoundary resetKey={loc.pathname}><Outlet /></ErrorBoundary></div>
       </div>

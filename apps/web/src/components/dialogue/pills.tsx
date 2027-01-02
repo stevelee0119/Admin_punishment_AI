@@ -19,7 +19,7 @@ export function AppliedPills({ pills }: { pills: any[] }) {
   const shown = all ? pills : pills.slice(0, PILL_MAX);
   return (
     <div className="pills">
-      {shown.map((x) => <span key={x.path} className="pill"><span className="pl">{x.label}</span>{pillValue(x.new)}</span>)}
+      {shown.map((x) => <span key={x.path} className="pill"><span className="pl">{x.label}</span>{pillValue(x.shown ?? x.new)}</span>)}
       {pills.length > PILL_MAX && (
         <button type="button" className="btn plain sm" style={{ padding: 0, minHeight: 0 }} onClick={() => setAll(!all)}>
           {all ? '접기' : `+${pills.length - PILL_MAX}개 더 보기`}

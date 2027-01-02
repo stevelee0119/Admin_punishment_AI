@@ -2,17 +2,19 @@ import type { AdviceItem, Case, DocEntry, Evaluation, RuleResult, StepInfo } fro
 import { FormPreview } from '../forms/FormPreview';
 import { Skeleton, StatusLabel } from '../ui';
 import { DocumentCard } from './DocumentCard';
+import { ApartNotice } from './ApartNotice';
 import { CaseStatusPanel } from './LaterForms';
 import { PrecedentList } from './Precedents';
 
 // 우측 패널의 탭 셋(대본 §1): 문서 초안 | 할 일 | 근거. 입력 칸이 없으므로 빈 내용은 이동 버튼 없이 글로만 보여 준다.
 
-export function DocsTab({ c, docs, loading }: { c: Case; docs: DocEntry[] | undefined; loading: boolean }) {
+export function DocsTab({ c, docs, loading, redeliver }: { c: Case; docs: DocEntry[] | undefined; loading: boolean; redeliver?: string[] }) {
   if (loading) return <Skeleton />;
   // 기재 위치 안내 전용 보기(7단계 의결기록: view.guide_only)는 초안이 아니므로 저장·한글 수정·작성 완료가 없다(2026-12-05 사용자 결정)
   const drafts = (docs ?? []).filter((d) => d.available && !d.view?.guide_only);
   return (
     <>
+      <ApartNotice title="이미 전달한 문서와 달라졌어요" items={redeliver} />
       <FormPreview c={c} docs={docs ?? []} />
       {drafts.length > 0 && <>
         <b style={{ fontSize: 14, marginTop: 8 }}>파일 저장·한글에서 수정</b>

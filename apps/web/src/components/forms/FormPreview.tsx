@@ -9,10 +9,11 @@ import type { Block, Layout } from './hwpxStyle';
 import { nextFlashes, paraTexts, withFlash, type Flashes } from './flash';
 import { WriterDialog, type Writer } from '../dialogue/WriterDialog';
 import { DocEditDialog, type EditField } from './DocEditDialog';
+import { ApartNotice } from '../case/ApartNotice';
 import { LawText } from '../knowledge/LawText';
 
 type LayoutRes = { type_id: string; title: string; available: boolean; reason: string | null; form_label: string; layout: Layout; missing: { path: string; label: string }[];
-  editable?: string[]; writer?: Writer; edit_fields?: EditField[]; ai_marked?: boolean;
+  editable?: string[]; writer?: Writer; edit_fields?: EditField[]; disagree?: string[]; ai_marked?: boolean;
   hangul?: { version_id: string; current: boolean } | null };
 
 /** 반영된 글자의 형광 표시를 보이는 시간(2026-12-12 사용자 요청: 반영 시점부터 10초, 모든 단계·AI 정리 표시 공통). */
@@ -149,6 +150,8 @@ export function FormPreview({ c, docs }: { c: Case; docs: DocEntry[] }) {
             <DocEditDialog c={c} typeId={q.data.type_id} title={q.data.title} fields={q.data.edit_fields}
               onClose={() => { setEditDoc(false); editBtn.current?.focus(); }} />
           )}
+          <ApartNotice title="직접 고친 칸이 사건 정보와 달라요" items={q.data.disagree}
+            hint="사건 정보를 따르려면 ‘내용 고치기’에서 ‘자동 값으로’를 누르고, 고친 글이 맞으면 사건 정보를 대화로 고쳐 주세요." />
           {view?.caption && <p className="nt form-view-cap">{view.caption}</p>}
           {q.data.hangul?.current && <p className="nt hangul-note">한글에서 저장한 파일을 보여 주고 있어요. 고친 혐의사실·징계혐의자 정보는 이후 단계 문서에도 쓰여요.</p>}
           {q.data.hangul && !q.data.hangul.current && (

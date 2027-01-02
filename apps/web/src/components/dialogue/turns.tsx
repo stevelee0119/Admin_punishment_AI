@@ -5,6 +5,7 @@ import { PrecedentList } from '../case/Precedents';
 import { Check, Warn } from '../icons';
 import { ClipboardGavel, LegalOfficer, SparkIcon, TaskIcons } from '../illustrations';
 import { ArticleRefs, FoldedRefs } from '../knowledge/ArticleRefs';
+import { LawChanged } from '../LawNotice';
 import { Chip, ErrorBanner } from '../ui';
 import { AdviceSay, BotSay } from './Bubbles';
 import { CitedAnswer } from './CitedAnswer';
@@ -62,6 +63,7 @@ export function QuestionTurn({ m, cont, num, onQuick, sending }: { m: Message; c
           {p.recommendations.map((r: any) => <li key={r.category}><b>{r.category}</b>{!r.ai && <> — {r.reason}</>} <span className="nt">({r.basis})</span>{r.ref && <span className="nt"> {r.ref}</span>}</li>)}
         </ol>
       )}
+      <LawChanged names={p.law_changed} />
       {p.warning && <p className="w-t" style={{ margin: '4px 0 0', fontSize: 13 }}><Warn /> {p.warning}</p>}
       {p.refs?.length > 0 && (p.slot === 'duty'
         ? <FoldedRefs label="의무 조항 목록" refs={p.refs} />  /* 2026-12-12 사용자 요청: 접어 두고 눌러서 펼침 */
@@ -90,6 +92,7 @@ export function AppliedTurn({ m, cont, undoable, undoing, undoError, onUndo }: {
         {canUndo(m) && undoable && <button className="btn plain sm link-btn" disabled={undoing} onClick={() => onUndo(p.undo_message_id)}>되돌리기</button>}</div>
       {pills.length > 0 && <AppliedPills pills={pills} />}
       <p className="ok-text">{p.text}</p>
+      <LawChanged names={p.law_changed} />
       {p.refs?.length > 0 && <ArticleRefs refs={p.refs} />}
       {p.preview && <p className="nt draft-note">{p.preview_head}</p>}
       {undoError ? <ErrorBanner error={undoError} /> : null}
@@ -100,7 +103,7 @@ export function AppliedTurn({ m, cont, undoable, undoing, undoError, onUndo }: {
 /** 유의사항. */
 export function AdviceTurn({ m, cont }: { m: Message; cont: boolean }) {
   const p = m.payload ?? {};
-  return <AdviceSay cont={cont} a={{ id: m.id, title: p.title, text: p.text, level: p.level, sources: [...(p.sources ?? []), ...(p.refs ?? [])], source_ids: [], guide_item: null }} />;
+  return <><AdviceSay cont={cont} a={{ id: m.id, title: p.title, text: p.text, level: p.level, sources: [...(p.sources ?? []), ...(p.refs ?? [])], source_ids: [], guide_item: null }} /><LawChanged names={p.law_changed} /></>;
 }
 
 /** 규정 질문의 답: 단계 할 일, 근거 인용, 또는 근거 없음. */
@@ -189,6 +192,7 @@ export function NoticeTurn({ m, failed, onRetry, waiting }: { m: Message; failed
       ) : (
         <p className={'nt ' + (p.level === 'warning' ? 'w-t' : '')} style={{ display: 'flex', gap: 4, alignItems: 'center', fontSize: 13, margin: 0 }}><Warn />{p.text}</p>
       )}
+      <LawChanged names={p.law_changed} />
       {stuck && (
           <p className="nt e-t" role="alert" style={{ margin: '4px 0 0 20px' }}>
             AI 정리를 마치지 못했어요.{' '}

@@ -3,8 +3,8 @@ import type { AdviceItem, Case, DocEntry, Evaluation, StepInfo } from '../../lib
 import { ChecklistIcon, DocIcon, GuideIcon } from '../illustrations';
 import { CheckTab, DocsTab, SourcesTab } from './PanelTabs';
 
-export function SidePanel({ c, docs, docsLoading, ev, tab, setTab, footer, advice = [], briefing, precedents }: {
-  c: Case; docs: DocEntry[] | undefined; docsLoading: boolean; ev: Evaluation | undefined; advice?: AdviceItem[];
+export function SidePanel({ c, docs, docsLoading, ev, tab, setTab, footer, advice = [], briefing, precedents, redeliver }: {
+  c: Case; docs: DocEntry[] | undefined; docsLoading: boolean; redeliver?: string[]; ev: Evaluation | undefined; advice?: AdviceItem[];
   tab: 'docs' | 'check' | 'src'; setTab: (t: 'docs' | 'check' | 'src') => void; footer: React.ReactNode;
   briefing?: StepInfo['briefing']; precedents?: StepInfo['precedents'];
 }) {
@@ -36,7 +36,7 @@ export function SidePanel({ c, docs, docsLoading, ev, tab, setTab, footer, advic
         <button className="btn sm rp-close" aria-label="패널 닫기" onClick={() => setDrawer(false)}>닫기</button>
       </div>
       <div className={'scroll' + (tab === 'docs' ? '' : ' rp-plex')}>
-        {tab === 'docs' && <DocsTab c={c} docs={docs} loading={docsLoading} />}
+        {tab === 'docs' && <DocsTab c={c} docs={docs} loading={docsLoading} redeliver={redeliver} />}
         {tab === 'check' && <CheckTab briefing={briefing} ev={ev} />}
         {tab === 'src' && <SourcesTab c={c} ev={ev} advice={advice} precedents={precedents} />}
       </div>

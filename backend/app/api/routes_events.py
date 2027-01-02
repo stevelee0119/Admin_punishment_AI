@@ -22,7 +22,7 @@ from ..workflow import transitions
 from fastapi import Request
 from .reply import _ok
 from . import schemas
-from ..documents import exports
+from ..documents import agree, exports
 
 
 def register(app, ctx) -> None:
@@ -74,6 +74,7 @@ def register(app, ctx) -> None:
             "implemented": step in IMPLEMENTED_STEPS, "milestone": STEP_MILESTONE.get(step),
             "documents": doc_svc.list_for_case(ov.db, c, step, ctx.settings.is_development),
             "drafts": drafts,
+            "delivered_changed": [d["text"] for d in agree.delivered_changed(ov.db, c)],  # 전달한 뒤 달라진 문서(모든 단계에서 보인다)
             # 챗봇 대화 순서(StepIntro·GuidedQuestion). 건너뛴 보조 질문은 임시 입력(guide)에 둔다.
             "guide": guide.build(c, step, ((drafts.get("guide") or {}).get("content") or {}).get("skipped", []),
                                  ((drafts.get("guide") or {}).get("content") or {}).get("confirmed", [])),

@@ -57,8 +57,12 @@ def _f(*a, **k) -> FieldSpec:
 
 
 # 별지 제2호서식 확인서의 비위유형(상훈감경 제외대상) 체크 항목. 순서는 서식의 행 순서.
-VIOLATION_TYPES = ("s56_1", "s56_2", "sexual_violence", "harassment", "drunk_driving", "property_registration", "neglect",
-                   "abuse_of_power", "coverup", "hiring", "solicitation", "secret_misuse")
+# 비위유형(상훈감경 제외대상) 값과 화면·알림에 쓰는 이름
+VIOLATION_LABELS = {
+    "s56_1": "징계부가금 대상(제56조의2제1항제1호)", "s56_2": "징계부가금 대상(제56조의2제1항제2호)", "sexual_violence": "성폭력",
+    "harassment": "성희롱", "drunk_driving": "음주운전", "property_registration": "재산등록", "neglect": "직무태만",
+    "abuse_of_power": "갑질", "coverup": "은폐", "hiring": "채용비리", "solicitation": "부정청탁", "secret_misuse": "비밀 이용"}
+VIOLATION_TYPES = tuple(VIOLATION_LABELS)
 
 FIELDS: dict[str, FieldSpec] = {
     f.scope + "/" + f.key: f
@@ -166,7 +170,7 @@ FIELDS: dict[str, FieldSpec] = {
         _f("case", "future_attitude", "앞으로의 근무자세", "text", 8, 1000, kind="free"),
         _f("case", "writer_override", "작성자(소속|직책|계급|성명)", "text", 4, 200),
         # 우측 문서 초안에서 사용자가 직접 고친 칸 값(2026-12-03 사용자 요청): {"문서 번호": {"칸 키": "값"}} JSON 문자열
-        _f("case", "doc_overrides", "문서 초안에서 직접 고친 내용", "text", 1, 20000),
+        _f("case", "doc_overrides", "문서 초안에서 직접 고친 내용", "text", 1, 60000),
         # S04 — 징계혐의사실 문안(기재례 구조: 직책·의무·의무위반행위·결론). 의무 근거는 사용자 입력만 쓴다.
         _f("subject", "position_at_act", "비위 당시 직책", "text", 1, 50),  # 1단계 비위 당시 소속·직책 질문(2026-12-06 단계 정리)
         _f("case", "allegation_position", "혐의사실 직책 문장", "text", 4, 1000),

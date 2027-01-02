@@ -342,11 +342,6 @@ _OPEN_TYPE = re.compile(r"(?:볼|일|할|될|인|던)지(?![가-힣])|여부")  
 _VIOLATION_FIX = re.compile(r"바꿔|고쳐|고칠|수정|정정|아니라|아니고|잘못|빼\s*(?:줘|주세요)|지워|삭제|취소")
 
 
-VT_LABEL = {"sexual_violence": "성폭력", "harassment": "성희롱", "drunk_driving": "음주운전", "neglect": "직무태만",
-            "abuse_of_power": "갑질", "coverup": "은폐", "hiring": "채용비리", "solicitation": "부정청탁",
-            "secret_misuse": "비밀 이용", "property_registration": "재산등록"}
-
-
 def _violation_types(text: str) -> list[str]:
     if re.search(r"해당\S*\s*(?:거|게|것)?\s*없|모두\s*아니|없어요", text) and not re.search(r"성폭력|성희롱|음주|태만|갑질|은폐|채용|청탁|비밀|재산", text.split("없")[0]):
         return []

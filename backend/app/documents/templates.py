@@ -74,6 +74,16 @@ KEY_MISSING_PATHS = {"authority_unit": {"settings.authority"}, "evidence": {"mat
                      "suggestion": {"/case/referral_decision", "/case/warning_planned"}, "charge": {"acts"}}
 
 
+FIELDS_KEY = "__fields__"  # 판 값 묶음에 함께 두는 서식 칸 값(전달한 뒤 달라졌는지 견줄 때 쓴다, agree.py)
+
+
+def plain(val) -> str:
+    """칸 값을 글로(목록은 줄마다). 글이 아닌 값(고른 칸 번호 등)은 빈 글."""
+    if isinstance(val, (list, tuple)):
+        return "\n".join(str(x) for x in val)
+    return val if isinstance(val, str) else ""
+
+
 def doc_overrides(case: dict) -> dict:
     raw = (case.get("case_fields", {}).get("doc_overrides") or {}).get("value")
     try:
@@ -116,7 +126,7 @@ def _builder(fill: Callable, anchors: dict | None, official_form: bool, type_id:
                 paths = set().union(*(KEY_MISSING_PATHS.get(k, set()) for k in fixed)) if fixed else set()
                 missing = [m for m in missing if m.get("label") not in labels and m.get("path") not in paths]
         if official_form:
-            preview = {**preview, "__ops__": official.ops_from(anchors or {}, fields)}
+            preview = {**preview, FIELDS_KEY: {k: plain(x) for k, x in fields.items()}, "__ops__": official.ops_from(anchors or {}, fields)}
         return preview, missing
     return build
 

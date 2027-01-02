@@ -16,6 +16,7 @@ from ..domain.casefields import case_value
 from ..domain import route
 from ..domain.util import dumps, fingerprint, loads, new_id, now_utc
 from ..repositories.db import Database
+from ..retrieval import relies
 from . import legal
 from .legal import Outcome, _focus
 
@@ -35,6 +36,7 @@ class RuleDef:
     evaluate: Callable[[dict, dict], Outcome]
     source_ids: tuple[str, ...] = ()
     development_only: bool = False
+    relies: tuple[str, ...] = ()  # 기준이 기대는 자리(항·호까지). 비우면 source_ids 전체. 글이 바뀌면 판정하지 않는다
 
 
 # --- 제품 규칙 ---
@@ -214,11 +216,12 @@ REGISTRY: list[RuleDef] = [
             "block_transition", False, _p_scope),
     # source_ids는 자료 패키지의 조문 ID다.
     RuleDef("R01_LIMITATION", "1.0.0", "legal", legal.REVIEW_STATE, (1, 4), "행위별 시효",
-            "block_transition", True, legal.limitation, source_ids=("LAW_MPA:제60조의3", "ADM_3084:제22조")),
+            "block_transition", True, legal.limitation, source_ids=("LAW_MPA:제60조의3", "ADM_3084:제22조"), relies=("LAW_MPA:제60조의3", "LAW_MPA:제56조의2①")),
     RuleDef("R01_JURISDICTION", "1.0.0", "legal", legal.REVIEW_STATE, (1, 6, 7), "징계권자",
-            "block_transition", True, legal.jurisdiction, source_ids=("LAW_MPA:제58조", "ADM_3084:제16조")),
+            "block_transition", True, legal.jurisdiction, source_ids=("LAW_MPA:제58조", "ADM_3084:제16조"),
+            relies=("LAW_MPA:제58조①", "LAW_MPA:제57조①", "ADM_3084:제16조②")),
     RuleDef("R02_SURCHARGE", "1.0.0", "legal", legal.REVIEW_STATE, (2,), "징계부가금 적용",
-            "block_transition", True, legal.surcharge, source_ids=("LAW_MPA:제56조의2", "DEC_MDD:제13조의2")),
+            "block_transition", True, legal.surcharge, source_ids=("LAW_MPA:제56조의2", "DEC_MDD:제13조의2"), relies=("LAW_MPA:제56조의2①", "LAW_MPA:제56조의2②")),
     RuleDef("R04_LEAVE", "0.2.0", "product", "reviewed", (4,), "집행 여건(휴가 관련)",
             "warning", True, _r04_leave, source_ids=("LAW_MPA:제57조",)),
     # 업무 흐름 선택(데이터 조건)이므로 예외 사유로 넘어갈 수 없다(§2.2).
@@ -230,15 +233,16 @@ REGISTRY: list[RuleDef] = [
     RuleDef("P05_HEARING", "1.0.0", "product", "reviewed", (5,), "개최 일시·장소", "block_transition", True, _hearing_only(_p05_hearing)),
     RuleDef("P05_DELIVERY", "1.0.0", "product", "reviewed", (5,), "고지·통지 교부", "block_transition", True, _hearing_only(_p05_delivery)),
     RuleDef("R05_NOTICE_PERIOD", "1.0.0", "legal", legal.REVIEW_STATE, (5,), "통지 시점", "warning", True, _hearing_only(legal.notice_period),
-            source_ids=("DEC_MDD:제9조", "ADM_3084:제25조")),
+            source_ids=("DEC_MDD:제9조", "ADM_3084:제25조"), relies=("DEC_MDD:제9조①", "DEC_MDD:제9조②", "DEC_MDD:제9조⑥", "ADM_3084:제25조①")),
     # S06
     RuleDef("R06_QUORUM", "1.0.0", "legal", legal.REVIEW_STATE, (6,), "위원회 구성·정족수", "warning", True, _hearing_only(legal.quorum),
-            source_ids=("DEC_MDD:제14조", "DEC_MDD:제5조", "LAW_MPA:제58조의2", "LAW_MPA:제58조의3")),
+            source_ids=("DEC_MDD:제14조", "DEC_MDD:제5조", "LAW_MPA:제58조의2", "LAW_MPA:제58조의3"),
+            relies=("DEC_MDD:제14조①", "DEC_MDD:제14조②", "DEC_MDD:제5조", "DEC_MDD:제6조②", "LAW_MPA:제58조의2②", "LAW_MPA:제58조의3")),
     RuleDef("P06_RECORD", "1.0.0", "product", "reviewed", (6,), "의결서 기록", "block_transition", True, _hearing_only(_p06_record)),
     RuleDef("P06_DECISION", "1.0.0", "product", "reviewed", (6,), "의결 결과", "block_transition", False, _hearing_only(_p06_decision)),
     # S07
     RuleDef("R07_LEGALITY", "1.0.0", "legal", legal.REVIEW_STATE, (7,), "적법성심사", "warning", True, _hearing_only(legal.legality),
-            source_ids=("LAW_MPA:제59조의2", "DEC_MDD:제18조", "ADM_3084:제42조")),
+            source_ids=("LAW_MPA:제59조의2", "DEC_MDD:제18조", "ADM_3084:제42조"), relies=("LAW_MPA:제59조의2", "DEC_MDD:제18조", "ADM_3084:제42조①")),
     RuleDef("P07_FINAL", "1.0.0", "product", "reviewed", (7,), "최종 조치", "block_transition", False, _hearing_only(_p07_final)),
     RuleDef("P07_APPROVAL", "1.0.0", "product", "reviewed", (7,), "승인 회신", "block_transition", True, _hearing_only(_p07_approval)),
     # S08
@@ -247,7 +251,7 @@ REGISTRY: list[RuleDef] = [
     RuleDef("W05_PRENOTICE", "1.0.0", "product", "reviewed", (5,), "처분사전통지", "block_transition", True, _w05_prenotice,
             source_ids=("ADM_3084:제21조", "LAW_APA:제21조")),
     RuleDef("R05W_PERIOD", "1.0.0", "legal", legal.REVIEW_STATE, (5,), "의견제출 기간", "warning", True, legal.opinion_period,
-            source_ids=("LAW_APA:제21조",)),
+            source_ids=("LAW_APA:제21조",), relies=("LAW_APA:제21조③", "LAW_APA:제15조①")),
     RuleDef("W07_DECISION", "1.0.0", "product", "reviewed", (7,), "서면경고 유지·철회", "block_transition", False, _w07_decision,
             source_ids=("LAW_APA:제27조의2",)),
     RuleDef("W08_WARNING", "1.0.0", "product", "reviewed", (8,), "경고장 수여", "block_transition", True, _w08_warning,
@@ -261,10 +265,11 @@ REGISTRY: list[RuleDef] = [
 
 
 def settings_ctx(db: Database, ctx: dict | None = None) -> dict:
-    """규칙이 보는 설정값: 징계권자 직위(징계권자 규칙이 사건에 직위가 없을 때 쓴다)."""
+    """규칙이 보는 것: 징계권자 직위 설정(징계권자 규칙이 사건에 직위가 없을 때 쓴다)과 기대는 조문의 글이 바뀐 규칙(lapsed)."""
     r = db.q1("SELECT value_json FROM settings WHERE key = 'authority.title'")
     title = loads(r["value_json"]) if r else None
-    return {**(ctx or {}), **({"authority_title": title} if title else {})}
+    lapsed = {r.rule_id: relies.names(db, gone) for r in REGISTRY if (gone := relies.lapsed(db, r.relies or r.source_ids))}
+    return {**(ctx or {}), **({"authority_title": title} if title else {}), "lapsed": lapsed}
 
 
 def open_items(case: dict, step: int, ctx: dict | None = None) -> list[str]:
@@ -279,16 +284,23 @@ def open_items(case: dict, step: int, ctx: dict | None = None) -> list[str]:
             continue
         if r.category == "legal" and r.review_state != "reviewed":
             continue  # 검토 전 법적 규칙은 미충족(fail)으로 표시하지 않는다
+        if r.rule_id in (ctx or {}).get("lapsed", {}):
+            continue  # 기대는 조문이 바뀐 규칙은 판정하지 않는다
         if st == "fail":
             out.append(r.title)
     return out
 
 
 UNREVIEWED_NOTE = "법무 검토 전 계산(참고): "
+LAPSED_NOTE = ("이 확인의 근거 조문이 바뀌었습니다({laws}). 이 프로그램의 기준은 바뀌기 전 글에 맞춘 것이라 판정하지 않습니다. "
+               "‘근거’의 지금 조문을 보고 확인해 주세요. 프로그램이 업데이트되면 새 기준으로 다시 판정합니다.")
 
 
-def shown(r: RuleDef, out: Outcome) -> tuple[str, str]:
-    """화면에 낼 (상태, 글). 검토 전 법적 규칙은 판정(pass·fail·법에 따른 해당 없음)을 내지 않고, 계산한 내용은 참고라고 밝혀 글로만 보인다."""
+def shown(r: RuleDef, out: Outcome, ctx: dict | None = None) -> tuple[str, str]:
+    """화면에 낼 (상태, 글). 기대는 조문의 글이 바뀐 규칙은 판정과 옛 기준으로 쓴 글을 내지 않는다. 검토 전 법적 규칙은 판정(pass·fail·법에 따른 해당 없음)을 내지 않고, 계산한 내용은 참고라고 밝혀 글로만 보인다."""
+    laws = (ctx or {}).get("lapsed", {}).get(r.rule_id)
+    if laws and not (out.status == "not_applicable" and not getattr(out, "by_law", False)):  # 절차 갈래가 달라 해당 없는 것은 그대로
+        return "needs_confirmation", LAPSED_NOTE.format(laws=", ".join(laws))
     judged = out.status in ("fail", "pass") or (out.status == "not_applicable" and getattr(out, "by_law", False))
     if r.category == "legal" and r.review_state != "reviewed" and judged:
         return "needs_confirmation", UNREVIEWED_NOTE + out.message
@@ -310,7 +322,7 @@ def evaluate(db: Database, case: dict, step: int, purpose: str, *, development: 
             out = r.evaluate(case, ctx)
         except Exception:  # noqa: BLE001 — 평가 오류를 pass로 대체하지 않는다(§7.2-7)
             out = Outcome("needs_confirmation", "계산 중 오류가 발생해 결과를 확정하지 않았습니다.")
-        status, message = shown(r, out)
+        status, message = shown(r, out, ctx)
         severity = r.failure_severity if status == "fail" else ("warning" if status == "needs_confirmation" else "info")
         results.append({
             "id": new_id(), "rule_id": r.rule_id, "rule_version": r.version, "category": r.category,

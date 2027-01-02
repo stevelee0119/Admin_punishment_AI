@@ -16,7 +16,7 @@ from ..engine_slots import NOT_DEMANDED, _OPEN_TYPE, _VIOLATION_FIX, _VT_WORD, _
 from ..engine_text import _is_no, _it, _short_no, formal
 from ...domain import route
 from ..cells import Question, rec, val
-from ..engine_slots import VT_LABEL
+from ...domain.fields import VIOLATION_LABELS
 from .ask import _q
 from .spec import ACT_FACTS, Answer, AnswerCtx, QuestionSpec as Q, ans
 
@@ -166,7 +166,7 @@ def order(case: dict, state: dict) -> Question | None:
         if not (rec(cf, "violation_types") and rec(cf, "criminal_status")):
             # 한쪽만 들었으면 남은 것만 묻고 앞 답을 알려 준다(2026-12-06 사용자 점검: 같은 질문 반복)
             if rec(cf, "violation_types"):
-                got = "·".join(VT_LABEL.get(t, t) for t in (val(cf, "violation_types") or [])) or "해당 없음"
+                got = "·".join(VIOLATION_LABELS.get(t, t) for t in (val(cf, "violation_types") or [])) or "해당 없음"
                 return _q("violation", C.VIOLATION_CRIMINAL.format(types=got))
             if rec(cf, "criminal_status"):
                 return _q("violation", C.VIOLATION_TYPES_ONLY.format(crim=val(cf, "criminal_status")))

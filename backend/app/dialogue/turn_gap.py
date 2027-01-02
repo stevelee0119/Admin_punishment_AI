@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 
+from ..documents.agree import delivered_changed
 from ..services import consistency as CONS
 from . import apply as A, copy as C, directedit as DE
 from .engine_base import _fresh, _save
@@ -20,10 +21,19 @@ def charge_note(db, case: dict, step: int, rid) -> list[dict]:
     return [_msg(db, case, step, "assistant", "notice", {"level": "warning", "text": C.CHARGE_TABLE.format(items=" ".join(m["text"] for m in got))}, rid)] if got else []
 
 
+def _delivered_note(db, case: dict, step: int, st: dict, rid) -> list[dict]:
+    """이미 전달한 문서의 내용이 달라졌으면 문서마다 한 번 알린다(우측 패널에는 다시 전달할 때까지 계속 보인다)."""
+    now = delivered_changed(db, case)
+    told = st.get("delivered_told", [])
+    if now or told:
+        st["delivered_told"] = [d["type_id"] for d in now]
+    return [_msg(db, case, step, "assistant", "notice", {"level": "warning", "text": d["text"]}, rid) for d in now if d["type_id"] not in told]
+
+
 def sentence_gap(db, case, step, st, res, rid, ask: bool) -> list[dict]:
     """반영한 뒤 함께 확인할 것. 직접 고친 문장에서 고칠 자리를 정하지 못했으면 다음 질문으로 묻고(다른 되묻기가 있으면 알림만),
-    계급이 바뀌어 징계건명이 그 계급의 표(별표 7·8)에 없으면 알린다."""
-    charge = charge_note(db, case, step, rid) if any(c["path"] == "/subject/rank" for c in res.changes) else []
+    계급이 바뀌어 징계건명이 그 계급의 표(별표 7·8)에 없거나 이미 전달한 문서의 내용이 달라졌으면 알린다."""
+    charge = _delivered_note(db, case, step, st, rid) + (charge_note(db, case, step, rid) if any(c["path"] == "/subject/rank" for c in res.changes) else [])
     if res.gaps and ask and not st.get("pending"):
         st["pending"] = {"need": "sentence_gap", "gaps": res.gaps}
         return charge

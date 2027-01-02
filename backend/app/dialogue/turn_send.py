@@ -5,20 +5,31 @@ from ..domain.casefields import act_day
 from .. import logs
 from ..domain.util import loads
 from ..repositories.db import Database
-from ..retrieval import answer, cite, knowledge, notes, precedents, rerank, semantic, terms
+from ..retrieval import answer, cite, knowledge, notes, precedents, relies, rerank, semantic, terms
 from ..services import allegation as A_, advice, procedure
 from ..services.conversation import _add_message, _procedure_q, _related_articles
 from . import ahead as AH, charges as CH, copy as C, duty as DU, place as P, plan, questions as QS, recommend as RC
 from .engine_base import _CITE_TYPES, _STORE_AS
 from .engine_ctx import _RECOMMENDER, _RECOMMEND_LATER, _act, _act_label, _rec_shown, _rec_sig
 from .engine_interp import _act_date
-from .engine_msgs import _example, _preview
+from .engine_msgs import _WORD, _example, _preview, _show
 from .questions.step2 import _duty_options
 from .engine_public import _shown_changes
 from .engine_slots import _charge_options
 from .engine_slots import charge_sig
 from . import cells
 from . import directedit as DE
+
+
+def law_changed(db: Database, payload: dict, slot: str | None = None) -> list[str]:
+    """이 안내·질문이 기대는 조문 가운데 글이 바뀐 것의 이름. 글에 적힌 조문, 함께 보이는 원문, 그 질문의 유의사항 근거를 본다."""
+    if not relies.changed(db):
+        return []
+    said = cite.places(" ".join(str(payload.get(k) or "") for k in ("title", "text", "why")))
+    shown = [str(s.get("id")) for s in payload.get("sources") or [] if isinstance(s, dict)]
+    gi = (QS.of(slot).guide or QS.of(slot).advice) if slot else None
+    behind = [i for a in advice.ADVICE if gi and a.guide_item == gi for i in a.source_ids]
+    return relies.names(db, relies.lapsed(db, [*said, *shown, *behind]))
 
 
 def _msg(db: Database, case: dict, step: int, role: str, mtype: str, payload: dict, rid) -> dict:
@@ -28,6 +39,8 @@ def _msg(db: Database, case: dict, step: int, role: str, mtype: str, payload: di
         found = [r for r in cite.refs(db, str(payload.get("text") or ""), str(payload.get("why") or "")) if r["id"] not in shown]
         if found:
             payload = {**payload, "refs": found}
+    if role == "assistant" and mtype in _CITE_TYPES and (gone := law_changed(db, payload, payload.get("slot") if mtype == "question" else None)):
+        payload = {**payload, "law_changed": gone}  # 프로그램의 글은 바뀌기 전 조문에 맞춘 것이라고 함께 알린다(2027-01-02)
     if mtype in _STORE_AS:
         m = _add_message(db, case["id"], step, role, _STORE_AS[mtype], {**payload, "kind": mtype}, rid)
         return {**m, "type": mtype}
@@ -188,9 +201,15 @@ def _current(case: dict, step: int, st: dict) -> cells.Question | None:
     return plan.next_question(case, step, st)
 
 
+def _named(c: dict) -> dict:
+    """고르는 값('request', ['harassment'])에는 화면에 보일 우리말 이름을 함께 준다."""
+    chosen = c["new"] if isinstance(c["new"], list) else [c["new"]]
+    return {**c, "shown": _show(c["new"])} if chosen and all(str(x) in _WORD for x in chosen) else c
+
+
 def _applied_msg(db, case, step, text: str, changes: list[dict], u, rid) -> dict:
     """반영 알림: 바뀐 값·되돌릴 메시지·(1~4단계) 혐의사실 문장 미리 보기."""
-    payload = {"text": text, "changes": _shown_changes(changes, step), "undo_message_id": u["id"]}
+    payload = {"text": text, "changes": [_named(c) for c in _shown_changes(changes, step)], "undo_message_id": u["id"]}
     pv = _preview(case, changes) if step <= 4 else None
     if pv:
         payload.update(preview=pv, preview_head=C.PREVIEW)

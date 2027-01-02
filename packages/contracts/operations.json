@@ -138,6 +138,10 @@
    "method": "GET",
    "path": "/v1/knowledge/documents"
   },
+  "knowledge.lawStatus": {
+   "method": "GET",
+   "path": "/v1/knowledge/law-status"
+  },
   "knowledge.search": {
    "method": "GET",
    "path": "/v1/knowledge/search",

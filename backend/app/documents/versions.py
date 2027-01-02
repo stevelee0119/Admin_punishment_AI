@@ -16,6 +16,7 @@ from .templates import TemplateDef, _template_bytes, _template_of
 
 
 BLOB_FORMAT = b"da-blob-v1"
+HANGUL_MARK = "__hangul__"  # 판(version) 값 묶음에 이 표지가 있으면 한글에서 저장한 파일로 만든 판
 
 
 def _render(t: TemplateDef, values: dict) -> bytes:

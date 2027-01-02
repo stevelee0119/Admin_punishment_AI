@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 import datetime as _dt
+from ..retrieval import relies
 from ..retrieval.passages import in_force, locator
 from ..domain.hangul import particle
 
@@ -183,6 +184,29 @@ def _build(db, refs: list[Ref], act_date: str | None) -> dict | None:
     return {"text": f"{LAW_NAME} {', '.join(cites)}에 따르면 {_join(sents)}", "articles": list(dict.fromkeys(ids)), "label": "·".join(labels)}
 
 
+def placed(db, refs: list[Ref], act_date: str | None) -> list[Ref] | None:
+    """프로그램이 번호로 정해 둔 조문 자리를 지금 자료의 자리로(글로 찾는다: 새 호가 끼어 번호가 밀려도 다른 호를 권하지 않게).
+    확인한 글이 없어졌거나 바뀌었으면 None(짐작하지 않음, retrieval/relies.py)."""
+    out: list[Ref] = []
+    for loc, para, item in refs:
+        art = f"{LAW}:{loc.split(':')[0]}"
+        unit = (_CIRCLED[para - 1] if para else "") + (str(item) if item else "")
+        if not unit and not relies.knows(art, ""):
+            unit = _CIRCLED[0]  # 항이 있는 조를 조 번호만 적은 것: 첫 항
+        now = relies.moved(db, art, unit, act_date)
+        if now is None:
+            return None
+        m = re.fullmatch(r"([①-⑨])?(\d+)?", now)
+        out.append((loc, para and _CIRCLED.index(m.group(1)) + 1, item and int(m.group(2))) if m else (loc, para, item))
+    return out
+
+
+def _fixed(db, refs: list[Ref], act_date: str | None) -> dict | None:
+    """추천 표에 적어 둔 자리로 만든 후보."""
+    now = placed(db, refs, act_date)
+    return _build(db, now, act_date) if now else None
+
+
 def _and(parts: list[str]) -> str:
     return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " 및 " + parts[-1]
 
@@ -209,7 +233,7 @@ def recommend(db, category: str | None, act_date: str | None, hint: str | None =
                 continue
             out = []
             for refs, reason in options:
-                b = _build(db, refs, act_date)
+                b = _fixed(db, refs, act_date)
                 if b:
                     out.append({**b, "reason": reason})
             if out:
